@@ -96,6 +96,97 @@
     window.addEventListener("scroll", updateBackToTop, { passive: true });
   }
 
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise((resolve, reject) => {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      try {
+        document.execCommand("copy") ? resolve() : reject(new Error("copy failed"));
+      } catch (e) {
+        reject(e);
+      } finally {
+        area.remove();
+      }
+    });
+  }
+
+  let toastTimer = null;
+  function showToast(message) {
+    let toast = document.querySelector(".note-toast");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.className = "note-toast";
+      toast.setAttribute("role", "status");
+      toast.setAttribute("aria-live", "polite");
+      document.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    toast.classList.add("is-visible");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 1600);
+  }
+
+  // Copy buttons on code blocks
+  article.querySelectorAll("pre").forEach((pre) => {
+    const host = pre.closest(".highlight") || pre;
+    if (host.querySelector(":scope > .note-copy-btn")) {
+      return;
+    }
+    host.classList.add("note-code-host");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "note-copy-btn";
+    button.textContent = "复制";
+    button.setAttribute("aria-label", "复制代码");
+    button.addEventListener("click", () => {
+      const code = pre.querySelector("code") || pre;
+      copyText(code.innerText.replace(/\n$/, "")).then(
+        () => {
+          button.textContent = "已复制";
+          button.classList.add("is-done");
+          setTimeout(() => {
+            button.textContent = "复制";
+            button.classList.remove("is-done");
+          }, 1500);
+        },
+        () => showToast("复制失败，请手动选择")
+      );
+    });
+    host.appendChild(button);
+  });
+
+  // Reading progress bar
+  const progress = document.querySelector("[data-note-progress]");
+  if (progress) {
+    let ticking = false;
+    function updateProgress() {
+      ticking = false;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+      progress.style.transform = `scaleX(${ratio})`;
+    }
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (!ticking) {
+          ticking = true;
+          requestAnimationFrame(updateProgress);
+        }
+      },
+      { passive: true }
+    );
+    window.addEventListener("resize", updateProgress);
+    updateProgress();
+  }
+
   const articleImages = Array.from(article.querySelectorAll("img"));
   const zoomableImages = articleImages.filter((image) => !image.closest("a"));
   if (zoomableImages.length) {
@@ -205,6 +296,71 @@
     toc.appendChild(link);
   });
 
+  // Heading anchor links (added after the TOC text was read)
+  article.querySelectorAll("h2[id], h3[id]").forEach((heading) => {
+    const anchorLink = document.createElement("a");
+    anchorLink.className = "note-heading-anchor";
+    anchorLink.href = `#${heading.id}`;
+    anchorLink.textContent = "#";
+    anchorLink.setAttribute("aria-label", "复制本节链接");
+    anchorLink.title = "复制本节链接";
+    anchorLink.addEventListener("click", (event) => {
+      event.preventDefault();
+      const url = `${location.origin}${location.pathname}#${encodeURIComponent(heading.id)}`;
+      history.replaceState(null, "", `#${encodeURIComponent(heading.id)}`);
+      heading.scrollIntoView({ behavior: "smooth", block: "start" });
+      copyText(url).then(
+        () => showToast("已复制本节链接"),
+        () => showToast("链接已显示在地址栏")
+      );
+    });
+    heading.appendChild(anchorLink);
+  });
+
+  // Mobile TOC drawer
+  const tocOpen = document.querySelector("[data-toc-open]");
+  const drawer = document.querySelector("[data-toc-drawer]");
+  const mobileToc = document.querySelector("[data-note-toc-mobile]");
+  if (tocOpen && drawer && mobileToc && headings.length) {
+    toc.querySelectorAll("a").forEach((link) => {
+      const copy = link.cloneNode(true);
+      copy.addEventListener("click", () => setDrawer(false));
+      mobileToc.appendChild(copy);
+    });
+    tocOpen.hidden = false;
+    const closeBtn = drawer.querySelector("[data-toc-close]");
+
+    function setDrawer(open) {
+      drawer.hidden = !open;
+      tocOpen.setAttribute("aria-expanded", String(open));
+      document.body.classList.toggle("note-drawer-open", open);
+      if (open) {
+        const active = mobileToc.querySelector(".is-active");
+        if (active) {
+          active.scrollIntoView({ block: "center" });
+        }
+        closeBtn.focus();
+      }
+    }
+
+    tocOpen.addEventListener("click", () => setDrawer(true));
+    closeBtn.addEventListener("click", () => {
+      setDrawer(false);
+      tocOpen.focus();
+    });
+    drawer.addEventListener("click", (event) => {
+      if (event.target === drawer) {
+        setDrawer(false);
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !drawer.hidden) {
+        setDrawer(false);
+        tocOpen.focus();
+      }
+    });
+  }
+
   if (!headings.length) {
     const tocPanel = toc.closest(".note-toc");
     if (tocPanel) {
@@ -234,6 +390,11 @@
       const active = links.get(visible.target.id);
       if (active) {
         active.classList.add("is-active");
+      }
+      if (mobileToc) {
+        mobileToc.querySelectorAll("a").forEach((link) => {
+          link.classList.toggle("is-active", decodeURIComponent(link.hash.slice(1)) === visible.target.id);
+        });
       }
     },
     { rootMargin: "-20% 0px -65% 0px", threshold: 0.01 }
