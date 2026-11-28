@@ -13,6 +13,7 @@
     - /ddim/
     - /flow-matching/
     - /score-sde/
+    - /consistency-models/
     - /transformer-study/
     - /dit/
     - /vit-clip/

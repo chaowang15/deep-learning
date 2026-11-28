@@ -92,6 +92,9 @@ tags:
   - name: LoRA
     zh: "LoRA"
     group: named
+  - name: LCM
+    zh: "Latent Consistency Model"
+    group: named
   - name: DMD
     zh: "Distribution Matching Distillation"
     group: named
