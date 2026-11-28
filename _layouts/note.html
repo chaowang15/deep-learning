@@ -23,7 +23,7 @@
       document.documentElement.setAttribute("data-theme", t);
     })();
   </script>
-  <link rel="stylesheet" href="/deep-learning/assets/notes.css?v=20261128w">
+  <link rel="stylesheet" href="/deep-learning/assets/notes.css?v=20261128x">
   <script>
     window.MathJax = {
       tex: {
@@ -65,6 +65,9 @@
         </div>
       </div>
     </nav>
+    {%- unless page.tag_panel %}
+    <div class="note-progress" aria-hidden="true"><span data-note-progress></span></div>
+    {%- endunless %}
   </header>
 
   <div class="note-shell">
@@ -96,11 +99,23 @@
     {%- endif %}
   </div>
 
+  {%- unless page.tag_panel %}
+  <button class="note-toc-fab" type="button" aria-label="打开目录" title="目录" aria-expanded="false" data-toc-open hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+  </button>
+  <div class="note-toc-drawer" data-toc-drawer hidden>
+    <div class="note-toc-drawer-panel" role="dialog" aria-modal="true" aria-label="目录">
+      <div class="note-toc-drawer-head"><span>目录</span><button type="button" aria-label="关闭目录" data-toc-close>×</button></div>
+      <nav data-note-toc-mobile></nav>
+    </div>
+  </div>
+  {%- endunless %}
+
   <button class="note-back-to-top" type="button" aria-label="Back to top" title="Back to top" data-back-to-top>
     ↑
   </button>
 
-  <script src="/deep-learning/assets/notes.js?v=20261128v"></script>
+  <script src="/deep-learning/assets/notes.js?v=20261128x"></script>
   {%- if page.tag_panel %}
   <script src="/deep-learning/assets/tags.js?v=20261128u"></script>
   {%- endif %}
