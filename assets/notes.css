@@ -984,62 +984,6 @@ a {
   font-weight: 650;
 }
 
-/* ---------- Month archive (homepage sidebar) ---------- */
-
-.note-archive-title {
-  margin-top: 26px;
-}
-
-.month-archive {
-  display: grid;
-  gap: 2px;
-}
-
-.month-archive-item {
-  display: grid;
-  grid-template-columns: 64px 1fr 22px;
-  gap: 10px;
-  align-items: center;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--note-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12.5px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.month-archive-item:hover {
-  background: var(--note-soft);
-  color: var(--note-text);
-}
-
-.month-archive-item.is-active {
-  background: color-mix(in srgb, var(--note-accent) 12%, transparent);
-  color: var(--note-accent);
-}
-
-.month-archive-bar {
-  height: 6px;
-  border-radius: 999px;
-  background: var(--note-soft);
-  overflow: hidden;
-}
-
-.month-archive-bar span {
-  display: block;
-  min-width: 6px;
-  height: 100%;
-  border-radius: inherit;
-  background: color-mix(in srgb, var(--note-accent) 70%, transparent);
-}
-
-.month-archive-count {
-  text-align: right;
-}
-
 /* ---------- Dark theme ---------- */
 
 [data-theme="dark"] {
