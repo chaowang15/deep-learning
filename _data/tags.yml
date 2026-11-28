@@ -54,3 +54,6 @@ tags:
   - name: Multimodal
     zh: "视觉编码器与多模态"
     group: basics
+  - name: Systems
+    zh: "训练与推理工程"
+    group: apps
