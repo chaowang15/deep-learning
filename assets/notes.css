@@ -531,16 +531,6 @@ a {
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.tag-chip::before {
-  content: "#";
-  opacity: 0.55;
-  margin-right: -3px;
-}
-
-.tag-chip--all::before {
-  content: none;
-}
-
 .tag-chip[data-group="basics"] { --tag: #2563eb; }
 .tag-chip[data-group="models"] { --tag: #0f766e; }
 .tag-chip[data-group="methods"] { --tag: #7c3aed; }

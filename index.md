@@ -33,7 +33,7 @@ tag_panel: true
     <span class="note-index-tags">
       {%- for t in note.tags %}
       {%- assign td = site.data.tags.tags | where: "name", t | first %}
-      <button type="button" class="tag-chip tag-chip--sm" data-group="{{ td.group | default: 'other' }}" data-filter="tag:{{ t | slugify }}" data-filter-label="#{{ t }}" aria-pressed="false">{{ t }}</button>
+      <button type="button" class="tag-chip tag-chip--sm" data-group="{{ td.group | default: 'other' }}" data-filter="tag:{{ t | slugify }}" data-filter-label="{{ t }}" aria-pressed="false">{{ t }}</button>
       {%- endfor %}
     </span>
     {%- endif %}
