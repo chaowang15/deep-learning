@@ -33,7 +33,7 @@ VAE 全称是 Variational AutoEncoder（变分自编码器），是针对普通 
 |---|---|---|
 | 生成模型的分类、FVBN | 第 2 节的出发点 | [生成模型概览](/deep-learning/generative-models/) |
 | 高斯分布、KL 散度、两个高斯之间的 KL | 第 3.2 节 | [数学基础](/deep-learning/math-foundation/) |
-| 卷积、转置卷积 | 第 5、6 节 | [数学基础](/deep-learning/math-foundation/) 中的 Transposed Convolution 部分 |
+| 卷积、转置卷积 | 第 5、6 节 | [神经网络基础](/deep-learning/nn-basics/) 第 7 节 |
 
 ## 参考资料
 

@@ -5,6 +5,7 @@
 - name: "生成模型主线"
   posts:
     - /math-foundation/
+    - /nn-basics/
     - /generative-models-1-vae/
     - /generative-models-2-gan/
     - /diffusion-study/

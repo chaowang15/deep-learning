@@ -4,6 +4,7 @@
 
 | 目录 | 内容 |
 |---|---|
+| [`foundations/`](foundations/) | 数学基础、神经网络基础两篇的数值验证和小实验 |
 | [`diffusion/`](diffusion/) | DDPM 从零实现，一个阶段一个 notebook |
 | [`vae/`](vae/) | VAE / VQ-VAE 实验 |
 | [`gan/`](gan/) | GAN / DCGAN / WGAN-GP / VQGAN 实验 |
