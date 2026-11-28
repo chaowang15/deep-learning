@@ -32,3 +32,4 @@
 - name: "训练与推理工程"
   posts:
     - /large-scale-training/
+    - /efficient-inference/
