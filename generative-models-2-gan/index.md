@@ -32,7 +32,7 @@ GAN（Generative Adversarial Network，生成对抗网络）[[1]](#ref-1) 用两
 |---|---|---|
 | 生成模型的分类（显式密度 vs 隐式） | 第 1、2 节的出发点 | [生成模型概览](/deep-learning/generative-models/) |
 | 交叉熵、KL 散度 | 第 2 节的推导 | [数学基础](/deep-learning/math-foundation/) |
-| 卷积、转置卷积、BatchNorm | 第 3 节 DCGAN | [数学基础](/deep-learning/math-foundation/) 中的 Transposed Convolution 部分 |
+| 卷积、转置卷积、BatchNorm | 第 3 节 DCGAN | [神经网络基础](/deep-learning/nn-basics/) 第 7、9 节 |
 | VQ-VAE | 第 4.6 节 VQGAN | [VAE 与 VQ-VAE](/deep-learning/generative-models-1-vae/) 第 6 节 |
 
 ## 参考资料
