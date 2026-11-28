@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 03:30:00 -0800
-tags: [Transformer, Multimodal]
+tags: [Transformer, ViT, CLIP, Multimodal]
 keywords: >-
   ViT, Vision Transformer, patch embedding, CLIP, contrastive learning, InfoNCE, zero-shot classification, SigLIP, PyTorch.
 summary: >-

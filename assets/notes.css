@@ -544,6 +544,7 @@ a {
 .tag-chip[data-group="basics"] { --tag: #2563eb; }
 .tag-chip[data-group="models"] { --tag: #0f766e; }
 .tag-chip[data-group="methods"] { --tag: #7c3aed; }
+.tag-chip[data-group="named"] { --tag: #be185d; }
 .tag-chip[data-group="apps"] { --tag: #c2410c; }
 
 .tag-chip:hover {
@@ -1121,6 +1122,7 @@ a {
 [data-theme="dark"] .tag-chip[data-group="basics"] { --tag: #3b82f6; }
 [data-theme="dark"] .tag-chip[data-group="methods"] { --tag: #8b5cf6; }
 [data-theme="dark"] .tag-chip[data-group="apps"] { --tag: #ea580c; }
+[data-theme="dark"] .tag-chip[data-group="named"] { --tag: #ec4899; }
 
 [data-theme="dark"] .tag-chip--all {
   --tag: #cbd5e1;

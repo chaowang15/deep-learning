@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 12:00:00 -0800
-tags: [Systems]
+tags: [Distributed Training, LLM, Systems]
 keywords: >-
   distributed training, data parallel, DDP, all-reduce, NCCL, ZeRO, FSDP, tensor parallel, Megatron-LM, pipeline parallel, 1F1B, mixed precision, activation checkpointing, MFU, PyTorch.
 summary: >-
