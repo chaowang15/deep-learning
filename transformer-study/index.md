@@ -6,7 +6,7 @@ keywords: >-
 summary: >-
   从 RNN seq2seq 的局限出发，引出注意力机制，再逐个模块讲解 Transformer：Embedding 与位置编码、缩放点积注意力、多头注意力、残差与 LayerNorm、Encoder、带 mask 的 Decoder、Cross-Attention、Label Smoothing 损失和逐词推理，每个模块给出公式和对应的 PyTorch 代码。
 layout: note
-title: "Transformer 学习 / Transformer Study"
+title: "Transformer 学习"
 description: "Transformer from RNN seq2seq to attention, multi-head attention, encoder-decoder, masks, label smoothing and inference, with formulas and PyTorch code."
 ---
 
