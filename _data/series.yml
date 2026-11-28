@@ -12,6 +12,7 @@
     - /ddpm-from-scratch/
     - /ddim/
     - /flow-matching/
+    - /score-sde/
     - /transformer-study/
     - /dit/
     - /vit-clip/
