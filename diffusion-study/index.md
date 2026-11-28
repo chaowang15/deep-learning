@@ -1,6 +1,6 @@
 ---
 date: 2026-06-01 00:00:00 -0800
-tags: [Diffusion, Math]
+tags: [Diffusion, DDPM, Math]
 keywords: >-
   Diffusion models, DDPM, forward process, reverse process, Markov chain, ELBO, KL divergence, posterior q(x_{t-1}|x_t,x_0), noise prediction, beta schedule, training loss, sampling.
 summary: >-

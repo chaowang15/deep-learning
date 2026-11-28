@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 13:00:00 -0800
-tags: [Systems, Transformer]
+tags: [KV Cache, FlashAttention, Quantization, LLM, Systems, Transformer]
 keywords: >-
   LLM inference, KV cache, prefill, decode, memory-bound, roofline, MQA, GQA, FlashAttention, online softmax, continuous batching, PagedAttention, vLLM, quantization, GPTQ, AWQ, speculative decoding, diffusion inference.
 summary: >-

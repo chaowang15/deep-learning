@@ -23,7 +23,7 @@ layout: note
 title: "标题"
 description: "一句话描述"
 date: 2026-11-26 14:00:00 -0800   # 用完整时间，同一天的多篇也能排序
-tags: [Diffusion, Sampling]           # 1-3 个，必须用 _data/tags.yml 里的名字
+tags: [Diffusion, DDIM, Sampling]     # 1-6 个，必须用 _data/tags.yml 里的名字
 keywords: >-
   English keywords (only used for the page's <meta>, not shown on the card).
 summary: >-
@@ -37,7 +37,10 @@ summary: >-
 
 首页右侧的 Topics 面板和卡片上的标签来自每篇笔记 front matter 里的 `tags`。可用的标签、分组和显示顺序在 [`_data/tags.yml`](_data/tags.yml)：
 
-- 每篇选 1–3 个，名字要和 `tags.yml` 里的 `name` 完全一致（含空格和大小写；带 `&` 的要加引号，如 `"Video & Avatar"`）。
+- 每篇选 1–6 个，顺序为：模型类别 → 具体模型/算法 → 方法与技巧 → 系统与应用。名字要和 `tags.yml` 里的 `name` 完全一致（含空格和大小写；带 `&` 的要加引号，如 `"Video & Avatar"`）。
+- 文章主要讲的每个具体模型或算法都要有自己的标签（如 DDPM、ViT、CLIP、LoRA），没有就先加到 `tags.yml` 的 `named` 组。
+- 具体方法同时带上它所属的大类：DDPM / DDIM / LDM / DiT / Score SDE / Rectified Flow 以及 Flow Matching、Consistency Models 都加 `Diffusion`；VQ-VAE 加 `VAE`；ViT / CLIP 加 `Transformer`；ControlNet / T2I-Adapter / IP-Adapter 加 `Control` 和 `Stable Diffusion`。
+- 只在某一小节顺带提到的内容不打标签。完整规则写在 `tags.yml` 文件开头。
 - 现有标签不够用时，先在 `tags.yml` 里加一项（选好 `group`），再在笔记里用。不在 `tags.yml` 里的标签不会出现在筛选面板。
 - 可以用 `#tag=<slug>` 直接链接到筛选结果，比如 `/deep-learning/#tag=diffusion`。
 
