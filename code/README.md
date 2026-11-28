@@ -9,6 +9,7 @@
 | [`vae/`](vae/) | VAE / VQ-VAE 实验 |
 | [`gan/`](gan/) | GAN / DCGAN / WGAN-GP / VQGAN 实验 |
 | [`flow/`](flow/) | Flow Matching / Rectified Flow 实验 |
+| [`score/`](score/) | Score SDE 实验（Langevin、VP/VE、反向 SDE、概率流 ODE、似然） |
 | [`dit/`](dit/) | DiT 实现与实验 |
 | [`vitclip/`](vitclip/) | ViT 与 CLIP 实现与实验 |
 | [`systems/`](systems/) | 大规模训练与高效推理的示例代码 |
