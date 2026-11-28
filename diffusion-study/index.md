@@ -4,7 +4,7 @@ tags: [Diffusion, Math]
 keywords: >-
   Diffusion models, DDPM, forward process, reverse process, Markov chain, ELBO, KL divergence, posterior q(x_{t-1}|x_t,x_0), noise prediction, beta schedule, training loss, sampling.
 summary: >-
-  扩散模型（DDPM）的原理推导：前向过程如何逐步加噪并得到任意时刻的闭式解，反向过程为什么可以用高斯近似，ELBO 的两种分解，后验 q(x_{t-1}|x_t,x_0) 的均值和方差怎么推出来，以及训练目标为什么最后简化成预测噪声的 MSE。附 beta schedule 的选择、训练与采样算法、一个可运行的二维小例子和总结表。
+  扩散模型（DDPM）的原理推导：前向过程如何逐步加噪并得到任意时刻的闭式解，反向过程为什么可以用高斯近似，ELBO 的两种分解，已知 x₀ 时反向一步的后验均值和方差怎么推出来，以及训练目标为什么最后简化成预测噪声的 MSE。附 beta schedule 的选择、训练与采样算法、一个可运行的二维小例子和总结表。
 layout: note
 title: "Diffusion Models 扩散模型学习"
 description: "Diffusion models and DDPM from first principles: forward process, closed form q(x_t|x_0), reverse process, two ELBO decompositions, posterior mean and variance, the simplified noise-prediction loss, beta schedules, training and sampling."
