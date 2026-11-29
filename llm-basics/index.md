@@ -533,6 +533,8 @@ peppermint =>
 
 ### 7.2 监督微调（SFT）
 
+SFT 和 DPO 的完整实现（对话模板、只在回答上算损失、DPO 的推导和训练）见[后训练实战：SFT 和 DPO](/deep-learning/sft-dpo/#4-sft)，本节只介绍思路。
+
 收集"指令 → 好的回答"的示范数据（通常几万到几十万条，由人写或由更强的模型生成），用和预训练**完全相同的**下一个 token 损失继续训练。区别只有两点：
 
 - 数据是对话格式，用特殊 token 标出谁在说话，例如 `<|user|> ... <|assistant|> ...`；
@@ -568,7 +570,9 @@ InstructGPT 的结果是：13 亿参数的 RLHF 模型，人类评估更喜欢�
 
 ### 7.4 DPO：不训练奖励模型
 
-RLHF 的工程很复杂：要同时维护策略、参考模型、奖励模型和价值网络，PPO 也不太稳定。DPO（[Rafailov et al., 2023](https://arxiv.org/abs/2305.18290)）证明了 [式 (10)](#eq-10) 的最优策略可以用闭式表示，代回之后得到一个直接在偏好数据上训练的损失：
+完整推导、梯度的含义和从零实现见 [SFT 和 DPO 篇第 6 节](/deep-learning/sft-dpo/#6-dpo-的推导)。
+
+RLHF 的工程很复杂：要同时维护策略、参考模型（见[SFT 和 DPO 篇第 6.5 节](/deep-learning/sft-dpo/#65-β-和参考模型)）、奖励模型和价值网络，PPO 也不太稳定。DPO（[Rafailov et al., 2023](https://arxiv.org/abs/2305.18290)）证明了 [式 (10)](#eq-10) 的最优策略可以用闭式表示，代回之后得到一个直接在偏好数据（见[SFT 和 DPO 篇第 5.2 节](/deep-learning/sft-dpo/#52-偏好从哪来)）上训练的损失：
 
 <span id="eq-11"></span>
 

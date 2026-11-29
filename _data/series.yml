@@ -62,6 +62,7 @@
     - /llm-basics/
     - /gpt2-from-scratch/
     - /gpt2-to-llama/
+    - /sft-dpo/
 
 - name: "工程专题"
   desc: "多卡训练和推理加速，不依赖前面的内容，可以随时阅读。"
