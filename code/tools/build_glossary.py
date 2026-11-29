@@ -44,7 +44,7 @@ bad = 0
 out = []
 n = 0
 for g in groups:
-    out.append(f"## {g['group']}\n\n| 术语 | 是什么 | 详细讲解 |\n|---|---|---|")
+    out.append(f"## {g['group']}\n\n| 术语 | 英文 | 是什么 | 详细讲解 |\n|---|---|---|---|")
     for t in g["terms"]:
         links = []
         for i, ref in enumerate([t["home"]] + t.get("also", [])):
@@ -64,12 +64,7 @@ for g in groups:
             if check:
                 print(f"{'  also' if i else t['term']:<24} {slug:<26} {text}")
         link = links[0] + (("<br>另见 " + "；".join(links[1:])) if len(links) > 1 else "")
-        shown = []
-        for a in t.get("aka", []):  # aka also holds search variants; show each spelling once
-            if a.lower() not in t["term"].lower() and a.lower() not in [x.lower() for x in shown]:
-                shown.append(a)
-        name = t["term"] + (f"（{'、'.join(shown)}）" if shown else "")
-        out.append(f"| **{name}** | {t['gloss']} | {link} |")
+        out.append(f"| **{t['term']}** | {t.get('en', '')} | {t['gloss']} | {link} |")
         n += 1
     out.append("")
 
