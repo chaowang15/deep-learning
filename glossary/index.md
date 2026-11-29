@@ -54,7 +54,9 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **warmup** | learning-rate warmup | 训练开始时让学习率从很小线性增大，避免初期不稳定。 | [神经网络基础 · 5.2 学习率调度](/deep-learning/nn-basics/#52-学习率调度) |
 | **余弦调度** | cosine schedule | 学习率按余弦曲线从峰值平滑降到最小值。 | [神经网络基础 · 5.2 学习率调度](/deep-learning/nn-basics/#52-学习率调度) |
 | **EMA** | exponential moving average | 参数的指数滑动平均，扩散模型用 EMA 权重采样。 | [神经网络基础 · 5.3 EMA：参数的滑动平均](/deep-learning/nn-basics/#53-ema参数的滑动平均) |
-| **dropout** |  | 训练时随机把一部分激活置零的正则化方法。 | [神经网络基础 · 6. 正则化与 train / eval 模式](/deep-learning/nn-basics/#6-正则化与-train--eval-模式) |
+| **过拟合** | overfitting | 训练误差很低、在新数据上误差明显更高：模型记住了训练数据的噪声。 | [神经网络基础 · 6.1 欠拟合、过拟合与泛化](/deep-learning/nn-basics/#61-欠拟合过拟合与泛化) |
+| **正则化** | regularization | 防止过拟合的各种方法（L2 / L1 惩罚、dropout、数据增强等），不是归一化。 | [神经网络基础 · 6.2 正则化：L2 与 L1](/deep-learning/nn-basics/#62-正则化l2-与-l1) |
+| **dropout** |  | 训练时随机把一部分激活置零的正则化方法。 | [神经网络基础 · 6.3 Dropout](/deep-learning/nn-basics/#63-dropout) |
 | **感受野** | receptive field | 输出的一个位置能看到的输入区域大小。 | [神经网络基础 · 7.2 下采样与感受野](/deep-learning/nn-basics/#72-下采样与感受野) |
 | **转置卷积** | transposed convolution | 把特征图放大的可学习上采样层。 | [神经网络基础 · 7.3 转置卷积](/deep-learning/nn-basics/#73-转置卷积) |
 | **残差连接** | residual connection | 输出等于输入加上一个分支，让深层网络容易训练。 | [神经网络基础 · 8. 残差连接](/deep-learning/nn-basics/#8-残差连接) |
