@@ -37,8 +37,8 @@ description: "How IP-Adapter lets Stable Diffusion take an image as a prompt: CL
 
 - <a id="ref-1"></a>**[1] 主论文**：Ye et al. *IP-Adapter: Text Compatible Image Prompt Adapter for Text-to-Image Diffusion Models*. 2023. [arxiv.org/abs/2308.06721](https://arxiv.org/abs/2308.06721)。解耦 cross-attention、图像投影、训练数据和丢弃比例都来自这篇（第 3、4 节）。
 - <a id="ref-2"></a>**[2] 官方仓库**：tencent-ailab/IP-Adapter [github.com/tencent-ailab/IP-Adapter](https://github.com/tencent-ailab/IP-Adapter)。训练脚本、Plus / FaceID 等变体的实现。
-- <a id="ref-3"></a>**[3] Diffusers 文档**：Hugging Face Diffusers: IP-Adapter [huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter](https://huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter)。第 6 节的加载、调强度、缓存嵌入。
-- <a id="ref-4"></a>**[4] 权重**：h94/IP-Adapter [huggingface.co/h94/IP-Adapter](https://huggingface.co/h94/IP-Adapter)。第 6.4 节列出的各个权重文件。
+- <a id="ref-3"></a>**[3] Diffusers 文档**：Hugging Face Diffusers: IP-Adapter [huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter](https://huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter)。[第 6 节](#6-用-diffusers)的加载、调强度、缓存嵌入。
+- <a id="ref-4"></a>**[4] 权重**：h94/IP-Adapter [huggingface.co/h94/IP-Adapter](https://huggingface.co/h94/IP-Adapter)。[第 6.4 节](#64-常用权重)列出的各个权重文件。
 
 ## 0. 全文路线
 
@@ -69,7 +69,7 @@ IP-Adapter 的定位是：像 unCLIP 一样"给一张图就能用"，又像 Cont
 
 CLIP 的图像编码器和文本编码器是对齐训练的，它的图像嵌入天然编码了"这张图是什么、什么风格"这类语义，而不是像素细节。SD 1.5 版本的 IP-Adapter 用的是 OpenCLIP **ViT-H/14**，取的是它最后投影出来的全局图像嵌入（1024 维）。
 
-这也决定了 IP-Adapter 的能力边界：**它看到的是 CLIP 看到的东西**。语义、风格、配色、大致构图能传过去；精确的人脸身份、文字、细小的花纹就容易丢，这正是后面 Plus、FaceID 等变体要补的地方（7.1 节）。
+这也决定了 IP-Adapter 的能力边界：**它看到的是 CLIP 看到的东西**。语义、风格、配色、大致构图能传过去；精确的人脸身份、文字、细小的花纹就容易丢，这正是后面 Plus、FaceID 等变体要补的地方（[7.1 节](#71-变体)）。
 
 > **易错点**
 >
@@ -165,12 +165,12 @@ SD 1.5 的 U-Net 里有 16 个 cross-attention（编码器 6 个、中间 1 个�
 1. **投影不对。** 原来的 $$W_k, W_v$$ 是为文本 token 训练的，现在冻结了。图像 token 只能靠前面的小投影层去"模仿"文本 token 的分布，才能被 $$W_k, W_v$$ 正确理解，这个约束太紧。解耦以后，图像有自己可训练的 $$W_k', W_v'$$。
 2. **两种 token 在同一个 softmax 里抢注意力。** 拼在一起时，注意力权重在 81 个 token 上归一化，图像 token 多拿一点，文本 token 就少拿一点，两者互相挤占，也没有一个干净的旋钮来调图像的强度。解耦以后两个 softmax 各自归一化，$$\lambda$$ 就是图像分支的强度。
 
-T2I-Adapter 论文里的 style adapter 用的就是拼接的做法（见 [T2I-Adapter 篇](/deep-learning/t2i-adapter/) 4.1 节），IP-Adapter 可以看作对它的改进。
+T2I-Adapter 论文里的 style adapter 用的就是拼接的做法（见 [T2I-Adapter 篇4.1 节](/deep-learning/t2i-adapter/#41-数据和冻结)），IP-Adapter 可以看作对它的改进。
 
 ### 2.5 两个初始化细节
 
 - **$$W_k', W_v'$$ 从 $$W_k, W_v$$ 复制。** 起点上图像分支和文本分支"说同一种语言"，训练只需要在这个基础上调整，收敛更快。
-- **没有零初始化。** 和 ControlNet 的零卷积不同，图像分支在 $$\lambda = 1$$ 时从第一步就会改变输出（3.2 节的检查直接显示了这一点）。保证"能退回原模型"的是推理时的 $$\lambda = 0$$，而不是初始化。
+- **没有零初始化。** 和 ControlNet 的零卷积不同，图像分支在 $$\lambda = 1$$ 时从第一步就会改变输出（[3.2 节](#32-验证参数量和-λ--0)的检查直接显示了这一点）。保证"能退回原模型"的是推理时的 $$\lambda = 0$$，而不是初始化。
 
 > **易错点**
 >
@@ -289,7 +289,7 @@ with torch.no_grad():
 > **易错点**
 >
 > 1. **切分 token 的位置要和拼接一致。** 这里约定图像 token 在最后 `num_tokens` 个；如果拼接时放在前面、或者 Plus 版本换成了 16 个 token 而这里还写 4，代码不会报错，但文本和图像的 K、V 会错位。
-> 2. **CFG 的负分支也有图像 token。** 无条件分支用的是**全零图像嵌入**经过投影层得到的 token（和训练时"丢掉图像"的做法一致，见 4.2 节），不是直接去掉这 4 个 token。
+> 2. **CFG 的负分支也有图像 token。** 无条件分支用的是**全零图像嵌入**经过投影层得到的 token（和训练时"丢掉图像"的做法一致，见 [4.2 节](#42-丢弃策略)），不是直接去掉这 4 个 token。
 
 ## 4. 训练
 
@@ -314,7 +314,7 @@ with torch.no_grad():
 
 ### 4.3 训练一步
 
-用 3.1 节的模块，`unet` 是已经 `install_ip_adapter` 过的 `SD15UNet`；`vae`、文本编码器、图像编码器都冻结。图像编码器可以用 `transformers` 的 `CLIPVisionModelWithProjection`，它的 `.image_embeds` 就是 1024 维的全局嵌入：
+用 [3.1 节](#31-投影层和解耦-cross-attention)的模块，`unet` 是已经 `install_ip_adapter` 过的 `SD15UNet`；`vae`、文本编码器、图像编码器都冻结。图像编码器可以用 `transformers` 的 `CLIPVisionModelWithProjection`，它的 `.image_embeds` 就是 1024 维的全局嵌入：
 
 ```python
 import torch
@@ -394,7 +394,7 @@ IP-Adapter 改的是 cross-attention，ControlNet 和 T2I-Adapter 改的是卷�
 
 > **易错点**
 >
-> 1. **图像嵌入每次生成只需要算一次。** CLIP 编码器不依赖 $$z_t$$ 和 $$t$$，图像 token 在整个采样过程中不变。批量生成、或者同一张参考图配多个 prompt 时，把嵌入缓存下来（6.3 节）。
+> 1. **图像嵌入每次生成只需要算一次。** CLIP 编码器不依赖 $$z_t$$ 和 $$t$$，图像 token 在整个采样过程中不变。批量生成、或者同一张参考图配多个 prompt 时，把嵌入缓存下来（[6.3 节](#63-缓存图像嵌入)）。
 > 2. **参考图的背景也会被"学"过去。** CLIP 嵌入是整张图的语义，参考图里的背景、画框、文字水印都会影响结果。只想要主体时，先把参考图裁剪到主体。
 
 ## 6. 用 Diffusers
@@ -422,7 +422,7 @@ out = pipe(
 ).images[0]
 ```
 
-`load_ip_adapter` 会同时加载图像编码器（同一个仓库的 `models/image_encoder`，即 ViT-H/14），并把 U-Net 的 cross-attention 换成解耦版，也就是第 3 节做的事。`pipe.unload_ip_adapter()` 可以卸载，恢复原模型。 [[3]](#ref-3)
+`load_ip_adapter` 会同时加载图像编码器（同一个仓库的 `models/image_encoder`，即 ViT-H/14），并把 U-Net 的 cross-attention 换成解耦版，也就是[第 3 节](#3-sd-15-上的精确实现)做的事。`pipe.unload_ip_adapter()` 可以卸载，恢复原模型。 [[3]](#ref-3)
 
 ### 6.2 和 ControlNet 一起用
 
@@ -473,7 +473,7 @@ for prompt in ["a cat on a sofa", "a cat in the snow", "a cat in a spaceship"]:
 | `ip-adapter-plus_sd15.bin` | CLIP patch 特征 + resampler | 16 | 更贴近参考图的细节 |
 | `ip-adapter-plus-face_sd15.bin` | 同上，用裁好的人脸训练 | 16 | 人脸参考 |
 
-FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA（7.1 节）。SDXL 的权重在同一仓库的 `sdxl_models` 目录。
+FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA（[7.1 节](#71-变体)）。SDXL 的权重在同一仓库的 `sdxl_models` 目录。
 
 > **易错点**
 >

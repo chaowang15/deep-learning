@@ -35,13 +35,13 @@ description: "A complete DDPM implementation from scratch in PyTorch, formula by
 
 - <a id="ref-1"></a>**[1] 主论文**：Ho, Jain, Abbeel. *Denoising Diffusion Probabilistic Models*. NeurIPS 2020. [arxiv.org/abs/2006.11239](https://arxiv.org/abs/2006.11239)。前向加噪、预测噪声的训练目标、采样公式都来自这篇；官方代码（TensorFlow）在 [hojonathanho/diffusion](https://github.com/hojonathanho/diffusion)。
 - <a id="ref-2"></a>**[2] 写得很清楚的博客（适合最先看）**：Lilian Weng. *What are Diffusion Models?* [lilianweng.github.io/posts/2021-07-11-diffusion-models/](https://lilianweng.github.io/posts/2021-07-11-diffusion-models/)。从前向过程推到训练目标的完整推导，公式细节不清楚时先看这篇。
-- <a id="ref-3"></a>**[3] CFG**：Ho, Salimans. *Classifier-Free Diffusion Guidance*. 2022. [arxiv.org/abs/2207.12598](https://arxiv.org/abs/2207.12598)。第 9 节的训练时丢标签、采样时两路预测外推。
-- <a id="ref-4"></a>**[4] v-prediction**：Salimans, Ho. *Progressive Distillation for Fast Sampling of Diffusion Models*. ICLR 2022. [arxiv.org/abs/2202.00512](https://arxiv.org/abs/2202.00512)。第 10 节的 v 参数化出自这篇。
+- <a id="ref-3"></a>**[3] CFG**：Ho, Salimans. *Classifier-Free Diffusion Guidance*. 2022. [arxiv.org/abs/2207.12598](https://arxiv.org/abs/2207.12598)。[第 9 节](#9-条件生成与-classifier-free-guidance)的训练时丢标签、采样时两路预测外推。
+- <a id="ref-4"></a>**[4] v-prediction**：Salimans, Ho. *Progressive Distillation for Fast Sampling of Diffusion Models*. ICLR 2022. [arxiv.org/abs/2202.00512](https://arxiv.org/abs/2202.00512)。[第 10 节](#10-网络到底该预测什么εx-还是-v)的 v 参数化出自这篇。
 - <a id="ref-5"></a>**[5] 推导最完整的教程**：Calvin Luo. *Understanding Diffusion Models: A Unified Perspective*. 2022. [arxiv.org/abs/2208.11970](https://arxiv.org/abs/2208.11970)。从 VAE 讲到扩散模型，ELBO 每一步都写出来了，想把理论推一遍时看这篇；也可以看之前的笔记 [Diffusion Models 扩散模型学习](/deep-learning/diffusion-study/)。
 
 ## 背景：扩散模型想解决什么问题
 
-本节介绍后文用到的基础知识和基本概念。熟悉这些内容的读者可以直接阅读第 0 节。
+本节介绍后文用到的基础知识和基本概念。熟悉这些内容的读者可以直接阅读[第 0 节](#0-全文路线)。
 
 ### 生成模型在做什么
 
@@ -103,7 +103,7 @@ $$
 
 也就是先抽一个标准高斯噪声 $$\epsilon$$，再缩放、平移。本文所有"加噪"的公式都写成这种形式，代码里就是 `mu + sigma * torch.randn_like(x)`。对图像来说，每个像素独立地这样做，记作 $$\mathcal{N}(\mu, \sigma^2 I)$$，$$I$$ 是单位矩阵，表示各像素互相独立、方差相同。
 
-**② 两个独立高斯相加，方差相加。** 若 $$a \sim \mathcal{N}(0, \sigma_1^2)$$、$$b \sim \mathcal{N}(0, \sigma_2^2)$$ 互相独立，则 $$a + b \sim \mathcal{N}(0, \sigma_1^2 + \sigma_2^2)$$。第 4 节能把"加 $$t$$ 次噪声"合并成"加 1 次噪声"，靠的就是这一条。可以用几行代码验证：
+**② 两个独立高斯相加，方差相加。** 若 $$a \sim \mathcal{N}(0, \sigma_1^2)$$、$$b \sim \mathcal{N}(0, \sigma_2^2)$$ 互相独立，则 $$a + b \sim \mathcal{N}(0, \sigma_1^2 + \sigma_2^2)$$。[第 4 节](#4-前向加噪forward-process)能把"加 $$t$$ 次噪声"合并成"加 1 次噪声"，靠的就是这一条。可以用几行代码验证：
 
 ```python
 import torch
@@ -113,11 +113,11 @@ b = 0.8 * torch.randn(1_000_000)          # 标准差 0.8，方差 0.64
 print((a + b).var())                       # 约 1.0 = 0.36 + 0.64
 ```
 
-**③ 均方误差（MSE）。** $$\lVert y - \hat y \rVert^2$$，预测值和目标逐元素相减、平方、求平均，即 `F.mse_loss(pred, target)`。DDPM 的训练目标就是一个 MSE：网络预测的噪声和真实加进去的噪声之间的 MSE（第 6 节）。
+**③ 均方误差（MSE）。** $$\lVert y - \hat y \rVert^2$$，预测值和目标逐元素相减、平方、求平均，即 `F.mse_loss(pred, target)`。DDPM 的训练目标就是一个 MSE：网络预测的噪声和真实加进去的噪声之间的 MSE（[第 6 节](#6-训练)）。
 
 ### 数值示例：一个像素的训练和采样
 
-在进入代码之前，先用一个像素的具体数值演示训练和采样各一步（数字来自第 3 节 $$T = 300$$ 的调度表，第 $$t = 100$$ 步）：
+在进入代码之前，先用一个像素的具体数值演示训练和采样各一步（数字来自[第 3 节](#3-噪声调度noise-schedule) $$T = 300$$ 的调度表，第 $$t = 100$$ 步）：
 
 1. **加噪（训练时）。** 干净像素 $$x_0 = 0.6$$，抽到噪声 $$\epsilon = -1.2$$。第 100 步的两个系数是 $$\sqrt{\bar\alpha_{100}} = 0.844$$、$$\sqrt{1-\bar\alpha_{100}} = 0.537$$，所以带噪像素是
    $$x_{100} = 0.844 \times 0.6 + 0.537 \times (-1.2) = -0.138$$。
@@ -136,7 +136,7 @@ DDPM 分成训练和采样两条线，共用同一张噪声调度表和同一个
 | 训练 | 真实图像 $$x_0$$ | $$x_0 \to x_t$$（一步闭式加噪） | 预测加进去的噪声 | 2 数据 → 3 调度 → 4 前向 → 5 网络 → 6 训练 |
 | 采样 | 纯噪声 $$x_T$$ | $$x_T \to x_{T-1} \to \cdots \to x_0$$ | 每一步预测并去掉一部分噪声 | 7 DDPM 采样 → 8 DDIM → 9 条件生成与 CFG |
 
-第 10 节讨论网络除了噪声还能预测什么（$$x_0$$、$$v$$），第 11 节是一组不需要训练就能跑的自检，第 12 节是要点回顾。所有结果图都来自本文代码在 FashionMNIST（28×28 灰度服装图）上的真实运行。
+[第 10 节](#10-网络到底该预测什么εx-还是-v)讨论网络除了噪声还能预测什么（$$x_0$$、$$v$$），[第 11 节](#11-自检)是一组不需要训练就能跑的自检，[第 12 节](#12-要点回顾)是要点回顾。所有结果图都来自本文代码在 FashionMNIST（28×28 灰度服装图）上的真实运行。
 
 ## 1. 符号约定
 
@@ -153,8 +153,8 @@ DDPM 分成训练和采样两条线，共用同一张噪声调度表和同一个
 | $$\alpha_t = 1-\beta_t$$ | 第 $$t$$ 步信号保留比例 | `alphas[t-1]` | `[T]` |
 | $$\bar\alpha_t = \prod_{s=1}^{t}\alpha_s$$ | 累计信号保留比例 | `alpha_bars[t-1]` | `[T]` |
 | $$\bar\alpha_{t-1}$$，约定 $$\bar\alpha_0 = 1$$ | 上一步的累计比例 | `alpha_bars_prev[t-1]` | `[T]` |
-| $$\tilde\beta_t$$ | 反向过程的方差（第 7 节） | `posterior_variance[t-1]` | `[T]` |
-| $$\epsilon_\theta(x_t, t)$$ | 网络预测的噪声（第 5 节） | `pred_noise` | `[B, C, H, W]` |
+| $$\tilde\beta_t$$ | 反向过程的方差（[第 7 节](#7-采样反向过程)） | `posterior_variance[t-1]` | `[T]` |
+| $$\epsilon_\theta(x_t, t)$$ | 网络预测的噪声（[第 5 节](#5-噪声预测网络)） | `pred_noise` | `[B, C, H, W]` |
 
 其中 $$B$$ 是 batch 大小，$$C, H, W$$ 是通道数和图像尺寸（灰度 28×28 时为 `1, 28, 28`，RGB 32×32 时为 `3, 32, 32`）。
 
@@ -199,7 +199,7 @@ DDPM 分成训练和采样两条线，共用同一张噪声调度表和同一个
 <figcaption>训练时前三部分之间的数据流和 tensor shape。框里用的是代码变量名，对应的公式见下。</figcaption>
 </figure>
 
-图中"前向加噪"一步做的就是（第 4 节详细推导）：
+图中"前向加噪"一步做的就是（[第 4 节](#4-前向加噪forward-process)详细推导）：
 
 $$
 x_t = \sqrt{\bar\alpha_t}\, x_0 + \sqrt{1-\bar\alpha_t}\, \epsilon
@@ -269,7 +269,7 @@ $$
 - $$\alpha_t$$：单步之后信号保留的比例；
 - $$\bar\alpha_t$$：从 $$x_0$$ 走到第 $$t$$ 步，信号累计保留的比例，随 $$t$$ 单调下降。
 
-第 7 节反向采样要用的两个量也在这里一次算好。反向一步的均值和方差是：
+[第 7 节](#7-采样反向过程)反向采样要用的两个量也在这里一次算好。反向一步的均值和方差是：
 
 $$
 \mu_\theta(x_t, t) = \frac{1}{\sqrt{\alpha_t}}\Big(x_t - \frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\,\epsilon_\theta(x_t, t)\Big),\qquad
@@ -332,7 +332,7 @@ $$T = 300$$ 时几个时间步的数值（表头是论文的 $$t$$，代码下�
 
 > **易错点**
 >
-> 1. **下标差一位。** 见第 1 节。写采样循环时，代码里要写 `for i in reversed(range(T))`，`i` 从 `T-1` 走到 `0`；写成 `range(T, 0, -1)` 会在 `i = T` 时越界。
+> 1. **下标差一位。** 见[第 1 节](#1-符号约定)。写采样循环时，代码里要写 `for i in reversed(range(T))`，`i` 从 `T-1` 走到 `0`；写成 `range(T, 0, -1)` 会在 `i = T` 时越界。
 > 2. **`cumprod` 包含当前这一项。** `alpha_bars[i]` $$= \alpha_1 \cdots \alpha_{i+1}$$（代码里就是 `alphas[0] * … * alphas[i]`），不是到 `alphas[i-1]` 为止。手推时很容易少乘一项，导致和代码差一步。
 > 3. **`alpha_bars_prev` 要在最前面补 1。** $$t=1$$ 时"上一步"就是干净图像 $$x_0$$，信号保留比例为 1。注意 `torch.cat` 只接受 tensor，所以要写 `torch.ones(1, device=device)` 而不是 Python 的 `1.0`，并且要和 `alpha_bars` 在同一个 device 上，否则会报错。
 > 4. **$$\tilde\beta_1 = 0$$ 是故意的。** 因为 $$\bar\alpha_0 = 1$$，分子为 0：采样的最后一步只取均值，不再加噪声。副作用是，以后如果要用 $$\log \tilde\beta_t$$（比如学习方差的改进版 DDPM），会出现 `log(0) = -inf`，常见做法是用 $$\tilde\beta_2$$ 替换第一项再取 log。
@@ -367,7 +367,7 @@ $$
 - **训练时不用循环**：随机抽一个 $$t$$，一步算出 $$x_t$$。
 - **训练目标就是 $$\epsilon$$**：网络看到 $$(x_t, t)$$，去预测当初加进去的那份噪声 $$\epsilon$$。所以实现时要把 $$\epsilon$$ 一起返回。
 
-另外注意两个系数的平方和恒等于 1：$$(\sqrt{\bar\alpha_t})^2 + (\sqrt{1-\bar\alpha_t})^2 = 1$$。如果 $$x_0$$ 的方差接近 1，$$x_t$$ 的方差在每个时刻都保持在 1 附近，不会爆掉或塌缩。这也是第 2 节要把数据归一化的另一个原因。
+另外注意两个系数的平方和恒等于 1：$$(\sqrt{\bar\alpha_t})^2 + (\sqrt{1-\bar\alpha_t})^2 = 1$$。如果 $$x_0$$ 的方差接近 1，$$x_t$$ 的方差在每个时刻都保持在 1 附近，不会爆掉或塌缩。这也是[第 2 节](#2-数据归一化)要把数据归一化的另一个原因。
 
 ### 4.2 代码
 
@@ -399,7 +399,7 @@ def q_sample(x0, t, sqrt_alpha_bars, sqrt_one_minus_alpha_bars, noise=None):
     return xt, noise   # noise 就是训练目标 ε
 ```
 
-训练时的用法（第 6 节会完整写出来）：
+训练时的用法（[第 6 节](#6-训练)会完整写出来）：
 
 ```python
 t = torch.randint(0, T, (x0.shape[0],))          # [B]，每张图随机一个时间步
@@ -413,7 +413,7 @@ xt, noise = q_sample(x0, t, sched["sqrt_alpha_bars"], sched["sqrt_one_minus_alph
 > 2. **`t` 是向量不是标量。** 每张图独立随机抽时间步，一个 batch 就能覆盖多个噪声水平，梯度方差更小。`sqrt_alpha_bars[t]` 是用整数 tensor 做索引，一次取出 $$B$$ 个系数。
 > 3. **索引必须是 `long`，并且和表在同一个 device 上。** 调度表通常在 CPU 上建好，图像在 GPU / MPS 上；用 GPU 上的 `t` 去索引 CPU 上的表会报 device 不一致。上面的代码统一搬到 `x0.device`，并把系数转成 `x0.dtype`，以后用半精度训练时也不会因为 float32 × float16 发生类型提升。
 > 4. **一定要返回同一份 `noise`。** 训练 loss 是 $$\lVert \epsilon - \epsilon_\theta(x_t, t) \rVert^2$$，目标必须是**生成这个 $$x_t$$ 时用的那份噪声**。如果在外面另外随机一份当目标，目标和输入就没有关系了，loss 永远降不下去。
-> 5. **允许从外面传入 `noise`。** 检查代码时传一份固定的噪声，就能把结果和公式逐元素对比（见第 11 节）。
+> 5. **允许从外面传入 `noise`。** 检查代码时传一份固定的噪声，就能把结果和公式逐元素对比（见[第 11 节](#11-自检)）。
 
 ### 4.3 结果
 
@@ -423,8 +423,8 @@ FashionMNIST 上的前向加噪，每行一张图，第一列是 $$x_0$$，后�
 
 几个观察：
 
-1. $$t \le 50$$ 时图像几乎不变，噪声主要在中后段才快速占上风，和第 3 节的曲线一致。
-2. **$$T = 300$$ 时最后一步并不是纯噪声**：$$\sqrt{\bar\alpha_{300}} \approx 0.22$$，仔细看最后一列仍能隐约看到轮廓。DDPM 原论文用 $$T = 1000$$、同样的 $$\beta$$ 范围，$$\sqrt{\bar\alpha_{1000}} \approx 0.006$$，才接近纯噪声。这里选 300 是为了在小数据集上训练、采样更快；代价是采样起点 $$x_T \sim \mathcal{N}(0, I)$$ 和真实的 $$x_T$$ 分布有偏差。这一点在第 10 节讨论误差放大时还会用到。
+1. $$t \le 50$$ 时图像几乎不变，噪声主要在中后段才快速占上风，和[第 3 节](#3-噪声调度noise-schedule)的曲线一致。
+2. **$$T = 300$$ 时最后一步并不是纯噪声**：$$\sqrt{\bar\alpha_{300}} \approx 0.22$$，仔细看最后一列仍能隐约看到轮廓。DDPM 原论文用 $$T = 1000$$、同样的 $$\beta$$ 范围，$$\sqrt{\bar\alpha_{1000}} \approx 0.006$$，才接近纯噪声。这里选 300 是为了在小数据集上训练、采样更快；代价是采样起点 $$x_T \sim \mathcal{N}(0, I)$$ 和真实的 $$x_T$$ 分布有偏差。这一点在[第 10 节](#10-网络到底该预测什么εx-还是-v)讨论误差放大时还会用到。
 
 ### 4.4 可视化技巧：一次算出"每张图 × 每个时间步"
 
@@ -651,7 +651,7 @@ class SpatialSelfAttention(nn.Module):
 
 ### 6.1 是什么、为什么
 
-训练不需要走完整条链。每个 batch 只做四件事：随机抽时间步、随机抽噪声、用第 4 节的闭式公式一步造出 $$x_t$$、让网络预测那份噪声 [[1]](#ref-1)：
+训练不需要走完整条链。每个 batch 只做四件事：随机抽时间步、随机抽噪声、用[第 4 节](#4-前向加噪forward-process)的闭式公式一步造出 $$x_t$$、让网络预测那份噪声 [[1]](#ref-1)：
 
 $$
 t \sim \operatorname{Uniform}\{1,\dots,T\},\qquad
@@ -668,7 +668,7 @@ $$
 两个常见问题：
 
 - **为什么每张图随机抽 $$t$$？** 网络要在所有噪声水平下都会去噪。同一个 batch 里的图各自抽一个 $$t$$，一次前向就覆盖了很多噪声水平。
-- **为什么预测噪声，而不是直接预测 $$x_0$$？** 训练时真实噪声 $$\epsilon$$ 是已知的，目标始终是方差为 1 的标准高斯，尺度稳定；而且预测噪声和 score matching 等价，DDPM 论文实验里效果也最好。第 10 节会把 $$\epsilon$$、$$x_0$$、$$v$$ 三种目标放在一起比较。
+- **为什么预测噪声，而不是直接预测 $$x_0$$？** 训练时真实噪声 $$\epsilon$$ 是已知的，目标始终是方差为 1 的标准高斯，尺度稳定；而且预测噪声和 score matching 等价，DDPM 论文实验里效果也最好。[第 10 节](#10-网络到底该预测什么εx-还是-v)会把 $$\epsilon$$、$$x_0$$、$$v$$ 三种目标放在一起比较。
 
 ### 6.2 代码
 
@@ -715,7 +715,7 @@ def train_ddpm(model, optimizer, dataloader, sched, num_epochs, device):
 
 > **易错点**
 >
-> 1. **loss 的目标必须是 `q_sample` 返回的那份 `noise`。** 见第 4 节。
+> 1. **loss 的目标必须是 `q_sample` 返回的那份 `noise`。** 见[第 4 节](#4-前向加噪forward-process)。
 > 2. **`torch.randint(0, T, ...)` 的上界不包含 `T`。** 得到的是 `0 … T-1`，正好是所有合法下标；写成 `randint(1, T+1)` 就会越界。
 > 3. **记录 loss 用 `.item()` 或 `.detach()`。** 直接把带计算图的 `loss` 存进列表，计算图不会释放，显存（内存）会一直涨。
 > 4. **loss 下降得快、之后很平是正常的。** 预测噪声的 MSE 在大 $$t$$ 时很容易（$$x_t$$ 几乎就是噪声），在小 $$t$$ 时很难（噪声很弱，难分辨），平均下来会很快降下来，然后几乎持平（本文的运行在 1000 步时约 0.09，4000 步时约 0.077）。loss 不能直接反映生成质量，要看采样结果。
@@ -723,7 +723,7 @@ def train_ddpm(model, optimizer, dataloader, sched, num_epochs, device):
 
 ### 6.3 结果
 
-在 FashionMNIST 上训练：Tiny U-Net（`base_channels=48`，约 46 万参数）、$$T=300$$、batch 128、AdamW 学习率 $$10^{-3}$$、4000 步，CPU 上约 25 分钟。这里训练的其实是第 9 节的带类别条件的版本（10% 的样本丢掉类别标签），所以同一个模型既能无条件生成，也能按类别生成。
+在 FashionMNIST 上训练：Tiny U-Net（`base_channels=48`，约 46 万参数）、$$T=300$$、batch 128、AdamW 学习率 $$10^{-3}$$、4000 步，CPU 上约 25 分钟。这里训练的其实是[第 9 节](#9-条件生成与-classifier-free-guidance)的带类别条件的版本（10% 的样本丢掉类别标签），所以同一个模型既能无条件生成，也能按类别生成。
 
 ![训练 loss](/deep-learning/assets/ddpm-from-scratch/loss.png)
 
@@ -747,7 +747,7 @@ $$
 \tilde\beta_t = \frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\,\beta_t
 $$
 
-采样时 $$x_0$$ 未知，但网络给出了噪声估计，由第 4 节的闭式公式反解就得到 $$x_0$$ 的估计：
+采样时 $$x_0$$ 未知，但网络给出了噪声估计，由[第 4 节](#4-前向加噪forward-process)的闭式公式反解就得到 $$x_0$$ 的估计：
 
 $$
 \hat x_0 = \frac{x_t - \sqrt{1-\bar\alpha_t}\,\epsilon_\theta(x_t, t)}{\sqrt{\bar\alpha_t}}
@@ -760,7 +760,7 @@ $$
 x_{t-1} = \mu_\theta(x_t, t) + \sigma_t z,\quad z \sim \mathcal{N}(0, I)\ }
 $$
 
-其中 $$\sigma_t^2 = \tilde\beta_t$$（第 3 节已经算好的 `posterior_variance`）。最后一步 $$t = 1$$ 时 $$\tilde\beta_1 = 0$$，不加噪声。$$z$$ 是每一步**新抽**的随机噪声，不是网络输出，它让生成有多样性。
+其中 $$\sigma_t^2 = \tilde\beta_t$$（[第 3 节](#3-噪声调度noise-schedule)已经算好的 `posterior_variance`）。最后一步 $$t = 1$$ 时 $$\tilde\beta_1 = 0$$，不加噪声。$$z$$ 是每一步**新抽**的随机噪声，不是网络输出，它让生成有多样性。
 
 ### 7.2 代码
 
@@ -811,8 +811,8 @@ def sample_ddpm(model, shape, sched, device):
 > 2. **循环变量是 Python int，网络要的是 `[B]` tensor。** `p_sample` 里用 `torch.full` 构造；查系数表时直接用 int 下标，得到的是标量，不需要 `view(-1, 1, 1, 1)`。
 > 3. **最后一步不加噪声。** `t_index == 0` 时直接返回均值。即使忘了判断，因为 $$\tilde\beta_1 = 0$$ 也只是乘了 0；但如果改用 $$\sigma_t^2 = \beta_t$$（另一种常见选择，$$\beta_1 \ne 0$$），就会在最后一步多加一层噪声。
 > 4. **`@torch.no_grad()` 和 `model.eval()`。** 采样要跑 $$T$$ 次前向，不关梯度会保存整条链的计算图，内存很快爆掉。
-> 5. **采样慢是 DDPM 的固有问题。** 生成一批图要做 $$T$$ 次网络前向（这里 300 次，原论文 1000 次）。第 8 节的 DDIM 就是为了解决这个问题。
-> 6. **显示前要 `clamp` 和反归一化。** 输出 $$x_0$$ 大致在 $$[-1, 1]$$，但可能略微越界，用第 2 节的 `denormalize` 处理。有的实现还会在每一步把 $$\hat x_0$$ 裁到 $$[-1, 1]$$ 再算均值，第 10 节的统一写法里会看到。
+> 5. **采样慢是 DDPM 的固有问题。** 生成一批图要做 $$T$$ 次网络前向（这里 300 次，原论文 1000 次）。[第 8 节](#8-ddim少步采样)的 DDIM 就是为了解决这个问题。
+> 6. **显示前要 `clamp` 和反归一化。** 输出 $$x_0$$ 大致在 $$[-1, 1]$$，但可能略微越界，用[第 2 节](#2-数据归一化)的 `denormalize` 处理。有的实现还会在每一步把 $$\hat x_0$$ 裁到 $$[-1, 1]$$ 再算均值，[第 10 节](#10-网络到底该预测什么εx-还是-v)的统一写法里会看到。
 
 ### 7.3 结果
 
@@ -826,7 +826,7 @@ def sample_ddpm(model, shape, sched, device):
 
 和前向过程正好相反：前面的大部分步骤只是在噪声里确定大致轮廓，衣服的细节集中在最后几十步才出现。
 
-这个小模型只训练了 4000 步，无条件样本能看出是衣服、鞋、包，但边缘和纹理还比较乱。加大网络、训练更久、加上 EMA 都会明显改善；下面第 9 节加上类别条件后效果也好很多。
+这个小模型只训练了 4000 步，无条件样本能看出是衣服、鞋、包，但边缘和纹理还比较乱。加大网络、训练更久、加上 EMA 都会明显改善；下面[第 9 节](#9-条件生成与-classifier-free-guidance)加上类别条件后效果也好很多。
 
 ### 7.4 总结：训练和采样的完整流程
 
@@ -841,13 +841,13 @@ def sample_ddpm(model, shape, sched, device):
 | 5 | loss $$= \lVert \epsilon - \hat\epsilon \rVert^2$$，反向传播、更新参数（`ddpm_training_step`） | $$x_{t-1} = \mu_\theta + \sigma_t z$$，$$t = 1$$ 时不加噪声（`p_sample`） |
 | 6 | | 循环结束得到 $$x_0$$，反归一化后保存（`denormalize`） |
 
-两边共用的只有两样东西：第 3 节的调度表和第 5 节的网络。训练时网络每次只看**一个**随机时间步，采样时它被依次调用 $$T$$ 次；训练从不跑完整的链，采样必须跑完。
+两边共用的只有两样东西：[第 3 节](#3-噪声调度noise-schedule)的调度表和[第 5 节](#5-噪声预测网络)的网络。训练时网络每次只看**一个**随机时间步，采样时它被依次调用 $$T$$ 次；训练从不跑完整的链，采样必须跑完。
 
 ## 8. DDIM：少步采样
 
 ### 8.1 是什么、为什么
 
-DDIM 的出发点：训练目标只用到了边缘分布 $$q(x_t \mid x_0)$$（第 4 节的闭式公式），从来没用过"相邻两步"的转移。所以可以**不改训练、不重训模型**，换一种反向过程，从 $$t$$ 直接跳到更早的任意一步 $$s < t$$。
+DDIM 的出发点：训练目标只用到了边缘分布 $$q(x_t \mid x_0)$$（[第 4 节](#4-前向加噪forward-process)的闭式公式），从来没用过"相邻两步"的转移。所以可以**不改训练、不重训模型**，换一种反向过程，从 $$t$$ 直接跳到更早的任意一步 $$s < t$$。
 
 这一节只给出实现。为什么能跳步、为什么跳了步还准（ODE 解释）、DDIM 反演以及更多实验，见单独的一篇 [DDIM：为什么能跳步采样，以及怎么实现](/deep-learning/ddim/)。
 
@@ -1129,7 +1129,7 @@ with torch.no_grad():
 
 ## 12. 要点回顾
 
-- **为什么可以一步从 $$x_0$$ 得到 $$x_t$$？** 每步都是线性高斯，高斯的线性组合仍是高斯，均值系数累乘成 $$\sqrt{\bar\alpha_t}$$，方差合并成 $$1-\bar\alpha_t$$（第 4.1 节的两步展开）。
+- **为什么可以一步从 $$x_0$$ 得到 $$x_t$$？** 每步都是线性高斯，高斯的线性组合仍是高斯，均值系数累乘成 $$\sqrt{\bar\alpha_t}$$，方差合并成 $$1-\bar\alpha_t$$（[第 4.1 节](#41-是什么为什么)的两步展开）。
 - **前向过程有可学习参数吗？** 没有，$$\beta_t$$ 是预先定好的。学习只发生在反向过程，也就是预测噪声的网络。
 - **为什么数据要归一化到 $$[-1, 1]$$？** 和标准高斯噪声的尺度匹配，保证 $$x_t$$ 方差稳定在 1 左右；也让 $$x_T$$ 接近 $$\mathcal{N}(0, I)$$，采样才有合理的起点。
 - **训练时 $$t$$ 为什么每张图各抽一个？** 一次前向就覆盖多个噪声水平，梯度方差更小。实现上要注意 `[B] → [B, 1, 1, 1]` 的广播。

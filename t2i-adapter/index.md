@@ -37,7 +37,7 @@ T2I-Adapter 的出发点是：控制信号并不需要这么大的网络，一�
 
 - <a id="ref-1"></a>**[1] 主论文**：Mou et al. *T2I-Adapter: Learning Adapters to Dig out More Controllable Ability for Text-to-Image Diffusion Models*. AAAI 2024. [arxiv.org/abs/2302.08453](https://arxiv.org/abs/2302.08453)。结构（论文图 3）、多尺度特征相加、组合控制、三次方时间步采样都来自这篇。
 - <a id="ref-2"></a>**[2] 官方仓库**：TencentARC/T2I-Adapter [github.com/TencentARC/T2I-Adapter](https://github.com/TencentARC/T2I-Adapter)。各种条件的 adapter 权重和训练代码。
-- <a id="ref-3"></a>**[3] Diffusers 文档**：Hugging Face Diffusers: T2I-Adapter [huggingface.co/docs/diffusers/en/using-diffusers/t2i_adapter](https://huggingface.co/docs/diffusers/en/using-diffusers/t2i_adapter)。第 6 节的推理和 `MultiAdapter`。
+- <a id="ref-3"></a>**[3] Diffusers 文档**：Hugging Face Diffusers: T2I-Adapter [huggingface.co/docs/diffusers/en/using-diffusers/t2i_adapter](https://huggingface.co/docs/diffusers/en/using-diffusers/t2i_adapter)。[第 6 节](#6-用-diffusers)的推理和 `MultiAdapter`。
 
 ## 0. 全文路线
 
@@ -192,7 +192,7 @@ $$
 
 50 步采样时，T2I-Adapter 的额外开销是 1 次小网络前向；ControlNet 是 50 次（开 CFG 的话再乘 2）"半个 U-Net"的前向。这是论文强调"简单、轻量"的主要原因。
 
-代价也来自这里：adapter 不知道当前噪声有多大，只能给所有时间步同一份引导。ControlNet 可以在高噪声阶段管构图、低噪声阶段管细节，adapter 不行。4.2 节的时间步采样技巧就是为了缓解这个问题。
+代价也来自这里：adapter 不知道当前噪声有多大，只能给所有时间步同一份引导。ControlNet 可以在高噪声阶段管构图、低噪声阶段管细节，adapter 不行。[4.2 节](#42-非均匀的时间步采样)的时间步采样技巧就是为了缓解这个问题。
 
 ### 2.5 多个 adapter 组合
 
@@ -206,8 +206,8 @@ $$
 
 > **易错点**
 >
-> 1. **特征是加在 block 内部，不是加在 skip 上。** 自己实现时如果把 adapter 特征当成 ControlNet 残差加在 skip 上，代码能跑，但条件不会传到更深的编码器层，效果会差很多。在 Diffusers 里就是用错了参数名（见 6.3 节）。
-> 2. **adapter 没有零初始化。** 和 ControlNet 不同，论文的 adapter 用普通初始化，训练开始时就会扰动 U-Net 的特征。第 5 节的小实验里，第 0 步的生成结果已经被明显打乱；好处是没有 ControlNet 那种"前几百步不动、然后突然收敛"，控制效果从第一步就开始上升。如果希望训练起点精确等于原模型，可以在每个输出后面加一个零初始化的 1×1 卷积，这是可选的改法，不是论文的原始做法。
+> 1. **特征是加在 block 内部，不是加在 skip 上。** 自己实现时如果把 adapter 特征当成 ControlNet 残差加在 skip 上，代码能跑，但条件不会传到更深的编码器层，效果会差很多。在 Diffusers 里就是用错了参数名（见 [6.3 节](#63-自己写训练一步)）。
+> 2. **adapter 没有零初始化。** 和 ControlNet 不同，论文的 adapter 用普通初始化，训练开始时就会扰动 U-Net 的特征。[第 5 节](#5-实验在-fashionmnist-上训练一个-canny-adapter)的小实验里，第 0 步的生成结果已经被明显打乱；好处是没有 ControlNet 那种"前几百步不动、然后突然收敛"，控制效果从第一步就开始上升。如果希望训练起点精确等于原模型，可以在每个输出后面加一个零初始化的 1×1 卷积，这是可选的改法，不是论文的原始做法。
 > 3. **只算一次是推理时的事。** 训练时每个 batch 的条件图不同，adapter 每步都要前向和反向。
 
 ## 3. SD 1.5 上的精确实现
@@ -380,17 +380,17 @@ t = sample_timesteps_cubic(100000)
 print((t >= 500).float().mean())                                 # 约 0.79；均匀采样是 0.5
 ```
 
-这和 2.4 节说的局限是一回事：adapter 只能给所有时间步同一份特征，那就让它优先学好最影响结构的那些时间步。
+这和 [2.4 节](#24-为什么只需要算一次)说的局限是一回事：adapter 只能给所有时间步同一份特征，那就让它优先学好最影响结构的那些时间步。
 
 > **易错点**
 >
 > 1. **条件图要和图像严格对齐。** 数据增强（随机裁剪、翻转）必须对图像和条件图做完全相同的变换，否则学到的是错位的控制。
 > 2. **预处理要和推理时一致。** 训练用 PiDiNet 提的草图，推理时给手绘草图，或者训练时 Canny 阈值 100/200、推理时换成别的阈值，效果都会打折扣。
-> 3. **latent 要乘 `scaling_factor`。** 和所有 SD 训练一样，VAE 编码出的 latent 要乘 0.18215 再加噪声（6.3 节的代码），漏了不会报错，但训练出来的 adapter 和底模的分布对不上。
+> 3. **latent 要乘 `scaling_factor`。** 和所有 SD 训练一样，VAE 编码出的 latent 要乘 0.18215 再加噪声（[6.3 节](#63-自己写训练一步)的代码），漏了不会报错，但训练出来的 adapter 和底模的分布对不上。
 
 ## 5. 实验：在 FashionMNIST 上训练一个 Canny adapter
 
-用和 [ControlNet 篇](/deep-learning/controlnet/)第 4 节**完全相同**的设置，只把 ControlNet 分支换成 T2I-Adapter，这样两者可以直接比：
+用和 [ControlNet 篇第 4 节](/deep-learning/controlnet/#4-实验在-fashionmnist-上训练一个-canny-controlnet)**完全相同**的设置，只把 ControlNet 分支换成 T2I-Adapter，这样两者可以直接比：
 
 - 冻结的 base：DDPM 篇里训练好的类别条件 Tiny U-Net（FashionMNIST，$$T = 300$$，基础通道 48，46 万参数），它有两个分辨率（$$28 \times 28$$ 和 $$14 \times 14$$）；
 - 条件：OpenCV Canny（阈值 50/150）提取的边缘图；
@@ -521,7 +521,7 @@ pipe = StableDiffusionAdapterPipeline.from_pretrained(
 print(adapter.config.in_channels)          # 条件图通道数要和它一致：草图/Canny 是 1，深度/姿态是 3
 ```
 
-`adapter_conditioning_factor` 对应 4.2 节的观察：设成 0.5 表示只在前一半（高噪声）的去噪步上加 adapter 特征，后一半让模型自由生成细节。结构基本不变，纹理和细节往往更自然。
+`adapter_conditioning_factor` 对应 [4.2 节](#42-非均匀的时间步采样)的观察：设成 0.5 表示只在前一半（高噪声）的去噪步上加 adapter 特征，后一半让模型自由生成细节。结构基本不变，纹理和细节往往更自然。
 
 ### 6.2 组合多个 adapter
 
@@ -541,7 +541,7 @@ out = pipe(
 
 ### 6.3 自己写训练一步
 
-和 [ControlNet 篇](/deep-learning/controlnet/) 7.2 节的训练一步相比，有三处不同：adapter 不吃 $$z_t$$ 和 $$t$$；时间步用三次方采样；特征通过 `down_intrablock_additional_residuals` 传给 U-Net。
+和 [ControlNet 篇7.2 节](/deep-learning/controlnet/#72-训练一步)的训练一步相比，有三处不同：adapter 不吃 $$z_t$$ 和 $$t$$；时间步用三次方采样；特征通过 `down_intrablock_additional_residuals` 传给 U-Net。
 
 ```python
 import torch
@@ -574,7 +574,7 @@ def t2i_adapter_training_step(batch, vae, text_encoder, unet, adapter, noise_sch
 
 > **易错点**
 >
-> 1. **参数名是 `down_intrablock_additional_residuals`。** 早期版本的 Diffusers 用 `down_block_additional_residuals` 传 T2I-Adapter 特征，靠特征个数来区分是 adapter 还是 ControlNet，现在这条路已经废弃。用错参数名时，特征会被当作 ControlNet 残差加到 skip 上（2.3 节的区别），效果明显变差。
+> 1. **参数名是 `down_intrablock_additional_residuals`。** 早期版本的 Diffusers 用 `down_block_additional_residuals` 传 T2I-Adapter 特征，靠特征个数来区分是 adapter 还是 ControlNet，现在这条路已经废弃。用错参数名时，特征会被当作 ControlNet 残差加到 skip 上（[2.3 节](#23-具体加在哪一层)的区别），效果明显变差。
 > 2. **每次调用都传一个新列表。** U-Net 内部会从这个列表里逐个 `pop` 特征，同一个列表第二次传进去就是空的。采样循环里复用特征时，传 `[f.clone() for f in feats]` 或至少 `list(feats)`；pipeline 内部就是这么做的。
 > 3. **CFG 时特征也要复制。** 有条件和无条件两个分支都要加 adapter 特征（条件图不随 prompt 变），batch 拼接时特征也要沿 batch 维复制一份。
 

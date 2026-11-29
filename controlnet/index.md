@@ -40,7 +40,7 @@ description: "How ControlNet adds edge, depth and pose control to a frozen diffu
 
 - <a id="ref-1"></a>**[1] 主论文**：Zhang, Rao, Agrawala. *Adding Conditional Control to Text-to-Image Diffusion Models*. ICCV 2023. [arxiv.org/abs/2302.05543](https://arxiv.org/abs/2302.05543)。可训练拷贝、零卷积、突然收敛、guess mode 都来自这篇。
 - <a id="ref-2"></a>**[2] 官方仓库**：lllyasviel/ControlNet [github.com/lllyasviel/ControlNet](https://github.com/lllyasviel/ControlNet)。各种条件图的预处理器和 SD 1.5 的 ControlNet 权重。
-- <a id="ref-3"></a>**[3] Diffusers 训练文档**：Hugging Face Diffusers: ControlNet training [huggingface.co/docs/diffusers/en/training/controlnet](https://huggingface.co/docs/diffusers/en/training/controlnet)。第 7 节训练和推理代码对应的官方脚本说明。
+- <a id="ref-3"></a>**[3] Diffusers 训练文档**：Hugging Face Diffusers: ControlNet training [huggingface.co/docs/diffusers/en/training/controlnet](https://huggingface.co/docs/diffusers/en/training/controlnet)。[第 7 节](#7-用-diffusers-训练和推理)训练和推理代码对应的官方脚本说明。
 
 ## 0. 全文路线
 
@@ -187,7 +187,7 @@ $$
 > **易错点**
 >
 > 1. **残差加在 skip 和中间层上，不加在编码器的主路径上。** 冻结 U-Net 的编码器照常计算，控制残差只影响"传给解码器的东西"。加到编码器主路径上会改变后面所有层的输入，这已经不是 ControlNet 的结构了。
-> 2. **拷贝不需要解码器。** ControlNet 的任务是产生修正量，最终输出仍由冻结的解码器负责。所以拷贝只是"半个 U-Net"，参数量约为原 U-Net 的 42%（第 5 节）。
+> 2. **拷贝不需要解码器。** ControlNet 的任务是产生修正量，最终输出仍由冻结的解码器负责。所以拷贝只是"半个 U-Net"，参数量约为原 U-Net 的 42%（[第 5 节](#5-sd-15-上的精确-controlnet)）。
 > 3. **条件图只有一张，但 ControlNet 每一步都要重新算。** 残差依赖当前的 $$z_t$$ 和 $$t$$，不能只算一次缓存起来。推理时间因此增加约一半。
 
 ### 2.3 为什么要零初始化
@@ -198,7 +198,7 @@ $$
 \tilde h_i = h_i + \underbrace{\text{随机噪声}}_{\text{立刻破坏原模型}}
 $$
 
-原模型的输出被打乱，训练的前一段时间要先花在"把这些随机扰动消掉"上，而且大梯度会一路传回拷贝，把从原模型继承来的好权重也搅乱。零初始化保证起点就是原模型，训练只在它的基础上一点点加控制。4.3 节的实验会直接对比两种初始化。
+原模型的输出被打乱，训练的前一段时间要先花在"把这些随机扰动消掉"上，而且大梯度会一路传回拷贝，把从原模型继承来的好权重也搅乱。零初始化保证起点就是原模型，训练只在它的基础上一点点加控制。[4.3 节](#43-control-scale)的实验会直接对比两种初始化。
 
 零初始化不是数学上的必需品：任何"新增路径初始输出为 0"的设计都能达到同样目的，例如零初始化的标量门控、LoRA 里把 $$B$$ 矩阵初始化为 0。关键是那个性质，不是卷积本身。
 
@@ -215,7 +215,7 @@ $$
 - $$\partial\mathcal{L}/\partial W$$ 只取决于输入 $$x$$ 和上游梯度，和 $$W$$ 本身无关。$$x$$ 是拷贝输出的特征，不为 0，所以**零卷积在第一步就有梯度**，一步之后就不再是 0。
 - 但 $$\partial\mathcal{L}/\partial x = W^\top(\cdot)$$ 在 $$W = 0$$ 时恰好是 0：**第一步时，零卷积前面的所有参数（拷贝、条件编码器、输入端的零卷积）都拿不到梯度**。
 
-所以训练的真实顺序是：第 1 步只有输出端的零卷积在动；它们变成非零之后，梯度才开始流进拷贝；再之后输入端的零卷积和条件编码器才开始学。3.4 节的代码里可以直接验证这一点。
+所以训练的真实顺序是：第 1 步只有输出端的零卷积在动；它们变成非零之后，梯度才开始流进拷贝；再之后输入端的零卷积和条件编码器才开始学。[3.4 节](#34-训练一步)的代码里可以直接验证这一点。
 
 > **易错点**
 >
@@ -224,7 +224,7 @@ $$
 
 ## 3. 最小实现：Tiny ControlNet
 
-这一节在 [DDPM 篇](/deep-learning/ddpm-from-scratch/) 5.4 节的 Tiny U-Net 上加 ControlNet。Tiny U-Net 只有一层下采样，于是 skip 只有一条、中间层一个，ControlNet 只需要输出两个残差。结构和 SD 上的完全一样，只是规模小到可以在 CPU 上训练。
+这一节在 [DDPM 篇5.4 节](/deep-learning/ddpm-from-scratch/#54-tiny-u-net)的 Tiny U-Net 上加 ControlNet。Tiny U-Net 只有一层下采样，于是 skip 只有一条、中间层一个，ControlNet 只需要输出两个残差。结构和 SD 上的完全一样，只是规模小到可以在 CPU 上训练。
 
 回顾 Tiny U-Net 的前向（`c` 是基础通道数）：
 
@@ -258,7 +258,7 @@ def make_zero_conv(in_channels, out_channels=None, kernel_size=1):
 <figcaption>控制分支：条件图经过条件编码器和零卷积，加到 x_t 上，再走一遍复制来的 encoder、下采样和 bottleneck；两个输出各过一个零卷积，就是要加回 U-Net 的两个残差。图中 time_cond 来自共享的时间编码；下面的代码给拷贝复制了一份自己的时间 MLP，和 SD 上的 ControlNet 一致。</figcaption>
 </figure>
 
-对应 2.1 节的公式：$$\mathcal{Z}(c;\Theta_{z1})$$ 是 `cond_zero(cond_encoder(cond))`，$$\mathcal{F}(\cdot;\Theta_c)$$ 是复制来的 `encoder → down → bottleneck`，$$\mathcal{Z}(\cdot;\Theta_{z2})$$ 是 `skip_zero`、`mid_zero`。
+对应 [2.1 节](#21-一个-block-上的-controlnet)的公式：$$\mathcal{Z}(c;\Theta_{z1})$$ 是 `cond_zero(cond_encoder(cond))`，$$\mathcal{F}(\cdot;\Theta_c)$$ 是复制来的 `encoder → down → bottleneck`，$$\mathcal{Z}(\cdot;\Theta_{z2})$$ 是 `skip_zero`、`mid_zero`。
 
 ```python
 class TinyControlBranch(nn.Module):
@@ -353,7 +353,7 @@ def controlnet_training_step(model, optimizer, x0, cond, sched):
 # optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=1e-4)
 ```
 
-用一个随机初始化的 Tiny U-Net 就能验证 2.3、2.4 节的几个结论：
+用一个随机初始化的 Tiny U-Net 就能验证 [2.3 节](#23-为什么要零初始化)、[2.4 节](#24-全零的权重为什么还能学)的几个结论：
 
 ```python
 torch.manual_seed(0)
@@ -400,7 +400,7 @@ def sample_controlnet_ddim(model, cond, sched, num_steps=50, control_scale=1.0):
 
 ## 4. 实验：在 FashionMNIST 上训练一个 Canny ControlNet
 
-拿 DDPM 篇里训练好的类别条件 Tiny U-Net（FashionMNIST，$$T = 300$$，基础通道 48，46 万参数）做冻结的 base，用 OpenCV 的 Canny（阈值 50/150）从每张训练图提取边缘图作为条件，训练 3.2 节的控制分支（33 万可训练参数，包括复制的类别嵌入）：
+拿 DDPM 篇里训练好的类别条件 Tiny U-Net（FashionMNIST，$$T = 300$$，基础通道 48，46 万参数）做冻结的 base，用 OpenCV 的 Canny（阈值 50/150）从每张训练图提取边缘图作为条件，训练 [3.2 节](#32-控制分支)的控制分支（33 万可训练参数，包括复制的类别嵌入）：
 
 - batch 64，AdamW，学习率 $$10^{-4}$$，3000 步（CPU 上约 12 分钟）；
 - 和论文一样，训练时以 50% 的概率**丢掉文本条件**，这里换成丢掉类别标签（用 ∅ 代替），逼着 ControlNet 只看边缘图也能认出是什么东西；
@@ -441,7 +441,7 @@ def sample_controlnet_ddim(model, cond, sched, num_steps=50, control_scale=1.0):
 
 ### 4.3 control scale
 
-推理时把残差乘一个系数 $$s$$（6.1 节），用训练好的 3000 步模型、同一组 $$x_T$$ 扫 $$s$$：
+推理时把残差乘一个系数 $$s$$（[6.1 节](#61-control-scale-和-cfg-是两个独立的旋钮)），用训练好的 3000 步模型、同一组 $$x_T$$ 扫 $$s$$：
 
 <figure class="ddpm-fig">
   <img src="/deep-learning/assets/controlnet/control_scale_sweep.png" alt="不同 control scale 下的生成结果">
@@ -457,17 +457,17 @@ def sample_controlnet_ddim(model, cond, sched, num_steps=50, control_scale=1.0):
 
 > **易错点（实验）**
 > 1. **F1 别看绝对值。** 不受控时 F1 就有约 0.64，要和"不匹配边缘图"这个基线比；不做这个对比，很容易以为第 0 步就已经"有 60% 的控制效果"。
-> 2. **前几百步 loss 和样本都不动，不代表代码错了。** 这是零卷积 + 突然收敛的正常表现；判断代码对不对，用 3.4 节的检查（初始输出等于 base、第一步梯度只落在输出零卷积上）。
+> 2. **前几百步 loss 和样本都不动，不代表代码错了。** 这是零卷积 + 突然收敛的正常表现；判断代码对不对，用 [3.4 节](#34-训练一步)的检查（初始输出等于 base、第一步梯度只落在输出零卷积上）。
 > 3. **评估时要固定 $$x_T$$ 和条件图。** 不然不同步数之间的差异会被采样噪声淹没。
-> 4. **类别丢弃不能省。** 训练时一直给类别的话，ControlNet 会偷懒依赖类别信息，推理时不给类别就控不住；这对应论文里 50% 置空 prompt 的做法（7.2 节）。
+> 4. **类别丢弃不能省。** 训练时一直给类别的话，ControlNet 会偷懒依赖类别信息，推理时不给类别就控不住；这对应论文里 50% 置空 prompt 的做法（[7.2 节](#72-训练一步)）。
 
 ## 5. SD 1.5 上的精确 ControlNet
 
-Tiny 版和 SD 1.5 版只有三处不同：U-Net 是 latent 空间里 4 层的大 U-Net；条件图比 latent 大 8 倍，需要一个会下采样的条件编码器；残差不是 2 个，而是 12 + 1 个。下面的代码直接复用 [Stable Diffusion 篇](/deep-learning/stable-diffusion/) 第 6 节的 `SD15UNet` 和它的各个 block。 [[2]](#ref-2)
+Tiny 版和 SD 1.5 版只有三处不同：U-Net 是 latent 空间里 4 层的大 U-Net；条件图比 latent 大 8 倍，需要一个会下采样的条件编码器；残差不是 2 个，而是 12 + 1 个。下面的代码直接复用 [Stable Diffusion 篇第 6 节](/deep-learning/stable-diffusion/#6-精确的-sd-15-u-net逐模块实现)的 `SD15UNet` 和它的各个 block。 [[2]](#ref-2)
 
 ### 5.1 条件编码器：把 512×512 的条件图降到 64×64
 
-条件图是像素空间的 `[B, 3, 512, 512]`，而 U-Net 在 `[B, 4, 64, 64]` 的 latent 上工作。ControlNet 用一个很小的卷积网络把条件图降 8 倍，输出 320 通道，加到拷贝的 `conv_in` 输出上（对应 2.1 节公式里的 $$x + \mathcal{Z}(c)$$）。注意它**不经过 VAE**：条件图直接在像素空间被这个小网络编码。
+条件图是像素空间的 `[B, 3, 512, 512]`，而 U-Net 在 `[B, 4, 64, 64]` 的 latent 上工作。ControlNet 用一个很小的卷积网络把条件图降 8 倍，输出 320 通道，加到拷贝的 `conv_in` 输出上（对应 [2.1 节](#21-一个-block-上的-controlnet)公式里的 $$x + \mathcal{Z}(c)$$）。注意它**不经过 VAE**：条件图直接在像素空间被这个小网络编码。
 
 ```text
 cond [B,3,512,512] → conv 3→16 → (conv 16→16, conv 16→32 stride 2) → [B,32,256,256]
@@ -499,7 +499,7 @@ class ControlNetConditioningEmbedding(nn.Module):
 
 ### 5.2 ControlNet 本体：13 个零卷积
 
-SD 1.5 的 U-Net 编码器往栈里压 12 条 skip（SD 篇 6.5 节的表），ControlNet 就给每条 skip 配一个 1×1 零卷积，通道数一一对应，再给中间层配一个：
+SD 1.5 的 U-Net 编码器往栈里压 12 条 skip（[SD 篇6.5 节](/deep-learning/stable-diffusion/#65-sd15downblock2-层存-23-条-skip)的表），ControlNet 就给每条 skip 配一个 1×1 零卷积，通道数一一对应，再给中间层配一个：
 
 | 残差 | 来源（拷贝里的位置） | shape（512×512） |
 |---|---|---|
@@ -712,11 +712,11 @@ out = pipe(
 ).images[0]
 ```
 
-多个 ControlNet 时，`controlnet` 传一个列表，`image` 和 `controlnet_conditioning_scale` 也传相同长度的列表，pipeline 内部就是 6.4 节的加权求和。 [[3]](#ref-3)
+多个 ControlNet 时，`controlnet` 传一个列表，`image` 和 `controlnet_conditioning_scale` 也传相同长度的列表，pipeline 内部就是 [6.4 节](#64-多个-controlnet)的加权求和。 [[3]](#ref-3)
 
 ### 7.2 训练一步
 
-和 SD 的训练一步（SD 篇第 7 节）相比，只多了 ControlNet 的前向，以及把它的输出传给冻结的 U-Net：
+和 SD 的训练一步（[SD 篇第 7 节](/deep-learning/stable-diffusion/#7-训练一步)）相比，只多了 ControlNet 的前向，以及把它的输出传给冻结的 U-Net：
 
 ```python
 import torch
@@ -758,7 +758,7 @@ def controlnet_sd_training_step(batch, vae, text_encoder, unet, controlnet,
 >
 > 1. **目标图和条件图的数值范围不同。** 目标图要进 VAE，归一化到 $$[-1, 1]$$；条件图进 ControlNet 自己的编码器，Diffusers 约定是 $$[0, 1]$$。弄反了不会报错，只会学不好。
 > 2. **训练时随机把一部分 caption 换成空串。** 论文用的比例是 50%（官方脚本里是 `--proportion_empty_prompts`）。这会逼 ControlNet 只靠条件图也能理解画面内容，推理时对 prompt 不完整、不准确更鲁棒，也让 guess mode 成为可能。
-> 3. **"突然收敛"。** 论文观察到模型不是逐渐学会听条件图的，而是在某一步（通常不到 1 万步）突然开始遵守条件图，之前生成的图看上去和条件图无关（4.2 节在小模型上复现了这个现象）。所以训练前期看不到效果不要急着调参，用固定的验证条件图和种子定期出图观察。
+> 3. **"突然收敛"。** 论文观察到模型不是逐渐学会听条件图的，而是在某一步（通常不到 1 万步）突然开始遵守条件图，之前生成的图看上去和条件图无关（[4.2 节](#42-零初始化-vs-随机初始化)在小模型上复现了这个现象）。所以训练前期看不到效果不要急着调参，用固定的验证条件图和种子定期出图观察。
 > 4. **学习率要小。** 拷贝是从好权重开始的，论文和官方脚本用 $$10^{-5}$$ 左右；太大会把继承来的特征很快破坏掉。
 > 5. **显存。** ControlNet 有 3.6 亿可训练参数，AdamW 还要为每个参数存两份状态。显存不够时依次考虑：梯度检查点、梯度累积、混合精度、8-bit Adam、更小的 batch。
 
