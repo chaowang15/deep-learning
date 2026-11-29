@@ -1,0 +1,39 @@
+---
+layout: null
+permalink: /search.json
+sitemap: false
+---
+{%- comment -%}
+  Site search index, built by Jekyll (no plugins, so it works on GitHub Pages).
+  One entry per post (pages with a `summary`); the body is split into sections at h2/h3,
+  each with the heading id kramdown generated, so a hit can link to `url#id`.
+  SVG figures, <style> and <script> are dropped; LaTeX source is kept as text.
+{%- endcomment -%}
+{%- assign notes = site.pages | where_exp: "p", "p.summary" -%}
+[
+{%- for p in notes -%}
+{%- assign cat = "" -%}
+{%- for s in site.data.series -%}{%- if s.posts contains p.url -%}{%- assign cat = s.name -%}{%- endif -%}{%- endfor -%}
+{%- assign html = p.content | markdownify | replace: "<h3", "<h2" | replace: "</h3>", "</h2>" -%}
+{%- assign svgparts = html | split: "<svg" -%}
+{%- capture clean -%}{%- for part in svgparts -%}{%- if forloop.first -%}{{ part }}{%- else -%}{%- assign rest = part | split: "</svg>" | last -%}{{ rest }}{%- endif -%}{%- endfor -%}{%- endcapture -%}
+{%- assign chunks = clean | split: "<h2" -%}
+{%- unless forloop.first %},{% endunless %}
+{"t":{{ p.title | jsonify }},"u":{{ p.url | relative_url | jsonify }},"c":{{ cat | jsonify }},"g":{{ p.tags | jsonify }},"s":[
+{%- for ch in chunks -%}
+{%- if forloop.first -%}
+{%- assign hid = "" -%}{%- assign htxt = "" -%}{%- assign body = ch -%}
+{%- else -%}
+{%- assign head = ch | split: "</h2>" | first -%}
+{%- assign hid = "" -%}
+{%- assign opentag = head | split: ">" | first -%}
+{%- if opentag contains 'id="' -%}{%- assign hid = opentag | split: 'id="' | last | split: '"' | first -%}{%- endif -%}
+{%- assign htxt = head | remove_first: opentag | remove_first: ">" | strip_html | strip -%}
+{%- assign body = ch | remove_first: head | remove_first: "</h2>" -%}
+{%- endif -%}
+{%- assign btxt = body | strip_html | normalize_whitespace | strip -%}
+{%- unless forloop.first %},{% endunless %}[{{ hid | jsonify }},{{ htxt | normalize_whitespace | jsonify }},{{ btxt | jsonify }}]
+{%- endfor -%}
+]}
+{%- endfor %}
+]
