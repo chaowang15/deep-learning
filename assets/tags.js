@@ -109,6 +109,33 @@
     }
   });
 
-  window.addEventListener("hashchange", () => apply(fromHash(), false));
+  window.addEventListener("hashchange", () => {
+    // Category jumps (#stage-k) keep the current filter.
+    if (/^#stage-/.test(location.hash)) {
+      return;
+    }
+    apply(fromHash(), false);
+  });
   apply(fromHash(), false);
+
+  // Category navigation: clicking a category that the current tag filter hides clears the filter;
+  // the sidebar highlights the category currently on screen.
+  document.querySelectorAll("[data-stage-link]").forEach((link) => {
+    link.addEventListener("click", () => {
+      const target = document.getElementById(link.dataset.stageLink);
+      if (target && target.hidden) {
+        apply("", true);
+      }
+    });
+  });
+  const navLinks = Array.from(document.querySelectorAll(".note-tag-panel [data-stage-link]"));
+  if (navLinks.length && "IntersectionObserver" in window) {
+    const visible = new Map();
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((e) => visible.set(e.target.id, e.isIntersecting));
+      const first = stages.find((st) => visible.get(st.id));
+      navLinks.forEach((a) => a.classList.toggle("is-active", Boolean(first) && a.dataset.stageLink === first.id));
+    }, { rootMargin: "-80px 0px -55% 0px" });
+    stages.forEach((st) => observer.observe(st));
+  }
 })();

@@ -2,7 +2,7 @@
 <article class="note-index-card" data-note-card data-tags="{% for t in note.tags %}{{ t | slugify }} {% endfor %}">
   <a class="note-index-card-head" href="{{ note.url | relative_url }}">
     <span class="note-index-card-title">{%- if include.num %}<span class="note-index-num">{% if include.num < 10 %}0{% endif %}{{ include.num }}</span>{% endif %}<strong>{{ note.title }}</strong></span>
-    <span class="note-index-card-meta"><span class="note-index-card-rt">约 {% include reading-time.html content=note.content %} 分钟</span></span>
+    <span class="note-index-card-meta"><time datetime="{{ note.date | date: '%Y-%m-%d' }}">{{ note.date | date: '%Y.%m.%d' }}</time><span class="note-index-card-rt">约 {% include reading-time.html content=note.content %} 分钟</span></span>
   </a>
   <span class="note-index-summary">{{ note.summary }}</span>
   {%- if note.tags %}
