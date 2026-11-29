@@ -121,7 +121,7 @@ ViT 里几乎没有这些先验：只有切 patch 时用到了二维结构，位
 
 这带来了 ViT 论文最重要的实验结论 [[1]](#ref-1)：
 
-- **只在 ImageNet-1k（128 万张）上预训练**：ViT 不如同等规模的 ResNet（BiT），而且更大的 ViT-L 反而不如 ViT-B，说明数据不够时大模型会过拟合。
+- **只在 ImageNet-1k（128 万张）上预训练**：ViT 不如同等规模的 ResNet（BiT），而且更大的 ViT-L 反而不如 ViT-B，说明数据不够时大模型会过拟合（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-欠拟合过拟合与泛化)）。
 - **在 ImageNet-21k（1400 万张）上预训练**：两者相当。
 - **在 JFT-300M（3 亿张）上预训练**：ViT 超过 ResNet。ViT-H/14 在 ImageNet 上达到 88.55% 的 top-1，高于当时最好的 BiT-L（87.54%），而预训练计算量约为后者的四分之一（2.5k 对 9.9k TPUv3 核·天）。
 
@@ -131,7 +131,7 @@ ViT 里几乎没有这些先验：只有切 patch 时用到了二维结构，位
 
 ViT 的结论一度被理解为"ViT 必须用 3 亿张图预训练"。后续工作说明，问题主要出在训练方法上：
 
-- **DeiT** [[4]](#ref-4)：只用 ImageNet-1k，加上强数据增强（RandAugment、Mixup、CutMix、随机擦除）、更强的正则化（stochastic depth）和更长的训练，ViT-B 达到 81.8%；再加上从 CNN 教师蒸馏，达到 83.4%，和同等规模的 CNN 相当。
+- **DeiT** [[4]](#ref-4)：只用 ImageNet-1k，加上强数据增强（RandAugment、Mixup、CutMix、随机擦除）、更强的正则化（stochastic depth，见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-正则化l2-与-l1)）和更长的训练，ViT-B 达到 81.8%；再加上从 CNN 教师蒸馏，达到 83.4%，和同等规模的 CNN 相当。
 - **分层 ViT**：Swin Transformer 等把局部窗口注意力和逐级下采样加回来，相当于重新引入一部分卷积的先验，更适合检测、分割这类需要多尺度特征的任务。
 - **自监督预训练**：MAE（遮住 75% 的 patch 让模型重建）、DINO / DINOv2 让 ViT 不需要标注就能从大量图像中学到好的特征。
 
