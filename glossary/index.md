@@ -54,7 +54,13 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **warmup** | learning-rate warmup | 训练开始时让学习率从很小线性增大，避免初期不稳定。 | [神经网络基础 · 5.2 学习率调度](/deep-learning/nn-basics/#52-学习率调度) |
 | **余弦调度** | cosine schedule | 学习率按余弦曲线从峰值平滑降到最小值。 | [神经网络基础 · 5.2 学习率调度](/deep-learning/nn-basics/#52-学习率调度) |
 | **EMA** | exponential moving average | 参数的指数滑动平均，扩散模型用 EMA 权重采样。 | [神经网络基础 · 5.3 EMA：参数的滑动平均](/deep-learning/nn-basics/#53-ema参数的滑动平均) |
+<<<<<<< HEAD
 | **dropout** |  | 训练时随机把一部分激活置零的正则化方法。 | [神经网络基础 · 6. 正则化与 train / eval 模式](/deep-learning/nn-basics/#6-正则化与-train--eval-模式) |
+=======
+| **过拟合** | overfitting | 训练误差很低、在新数据上误差明显更高：模型记住了训练数据的噪声。 | [神经网络基础 · 6.1 欠拟合、过拟合与泛化](/deep-learning/nn-basics/#61-欠拟合过拟合与泛化) |
+| **正则化** | regularization | 防止过拟合的各种方法（L2 / L1 惩罚、dropout、数据增强等），不是归一化。 | [神经网络基础 · 6.2 正则化：L2 与 L1](/deep-learning/nn-basics/#62-正则化l2-与-l1) |
+| **dropout** |  | 训练时随机把一部分激活置零的正则化方法。 | [神经网络基础 · 6.3 Dropout](/deep-learning/nn-basics/#63-dropout) |
+>>>>>>> origin/main
 | **感受野** | receptive field | 输出的一个位置能看到的输入区域大小。 | [神经网络基础 · 7.2 下采样与感受野](/deep-learning/nn-basics/#72-下采样与感受野) |
 | **转置卷积** | transposed convolution | 把特征图放大的可学习上采样层。 | [神经网络基础 · 7.3 转置卷积](/deep-learning/nn-basics/#73-转置卷积) |
 | **残差连接** | residual connection | 输出等于输入加上一个分支，让深层网络容易训练。 | [神经网络基础 · 8. 残差连接](/deep-learning/nn-basics/#8-残差连接) |
@@ -138,12 +144,15 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **隐式奖励** | implicit reward | β 乘以策略和参考模型对数概率之比；DPO 训练的模型本身就定义了这个奖励。 | [后训练实战 · 6.3 把奖励写成策略的函数](/deep-learning/sft-dpo/#63-把奖励写成策略的函数) |
 | **参考模型** | reference model | 偏好优化中冻结的 SFT 模型，策略的变化都相对它来衡量，并受 β 约束不偏离太远。 | [后训练实战 · 6.5 β 和参考模型](/deep-learning/sft-dpo/#65-β-和参考模型) |
 | **RFT** | rejection sampling fine-tuning | 从模型自己的采样里挑出好的（如答对的）回答，再用它们做 SFT。 | [后训练实战 · 8. 实验](/deep-learning/sft-dpo/#8-实验) |
+<<<<<<< HEAD
 | **GRPO** | group relative policy optimization | 每个提示采样一组回答，用组内平均奖励作基线算优势，不需要价值模型的强化学习算法。 | [推理模型的强化学习 · 4. GRPO](/deep-learning/grpo/#4-grpo) |
 | **PPO** | proximal policy optimization | 裁剪重要性比率、让一批采样能安全地更新多次的策略梯度算法；RLHF 的标准选择。 | [推理模型的强化学习 · 3. PPO](/deep-learning/grpo/#3-ppo) |
 | **策略梯度** | policy gradient | 用对数导数技巧对“采样后打分”求梯度：按奖励（或优势）加权的 log 概率的梯度。 | [推理模型的强化学习 · 2. 策略梯度](/deep-learning/grpo/#2-策略梯度) |
 | **价值模型** | value model (critic) | PPO 中预测“从当前位置往后能拿多少奖励”的模型，用作每个 token 的基线。 | [推理模型的强化学习 · 3.2 价值模型和 KL 惩罚](/deep-learning/grpo/#32-价值模型和-kl-惩罚) |
 | **RLVR** | reinforcement learning with verifiable rewards | 奖励来自可以直接执行的检查（比对答案、运行测试）而不是奖励模型的强化学习。 | [推理模型的强化学习 · 推理模型和可验证的奖励](/deep-learning/grpo/#推理模型和可验证的奖励) |
 | **思维链** | chain of thought | 回答之前先写出的中间推理步骤；推理模型的回答里通常很长。 | [推理模型的强化学习 · 推理模型和可验证的奖励](/deep-learning/grpo/#推理模型和可验证的奖励)<br>另见 [推理模型的强化学习 · 7. 实验二：学会分步推理](/deep-learning/grpo/#7-实验二学会分步推理) |
+=======
+>>>>>>> origin/main
 | **权重共享** | weight tying | 输入 embedding 和输出层用同一个矩阵。 | [GPT-2 从零实现 · 5.1 Embedding、权重共享和前向](/deep-learning/gpt2-from-scratch/#51-embedding权重共享和前向) |
 | **pre-LN** | pre-layer normalization | 归一化放在子层之前、残差流本身不归一化的 block 结构。 | [GPT-2 从零实现 · 4.2 Block：pre-LN 和残差流](/deep-learning/gpt2-from-scratch/#42-blockpre-ln-和残差流) |
 | **RoPE** | rotary position embedding | 按位置旋转 Q 和 K，让注意力分数只依赖相对位置。 | [从 GPT-2 到 Llama · 4. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码) |

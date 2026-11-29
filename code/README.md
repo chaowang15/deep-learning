@@ -27,7 +27,7 @@
 
 | 文章 | 代码 | 入口 | 耗时 |
 |---|---|---|---|
-| 数学基础、神经网络基础 | [`foundations/`](foundations/) | `math_checks.py`、`nn_checks.py` | 几秒 |
+| 数学基础、神经网络基础 | [`foundations/`](foundations/) | `math_checks.py`、`nn_checks.py`、`nn_numpy.py`（NumPy 与 PyTorch 对照） | 几秒 |
 | DDPM 从零实现 | [`diffusion/`](diffusion/) | `src/`、`notebooks/00–05`、`pytest` | 训练约 25 分钟 |
 | DDIM | [`diffusion/`](diffusion/) | `src/sample.py`（`sample_ddim`、`ddim_invert`）、`tests/test_sample.py` | 几秒（画图脚本未保留） |
 | 生成模型概览 | [`pixelcnn/`](pixelcnn/) | `check_mask.py`、`pixelcnn_exp.py`（数据同 `vae/`） | 约 12 分钟 |

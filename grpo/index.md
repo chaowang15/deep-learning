@@ -522,7 +522,7 @@ def train_grpo(model, ref, sample_tasks, steps=100, P=32, G=8, lr=1e-5, beta=0.0
 
 > **易错点**
 > - `old` 必须在任何一次更新之前算好，并且不带梯度。如果每个小批都用当前模型重新算 `old`，比率永远是 1，裁剪形同虚设。
-> - 参考模型要在 `eval` 模式下，并且不参与优化器。模型里有 dropout（见[神经网络基础第 6 节](/deep-learning/nn-basics/#6-正则化与-train--eval-模式)） 时，`old` 和 `ref` 也都要在 `eval` 模式下算。
+> - 参考模型要在 `eval` 模式下，并且不参与优化器。模型里有 dropout（见[神经网络基础第 6.3 节](/deep-learning/nn-basics/#sec-6.3)） 时，`old` 和 `ref` 也都要在 `eval` 模式下算。
 > - 采样占了绝大部分时间：本文的实验里，一步中生成 256 个回答的时间是两次梯度更新的好几倍。真实系统用 vLLM 一类推理引擎专门负责采样（见[高效推理](/deep-learning/efficient-inference/)）。
 
 ## 6. 实验一：纠正示范里的错误
