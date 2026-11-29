@@ -779,7 +779,7 @@ $$
 <div class="note-callout">
 ❗
 
-<strong>注：论文和参考实现的 LayerNorm 位置不一样。</strong>上面的公式是原论文的写法，先残差相加再 LayerNorm，即 $X = \text{LayerNorm}(X + \text{Sublayer}(X))$，称为 Post-LN。而下面参考实现 [[5]](#ref-5) 里的 `SublayerConnection` 写的是 `x + dropout(sublayer(norm(x)))`，即先对子层的输入做 LayerNorm，再残差相加：$X = X + \text{Sublayer}(\text{LayerNorm}(X))$，称为 Pre-LN。Pre-LN 训练更稳定，后来的 GPT 等模型基本都用它；代价是残差相加后的结果没有被归一化，所以 Encoder 和 Decoder 的最后都要再补一层 LayerNorm（[3.7.3 节](#373-encoderlayer-模块以及最终的-encoder-class)代码里的 `self.norm`）。
+<strong>注：论文和参考实现的 LayerNorm 位置不一样。</strong>上面的公式是原论文的写法，先残差相加再 LayerNorm，即 $X = \text{LayerNorm}(X + \text{Sublayer}(X))$，称为 Post-LN。而下面参考实现 <a href="#ref-5">[5]</a> 里的 `SublayerConnection` 写的是 `x + dropout(sublayer(norm(x)))`，即先对子层的输入做 LayerNorm，再残差相加：$X = X + \text{Sublayer}(\text{LayerNorm}(X))$，称为 Pre-LN。Pre-LN 训练更稳定，后来的 GPT 等模型基本都用它；代价是残差相加后的结果没有被归一化，所以 Encoder 和 Decoder 的最后都要再补一层 LayerNorm（<a href="#373-encoderlayer-模块以及最终的-encoder-class">3.7.3 节</a>代码里的 `self.norm`）。
 
 </div>
 

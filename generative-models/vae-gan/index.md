@@ -6,13 +6,8 @@ description: "Generative model notes split into VAE and GAN pages."
 
 # 生成模型 / Generative Models
 
-<div class="note-index-list">
-  <a class="note-index-card" href="/deep-learning/generative-models-1-vae/">
-    <strong>VAE 与 VQ-VAE：从推导到实现</strong>
-    <span>VAE intuition, ELBO derivation, from ELBO to the training loss, reparameterization, PyTorch experiments, Conv-VAE, and VQ-VAE with an autoregressive prior.</span>
-  </a>
-  <a class="note-index-card" href="/deep-learning/generative-models-2-gan/">
-    <strong>GAN：原理、推导与实现</strong>
-    <span>Minimax objective, optimal discriminator and JS divergence, non-saturating loss, MLP GAN and DCGAN code with experiments, WGAN-GP, PatchGAN, StyleGAN and VQGAN.</span>
-  </a>
-</div>
+这个页面的内容已经拆分成以下几篇：
+
+- [生成模型概览：分类、自回归模型与 AutoEncoder](/deep-learning/generative-models/)
+- [VAE 与 VQ-VAE：从推导到实现](/deep-learning/generative-models-1-vae/)
+- [GAN：原理、推导与实现](/deep-learning/generative-models-2-gan/)
