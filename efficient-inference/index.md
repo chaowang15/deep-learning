@@ -205,7 +205,7 @@ class Layer(nn.Module):
 
 生成时，prefill 把整个 prompt 送进去填满缓存，之后每步只送 1 个 token（位置编码要用它的绝对位置）。[`kv_cache.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems) 用一个随机初始化的 2 层小模型做贪心解码 200 步，有缓存和没缓存生成的 token 完全相同，CPU 上用时从 0.45 秒降到 0.13 秒。序列越长，差距越大。
 
-> **易错点：位置编码要用绝对位置。** decode 时只送进 1 个 token，如果按"这次输入的第 0 个位置"加位置编码（或 RoPE 旋转），就错了，它应该是整个序列中的第 $$s$$ 个位置。这是自己实现 KV Cache 时最常见的错误，模型照样能输出，只是结果变差。
+> **易错点：位置编码要用绝对位置。** decode 时只送进 1 个 token，如果按"这次输入的第 0 个位置"加位置编码（或 RoPE 旋转，见[从 GPT-2 到 Llama 第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)），就错了，它应该是整个序列中的第 $$s$$ 个位置。这是自己实现 KV Cache 时最常见的错误，模型照样能输出，只是结果变差。
 
 > **易错点：causal mask 的形状。** 有缓存时，query 只有新的 $$T$$ 个，key 有 $$S$$ 个，mask 是 $$T \times S$$ 的下三角，对角线偏移 $$S - T$$。decode 时 $$T = 1$$，新 token 能看到全部 $$S$$ 个 key，mask 可以省略。
 

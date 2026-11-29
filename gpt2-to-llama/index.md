@@ -25,13 +25,13 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 
 | 组件 | GPT-2 | Llama | 主要为了什么 |
 |---|---|---|---|
-| 归一化 | LayerNorm | **RMSNorm** | 更简单、更快，效果相当 |
-| 位置信息 | 学出来的位置表，加在输入上 | **RoPE**，在注意力里旋转 Q 和 K | 注意力只依赖相对位置；不受位置表长度限制 |
-| MLP | $$d \to 4d \to d$$，GELU | **SwiGLU**，三个矩阵、带门控 | 同样参数量下效果更好 |
-| 注意力的 K、V | 每个头各一份 | **GQA**，几个头共用一份 | 生成时 KV Cache 小几倍 |
+| 归一化 | LayerNorm（[神经网络基础第 9 节](/deep-learning/nn-basics/#9-归一化)） | **RMSNorm**（[第 3 节](#3-rmsnorm)） | 更简单、更快，效果相当 |
+| 位置信息 | 学出来的位置表，加在输入上 | **RoPE**（rotary position embedding，旋转位置编码，[第 4 节](#4-rope旋转位置编码)），在注意力里旋转 Q 和 K | 注意力只依赖相对位置；不受位置表长度限制 |
+| MLP | $$d \to 4d \to d$$，GELU（[神经网络基础第 1.3 节](/deep-learning/nn-basics/#13-常用激活函数)） | **SwiGLU**（[第 5 节](#5-swiglu)），三个矩阵、带门控 | 同样参数量下效果更好 |
+| 注意力的 K、V | 每个头各一份 | **GQA**（grouped-query attention，分组查询注意力，[第 6 节](#6-kv-cache-和-gqa)），几个头共用一份 | 生成时 KV Cache 小几倍 |
 | 偏置 | 线性层和 LayerNorm 都有 | **全部去掉** | 训练更稳定，参数更少 |
 
-本文逐个讲这五处：旧做法有什么问题，新做法的公式和直观含义，代码怎么写，然后在 GPT-2 的代码上只改这一处。生成时必不可少的 **KV Cache** 也在这里一起实现，因为 GQA 就是为了缩小它而设计的。实现和 Hugging Face 的 `LlamaForCausalLM` 使用相同的参数名，能直接加载真实的 Llama 结构模型。
+本文逐个讲这五处：旧做法有什么问题，新做法的公式和直观含义，代码怎么写，然后在 GPT-2 的代码上只改这一处。生成时必不可少的 **KV Cache**（缓存已经算过的 K、V，原理见[高效推理第 2 节](/deep-learning/efficient-inference/#2-kv-cache)）也在这里一起实现，因为 GQA 就是为了缩小它而设计的。实现和 Hugging Face 的 `LlamaForCausalLM` 使用相同的参数名，能直接加载真实的 Llama 结构模型。
 
 ## 参考资料
 
@@ -57,9 +57,9 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 
 ### 为什么不直接用 GPT-2 的结构
 
-GPT-2 之后，GPT-3（2020）几乎没改结构，只是放大。改动来自之后几年各家模型的经验：PaLM 用了 SwiGLU 和去掉偏置，GPT-NeoX 和 GPT-J 用了 RoPE，T5 和 Gopher 用了 RMSNorm。Llama 1 的论文 [[1]](#ref-1) 把这些经过验证的改动集中到一起，并且公开了权重，此后这套结构就成了开源模型的默认选择。
+GPT-2 之后，GPT-3（2020）几乎没改结构，只是放大。改动来自之后几年各家模型的经验：PaLM（Google 2022 年的 5400 亿参数模型）用了 SwiGLU 和去掉偏置，GPT-NeoX 和 GPT-J（EleutherAI 的开源 GPT 复现）用了 RoPE，T5 和 Gopher（Google、DeepMind 的模型）用了 RMSNorm。Llama 1 的论文 [[1]](#ref-1) 把这些经过验证的改动集中到一起，并且公开了权重，此后这套结构就成了开源模型的默认选择。
 
-Llama 的另一个出发点是**推理成本**。Chinchilla 的结论是"给定训练算力，模型参数和数据量应按约 1:20 分配"（[LLM 基础第 6 节](/deep-learning/llm-basics/#6-scaling-law模型和数据该多大)），但模型训练一次、要被调用无数次，小模型推理更便宜。Llama 因此用远超 Chinchilla 比例的数据训练较小的模型：7B 模型训练了 1 万亿 token，Llama 3 的 8B 模型训练了超过 15 万亿 token。推理成本成为主要矛盾之后，KV Cache 的大小就很重要，这是 GQA 出现的原因。
+Llama 的另一个出发点是**推理成本**。Chinchilla（DeepMind 2022 年关于模型和数据配比的研究）的结论是"给定训练算力，模型参数和数据量应按约 1:20 分配"（[LLM 基础第 6 节](/deep-learning/llm-basics/#6-scaling-law模型和数据该多大)），但模型训练一次、要被调用无数次，小模型推理更便宜。Llama 因此用远超 Chinchilla 比例的数据训练较小的模型：7B 模型训练了 1 万亿 token，Llama 3 的 8B 模型训练了超过 15 万亿 token。推理成本成为主要矛盾之后，KV Cache 的大小就很重要（推理为什么受显存限制，见[高效推理的背景部分](/deep-learning/efficient-inference/#为什么-decode-卡在显存带宽上)），这是 GQA 出现的原因。
 
 几代模型的配置：
 
@@ -220,6 +220,8 @@ K、V 的投影只有 $$h_{kv} d_h = 8 \times 128 = 1024$$ 行，这就是 GQA�
 
 **LayerNorm 做了什么。** 对每个 token 的 $$d$$ 维向量 $$x$$，先减去均值，再除以标准差，最后乘以可学习的缩放 $$g$$、加上偏置 $$b$$：$$\mathrm{LN}(x) = g \odot \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} + b$$。
 
+[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)的归一化对比表里已经列出了 RMSNorm，这里展开讲。
+
 **RMSNorm 的改动。** Zhang 和 Sennrich [[5]](#ref-5) 认为 LayerNorm 起作用主要靠"缩放不变性"（输入整体放大多少倍，输出不变），减均值（"平移不变性"）不是必须的。于是去掉减均值和偏置，只除以均方根：
 
 <span id="eq-2"></span>
@@ -249,7 +251,7 @@ class RMSNorm(nn.Module):
 
 > **易错点**
 >
-> 1. **在 fp32 里算平方和。** bf16 只有 8 位有效数字，$$d = 4096$$ 个平方相加误差明显；Hugging Face 和 Meta 的实现都先转成 fp32，归一化后再转回去。
+> 1. **在 fp32 里算平方和。** bf16（16 位浮点，混合精度训练和推理的常用格式，见[大规模训练第 2.2 节](/deep-learning/large-scale-training/#22-混合精度)）只有 8 位有效数字，$$d = 4096$$ 个平方相加误差明显；Hugging Face 和 Meta 的实现都先转成 fp32，归一化后再转回去。
 > 2. **$$\epsilon$$ 要和 checkpoint 一致。** Llama 1 用 $$10^{-6}$$，Llama 2/3 和 SmolLM2 用 $$10^{-5}$$；加载权重时从配置里读，不要写死。
 > 3. **`weight` 初始化为 1，不是随机数**，否则一开始每一维被随机缩放。
 
@@ -374,7 +376,7 @@ q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)              # v 不旋�
 
 ### 4.5 基数 $$\theta$$ 和更长的上下文
 
-最慢那一对的周期约为 $$2\pi\theta$$ 个位置。$$\theta = 10000$$ 时约 6 万，对 2K 到 4K 的上下文足够；Llama 3 要支持更长的上下文，把 $$\theta$$ 提高到 500000，让慢的那几对转得更慢，在很长的距离上转角仍然能区分。要把训练好的模型扩展到更长的上下文，常用的办法也是调整这些频率（位置插值、NTK 缩放、YaRN 等），再用长文本继续训练一小段；Llama 3.1 用这类方法把上下文扩展到了 128K。
+最慢那一对的周期约为 $$2\pi\theta$$ 个位置。$$\theta = 10000$$ 时约 6 万，对 2K 到 4K 的上下文足够；Llama 3 要支持更长的上下文，把 $$\theta$$ 提高到 500000，让慢的那几对转得更慢，在很长的距离上转角仍然能区分。要把训练好的模型扩展到更长的上下文，常用的办法也是调整这些频率（位置插值、NTK 缩放、YaRN 等，都是按不同规则把频率调慢，让训练时见过的转角范围覆盖更长的距离），再用长文本继续训练一小段；Llama 3.1 用这类方法把上下文扩展到了 128K。
 
 RoPE 虽然能算出任意位置的旋转，但**模型没有在超过训练长度的位置上训练过**，直接用更长的输入效果会变差，[第 8.2 节](#82-长度外推)的实验能看到这一点。"能运行"和"能外推"是两回事。
 
@@ -386,6 +388,8 @@ RoPE 虽然能算出任意位置的旋转，但**模型没有在超过训练长�
 > 4. **在分头之后做旋转。** 旋转作用在每个头的 $$d_h$$ 维上，不是整个 $$d$$ 维。
 
 ## 5. SwiGLU
+
+[神经网络基础第 1.3 节](/deep-learning/nn-basics/#13-常用激活函数)介绍过 GLU 门控和 SiLU 激活，Stable Diffusion 用的 GEGLU 也是同一类结构；这里讲 Llama 用的 SwiGLU。
 
 **GLU 的想法。** 普通 MLP 是 $$W_2\,\sigma(W_1 x)$$。门控线性单元（GLU）多一个矩阵，用它的输出经过激活函数当作"门"，逐元素地乘到另一路线性输出上，决定每一维放多少过去。Shazeer [[5]](#ref-5) 比较了多种激活函数的 GLU，发现用 Swish（也叫 SiLU，$$\mathrm{silu}(z) = z\,\sigma(z)$$）的版本效果最好，称为 SwiGLU：
 
@@ -420,6 +424,8 @@ class MLP(nn.Module):
 ## 6. KV Cache 和 GQA
 
 ### 6.1 KV Cache：生成时不重复计算
+
+[高效推理第 2 节](/deep-learning/efficient-inference/#2-kv-cache)从推理系统的角度讲过 KV Cache 和它的显存；这里在 Llama 的代码里把它实现出来。
 
 逐个 token 生成时，[GPT-2 的 `generate`](/deep-learning/gpt2-from-scratch/#9-生成) 每一步都把整段前文重新算一遍。但因果注意力里，前面位置的 K 和 V 永远不会变：位置 $$n$$ 的 $$k_n$$、$$v_n$$ 只依赖 $$x_{\le n}$$。所以只需要**把每一层算过的 K、V 存下来**，每一步只为新 token 算 Q、K、V，新的 K、V 接到缓存后面，再用新 token 的 Q 去注意全部缓存。
 
@@ -470,7 +476,7 @@ $$
 
 减小缓存的办法是**减少 K、V 的头数**，让多个查询头共用：
 
-- **MHA**（multi-head attention，GPT-2）：$$h_{kv} = h$$，每个查询头有自己的 K、V；
+- **MHA**（multi-head attention，即普通的多头注意力，见 [Transformer 篇第 3.5 节](/deep-learning/transformer-study/#35-multi-headed-attention-多头注意力机制)）：$$h_{kv} = h$$，每个查询头有自己的 K、V；
 - **MQA**（multi-query attention，Shazeer 2019 [[4]](#ref-4)）：$$h_{kv} = 1$$，所有头共用一份，缓存最小，但质量有可见的下降，训练也不稳定；
 - **GQA**（grouped-query attention [[4]](#ref-4)）：介于两者之间，$$h$$ 个查询头分成 $$h_{kv}$$ 组，每组共用一份 K、V。Llama 3 用 32 个查询头、8 组，缓存是 MHA 的 1/4，质量接近 MHA。
 
@@ -512,7 +518,7 @@ k = k.repeat_interleave(rep, dim=1)           # [B, h_kv, S, hd] -> [B, h, S, hd
 v = v.repeat_interleave(rep, dim=1)
 ```
 
-复制只发生在计算时，缓存里存的仍然是 $$h_{kv}$$ 个头。高效的推理 kernel（如 FlashAttention）直接按组索引，连这次复制都省掉。从已有的 MHA 模型得到 GQA 模型，GQA 论文的做法是把同一组的 K、V 投影矩阵取平均，再用约 5% 的原始训练量继续训练。
+复制只发生在计算时，缓存里存的仍然是 $$h_{kv}$$ 个头。高效的推理 kernel（如 FlashAttention，见[高效推理第 3 节](/deep-learning/efficient-inference/#3-flashattention)）直接按组索引，连这次复制都省掉。从已有的 MHA 模型得到 GQA 模型，GQA 论文的做法是把同一组的 K、V 投影矩阵取平均，再用约 5% 的原始训练量继续训练。
 
 > **易错点**
 >
@@ -526,9 +532,9 @@ v = v.repeat_interleave(rep, dim=1)
 
 - **去掉偏置。** 所有线性层都没有偏置，RMSNorm 也没有。PaLM 报告这让大模型训练更稳定；参数也少一点。
 - **输出层是否和 embedding 共享。** Llama 的 7B 及以上不共享（词表 128K 时，共享能省的参数只占总量的 6%，不共享更灵活）；SmolLM2 这类小模型仍然共享，因为 embedding 占小模型参数的比例很大（SmolLM2-135M 里约 21%）。
-- **词表变大。** Llama 1/2 用 32000 的 SentencePiece BPE，Llama 3 换成 128256 的 tiktoken 式 BPE，同样的文本 token 数更少，多语言更好。
+- **词表变大。** Llama 1/2 用 32000 的 SentencePiece BPE（Google 的分词库，直接在原始文本上训练 BPE，不需要先按空格切词），Llama 3 换成 128256 的 tiktoken 式 BPE（tiktoken 见 [GPT-2 篇第 7.2 节](/deep-learning/gpt2-from-scratch/#72-分词用-gpt-2-自己的分词器)），同样的文本 token 数更少，多语言更好。
 - **上下文变长**：2048（Llama 1）、4096（Llama 2）、8192（Llama 3）、128K（Llama 3.1）。
-- **训练配方基本不变**：AdamW $$(0.9, 0.95)$$、权重衰减 0.1、预热加余弦、梯度裁剪 1.0，和 [GPT-2 篇第 8.1 节](/deep-learning/gpt2-from-scratch/#81-训练配方)相同。
+- **训练配方基本不变**：AdamW（[神经网络基础第 5 节](/deep-learning/nn-basics/#5-优化器与学习率)）$$(0.9, 0.95)$$、权重衰减 0.1、预热加余弦、梯度裁剪 1.0，和 [GPT-2 篇第 8.1 节](/deep-learning/gpt2-from-scratch/#81-训练配方)相同。
 
 ### 7.2 模型主体
 
