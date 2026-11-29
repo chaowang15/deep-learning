@@ -80,6 +80,9 @@ tags:
   - name: GPT
     zh: "GPT 系列"
     group: named
+  - name: Llama
+    zh: "Llama 系列"
+    group: named
   - name: BPE
     zh: "BPE 分词"
     group: named

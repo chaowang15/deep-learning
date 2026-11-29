@@ -1,0 +1,13 @@
+{
+ "kv_heads=8": {
+  "params": 33694208,
+  "cache_bytes_per_token_fp32": 32768,
+  "with_cache": 3.732130527496338,
+  "without_cache": 29.235249519348145
+ },
+ "kv_heads=2": {
+  "params": 30548480,
+  "cache_bytes_per_token_fp32": 8192,
+  "with_cache": 2.860687732696533
+ }
+}
