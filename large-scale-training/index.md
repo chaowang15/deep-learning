@@ -53,7 +53,7 @@ description: "How large models are trained on hundreds or thousands of GPUs, sta
 
 - **一次训练迭代**：前向计算损失 → 反向计算梯度 → 优化器用梯度更新参数。多卡训练的所有方法，都是在把这三步中的某些部分分到不同的卡上做。
 - **Adam 优化器**：每个参数除了参数本身和梯度，还要存两个状态，一阶矩 $$m$$ 和二阶矩 $$v$$。这让优化器状态的显存是参数的两倍以上（[第 2.1 节](#21-显存账本)）。
-- **Transformer 的结构**：注意力和 MLP，见 [Transformer 学习](/deep-learning/transformer-study/)。张量并行和序列并行都是按 Transformer 的结构来切分的。
+- **Transformer 的结构**：注意力和 MLP，见 [Transformer](/deep-learning/transformer-study/)。张量并行和序列并行都是按 Transformer 的结构来切分的。
 - **GPU 的两种资源**：**显存**（存放参数、激活值等，A100 / H100 为 80 GB，消费级的 RTX 4090 为 24 GB）和**算力**（每秒浮点运算次数，A100 的 bf16 稠密算力约 312 TFLOPS）。多卡训练要同时解决"放不下"和"算得慢"两个问题。
 
 ### 为什么一张卡不够

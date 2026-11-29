@@ -1,9 +1,8 @@
-# The learning roadmap: the one reading order for the whole site.
-# Each entry is a stage; `posts` lists page URLs in reading order.
-# The homepage groups cards by stage, numbers them 01, 02, ... across all
-# stages, and each post's "上一篇 / 下一篇" follows this global order.
-# New post: insert its URL into the stage where it fits. Numbers are computed,
-# never written by hand, and URLs never change.
+# The site-wide reading order, from basics to recent work.
+# Each entry is a category (shown as a homepage section); `posts` lists page URLs in reading order.
+# The homepage groups cards by category in this order, and each post's
+# "上一篇 / 下一篇" follows the global order. No post numbers are shown.
+# New post: insert its URL into the category where it fits; URLs never change.
 # A post with a `summary` that is not listed here shows up under "其他" on the homepage.
 
 - name: "基础"

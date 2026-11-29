@@ -1,14 +1,13 @@
-{%- comment -%} Prev / next along the whole learning roadmap (_data/series.yml). {%- endcomment -%}
+{%- comment -%} Prev / next along the site-wide reading order (_data/series.yml). {%- endcomment -%}
 {%- include roadmap-index.html url=page.url %}
 {%- if rm_idx != nil %}
 {%- assign prev_i = rm_idx | minus: 1 %}
 {%- assign next_i = rm_idx | plus: 1 %}
 {%- assign num = rm_idx | plus: 1 %}
-<nav class="series-nav" aria-label="学习路线导航">
+<nav class="series-nav" aria-label="阅读顺序导航">
   <div class="series-nav-head">
-    <span class="series-nav-label">学习路线</span>
-    <strong>阶段 {{ rm_stage_i }} · {{ rm_stage.name }}</strong>
-    <span class="series-nav-progress">{{ num }} / {{ rm_total }}</span>
+    <span class="series-nav-label">阅读顺序</span>
+    <strong>{{ rm_stage.name }}</strong>
   </div>
   <div class="series-nav-bar"><span style="width: {{ num | times: 100 | divided_by: rm_total }}%"></span></div>
   <div class="series-nav-links">
@@ -22,17 +21,15 @@
     {%- endif %}
   </div>
   <details class="series-nav-all">
-    <summary>查看完整学习路线</summary>
-    {%- assign k = 0 %}
+    <summary>查看全部文章</summary>
     {%- for s in site.data.series %}
-    <div class="series-nav-stage">阶段 {{ forloop.index }} · {{ s.name }}</div>
-    <ol start="{{ k | plus: 1 }}">
+    <div class="series-nav-stage">{{ s.name }}</div>
+    <ul>
       {%- for u in s.posts %}
-      {%- assign k = k | plus: 1 %}
       {%- assign sp = site.pages | where: "url", u | first %}
       <li{% if u == page.url %} class="is-current"{% endif %}><a href="{{ sp.url | relative_url }}">{{ sp.title }}</a></li>
       {%- endfor %}
-    </ol>
+    </ul>
     {%- endfor %}
   </details>
 </nav>

@@ -50,7 +50,7 @@ description: "How trained large models are served efficiently: prefill and decod
 
 ### 前置知识
 
-- **自注意力和 causal mask**：每个 token 只能看到自己和前面的 token。见 [Transformer 学习](/deep-learning/transformer-study/)，以及 [ViT 与 CLIP 第 3.3 节](/deep-learning/vit-clip/#33-文本编码器) CLIP 文本编码器的 causal mask。
+- **自注意力和 causal mask**：每个 token 只能看到自己和前面的 token。见 [Transformer](/deep-learning/transformer-study/)，以及 [ViT 与 CLIP 第 3.3 节](/deep-learning/vit-clip/#33-文本编码器) CLIP 文本编码器的 causal mask。
 - **显存账本和硬件带宽**：见[大规模训练第 2.1 节](/deep-learning/large-scale-training/#21-显存账本)和[第 3.3 节](/deep-learning/large-scale-training/#33-硬件和带宽)。本文会用到 A100 的两个数字：bf16 算力约 312 TFLOPS，显存（HBM）带宽约 2 TB/s。
 - **softmax 的数值稳定写法**：$$\mathrm{softmax}(x)_i = e^{x_i - \max x} / \sum_j e^{x_j - \max x}$$。FlashAttention 的在线 softmax 就是在这个写法上做的。
 

@@ -807,7 +807,7 @@ $$
 h_t = \tanh(W_{ih}x_t + W_{hh}h_{t-1} + b). \tag{30}
 $$
 
-所有时间步共享同一组权重。它的两个问题是：必须逐步计算，无法并行；信息要经过很多步的连乘才能传到远处，容易梯度消失，长距离依赖学不好（LSTM、GRU 用门控缓解了这一点）。Transformer 用注意力让任意两个位置直接交互，同时解决了这两个问题，见 [Transformer 学习第 1 节](/deep-learning/transformer-study/#1-以-rnn-为代表的-seq2seq-模型回顾)。
+所有时间步共享同一组权重。它的两个问题是：必须逐步计算，无法并行；信息要经过很多步的连乘才能传到远处，容易梯度消失，长距离依赖学不好（LSTM、GRU 用门控缓解了这一点）。Transformer 用注意力让任意两个位置直接交互，同时解决了这两个问题，见 [Transformer 第 1 节](/deep-learning/transformer-study/#1-以-rnn-为代表的-seq2seq-模型回顾)。
 
 ```python
 rnn, seq = nn.RNN(4, 5, batch_first=True), torch.randn(1, 6, 4)

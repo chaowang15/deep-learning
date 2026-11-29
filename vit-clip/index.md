@@ -45,7 +45,7 @@ description: "Vision Transformer and CLIP from scratch: why they exist, patch em
 
 ### 前置知识
 
-- **Transformer encoder**：self-attention、多头注意力、LayerNorm、残差和前馈网络。见 [Transformer 学习](/deep-learning/transformer-study/)。ViT 只用 encoder；CLIP 的文本编码器也是 encoder 结构，但加了 causal mask（每个 token 只看自己和前面的 token）。
+- **Transformer encoder**：self-attention、多头注意力、LayerNorm、残差和前馈网络。见 [Transformer](/deep-learning/transformer-study/)。ViT 只用 encoder；CLIP 的文本编码器也是 encoder 结构，但加了 causal mask（每个 token 只看自己和前面的 token）。
 - **Patchify**：把 $$p \times p$$ 的小块展平再线性映射成一个 token，等价于核大小和步长都为 $$p$$ 的卷积。见 [DiT 第 3.1 节](/deep-learning/dit/#31-patchify)。
 - **CLIP 在生成模型里的位置**：SD 1.x 用 CLIP ViT-L/14 的文本编码器把 prompt 变成 $$77 \times 768$$ 的向量，见 [Stable Diffusion 拆解第 2 节](/deep-learning/stable-diffusion/#2-文本编码tokenizer--clip)；IP-Adapter 用 CLIP 图像编码器提取参考图特征，见 [IP-Adapter 第 2 节](/deep-learning/ip-adapter/#2-结构和公式)。本文讲这两个编码器是怎样训练出来的、为什么它们的向量"懂画面"。
 - **交叉熵和 softmax**：CLIP 的损失就是把相似度矩阵的每一行（和每一列）当作一个分类问题做交叉熵。
@@ -383,7 +383,7 @@ def interpolate_pos(pos, new_grid):            # pos: (1, 1+g*g, D)
 
 ### 2.5 Transformer block
 
-ViT 的 block 是 **Pre-LN** 结构：LayerNorm 放在注意力和 MLP 之前，残差直接从输入连到输出。原始 Transformer（[Transformer 学习第 3.6 节](/deep-learning/transformer-study/#36-encoder中-attention-后的其他操作)）是 Post-LN，LayerNorm 在残差相加之后。Pre-LN 的残差路径上没有归一化，梯度可以直接传到浅层，深层模型更容易训练，不需要很长的学习率 warmup。之后的 GPT-2、CLIP、DiT 都用 Pre-LN。
+ViT 的 block 是 **Pre-LN** 结构：LayerNorm 放在注意力和 MLP 之前，残差直接从输入连到输出。原始 Transformer（[Transformer 第 3.6 节](/deep-learning/transformer-study/#36-encoder中-attention-后的其他操作)）是 Post-LN，LayerNorm 在残差相加之后。Pre-LN 的残差路径上没有归一化，梯度可以直接传到浅层，深层模型更容易训练，不需要很长的学习率 warmup。之后的 GPT-2、CLIP、DiT 都用 Pre-LN。
 
 MLP 是两层线性层，中间维度为 $$4D$$，激活函数为 GELU。注意力是标准的多头缩放点积注意力：
 

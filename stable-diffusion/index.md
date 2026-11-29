@@ -56,8 +56,8 @@ Stable Diffusion 由几个已有的模块组合而成：扩散模型、VAE、Tra
 | 模块 | 在 SD 里干什么 | 只需要知道 | 详细讲解 |
 |---|---|---|---|
 | 扩散模型（DDPM / DDIM） | 生成的核心：从噪声一步步去噪 | 训练是预测噪声的 MSE；采样是从纯噪声循环调用网络 | [DDPM 篇](/deep-learning/ddpm-from-scratch/)、[DDIM 篇](/deep-learning/ddim/) |
-| VAE | 把图像压缩成小的 latent，扩散在 latent 上做 | 编码器 $$x \to z$$、解码器 $$z \to x$$，两者都冻结 | [VAE 笔记](/deep-learning/generative-models-1-vae/) |
-| 注意力（attention） | 让图像特征"读"文本 | $$\operatorname{softmax}(QK^\top/\sqrt d)\,V$$；Q 和 K、V 可以来自不同的序列 | [Transformer 笔记第 3.4 节](/deep-learning/transformer-study/#34-self-attention-单头注意力机制)、[第 3.8.3 节](/deep-learning/transformer-study/#383-cross-attention-交叉注意力机制) |
+| VAE | 把图像压缩成小的 latent，扩散在 latent 上做 | 编码器 $$x \to z$$、解码器 $$z \to x$$，两者都冻结 | [VAE](/deep-learning/generative-models-1-vae/) |
+| 注意力（attention） | 让图像特征"读"文本 | $$\operatorname{softmax}(QK^\top/\sqrt d)\,V$$；Q 和 K、V 可以来自不同的序列 | [Transformer 第 3.4 节](/deep-learning/transformer-study/#34-self-attention-单头注意力机制)、[第 3.8.3 节](/deep-learning/transformer-study/#383-cross-attention-交叉注意力机制) |
 | CLIP | 把 prompt 变成向量 | 它的文本向量和图像语义是对齐的 | 下面一小节 |
 
 ### CLIP：为什么它的文本向量"懂画面"
