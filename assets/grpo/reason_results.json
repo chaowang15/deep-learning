@@ -1,0 +1,314 @@
+{
+ "sft_T0.0": {
+  "acc": 0.3,
+  "steps_frac": 0.46,
+  "acc_direct": 0.04938271604938271,
+  "acc_steps": 0.5942028985507246,
+  "len": 36.32
+ },
+ "sft_T1.0": {
+  "acc": 0.2866666666666667,
+  "steps_frac": 0.5333333333333333,
+  "acc_direct": 0.03571428571428571,
+  "acc_steps": 0.50625,
+  "len": 38.78333333333333
+ },
+ "grpo_hist": [
+  {
+   "step": 0,
+   "reward": 0.23046875,
+   "solved_groups": 0.0,
+   "zero_groups": 0.25,
+   "len": 36.7890625,
+   "kl": 6.152118203317514e-06,
+   "clip_frac": 0.0,
+   "test": {
+    "acc": 0.2867,
+    "steps_frac": 0.5367,
+    "acc_direct": 0.036,
+    "acc_steps": 0.5031,
+    "len": 38.8833
+   }
+  },
+  {
+   "step": 5,
+   "reward": 0.265625,
+   "solved_groups": 0.0,
+   "zero_groups": 0.21875,
+   "len": 39.22265625,
+   "kl": 0.0008162245503626764,
+   "clip_frac": 0.0,
+   "test": {
+    "acc": 0.3133,
+    "steps_frac": 0.61,
+    "acc_direct": 0.0427,
+    "acc_steps": 0.4863,
+    "len": 41.0733
+   }
+  },
+  {
+   "step": 10,
+   "reward": 0.36328125,
+   "solved_groups": 0.03125,
+   "zero_groups": 0.21875,
+   "len": 42.22265625,
+   "kl": 0.0019493544241413474,
+   "clip_frac": 0.0,
+   "test": {
+    "acc": 0.3567,
+    "steps_frac": 0.7167,
+    "acc_direct": 0.0353,
+    "acc_steps": 0.4837,
+    "len": 44.2867
+   }
+  },
+  {
+   "step": 15,
+   "reward": 0.38671875,
+   "solved_groups": 0.0,
+   "zero_groups": 0.15625,
+   "len": 46.41796875,
+   "kl": 0.0051164785400033,
+   "clip_frac": 0.0005001667304895818,
+   "test": {
+    "acc": 0.36,
+    "steps_frac": 0.8067,
+    "acc_direct": 0.0345,
+    "acc_steps": 0.438,
+    "len": 47.0567
+   }
+  },
+  {
+   "step": 20,
+   "reward": 0.4140625,
+   "solved_groups": 0.0,
+   "zero_groups": 0.25,
+   "len": 49.31640625,
+   "kl": 0.008672825992107391,
+   "clip_frac": 0.00047923321835696697,
+   "test": {
+    "acc": 0.4467,
+    "steps_frac": 0.9033,
+    "acc_direct": 0.0345,
+    "acc_steps": 0.4908,
+    "len": 49.9367
+   }
+  },
+  {
+   "step": 25,
+   "reward": 0.40234375,
+   "solved_groups": 0.0,
+   "zero_groups": 0.21875,
+   "len": 50.57421875,
+   "kl": 0.016149429604411125,
+   "clip_frac": 0.0,
+   "test": {
+    "acc": 0.4633,
+    "steps_frac": 0.9433,
+    "acc_direct": 0.0,
+    "acc_steps": 0.4912,
+    "len": 51.1433
+   }
+  },
+  {
+   "step": 30,
+   "reward": 0.46484375,
+   "solved_groups": 0.03125,
+   "zero_groups": 0.1875,
+   "len": 51.63671875,
+   "kl": 0.004656899720430374,
+   "clip_frac": 0.0031531532295048237,
+   "test": {
+    "acc": 0.44,
+    "steps_frac": 0.9633,
+    "acc_direct": 0.0,
+    "acc_steps": 0.4567,
+    "len": 51.76
+   }
+  },
+  {
+   "step": 35,
+   "reward": 0.4375,
+   "solved_groups": 0.03125,
+   "zero_groups": 0.21875,
+   "len": 51.50390625,
+   "kl": 0.01394275575876236,
+   "clip_frac": 0.0003046922502107918,
+   "test": {
+    "acc": 0.4267,
+    "steps_frac": 0.97,
+    "acc_direct": 0.0,
+    "acc_steps": 0.4399,
+    "len": 51.9133
+   }
+  },
+  {
+   "step": 40,
+   "reward": 0.53125,
+   "solved_groups": 0.03125,
+   "zero_groups": 0.09375,
+   "len": 51.578125,
+   "kl": 0.005347600672394037,
+   "clip_frac": 0.0006015942199155688,
+   "test": {
+    "acc": 0.46,
+    "steps_frac": 0.9733,
+    "acc_direct": 0.0,
+    "acc_steps": 0.4726,
+    "len": 52.0567
+   }
+  },
+  {
+   "step": 45,
+   "reward": 0.5234375,
+   "solved_groups": 0.09375,
+   "zero_groups": 0.1875,
+   "len": 52.28515625,
+   "kl": 0.013439236208796501,
+   "clip_frac": 0.0002996254770550877,
+   "test": {
+    "acc": 0.4567,
+    "steps_frac": 0.9767,
+    "acc_direct": 0.0,
+    "acc_steps": 0.4676,
+    "len": 52.1533
+   }
+  },
+  {
+   "step": 50,
+   "reward": 0.453125,
+   "solved_groups": 0.0625,
+   "zero_groups": 0.1875,
+   "len": 51.69921875,
+   "kl": 0.01470235176384449,
+   "clip_frac": 0.0016775964759290218,
+   "test": {
+    "acc": 0.4567,
+    "steps_frac": 0.9767,
+    "acc_direct": 0.0,
+    "acc_steps": 0.4676,
+    "len": 52.1667
+   }
+  },
+  {
+   "step": 55,
+   "reward": 0.4765625,
+   "solved_groups": 0.03125,
+   "zero_groups": 0.21875,
+   "len": 51.796875,
+   "kl": 0.009422908537089825,
+   "clip_frac": 0.0,
+   "test": {
+    "acc": 0.48,
+    "steps_frac": 0.9733,
+    "acc_direct": 0.0,
+    "acc_steps": 0.4932,
+    "len": 52.1867
+   }
+  },
+  {
+   "step": 59,
+   "reward": 0.45703125,
+   "solved_groups": 0.0,
+   "zero_groups": 0.125,
+   "len": 52.109375,
+   "kl": 0.00921060610562563,
+   "clip_frac": 0.00014952152559999377,
+   "test": {
+    "acc": 0.47,
+    "steps_frac": 0.9767,
+    "acc_direct": 0.0,
+    "acc_steps": 0.4812,
+    "len": 52.1333
+   }
+  }
+ ],
+ "grpo_T0.0": {
+  "acc": 0.6233333333333333,
+  "steps_frac": 1.0,
+  "acc_direct": 0.0,
+  "acc_steps": 0.6233333333333333,
+  "len": 52.64666666666667
+ },
+ "grpo_T1.0": {
+  "acc": 0.47,
+  "steps_frac": 0.9766666666666667,
+  "acc_direct": 0.0,
+  "acc_steps": 0.4812286689419795,
+  "len": 52.13333333333333
+ },
+ "examples": [
+  {
+   "model": "sft",
+   "q": "Add 141, 200 and 64.",
+   "reply": "141 + 200 = 341. 341 + 54 = 395. The answer is 395.<|end|>",
+   "ans": "405"
+  },
+  {
+   "model": "grpo",
+   "q": "Add 141, 200 and 64.",
+   "reply": "141 + 200 = 341. 341 + 44 = 385. The answer is 385.<|end|>",
+   "ans": "405"
+  },
+  {
+   "model": "sft",
+   "q": "What is 191 + 287 + 489?",
+   "reply": "191 + 287 = 478. 478 + 489 = 967. The answer is 967.<|end|>",
+   "ans": "967"
+  },
+  {
+   "model": "grpo",
+   "q": "What is 191 + 287 + 489?",
+   "reply": "191 + 287 = 478. 478 + 489 = 967. The answer is 967.<|end|>",
+   "ans": "967"
+  },
+  {
+   "model": "sft",
+   "q": "Add 226, 174 and 493.",
+   "reply": "226 + 174 = 400. 400 + 49. The answer is 499.<|end|>",
+   "ans": "893"
+  },
+  {
+   "model": "grpo",
+   "q": "Add 226, 174 and 493.",
+   "reply": "226 + 174 = 400. 400 + 49. The answer is 499.<|end|>",
+   "ans": "893"
+  },
+  {
+   "model": "sft",
+   "q": "Compute 369 + 125 + 478.",
+   "reply": "369 + 125 + 478 = 983.<|end|>",
+   "ans": "972"
+  },
+  {
+   "model": "grpo",
+   "q": "Compute 369 + 125 + 478.",
+   "reply": "369 + 125 = 494. 494 + 478 = 972. The answer is 972.<|end|>",
+   "ans": "972"
+  },
+  {
+   "model": "sft",
+   "q": "What is 308 + 232 + 217?",
+   "reply": "308 + 232 + 217 = 760.<|end|>",
+   "ans": "757"
+  },
+  {
+   "model": "grpo",
+   "q": "What is 308 + 232 + 217?",
+   "reply": "308 + 232 = 540. 540 + 217 = 757. The answer is 757.<|end|>",
+   "ans": "757"
+  },
+  {
+   "model": "sft",
+   "q": "What is 394 + 445 + 340?",
+   "reply": "394 + 445 + 340 = 1175.<|end|>",
+   "ans": "1179"
+  },
+  {
+   "model": "grpo",
+   "q": "What is 394 + 445 + 340?",
+   "reply": "394 + 445 = 839. 839 + 340 = 1179. The answer is 1179.<|end|>",
+   "ans": "1179"
+  }
+ ]
+}
