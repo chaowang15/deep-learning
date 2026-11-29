@@ -107,6 +107,13 @@ a {
   scroll-margin-top: 84px;
 }
 
+/* Jump targets that are not headings (equation and reference anchors):
+   keep them below the sticky top bar, with a little room above. */
+.note-article [id^="eq-"],
+.note-article [id^="ref-"] {
+  scroll-margin-top: 100px;
+}
+
 .note-article h1 {
   margin: 0 0 28px;
   font-size: 36px;
