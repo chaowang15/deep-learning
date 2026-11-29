@@ -128,6 +128,12 @@
     - {term: "隐式奖励", en: "implicit reward", aka: ["implicit reward"], gloss: "β 乘以策略和参考模型对数概率之比；DPO 训练的模型本身就定义了这个奖励。", home: "/sft-dpo/#sec-6.3"}
     - {term: "参考模型", en: "reference model", aka: ["reference model"], gloss: "偏好优化中冻结的 SFT 模型，策略的变化都相对它来衡量，并受 β 约束不偏离太远。", home: "/sft-dpo/#sec-6.5"}
     - {term: "RFT", en: "rejection sampling fine-tuning", aka: ["rejection sampling fine-tuning"], gloss: "从模型自己的采样里挑出好的（如答对的）回答，再用它们做 SFT。", home: "/sft-dpo/#sec-8"}
+    - {term: "GRPO", en: "group relative policy optimization", gloss: "每个提示采样一组回答，用组内平均奖励作基线算优势，不需要价值模型的强化学习算法。", home: "/grpo/#sec-4"}
+    - {term: "PPO", en: "proximal policy optimization", gloss: "裁剪重要性比率、让一批采样能安全地更新多次的策略梯度算法；RLHF 的标准选择。", home: "/grpo/#sec-3"}
+    - {term: "策略梯度", en: "policy gradient", aka: ["REINFORCE", "policy gradient"], gloss: "用对数导数技巧对“采样后打分”求梯度：按奖励（或优势）加权的 log 概率的梯度。", home: "/grpo/#sec-2"}
+    - {term: "价值模型", en: "value model (critic)", aka: ["critic"], skip: ["generative-models-2-gan"], gloss: "PPO 中预测“从当前位置往后能拿多少奖励”的模型，用作每个 token 的基线。", home: "/grpo/#sec-3.2"}
+    - {term: "RLVR", en: "reinforcement learning with verifiable rewards", aka: ["可验证的奖励"], gloss: "奖励来自可以直接执行的检查（比对答案、运行测试）而不是奖励模型的强化学习。", home: "/grpo/#推理模型和可验证的奖励"}
+    - {term: "思维链", en: "chain of thought", aka: ["chain of thought", "chain-of-thought"], gloss: "回答之前先写出的中间推理步骤；推理模型的回答里通常很长。", home: "/grpo/#推理模型和可验证的奖励", also: ["/grpo/#sec-7"]}
     - {term: "权重共享", en: "weight tying", aka: ["weight tying"], skip: ["nn-basics"], gloss: "输入 embedding 和输出层用同一个矩阵。", home: "/gpt2-from-scratch/#sec-5.1"}
     - {term: "pre-LN", en: "pre-layer normalization", aka: ["pre-norm"], gloss: "归一化放在子层之前、残差流本身不归一化的 block 结构。", home: "/gpt2-from-scratch/#sec-4.2"}
     - {term: "RoPE", en: "rotary position embedding", gloss: "按位置旋转 Q 和 K，让注意力分数只依赖相对位置。", home: "/gpt2-to-llama/#sec-4"}

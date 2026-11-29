@@ -138,6 +138,12 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **隐式奖励** | implicit reward | β 乘以策略和参考模型对数概率之比；DPO 训练的模型本身就定义了这个奖励。 | [后训练实战 · 6.3 把奖励写成策略的函数](/deep-learning/sft-dpo/#63-把奖励写成策略的函数) |
 | **参考模型** | reference model | 偏好优化中冻结的 SFT 模型，策略的变化都相对它来衡量，并受 β 约束不偏离太远。 | [后训练实战 · 6.5 β 和参考模型](/deep-learning/sft-dpo/#65-β-和参考模型) |
 | **RFT** | rejection sampling fine-tuning | 从模型自己的采样里挑出好的（如答对的）回答，再用它们做 SFT。 | [后训练实战 · 8. 实验](/deep-learning/sft-dpo/#8-实验) |
+| **GRPO** | group relative policy optimization | 每个提示采样一组回答，用组内平均奖励作基线算优势，不需要价值模型的强化学习算法。 | [推理模型的强化学习 · 4. GRPO](/deep-learning/grpo/#4-grpo) |
+| **PPO** | proximal policy optimization | 裁剪重要性比率、让一批采样能安全地更新多次的策略梯度算法；RLHF 的标准选择。 | [推理模型的强化学习 · 3. PPO](/deep-learning/grpo/#3-ppo) |
+| **策略梯度** | policy gradient | 用对数导数技巧对“采样后打分”求梯度：按奖励（或优势）加权的 log 概率的梯度。 | [推理模型的强化学习 · 2. 策略梯度](/deep-learning/grpo/#2-策略梯度) |
+| **价值模型** | value model (critic) | PPO 中预测“从当前位置往后能拿多少奖励”的模型，用作每个 token 的基线。 | [推理模型的强化学习 · 3.2 价值模型和 KL 惩罚](/deep-learning/grpo/#32-价值模型和-kl-惩罚) |
+| **RLVR** | reinforcement learning with verifiable rewards | 奖励来自可以直接执行的检查（比对答案、运行测试）而不是奖励模型的强化学习。 | [推理模型的强化学习 · 推理模型和可验证的奖励](/deep-learning/grpo/#推理模型和可验证的奖励) |
+| **思维链** | chain of thought | 回答之前先写出的中间推理步骤；推理模型的回答里通常很长。 | [推理模型的强化学习 · 推理模型和可验证的奖励](/deep-learning/grpo/#推理模型和可验证的奖励)<br>另见 [推理模型的强化学习 · 7. 实验二：学会分步推理](/deep-learning/grpo/#7-实验二学会分步推理) |
 | **权重共享** | weight tying | 输入 embedding 和输出层用同一个矩阵。 | [GPT-2 从零实现 · 5.1 Embedding、权重共享和前向](/deep-learning/gpt2-from-scratch/#51-embedding权重共享和前向) |
 | **pre-LN** | pre-layer normalization | 归一化放在子层之前、残差流本身不归一化的 block 结构。 | [GPT-2 从零实现 · 4.2 Block：pre-LN 和残差流](/deep-learning/gpt2-from-scratch/#42-blockpre-ln-和残差流) |
 | **RoPE** | rotary position embedding | 按位置旋转 Q 和 K，让注意力分数只依赖相对位置。 | [从 GPT-2 到 Llama · 4. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码) |

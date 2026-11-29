@@ -86,6 +86,9 @@ tags:
   - name: DPO
     zh: "DPO 偏好优化"
     group: named
+  - name: GRPO
+    zh: "GRPO 强化学习"
+    group: named
   - name: BPE
     zh: "BPE 分词"
     group: named
@@ -130,6 +133,9 @@ tags:
     group: methods
   - name: Fine-tuning
     zh: "微调"
+    group: methods
+  - name: Reinforcement Learning
+    zh: "强化学习"
     group: methods
   - name: Distillation
     zh: "蒸馏"
