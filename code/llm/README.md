@@ -1,6 +1,6 @@
-# llm/：大语言模型
+# llm/：LLM
 
-对应博客文章 [大语言模型基础](https://chaowang15.github.io/deep-learning/llm-basics/) 和 [GPT-2 从零实现](https://chaowang15.github.io/deep-learning/gpt2-from-scratch/)。
+对应博客文章 [LLM 基础](https://chaowang15.github.io/deep-learning/llm-basics/) 和 [GPT-2 从零实现](https://chaowang15.github.io/deep-learning/gpt2-from-scratch/)。
 
 数据：Tiny Shakespeare（约 1.1 MB），下载到 `/tmp/data/shakespeare.txt`（或用环境变量 `DATA` 指定路径）：
 

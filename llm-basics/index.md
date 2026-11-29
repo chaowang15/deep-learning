@@ -4,9 +4,9 @@ tags: [Transformer, GPT, BPE, Sampling, LLM]
 keywords: >-
   large language model, language modeling, next-token prediction, chain rule, cross-entropy, perplexity, bits per character, tokenization, BPE, byte-level BPE, GPT-2 regex, decoder-only Transformer, causal mask, pre-LN, weight tying, parameter count, FLOPs, 6ND, greedy decoding, beam search, temperature, top-k, top-p, nucleus sampling, scaling laws, Chinchilla, in-context learning, SFT, RLHF, reward model, PPO, DPO, n-gram.
 summary: >-
-  大语言模型的基础：语言模型为什么就是"预测下一个 token"，交叉熵和困惑度怎样衡量它；BPE 分词怎样把文本切成 token（附从零实现）；decoder-only Transformer 的因果掩码、结构、参数量和计算量；温度、top-k、top-p 等解码策略；scaling law 和 Chinchilla 的"每个参数约 20 个 token"；以及从预训练模型到对话助手的 SFT、RLHF 和 DPO。附 Tiny Shakespeare 上的 BPE 和 n-gram 语言模型小实验。
+  LLM（大语言模型）的基础：语言模型为什么就是"预测下一个 token"，交叉熵和困惑度怎样衡量它；BPE 分词怎样把文本切成 token（附从零实现）；decoder-only Transformer 的因果掩码、结构、参数量和计算量；温度、top-k、top-p 等解码策略；scaling law 和 Chinchilla 的"每个参数约 20 个 token"；以及从预训练模型到对话助手的 SFT、RLHF 和 DPO。附 Tiny Shakespeare 上的 BPE 和 n-gram 语言模型小实验。
 layout: note
-title: "大语言模型基础：从预测下一个 token 到对话助手"
+title: "LLM 基础：从预测下一个 token 到对话助手"
 description: "LLM fundamentals: next-token prediction, cross-entropy and perplexity, BPE tokenization from scratch, decoder-only Transformers with causal masks, parameter and FLOP counts, decoding strategies, scaling laws, and post-training with SFT, RLHF and DPO."
 ---
 
@@ -18,9 +18,9 @@ description: "LLM fundamentals: next-token prediction, cross-entropy and perplex
 .llm-fig figcaption{text-align:center;color:#667085;font-size:.9em;margin-top:.4em}
 </style>
 
-# 大语言模型基础：从预测下一个 token 到对话助手
+# LLM 基础：从预测下一个 token 到对话助手
 
-ChatGPT、Claude、Llama 这些大语言模型（large language model，LLM）做的事情，归根到底只有一件：**给定前面的文字，预测下一个 token 的概率分布**。把这个分布采样出一个 token，接到输入后面，再预测下一个，如此循环，就生成了一段回答。
+ChatGPT、Claude、Llama 这些 LLM（large language model，大语言模型）做的事情，归根到底只有一件：**给定前面的文字，预测下一个 token 的概率分布**。把这个分布采样出一个 token，接到输入后面，再预测下一个，如此循环，就生成了一段回答。
 
 这个目标看起来简单，但要预测得准，模型必须"懂"语法、事实、推理和对话的规律。GPT-2 [[1]](#ref-1) 和 GPT-3 [[2]](#ref-2) 发现，只要把这件事用足够大的 Transformer、足够多的文本做下去，模型就会出现翻译、问答、写代码等能力，而这些能力从来没有被单独训练过。
 

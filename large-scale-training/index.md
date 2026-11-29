@@ -553,7 +553,7 @@ def main():
 - **线性缩放**：batch 变成 $$k$$ 倍，学习率也乘 $$k$$。他们用 256 张 GPU、batch 8192（学习率是 batch 256 时的 32 倍）在 1 小时内训完 ResNet-50，精度和小 batch 相同。
 - **warmup**：前几个 epoch 学习率从小逐渐升到目标值，避免训练初期梯度大时更新过猛。
 
-这些规则有适用范围：batch 大到一定程度（ResNet-50 上约 8K 以上）后，线性缩放不再成立，需要 LARS、LAMB 这类按层调整学习率的优化器。对 Adam，常用的经验是学习率按 $$\sqrt{k}$$ 缩放。大语言模型通常直接沿用论文里调好的全局 batch 和学习率，数据并行路数变化时，用梯度累积保持全局 batch 不变。
+这些规则有适用范围：batch 大到一定程度（ResNet-50 上约 8K 以上）后，线性缩放不再成立，需要 LARS、LAMB 这类按层调整学习率的优化器。对 Adam，常用的经验是学习率按 $$\sqrt{k}$$ 缩放。LLM 通常直接沿用论文里调好的全局 batch 和学习率，数据并行路数变化时，用梯度累积保持全局 batch 不变。
 
 ## 5. ZeRO 和 FSDP：把模型状态切开
 
@@ -962,7 +962,7 @@ GPU 每秒处理的数据量很大，数据准备一旦跟不上，GPU 就会空
 |---|---|
 | PyTorch DDP / FSDP | 原生支持，最基础，适合从这里开始 |
 | DeepSpeed | 微软。ZeRO 1/2/3、offload、流水线并行，配置文件驱动 |
-| Megatron-LM / Megatron Core | NVIDIA。张量、流水线、序列、上下文、专家并行最完整，大语言模型预训练的主流选择 |
+| Megatron-LM / Megatron Core | NVIDIA。张量、流水线、序列、上下文、专家并行最完整，LLM 预训练的主流选择 |
 | PyTorch TorchTitan | PyTorch 官方的大模型训练参考实现，FSDP2 + 张量并行 + 流水线并行 |
 | Hugging Face Accelerate | 在 DDP / FSDP / DeepSpeed 之上的一层简单封装，改几行代码就能多卡 |
 | JAX / pjit | Google 系。用"分片标注"描述张量怎样分布，编译器自动插入通信 |

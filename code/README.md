@@ -14,7 +14,7 @@
 | [`dit/`](dit/) | DiT 实现与实验 |
 | [`vitclip/`](vitclip/) | ViT 与 CLIP 实现与实验 |
 | [`adapters/`](adapters/) | ControlNet、T2I-Adapter、LoRA 实验（共用一个冻结的 Tiny U-Net） |
-| [`llm/`](llm/) | 大语言模型：BPE 分词器、n-gram 语言模型、GPT-2 从零实现与训练 |
+| [`llm/`](llm/) | LLM：BPE 分词器、n-gram 语言模型、GPT-2 从零实现与训练 |
 | [`systems/`](systems/) | 大规模训练与高效推理的示例代码 |
 | [`_template/`](_template/) | 新论文 / 新主题学习项目的骨架，复制后改名即可 |
 
@@ -38,7 +38,7 @@
 | T2I-Adapter | [`adapters/`](adapters/) | `train_base.py` → `t2i_adapter.py` | 约 10 分钟（共用底模） |
 | LoRA | [`adapters/`](adapters/) | `train_base.py` → `lora.py` | 约 15 分钟（共用底模） |
 | 大规模训练、高效推理 | [`systems/`](systems/) | 见目录 README | 几秒到几分钟 |
-| 大语言模型基础 | [`llm/`](llm/) | `basics_exp.py` | 约 1 分钟 |
+| LLM 基础 | [`llm/`](llm/) | `basics_exp.py` | 约 1 分钟 |
 | GPT-2 从零实现 | [`llm/`](llm/) | `gpt2.py`、`train_shakespeare.py`、`verify_pretrained.py`；数据和完整训练脚本 `prepare_data.py` → `train_gpt2.py`、`train_checks.py` | 约 18 分钟（`train_gpt2.py --preset tiny` 约 20 分钟） |
 | Latent Diffusion | 暂无 | 实验脚本当时没有保留，以后补 | |
 | Stable Diffusion、IP-Adapter、Transformer、实时视频扩散、Muse | 无 | 只有页面上的代码片段，没有完整实验 | |
