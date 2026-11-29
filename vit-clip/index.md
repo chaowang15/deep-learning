@@ -21,7 +21,7 @@ description: "Vision Transformer and CLIP from scratch: why they exist, patch em
 
 # ViT 与 CLIP：把图像变成 token，再用文字监督视觉
 
-[DiT](/deep-learning/dit/) 篇用到了 ViT 的做法：把图像切成 patch，每个 patch 当作一个 token 送进 Transformer。[Stable Diffusion](/deep-learning/stable-diffusion/) 篇用到了 CLIP 的文本编码器，[IP-Adapter](/deep-learning/ip-adapter/) 篇用到了 CLIP 的图像编码器。这两个模型是近几年视觉和多模态模型的基础，本文把它们完整地讲一遍。
+[DiT](/deep-learning/dit/) 篇用到了 ViT 的做法：把图像切成 patch，每个 patch 当作一个 token 送进 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）。[Stable Diffusion](/deep-learning/stable-diffusion/) 篇用到了 CLIP 的文本编码器，[IP-Adapter](/deep-learning/ip-adapter/) 篇用到了 CLIP 的图像编码器。这两个模型是近几年视觉和多模态模型的基础，本文把它们完整地讲一遍。
 
 - **ViT**（Vision Transformer，Dosovitskiy 等，2021）[[1]](#ref-1)：几乎不加修改地把 NLP 的 Transformer encoder 用在图像分类上。它说明了卷积不是视觉模型必需的，数据足够多时，Transformer 的效果超过 CNN。
 - **CLIP**（Contrastive Language-Image Pre-training，Radford 等，2021）[[2]](#ref-2)：一个图像编码器（ViT 或 ResNet）加一个文本编码器（Transformer），在 4 亿对网络图文上用对比学习训练，让配对的图和文的向量靠近。训练好之后，不需要任何标注样本，只要写出类别名就能分类（零样本分类）；它的两个编码器也被大量生成模型和多模态模型直接拿来用。
@@ -45,10 +45,10 @@ description: "Vision Transformer and CLIP from scratch: why they exist, patch em
 
 ### 前置知识
 
-- **Transformer encoder**：self-attention、多头注意力、LayerNorm、残差和前馈网络。见 [Transformer](/deep-learning/transformer-study/)。ViT 只用 encoder；CLIP 的文本编码器也是 encoder 结构，但加了 causal mask（每个 token 只看自己和前面的 token）。
+- **Transformer encoder**：self-attention、多头注意力、LayerNorm（见[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)）、残差（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)）和前馈网络。见 [Transformer](/deep-learning/transformer-study/)。ViT 只用 encoder；CLIP 的文本编码器也是 encoder 结构，但加了 causal mask（每个 token 只看自己和前面的 token，见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-因果掩码)）。
 - **Patchify**：把 $$p \times p$$ 的小块展平再线性映射成一个 token，等价于核大小和步长都为 $$p$$ 的卷积。见 [DiT 第 3.1 节](/deep-learning/dit/#31-patchify)。
 - **CLIP 在生成模型里的位置**：SD 1.x 用 CLIP ViT-L/14 的文本编码器把 prompt 变成 $$77 \times 768$$ 的向量，见 [Stable Diffusion 拆解第 2 节](/deep-learning/stable-diffusion/#2-文本编码tokenizer--clip)；IP-Adapter 用 CLIP 图像编码器提取参考图特征，见 [IP-Adapter 第 2 节](/deep-learning/ip-adapter/#2-结构和公式)。本文讲这两个编码器是怎样训练出来的、为什么它们的向量"懂画面"。
-- **交叉熵和 softmax**：CLIP 的损失就是把相似度矩阵的每一行（和每一列）当作一个分类问题做交叉熵。
+- **交叉熵（见[神经网络基础第 2.2 节](/deep-learning/nn-basics/#22-交叉熵与-one-hot)）和 softmax**（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)）：CLIP 的损失就是把相似度矩阵的每一行（和每一列）当作一个分类问题做交叉熵。
 
 ### 为什么要有 ViT
 
@@ -368,7 +368,7 @@ $$p$$ 的选择决定了 token 数：$$p$$ 减半，$$N$$ 变成 4 倍，注意�
 
 ViT 用的是**可学习的一维位置编码**：一个 $$(1+N) \times D$$ 的参数矩阵，随机初始化，和模型一起训练，直接加到 token 上。论文附录比较了四种方式：不加位置编码、一维可学习、二维可学习（行和列各一套，拼起来）、相对位置编码。不加位置编码明显更差（ImageNet 少样本评估约 61.4% 对 64.2%），而三种位置编码之间差别很小 [[1]](#ref-1)。论文的解释是：ViT 在 patch 的粒度上工作，$$14 \times 14$$ 的网格很小，模型从一维编码里也能学到二维的空间关系。[第 4.2 节](#42-位置编码学到了什么)会在小模型上看到这一点：学到的位置编码里，同一行、同一列的位置相似度更高。
 
-> **对比 DiT：** DiT 用的是**固定的**二维 sin-cos 位置编码（[DiT 第 3.2 节](/deep-learning/dit/#32-二维-sin-cos-位置编码)），不训练。生成模型经常要在不同分辨率之间切换，固定编码可以直接按新网格计算；现代 DiT（FLUX 等）进一步换成了二维 RoPE。分类模型的 ViT 和 CLIP 用可学习编码。
+> **对比 DiT：** DiT 用的是**固定的**二维 sin-cos 位置编码（[DiT 第 3.2 节](/deep-learning/dit/#32-二维-sin-cos-位置编码)），不训练。生成模型经常要在不同分辨率之间切换，固定编码可以直接按新网格计算；现代 DiT（FLUX 等）进一步换成了二维 RoPE（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）。分类模型的 ViT 和 CLIP 用可学习编码。
 
 **换分辨率时的位置编码插值。** 可学习的位置编码和网格大小绑定：在 224 上训练的 ViT-B/16 有 $$14 \times 14$$ 个位置；在 384 上微调时网格变成 $$24 \times 24$$，原来的编码不够用。ViT 的做法是把 $$14 \times 14$$ 的编码当作一张 $$D$$ 通道的图，用二维插值放大到 $$24 \times 24$$（[CLS] 的编码单独保留）。这是 ViT 里除了切 patch 之外唯一用到二维结构的地方。CLIP ViT-L/14@336 也是这样从 224 的模型继续训练得到的。
 
@@ -383,9 +383,9 @@ def interpolate_pos(pos, new_grid):            # pos: (1, 1+g*g, D)
 
 ### 2.5 Transformer block
 
-ViT 的 block 是 **Pre-LN** 结构：LayerNorm 放在注意力和 MLP 之前，残差直接从输入连到输出。原始 Transformer（[Transformer 第 3.6 节](/deep-learning/transformer-study/#36-encoder中-attention-后的其他操作)）是 Post-LN，LayerNorm 在残差相加之后。Pre-LN 的残差路径上没有归一化，梯度可以直接传到浅层，深层模型更容易训练，不需要很长的学习率 warmup。之后的 GPT-2、CLIP、DiT 都用 Pre-LN。
+ViT 的 block 是 **Pre-LN** 结构：LayerNorm 放在注意力和 MLP 之前，残差直接从输入连到输出。原始 Transformer（[Transformer 第 3.6 节](/deep-learning/transformer-study/#36-encoder中-attention-后的其他操作)）是 Post-LN，LayerNorm 在残差相加之后。Pre-LN 的残差路径上没有归一化，梯度可以直接传到浅层，深层模型更容易训练，不需要很长的学习率 warmup（见[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-学习率调度)）。之后的 GPT-2、CLIP、DiT 都用 Pre-LN。
 
-MLP 是两层线性层，中间维度为 $$4D$$，激活函数为 GELU。注意力是标准的多头缩放点积注意力：
+MLP 是两层线性层，中间维度为 $$4D$$，激活函数为 GELU（见[神经网络基础第 1.3 节](/deep-learning/nn-basics/#13-常用激活函数)）。注意力是标准的多头缩放点积注意力：
 
 $$
 \mathrm{Attn}(\mathbf{Q}, \mathbf{K}, \mathbf{V}) = \mathrm{softmax}\!\left(\frac{\mathbf{Q}\mathbf{K}^\top}{\sqrt{D/h}}\right)\mathbf{V}
@@ -554,7 +554,7 @@ class ImageEncoder(nn.Module):
 
 文本编码器是一个 12 层、宽度 512（ViT-L/14 版本为 768）、8 个头的 Transformer，结构和 GPT-2 类似 [[2]](#ref-2)：
 
-- **分词**：小写化的字节级 BPE，词表 49408 个（包括起始符 `[SOT]` 和结束符 `[EOT]`），序列最长 77 个 token。超出截断，不足补 0。`[EOT]` 是词表中下标最大的 token（49407）。
+- **分词**：小写化的字节级 BPE（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-bpe-的训练)），词表 49408 个（包括起始符 `[SOT]` 和结束符 `[EOT]`），序列最长 77 个 token。超出截断，不足补 0。`[EOT]` 是词表中下标最大的 token（49407）。
 - **causal mask**：每个 token 只能看到自己和前面的 token。论文说保留它是为了以后可以加语言建模的目标；它带来的结果是，只有最后一个有效 token 看到了整句话。
 - **取 [EOT] 位置的输出**：经过最后的 LayerNorm（`ln_final`）后，取 `[EOT]` 位置的向量（因为 causal mask，只有它看到了全句），乘投影矩阵得到 $$E$$ 维的文本向量。
 
@@ -678,7 +678,7 @@ CLIP 论文发现提示的写法影响很大 [[2]](#ref-2)：
 
 - **CNN**：两个 $$3 \times 3$$ 卷积层（32、64 通道，各接 2 倍池化）加两层全连接，42 万参数，每张图约 400 万次乘加。
 - **ViT**：$$p = 4$$（$$7 \times 7 = 49$$ 个 patch token 加 [CLS]），$$D = 64$$，$$L = 6$$，4 个头，31 万参数，每张图约 1500 万次乘加。
-- **训练**：从 6 万张训练图中随机取 1k、6k、60k 张，两个模型都训练 2000 步，batch 128，AdamW（学习率 $$10^{-3}$$，权重衰减 0.05，100 步 warmup 后余弦衰减），数据增强为随机平移 2 像素和水平翻转。在完整的 1 万张测试集上评估。
+- **训练**：从 6 万张训练图中随机取 1k、6k、60k 张，两个模型都训练 2000 步，batch 128，AdamW（学习率 $$10^{-3}$$，权重衰减 0.05，100 步 warmup 后余弦衰减，见[神经网络基础第 5.1 节](/deep-learning/nn-basics/#51-从-sgd-到-adamw)），数据增强为随机平移 2 像素和水平翻转。在完整的 1 万张测试集上评估。
 
 ![数据量和准确率](/deep-learning/assets/vit-clip/data_size.png)
 

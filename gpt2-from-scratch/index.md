@@ -21,7 +21,7 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 
 # GPT-2 从零实现：逐模块写出 124M 模型并训练
 
-[LLM 基础](/deep-learning/llm-basics/)讲了 LLM 的整体图景：预测下一个 token、BPE 分词、decoder-only Transformer、解码策略。本文把其中的模型完整写出来。对象选的是 OpenAI 2019 年的 **GPT-2** [[1]](#ref-1)，原因有三：
+[LLM 基础](/deep-learning/llm-basics/)讲了 LLM 的整体图景：预测下一个 token、BPE 分词、decoder-only Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）、解码策略。本文把其中的模型完整写出来。对象选的是 OpenAI 2019 年的 **GPT-2** [[1]](#ref-1)，原因有三：
 
 1. **它是现代 LLM 的骨架。** Llama、Qwen 等模型和它的主体结构相同，只替换了位置编码、归一化、激活函数等几个组件。
 2. **权重是公开的。** 自己的实现可以加载官方权重，逐个数字地检验对不对。
@@ -79,7 +79,7 @@ GPT-2 是 OpenAI 2019 年发布的一组 decoder-only 语言模型，在 WebText
 | 12 个 block 之后 | `x` | `[2, 8, 768]`（block 不改变形状） |
 | 输出 logits | `logits` | `[2, 8, 50257]` |
 
-整个网络只有在注意力内部、MLP 中间层和最后的 logits 处改变形状，其余都在宽度 768 的**残差流**（residual stream）上做加法。
+整个网络只有在注意力内部、MLP 中间层和最后的 logits（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)） 处改变形状，其余都在宽度 768 的**残差流**（residual stream）上做加法。
 
 ### 一个可以运行的最小例子：因果注意力
 
@@ -227,13 +227,13 @@ class CausalSelfAttention(nn.Module):
 > 1. **分头是 `view` 再 `transpose`，顺序不能反。** `c_attn` 的输出里，同一个头的 64 个维度是连续的，所以先 `view(B, T, h, C/h)` 切出头，再把头的维度换到前面。直接 `view(B, h, T, C/h)` 形状对，但每个"头"拿到的是错乱的数据。
 > 2. **拼接前要 `contiguous()`。** `transpose` 之后内存不连续，`view` 会报错；用 `reshape` 也可以。
 > 3. **缩放因子是每个头的维度** $$\sqrt{d/h} = 8$$，不是 $$\sqrt{d}$$。
-> 4. **dropout 只在训练时生效。** `F.scaled_dot_product_attention` 不知道模型处于训练还是评估模式，`dropout_p` 要自己按 `self.training` 设置。
+> 4. **dropout（见[神经网络基础第 6 节](/deep-learning/nn-basics/#6-正则化与-train--eval-模式)） 只在训练时生效。** `F.scaled_dot_product_attention` 不知道模型处于训练还是评估模式，`dropout_p` 要自己按 `self.training` 设置。
 
 ## 4. MLP 和 Block
 
 ### 4.1 MLP
 
-两层全连接，中间宽 $$4d$$，激活函数是 GELU。GPT-2 当年用的是 GELU 的 tanh 近似，要加载官方权重就得用同一个：
+两层全连接，中间宽 $$4d$$，激活函数是 GELU（见[神经网络基础第 1.3 节](/deep-learning/nn-basics/#13-常用激活函数)）。GPT-2 当年用的是 GELU 的 tanh 近似，要加载官方权重就得用同一个：
 
 $$
 \mathrm{MLP}(x) = \mathrm{GELU}(x W_1 + b_1)\,W_2 + b_2,\qquad
@@ -446,7 +446,7 @@ FineWeb-Edu [[7]](#ref-7) 的做法是：先用 Llama-3-70B 给约 45 万个网�
 
 ### 7.2 分词：用 GPT-2 自己的分词器
 
-GPT-2 的分词器是字节级 BPE（原理和代码见 [LLM 基础第 3 节](/deep-learning/llm-basics/#3-分词bpe)），词表 50257 = 256 个字节 + 50000 次合并 + 1 个特殊 token `<|endoftext|>`（id 50256）。要加载官方权重或者和官方模型比较，必须用同一个分词器。OpenAI 的 `tiktoken` 库提供了它：
+GPT-2 的分词器是字节级 BPE（原理和代码见 [LLM 基础第 3 节](/deep-learning/llm-basics/#3-分词把文本变成-token)），词表 50257 = 256 个字节 + 50000 次合并 + 1 个特殊 token `<|endoftext|>`（id 50256）。要加载官方权重或者和官方模型比较，必须用同一个分词器。OpenAI 的 `tiktoken` 库提供了它：
 
 ```python
 import tiktoken
@@ -583,7 +583,7 @@ for step in range(STEPS):
 
 ### 8.2 完整的训练循环
 
-上面的循环只够在 CPU 上跑几分钟。真正训练几个小时到几天，还需要梯度累积、混合精度、定期评估和生成、日志、checkpoint 和断点续训。[`train_gpt2.py`](https://github.com/chaowang15/deep-learning/blob/main/code/llm/train_gpt2.py) 把这些都放进一个文件，主循环是这样的：
+上面的循环只够在 CPU 上跑几分钟。真正训练几个小时到几天，还需要梯度累积、混合精度（见[大规模训练第 2.2 节](/deep-learning/large-scale-training/#22-混合精度)）、定期评估和生成、日志、checkpoint 和断点续训。[`train_gpt2.py`](https://github.com/chaowang15/deep-learning/blob/main/code/llm/train_gpt2.py) 把这些都放进一个文件，主循环是这样的：
 
 ```python
 grad_accum = total_batch // (B * T)            # 例：2**19 // (16 * 1024) = 32
@@ -783,7 +783,7 @@ logits 逐位相同，说明结构、模块顺序、GELU 的近似形式、Layer
 
 从 "ROMEO:\n" 开始生成 150 个 token（截取开头）：
 
-**温度 0.8：**
+**温度（见[LLM 基础第 5.3 节](/deep-learning/llm-basics/#53-温度)） 0.8：**
 
 ```
 ROMEO:
@@ -798,7 +798,7 @@ Sir, I will contraw thy servant!
 Are you a gentlemen, I am a power,
 ```
 
-**温度 1.0，top-p 0.9：**
+**温度 1.0，top-p（见[LLM 基础第 5.4 节](/deep-learning/llm-basics/#54-top-k-和-top-p)） 0.9：**
 
 ```
 ROMEO:
@@ -866,7 +866,7 @@ python train_gpt2.py --data ../data/fineweb_gpt2 --preset gpt2-124m --B 8 --comp
 
 几点估算：
 
-1. **显存。** 参数、梯度和 AdamW 的两个矩都是 fp32，共 $$124\text{M} \times 16$$ 字节 ≈ 2 GB。激活值随 $$B$$ 线性增长。粗略估算：12 个 block 的激活在 $$B = 16$$ 时约 5 GB；logits 是 $$B \times T \times V$$，加上计算交叉熵时转成 fp32 的副本约 8 GB，合计约 13 GB，超过 3080 的显存。$$B = 8$$ 时约 7 GB，加上 2 GB 的状态，刚好放得下。放不下就用 `--B 4`，梯度累积的步数会自动加倍（$$B = 8$$ 时是 64，$$B = 4$$ 时是 128），每步的有效 batch 和训练结果都不变，只是更慢。
+1. **显存。** 参数、梯度和 AdamW 的两个矩都是 fp32，共 $$124\text{M} \times 16$$ 字节 ≈ 2 GB。激活值随 $$B$$ 线性增长。粗略估算：12 个 block 的激活在 $$B = 16$$ 时约 5 GB；logits 是 $$B \times T \times V$$，加上计算交叉熵（见[神经网络基础第 2.2 节](/deep-learning/nn-basics/#22-交叉熵与-one-hot)）时转成 fp32 的副本约 8 GB，合计约 13 GB，超过 3080 的显存。$$B = 8$$ 时约 7 GB，加上 2 GB 的状态，刚好放得下。放不下就用 `--B 4`，梯度累积的步数会自动加倍（$$B = 8$$ 时是 64，$$B = 4$$ 时是 128），每步的有效 batch 和训练结果都不变，只是更慢。
 2. **磁盘。** token 文件 100 亿 × 2 字节 = 20 GB，另外 Hugging Face 的下载缓存还要占几十 GB，分词完可以删掉。
 3. **时间。** 3080 的 bf16 算力约为 A100 的五分之一，按 8 张 A100 约 1.5 小时推算，一张 3080 跑完 100 亿 token 要两到三天。只跑十分之一（`--max_steps 1900`），几个小时就能得到一个能写出通顺英文的小模型。
 
@@ -912,7 +912,7 @@ python train_gpt2.py --data ../data/fineweb_gpt2 --preset gpt2-124m --B 8 --comp
 
 1. 注意力内部（分头成 $$[B, h, T, d/h]$$，注意力分数 $$[B, h, T, T]$$）、MLP 中间层（$$4d$$）、最后的 logits（$$V$$）。其余每个子层的输出都加回残差流，所以必须保持宽度 $$d$$。
 2. `c_attn` 输出里同一个头的 $$d/h$$ 个维度是相邻的，先 `view` 才能把它们切成一组，再把头的维度换到前面。直接 `view(B, h, T, d/h)` 形状正确，但会把不同位置、不同头的数据混在一起。
-3. 点积 $$q^\top k$$ 的方差和向量维度成正比，这里的向量是每个头的 $$d/h$$ 维；除以 $$\sqrt{d/h}$$ 让分数的方差保持在 1 附近，softmax 不会过早饱和。
+3. 点积 $$q^\top k$$ 的方差和向量维度成正比，这里的向量是每个头的 $$d/h$$ 维；除以 $$\sqrt{d/h}$$ 让分数的方差保持在 1 附近，softmax（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)） 不会过早饱和。
 4. 只作用在子层（注意力、MLP）的输入上；残差流从输入到最后一个 LayerNorm 之前都没有被归一化，是一条纯加法的通路。
 5. 输入 embedding 和输出层都是 $$V \times d$$，共享后只存一份（GPT-2 small 省 3860 万）。代码上让两个模块的 `weight` 指向同一个 `Parameter`；数参数时用 `model.parameters()`，它对共享张量只返回一次。
 6. 每个 block 往残差流里加两项，$$L$$ 层共 $$2L$$ 项，方差随层数线性累积；把这些层的初始权重缩小 $$\sqrt{2L}$$ 倍，累加后的方差与层数无关。
@@ -922,7 +922,7 @@ python train_gpt2.py --data ../data/fineweb_gpt2 --preset gpt2-124m --B 8 --comp
 10. Tiny Shakespeare 是一整部按顺序排列的剧本，小实验一步只有 4096 个 token，顺序读取时一个 batch 全来自同一场戏，相邻几步的梯度高度相关（300 步时验证损失 4.46，随机窗口是 4.21）。FineWeb-Edu 的文档已经打乱，一步约 50 万 token、覆盖几百篇文档，顺序读取的 batch 本身就足够多样，还能保证每个 token 每个 epoch 恰好训练一次。
 11. 偏置和 LayerNorm 参数是一维的、数量很少，衰减它们只会限制模型的平移和缩放能力，起不到正则化作用。$$\beta_2 = 0.95$$ 让二阶矩估计更快地忘掉旧梯度，梯度尖峰之后更新量更快恢复正常，大模型训练更稳定。
 12. 每个小 batch 的损失除以累积步数再 `backward()`，这样累加得到的梯度等于大 batch 的平均梯度（忘了除，梯度是 $$k$$ 倍）。bf16 的指数位和 fp32 一样多，数值范围相同，小梯度不会下溢成零；fp16 的指数范围小，才需要 `GradScaler` 把损失放大再缩回来。
-13. 优化器状态（AdamW 的一阶、二阶矩）、当前步数（学习率调度要接着算）、DataLoader 的位置和随机数状态（不重复训练已经见过的数据）、全局随机数状态。只存权重，续训相当于换了一个优化器重新预热。
+13. 优化器状态（AdamW 的一阶、二阶矩）、当前步数（学习率调度要接着算）、DataLoader 的位置和随机数状态（不重复训练已经见过的数据）、全局随机数状态。只存权重，续训相当于换了一个优化器重新预热（见[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-学习率调度)）。
 14. `attn.c_attn`、`attn.c_proj`、`mlp.c_fc`、`mlp.c_proj` 的权重（原实现是 Conv1D，形状为 `[in, out]`）。`attn.c_proj` 是方阵，不转置也不会报错，只会输出错误结果，所以必须按名字转置。
 15. 验证集从 2.63 bpc 降到 2.20 bpc。n-gram 只能对见过的上下文计数，上下文一长就过拟合；GPT 通过参数共享把相似的上下文映射到相似的表示，能用 128 个 token 的上下文而不过拟合，学到了角色名、诗行等长程格式。
 16. 前几百步正常，之后训练和验证损失突然掉到接近零：目标 $$x_{t+1}$$ 就在输入里，模型学会了直接抄。验证时同样没有掩码，所以验证损失也很低。生成时最后一个位置没有下一个 token 可抄，只会输出重复的片段。
@@ -937,6 +937,6 @@ python train_gpt2.py --data ../data/fineweb_gpt2 --preset gpt2-124m --B 8 --comp
 - 初始化：std 0.02，写回残差流的投影层再乘 $$1/\sqrt{2L}$$；初始损失应接近 $$\ln V$$，否则先查实现。
 - 数据：每篇文档前加 `<|endoftext|>`，拼成一条 token 流，存成 uint16 分片；验证集和训练集不重叠；DataLoader 取 $$BT+1$$ 个 token，`x` 和 `y` 错开一位。单个有序文档（Tiny Shakespeare）要随机取窗口。
 - 训练脚本：梯度累积时损失除以累积步数；bf16 autocast 不需要 `GradScaler`；在固定的验证 token 上评估；checkpoint 要存优化器状态、步数和数据位置。
-- 训练配方：输入和目标错开一位；AdamW $$(0.9, 0.95)$$，只衰减矩阵；预热 + 余弦；梯度裁剪 1.0。GPU 上再加混合精度、`torch.compile`、FlashAttention 和梯度累积。
+- 训练配方：输入和目标错开一位；AdamW $$(0.9, 0.95)$$，只衰减矩阵；预热 + 余弦；梯度裁剪 1.0。GPU 上再加混合精度、`torch.compile`、FlashAttention（见[高效推理第 3 节](/deep-learning/efficient-inference/#3-flashattention)） 和梯度累积。
 - 加载官方权重时，四类 Conv1D 矩阵按名字转置。
 - 实验：289 万参数的小 GPT 在 Tiny Shakespeare 上 CPU 训练 18 分钟，验证集 2.20 bpc，好于最好的 n-gram（2.63），并学会了剧本的长程格式；去掉因果掩码后损失掉到 0.03，生成却只会重复，说明低得不正常的损失往往是信息泄露。

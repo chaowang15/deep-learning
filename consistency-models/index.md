@@ -20,7 +20,7 @@ description: "Consistency models from scratch: the consistency function, consist
 
 # 一致性模型：从概率流 ODE 到一两步生成
 
-[Score SDE](/deep-learning/score-sde/) 篇说明，扩散模型和 Flow Matching 的确定性采样都是在解同一个**概率流 ODE**：从噪声 $$x_1$$ 出发，沿速度场积分到 $$t = 0$$，得到数据 $$x_0$$。ODE 的解是唯一的，所以存在一个确定的映射"噪声 → 数据"。问题在于这个映射只能一步一步地积分出来，通常要 20–50 次网络调用。
+[Score SDE](/deep-learning/score-sde/) 篇说明，扩散模型和 Flow Matching（见[Flow Matching 篇第 3 节](/deep-learning/flow-matching/#3-flow-matching)） 的确定性采样都是在解同一个**概率流 ODE**：从噪声 $$x_1$$ 出发，沿速度场积分到 $$t = 0$$，得到数据 $$x_0$$。ODE 的解是唯一的，所以存在一个确定的映射"噪声 → 数据"。问题在于这个映射只能一步一步地积分出来，通常要 20–50 次网络调用。
 
 **一致性模型**（Consistency Models）[[1]](#ref-1) 直接学这个映射。更准确地说，它学的是"从 ODE 轨迹上**任意一点** $$(x_t, t)$$ 跳到这条轨迹的终点 $$x_0$$"的函数 $$f(x_t, t)$$。训练好之后，一次网络调用 $$f(x_1, 1)$$ 就能从噪声生成样本；想要更好的质量，可以再加噪、再跳，用两三步换取质量。
 
@@ -46,12 +46,12 @@ description: "Consistency models from scratch: the consistency function, consist
 - **概率流 ODE**：扩散模型和 Flow Matching 的确定性采样都是在解它，"同一个起点总是走到同一个终点"。见 [Score SDE 第 5 节](/deep-learning/score-sde/#5-概率流-ode)。
 - **直线路径和速度场** $$x_t = (1-t)x_0 + t\epsilon$$、$$dx/dt = v(x_t, t)$$，以及 Reflow 怎样把轨迹拉直以实现一步生成：见 [Flow Matching 第 3 节](/deep-learning/flow-matching/#3-flow-matching)、[第 4 节](/deep-learning/flow-matching/#4-rectified-flow直线路径与-reflow)。本文的实验用 Flow Matching 篇训练好的网络当教师。
 - **DDIM**：用确定性的 ODE 采样把步数从上千降到几十，见 [DDIM](/deep-learning/ddim/)。
-- **CFG**：$$\hat v_u + w(\hat v_c - \hat v_u)$$，见 [Flow Matching 篇第 6.2 节](/deep-learning/flow-matching/#62-采样eulerheun-和-cfg)；它让每步的网络调用变成两次。
+- **CFG**（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)）：$$\hat v_u + w(\hat v_c - \hat v_u)$$，见 [Flow Matching 篇第 6.2 节](/deep-learning/flow-matching/#62-采样eulerheun-和-cfg)；它让每步的网络调用变成两次。
 - **另一类蒸馏方法 DMD**（分布匹配蒸馏）：见 [快速视频扩散](/deep-learning/fast-video-diffusion/#3-dmd分布匹配蒸馏)。
 
 ### 为什么要少步生成
 
-扩散模型的采样成本 = 步数 × 每步的网络调用次数 × 每次调用的计算量。以 Stable Diffusion 1.5 为例，50 步 DDIM 加上 CFG 是 100 次 U-Net 调用；视频模型和实时数字人对延迟的要求更高，每一帧只能负担几次调用。减少步数大致有四条路线：
+扩散模型的采样成本 = 步数 × 每步的网络调用次数 × 每次调用的计算量。以 Stable Diffusion 1.5（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)） 为例，50 步 DDIM 加上 CFG 是 100 次 U-Net（见[神经网络基础第 10.2 节](/deep-learning/nn-basics/#102-u-net)） 调用；视频模型和实时数字人对延迟的要求更高，每一帧只能负担几次调用。减少步数大致有四条路线：
 
 | 路线 | 做法 | 典型步数 | 代价 |
 |---|---|---|---|
@@ -107,7 +107,7 @@ $$
 3. **自一致性。** $$f(0.329, 0.5) = 2 + 0.5 \times \frac{0.329 - 1}{0.559} = 2 - 0.6 = 1.4$$，和第 1 步相同。
 4. **对比：Euler 走一步。** 在 $$t = 1$$ 时，$$x_1 = \epsilon$$ 和 $$x_0$$ 独立，速度场 $$v(x_1, 1) = \mathbb{E}[\epsilon - x_0 \mid x_1] = x_1 - \mu$$。Euler 一步 $$x_1 - v(x_1, 1) = \mu = 2$$：**不管起点是什么，都落在均值上**。一步 Euler 给出的是"平均答案"，一致性函数给出的是"这条轨迹真正的终点"。
 
-第 4 步解释了为什么多步采样器少步时会模糊：一步 Euler 等于 Tweedie 公式给出的 $$\mathbb{E}[x_0 \mid x_t]$$，是所有可能的 $$x_0$$ 的平均（[Score SDE 第 2.2 节](/deep-learning/score-sde/#22-去噪-score-matching)）。
+第 4 步解释了为什么多步采样器少步时会模糊：一步 Euler 等于 Tweedie 公式（见[数学基础第 8.4 节](/deep-learning/math-foundation/#84-tweedie-公式预测噪声等价于估计-score)）给出的 $$\mathbb{E}[x_0 \mid x_t]$$，是所有可能的 $$x_0$$ 的平均（[Score SDE 第 2.2 节](/deep-learning/score-sde/#22-去噪-score-matching)）。
 
 ### 一个可以运行的最小例子
 
@@ -227,7 +227,7 @@ x_\tau = (1-\tau)\,\hat x_0 + \tau\,z,\ \ z \sim \mathcal{N}(0, I);\quad
 \tag{3}
 $$
 
-每次重新加噪用**新的**随机噪声 $$z$$，所以多步采样是随机的，和 DDPM 的祖先采样类似。直观理解：第一步的结果大致正确但细节有误差；加一点噪声把细节"抹掉"，保留整体结构，再从这个噪声较小的点跳一次。$$\tau$$ 越小，第二步改动越少。原论文 [[1]](#ref-1) 在 CIFAR-10 上，一致性蒸馏的一步 FID 是 3.55，两步是 2.93。
+每次重新加噪用**新的**随机噪声 $$z$$，所以多步采样是随机的，和 DDPM（见[扩散模型原理第 1 节](/deep-learning/diffusion-study/#1-整体结构前向过程与反向过程)） 的祖先采样类似。直观理解：第一步的结果大致正确但细节有误差；加一点噪声把细节"抹掉"，保留整体结构，再从这个噪声较小的点跳一次。$$\tau$$ 越小，第二步改动越少。原论文 [[1]](#ref-1) 在 CIFAR-10 上，一致性蒸馏的一步 FID 是 3.55，两步是 2.93。
 
 > **易错点**
 > - 多步采样不是"沿 ODE 走两步"：每一步都直接跳到终点，再重新加噪。所以步数增加后不一定单调变好，$$\tau$$ 的选择很重要（原论文用贪心搜索确定）。
@@ -268,7 +268,7 @@ $$
 \tag{6}
 $$
 
-原论文 CD 用 $$\mu = 0.95$$。如果两边都用 $$\theta$$ 并同时求梯度，最省事的解是让 $$f_\theta$$ 对所有输入输出同一个常数，自一致性完美满足、边界条件只在 $$t=0$$ 一点约束它，训练会塌缩。停止梯度和 EMA 让信息只能从 $$t_0$$ 往后传。
+原论文 CD 用 $$\mu = 0.95$$。如果两边都用 $$\theta$$ 并同时求梯度，最省事的解是让 $$f_\theta$$ 对所有输入输出同一个常数，自一致性完美满足、边界条件只在 $$t=0$$ 一点约束它，训练会塌缩。停止梯度和 EMA（见[神经网络基础第 5.3 节](/deep-learning/nn-basics/#53-ema参数的滑动平均)） 让信息只能从 $$t_0$$ 往后传。
 
 **距离函数。** 原论文比较了 L2、L1 和 LPIPS（一种感知距离），图像上 LPIPS 最好。$$\lambda(t_n)$$ 是各区间的权重，CD 里取 1 即可。
 
@@ -328,7 +328,7 @@ Song 与 Dhariwal [[2]](#ref-2) 分析了 CT 的问题，提出了几项改进�
 
 LCM（Latent Consistency Models）[[3]](#ref-3) 把一致性蒸馏用到 Stable Diffusion 这样的潜空间文生图模型上，用 2–4 步生成 768×768 图像，训练只需约 32 个 A100 GPU 小时。它在 CD 的基础上做了三处改动。
 
-**1. 在潜空间里蒸馏。** 教师是 [Latent Diffusion](/deep-learning/latent-diffusion/) 的 U-Net，学生在 VAE 的潜变量上学一致性函数，和像素空间的 CD 没有本质区别。
+**1. 在潜空间里蒸馏。** 教师是 [Latent Diffusion](/deep-learning/latent-diffusion/) 的 U-Net，学生在 VAE（见[VAE 篇第 3 节](/deep-learning/generative-models-1-vae/#3-vae-原理推导)） 的潜变量上学一致性函数，和像素空间的 CD 没有本质区别。
 
 **2. 把 CFG 一起蒸馏进去。** 文生图离不开 CFG，而 CFG 每步要调用两次网络。LCM 让教师在[式 (4)](#eq-4) 里走的是**带引导的 ODE**：
 

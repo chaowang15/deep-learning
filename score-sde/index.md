@@ -21,7 +21,7 @@ description: "Score-based generative modeling through SDEs from scratch: score m
 
 # Score-based 生成模型与 SDE：把 DDPM、DDIM 和 Flow Matching 放进同一个框架
 
-前面几篇分别从三个角度讲了扩散类模型：[DDPM](/deep-learning/ddpm-from-scratch/) 是一条"逐步加噪、逐步去噪"的马尔可夫链，网络预测噪声；[DDIM](/deep-learning/ddim/) 发现确定性采样是在解一个 ODE；[Flow Matching](/deep-learning/flow-matching/) 直接学这个 ODE 的速度场。三篇的公式看上去各不相同，却又能互相换算。
+前面几篇分别从三个角度讲了扩散类模型：[DDPM](/deep-learning/ddpm-from-scratch/) 是一条"逐步加噪、逐步去噪"的马尔可夫链（见[数学基础第 1.5 节](/deep-learning/math-foundation/#15-马尔可夫链)），网络预测噪声；[DDIM](/deep-learning/ddim/) 发现确定性采样是在解一个 ODE；[Flow Matching](/deep-learning/flow-matching/) 直接学这个 ODE 的速度场。三篇的公式看上去各不相同，却又能互相换算。
 
 Song 等人 2021 年的 **Score SDE** [[1]](#ref-1) 给出了统一的解释。核心是一个量，数据分布的 **score**：
 
@@ -67,7 +67,7 @@ $$
 p_\theta(x) = \frac{e^{-E_\theta(x)}}{Z_\theta},\qquad Z_\theta = \int e^{-E_\theta(x)}\,dx
 $$
 
-$$E_\theta$$ 可以是任意网络（称为能量函数），难点在归一化常数 $$Z_\theta$$：它是对整个高维空间的积分，算不出来，于是似然 $$\log p_\theta(x)$$ 也算不出来，无法直接做最大似然训练。各类生成模型绕开 $$Z_\theta$$ 的方式不同：
+$$E_\theta$$ 可以是任意网络（称为能量函数），难点在归一化常数 $$Z_\theta$$：它是对整个高维空间的积分，算不出来，于是似然 $$\log p_\theta(x)$$ 也算不出来，无法直接做最大似然（见[数学基础第 6 节](/deep-learning/math-foundation/#6-最大似然估计)）训练。各类生成模型绕开 $$Z_\theta$$ 的方式不同：
 
 | 方法 | 怎样绕开 $$Z_\theta$$ | 代价 |
 |---|---|---|
@@ -631,7 +631,7 @@ $$
 
 计算方法：从数据 $$x_0$$ 出发，把[式 (10)](#eq-10) 从 $$t = 0$$ **正向**积分到 $$t = 1$$，同时累加速度场的散度 $$\nabla\cdot u = \sum_i \partial u_i/\partial x_i$$，最后加上先验的对数密度 $$\log p_1(x_1)$$。
 
-- **散度。** $$D$$ 维时精确计算需要 $$D$$ 次反向传播。高维数据用 **Hutchinson 估计**：$$\nabla\cdot u = \mathbb{E}_z\big[z^\top (\partial u/\partial x)\,z\big]$$，$$z$$ 取标准高斯或 Rademacher 向量，每次只需要一次向量-雅可比积。
+- **散度。** $$D$$ 维时精确计算需要 $$D$$ 次反向传播（见[神经网络基础第 3 节](/deep-learning/nn-basics/#3-反向传播与-autograd)）。高维数据用 **Hutchinson 估计**：$$\nabla\cdot u = \mathbb{E}_z\big[z^\top (\partial u/\partial x)\,z\big]$$，$$z$$ 取标准高斯或 Rademacher 向量，每次只需要一次向量-雅可比积。
 - **意义。** 扩散模型原本只能算似然的下界（DDPM 的 ELBO），概率流 ODE 让它可以算精确似然（相对于这个 ODE 定义的模型），原论文在 CIFAR-10 上得到了 2.99 bits/dim [[1]](#ref-1)。[第 8.3 节](#83-似然)在二维数据上验证了[式 (13)](#eq-13)。
 
 > **易错点**
@@ -867,11 +867,11 @@ def ode_logp(sde, score, x, steps=400):
 | VP | 2.039 | 2.040 | 2.066 |
 | VE | 2.038 | 2.042 | 2.065 |
 
-"ODE + 精确 score"和真实值相差不到 0.005 nat，说明[式 (13)](#eq-13) 本身是对的，剩下的一点误差来自数值积分和先验不匹配（VE 稍大，原因同上一小节）。用学到的 score 时多出约 0.026 nat，这是模型本身的误差：数据分布到这个 ODE 定义的模型分布之间的 KL 散度大约就是这个量级。
+"ODE + 精确 score"和真实值相差不到 0.005 nat，说明[式 (13)](#eq-13) 本身是对的，剩下的一点误差来自数值积分和先验不匹配（VE 稍大，原因同上一小节）。用学到的 score 时多出约 0.026 nat，这是模型本身的误差：数据分布到这个 ODE 定义的模型分布之间的 KL 散度（见[数学基础第 5.2 节](/deep-learning/math-foundation/#52-kl-散度)）大约就是这个量级。
 
 ### 8.4 FashionMNIST：同一个网络，ODE 和 SDE 两种采样
 
-[第 5.3 节](#53-ddimflow-matching-和-edm-都是概率流-ode)说，Flow Matching 训练的速度场也是一个 score 模型。这里**不训练新网络**，直接拿 [Flow Matching](/deep-learning/flow-matching/) 篇的类别条件 Tiny U-Net（0.46M 参数，在 [DiT 篇第 7.1 节](/deep-learning/dit/#71-dit-和-u-net)继续训练到 7500 步），用[第 5.2 节](#52-一族采样过程在-ode-和-sde-之间)的一族采样过程去采样。
+[第 5.3 节](#53-ddimflow-matching-和-edm-都是概率流-ode)说，Flow Matching 训练的速度场也是一个 score 模型。这里**不训练新网络**，直接拿 [Flow Matching](/deep-learning/flow-matching/) 篇的类别条件 Tiny U-Net（0.46M 参数，在 [DiT 篇第 7.1 节](/deep-learning/dit/#71-dit-和-u-net)继续训练到 7500 步，见[神经网络基础第 10.2 节](/deep-learning/nn-basics/#102-u-net)），用[第 5.2 节](#52-一族采样过程在-ode-和-sde-之间)的一族采样过程去采样。
 
 **换算。** 直线路径上 $$\hat\epsilon = x_t + (1-t)\hat v$$，$$s_\theta = -\hat\epsilon/t$$。取随机项强度 $$\nu(t)^2 = 2\eta\,t$$，[式 (11)](#eq-11) 的一步（从 $$t$$ 走到 $$t-h$$）化简为
 
@@ -913,7 +913,7 @@ def sample_eta(model, eps, labels, n, eta):
 
 1. **步数少时 ODE 明显更好。** 10 步时 ODE 的特征 FD 是 38.6，η = 1 是 74.4，η = 2 是 309.5。样本图里 10 步的 SDE 带有明显的颗粒噪声：每一步注入的噪声没有足够的后续步骤去除。η 越大，需要的步数越多。
 2. **步数多时 SDE 略好。** 100 步时 η = 1 的 FD（24.3）和准确率（80.5%）都略好于 ODE（25.2、77.9%）。这符合[第 5.2 节](#52-一族采样过程在-ode-和-sde-之间)的分析：随机项可以纠正网络误差累积造成的偏离，但前提是步数足够把离散误差压下去。只有一个随机种子、1000 张图，FD 的差别在 1 左右，不能据此断定在更大的模型上也一样；SiT [[6]](#ref-6) 在 ImageNet 上报告的是同样的趋势（足够步数时 SDE 采样优于 ODE）。
-3. **网络完全没变。** 同一个"预测速度"的网络，既是 Flow Matching 的速度场，也是 score 模型；选 ODE 还是 SDE 只是采样时的决定。这也是为什么 Stable Diffusion 的 WebUI 里，同一个模型可以在 Euler、Euler a（ancestral，即 SDE 式采样）、DPM++ SDE 等采样器之间随意切换。
+3. **网络完全没变。** 同一个"预测速度"的网络，既是 Flow Matching 的速度场，也是 score 模型；选 ODE 还是 SDE 只是采样时的决定。这也是为什么 Stable Diffusion（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)） 的 WebUI 里，同一个模型可以在 Euler、Euler a（ancestral，即 SDE 式采样）、DPM++ SDE 等采样器之间随意切换。
 
 ## 9. 条件生成：score 可以相加
 
@@ -930,7 +930,7 @@ $$
 - **无分类器引导（CFG）。** 同一个网络同时学条件和无条件的 score，由[式 (14)](#eq-14)，$$\nabla\log p(y \mid x) = \nabla\log p(x \mid y) - \nabla\log p(x)$$，所以 $$\nabla\log p(x) + w\big[\nabla\log p(x \mid y) - \nabla\log p(x)\big]$$ 不需要单独的分类器。换算成噪声预测就是 Stable Diffusion 里熟悉的 $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$，换算成速度就是 Flow Matching 篇的 $$v_u + w(v_c - v_u)$$。
 - **修复（inpainting）等逆问题。** 已知一部分像素 $$y$$，原论文的做法是：每一步把已知区域替换成"把 $$y$$ 加噪到当前时刻"的结果，只让模型生成未知区域 [[1]](#ref-1)。这不需要重新训练，任何无条件 score 模型都可以用。
 
-这些方法都是在**采样时**修改 score，训练好的模型不用动。这也是 ControlNet、IP-Adapter 之外另一类"控制"思路的起点。
+这些方法都是在**采样时**修改 score，训练好的模型不用动。这也是 ControlNet（见[ControlNet 篇第 2 节](/deep-learning/controlnet/#2-结构和公式)）、IP-Adapter（见[IP-Adapter 篇第 2 节](/deep-learning/ip-adapter/#2-结构和公式)） 之外另一类"控制"思路的起点。
 
 ## 10. 自检
 
@@ -947,7 +947,7 @@ $$
 11. 证明概率流 ODE 的速度等于 $$\dot\alpha_t\hat x_0 + \dot\sigma_t\hat\epsilon$$，并由此说明 Flow Matching 的速度场是直线路径的概率流 ODE。
 12. 怎样用概率流 ODE 计算 $$\log p(x)$$？高维时散度怎样估计？
 13. PC 采样的预测器和校正器分别做什么？只保留其中一个时分别退化成什么方法？
-14. 从[式 (14)](#eq-14) 推出 CFG 的公式 $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$。
+14. 从[式 (14)](#eq-14) 推出 CFG（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)） 的公式 $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$。
 
 <details markdown="1">
 <summary>参考答案</summary>

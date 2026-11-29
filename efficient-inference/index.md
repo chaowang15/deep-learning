@@ -50,9 +50,9 @@ description: "How trained large models are served efficiently: prefill and decod
 
 ### 前置知识
 
-- **自注意力和 causal mask**：每个 token 只能看到自己和前面的 token。见 [Transformer](/deep-learning/transformer-study/)，以及 [ViT 与 CLIP 第 3.3 节](/deep-learning/vit-clip/#33-文本编码器) CLIP 文本编码器的 causal mask。
+- **自注意力和 causal mask**（见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-因果掩码)）：每个 token 只能看到自己和前面的 token。见 [Transformer](/deep-learning/transformer-study/)，以及 [ViT 与 CLIP 第 3.3 节](/deep-learning/vit-clip/#33-文本编码器) CLIP 文本编码器的 causal mask。
 - **显存账本和硬件带宽**：见[大规模训练第 2.1 节](/deep-learning/large-scale-training/#21-显存账本)和[第 3.3 节](/deep-learning/large-scale-training/#33-硬件和带宽)。本文会用到 A100 的两个数字：bf16 算力约 312 TFLOPS，显存（HBM）带宽约 2 TB/s。
-- **softmax 的数值稳定写法**：$$\mathrm{softmax}(x)_i = e^{x_i - \max x} / \sum_j e^{x_j - \max x}$$。FlashAttention 的在线 softmax 就是在这个写法上做的。
+- **softmax（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)） 的数值稳定写法**：$$\mathrm{softmax}(x)_i = e^{x_i - \max x} / \sum_j e^{x_j - \max x}$$。FlashAttention 的在线 softmax 就是在这个写法上做的。
 
 ### 自回归生成的两个阶段
 
@@ -89,7 +89,7 @@ $$
 \text{每个 token 的 KV Cache} = 2\ (\text{K 和 V}) \times 32\ (\text{层}) \times 4096 \times 2\ \text{字节} = 0.5\ \text{MB}
 $$
 
-一个 4096 token 的对话就是 2 GB。如果同时服务 32 个这样的请求，KV Cache 有 64 GB，比 14 GB 的权重还大得多。**推理时能同时服务多少请求，往往由 KV Cache 的显存决定。** 这就是为什么后来的模型用 GQA（[第 2.3 节](#23-kv-cache-的显存以及-mqagqamla)）：Llama 2 70B 每层只有 8 组 K、V（每组 128 维），每个 token 的 KV Cache 为 $$2 \times 80 \times 8 \times 128 \times 2 = 0.31$$ MB，如果用普通的多头注意力（64 组）则是 2.5 MB。
+一个 4096 token 的对话就是 2 GB。如果同时服务 32 个这样的请求，KV Cache 有 64 GB，比 14 GB 的权重还大得多。**推理时能同时服务多少请求，往往由 KV Cache 的显存决定。** 这就是为什么后来的模型用 GQA（[第 2.3 节](#23-kv-cache-的显存以及-mqagqamla)）：Llama 2 70B 每层只有 8 组 K、V（每组 128 维），每个 token 的 KV Cache 为 $$2 \times 80 \times 8 \times 128 \times 2 = 0.31$$ MB，如果用普通的多头注意力（64 组，见[Transformer 篇第 3.5 节](/deep-learning/transformer-study/#35-multi-headed-attention-多头注意力机制)）则是 2.5 MB。
 
 ### 一个可以运行的最小例子
 
@@ -431,7 +431,7 @@ print(((y2 - x @ W2.T).norm() / (x @ W2.T).norm()).item())   # 0.56：误差变�
 
 - **激活值的离群特征**：LLM.int8()（Dettmers 等，2022）发现，模型规模超过约 67 亿参数后，激活值中会出现少数几个数值特别大的维度，直接把激活值量化到 int8 效果会明显变差。它的做法是把这些离群维度单独用 fp16 计算，其余用 int8。
 - **GPTQ** [[5]](#ref-5)：逐层量化，每量化一列权重，就用二阶信息（基于这一层输入的 Hessian 近似）调整还没量化的列，补偿量化误差。可以把 1750 亿参数的模型量化到 3–4 位，单张 GPU 几个小时完成。
-- **AWQ** [[6]](#ref-6)：观察到只有约 1% 的权重通道（对应激活值较大的输入通道）对效果影响最大。量化前把这些通道乘以一个大于 1 的系数（同时把对应的激活值除以同样的系数，乘积不变），让它们的相对量化误差变小。不需要反向传播，泛化性好。
+- **AWQ** [[6]](#ref-6)：观察到只有约 1% 的权重通道（对应激活值较大的输入通道）对效果影响最大。量化前把这些通道乘以一个大于 1 的系数（同时把对应的激活值除以同样的系数，乘积不变），让它们的相对量化误差变小。不需要反向传播（见[神经网络基础第 3 节](/deep-learning/nn-basics/#3-反向传播与-autograd)），泛化性好。
 - **FP8**：H100 支持 FP8 矩阵乘法，权重和激活值都可以用 8 位浮点，训练和推理都能用，比 int8 更容易保持精度。
 - **KV Cache 量化**：把缓存的 K、V 也量化到 8 位或 4 位，直接减少长上下文时的显存和读取量。
 
@@ -460,7 +460,7 @@ decode 每步只生成一个 token，而大模型读一遍权重的时间几乎�
 
 可以证明，这样得到的 token 恰好服从 $$p$$：对每个 $$x$$，"草稿给出 $$x$$ 并被接受"的概率是 $$q(x)\min(1, p(x)/q(x)) = \min(q(x), p(x))$$，"拒绝后重采到 $$x$$"的概率正好补上 $$p(x) - \min(q(x), p(x))$$。接受率为 $$\sum_x \min(p(x), q(x)) = 1 - \mathrm{TV}(p, q)$$，草稿模型越接近大模型，接受率越高。
 
-用蒙特卡洛验证（[`speculative.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems)）：
+用蒙特卡洛（见[数学基础第 2.4 节](/deep-learning/math-foundation/#24-蒙特卡洛估计)）验证（[`speculative.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems)）：
 
 ```python
 import numpy as np
@@ -484,7 +484,7 @@ print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700
 
 ### 6.3 加速比和变体
 
-设每个候选被接受的概率约为 $$\alpha$$，一轮平均生成 $$\frac{1 - \alpha^{k+1}}{1 - \alpha}$$ 个 token [[3]](#ref-3)。$$\alpha = 0.8$$、$$k = 4$$ 时约为 3.4 个。扣掉草稿模型的开销，实际加速通常在 2–3 倍。Leviathan 等人在 T5-XXL 上报告了 2–3 倍的加速，DeepMind 同期的工作在 Chinchilla 70B 上报告了 2–2.5 倍。
+设每个候选被接受的概率约为 $$\alpha$$，一轮平均生成 $$\frac{1 - \alpha^{k+1}}{1 - \alpha}$$ 个 token [[3]](#ref-3)。$$\alpha = 0.8$$、$$k = 4$$ 时约为 3.4 个。扣掉草稿模型的开销，实际加速通常在 2–3 倍。Leviathan 等人在 T5-XXL 上报告了 2–3 倍的加速，DeepMind 同期的工作在 Chinchilla（见[LLM 基础第 6.2 节](/deep-learning/llm-basics/#62-chinchilla算力最优的配比)） 70B 上报告了 2–2.5 倍。
 
 变体主要在"草稿从哪里来"：
 
@@ -498,9 +498,9 @@ print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700
 
 [大规模训练](/deep-learning/large-scale-training/)中的并行方式在推理中也用，但目标不同：
 
-- **张量并行**：一个模型切到同一台服务器的多张卡上，每张卡读的权重变少，**单个请求的延迟降低**。模型放不下一张卡时（如 70B 模型 bf16 有 140 GB）是必需的。
-- **流水线并行**：主要用于跨节点放下超大模型，对单个请求的延迟没有帮助。
-- **数据并行（多副本）**：同一个模型部署多份，各自处理不同的请求，提高总吞吐量。
+- **张量并行**（见[大规模训练第 6 节](/deep-learning/large-scale-training/#6-张量并行)）：一个模型切到同一台服务器的多张卡上，每张卡读的权重变少，**单个请求的延迟降低**。模型放不下一张卡时（如 70B 模型 bf16 有 140 GB）是必需的。
+- **流水线并行**（见[大规模训练第 7 节](/deep-learning/large-scale-training/#7-流水线并行)）：主要用于跨节点放下超大模型，对单个请求的延迟没有帮助。
+- **数据并行（多副本，见[大规模训练第 4 节](/deep-learning/large-scale-training/#4-数据并行ddp)）**：同一个模型部署多份，各自处理不同的请求，提高总吞吐量。
 - **专家并行**：MoE 模型把不同专家放在不同卡上。
 - **prefill / decode 分离**：prefill 是算力瓶颈，decode 是带宽瓶颈，放在同一组 GPU 上会互相干扰（一个长 prompt 的 prefill 会卡住所有正在 decode 的请求）。一些系统把两者放在不同的 GPU 上，prefill 完成后把 KV Cache 传给 decode 节点。
 

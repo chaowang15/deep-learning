@@ -96,7 +96,7 @@ GAN 的训练中，生成器和判别器交替训练，两者的能力不断提�
 
 ![判别器把真实数据判为 1、生成数据判为 0](/deep-learning/assets/generative-models/Untitled%2031.png)
 
-生成器的输入是一个随机向量，输出一张图。它的结构和 AutoEncoder 中的 Decoder 几乎一样，区别在于训练方式：Decoder 靠重建 loss 训练，生成器则完全靠判别器给出的信号训练，它从来不直接看真实数据。
+生成器的输入是一个随机向量，输出一张图。它的结构和 AutoEncoder（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-autoencoder)） 中的 Decoder 几乎一样，区别在于训练方式：Decoder 靠重建 loss 训练，生成器则完全靠判别器给出的信号训练，它从来不直接看真实数据。
 
 ![生成器把随机向量映射成图像](/deep-learning/assets/generative-models/508e1ea2-330a-44d1-a859-c9a40e35088a.png)
 
@@ -112,7 +112,7 @@ GAN 的训练中，生成器和判别器交替训练，两者的能力不断提�
 
 具体来说：从随机噪声 $$z$$ 出发，生成器生成假数据 $$G(z)$$；判别器是一个二分类器，要把 $$G(z)$$ 分类为假（0），把真实数据 $$x$$ 分类为真（1）。
 
-判别器的训练目标就是普通的二分类交叉熵。对真实样本（标签 1），交叉熵是 $$-\log D(x)$$；对生成样本（标签 0），交叉熵是 $$-\log(1 - D(G(z)))$$。判别器要最小化交叉熵，等价于最大化
+判别器的训练目标就是普通的二分类交叉熵（见[神经网络基础第 2.2 节](/deep-learning/nn-basics/#22-交叉熵与-one-hot)）。对真实样本（标签 1），交叉熵是 $$-\log D(x)$$；对生成样本（标签 0），交叉熵是 $$-\log(1 - D(G(z)))$$。判别器要最小化交叉熵，等价于最大化
 
 <span id="eq-gan-1"></span>
 
@@ -194,7 +194,7 @@ C(G) &= \mathbb{E}_{x \sim p_{\text{data}}}\left[\log\frac{p_{\text{data}}(x)}{m
 \end{aligned}
 $$
 
-两个 KL 之和正好是 **Jensen-Shannon 散度**（JS 散度）的 2 倍。JS 散度的定义是 $$JSD(p \Vert q) = \frac12 KL(p \Vert m) + \frac12 KL(q \Vert m)$$，它是对称的，取值在 $$[0, \log 2]$$ 之间，当且仅当 $$p = q$$ 时为 0。于是（论文 Theorem 1）[[1]](#ref-1)：
+两个 KL 之和正好是 **Jensen-Shannon 散度**（JS 散度）的 2 倍。JS 散度（见[数学基础第 5.5 节](/deep-learning/math-foundation/#55-js-散度)）的定义是 $$JSD(p \Vert q) = \frac12 KL(p \Vert m) + \frac12 KL(q \Vert m)$$，它是对称的，取值在 $$[0, \log 2]$$ 之间，当且仅当 $$p = q$$ 时为 0。于是（论文 Theorem 1）[[1]](#ref-1)：
 
 <span id="eq-gan-4"></span>
 
@@ -284,7 +284,7 @@ $$
 
 GAN 的生成质量很高，但出名地难训练。常见问题有四类：
 
-**（1）判别器太强时梯度消失。** 图像这类高维数据实际集中在一个低维流形上，训练初期 $$p_g$$ 和 $$p_{\text{data}}$$ 几乎不重叠。两个分布不重叠时，$$JSD = \log 2$$ 是一个常数，与 $$p_g$$ 离 $$p_{\text{data}}$$ 多远无关，于是没有梯度告诉生成器"往哪边走更近" [[7]](#ref-7)。此时判别器可以做到完美分类，用原始 loss 的生成器梯度趋于 0；non-saturating loss 虽然有梯度，但方差很大、训练不稳定。这正是 WGAN（[4.2 节](#42-wgan-和-wgan-gp)）要解决的问题。
+**（1）判别器太强时梯度消失（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-梯度消失与爆炸)）。** 图像这类高维数据实际集中在一个低维流形上，训练初期 $$p_g$$ 和 $$p_{\text{data}}$$ 几乎不重叠。两个分布不重叠时，$$JSD = \log 2$$ 是一个常数，与 $$p_g$$ 离 $$p_{\text{data}}$$ 多远无关，于是没有梯度告诉生成器"往哪边走更近" [[7]](#ref-7)。此时判别器可以做到完美分类，用原始 loss 的生成器梯度趋于 0；non-saturating loss 虽然有梯度，但方差很大、训练不稳定。这正是 WGAN（[4.2 节](#42-wgan-和-wgan-gp)）要解决的问题。
 
 **（2）模式坍缩（mode collapse）。** 生成器只生成少数几种样本（例如只会画某一类衣服），因为只要这几种能骗过判别器，loss 就足够低。判别器发现后开始惩罚这几种，生成器又整体跳到另外几种，如此往复，始终覆盖不了全部模式。[3.5 节](#35-实验)的二维实验会直接看到这个现象。
 
@@ -305,7 +305,7 @@ print((x ** 2 + y ** 2) ** 0.5)            # 1.39：一直绕圈，既不发散�
 
 GAN 的交替训练就是第二种。实际中的 loss 曲线因此经常上下振荡，不像普通监督学习那样单调下降，**loss 的大小也不能说明生成质量的好坏**。
 
-**（4）难以评价。** GAN 没有似然，不能像 VAE 那样用测试集上的 ELBO 来比较模型。常用的指标是 FID [[18]](#ref-18)：用预训练的 Inception 网络提取真实图像和生成图像的特征，各自拟合一个高斯分布，计算两个高斯之间的 Fréchet 距离，越小越好。FID 同时反映了样本质量和多样性。
+**（4）难以评价。** GAN 没有似然，不能像 VAE 那样用测试集上的 ELBO（见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-证据下界-elbo)） 来比较模型。常用的指标是 FID [[18]](#ref-18)：用预训练的 Inception 网络提取真实图像和生成图像的特征，各自拟合一个高斯分布，计算两个高斯之间的 Fréchet 距离，越小越好。FID 同时反映了样本质量和多样性。
 
 ## 3. 代码实现
 
@@ -320,8 +320,8 @@ GAN 的交替训练就是第二种。实际中的 loss 曲线因此经常上下�
 
 上图是 DCGAN [[6]](#ref-6) 总结的稳定训练卷积 GAN 的架构准则：
 
-1. 不用池化层：判别器用步长卷积下采样，生成器用转置卷积上采样；
-2. 生成器和判别器都使用 BatchNorm（但生成器的输出层和判别器的输入层不用）；
+1. 不用池化层：判别器用步长卷积下采样，生成器用转置卷积（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-转置卷积)）上采样；
+2. 生成器和判别器都使用 BatchNorm（但生成器的输出层和判别器的输入层不用，见[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)）；
 3. 深层网络去掉全连接隐层；
 4. 生成器除输出层外都用 ReLU，输出层用 Tanh（所以数据要归一化到 $$[-1, 1]$$）；
 5. 判别器全部使用 LeakyReLU。
@@ -447,7 +447,7 @@ optimizer_D.step()
 代码注意：
 
 - 用 BCELoss 计算判别器的输出和对应标签之间的 loss：生成样本的标签是 0，真实图像的标签是 1。
-- **计算判别器在生成样本上的 loss（`fake_loss`）时，要用 `gen_imgs.detach()`。** `gen_imgs` 是生成器的输出，梯度可以一路回传到生成器。训练判别器时生成器应当固定，所以要切断这条路径。`real_imgs` 不需要 `detach()`，因为它和生成器无关。这个细节很关键：如果不 detach，`d_loss.backward()` 会把梯度也算到生成器的参数上（方向是让生成器"更容易被识破"），虽然这里 `optimizer_D.step()` 不会更新生成器，但这些梯度会留在生成器参数的 `.grad` 里，并且多做了一次没用的反向传播。
+- **计算判别器在生成样本上的 loss（`fake_loss`）时，要用 `gen_imgs.detach()`。** `gen_imgs` 是生成器的输出，梯度可以一路回传到生成器。训练判别器时生成器应当固定，所以要切断这条路径。`real_imgs` 不需要 `detach()`，因为它和生成器无关。这个细节很关键：如果不 detach，`d_loss.backward()` 会把梯度也算到生成器的参数上（方向是让生成器"更容易被识破"），虽然这里 `optimizer_D.step()` 不会更新生成器，但这些梯度会留在生成器参数的 `.grad` 里，并且多做了一次没用的反向传播（见[神经网络基础第 3 节](/deep-learning/nn-basics/#3-反向传播与-autograd)）。
 - 反过来，训练生成器时**不能** detach：`g_loss` 的梯度要经过判别器传回生成器。这一步也会在判别器的参数上留下梯度，所以下一次训练判别器前必须 `optimizer_D.zero_grad()`。
 - 判别器的最终 loss `d_loss` 是 `real_loss` 和 `fake_loss` 之和的一半。除以 2 只是让数值和生成器的 loss 处于同一量级，不影响最优解。
 - 这份代码先训练生成器、再训练判别器，和 [2.6 节](#26-总结gan-的训练算法)的算法顺序相反。两种顺序都可以，因为是交替进行的。
@@ -676,7 +676,7 @@ def wgan_g_loss(D, x_fake):
 > **易错点**
 >
 > 1. **`create_graph=True`。** 梯度惩罚本身要对 critic 的参数求导，是"梯度的梯度"，必须保留计算图。
-> 2. **critic 里不要用 BatchNorm。** 梯度惩罚是对**每个样本**单独施加的，BatchNorm 让一个样本的输出依赖于同一 batch 的其他样本，破坏了这个前提。论文建议改用 LayerNorm 或不用归一化。
+> 2. **critic 里不要用 BatchNorm。** 梯度惩罚是对**每个样本**单独施加的，BatchNorm 让一个样本的输出依赖于同一 batch 的其他样本，破坏了这个前提。论文建议改用 LayerNorm（见[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)） 或不用归一化。
 > 3. **critic 最后不加 sigmoid，loss 里没有 log。**
 > 4. **`x_fake` 要 detach。** 训练 critic 时生成样本来自 `G(z).detach()`；插值点 `x_hat` 自己需要梯度（`requires_grad_(True)`）。
 > 5. **Adam 的 $$\beta_1$$ 取 0 到 0.5，并且 critic 多更新几步。** 动量太大在这种博弈中容易振荡。
@@ -715,7 +715,7 @@ def hinge_g_loss(logit_fake):
 
 ### 4.4 图像翻译：Pix2Pix、PatchGAN 和 CycleGAN
 
-**Pix2Pix** [[15]](#ref-15) 是条件 GAN 在"图像到图像"任务上的应用：输入一张图 $$y$$（例如边缘图、语义分割图、黑白照片），输出对应的另一张图 $$x$$（照片、彩色照片）。生成器是 U-Net，loss 是条件 GAN loss 加上 L1 重建：
+**Pix2Pix** [[15]](#ref-15) 是条件 GAN 在"图像到图像"任务上的应用：输入一张图 $$y$$（例如边缘图、语义分割图、黑白照片），输出对应的另一张图 $$x$$（照片、彩色照片）。生成器是 U-Net（见[神经网络基础第 10.2 节](/deep-learning/nn-basics/#102-u-net)），loss 是条件 GAN loss 加上 L1 重建：
 
 $$
 G^* = \arg\min_G\max_D\ \mathcal{L}_{\text{cGAN}}(G, D) + \lambda\,\mathbb{E}_{x, y}\big[\lVert x - G(y) \rVert_1\big], \qquad \lambda = 100
@@ -723,7 +723,7 @@ $$
 
 两项分工明确：L1 负责低频（整体的颜色和结构对不对），但单独用 L1 结果会很模糊（它倾向于输出所有可能结果的中位数）；GAN loss 负责高频（纹理、边缘是否清晰）。
 
-为了让判别器专注于高频细节，Pix2Pix 提出了 **PatchGAN** 判别器：它是一个全卷积网络，不输出一个标量，而是输出一个 $$N \times N$$ 的网格，每个位置判断输入图像中对应的一个局部 patch（例如 $$70 \times 70$$ 的感受野）是真是假，loss 对所有位置取平均。这样判别器参数更少、可以处理任意尺寸的图，并且只惩罚局部纹理，全局结构交给 L1。VQGAN（[4.6 节](#46-vqgan)）和 Stable Diffusion 的 VAE 训练都沿用了 PatchGAN 判别器。
+为了让判别器专注于高频细节，Pix2Pix 提出了 **PatchGAN** 判别器：它是一个全卷积网络，不输出一个标量，而是输出一个 $$N \times N$$ 的网格，每个位置判断输入图像中对应的一个局部 patch（例如 $$70 \times 70$$ 的感受野）是真是假，loss 对所有位置取平均。这样判别器参数更少、可以处理任意尺寸的图，并且只惩罚局部纹理，全局结构交给 L1。VQGAN（[4.6 节](#46-vqgan)）和 Stable Diffusion（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)） 的 VAE 训练都沿用了 PatchGAN 判别器。
 
 **CycleGAN** [[15]](#ref-15) 解决没有成对数据的情况（例如马 ↔ 斑马、照片 ↔ 莫奈画）。它训练两个生成器 $$G: X \to Y$$、$$F: Y \to X$$ 和两个判别器，再加上**循环一致性**约束：转过去再转回来要还原，
 
@@ -764,7 +764,7 @@ $$
 
 - **延迟启动判别器**：先只用重建和 VQ loss 训练若干步（官方代码中的 `disc_start`），等重建大致可用了再加入对抗 loss，否则判别器一开始就轻易获胜，干扰 Decoder 的学习。
 
-**第二阶段：Transformer 先验。** 和 VQ-VAE 用 PixelCNN 不同，VQGAN 在 token 序列上训练一个 GPT 式的 Transformer，做下一个 token 预测；条件生成（类别、分割图等）时把条件 token 放在序列前面。生成高分辨率图像时用滑动窗口逐块采样。
+**第二阶段：Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)） 先验。** 和 VQ-VAE 用 PixelCNN 不同，VQGAN 在 token 序列上训练一个 GPT 式的 Transformer，做下一个 token 预测；条件生成（类别、分割图等）时把条件 token 放在序列前面。生成高分辨率图像时用滑动窗口逐块采样。
 
 因为对抗和感知损失保证了重建质量，VQGAN 可以把 $$256 \times 256$$ 的图像压成 $$16 \times 16$$ 个 token（每边下采样 16 倍），远比 VQ-VAE 激进，Transformer 的序列长度因此可以接受。它的第一阶段后来被 [Latent Diffusion](/deep-learning/latent-diffusion/) 直接沿用：LDM 的 VQ 正则和 KL 正则两种自编码器，都用这套"重建 + LPIPS + PatchGAN"的 loss 训练。
 

@@ -22,7 +22,7 @@ description: "LLM fundamentals: next-token prediction, cross-entropy and perplex
 
 ChatGPT、Claude、Llama 这些 LLM（large language model，大语言模型）做的事情，归根到底只有一件：**给定前面的文字，预测下一个 token 的概率分布**。把这个分布采样出一个 token，接到输入后面，再预测下一个，如此循环，就生成了一段回答。
 
-这个目标看起来简单，但要预测得准，模型必须"懂"语法、事实、推理和对话的规律。GPT-2 [[1]](#ref-1) 和 GPT-3 [[2]](#ref-2) 发现，只要把这件事用足够大的 Transformer、足够多的文本做下去，模型就会出现翻译、问答、写代码等能力，而这些能力从来没有被单独训练过。
+这个目标看起来简单，但要预测得准，模型必须"懂"语法、事实、推理和对话的规律。GPT-2 [[1]](#ref-1) 和 GPT-3 [[2]](#ref-2) 发现，只要把这件事用足够大的 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）、足够多的文本做下去，模型就会出现翻译、问答、写代码等能力，而这些能力从来没有被单独训练过。
 
 本文讲清楚这条路线的每一个环节：文本怎样变成 token、模型结构是什么、怎样训练和采样、模型和数据该多大，以及怎样把一个"续写文本"的模型变成一个"听指令"的助手。下一篇 [GPT-2 从零实现](/deep-learning/gpt2-from-scratch/) 会把这里的模型完整写出来并训练。
 
@@ -155,7 +155,7 @@ p_\theta(x_1, \dots, x_T) = \prod_{t=1}^{T} p_\theta(x_t \mid x_{<t})
 \tag{1}
 $$
 
-这一步没有任何近似，任何序列分布都可以这样分解。模型的设计只决定条件概率 $$p_\theta(x_t \mid x_{<t})$$ 怎样计算：n-gram 只看最近 $$n-1$$ 个 token，RNN 把前文压成一个固定长度的向量，Transformer 直接对前文的所有 token 做注意力。
+这一步没有任何近似，任何序列分布都可以这样分解。模型的设计只决定条件概率 $$p_\theta(x_t \mid x_{<t})$$ 怎样计算：n-gram 只看最近 $$n-1$$ 个 token，RNN（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-rnn)） 把前文压成一个固定长度的向量，Transformer 直接对前文的所有 token 做注意力。
 
 ### 2.2 训练目标：交叉熵和困惑度
 
@@ -301,7 +301,7 @@ print(re.findall(GPT2_PAT, "Hello world, it's 2024!"))
 
 ## 4. Decoder-only Transformer
 
-现在的 LLM 几乎都是 **decoder-only** 的 Transformer：只保留原始 Transformer 的解码器，去掉编码器和交叉注意力。本节讲它的结构，以及参数量和计算量怎样估算。完整的代码实现见下一篇 [GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)。
+现在的 LLM 几乎都是 **decoder-only** 的 Transformer：只保留原始 Transformer 的解码器，去掉编码器和交叉注意力（见[LDM 篇第 6.1 节](/deep-learning/latent-diffusion/#61-cross-attention通用的条件接口)）。本节讲它的结构，以及参数量和计算量怎样估算。完整的代码实现见下一篇 [GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)。
 
 ### 4.1 从编码器-解码器到只有解码器
 
@@ -365,7 +365,7 @@ $$
 
 ### 4.3 一个 block
 
-GPT-2 的 block 是 **pre-LN** 的：LayerNorm 放在子层之前，残差路径上不做归一化：
+GPT-2 的 block 是 **pre-LN**（见[GPT-2 篇第 4.2 节](/deep-learning/gpt2-from-scratch/#42-blockpre-ln-和残差流)） 的：LayerNorm 放在子层之前，残差路径上不做归一化：
 
 <span id="eq-5"></span>
 
@@ -376,12 +376,12 @@ h \leftarrow h + \mathrm{MLP}\big(\mathrm{LN}_2(h)\big)
 $$
 
 - **注意力**：$$h$$ 个头，每头维度 $$d/h$$，带因果掩码；
-- **MLP**：$$d \to 4d \to d$$，激活函数是 GELU；
+- **MLP**：$$d \to 4d \to d$$，激活函数是 GELU（见[神经网络基础第 1.3 节](/deep-learning/nn-basics/#13-常用激活函数)）；
 - 所有 block 之后再接一个 LayerNorm，然后是输出层（LM head）：$$z = \mathrm{LN}_f(h)\,W_E^\top$$，把隐藏向量映射成 $$V$$ 维的 logits。
 
 原始 Transformer 是 post-LN（先相加再归一化）。pre-LN 让残差路径从输入到输出是一条"干净"的恒等通道，深层网络更容易训练，几乎所有现代 LLM 都用 pre-LN（[神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)）。
 
-**权重共享（weight tying）。** 输入的 token embedding $$W_E \in \mathbb{R}^{V \times d}$$ 和输出层用同一个矩阵：输入时按行取向量，输出时和每一行做内积打分。GPT-2 small 里它有 3860 万个参数，占总量的 31%，共享省下了这么多参数，而且效果通常不差。
+**权重共享（weight tying，见[GPT-2 篇第 5.1 节](/deep-learning/gpt2-from-scratch/#51-embedding权重共享和前向)）。** 输入的 token embedding $$W_E \in \mathbb{R}^{V \times d}$$ 和输出层用同一个矩阵：输入时按行取向量，输出时和每一行做内积打分。GPT-2 small 里它有 3860 万个参数，占总量的 31%，共享省下了这么多参数，而且效果通常不差。
 
 ### 4.4 参数量和计算量
 
@@ -407,7 +407,7 @@ $$
 | 最终 LayerNorm | 1,536 |
 | **合计** | **124,439,808** |
 
-这就是"GPT-2 124M"的来历。用 100 亿个 token 训练它，计算量约 $$6 \times 1.24\times10^8 \times 10^{10} \approx 7.5 \times 10^{18}$$ FLOPs；一张 A100 的 BF16 峰值约 $$3\times10^{14}$$ FLOPs/s，按 40% 的利用率算约 17 小时。
+这就是"GPT-2 124M"的来历。用 100 亿个 token 训练它，计算量约 $$6 \times 1.24\times10^8 \times 10^{10} \approx 7.5 \times 10^{18}$$ FLOPs；一张 A100 的 BF16（见[大规模训练第 2.2 节](/deep-learning/large-scale-training/#22-混合精度)） 峰值约 $$3\times10^{14}$$ FLOPs/s，按 40% 的利用率算约 17 小时。
 
 ### 4.5 GPT 系列的规模
 
@@ -670,7 +670,7 @@ $$
 5. 统计所有相邻对的出现次数，把最频繁的一对合并成新 token 并记下规则。编码时要按学到的顺序应用合并，否则得到的切分和训练时不一致，同一段文本会被编成模型没见过的 token 序列。
 6. 字节级保证任何文本都能表示，没有未登录词，基础词表只有 256。预切分让合并不跨越词、数字和标点的边界，避免学出 `dog.`、`dog!` 这样的冗余 token。
 7. 数单词中的字母（模型看到的是子词编号，不是字母）；算术（数字被切成长短不一的片段）；非英语的 token 数更多；提示末尾的空格改变切分。
-8. pre-LN 把 LayerNorm 放在子层之前，残差路径是纯粹的恒等映射；post-LN 在残差相加之后归一化。pre-LN 的梯度可以沿恒等路径直接传到底层，深层网络训练更稳定，对学习率预热的依赖更小。
+8. pre-LN 把 LayerNorm 放在子层之前，残差路径是纯粹的恒等映射；post-LN 在残差相加之后归一化。pre-LN 的梯度可以沿恒等路径直接传到底层，深层网络训练更稳定，对学习率预热（见[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-学习率调度)）的依赖更小。
 9. 注意力有 $$W_Q, W_K, W_V, W_O$$ 四个 $$d \times d$$ 矩阵，共 $$4d^2$$；MLP 有 $$d \times 4d$$ 和 $$4d \times d$$ 两个矩阵，共 $$8d^2$$。前向每个参数每 token 一次乘加，即 $$2N$$ FLOPs；反向对激活和权重各求一次梯度，约 $$4N$$；合计 $$6N$$ 每 token，乘以 $$D$$。
 10. 温度缩放 logits，控制分布的尖锐程度；top-k 只保留概率最大的 $$k$$ 个；top-p 保留累计概率达到 $$p$$ 的最小集合。top-p 的候选数随分布自适应：分布尖时只留很少几个，分布平时保留更多。
 11. 给定算力时，参数量和数据量应同比例增长，大约每参数 20 个 token。这只最小化了训练成本；模型上线后的推理成本和参数量成正比，所以训练一个更小但数据更多的模型，总成本更低。

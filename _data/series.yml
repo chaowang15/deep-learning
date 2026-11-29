@@ -10,6 +10,7 @@
   posts:
     - /math-foundation/
     - /nn-basics/
+    - /glossary/
 
 - name: "经典生成模型"
   desc: "扩散模型之前的两类生成模型，ELBO、latent、对抗训练等概念在后面反复出现。"

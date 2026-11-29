@@ -41,9 +41,9 @@ description: "Key techniques behind real-time video diffusion (e.g. Meta Muse re
 
 # 实时视频扩散的关键技术：DMD、Self-Forcing 与推理加速
 
-视频扩散模型的画质已经很好，但通常要几十步去噪，每一步还要为 CFG 多跑一两次网络，并且一次生成整段视频，必须等全部生成完才能播放。实时视频（例如对话式数字人）要求**边生成边播放**，每一帧只能负担几次网络调用。
+视频扩散模型的画质已经很好，但通常要几十步去噪，每一步还要为 CFG（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)） 多跑一两次网络，并且一次生成整段视频，必须等全部生成完才能播放。实时视频（例如对话式数字人）要求**边生成边播放**，每一帧只能负担几次网络调用。
 
-Meta 的 Muse 实时数字人（见 [Muse Realtime Avatar 技术解析](/deep-learning/muse-realtime-avatar/)）是一个典型例子：它把一个 40 步、三路 CFG 的双向视频模型，蒸馏成 2 步、不用 CFG 的块因果模型，再加上 4-bit 量化和 CUDA Graph，在一张 GB200 上跑到 25 fps。它的博客点名了 self-forcing、distribution matching distillation（DMD）、CFG、Diffusion Transformer、4-bit 量化感知训练和 CUDA Graph，但没有引用论文。本文把这些技术逐个讲清楚：每一项解决什么问题、核心公式是什么、代价是什么。
+Meta 的 Muse 实时数字人（见 [Muse Realtime Avatar 技术解析](/deep-learning/muse-realtime-avatar/)）是一个典型例子：它把一个 40 步、三路 CFG 的双向视频模型，蒸馏成 2 步、不用 CFG 的块因果模型，再加上 4-bit 量化（见[高效推理第 5 节](/deep-learning/efficient-inference/#5-量化)）和 CUDA Graph，在一张 GB200 上跑到 25 fps。它的博客点名了 self-forcing、distribution matching distillation（DMD）、CFG、Diffusion Transformer（DiT，见[DiT 篇第 2 节](/deep-learning/dit/#2-整体结构和前向过程)）、4-bit 量化感知训练和 CUDA Graph，但没有引用论文。本文把这些技术逐个讲清楚：每一项解决什么问题、核心公式是什么、代价是什么。
 
 ## 参考资料
 
@@ -66,7 +66,7 @@ Meta 的 Muse 实时数字人（见 [Muse Realtime Avatar 技术解析](/deep-le
 - **Score 和 Tweedie 公式**：去噪网络预测的干净样本 $$\hat x_0$$ 可以换算成 score $$\nabla_x\log p_t(x)$$。DMD 的梯度就是两个 score 之差。见 [数学基础第 8.4 节](/deep-learning/math-foundation/#84-tweedie-公式预测噪声等价于估计-score)、[Score SDE 第 2.2 节](/deep-learning/score-sde/#22-去噪-score-matching)。
 - **反向 KL**：$$\mathrm{KL}(q\,\Vert\,p)$$ 偏向"锁定"部分模式，生成清晰但多样性偏低。见 [数学基础第 5.3 节](/deep-learning/math-foundation/#53-前向-kl-与反向-kl)。
 - **沿轨迹的少步方法**：渐进式蒸馏、Reflow、一致性模型，见 [一致性模型](/deep-learning/consistency-models/)。DMD 走的是另一条路：不要求逐点对应，只匹配分布。
-- **主干网络**：视频模型普遍是"时空 VAE + DiT + Flow Matching"，例如 Meta Movie Gen（[arXiv:2410.13720](https://arxiv.org/abs/2410.13720)）和 Wan（[arXiv:2503.20314](https://arxiv.org/abs/2503.20314)）。见 [DiT](/deep-learning/dit/)、[Flow Matching](/deep-learning/flow-matching/)。
+- **主干网络**：视频模型普遍是"时空 VAE（见[VAE 篇第 3 节](/deep-learning/generative-models-1-vae/#3-vae-原理推导)） + DiT + Flow Matching"，例如 Meta Movie Gen（[arXiv:2410.13720](https://arxiv.org/abs/2410.13720)）和 Wan（[arXiv:2503.20314](https://arxiv.org/abs/2503.20314)）。见 [DiT](/deep-learning/dit/)、[Flow Matching](/deep-learning/flow-matching/)。
 - **KV Cache 和 FlashAttention**：见 [高效推理第 2 节](/deep-learning/efficient-inference/#2-kv-cache)、[第 3 节](/deep-learning/efficient-inference/#3-flashattention)。因果视频模型把 KV Cache 带回了扩散模型。
 
 ### 为什么实时视频难：一笔算力账
@@ -80,7 +80,7 @@ Meta 的 Muse 实时数字人（见 [Muse Realtime Avatar 技术解析](/deep-le
 | 每块网络调用 | 120 | 2 |
 | 生成方式 | 双向：整段一起生成，播放前要等全部完成 | 块因果：生成一块、播放一块，历史用 KV Cache |
 
-网络调用次数减少 60 倍，这是蒸馏的贡献；剩下的"每次调用要多快"，靠 4-bit 量化、CUDA Graph 和融合 kernel（[第 7 节](#7-推理加速4-bit-量化cuda-graph-与融合-kernel)），Muse 报告的吞吐比 2 步 BF16 基线又高 8 倍。生成方式从双向变成因果，则是首帧延迟能降到一秒以内的前提（[第 5 节](#5-因果视频扩散diffusion-forcing-与-causvid)）。
+网络调用次数减少 60 倍，这是蒸馏的贡献；剩下的"每次调用要多快"，靠 4-bit 量化、CUDA Graph 和融合 kernel（[第 7 节](#7-推理加速4-bit-量化cuda-graph-与融合-kernel)），Muse 报告的吞吐比 2 步 BF16（见[大规模训练第 2.2 节](/deep-learning/large-scale-training/#22-混合精度)） 基线又高 8 倍。生成方式从双向变成因果，则是首帧延迟能降到一秒以内的前提（[第 5 节](#5-因果视频扩散diffusion-forcing-与-causvid)）。
 
 所以实时视频要解决三个问题，本文按这个顺序展开：
 
@@ -229,7 +229,7 @@ DMD（Distribution Matching Distillation）[[1]](#ref-1) 训练一个一步或�
 
 传统的蒸馏让学生逐点模仿教师：同一个噪声输入，学生的输出要和教师解完 ODE 的结果一样（渐进式蒸馏、一致性模型都是这类）。这要求学生一步学会一条弯曲轨迹的终点，很难，步数很少时画面容易糊。
 
-DMD 换了一个目标：**不要求每个样本和教师一样，只要求学生生成的所有样本，整体分布和教师的分布一样**。两个分布的差距用 KL 散度衡量，而 KL 散度对学生参数的梯度，恰好可以用两个扩散模型（score 函数）之差来算。
+DMD 换了一个目标：**不要求每个样本和教师一样，只要求学生生成的所有样本，整体分布和教师的分布一样**。两个分布的差距用 KL 散度（见[数学基础第 5.2 节](/deep-learning/math-foundation/#52-kl-散度)）衡量，而 KL 散度对学生参数的梯度，恰好可以用两个扩散模型（score 函数）之差来算。
 
 ### 3.2 公式
 
@@ -342,7 +342,7 @@ Muse 博客报告 2 步学生对 40 步教师的人类偏好是 55% : 45%，DMD2
 
 - 教师靠高 CFG 才清晰，但高 CFG 会过饱和、动作僵硬；DMD 匹配的是分布，不会把多步采样的误差逐点复制过来。
 - 反向 KL 偏向"锁定"高密度的模式，牺牲一些多样性换来每个样本更干净。对数字人来说，多样性不重要，稳定好看更重要。
-- 加了 GAN 损失后（[第 4.1 节](#41-dmd-的问题与-dmd2-的四个改进)），学生可以从真实数据学到教师没学好的细节。
+- 加了 GAN（见[GAN 篇第 2 节](/deep-learning/generative-models-2-gan/#2-gan-原理和推导)） 损失后（[第 4.1 节](#41-dmd-的问题与-dmd2-的四个改进)），学生可以从真实数据学到教师没学好的细节。
 
 这些是论文和博客的观察与解释，不是保证：学生的上限仍然受教师 score 的质量限制。
 
@@ -467,7 +467,7 @@ Self-Forcing 训练时只 rollout 几秒，生成更长的视频还是会退化�
 
 - **问题**：少步、小 batch 的推理里，一次前向由几千个小 kernel 组成，CPU 逐个下发 kernel 的开销（每个几微秒）会占到总时间的大头，GPU 反而在等待。
 - **CUDA Graph**：把整段前向录制成一张图，之后一次性提交，消除逐个 launch 的开销。它要求输入形状固定，正好和"每块固定 8 帧、固定长度 KV Cache"的设计吻合。入门见 NVIDIA 的 [Getting Started with CUDA Graphs](https://developer.nvidia.com/blog/cuda-graphs/)；PyTorch 的 `torch.compile(mode="reduce-overhead")` 会自动使用 CUDA Graph。
-- **融合 kernel**：把 LayerNorm、adaLN 调制、激活函数、量化/反量化等逐元素操作合并成一个 kernel，减少显存读写。注意力部分用 FlashAttention 这类融合实现（[高效推理第 3 节](/deep-learning/efficient-inference/#3-flashattention)）。
+- **融合 kernel**：把 LayerNorm（见[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)）、adaLN（见[DiT 篇第 4.3 节](/deep-learning/dit/#43-adaln让条件控制每一层的归一化)） 调制、激活函数、量化/反量化等逐元素操作合并成一个 kernel，减少显存读写。注意力部分用 FlashAttention 这类融合实现（[高效推理第 3 节](/deep-learning/efficient-inference/#3-flashattention)）。
 
 > **易错点**
 >
@@ -504,7 +504,7 @@ Self-Forcing 训练时只 rollout 几秒，生成更长的视频还是会退化�
 1. 步数和 CFG（DMD 蒸馏，CFG 只在教师一侧）；流式（Diffusion Forcing、CausVid，块因果 + KV Cache）；长时间稳定（Self-Forcing）。另外每次调用要足够快（量化、CUDA Graph）。
 2. 3 次：$$v(\varnothing, \varnothing)$$、$$v(r, \varnothing)$$、$$v(r, a)$$。训练时要以一定概率只丢掉音频、同时丢掉音频和参考图，让这三种条件组合都被训练到。
 3. 两个分布都集中在高维空间里很薄的一层上，几乎不重叠，KL 散度无意义、梯度不可用；加噪让两个分布铺开、互相重叠，并且加噪后的 score 正是扩散模型能估计的量。
-4. [式 (4)](#eq-4)：$$\nabla_\theta\mathcal{L} = \mathbb{E}[w_t(s_{\text{fake}} - s_{\text{real}})^\top\partial x_t/\partial\theta]$$。对反向 KL 用重参数化求导，$$\log p_\theta$$ 对参数的直接导数的期望是 $$\nabla_\theta\int p_\theta = 0$$，只剩 $$\nabla_x(\log p_{\text{fake}} - \log p_{\text{real}})$$ 这一项。
+4. [式 (4)](#eq-4)：$$\nabla_\theta\mathcal{L} = \mathbb{E}[w_t(s_{\text{fake}} - s_{\text{real}})^\top\partial x_t/\partial\theta]$$。对反向 KL 用重参数化（见[数学基础第 3.3 节](/deep-learning/math-foundation/#33-重参数化)）求导，$$\log p_\theta$$ 对参数的直接导数的期望是 $$\nabla_\theta\int p_\theta = 0$$，只剩 $$\nabla_x(\log p_{\text{fake}} - \log p_{\text{real}})$$ 这一项。
 5. 学生当前输出分布（加噪后）的 score。学生每一步都在变，fake score 必须跟着更新，否则给出的是过时分布的 score，梯度方向错误。
 6. 学生要改的是自己的样本，让它更像教师分布；梯度穿过 fake 网络，就变成学生在影响"对学生分布的估计"，优化目标被破坏。两个 score 在这一步都视为常数。
 7. TTUR（fake score 每步更新 5 次，始终准确跟上学生），以及 GAN 损失（用真实图片提供额外的监督）。

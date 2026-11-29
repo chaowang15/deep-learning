@@ -21,7 +21,7 @@ description: "How large models are trained on hundreds or thousands of GPUs, sta
 
 # 大规模训练：从单卡到多机多卡
 
-前面各篇的实验都在一张卡（甚至 CPU）上完成：一个模型、一个优化器、一个训练循环。可是 GPT-3、Llama、Stable Diffusion 3 这样的模型，参数量从几十亿到几千亿，训练数据有上万亿个 token，它们是在成百上千张 GPU 上同时训练出来的。
+前面各篇的实验都在一张卡（甚至 CPU）上完成：一个模型、一个优化器、一个训练循环。可是 GPT-3、Llama、Stable Diffusion 3（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)） 这样的模型，参数量从几十亿到几千亿，训练数据有上万亿个 token，它们是在成百上千张 GPU 上同时训练出来的。
 
 这篇文章假设读者只会单卡训练，从零讲清楚"多卡训练"到底在做什么：
 
@@ -240,7 +240,7 @@ $$
 \text{每层激活值（字节）} = s\,b\,h \left(34 + 5\,\frac{a\,s}{h}\right)
 $$
 
-$$34\,sbh$$ 来自各个线性层的输入、LayerNorm、GeLU、dropout 掩码等；$$5\,as^2b$$ 来自注意力分数矩阵（$$a$$ 个头，每个 $$s \times s$$），它随序列长度**平方**增长。7B 模型、$$s = 4096$$ 时，后一项是前一项的近 5 倍。FlashAttention 不把注意力矩阵存下来（反向时重新计算，见下一篇），这一项就没有了。
+$$34\,sbh$$ 来自各个线性层的输入、LayerNorm（见[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)）、GeLU、dropout（见[神经网络基础第 6 节](/deep-learning/nn-basics/#6-正则化与-train--eval-模式)） 掩码等；$$5\,as^2b$$ 来自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-self-attention-单头注意力机制)）分数矩阵（$$a$$ 个头，每个 $$s \times s$$），它随序列长度**平方**增长。7B 模型、$$s = 4096$$ 时，后一项是前一项的近 5 倍。FlashAttention（见[高效推理第 3 节](/deep-learning/efficient-inference/#3-flashattention)） 不把注意力矩阵存下来（反向时重新计算，见下一篇），这一项就没有了。
 
 > **易错点：激活值和 batch 成正比，模型状态和 batch 无关。** 显存不够时，减小 batch 只能减少激活值。如果连 batch = 1 都放不下，问题出在模型状态上，要靠 ZeRO 或模型并行，而不是调小 batch。
 
@@ -256,7 +256,7 @@ $$34\,sbh$$ 来自各个线性层的输入、LayerNorm、GeLU、dropout 掩码�
 
 1. **保留一份 fp32 主权重。** 参数更新 $$\theta \leftarrow \theta - \eta g$$ 中，$$\eta g$$ 往往比 $$\theta$$ 小几个数量级，在 16 位下直接加会被舍入掉。所以优化器在 fp32 的主权重上更新，每步再转成 16 位给前向用。
 2. **loss scaling（只有 fp16 需要）。** fp16 的最小正数约为 $$6 \times 10^{-8}$$，很多梯度比这还小，会变成 0。做法是把损失乘以一个大数（如 $$2^{16}$$）再反向，梯度也就放大了同样倍数，更新前再除回来。如果出现 inf，说明放大过头了，跳过这一步并减小倍数。
-3. **某些运算保持 fp32。** softmax、LayerNorm、损失函数等对精度敏感，自动混合精度会让它们用 fp32 计算。
+3. **某些运算保持 fp32。** softmax（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)）、LayerNorm、损失函数等对精度敏感，自动混合精度会让它们用 fp32 计算。
 
 **bf16 的指数位和 fp32 一样，不会下溢，所以不需要 loss scaling。** 现在大模型训练基本都用 bf16。PyTorch 的写法：
 
@@ -465,7 +465,7 @@ $$
 
 左边是单卡用全局 batch $$B$$ 的梯度，右边是 $$N$$ 张卡各自梯度的平均。所以 DDP 在数学上就是"用 $$N$$ 张卡算一个大 batch"，只是把计算分摊了。本文的示例代码在 2 个和 4 个进程上运行，和单进程大 batch 训练的参数差别在 $$3 \times 10^{-8}$$（浮点舍入误差）以内。
 
-> **易错点：BatchNorm 不等价。** BatchNorm 的均值和方差只在每张卡自己的 $$B/N$$ 个样本上算，和单卡大 batch 不同。每卡 batch 很小时（检测、分割常见）会影响效果，可以用 `SyncBatchNorm` 在卡之间同步统计量，代价是额外的通信。Transformer 用的 LayerNorm 对每个样本单独归一化，没有这个问题。
+> **易错点：BatchNorm（见[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)） 不等价。** BatchNorm 的均值和方差只在每张卡自己的 $$B/N$$ 个样本上算，和单卡大 batch 不同。每卡 batch 很小时（检测、分割常见）会影响效果，可以用 `SyncBatchNorm` 在卡之间同步统计量，代价是额外的通信。Transformer 用的 LayerNorm 对每个样本单独归一化，没有这个问题。
 
 ### 4.2 进程、rank 和启动
 
@@ -551,7 +551,7 @@ def main():
 卡多了，全局 batch 通常也会变大。batch 变大后，每个 epoch 的更新次数变少，如果学习率不变，训练会变慢甚至变差。Goyal 等人（2017）在 ImageNet 上给出了两个经验规则：
 
 - **线性缩放**：batch 变成 $$k$$ 倍，学习率也乘 $$k$$。他们用 256 张 GPU、batch 8192（学习率是 batch 256 时的 32 倍）在 1 小时内训完 ResNet-50，精度和小 batch 相同。
-- **warmup**：前几个 epoch 学习率从小逐渐升到目标值，避免训练初期梯度大时更新过猛。
+- **warmup**（见[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-学习率调度)）：前几个 epoch 学习率从小逐渐升到目标值，避免训练初期梯度大时更新过猛。
 
 这些规则有适用范围：batch 大到一定程度（ResNet-50 上约 8K 以上）后，线性缩放不再成立，需要 LARS、LAMB 这类按层调整学习率的优化器。对 Adam，常用的经验是学习率按 $$\sqrt{k}$$ 缩放。LLM 通常直接沿用论文里调好的全局 batch 和学习率，数据并行路数变化时，用梯度累积保持全局 batch 不变。
 
@@ -685,7 +685,7 @@ print((y_tp - y_full).abs().max().item())    # 2.8e-14
 
 ### 6.3 注意力：按头切
 
-多头注意力天然可以按头切：$$a$$ 个头分到 $$t$$ 张卡上，每张卡负责 $$a/t$$ 个头。$$W_Q$$、$$W_K$$、$$W_V$$ 按列切（每张卡得到自己那些头的 Q、K、V），各卡独立算注意力；输出投影 $$W_O$$ 按行切，最后一次 all-reduce。结构和 MLP 完全一样。
+多头注意力（见[Transformer 篇第 3.5 节](/deep-learning/transformer-study/#35-multi-headed-attention-多头注意力机制)）天然可以按头切：$$a$$ 个头分到 $$t$$ 张卡上，每张卡负责 $$a/t$$ 个头。$$W_Q$$、$$W_K$$、$$W_V$$ 按列切（每张卡得到自己那些头的 Q、K、V），各卡独立算注意力；输出投影 $$W_O$$ 按行切，最后一次 all-reduce。结构和 MLP 完全一样。
 
 所以一个 Transformer 层在前向时有 **2 次 all-reduce**（注意力后、MLP 后），反向时也是 2 次，每次的数据量是 $$b \cdot s \cdot h$$ 个激活值。和数据并行每步只同步一次梯度不同，张量并行的通信**每一层都有，并且在计算的关键路径上，不能和计算重叠**。所以张量并行几乎只在节点内（NVLink）使用，路数通常不超过 8。
 
