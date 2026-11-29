@@ -55,10 +55,11 @@
     - /muse-realtime-avatar/
 
 - name: "LLM"
-  desc: "从预测下一个 token 讲起：分词、decoder-only Transformer、解码策略、scaling law 和后训练，再从零实现 GPT-2。前置是 Transformer 一类。"
+  desc: "从预测下一个 token 讲起：分词、decoder-only Transformer、解码策略、scaling law 和后训练，再从零实现 GPT-2，并把它逐项改成 Llama 的现代结构。前置是 Transformer 一类。"
   posts:
     - /llm-basics/
     - /gpt2-from-scratch/
+    - /gpt2-to-llama/
 
 - name: "工程专题"
   desc: "多卡训练和推理加速，不依赖前面的内容，可以随时阅读。"
