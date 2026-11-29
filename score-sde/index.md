@@ -54,9 +54,9 @@ $$
 
 ### 前置知识
 
-- **DDPM 的前向加噪** $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ 和"预测噪声"的训练目标：见 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/) 第 4、5、10 节。
-- **ODE 和 Euler 法**，以及"确定性 DDIM 是一个 ODE"：见 [DDIM](/deep-learning/ddim/) 背景和第 5 节。
-- **速度场、概率路径和连续性方程**：见 [Flow Matching](/deep-learning/flow-matching/) 第 2、3 节。本文[第 5 节](#5-概率流-ode)会用到同样的推导方式，并把 Flow Matching 的速度场解释成概率流 ODE。
+- **DDPM 的前向加噪** $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ 和"预测噪声"的训练目标：见 [DDPM 从零实现第 4 节](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process)、[第 5 节](/deep-learning/ddpm-from-scratch/#5-噪声预测网络)、[第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v)。
+- **ODE 和 Euler 法**，以及"确定性 DDIM 是一个 ODE"：见 [DDIM](/deep-learning/ddim/) 背景和[第 5 节](#5-概率流-ode)。
+- **速度场、概率路径和连续性方程**：见 [Flow Matching 第 2 节](/deep-learning/flow-matching/#2-用-ode-生成数据)、[第 3 节](/deep-learning/flow-matching/#3-flow-matching)。本文[第 5 节](#5-概率流-ode)会用到同样的推导方式，并把 Flow Matching 的速度场解释成概率流 ODE。
 - **score 函数、Langevin 采样、Tweedie 公式，ODE 与 SDE 的基本概念**：见 [数学基础第 8 节](/deep-learning/math-foundation/#8-score-函数)（score、Langevin、Tweedie）和 [数学基础第 9 节](/deep-learning/math-foundation/#9-ode-与数值解法)（ODE 与数值解法）。本节下面会简要重述后文用到的部分。
 
 ### 为什么要学 score
@@ -112,7 +112,7 @@ $$
   <text x="512" y="352" text-anchor="middle" class="sm">右峰</text>
   <text x="372" y="352" text-anchor="middle" class="sm">谷底</text>
 </svg>
-<figcaption>一维双峰分布（权重 0.35 / 0.65）的密度和 score。score 只描述"往哪里走密度会变大"，不包含"每个峰占多少概率"的直接信息，这一点在第 2.3 节会造成问题。</figcaption>
+<figcaption>一维双峰分布（权重 0.35 / 0.65）的密度和 score。score 只描述"往哪里走密度会变大"，不包含"每个峰占多少概率"的直接信息，这一点在[第 2.3 节](#23-只用一个噪声级别的两个问题)会造成问题。</figcaption>
 </figure>
 
 ### 数值示例：一个像素
@@ -469,7 +469,7 @@ $$
   <text x="760" y="278" text-anchor="end" class="sm">t = 1（噪声）</text>
   <text x="380" y="296" text-anchor="middle" class="sm">灰色曲线：t = 0 的数据密度（左侧）和 t = 1 的标准高斯（右侧）。中间两图从同样的 6 个起点出发，用的是精确的 score。</text>
 </svg>
-<figcaption>一维双峰数据上的 VP SDE（精确 score，400 步）。左：前向 SDE 把数据变成标准高斯；中：反向 SDE 从噪声出发，每条轨迹都是随机的；右：概率流 ODE（第 5 节）从同样的起点出发，轨迹光滑且确定。中右两图的终点分布相同，但同一个起点会落到不同的样本。</figcaption>
+<figcaption>一维双峰数据上的 VP SDE（精确 score，400 步）。左：前向 SDE 把数据变成标准高斯；中：反向 SDE 从噪声出发，每条轨迹都是随机的；右：概率流 ODE（[第 5 节](#5-概率流-ode)）从同样的起点出发，轨迹光滑且确定。中右两图的终点分布相同，但同一个起点会落到不同的样本。</figcaption>
 </figure>
 
 **DDPM 的采样就是[式 (8)](#eq-8)。** VP SDE 代入[式 (8)](#eq-8)，令 $$\beta_i = \beta(t)h$$，并用 $$s_\theta = -\epsilon_\theta/\sigma_t$$：

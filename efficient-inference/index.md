@@ -50,8 +50,8 @@ description: "How trained large models are served efficiently: prefill and decod
 
 ### 前置知识
 
-- **自注意力和 causal mask**：每个 token 只能看到自己和前面的 token。见 [Transformer 学习](/deep-learning/transformer-study/)，以及 [ViT 与 CLIP](/deep-learning/vit-clip/) 第 3.3 节 CLIP 文本编码器的 causal mask。
-- **显存账本和硬件带宽**：见[大规模训练](/deep-learning/large-scale-training/)第 2.1 节和第 3.3 节。本文会用到 A100 的两个数字：bf16 算力约 312 TFLOPS，显存（HBM）带宽约 2 TB/s。
+- **自注意力和 causal mask**：每个 token 只能看到自己和前面的 token。见 [Transformer 学习](/deep-learning/transformer-study/)，以及 [ViT 与 CLIP 第 3.3 节](/deep-learning/vit-clip/#33-文本编码器) CLIP 文本编码器的 causal mask。
+- **显存账本和硬件带宽**：见[大规模训练第 2.1 节](/deep-learning/large-scale-training/#21-显存账本)和[第 3.3 节](/deep-learning/large-scale-training/#33-硬件和带宽)。本文会用到 A100 的两个数字：bf16 算力约 312 TFLOPS，显存（HBM）带宽约 2 TB/s。
 - **softmax 的数值稳定写法**：$$\mathrm{softmax}(x)_i = e^{x_i - \max x} / \sum_j e^{x_j - \max x}$$。FlashAttention 的在线 softmax 就是在这个写法上做的。
 
 ### 自回归生成的两个阶段
@@ -76,10 +76,10 @@ description: "How trained large models are served efficiently: prefill and decod
 
 | 方向 | 做法 | 本文 |
 |---|---|---|
-| 少读权重 | 一次读取服务更多请求（批处理），或者权重变小（量化） | 第 4、5 节 |
-| 少读、少存 KV | KV Cache 不重复计算；MQA / GQA 让 KV 更小；分页管理避免浪费 | 第 2、4 节 |
-| 少读写中间结果 | 注意力不把 $$N \times N$$ 矩阵写回显存（FlashAttention） | 第 3 节 |
-| 一次读取多生成几个 token | 投机解码 | 第 6 节 |
+| 少读权重 | 一次读取服务更多请求（批处理），或者权重变小（量化） | [第 4 节](#4-批处理和显存管理)、[第 5 节](#5-量化) |
+| 少读、少存 KV | KV Cache 不重复计算；MQA / GQA 让 KV 更小；分页管理避免浪费 | [第 2 节](#2-kv-cache)、[第 4 节](#4-批处理和显存管理) |
+| 少读写中间结果 | 注意力不把 $$N \times N$$ 矩阵写回显存（FlashAttention） | [第 3 节](#3-flashattention) |
+| 一次读取多生成几个 token | 投机解码 | [第 6 节](#6-投机解码) |
 
 ### 数值示例：KV Cache 有多大
 
@@ -89,7 +89,7 @@ $$
 \text{每个 token 的 KV Cache} = 2\ (\text{K 和 V}) \times 32\ (\text{层}) \times 4096 \times 2\ \text{字节} = 0.5\ \text{MB}
 $$
 
-一个 4096 token 的对话就是 2 GB。如果同时服务 32 个这样的请求，KV Cache 有 64 GB，比 14 GB 的权重还大得多。**推理时能同时服务多少请求，往往由 KV Cache 的显存决定。** 这就是为什么后来的模型用 GQA（第 2.3 节）：Llama 2 70B 每层只有 8 组 K、V（每组 128 维），每个 token 的 KV Cache 为 $$2 \times 80 \times 8 \times 128 \times 2 = 0.31$$ MB，如果用普通的多头注意力（64 组）则是 2.5 MB。
+一个 4096 token 的对话就是 2 GB。如果同时服务 32 个这样的请求，KV Cache 有 64 GB，比 14 GB 的权重还大得多。**推理时能同时服务多少请求，往往由 KV Cache 的显存决定。** 这就是为什么后来的模型用 GQA（[第 2.3 节](#23-kv-cache-的显存以及-mqagqamla)）：Llama 2 70B 每层只有 8 组 K、V（每组 128 维），每个 token 的 KV Cache 为 $$2 \times 80 \times 8 \times 128 \times 2 = 0.31$$ MB，如果用普通的多头注意力（64 组）则是 2.5 MB。
 
 ### 一个可以运行的最小例子
 
@@ -137,7 +137,7 @@ print(kv_cache_mb_per_token(80, 8, 128),                     # 0.3125：Llama 2 
 | $$b$$ | 同时处理的请求数（batch） | |
 | $$k$$ | 投机解码中一次起草的 token 数 | |
 
-和上一篇的区别：上一篇 $$N$$ 表示 GPU 数、$$\Psi$$ 表示参数量；这一篇只有一种"数量"需要大写，按惯例用 $$N$$ 表示参数量（如每个 token $$2N$$ 次运算）。序列长度用 $$s$$；只有第 3.3 节的示例代码沿用 FlashAttention 论文的写法，用 `N` 表示序列长度。
+和上一篇的区别：上一篇 $$N$$ 表示 GPU 数、$$\Psi$$ 表示参数量；这一篇只有一种"数量"需要大写，按惯例用 $$N$$ 表示参数量（如每个 token $$2N$$ 次运算）。序列长度用 $$s$$；只有[第 3.3 节](#33-分块和在线-softmax)的示例代码沿用 FlashAttention 论文的写法，用 `N` 表示序列长度。
 
 ## 2. KV Cache
 
@@ -254,7 +254,7 @@ GPU 的存储分两级：
 2. $$P = \mathrm{softmax}(S)$$：读 $$S$$，把 $$s \times s$$ 的 $$P$$ **写回 HBM**；
 3. $$O = PV$$：读 $$P, V$$，写 $$O$$。
 
-$$s = 4096$$、32 个头时，一层的 $$S$$ 和 $$P$$ 各有 5 亿多个数。注意力的计算量其实不大（相对 MLP），时间主要花在反复读写这两个大矩阵上；训练时还要把 $$P$$ 存下来给反向用，激活值显存随 $$s^2$$ 增长（[大规模训练](/deep-learning/large-scale-training/)第 2.1 节的 $$5as^2b$$ 项）。
+$$s = 4096$$、32 个头时，一层的 $$S$$ 和 $$P$$ 各有 5 亿多个数。注意力的计算量其实不大（相对 MLP），时间主要花在反复读写这两个大矩阵上；训练时还要把 $$P$$ 存下来给反向用，激活值显存随 $$s^2$$ 增长（[大规模训练第 2.1 节](/deep-learning/large-scale-training/#21-显存账本)的 $$5as^2b$$ 项）。
 
 ### 3.3 分块和在线 softmax
 

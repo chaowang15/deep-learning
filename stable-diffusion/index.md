@@ -43,13 +43,13 @@ description: "Classic Stable Diffusion 1.x module by module: CLIP text encoding,
 - <a id="ref-1"></a>**[1] 主论文**：Rombach et al. *High-Resolution Image Synthesis with Latent Diffusion Models*. CVPR 2022. [arxiv.org/abs/2112.10752](https://arxiv.org/abs/2112.10752)。VAE latent、cross-attention 条件和整体结构都来自这篇，详见 [LDM 篇](/deep-learning/latent-diffusion/)。
 - <a id="ref-2"></a>**[2] 官方仓库**：CompVis/stable-diffusion [github.com/CompVis/stable-diffusion](https://github.com/CompVis/stable-diffusion)。SD 1.x 的原始代码和配置（`v1-inference.yaml` 里有 U-Net 的全部超参数）。
 - <a id="ref-3"></a>**[3] Diffusers 文档**：Hugging Face Diffusers [huggingface.co/docs/diffusers/en/index](https://huggingface.co/docs/diffusers/en/index)。第 6～8 节的 `UNet2DConditionModel`、scheduler 和 pipeline 用法。
-- <a id="ref-4"></a>**[4] CLIP**：Radford et al. *Learning Transferable Visual Models From Natural Language Supervision*. ICML 2021. [arxiv.org/abs/2103.00020](https://arxiv.org/abs/2103.00020)。第 2 节的文本编码器。
+- <a id="ref-4"></a>**[4] CLIP**：Radford et al. *Learning Transferable Visual Models From Natural Language Supervision*. ICML 2021. [arxiv.org/abs/2103.00020](https://arxiv.org/abs/2103.00020)。[第 2 节](#2-文本编码tokenizer--clip)的文本编码器。
 - <a id="ref-5"></a>**[5] 图解博客（适合最先看）**：Jay Alammar. *The Illustrated Stable Diffusion*. [jalammar.github.io/illustrated-stable-diffusion/](https://jalammar.github.io/illustrated-stable-diffusion/)。把数据流画得很清楚，适合先看一遍建立整体印象。
-- <a id="ref-6"></a>**[6] CFG**：Ho, Salimans. *Classifier-Free Diffusion Guidance*. 2022. [arxiv.org/abs/2207.12598](https://arxiv.org/abs/2207.12598)。第 8 节推理时的引导。
+- <a id="ref-6"></a>**[6] CFG**：Ho, Salimans. *Classifier-Free Diffusion Guidance*. 2022. [arxiv.org/abs/2207.12598](https://arxiv.org/abs/2207.12598)。[第 8 节](#8-推理全流程与-cfg)推理时的引导。
 
 ## 背景与预备知识
 
-Stable Diffusion 由几个已有的模块组合而成：扩散模型、VAE、Transformer 的注意力、CLIP。本节介绍各模块所需的基础知识和概念，后文不再重复。熟悉这些内容的读者可以直接阅读第 0 节。
+Stable Diffusion 由几个已有的模块组合而成：扩散模型、VAE、Transformer 的注意力、CLIP。本节介绍各模块所需的基础知识和概念，后文不再重复。熟悉这些内容的读者可以直接阅读[第 0 节](#0-全文路线)。
 
 ### 需要先知道的四样东西
 
@@ -57,7 +57,7 @@ Stable Diffusion 由几个已有的模块组合而成：扩散模型、VAE、Tra
 |---|---|---|---|
 | 扩散模型（DDPM / DDIM） | 生成的核心：从噪声一步步去噪 | 训练是预测噪声的 MSE；采样是从纯噪声循环调用网络 | [DDPM 篇](/deep-learning/ddpm-from-scratch/)、[DDIM 篇](/deep-learning/ddim/) |
 | VAE | 把图像压缩成小的 latent，扩散在 latent 上做 | 编码器 $$x \to z$$、解码器 $$z \to x$$，两者都冻结 | [VAE 笔记](/deep-learning/generative-models-1-vae/) |
-| 注意力（attention） | 让图像特征"读"文本 | $$\operatorname{softmax}(QK^\top/\sqrt d)\,V$$；Q 和 K、V 可以来自不同的序列 | [Transformer 笔记](/deep-learning/transformer-study/) 第 3.4、3.8.3 节 |
+| 注意力（attention） | 让图像特征"读"文本 | $$\operatorname{softmax}(QK^\top/\sqrt d)\,V$$；Q 和 K、V 可以来自不同的序列 | [Transformer 笔记第 3.4 节](/deep-learning/transformer-study/#34-self-attention-单头注意力机制)、[第 3.8.3 节](/deep-learning/transformer-study/#383-cross-attention-交叉注意力机制) |
 | CLIP | 把 prompt 变成向量 | 它的文本向量和图像语义是对齐的 | 下面一小节 |
 
 ### CLIP：为什么它的文本向量"懂画面"
@@ -86,7 +86,7 @@ print(clip_contrastive_loss(torch.randn(8, 512), torch.randn(8, 512)))
 
 ### Cross-attention：最小示例
 
-SD 里文本影响图像的唯一入口是 cross-attention（第 5.5 节）。它和 Transformer 里 Decoder 的 cross attention 是同一回事：**query 来自图像特征，key 和 value 来自文本**。用一个 $$2 \times 2$$ 的特征图（4 个位置）和 3 个文本 token 说明各步的 shape：
+SD 里文本影响图像的唯一入口是 cross-attention（[第 5.5 节](#55-spatial-cross-attention把文本注入特征图)）。它和 Transformer 里 Decoder 的 cross attention 是同一回事：**query 来自图像特征，key 和 value 来自文本**。用一个 $$2 \times 2$$ 的特征图（4 个位置）和 3 个文本 token 说明各步的 shape：
 
 ```python
 torch.manual_seed(0)
@@ -124,7 +124,7 @@ out = out.transpose(1, 2).reshape(1, d, 2, 2)  # 再变回特征图 [B, d, H, W]
 | 8 | 推理全流程与 CFG | 编码一次 prompt，循环 U-Net + scheduler，最后解码一次；用 Diffusers 直接跑 | |
 | 9–11 | 对照表、自检、要点回顾 | | |
 
-第 5 节的 U-Net 是一个缩小版的教学实现（纯 PyTorch，可以直接跑），保留了 SD 的接口和信息流；第 6 节再把每个模块换成 SD 1.5 的真实结构，拼出参数量和官方完全相同的 U-Net；第 7、8 节的端到端代码直接用 Diffusers 的官方组件，输入输出约定和前面完全一致。
+[第 5 节](#5-u-net带时间和文本条件的去噪网络)的 U-Net 是一个缩小版的教学实现（纯 PyTorch，可以直接跑），保留了 SD 的接口和信息流；[第 6 节](#6-精确的-sd-15-u-net逐模块实现)再把每个模块换成 SD 1.5 的真实结构，拼出参数量和官方完全相同的 U-Net；[第 7 节](#7-训练一步)、[第 8 节](#8-推理全流程与-cfg)的端到端代码直接用 Diffusers 的官方组件，输入输出约定和前面完全一致。
 
 ## 1. 总览：训练和推理两条数据流
 
@@ -238,7 +238,7 @@ $$
 
 输出的每个位置都是**带上下文的**向量：同一个 token `bank` 在 "river bank" 和 "investment bank" 里会得到不同的向量。
 
-文本分类之类的任务通常只要一个句子向量 `[B, 768]`，但 Stable Diffusion 保留全部 `[B, 77, 768]`。原因在 U-Net 的 cross-attention 里（5.5 节）：**图像的每个空间位置要能去"看"不同的词**。生成 "a red car on a snowy road" 时，车所在的区域应该更多关注 `red`、`car`，背景区域更多关注 `snowy`、`road`。如果提前平均成一个向量，这种按位置选择词的能力就没有了。
+文本分类之类的任务通常只要一个句子向量 `[B, 768]`，但 Stable Diffusion 保留全部 `[B, 77, 768]`。原因在 U-Net 的 cross-attention 里（[5.5 节](#55-spatial-cross-attention把文本注入特征图)）：**图像的每个空间位置要能去"看"不同的词**。生成 "a red car on a snowy road" 时，车所在的区域应该更多关注 `red`、`car`，背景区域更多关注 `snowy`、`road`。如果提前平均成一个向量，这种按位置选择词的能力就没有了。
 
 所以代码里用的是 `last_hidden_state`，而不是 `pooler_output`（`[B, 768]`，只取 `<EOS>` 位置）：
 
@@ -300,7 +300,7 @@ $$
 
 ### 3.2 Scaling factor
 
-VAE 编码出来的 latent 标准差大约是 5.5，而扩散模型的前向过程假设数据大致是单位方差（这样 $$z_T$$ 才接近 $$\mathcal{N}(0, I)$$，见 DDPM 篇第 2 节数据归一化）。所以 SD 在 VAE latent 和扩散 latent 之间乘一个常数：
+VAE 编码出来的 latent 标准差大约是 5.5，而扩散模型的前向过程假设数据大致是单位方差（这样 $$z_T$$ 才接近 $$\mathcal{N}(0, I)$$，见 [DDPM 篇第 2 节](/deep-learning/ddpm-from-scratch/#2-数据归一化)数据归一化）。所以 SD 在 VAE latent 和扩散 latent 之间乘一个常数：
 
 $$
 z_0 = 0.18215 \cdot E(x),\qquad \hat x = D\big(z_0 / 0.18215\big)
@@ -335,7 +335,7 @@ def decode_latents(latents, vae):
 >
 > 1. **编码后要乘、解码前要除 scaling factor。** 忘了乘，训练数据的方差是 30 倍左右，和噪声尺度完全不匹配；忘了除，解码出来是一片过曝、发灰或者全是色块的图。这两个错误都不会报错。
 > 2. **`sample()` 还是 `mode()`？** 训练时一般 `sample()`，相当于一点数据增强；做重建检查、图像编辑时用 `mode()`（均值），结果是确定的。
-> 3. **图像尺寸必须是 8 的倍数**（经过 U-Net 后实际上要求 latent 能被 8 整除，也就是图像是 64 的倍数，见 5.7 节）。
+> 3. **图像尺寸必须是 8 的倍数**（经过 U-Net 后实际上要求 latent 能被 8 整除，也就是图像是 64 的倍数，见 [5.7 节](#57-拼成完整的-u-net)）。
 > 4. **4 个 latent 通道不是 RGBA。** 它们是 VAE 学出来的抽象特征，直接当图片显示会大致看出轮廓，但颜色没有意义。
 
 ### 3.3 编码器输出的是一个分布
@@ -370,19 +370,19 @@ KL 项只在**训练 VAE 本身**时用到。整个系统其实分两个阶段�
 | 阶段 | 训练什么 | 损失 | 目的 |
 |---|---|---|---|
 | VAE 预训练 | VAE 编码器 + 解码器 | 重建 + 感知 + 对抗 + 很小的 KL | 学一个保留视觉细节的压缩 |
-| 扩散训练（第 7 节） | 只有 U-Net | latent 上预测噪声的 MSE | 学带条件的去噪 |
+| 扩散训练（[第 7 节](#7-训练一步)） | 只有 U-Net | latent 上预测噪声的 MSE | 学带条件的去噪 |
 | 文生图推理 | 无 | 无 | 去噪后解码一次 |
 
 > **易错点**
 >
 > 1. **训练好的 VAE 的 $$\sigma$$ 很小。** KL 的权重只有 $$10^{-6}$$ 量级，编码器几乎是确定性的，所以 `sample()` 和 `mode()` 的差别很小，说它是"相当于一点数据增强"也只是一点点。
-> 2. **SD 的 VAE 没有往标准正态拉。** 正因为 KL 很弱，latent 的方差远大于 1（约 $$5.5^2$$），才需要 3.2 节的 scaling factor。
+> 2. **SD 的 VAE 没有往标准正态拉。** 正因为 KL 很弱，latent 的方差远大于 1（约 $$5.5^2$$），才需要 [3.2 节](#32-scaling-factor)的 scaling factor。
 
 ## 4. 噪声调度与 scheduler
 
 ### 4.1 训练：和 DDPM 一样的一步加噪
 
-在 latent 空间里，前向过程和 DDPM 完全相同（DDPM 篇第 4 节）：
+在 latent 空间里，前向过程和 DDPM 完全相同（[DDPM 篇第 4 节](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process)）：
 
 $$
 z_t = \sqrt{\bar\alpha_t}\,z_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,\qquad \epsilon \sim \mathcal{N}(0, I)
@@ -421,7 +421,7 @@ U-Net 决定"预测什么"，scheduler 决定"怎么走到下一步"。所以同
 
 | Scheduler | 本质 | 常用步数 |
 |---|---|---|
-| DDPM | 随机的马尔可夫反向过程（[DDPM 篇](/deep-learning/ddpm-from-scratch/) 第 7 节） | 1000 |
+| DDPM | 随机的马尔可夫反向过程（[DDPM 篇第 7 节](/deep-learning/ddpm-from-scratch/#7-采样反向过程)） | 1000 |
 | DDIM | $$\eta = 0$$ 时是 ODE 的一阶 Euler 解法（[DDIM 篇](/deep-learning/ddim/)） | 20～50 |
 | PNDM | SD 1.x 官方默认，伪线性多步法 | 50 |
 | Euler / Euler Ancestral | 在 $$\sigma$$ 参数化下的 ODE / SDE 解法 | 20～30 |
@@ -432,7 +432,7 @@ U-Net 决定"预测什么"，scheduler 决定"怎么走到下一步"。所以同
 > 1. **`num_train_timesteps` 和 `num_inference_steps` 不是一回事。** 前者是训练时的 $$T = 1000$$，后者是推理时实际走几步。
 > 2. **不同 scheduler 的循环写法不能混用。** Euler 类的 scheduler 要求初始 latent 乘 `init_noise_sigma`（约 14.6），每步输入要过 `scale_model_input`；DDIM 这两步都是恒等的。照着 DDIM 写循环、再换成 Euler scheduler，生成的图会是一片噪声。始终调用这两个接口最保险。
 > 3. **SD 1.x 的终点不是纯噪声。** 训练时最大噪声水平下仍残留约 7% 的信号，但推理却从纯高斯噪声开始。这会让模型很难生成特别亮或特别暗的图（平均亮度被"锁"在中间）。后来的工作提出把调度改成终点信噪比为 0（zero terminal SNR），并配合 $$v$$-prediction 重新训练。
-> 4. **预测类型要和模型一致。** SD 1.x 和 SD 2 base 是 $$\epsilon$$-prediction，SD 2 的 768 版本是 $$v$$-prediction（DDPM 篇第 10 节）。scheduler 的 `prediction_type` 配错不会报错，只会生成乱码一样的图。
+> 4. **预测类型要和模型一致。** SD 1.x 和 SD 2 base 是 $$\epsilon$$-prediction，SD 2 的 768 版本是 $$v$$-prediction（[DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v)）。scheduler 的 `prediction_type` 配错不会报错，只会生成乱码一样的图。
 
 ### 4.3 不用 Diffusers：预测目标和手写的一步反向更新
 
@@ -456,7 +456,7 @@ def training_target(z0, noise, t, alpha_bars, prediction_type="epsilon"):
     raise ValueError(prediction_type)
 ```
 
-推理时最简单的 scheduler 就是 DDPM 的相邻一步（推导见 [DDPM 篇](/deep-learning/ddpm-from-scratch/) 第 7 节）：先由 $$\hat\epsilon$$ 估计 $$\hat z_0$$，再代入后验均值和方差：
+推理时最简单的 scheduler 就是 DDPM 的相邻一步（推导见 [DDPM 篇第 7 节](/deep-learning/ddpm-from-scratch/#7-采样反向过程)）：先由 $$\hat\epsilon$$ 估计 $$\hat z_0$$，再代入后验均值和方差：
 
 $$
 \hat z_0 = \frac{z_t - \sqrt{1-\bar\alpha_t}\,\hat\epsilon}{\sqrt{\bar\alpha_t}},\qquad
@@ -480,11 +480,11 @@ def ddpm_step(z_t, eps, t, betas, alpha_bars, generator=None):   # t 是整数�
     return mean + var.sqrt() * noise
 ```
 
-把 8.2 节循环里的 `scheduler.step` 换成它、时间步换成 `range(999, -1, -1)`，就是完全手写的 1000 步 DDPM 采样。
+把 [8.2 节](#82-完整的生成函数)循环里的 `scheduler.step` 换成它、时间步换成 `range(999, -1, -1)`，就是完全手写的 1000 步 DDPM 采样。
 
 > **易错点**
 >
-> 1. **这个更新只适用于相邻时间步。** 跳步时（50 步）要把 $$\bar\alpha_{t-1}$$ 换成下一个选中时间步的 $$\bar\alpha$$，或者直接用 DDIM（[DDIM 篇](/deep-learning/ddim/) 第 4 节）。
+> 1. **这个更新只适用于相邻时间步。** 跳步时（50 步）要把 $$\bar\alpha_{t-1}$$ 换成下一个选中时间步的 $$\bar\alpha$$，或者直接用 DDIM（[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)）。
 > 2. **目标、损失和采样器必须用同一种 `prediction_type`。** 同一个 checkpoint 不能随意换：用 $$\epsilon$$ 训练的模型当 $$v$$ 去解读，采出来是噪声。
 
 ## 5. U-Net：带时间和文本条件的去噪网络
@@ -524,7 +524,7 @@ def group_norm(num_channels):
 
 ### 5.2 时间步编码
 
-和 DDPM 篇第 5.2 节完全相同的正弦编码，再过一个两层 MLP，得到一个所有 ResBlock 共用的时间向量：
+和 [DDPM 篇第 5.2 节](/deep-learning/ddpm-from-scratch/#52-时间步编码sinusoidal-timestep-embedding)完全相同的正弦编码，再过一个两层 MLP，得到一个所有 ResBlock 共用的时间向量：
 
 $$
 \operatorname{emb}(t) = \big[\cos(t\,\omega_0), \dots, \cos(t\,\omega_{D/2-1}),\ \sin(t\,\omega_0), \dots, \sin(t\,\omega_{D/2-1})\big],\qquad
@@ -662,7 +662,7 @@ class SpatialCrossAttention(nn.Module):
 > **易错点**
 >
 > 1. **Q 来自图像，K、V 来自文本。** 反过来写 shape 也能对上（只要维度凑巧），但意思完全变了。`to_k`、`to_v` 的输入维度是文本的 768，不是图像的通道数。
-> 2. **展平后要先 `transpose` 再 `reshape`。** `[B, C, H, W]` 直接 `reshape(B, HW, C)` 会把通道和空间位置混在一起，shape 对、结果错（DDPM 篇 5.5 节同样的坑）。换回来时同理。
+> 2. **展平后要先 `transpose` 再 `reshape`。** `[B, C, H, W]` 直接 `reshape(B, HW, C)` 会把通道和空间位置混在一起，shape 对、结果错（[DDPM 篇5.5 节](/deep-learning/ddpm-from-scratch/#55-可选在-bottleneck-加自注意力)同样的坑）。换回来时同理。
 > 3. **softmax 在最后一维（77 个词）上做。** 每个空间位置在所有词上的权重和为 1，而不是每个词在所有位置上和为 1。
 > 4. **cross-attention 比 self-attention 便宜得多。** 注意力矩阵是 $$HW \times 77$$；同分辨率的 self-attention 是 $$HW \times HW$$，在 $$64 \times 64$$ 上是 $$4096^2 \approx 1700$$ 万个元素，每个头一份。这也是 SD 1.5 的最高分辨率 attention 最吃显存的原因。
 > 5. **真实的 SD 用的是 Spatial Transformer。** 每个 attention 位置其实是：GroupNorm → 1×1 投影 → [LayerNorm → **self-attention** → LayerNorm → **cross-attention** → LayerNorm → 前馈网络（GEGLU）] → 1×1 投影 → 残差。这里只保留了最关键的 cross-attention。
@@ -817,7 +817,7 @@ output_conv                                       → [B,   4, 64, 64]
 
 ### 5.8 教学版和真实 SD 1.5 U-Net 的区别
 
-真实的 SD 1.5 U-Net（约 8.6 亿参数）拓扑和上面一样，主要差在规模和每个 block 里的层数（第 6 节逐个模块实现）：
+真实的 SD 1.5 U-Net（约 8.6 亿参数）拓扑和上面一样，主要差在规模和每个 block 里的层数（[第 6 节](#6-精确的-sd-15-u-net逐模块实现)逐个模块实现）：
 
 | | 本文教学版 | SD 1.5 |
 |---|---|---|
@@ -841,7 +841,7 @@ predicted_noise = unet(
 
 ## 6. 精确的 SD 1.5 U-Net：逐模块实现
 
-第 5 节的教学版只保留了信息流。这一节把每个模块换成 **SD 1.5 里真实的结构**：ResBlock 多了 dropout，attention 位置换成完整的 Spatial Transformer（self-attention + cross-attention + 前馈网络），每个 DownBlock 有 2 层、每个 UpBlock 有 3 层，一共 12 条 skip。拼起来的网络参数量是 **859,520,964**，和官方 `UNet2DConditionModel` 的 SD 1.5 权重逐个数字相同（6.8 节末尾验证）。 [[2]](#ref-2)[[3]](#ref-3)
+[第 5 节](#5-u-net带时间和文本条件的去噪网络)的教学版只保留了信息流。这一节把每个模块换成 **SD 1.5 里真实的结构**：ResBlock 多了 dropout，attention 位置换成完整的 Spatial Transformer（self-attention + cross-attention + 前馈网络），每个 DownBlock 有 2 层、每个 UpBlock 有 3 层，一共 12 条 skip。拼起来的网络参数量是 **859,520,964**，和官方 `UNet2DConditionModel` 的 SD 1.5 权重逐个数字相同（[6.8 节](#68-拼成完整的-sd15unet)末尾验证）。 [[2]](#ref-2)[[3]](#ref-3)
 
 模块之间的包含关系：
 
@@ -859,7 +859,7 @@ SD15UNet
 └── GroupNorm → SiLU → conv_out：[B,320,64,64] → [B,4,64,64]
 ```
 
-下面的代码沿用第 5 节的 import、`sinusoidal_timestep_embedding`、`Downsample`、`Upsample`；类名加了 `SD15` 前缀，和第 5 节的教学版区分开。
+下面的代码沿用[第 5 节](#5-u-net带时间和文本条件的去噪网络)的 import、`sinusoidal_timestep_embedding`、`Downsample`、`Upsample`；类名加了 `SD15` 前缀，和[第 5 节](#5-u-net带时间和文本条件的去噪网络)的教学版区分开。
 
 ### 6.1 ResnetBlock2D
 
@@ -868,7 +868,7 @@ SD15UNet
 <figcaption>ResnetBlock2D。上方虚线框表示 time embedding 的来历（整个网络只算一次），橙色框是这个 block 的输入。</figcaption>
 </figure>
 
-和 5.3 节的 TimeResBlock 只差一个 dropout，公式是：
+和 [5.3 节](#53-timeresblock把时间注入特征图)的 TimeResBlock 只差一个 dropout，公式是：
 
 $$
 h = \operatorname{Conv}_1\big(\operatorname{SiLU}(\operatorname{GN}_1(x))\big) + W_t\,\operatorname{SiLU}(\text{temb})
@@ -911,7 +911,7 @@ class ResnetBlock2D(nn.Module):
 <figcaption>多头注意力（图中名为 CrossAttnBlock）。x 是 N 个图像 token，context 是 M 个文本 token；不传 context 时 K、V 也来自 x，就是 self-attention。</figcaption>
 </figure>
 
-5.5 节把 GroupNorm、展平和残差都写在了 attention 里面。真实结构把它拆开：这里的 `Attention` 只处理 token 序列 `[B, N, C]`，**self-attention 和 cross-attention 用同一个类**，区别只是 K、V 从哪来：
+[5.5 节](#55-spatial-cross-attention把文本注入特征图)把 GroupNorm、展平和残差都写在了 attention 里面。真实结构把它拆开：这里的 `Attention` 只处理 token 序列 `[B, N, C]`，**self-attention 和 cross-attention 用同一个类**，区别只是 K、V 从哪来：
 
 $$
 Q = x W_Q\ [B, N, C],\qquad K = s W_K,\ V = s W_V\ [B, M, C],\qquad
@@ -945,7 +945,7 @@ class Attention(nn.Module):
 
 > **易错点**
 >
-> 1. **SD 1.5 的头数固定是 8，`head_dim` 随通道变。** 320 / 640 / 1280 通道对应 `head_dim` 40 / 80 / 160。配置里叫 `attention_head_dim=8`，实际是头数（5.8 节）；SD 2.x 改成了固定 `head_dim=64`，头数随通道变。
+> 1. **SD 1.5 的头数固定是 8，`head_dim` 随通道变。** 320 / 640 / 1280 通道对应 `head_dim` 40 / 80 / 160。配置里叫 `attention_head_dim=8`，实际是头数（[5.8 节](#58-教学版和真实-sd-15-u-net-的区别)）；SD 2.x 改成了固定 `head_dim=64`，头数随通道变。
 > 2. **Q、K、V 没有 bias，输出投影有。** 加载权重时 key 名对不上，多半是这里。
 > 3. **最高分辨率的 self-attention 最贵。** $$64 \times 64$$ 特征图上 $$N = 4096$$，注意力矩阵每个头 $$4096^2$$；cross-attention 只有 $$4096 \times 77$$。xFormers、`scaled_dot_product_attention` 这类加速主要省的就是这里。
 
@@ -1168,7 +1168,7 @@ class SD15MidBlock(nn.Module):
 >
 > 1. **skip 用栈，后进先出。** 最先压进去的 `conv_in` 输出最后才被用到，给最后一个 UpBlock 的最后一层。
 > 2. **每次拼接只要求 H、W 相同，通道可以不同**（例如 1280 + 640）。分辨率对不上通常是 latent 尺寸不能被 8 整除。
-> 3. **DownBlock 每层后存 skip，UpBlock 每层前取 skip。** 只在 block 的边界存取（第 5 节教学版的做法）也能训练，但 skip 数量和权重 shape 都和 SD 不同。
+> 3. **DownBlock 每层后存 skip，UpBlock 每层前取 skip。** 只在 block 的边界存取（[第 5 节](#5-u-net带时间和文本条件的去噪网络)教学版的做法）也能训练，但 skip 数量和权重 shape 都和 SD 不同。
 > 4. **最深的一对 block 没有 attention**（DownBlock 4、UpBlock 1，Diffusers 里叫 `DownBlock2D`、`UpBlock2D`），带 attention 的叫 `CrossAttnDownBlock2D`、`CrossAttnUpBlock2D`。MidBlock 有 attention。
 
 ### 6.8 拼成完整的 SD15UNet
@@ -1248,7 +1248,7 @@ print(out.shape)                                            # torch.Size([1, 4, 
 >
 > 1. **参数主要在低分辨率。** 1280 通道的 block（DownBlock 3、4，MidBlock，UpBlock 1、2）占了大部分参数；计算量则相反，集中在 64×64 的高分辨率 attention 上。
 > 2. **时间步要扩展到 batch 大小。** 推理时 scheduler 给的是一个标量 `t`，而 CFG 下 batch 是 $$2B$$，这里用 `reshape(-1).expand(B)` 统一成 `[B]`。
-> 3. **正弦编码的细节要和权重一致。** SD 1.5 是 cos 在前、频率分母用 $$D/2$$（Diffusers 里 `flip_sin_to_cos=True`、`freq_shift=0`），5.2 节的函数正好如此。
+> 3. **正弦编码的细节要和权重一致。** SD 1.5 是 cos 在前、频率分母用 $$D/2$$（Diffusers 里 `flip_sin_to_cos=True`、`freq_shift=0`），[5.2 节](#52-时间步编码)的函数正好如此。
 
 ## 7. 训练一步
 
@@ -1258,7 +1258,7 @@ $$
 \mathcal{L} = \mathbb{E}_{x,\,y,\,t,\,\epsilon}\Big[\big\lVert \epsilon - \epsilon_\theta\big(\sqrt{\bar\alpha_t}\,z_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,\ t,\ c(y)\big)\big\rVert^2\Big],\qquad z_0 = 0.18215 \cdot E(x)
 $$
 
-其中 $$y$$ 是图像配的文字描述。为了推理时能用 CFG，训练时以 10% 的概率把描述换成空字符串，让同一个 U-Net 同时学会有条件和无条件的预测（DDPM 篇第 9 节）。
+其中 $$y$$ 是图像配的文字描述。为了推理时能用 CFG，训练时以 10% 的概率把描述换成空字符串，让同一个 U-Net 同时学会有条件和无条件的预测（[DDPM 篇第 9 节](/deep-learning/ddpm-from-scratch/#9-条件生成与-classifier-free-guidance)）。
 
 ```python
 def stable_diffusion_training_step(images, prompts, tokenizer, text_encoder, vae, unet,
@@ -1309,7 +1309,7 @@ def stable_diffusion_training_step(images, prompts, tokenizer, text_encoder, vae
 
 ### 8.1 CFG 的两个辅助函数
 
-推理和 DDPM 篇第 9 节的 CFG 完全一样，只是"无条件"换成了**负向 prompt**（默认是空串） [[6]](#ref-6)：
+推理和 [DDPM 篇第 9 节](/deep-learning/ddpm-from-scratch/#9-条件生成与-classifier-free-guidance)的 CFG 完全一样，只是"无条件"换成了**负向 prompt**（默认是空串） [[6]](#ref-6)：
 
 $$
 \hat\epsilon_{\text{cfg}} = \epsilon_\theta(z_t, t, c_{\text{neg}}) + w\,\big(\epsilon_\theta(z_t, t, c) - \epsilon_\theta(z_t, t, c_{\text{neg}})\big),\qquad w = 7.5
@@ -1385,7 +1385,7 @@ def generate_images(prompts, tokenizer, text_encoder, vae, unet, scheduler, devi
 
 ### 8.3 用 Diffusers 直接跑
 
-想要的只是出图时，`StableDiffusionPipeline` 把上面 8.2 节的所有步骤都包好了：
+想要的只是出图时，`StableDiffusionPipeline` 把上面 [8.2 节](#82-完整的生成函数)的所有步骤都包好了：
 
 ```python
 import torch
@@ -1417,7 +1417,7 @@ image.save("corgi.png")
 
 环境：`pip install -U torch diffusers transformers accelerate safetensors pillow`。
 
-拆开 pipeline 手动调用各组件时（就是 8.2 节的 `generate_images`），有 5 条约定必须守住：
+拆开 pipeline 手动调用各组件时（就是 [8.2 节](#82-完整的生成函数)的 `generate_images`），有 5 条约定必须守住：
 
 1. `scheduler.set_timesteps(N)` 决定实际走哪些时间步；初始 latent 乘 `scheduler.init_noise_sigma`。
 2. 每次调用 U-Net 前先 `scheduler.scale_model_input(latents, t)`。
@@ -1458,7 +1458,7 @@ image.save("corgi.png")
 
 ## 10. 自检
 
-不需要下载任何权重，用随机的 latent 和"假"的文本条件检查第 5 节的 U-Net 和第 8 节的 CFG 逻辑（第 6 节的精确 U-Net 在 6.8 节末尾单独检查过）：
+不需要下载任何权重，用随机的 latent 和"假"的文本条件检查[第 5 节](#5-u-net带时间和文本条件的去噪网络)的 U-Net 和[第 8 节](#8-推理全流程与-cfg)的 CFG 逻辑（[第 6 节](#6-精确的-sd-15-u-net逐模块实现)的精确 U-Net 在 [6.8 节](#68-拼成完整的-sd15unet)末尾单独检查过）：
 
 ```python
 torch.manual_seed(0)

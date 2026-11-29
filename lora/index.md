@@ -30,12 +30,12 @@ LoRA（Low-Rank Adaptation，Hu 等人，ICLR 2022，论文 *LoRA: Low-Rank Adap
 
 本文主要参考 LoRA 原论文 [1]；Stable Diffusion 上的用法参考 Diffusers 文档 [3]，两个应用分别来自 DreamBooth [4] 和 AnimateDiff [5]。正文中用 [n] 标注具体出处。
 
-- <a id="ref-1"></a>**[1] 主论文**：Hu et al. *LoRA: Low-Rank Adaptation of Large Language Models*. ICLR 2022. [arxiv.org/abs/2106.09685](https://arxiv.org/abs/2106.09685)。公式、初始化、α/r 缩放、GPT-3 上的结果和第 2.5 节的低秩分析（论文第 7 节）。
-- <a id="ref-2"></a>**[2] 官方代码**：microsoft/LoRA [github.com/microsoft/LoRA](https://github.com/microsoft/LoRA)。`loralib`，第 3 节的实现可以和它对照。
-- <a id="ref-3"></a>**[3] Diffusers LoRA 训练文档**：Hugging Face Diffusers: LoRA [huggingface.co/docs/diffusers/en/training/lora](https://huggingface.co/docs/diffusers/en/training/lora)。第 5 节 SD 上的训练脚本和加载方式。
-- <a id="ref-4"></a>**[4] DreamBooth**：Ruiz et al. *DreamBooth: Fine Tuning Text-to-Image Diffusion Models for Subject-Driven Generation*. CVPR 2023. [arxiv.org/abs/2208.12242](https://arxiv.org/abs/2208.12242)。第 6 节的稀有 token 和先验保留损失。
-- <a id="ref-5"></a>**[5] AnimateDiff**：Guo et al. *AnimateDiff: Animate Your Personalized Text-to-Image Diffusion Models without Specific Tuning*. ICLR 2024. [arxiv.org/abs/2307.04725](https://arxiv.org/abs/2307.04725)。第 7 节的运动模块和 MotionLoRA；代码在 [guoyww/AnimateDiff](https://github.com/guoyww/AnimateDiff)。
-- <a id="ref-6"></a>**[6] QLoRA**：Dettmers et al. *QLoRA: Efficient Finetuning of Quantized LLMs*. NeurIPS 2023. [arxiv.org/abs/2305.14314](https://arxiv.org/abs/2305.14314)。第 9 节变体表里的第一行。
+- <a id="ref-1"></a>**[1] 主论文**：Hu et al. *LoRA: Low-Rank Adaptation of Large Language Models*. ICLR 2022. [arxiv.org/abs/2106.09685](https://arxiv.org/abs/2106.09685)。公式、初始化、α/r 缩放、GPT-3 上的结果和[第 2.5 节](#25-低秩为什么够论文的分析)的低秩分析（论文第 7 节）。
+- <a id="ref-2"></a>**[2] 官方代码**：microsoft/LoRA [github.com/microsoft/LoRA](https://github.com/microsoft/LoRA)。`loralib`，[第 3 节](#3-实现)的实现可以和它对照。
+- <a id="ref-3"></a>**[3] Diffusers LoRA 训练文档**：Hugging Face Diffusers: LoRA [huggingface.co/docs/diffusers/en/training/lora](https://huggingface.co/docs/diffusers/en/training/lora)。[第 5 节](#5-stable-diffusion-上的-lora) SD 上的训练脚本和加载方式。
+- <a id="ref-4"></a>**[4] DreamBooth**：Ruiz et al. *DreamBooth: Fine Tuning Text-to-Image Diffusion Models for Subject-Driven Generation*. CVPR 2023. [arxiv.org/abs/2208.12242](https://arxiv.org/abs/2208.12242)。[第 6 节](#6-经典应用一人物物体风格定制)的稀有 token 和先验保留损失。
+- <a id="ref-5"></a>**[5] AnimateDiff**：Guo et al. *AnimateDiff: Animate Your Personalized Text-to-Image Diffusion Models without Specific Tuning*. ICLR 2024. [arxiv.org/abs/2307.04725](https://arxiv.org/abs/2307.04725)。[第 7 节](#7-经典应用二视频生成里的-lora)的运动模块和 MotionLoRA；代码在 [guoyww/AnimateDiff](https://github.com/guoyww/AnimateDiff)。
+- <a id="ref-6"></a>**[6] QLoRA**：Dettmers et al. *QLoRA: Efficient Finetuning of Quantized LLMs*. NeurIPS 2023. [arxiv.org/abs/2305.14314](https://arxiv.org/abs/2305.14314)。[第 9 节](#9-常见变体与要点回顾)变体表里的第一行。
 
 ## 0. 全文路线
 
@@ -358,7 +358,7 @@ with torch.no_grad():
 （底模在线稿上的损失是 0.224。）
 
 - **$$r = 4$$ 用 5.6% 的参数就达到了全量微调的大部分效果**，$$r = 16$$ 和全量微调基本持平；$$r = 1$$ 明显差一些，但也已经从 0.224 降到了 0.095，生成的图也是线稿风格。
-- 这个底模很小（46 万参数），所以 LoRA 占的比例看起来不算小。参数量是 $$r(d + k)$$ 对 $$dk$$，层越宽，比例越小：同样 $$r = 4$$，在 SD 1.5 上只占 0.09%（第 5 节）。
+- 这个底模很小（46 万参数），所以 LoRA 占的比例看起来不算小。参数量是 $$r(d + k)$$ 对 $$dk$$，层越宽，比例越小：同样 $$r = 4$$，在 SD 1.5 上只占 0.09%（[第 5 节](#5-stable-diffusion-上的-lora)）。
 - 合并检查：把 $$r = 4$$ 的 LoRA 合并进权重后重新采样，和不合并的结果最大差 $$4 \times 10^{-5}$$（浮点误差），合并后模型里已经没有任何 LoRA 层，推理和原模型一样快。
 
 > **易错点（实验）**
@@ -399,7 +399,7 @@ SD 社区最早（2022 年底）把 LoRA 用到扩散模型上时，沿用了论
 <figcaption>红字是默认加 LoRA 的位置。cross-attention 的 k、v 直接作用在文本 token 上，所以 LoRA 在这里改变的是"文字 → 画面"的对应关系，这对学新概念、新风格最有效。</figcaption>
 </figure>
 
-用 [SD 篇第 6 节](/deep-learning/stable-diffusion/)的 `SD15UNet` 实际数一下（只适配四个注意力投影，128 个线性层）：
+用 [SD 篇第 6 节](/deep-learning/stable-diffusion/#6-精确的-sd-15-u-net逐模块实现)的 `SD15UNet` 实际数一下（只适配四个注意力投影，128 个线性层）：
 
 ```python
 def inject_lora_by_name(model, names=("to_q", "to_k", "to_v", "to_out"), r=4, alpha=4.0):
@@ -428,7 +428,7 @@ print(sum(p.numel() for p in unet.parameters() if p.requires_grad))   # 797184
 
 ### 5.2 用 Diffusers 训练
 
-训练循环和 [SD 篇第 7 节](/deep-learning/stable-diffusion/)的完整微调完全一样，只有三处不同：U-Net 冻结后挂上 LoRA、优化器只放 LoRA 参数、只保存 LoRA 权重。Diffusers 通过 PEFT 库实现 LoRA [[3]](#ref-3)：
+训练循环和 [SD 篇第 7 节](/deep-learning/stable-diffusion/#7-训练一步)的完整微调完全一样，只有三处不同：U-Net 冻结后挂上 LoRA、优化器只放 LoRA 参数、只保存 LoRA 权重。Diffusers 通过 PEFT 库实现 LoRA [[3]](#ref-3)：
 
 ```python
 from peft import LoraConfig
@@ -664,7 +664,7 @@ export_to_gif(frames, "lighthouse.gif")
 
 ### 7.3 大型视频模型上的 LoRA
 
-2024 年以后的开源视频扩散模型（DiT 结构，参数从几十亿到上百亿）全量微调的代价更高，LoRA 几乎是社区定制它们的唯一现实方式：训练人物一致性、特定画风、特效（比如"爆炸""融化"这类动作效果）。做法和图像上一样，LoRA 加在 Transformer 的注意力（有时也包括前馈层）上；区别是训练数据换成短视频片段加描述，单步显存远大于图像，因此常配合低分辨率、少帧数、gradient checkpointing 和量化底模（9.1 节的 QLoRA 思路）一起用。
+2024 年以后的开源视频扩散模型（DiT 结构，参数从几十亿到上百亿）全量微调的代价更高，LoRA 几乎是社区定制它们的唯一现实方式：训练人物一致性、特定画风、特效（比如"爆炸""融化"这类动作效果）。做法和图像上一样，LoRA 加在 Transformer 的注意力（有时也包括前馈层）上；区别是训练数据换成短视频片段加描述，单步显存远大于图像，因此常配合低分辨率、少帧数、gradient checkpointing 和量化底模（[9.1 节](#91-常见变体)的 QLoRA 思路）一起用。
 
 > **易错点（视频）**
 >
@@ -684,7 +684,7 @@ $$
 
 例如一个人物 LoRA 加一个风格 LoRA，就能画"这个人物、这种画风"。叠加是线性的，和加载顺序无关；但网络整体是非线性的，**两个 LoRA 改动同一批层时会互相干扰**：各自单独效果都很好，一叠加人物就不像了、或者风格变弱。常用的缓解办法是把各自的强度降到 0.5～0.8，或者在训练时就让一个只管内容、一个只管风格（比如风格 LoRA 只加在部分层上）。
 
-用第 3 节的模块把几个 LoRA 依次合并进同一个模型：
+用[第 3 节](#3-实现)的模块把几个 LoRA 依次合并进同一个模型：
 
 ```python
 def merge_loras_into(base_model_fn, loras, r=4, alpha=4.0):
@@ -704,7 +704,7 @@ def merge_loras_into(base_model_fn, loras, r=4, alpha=4.0):
 
 推理时的强度 $$s$$ 是最常用的旋钮：
 
-- $$s = 0$$ 精确等于原模型（第 4 节的实验可以直接看到）；
+- $$s = 0$$ 精确等于原模型（[第 4 节](#4-实验给小扩散模型训练一个线稿风格-lora)的实验可以直接看到）；
 - $$s$$ 从 0 增到 1，效果连续地从原模型过渡到训练时的效果；
 - $$s > 1$$ 是外推，风格更重，但容易出现过饱和、结构崩坏；
 - 也可以只在部分去噪步上用 LoRA，或者对不同层用不同强度（社区叫 "LoRA block weight"），细粒度地控制"改构图"还是"改细节"。
@@ -731,7 +731,7 @@ def merge_loras_into(base_model_fn, loras, r=4, alpha=4.0):
 | 方法 | 改了什么 | 解决的问题 |
 |---|---|---|
 | **QLoRA**（2023） | 底模量化成 4 bit（NF4 格式）冻结，LoRA 仍用 16 bit 训练；再加分页优化器 | 显存：单张 48 GB 显卡可以微调 65B 的语言模型 |
-| **LoCon**（LyCORIS） | 卷积层也加 LoRA（3.2 节的写法） | 只改注意力时风格类细节学不全 |
+| **LoCon**（LyCORIS） | 卷积层也加 LoRA（[3.2 节](#32-卷积层)的写法） | 只改注意力时风格类细节学不全 |
 | **LoHa / LoKr**（LyCORIS） | $$\Delta W$$ 用两个低秩矩阵的逐元素乘积 / Kronecker 积表示 | 同样参数量下能表示秩更高的 $$\Delta W$$ |
 | **DoRA**（2024） | 把权重拆成"幅度 × 方向"，方向用 LoRA 更新，幅度单独学 | 让 LoRA 的学习行为更接近全量微调 |
 | **LoRA+**（2024） | $$B$$ 的学习率设得比 $$A$$ 大很多 | $$A$$、$$B$$ 用同一学习率时收敛偏慢 |

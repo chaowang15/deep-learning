@@ -26,7 +26,7 @@ def anchors(slug):
         table = {}
         if os.path.exists(path):
             src = open(path, encoding="utf-8").read()
-            for hid, inner in re.findall(r'<h[23][^>]*\bid="([^"]+)"[^>]*>(.*?)</h[23]>', src, re.S):
+            for hid, inner in re.findall(r'<h[234][^>]*\bid="([^"]+)"[^>]*>(.*?)</h[234]>', src, re.S):
                 text = html.unescape(re.sub(r"<[^>]+>", "", inner)).strip()
                 m = re.match(r"^(\d+(?:\.\d+)*)\.?\s", text)
                 if m and m.group(1) not in table:

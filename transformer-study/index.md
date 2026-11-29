@@ -24,20 +24,20 @@ Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的
 
 本文按照"为什么需要注意力 → 注意力怎么计算 → 整个 Transformer 怎么搭 → 怎么训练和推理"的顺序展开：
 
-1. **第 1 节** 回顾 RNN 做序列到序列（seq2seq）任务的方式，以及它的两个问题：无法并行、信息必须挤进一个定长向量。
-2. **第 2 节** 介绍在 RNN 上加入的注意力机制，这是 Transformer 注意力的前身。
-3. **第 3 节** 逐个模块讲解 Transformer：Embedding 与位置编码、Self-Attention、Multi-Head Attention、残差与 LayerNorm、前馈网络、Encoder、带 mask 的 Decoder、Cross-Attention、Label Smoothing 损失和逐词推理，每个模块都给出公式和对应的 PyTorch 代码。
-4. **第 4、5 节** 用一张表总结整个流程，并列出要点。
+1. **[第 1 节](#1-以-rnn-为代表的-seq2seq-模型回顾)** 回顾 RNN 做序列到序列（seq2seq）任务的方式，以及它的两个问题：无法并行、信息必须挤进一个定长向量。
+2. **[第 2 节](#2-attention-流程和机制)** 介绍在 RNN 上加入的注意力机制，这是 Transformer 注意力的前身。
+3. **[第 3 节](#3-transformer-框架和流程)** 逐个模块讲解 Transformer：Embedding 与位置编码、Self-Attention、Multi-Head Attention、残差与 LayerNorm、前馈网络、Encoder、带 mask 的 Decoder、Cross-Attention、Label Smoothing 损失和逐词推理，每个模块都给出公式和对应的 PyTorch 代码。
+4. **[第 4 节](#4-总结)、[第 5 节](#5-要点回顾)** 用一张表总结整个流程，并列出要点。
 
 ## 参考资料
 
 本文主要参考 Transformer 原论文 [1] 和 Harvard NLP 的逐行实现 [5]，图解参考 [2][4][6]，注意力的代码入门参考 [3]；正文中用 [n] 标注具体出处。
 
 - <a id="ref-1"></a>**[1] 主论文**：Vaswani et al. *Attention Is All You Need*. NeurIPS 2017. [arxiv.org/abs/1706.03762](https://arxiv.org/abs/1706.03762)。模型结构、缩放点积注意力、位置编码和训练设置都以它为准。
-- <a id="ref-2"></a>**[2] 注意力机制的图解**：Jay Alammar. [Visualizing A Neural Machine Translation Model (Mechanics of Seq2seq Models With Attention)](https://jalammar.github.io/visualizing-neural-machine-translation-mechanics-of-seq2seq-models-with-attention/)。用动图讲 RNN seq2seq 和注意力，第 1、2 节的动图出自这里。
+- <a id="ref-2"></a>**[2] 注意力机制的图解**：Jay Alammar. [Visualizing A Neural Machine Translation Model (Mechanics of Seq2seq Models With Attention)](https://jalammar.github.io/visualizing-neural-machine-translation-mechanics-of-seq2seq-models-with-attention/)。用动图讲 RNN seq2seq 和注意力，[第 1 节](#1-以-rnn-为代表的-seq2seq-模型回顾)、[第 2 节](#2-attention-流程和机制)的动图出自这里。
 - <a id="ref-3"></a>**[3] 从零写注意力**：Sebastian Raschka. [Understanding and Coding the Self-Attention Mechanism of Large Language Models From Scratch](https://sebastianraschka.com/blog/2023/self-attention-from-scratch.html)。逐行代码实现 Self-Attention，适合最先看；只讲注意力，不涉及完整的 Transformer。
 - <a id="ref-4"></a>**[4] 全流程动画**：Michael Phi. [Illustrated Guide to Transformers – Step by Step Explanation](https://towardsdatascience.com/illustrated-guide-to-transformers-step-by-step-explanation-f74876522bc0)（配套[视频](https://youtu.be/4Bdc55j80l8)）。每一步都有动画，没有代码。
-- <a id="ref-5"></a>**[5] 逐行代码实现**：Harvard NLP. [The Annotated Transformer](https://nlp.seas.harvard.edu/annotated-transformer/)。按论文逐段实现的 PyTorch 代码（不是原作者的代码，原作者的实现在 Google 的 tensor2tensor 中），本文第 3 节的代码以它为基础，下文称为"参考实现"。
+- <a id="ref-5"></a>**[5] 逐行代码实现**：Harvard NLP. [The Annotated Transformer](https://nlp.seas.harvard.edu/annotated-transformer/)。按论文逐段实现的 PyTorch 代码（不是原作者的代码，原作者的实现在 Google 的 tensor2tensor 中），本文[第 3 节](#3-transformer-框架和流程)的代码以它为基础，下文称为"参考实现"。
 - <a id="ref-6"></a>**[6] 结构图解**：Jay Alammar. [The Illustrated Transformer](https://jalammar.github.io/illustrated-transformer/)。全程用图展示张量的流动，没有公式，适合与本文对照阅读。
 
 建议的阅读顺序：先看 [3] 和 [4] 建立直观，再读本文跟一遍公式和代码，最后对照 [5] 动手实现。想进一步理解注意力在大模型中的作用，可以看 Andrej Karpathy 在 Stanford CS25 的讲座 [Introduction to Transformers](https://www.youtube.com/watch?v=XfpMkf4rD6E)。
@@ -49,7 +49,7 @@ Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的
 ### 需要的预备知识
 
 - **神经网络基础**：全连接层 `nn.Linear`、ReLU、softmax、交叉熵损失、反向传播和优化器。
-- **PyTorch 张量操作**：`matmul` 的批量矩阵乘法（只对最后两维做矩阵乘，前面的维度当作 batch）、`view` / `transpose` 改变形状、广播（broadcasting）。第 3 节的代码大量用到这些操作。
+- **PyTorch 张量操作**：`matmul` 的批量矩阵乘法（只对最后两维做矩阵乘，前面的维度当作 batch）、`view` / `transpose` 改变形状、广播（broadcasting）。[第 3 节](#3-transformer-框架和流程)的代码大量用到这些操作。
 - 本站的 [VAE](/deep-learning/generative-models-1-vae/) 和 [GAN](/deep-learning/generative-models-2-gan/) 两篇不是本文的前置，但读完本文后可以接着读 [DiT](/deep-learning/dit/)，它把扩散模型的 U-Net 换成了本文的 Transformer。
 
 ### 基本概念
@@ -115,7 +115,7 @@ $$
 
 ### 一个可以运行的最小实现
 
-下面十几行实现了第 3.4 节的缩放点积注意力，第一部分复现上表，第二部分加上 Decoder 用的因果 mask（每个位置只能看到自己和之前的位置），并与 PyTorch 自带的 `F.scaled_dot_product_attention` 对比：
+下面十几行实现了[第 3.4 节](#34-self-attention-单头注意力机制)的缩放点积注意力，第一部分复现上表，第二部分加上 Decoder 用的因果 mask（每个位置只能看到自己和之前的位置），并与 PyTorch 自带的 `F.scaled_dot_product_attention` 对比：
 
 ```python
 import math, torch
@@ -163,7 +163,7 @@ print(a[0].round(decimals=2))                                   # 上三角全�
 | $$N$$ | `N` | Encoder / Decoder 的层数 | 6 |
 | $$V$$ | `vocab` | 词表大小 | 上万 |
 
-$$Q,K,V$$ 分别是 query、key、value 矩阵；第 1 节回顾 RNN 时用 $$T$$ 表示句子长度、$$D$$ 表示 hidden units 个数，与这里的 $$n$$、$$d_{model}$$ 对应。
+$$Q,K,V$$ 分别是 query、key、value 矩阵；[第 1 节](#1-以-rnn-为代表的-seq2seq-模型回顾)回顾 RNN 时用 $$T$$ 表示句子长度、$$D$$ 表示 hidden units 个数，与这里的 $$n$$、$$d_{model}$$ 对应。
 
 ## 1. 以 RNN 为代表的 Seq2Seq 模型回顾
 
@@ -398,7 +398,7 @@ Transformer 的整体结构如下（原论文 Figure 1，图源 [[1]](#ref-1)）
 - Encoder 模块：针对输入数据做 Encoding，核心就是 Multi-Headed Attention
 - Decoder 模块：针对输入和输出数据一起做 Decoding，核心也是 Multi-Headed Attention
 
-其中的核心模块是 Multi-Headed Attention。它在 Transformer 中有两种用法：Q、K、V 来自同一个序列时称为 **Self-Attention**（Encoder 中的注意力、Decoder 中的第一个注意力）；Q 来自 Decoder、K 和 V 来自 Encoder 输出时称为 **Cross-Attention**（Decoder 中的第二个注意力，见 3.8.3 节）。
+其中的核心模块是 Multi-Headed Attention。它在 Transformer 中有两种用法：Q、K、V 来自同一个序列时称为 **Self-Attention**（Encoder 中的注意力、Decoder 中的第一个注意力）；Q 来自 Decoder、K 和 V 来自 Encoder 输出时称为 **Cross-Attention**（Decoder 中的第二个注意力，见 [3.8.3 节](#383-cross-attention-交叉注意力机制)）。
 
 ![image.png](/deep-learning/assets/transformer-study/image%208.png)
 
@@ -779,7 +779,7 @@ $$
 <div class="note-callout">
 ❗
 
-<strong>注：论文和参考实现的 LayerNorm 位置不一样。</strong>上面的公式是原论文的写法，先残差相加再 LayerNorm，即 $X = \text{LayerNorm}(X + \text{Sublayer}(X))$，称为 Post-LN。而下面参考实现 [[5]](#ref-5) 里的 `SublayerConnection` 写的是 `x + dropout(sublayer(norm(x)))`，即先对子层的输入做 LayerNorm，再残差相加：$X = X + \text{Sublayer}(\text{LayerNorm}(X))$，称为 Pre-LN。Pre-LN 训练更稳定，后来的 GPT 等模型基本都用它；代价是残差相加后的结果没有被归一化，所以 Encoder 和 Decoder 的最后都要再补一层 LayerNorm（3.7.3 节代码里的 `self.norm`）。
+<strong>注：论文和参考实现的 LayerNorm 位置不一样。</strong>上面的公式是原论文的写法，先残差相加再 LayerNorm，即 $X = \text{LayerNorm}(X + \text{Sublayer}(X))$，称为 Post-LN。而下面参考实现 [[5]](#ref-5) 里的 `SublayerConnection` 写的是 `x + dropout(sublayer(norm(x)))`，即先对子层的输入做 LayerNorm，再残差相加：$X = X + \text{Sublayer}(\text{LayerNorm}(X))$，称为 Pre-LN。Pre-LN 训练更稳定，后来的 GPT 等模型基本都用它；代价是残差相加后的结果没有被归一化，所以 Encoder 和 Decoder 的最后都要再补一层 LayerNorm（[3.7.3 节](#373-encoderlayer-模块以及最终的-encoder-class)代码里的 `self.norm`）。
 
 </div>
 
@@ -1123,7 +1123,7 @@ Decoder中的第一个多头注意力模块依然还是 Self Attention，其输�
 
 ![image.png](/deep-learning/assets/transformer-study/image%2029.png)
 
-这里填的是 $$-\infty$$（代码中用 -1e9）而不是 0，原因与 3.4 节相同：softmax 之后只有 $$e^{-\infty}=0$$ 才能让这些位置的权重为 0。
+这里填的是 $$-\infty$$（代码中用 -1e9）而不是 0，原因与 [3.4 节](#34-self-attention-单头注意力机制)相同：softmax 之后只有 $$e^{-\infty}=0$$ 才能让这些位置的权重为 0。
 
 再次回顾一下 Encoder 的 Attention 中的这个 mask 矩阵的设计。它的作用是屏蔽掉 scores 中的某些元素。为何需要？这是因为，我们的训练数据通常是句子 sentences，而每个句子的长度显然是不同的，而训练中的Batch则通常是一个固定大小的数组，例如 (batch_size, seq_len)，其中 seq_len 是一个对于当前batch的固定值，通常设定成当前batch中全部句子的最大长度（有时也会设置成一个全局的整个数据集的最大长度）。因此，不难看出，batch中会有很多句子结束后是空的。那么如何处理？通常我们的做法是，**给句子后面pad一个默认的invalid index，例如 pad 0**，并把 id=0 认为是一个 invalid token（不在词表中的单词映射到 `<unk>`，不属于这一类）。这样的话，在计算 scores 数组时，我们想要排除掉这些 invalid token 和其他 tokens之间的关联，即将这些位置 mask 掉（softmax 之后权重为 0）。
 
