@@ -140,6 +140,9 @@ tags:
   - name: Distillation
     zh: "蒸馏"
     group: methods
+  - name: Evaluation
+    zh: "评测指标"
+    group: methods
   - name: Quantization
     zh: "量化"
     group: methods

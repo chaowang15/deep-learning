@@ -11,6 +11,7 @@
 | [`gan/`](gan/) | GAN / DCGAN / WGAN-GP / VQGAN 实验 |
 | [`flow/`](flow/) | Flow Matching / Rectified Flow 实验 |
 | [`score/`](score/) | Score SDE 实验（Langevin、VP/VE、反向 SDE、概率流 ODE、似然） |
+| [`metrics/`](metrics/) | 生成模型评测指标：IS、FID、KID、精确率与召回率 |
 | [`consistency/`](consistency/) | 一致性模型实验（二维 CD / CT，FashionMNIST 一致性蒸馏） |
 | [`dit/`](dit/) | DiT 实现与实验 |
 | [`vitclip/`](vitclip/) | ViT 与 CLIP 实现与实验 |
@@ -35,6 +36,7 @@
 | GAN | [`gan/`](gan/) | `toy_exp.py`、`mnist_gan.py`、`vqgan.py` | 约 12 分钟 |
 | Flow Matching | [`flow/`](flow/) | `toy_exp.py`、`fmnist_fm.py` | 约 20 分钟 |
 | Score SDE | [`score/`](score/) | `toy_exp.py`、`fmnist_sde.py` | 约 30 分钟 |
+| 生成模型的评测 | [`metrics/`](metrics/) | `metrics_exp.py`（`metrics_exp.py figs` 只重画图） | 约 1 分钟 |
 | 一致性模型 | [`consistency/`](consistency/) | `toy_cm.py`、`cd_fmnist.py` | 约 22 分钟 |
 | DiT | [`dit/`](dit/) | `train_dit.py` 等，见目录 README | 主实验约 23 分钟 |
 | ViT 与 CLIP | [`vitclip/`](vitclip/) | `exp_data_size.py`、`exp_clip.py` | 约 14 分钟 |
