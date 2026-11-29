@@ -127,7 +127,7 @@ $$
 \operatorname{GLU}(x) = (xW_a) \odot \sigma(xW_b). \tag{3}
 $$
 
-$$\sigma$$ 取 GELU 就是 **GEGLU**（[Stable Diffusion 第 6.3 节](/deep-learning/stable-diffusion/#63-前馈网络geglu和-basictransformerblock)的前馈网络），取 SiLU 就是 **SwiGLU**（LLaMA 等大语言模型）[[10]](#ref-10)。
+$$\sigma$$ 取 GELU 就是 **GEGLU**（[Stable Diffusion 第 6.3 节](/deep-learning/stable-diffusion/#63-前馈网络geglu和-basictransformerblock)的前馈网络），取 SiLU 就是 **SwiGLU**（LLaMA 等 LLM）[[10]](#ref-10)。
 
 ```python
 import torch, torch.nn as nn, torch.nn.functional as F
@@ -645,7 +645,7 @@ $$
 | BatchNorm | 每个通道，跨 `B, H, W` | — | 是 | 传统 CNN、DCGAN |
 | LayerNorm | 每个样本，跨 `C, H, W` | 每个 token，跨 `D` | 否 | Transformer、DiT |
 | GroupNorm | 每个样本的每组通道，跨 `C/G, H, W` | — | 否 | 扩散模型的 U-Net、VAE |
-| RMSNorm | — | 每个 token，只除以均方根，不减均值 | 否 | LLaMA 等大语言模型、SD3 的 QK 归一化 |
+| RMSNorm | — | 每个 token，只除以均方根，不减均值 | 否 | LLaMA 等 LLM、SD3 的 QK 归一化 |
 
 **BatchNorm 的 train / eval 差异。** 训练时用当前 batch 的统计量，同时维护一份滑动平均的 `running_mean` / `running_var`；`eval()` 后改用滑动平均值。所以 BatchNorm 在 batch 很小时统计量不准（batch 为 1 时训练模式直接报错），并且训练和推理的行为不一致。扩散模型的 batch 往往很小、而且每张图的噪声水平不同，混在一起统计没有意义，所以 U-Net 用不依赖 batch 的 GroupNorm（通常 32 组）。
 

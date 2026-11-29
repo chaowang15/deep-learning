@@ -20,7 +20,7 @@ description: "Transformer from RNN seq2seq to attention, multi-head attention, e
 
 # Transformer：从 Seq2Seq、注意力到完整架构
 
-Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的大语言模型（GPT、LLaMA）、视觉模型（ViT）以及扩散模型的主干网络（[DiT](/deep-learning/dit/)、Stable Diffusion 中 U-Net 的注意力层）都由它的基本模块搭成。它的核心是**注意力机制（Attention）**：序列中每个位置直接与所有其他位置计算相关度，再按相关度加权汇总信息，因此不需要像 RNN 那样逐步传递状态，可以整句并行计算。
+Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的 LLM（GPT、LLaMA）、视觉模型（ViT）以及扩散模型的主干网络（[DiT](/deep-learning/dit/)、Stable Diffusion 中 U-Net 的注意力层）都由它的基本模块搭成。它的核心是**注意力机制（Attention）**：序列中每个位置直接与所有其他位置计算相关度，再按相关度加权汇总信息，因此不需要像 RNN 那样逐步传递状态，可以整句并行计算。
 
 本文按照"为什么需要注意力 → 注意力怎么计算 → 整个 Transformer 怎么搭 → 怎么训练和推理"的顺序展开：
 

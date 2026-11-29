@@ -21,7 +21,7 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 
 # GPT-2 从零实现：逐模块写出 124M 模型并训练
 
-[大语言模型基础](/deep-learning/llm-basics/)讲了 LLM 的整体图景：预测下一个 token、BPE 分词、decoder-only Transformer、解码策略。本文把其中的模型完整写出来。对象选的是 OpenAI 2019 年的 **GPT-2** [[1]](#ref-1)，原因有三：
+[LLM 基础](/deep-learning/llm-basics/)讲了 LLM 的整体图景：预测下一个 token、BPE 分词、decoder-only Transformer、解码策略。本文把其中的模型完整写出来。对象选的是 OpenAI 2019 年的 **GPT-2** [[1]](#ref-1)，原因有三：
 
 1. **它是现代 LLM 的骨架。** Llama、Qwen 等模型和它的主体结构相同，只替换了位置编码、归一化、激活函数等几个组件。
 2. **权重是公开的。** 自己的实现可以加载官方权重，逐个数字地检验对不对。
@@ -47,7 +47,7 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 
 ### 前置知识
 
-- **LLM 的基本概念**：下一个 token 预测、输入和目标错开一位、BPE、因果掩码、pre-LN、权重共享、参数量估算、解码策略。见 [大语言模型基础](/deep-learning/llm-basics/)，特别是[第 2 节](/deep-learning/llm-basics/#2-语言模型预测下一个-token)和[第 4 节](/deep-learning/llm-basics/#4-decoder-only-transformer)。
+- **LLM 的基本概念**：下一个 token 预测、输入和目标错开一位、BPE、因果掩码、pre-LN、权重共享、参数量估算、解码策略。见 [LLM 基础](/deep-learning/llm-basics/)，特别是[第 2 节](/deep-learning/llm-basics/#2-语言模型预测下一个-token)和[第 4 节](/deep-learning/llm-basics/#4-decoder-only-transformer)。
 - **多头注意力的计算细节**：Q、K、V 的投影、分头、缩放点积、拼接。见 [Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-self-attention-单头注意力机制)、[第 3.5 节](/deep-learning/transformer-study/#35-multi-headed-attention-多头注意力机制)。
 - **LayerNorm、残差连接、初始化、AdamW 和学习率调度**：见 [神经网络基础](/deep-learning/nn-basics/)第 [4](/deep-learning/nn-basics/#4-参数初始化)、[5](/deep-learning/nn-basics/#5-优化器与学习率)、[8](/deep-learning/nn-basics/#8-残差连接)、[9](/deep-learning/nn-basics/#9-归一化) 节。
 
