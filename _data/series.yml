@@ -49,15 +49,19 @@
     - /t2i-adapter/
     - /ip-adapter/
 
-- name: "少步生成与实时视频"
-  desc: "从一两步生成的一致性模型，到实时视频扩散和数字人系统。"
+- name: "少步生成"
+  desc: "把几十步的采样压缩到一两步：一致性模型和蒸馏方法。实时视频和数字人都依赖这一步。"
   posts:
     - /consistency-models/
+
+- name: "视频与数字人"
+  desc: "实时视频扩散的整体技术路线，以及一个完整的实时数字人系统。"
+  posts:
     - /fast-video-diffusion/
     - /muse-realtime-avatar/
 
 - name: "LLM"
-  desc: "从预测下一个 token 讲起：分词、decoder-only Transformer、解码策略、scaling law 和后训练，再从零实现 GPT-2，并把它逐项改成 Llama 的现代结构。前置是 Transformer 一类。"
+  desc: "从预测下一个 token 讲起：分词、decoder-only Transformer、解码策略和 scaling law；从零实现 GPT-2 并逐项改成 Llama 的现代结构；再做后训练：SFT、DPO，以及推理模型用的强化学习 GRPO。前置是 Transformer 一类。"
   posts:
     - /llm-basics/
     - /gpt2-from-scratch/
