@@ -498,7 +498,7 @@ Self-Forcing 训练时只 rollout 几秒，生成更长的视频还是会退化�
 10. 什么是 exposure bias？Self-Forcing 怎样消除它？为什么它的训练成本还能承受？
 11. CUDA Graph 为什么特别适合少步、固定块大小的推理？
 
-<details>
+<details markdown="1">
 <summary>参考答案</summary>
 
 1. 步数和 CFG（DMD 蒸馏，CFG 只在教师一侧）；流式（Diffusion Forcing、CausVid，块因果 + KV Cache）；长时间稳定（Self-Forcing）。另外每次调用要足够快（量化、CUDA Graph）。
