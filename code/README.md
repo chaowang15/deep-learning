@@ -13,12 +13,39 @@
 | [`consistency/`](consistency/) | 一致性模型实验（二维 CD / CT，FashionMNIST 一致性蒸馏） |
 | [`dit/`](dit/) | DiT 实现与实验 |
 | [`vitclip/`](vitclip/) | ViT 与 CLIP 实现与实验 |
+| [`adapters/`](adapters/) | ControlNet、T2I-Adapter、LoRA 实验（共用一个冻结的 Tiny U-Net） |
 | [`llm/`](llm/) | 大语言模型：BPE 分词器、n-gram 语言模型、GPT-2 从零实现与训练 |
 | [`systems/`](systems/) | 大规模训练与高效推理的示例代码 |
 | [`_template/`](_template/) | 新论文 / 新主题学习项目的骨架，复制后改名即可 |
+
+## 文章 → 代码
+
+每篇文章的完整可运行代码在哪、怎么跑。耗时都是 4 核 CPU 上的大概时间。只有页面代码片段、没有完整实验的文章也列出来，方便查。
+
+| 文章 | 代码 | 入口 | 耗时 |
+|---|---|---|---|
+| 数学基础、神经网络基础 | [`foundations/`](foundations/) | `math_checks.py`、`nn_checks.py` | 几秒 |
+| DDPM 从零实现 | [`diffusion/`](diffusion/) | `src/`、`notebooks/00–05`、`pytest` | 训练约 25 分钟 |
+| DDIM | [`diffusion/`](diffusion/) | `src/sample.py`（`sample_ddim`、`ddim_invert`）、`tests/test_sample.py` | 几秒（画图脚本未保留） |
+| VAE / VQ-VAE | [`vae/`](vae/) | `vae_exp.py`、`vae_sigma.py`、`vqvae_exp.py` | 约 22 分钟 |
+| GAN | [`gan/`](gan/) | `toy_exp.py`、`mnist_gan.py`、`vqgan.py` | 约 12 分钟 |
+| Flow Matching | [`flow/`](flow/) | `toy_exp.py`、`fmnist_fm.py` | 约 20 分钟 |
+| Score SDE | [`score/`](score/) | `toy_exp.py`、`fmnist_sde.py` | 约 30 分钟 |
+| 一致性模型 | [`consistency/`](consistency/) | `toy_cm.py`、`cd_fmnist.py` | 约 22 分钟 |
+| DiT | [`dit/`](dit/) | `train_dit.py` 等，见目录 README | 主实验约 23 分钟 |
+| ViT 与 CLIP | [`vitclip/`](vitclip/) | `exp_data_size.py`、`exp_clip.py` | 约 14 分钟 |
+| ControlNet | [`adapters/`](adapters/) | `train_base.py` → `controlnet.py` | 底模约 25 分钟 + 12 分钟 |
+| T2I-Adapter | [`adapters/`](adapters/) | `train_base.py` → `t2i_adapter.py` | 约 10 分钟（共用底模） |
+| LoRA | [`adapters/`](adapters/) | `train_base.py` → `lora.py` | 约 15 分钟（共用底模） |
+| 大规模训练、高效推理 | [`systems/`](systems/) | 见目录 README | 几秒到几分钟 |
+| 大语言模型基础 | [`llm/`](llm/) | `basics_exp.py` | 约 1 分钟 |
+| GPT-2 从零实现 | [`llm/`](llm/) | `gpt2.py`、`train_shakespeare.py`、`verify_pretrained.py` | 约 18 分钟 |
+| Latent Diffusion | 暂无 | 实验脚本当时没有保留，以后补 | |
+| Stable Diffusion、IP-Adapter、Transformer、实时视频扩散、Muse | 无 | 只有页面上的代码片段，没有完整实验 | |
 
 约定：
 
 - 数据放 `code/data/`，生成结果放各项目的 `outputs/`，都不进 git。
 - 这里只跑小样本例子；真正的大规模训练另开仓库。
+- 文章里的实验脚本一律提交到这里，不要只留在临时目录。新文章写完后在上面的表里加一行。
 - 开新主题：`cp -r code/_template code/<topic>`，然后按 `_template/README.md` 填。
