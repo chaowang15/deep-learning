@@ -48,6 +48,89 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 - <a id="ref-8"></a>**[8] 图解 AutoEncoder 的博客**：Naresh Nagabushan. *A Wizard's Guide to Adversarial Autoencoders: Part 1, Autoencoder?* [towardsdatascience.com](https://towardsdatascience.com/a-wizards-guide-to-adversarial-autoencoders-part-1-autoencoder-d9a5f8795af4)；同一作者的另一篇 [Auto-Encoder: What Is It? And What Is It Used For?](https://towardsdatascience.com/auto-encoder-what-is-it-and-what-is-it-used-for-part-1-3e5c6f017726)。[第 4.1 节](#41-结构编码器和解码器)的结构图来自这里。
 - <a id="ref-9"></a>**[9] Normalizing Flow**：Dinh, Sohl-Dickstein, Bengio. *Density Estimation using Real NVP*. ICLR 2017. [arxiv.org/abs/1605.08803](https://arxiv.org/abs/1605.08803)；Kingma, Dhariwal. *Glow*. NeurIPS 2018. [arxiv.org/abs/1807.03039](https://arxiv.org/abs/1807.03039)。
 
+## 背景
+
+本节介绍后文用到的基础知识和基本概念。前置知识见本文开头的表格。
+
+### 生成模型学的是一个分布
+
+分类模型学的是 $$p(y \mid x)$$：给一张图，说它是什么。生成模型学的是 $$p(x)$$ 本身：哪些图“常见”、哪些图“不可能”，学好之后再从中采样。最简单的情形是只有两个像素的二值图像：一共只有 4 种图，$$p(x)$$ 就是 4 个概率。
+
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 250" role="img" aria-label="两像素二值图像上的数据分布、独立像素模型和自回归模型">
+  <g font-size="12">
+    <text x="130" y="22" text-anchor="middle" class="lane">数据分布 p_data</text>
+    <text x="380" y="22" text-anchor="middle" class="lane">每个像素独立</text>
+    <text x="630" y="22" text-anchor="middle" class="lane">自回归 p(x₁) p(x₂ | x₁)</text>
+  </g>
+  <g fill="#2a6fdb">
+    <rect x="45" y="70" width="34" height="120"/><rect x="95" y="160" width="34" height="30"/><rect x="145" y="160" width="34" height="30"/><rect x="195" y="70" width="34" height="120"/>
+  </g>
+  <g fill="#e0662b">
+    <rect x="295" y="115" width="34" height="75"/><rect x="345" y="115" width="34" height="75"/><rect x="395" y="115" width="34" height="75"/><rect x="445" y="115" width="34" height="75"/>
+  </g>
+  <g fill="#12b76a">
+    <rect x="545" y="70" width="34" height="120"/><rect x="595" y="160" width="34" height="30"/><rect x="645" y="160" width="34" height="30"/><rect x="695" y="70" width="34" height="120"/>
+  </g>
+  <g stroke="#98a2b3"><path d="M35,190 L240,190"/><path d="M285,190 L490,190"/><path d="M535,190 L740,190"/></g>
+  <g text-anchor="middle" class="sm">
+    <text x="62" y="62">0.4</text><text x="112" y="152">0.1</text><text x="162" y="152">0.1</text><text x="212" y="62">0.4</text>
+    <text x="312" y="107">0.25</text><text x="362" y="107">0.25</text><text x="412" y="107">0.25</text><text x="462" y="107">0.25</text>
+    <text x="562" y="62">0.4</text><text x="612" y="152">0.1</text><text x="662" y="152">0.1</text><text x="712" y="62">0.4</text>
+  </g>
+  <g text-anchor="middle" font-family="Menlo,monospace" font-size="11">
+    <text x="62" y="206">00</text><text x="112" y="206">01</text><text x="162" y="206">10</text><text x="212" y="206">11</text>
+    <text x="312" y="206">00</text><text x="362" y="206">01</text><text x="412" y="206">10</text><text x="462" y="206">11</text>
+    <text x="562" y="206">00</text><text x="612" y="206">01</text><text x="662" y="206">10</text><text x="712" y="206">11</text>
+  </g>
+  <g text-anchor="middle" class="sm">
+    <text x="137" y="232">两个像素通常相同</text>
+    <text x="387" y="232">NLL 1.386：学不到“相同”这件事</text>
+    <text x="637" y="232">NLL 1.194：和数据分布完全一致</text>
+  </g>
+</svg>
+<figcaption>两像素二值图像（横轴是 x₁x₂）。数据里两个像素通常相同。只学每个像素各自为 1 的概率（中），4 种图一样常见；用链式法则多学一个 p(x₂ | x₁)（右），就能完全还原数据分布。</figcaption>
+</figure>
+
+### 数值示例：最大似然在比较什么
+
+上图的数据里，00 和 11 各占 40%，01 和 10 各占 10%。用平均负对数似然（NLL，[式 (1)](#eq-1) 取负再除以样本数）比较两个模型：
+
+- **每个像素独立**：每个像素为 1 的概率都是 0.5，每种图的概率都是 0.25，NLL $$= -\ln 0.25 = 1.386$$ nats。从它采样，一半的样本是数据里少见的 01 或 10。
+- **自回归**：$$p(x_1 = 1) = 0.5$$，$$p(x_2 = 1 \mid x_1 = 0) = 0.2$$，$$p(x_2 = 1 \mid x_1 = 1) = 0.8$$，于是 $$p(00) = 0.5 \times 0.8 = 0.4$$，和数据一致。NLL $$= -(2 \times 0.4\ln 0.4 + 2 \times 0.1\ln 0.1) = 1.194$$ nats，等于数据分布自己的熵，不可能再低。
+
+NLL 越低，模型越接近数据分布（[式 (2)](#eq-2)）。[第 3.5 节](#35-实验二值化-fashionmnist)在 784 个像素的图像上做的是同一件事：独立像素基线和 PixelCNN 的差别，就是“学没学像素之间的依赖”。
+
+### 一个可以运行的最小例子
+
+用计数估计两个模型的参数（这就是这两个模型的最大似然解），再算 NLL、采样：
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+imgs = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
+data = imgs[rng.choice(4, size=10_000, p=[0.4, 0.1, 0.1, 0.4])]   # 训练数据
+
+# 模型 1：每个像素独立
+p1 = data.mean(0)                                                  # 每个像素为 1 的比例
+nll_ind = -np.mean(np.log(np.where(data, p1, 1 - p1)).sum(1))
+
+# 模型 2：自回归，p(x1) p(x2 | x1)
+q1 = data[:, 0].mean()
+q2 = np.array([data[data[:, 0] == v, 1].mean() for v in (0, 1)])  # p(x2 = 1 | x1 = 0 / 1)
+px1 = np.where(data[:, 0], q1, 1 - q1)
+px2 = np.where(data[:, 1], q2[data[:, 0]], 1 - q2[data[:, 0]])
+nll_ar = -np.mean(np.log(px1 * px2))
+print(round(nll_ind, 3), round(nll_ar, 3))                         # 约 1.386 和 1.194
+
+x1 = rng.random(1000) < q1                                         # 自回归采样：先 x1，再 x2
+x2 = rng.random(1000) < q2[x1.astype(int)]
+print(np.mean(x1 == x2))                                           # 约 0.8：两个像素相同的比例和数据一致
+```
+
+像素多了以后，条件概率 $$p(x_i \mid x_{<i})$$ 没法再靠计数，于是用神经网络表示它，这就是[第 3 节](#3-自回归模型pixelrnn-与-pixelcnn)的 PixelCNN。
+
 ## 0. 全文路线与符号约定
 
 | 节 | 内容 |
@@ -56,7 +139,8 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 | 2 | 分类：显式密度（精确 / 近似）、隐式密度、学习向量场；各类方法的对比 |
 | 3 | 自回归模型：链式法则、PixelRNN、PixelCNN 的 masked convolution、代码和实验 |
 | 4 | AutoEncoder：结构、重建损失、和 PCA 的关系、为什么不能直接生成 |
-| 5 | 本站各类生成模型文章的导航；要点回顾 |
+| 5 | 本站各类生成模型文章的导航 |
+| 6–8 | 总结、自检、要点回顾 |
 
 **符号约定：**
 
@@ -453,7 +537,44 @@ AutoEncoder 可以很好地重建输入，包括训练集之外的输入。但�
 | [Score-based 生成模型与 SDE](/deep-learning/score-sde/) | 学习向量场 | score、Langevin 采样、SDE 和概率流 ODE |
 | [LLM 基础](/deep-learning/llm-basics/) | 自回归 | 文本上的自回归模型：分词、decoder-only Transformer、解码策略 |
 
-## 6. 要点回顾
+## 6. 总结
+
+| 概念 | 公式 / 做法 | 本文的结论 |
+|---|---|---|
+| 训练目标 | 最大似然 [式 (1)](#eq-1)，等价于最小化 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$ [式 (2)](#eq-2) | 显式密度模型都在优化它或它的下界 |
+| 分类 | 显式精确 / 显式近似 / 隐式 / 学习向量场 | 各类在“似然能不能算”和“采样快不快”之间取舍 |
+| 自回归 | 链式法则 [式 (3)](#eq-3)，每一项是一个分类问题 | 似然精确；训练并行（masked convolution），生成串行 |
+| PixelCNN | 第一层 mask A，之后 mask B | 二值 FashionMNIST 上 NLL 从 383.1 降到 111.4 nats / 图；有盲区 |
+| AutoEncoder | Encoder + Decoder，BCE 或 MSE 重建 [式 (5)](#eq-5)、[式 (6)](#eq-6) | 线性时等价于 PCA；不约束 latent 分布，不能直接采样，引出 VAE |
+
+## 7. 自检
+
+1. 为什么最大化训练数据的对数似然等价于最小化 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$？
+2. 背景里两像素的例子，独立像素模型的 NLL 为什么不能低于 1.386？自回归模型的 NLL 为什么不能低于 1.194？
+3. 链式法则 [式 (3)](#eq-3) 有没有做任何近似？自回归模型的“近似”发生在哪里？
+4. 显式密度、隐式密度、学习向量场三类模型各举一个例子，说明它们怎样训练、能不能算 $$p(x)$$。
+5. PixelCNN 的第一层如果也用 mask B，训练和采样会出现什么现象？
+6. PixelCNN 为什么能并行训练，却不能并行生成？
+7. 什么是盲区？Gated PixelCNN 怎样解决它？
+8. BCE 和 MSE 两种重建损失分别对应什么样的概率假设？
+9. 普通 AutoEncoder 为什么不能直接用来生成？VAE 改了什么？
+
+<details markdown="1">
+<summary>参考答案</summary>
+
+1. $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta) = \mathbb{E}_{p_{\text{data}}}[\log p_{\text{data}}] - \mathbb{E}_{p_{\text{data}}}[\log p_\theta]$$，第一项和 $$\theta$$ 无关，所以最小化 KL 就是最大化 $$\mathbb{E}_{p_{\text{data}}}[\log p_\theta]$$；训练数据的平均对数似然是它的蒙特卡洛估计。
+2. 独立模型里每个像素为 1 的最优概率是 0.5，所以每种图的概率只能是 0.25，NLL 是 $$\ln 4 = 1.386$$。NLL 的下限是数据分布自己的熵（KL 为 0 时取到），这里是 1.194；自回归模型恰好能表示数据分布，所以取到这个下限。
+3. 没有，任何分布都可以精确地这样分解。近似在于用一个参数有限的网络表示每个条件分布 $$p(x_i \mid x_{<i})$$，以及 PixelCNN 的感受野有限、有盲区，实际只用到了一部分 $$x_{<i}$$。
+4. 显式：PixelCNN（精确最大似然，能算 $$p(x)$$）、VAE（最大化 ELBO，只能算下界）。隐式：GAN（对抗训练，不能算 $$p(x)$$）。学习向量场：Flow Matching（回归速度场，可以借助 ODE 算似然，但很贵）。
+5. 第一层能看到当前像素，网络可以把输入直接复制到输出，训练损失很快接近 0；但采样时当前像素还没生成（是 0），模型从没学过真正的预测，采出来是噪声。
+6. 训练时整张图已知，一次前向就能同时算出所有位置的条件概率；生成时第 $$i$$ 个像素要以前面已经采出的像素为输入，必须一个一个来，28×28 的图要 784 次前向。
+7. 叠加多层 3×3 的 mask B 卷积后，当前像素右上方有一块三角形区域永远进不了感受野。Gated PixelCNN 把卷积拆成竖直和水平两个分支：竖直分支看上面所有行，水平分支看当前行左边，合起来没有盲区。
+8. BCE 对应每个像素服从以 $$\hat x_k$$ 为参数的伯努利分布；MSE 对应每个像素服从以 $$\hat x_k$$ 为均值、方差固定的高斯分布。两者都是负对数似然。
+9. 它只学了从 latent 到数据的映射，没有学 latent 的分布：训练数据的 latent 可能挤在几个小区域里，随便取一个 latent 很可能落在 Decoder 没见过的地方。VAE 让 Encoder 输出一个分布，并用 KL 项把它拉向标准高斯，生成时从标准高斯采样即可。
+
+</details>
+
+## 8. 要点回顾
 
 - 生成模型学一个分布 $$p_\theta$$ 去逼近数据分布 $$p_{\text{data}}$$。最大似然 [式 (1)](#eq-1) 等价于最小化 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$ [式 (2)](#eq-2)。
 - 按"能否写出 $$p(x)$$"分类：显式精确（自回归、Normalizing Flow）、显式近似（VAE、DDPM，优化 ELBO）、隐式（GAN）、学习向量场（Score SDE、Flow Matching）。不同类别在"似然能否算"和"采样快不快"之间做取舍。
