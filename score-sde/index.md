@@ -949,7 +949,7 @@ $$
 13. PC 采样的预测器和校正器分别做什么？只保留其中一个时分别退化成什么方法？
 14. 从[式 (14)](#eq-14) 推出 CFG 的公式 $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$。
 
-<details>
+<details markdown="1">
 <summary>参考答案</summary>
 
 1. $$\log p_\theta = -E_\theta - \log Z_\theta$$，$$Z_\theta$$ 与 $$x$$ 无关，对 $$x$$ 求梯度后为零。

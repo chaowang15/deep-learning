@@ -54,7 +54,7 @@
     - /fast-video-diffusion/
     - /muse-realtime-avatar/
 
-- name: "大语言模型"
+- name: "LLM"
   desc: "从预测下一个 token 讲起：分词、decoder-only Transformer、解码策略、scaling law 和后训练，再从零实现 GPT-2。前置是 Transformer 一类。"
   posts:
     - /llm-basics/

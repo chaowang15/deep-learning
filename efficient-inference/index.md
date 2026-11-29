@@ -33,7 +33,7 @@ description: "How trained large models are served efficiently: prefill and decod
 | 关心的指标 | 总训练时间、MFU | 首 token 延迟、每个 token 的生成速度、每秒服务的总 token 数、每个 token 的成本 |
 | 瓶颈 | 通常是算力 | 通常是**显存带宽** |
 
-本文以大语言模型（自回归 Transformer）的推理为主线，因为 KV Cache、PagedAttention、投机解码这些方法都是为它设计的；FlashAttention 和量化对训练、对扩散模型也同样有用。最后一节对照扩散模型的推理加速。
+本文以 LLM（自回归 Transformer）的推理为主线，因为 KV Cache、PagedAttention、投机解码这些方法都是为它设计的；FlashAttention 和量化对训练、对扩散模型也同样有用。最后一节对照扩散模型的推理加速。
 
 ## 参考资料
 

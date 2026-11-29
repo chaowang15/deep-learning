@@ -4,9 +4,9 @@ tags: [Transformer, GPT, BPE, Sampling, LLM]
 keywords: >-
   large language model, language modeling, next-token prediction, chain rule, cross-entropy, perplexity, bits per character, tokenization, BPE, byte-level BPE, GPT-2 regex, decoder-only Transformer, causal mask, pre-LN, weight tying, parameter count, FLOPs, 6ND, greedy decoding, beam search, temperature, top-k, top-p, nucleus sampling, scaling laws, Chinchilla, in-context learning, SFT, RLHF, reward model, PPO, DPO, n-gram.
 summary: >-
-  大语言模型的基础：语言模型为什么就是"预测下一个 token"，交叉熵和困惑度怎样衡量它；BPE 分词怎样把文本切成 token（附从零实现）；decoder-only Transformer 的因果掩码、结构、参数量和计算量；温度、top-k、top-p 等解码策略；scaling law 和 Chinchilla 的"每个参数约 20 个 token"；以及从预训练模型到对话助手的 SFT、RLHF 和 DPO。附 Tiny Shakespeare 上的 BPE 和 n-gram 语言模型小实验。
+  LLM（大语言模型）的基础：语言模型为什么就是"预测下一个 token"，交叉熵和困惑度怎样衡量它；BPE 分词怎样把文本切成 token（附从零实现）；decoder-only Transformer 的因果掩码、结构、参数量和计算量；温度、top-k、top-p 等解码策略；scaling law 和 Chinchilla 的"每个参数约 20 个 token"；以及从预训练模型到对话助手的 SFT、RLHF 和 DPO。附 Tiny Shakespeare 上的 BPE 和 n-gram 语言模型小实验。
 layout: note
-title: "大语言模型基础：从预测下一个 token 到对话助手"
+title: "LLM 基础：从预测下一个 token 到对话助手"
 description: "LLM fundamentals: next-token prediction, cross-entropy and perplexity, BPE tokenization from scratch, decoder-only Transformers with causal masks, parameter and FLOP counts, decoding strategies, scaling laws, and post-training with SFT, RLHF and DPO."
 ---
 
@@ -18,9 +18,9 @@ description: "LLM fundamentals: next-token prediction, cross-entropy and perplex
 .llm-fig figcaption{text-align:center;color:#667085;font-size:.9em;margin-top:.4em}
 </style>
 
-# 大语言模型基础：从预测下一个 token 到对话助手
+# LLM 基础：从预测下一个 token 到对话助手
 
-ChatGPT、Claude、Llama 这些大语言模型（large language model，LLM）做的事情，归根到底只有一件：**给定前面的文字，预测下一个 token 的概率分布**。把这个分布采样出一个 token，接到输入后面，再预测下一个，如此循环，就生成了一段回答。
+ChatGPT、Claude、Llama 这些 LLM（large language model，大语言模型）做的事情，归根到底只有一件：**给定前面的文字，预测下一个 token 的概率分布**。把这个分布采样出一个 token，接到输入后面，再预测下一个，如此循环，就生成了一段回答。
 
 这个目标看起来简单，但要预测得准，模型必须"懂"语法、事实、推理和对话的规律。GPT-2 [[1]](#ref-1) 和 GPT-3 [[2]](#ref-2) 发现，只要把这件事用足够大的 Transformer、足够多的文本做下去，模型就会出现翻译、问答、写代码等能力，而这些能力从来没有被单独训练过。
 
@@ -618,7 +618,7 @@ $$
 
 1. **上下文越长，训练损失越低，但验证损失先降后升。** 字节级在 $$n = 4$$（看前 3 个字符）时验证最好，BPE 在 $$n = 2$$（看前 1 个 token）时最好。再长的上下文组合在训练集里大多只出现过一两次，模型只是在背训练集，遇到新组合就只能靠平滑猜。这就是 n-gram 的根本限制：**它不能在相似的上下文之间共享统计**。
 2. **BPE 让同样的 $$n$$ 覆盖更长的文本**：一个 BPE token 平均约 2.3 个字符，所以 BPE 的 2-gram 已经和字节级的 4-gram 差不多好。但 BPE 的组合数也多得多，过拟合来得更早。
-3. **最好的 n-gram 是约 2.6 bpc。** [GPT-2 从零实现第 10 节](/deep-learning/gpt2-from-scratch/#10-实验在-tiny-shakespeare-上训练小-gpt)用一个 290 万参数的小 GPT 在同样的数据上训练，验证集降到 2.20 bpc：神经网络把"见过的上下文"推广到"相似的上下文"，这正是 n-gram 做不到的。
+3. **最好的 n-gram 是约 2.6 bpc。** [GPT-2 从零实现第 11 节](/deep-learning/gpt2-from-scratch/#11-实验在-tiny-shakespeare-上训练小-gpt)用一个 290 万参数的小 GPT 在同样的数据上训练，验证集降到 2.20 bpc：神经网络把"见过的上下文"推广到"相似的上下文"，这正是 n-gram 做不到的。
 
 ### 8.3 采样
 
@@ -660,7 +660,7 @@ $$
 11. Chinchilla 的结论是什么？为什么实际的模型经常用远多于"每参数 20 个 token"的数据？
 12. SFT 和预训练的损失有什么异同？RLHF 里的 KL 项起什么作用？DPO 省掉了什么？
 
-<details>
+<details markdown="1">
 <summary>参考答案</summary>
 
 1. 概率的链式法则对任意联合分布都成立，没有近似。模型只决定每个条件概率 $$p(x_t \mid x_{<t})$$ 怎样从前文计算。

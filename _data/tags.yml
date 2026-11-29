@@ -138,7 +138,7 @@ tags:
     zh: "视频与数字人"
     group: apps
   - name: LLM
-    zh: "大语言模型"
+    zh: "LLM"
     group: apps
   - name: Systems
     zh: "训练与推理工程"
