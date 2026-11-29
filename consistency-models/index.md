@@ -522,7 +522,7 @@ def cm_sample(net, eps, y, taus=()):
 11. LCM 怎样去掉 CFG 的第二次网络调用？为什么要跳步？
 12. LCM-LoRA 为什么能用到同一底模的其他微调模型上？
 
-<details>
+<details markdown="1">
 <summary>参考答案</summary>
 
 1. $$f(x_t, t)$$ 是经过 $$(x_t, t)$$ 的概率流 ODE 轨迹在 $$t = 0$$ 处的位置。性质：边界条件 $$f(x, 0) = x$$；自一致性：同一轨迹上任意两点的值相同。

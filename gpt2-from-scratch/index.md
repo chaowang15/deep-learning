@@ -2,12 +2,12 @@
 date: 2026-11-29 14:00:00 -0800
 tags: [Transformer, GPT, LLM]
 keywords: >-
-  GPT-2, nanoGPT, build-nanogpt, llm.c, decoder-only Transformer, causal self-attention, scaled_dot_product_attention, multi-head attention, MLP, GELU tanh, pre-LN, LayerNorm, residual stream, weight tying, token embedding, position embedding, initialization, residual scaling, AdamW, weight decay groups, cosine learning rate, warmup, gradient clipping, dropout, Tiny Shakespeare, BPE, top-p, Hugging Face, Conv1D transpose, PyTorch.
+  GPT-2, nanoGPT, build-nanogpt, llm.c, decoder-only Transformer, causal self-attention, scaled_dot_product_attention, multi-head attention, MLP, GELU tanh, pre-LN, LayerNorm, residual stream, weight tying, token embedding, position embedding, initialization, residual scaling, AdamW, weight decay groups, cosine learning rate, warmup, gradient clipping, dropout, Tiny Shakespeare, FineWeb-Edu, tiktoken, data loader, gradient accumulation, bf16, checkpoint, BPE, top-p, Hugging Face, Conv1D transpose, PyTorch.
 summary: >-
-  从零写出和官方完全一致的 GPT-2：因果自注意力、MLP、pre-LN block、embedding 与输出层的权重共享，每个模块给出公式、代码和张量形状，参数量精确对上 124,439,808。再讲初始化（std 0.02 和残差缩放）、训练配方（AdamW 分组衰减、预热加余弦学习率、梯度裁剪）、生成和加载官方权重时的转置问题。附一个 290 万参数的小 GPT 在 Tiny Shakespeare 上的 CPU 训练，和上一篇的 n-gram 直接对比，以及去掉因果掩码的反例。
+  从零写出和官方完全一致的 GPT-2：因果自注意力、MLP、pre-LN block、embedding 与输出层的权重共享，每个模块给出公式、代码和张量形状，参数量精确对上 124,439,808。再讲数据流水线（分词、拼接成 token 流、uint16 分片、DataLoader）、初始化（std 0.02 和残差缩放）、训练配方和一个完整的训练脚本（梯度累积、bf16、评估、checkpoint 和断点续训）、生成和加载官方权重时的转置问题。附一个 290 万参数的小 GPT 在 Tiny Shakespeare 上的 CPU 训练，和上一篇的 n-gram 直接对比，以及去掉因果掩码的反例。
 layout: note
 title: "GPT-2 从零实现：逐模块写出 124M 模型并训练"
-description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN blocks, weight tying, exact 124M parameter count, initialization, the training recipe, generation and loading the official weights, with a small GPT trained on Tiny Shakespeare on CPU."
+description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN blocks, weight tying, exact 124M parameter count, the data pipeline, initialization, the training recipe and a complete training script, generation and loading the official weights, with a small GPT trained on Tiny Shakespeare on CPU."
 ---
 
 <style>
@@ -27,11 +27,11 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 2. **权重是公开的。** 自己的实现可以加载官方权重，逐个数字地检验对不对。
 3. **有很好的复现资料。** Andrej Karpathy 的 nanoGPT [[3]](#ref-3)、build-nanogpt [[4]](#ref-4) 和 llm.c [[5]](#ref-5) 从零复现了 GPT-2，本文的代码结构和训练配方主要参考它们。
 
-本文的代码和官方 checkpoint 使用相同的模块名，参数量精确等于 124,439,808。最后用一个 290 万参数的小配置在 Tiny Shakespeare 上用 CPU 训练，和上一篇的 n-gram 语言模型直接对比。
+本文的代码和官方 checkpoint 使用相同的模块名，参数量精确等于 124,439,808。除了模型，还从原始文本开始讲数据怎么准备、一个能训练几天的完整训练脚本需要哪些部分。所有代码在仓库的 [`code/llm/`](https://github.com/chaowang15/deep-learning/tree/main/code/llm)。最后用一个 290 万参数的小配置在 Tiny Shakespeare 上用 CPU 训练，和上一篇的 n-gram 语言模型直接对比。
 
 ## 参考资料
 
-本文主要参考 GPT-2 论文 [[1]](#ref-1) 和 Karpathy 的复现代码 [[3]](#ref-3)[[4]](#ref-4)，训练超参数参考 GPT-3 论文 [[2]](#ref-2)；正文中用 [n] 标注具体出处。
+本文主要参考 GPT-2 论文 [[1]](#ref-1) 和 Karpathy 的复现代码 [[3]](#ref-3)[[4]](#ref-4)，训练超参数参考 GPT-3 论文 [[2]](#ref-2)，复现用的数据集见 [[7]](#ref-7)；正文中用 [n] 标注具体出处。
 
 1. <a id="ref-1"></a>**主论文（GPT-2）**：Alec Radford, Jeffrey Wu, Rewon Child, David Luan, Dario Amodei, Ilya Sutskever. *Language Models are Unsupervised Multitask Learners*. OpenAI, 2019. [PDF](https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf)，[官方代码](https://github.com/openai/gpt-2)（TensorFlow）
 2. <a id="ref-2"></a>**训练超参数（GPT-3）**：Tom B. Brown et al. *Language Models are Few-Shot Learners*. NeurIPS 2020. [arXiv:2005.14165](https://arxiv.org/abs/2005.14165)。附录 B 给出了 125M 模型的学习率、batch 大小、预热和权重衰减。
@@ -39,6 +39,7 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 4. <a id="ref-4"></a>**一步步复现的课程（build-nanogpt）**：Andrej Karpathy. [build-nanogpt](https://github.com/karpathy/build-nanogpt) 和配套视频 *Let's reproduce GPT-2 (124M)*。从空文件开始，逐个 commit 写出模型、加速训练、在 FineWeb-Edu 上复现 124M。
 5. <a id="ref-5"></a>**用 C / CUDA 实现（llm.c）**：Andrej Karpathy. [llm.c](https://github.com/karpathy/llm.c)。不依赖 PyTorch，手写前向和反向；在 8 张 A100 上约 90 分钟复现 124M。
 6. <a id="ref-6"></a>**图解**：Jay Alammar. [The Illustrated GPT-2](https://jalammar.github.io/illustrated-gpt2/)。写得很清楚的图解博客。
+7. <a id="ref-7"></a>**训练数据（FineWeb-Edu）**：Guilherme Penedo et al. *The FineWeb Datasets: Decanting the Web for the Finest Text Data at Scale*. NeurIPS 2024 Datasets and Benchmarks. [arXiv:2406.17557](https://arxiv.org/abs/2406.17557)，[数据集](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu)
 
 ## 背景
 
@@ -120,12 +121,13 @@ print((y3[:, :, :-1] - y1[:, :, :-1]).abs().max())   # 0：前面的输出完全
 | 4 | MLP 和 Block | GELU（tanh 近似）；pre-LN；残差流 |
 | 5 | GPT 主体 | embedding、权重共享、前向和损失；参数量 124,439,808 |
 | 6 | 初始化 | std 0.02；残差输出层再乘 $$1/\sqrt{2L}$$；初始损失约 $$\ln V$$ |
-| 7 | 训练 | AdamW 分组衰减、预热加余弦、梯度裁剪；GPU 上的加速手段 |
-| 8 | 生成 | 截断上下文、温度、top-k、top-p |
-| 9 | 加载官方权重 | Conv1D 的权重要转置 |
-| 10 | 实验 | Tiny Shakespeare 上训练小 GPT；去掉因果掩码的反例 |
-| 11 | 复现完整的 124M | 数据、算力和时间 |
-| 12–14 | 总结、自检、要点回顾 | |
+| 7 | 数据 | 分词、所有文档拼成一条 token 流、uint16 分片、DataLoader 错开一位取 x 和 y |
+| 8 | 训练 | AdamW 分组衰减、预热加余弦、梯度裁剪；完整训练循环（梯度累积、bf16、评估、checkpoint）；GPU 上的加速手段 |
+| 9 | 生成 | 截断上下文、温度、top-k、top-p |
+| 10 | 加载官方权重 | Conv1D 的权重要转置 |
+| 11 | 实验 | Tiny Shakespeare 上训练小 GPT；去掉因果掩码的反例 |
+| 12 | 复现完整的 124M | 命令、显存、磁盘和时间 |
+| 13–15 | 总结、自检、要点回顾 | |
 
 ## 1. 符号约定
 
@@ -337,7 +339,7 @@ print(f"{n:,}")                                   # 124,439,808
 >
 > 1. **权重共享要共享同一个 `Parameter`，而不是复制数值。** `wte.weight = lm_head.weight` 让两者指向同一个张量，梯度会从输入和输出两条路径累加到它上面。用 `copy_` 复制数值，训练开始后两者就分开了。
 > 2. **损失里用 `reshape` 而不是 `view`。** 目标常常是切片 `idx[:, 1:]` 得到的，内存不连续，`view` 会报错。
-> 3. **位置 embedding 是学出来的，只有 $$T_{\max}$$ 个。** 输入长度超过 1024 会越界，生成时必须截断（[第 8 节](#8-生成)）。
+> 3. **位置 embedding 是学出来的，只有 $$T_{\max}$$ 个。** 输入长度超过 1024 会越界，生成时必须截断（[第 9 节](#9-生成)）。
 
 ## 6. 初始化
 
@@ -376,9 +378,167 @@ print(wrong)                                  # 约 9.95，明显低于 10.8
 
 第二行是一个有意思的现象：**忘了错位时，未经训练的模型损失就已经偏低**。因为权重共享，输出层给 token $$j$$ 的分数是 $$\mathrm{LN}_f(h)\cdot W_E[j]$$，而 $$h$$ 里本来就含有输入 token 的 embedding $$W_E[x]$$，所以"输出等于输入"天然得分更高。训练时这个漏洞会被迅速利用，损失降得很快，但模型什么也没学到。
 
-## 7. 训练
+## 7. 数据：从原始文本到训练 batch
 
-### 7.1 训练配方
+前面几节写的是模型，模型的输入是一个 `[B, T]` 的整数张量。本节讲这个张量是怎么来的：下载原始文本，分词，存成 token 文件，切分训练集和验证集，训练时每一步取出一个 batch。代码在 [`prepare_data.py`](https://github.com/chaowang15/deep-learning/blob/main/code/llm/prepare_data.py) 和 [`train_gpt2.py`](https://github.com/chaowang15/deep-learning/blob/main/code/llm/train_gpt2.py) 的 `DataLoaderLite`，整体做法和 build-nanogpt [[4]](#ref-4) 相同。
+
+<figure class="gpt-fig">
+<svg viewBox="0 0 780 250" role="img" aria-label="数据流水线：原始文本、分词、拼接、存盘、取 batch">
+  <defs><marker id="dar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#475467"/></marker></defs>
+  <rect x="10" y="12" width="132" height="54" rx="6" fill="#f3f5f7" stroke="#667085"/>
+  <text x="76" y="35" text-anchor="middle">原始文本</text><text x="76" y="53" text-anchor="middle" class="sm">一篇篇文档</text>
+  <rect x="168" y="12" width="132" height="54" rx="6" fill="#e6eef6" stroke="#2f5d8a"/>
+  <text x="234" y="35" text-anchor="middle">分词</text><text x="234" y="53" text-anchor="middle" class="sm">文本 → 整数 id</text>
+  <rect x="326" y="12" width="132" height="54" rx="6" fill="#e6eef6" stroke="#2f5d8a"/>
+  <text x="392" y="35" text-anchor="middle">拼成一条长序列</text><text x="392" y="53" text-anchor="middle" class="sm">每篇前加 EOT</text>
+  <rect x="484" y="12" width="132" height="54" rx="6" fill="#f8ece0" stroke="#b5651d"/>
+  <text x="550" y="35" text-anchor="middle">存成分片文件</text><text x="550" y="53" text-anchor="middle" class="sm">uint16，第 0 片做验证</text>
+  <rect x="642" y="12" width="128" height="54" rx="6" fill="#e5f1e7" stroke="#3f7a4f"/>
+  <text x="706" y="35" text-anchor="middle">DataLoader</text><text x="706" y="53" text-anchor="middle" class="sm">切出 x 和 y</text>
+  <path d="M142 39 H164" stroke="#475467" marker-end="url(#dar)"/><path d="M300 39 H322" stroke="#475467" marker-end="url(#dar)"/><path d="M458 39 H480" stroke="#475467" marker-end="url(#dar)"/><path d="M616 39 H638" stroke="#475467" marker-end="url(#dar)"/>
+  <text x="390" y="98" text-anchor="middle" class="sm">token 流（E 表示 &lt;|endoftext|&gt;，a、b、c 是三篇文档的 token）</text>
+  <g font-family="SF Mono,Menlo,Consolas,monospace">
+    <rect x="110" y="110" width="40" height="30" fill="#fde7e7" stroke="#98a2b3"/><text x="130" y="130" text-anchor="middle" class="mono">E</text>
+    <rect x="150" y="110" width="40" height="30" fill="#fff" stroke="#98a2b3"/><text x="170" y="130" text-anchor="middle" class="mono">a1</text>
+    <rect x="190" y="110" width="40" height="30" fill="#fff" stroke="#98a2b3"/><text x="210" y="130" text-anchor="middle" class="mono">a2</text>
+    <rect x="230" y="110" width="40" height="30" fill="#fff" stroke="#98a2b3"/><text x="250" y="130" text-anchor="middle" class="mono">a3</text>
+    <rect x="270" y="110" width="40" height="30" fill="#fde7e7" stroke="#98a2b3"/><text x="290" y="130" text-anchor="middle" class="mono">E</text>
+    <rect x="310" y="110" width="40" height="30" fill="#fff" stroke="#98a2b3"/><text x="330" y="130" text-anchor="middle" class="mono">b1</text>
+    <rect x="350" y="110" width="40" height="30" fill="#fff" stroke="#98a2b3"/><text x="370" y="130" text-anchor="middle" class="mono">b2</text>
+    <rect x="390" y="110" width="40" height="30" fill="#fff" stroke="#98a2b3"/><text x="410" y="130" text-anchor="middle" class="mono">b3</text>
+    <rect x="430" y="110" width="40" height="30" fill="#fff" stroke="#98a2b3"/><text x="450" y="130" text-anchor="middle" class="mono">b4</text>
+    <rect x="470" y="110" width="40" height="30" fill="#fde7e7" stroke="#98a2b3"/><text x="490" y="130" text-anchor="middle" class="mono">E</text>
+    <rect x="510" y="110" width="40" height="30" fill="#fff" stroke="#98a2b3"/><text x="530" y="130" text-anchor="middle" class="mono">c1</text>
+    <rect x="550" y="110" width="40" height="30" fill="#fff" stroke="#98a2b3"/><text x="570" y="130" text-anchor="middle" class="mono">c2</text>
+    <rect x="590" y="110" width="40" height="30" fill="#fff" stroke="#98a2b3"/><text x="610" y="130" text-anchor="middle" class="mono">c3</text>
+    <rect x="630" y="110" width="40" height="30" fill="#fff" stroke="#98a2b3"/><text x="650" y="130" text-anchor="middle" class="mono">…</text>
+  </g>
+  <path d="M112 152 V160 H428 V152" stroke="#2f5d8a" fill="none" stroke-width="1.6"/>
+  <text x="270" y="176" text-anchor="middle">x：一行 T = 8 个 token</text>
+  <path d="M152 190 V198 H468 V190" stroke="#b5651d" fill="none" stroke-width="1.6"/>
+  <text x="310" y="214" text-anchor="middle">y：同一段错开一位，位置 t 的目标是第 t+1 个 token</text>
+  <text x="560" y="176" class="sm">下一行从 b4 开始接着取</text>
+  <text x="390" y="240" text-anchor="middle" class="sm">一个窗口可以跨过文档边界；模型看到 E 就知道前面的内容和后面无关</text>
+</svg>
+<figcaption>数据流水线。所有文档拼成一条 token 流，训练时按固定长度切窗口，没有 padding，每个位置都在预测一个真实的下一个 token。</figcaption>
+</figure>
+
+### 7.1 数据集
+
+| | Tiny Shakespeare | WebText（训练原版 GPT-2） | FineWeb-Edu sample-10BT（复现 124M） |
+|---|---|---|---|
+| 内容 | 莎士比亚剧本节选，单个文本文件 | Reddit 上获得至少 3 个赞的外链网页，去重、去掉维基百科 | 从 Common Crawl 网页中筛出的"有教育价值"的英文网页 |
+| 规模 | 1,115,394 个字符（1.1 MB） | 约 800 万篇文档，40 GB | 约 100 亿个 GPT-2 token |
+| 能否获取 | 公开，一个链接 | 未公开 | 公开，Hugging Face 上的数据集 |
+| 本文的用途 | [第 11 节](#11-实验在-tiny-shakespeare-上训练小-gpt)的 CPU 实验 | 无 | [第 12 节](#12-复现完整的-gpt-2-124m-需要什么)的完整复现 |
+
+Tiny Shakespeare 的开头是这样的：
+
+```
+First Citizen:
+Before we proceed any further, hear me speak.
+
+All:
+Speak, speak.
+```
+
+FineWeb-Edu [[7]](#ref-7) 的做法是：先用 Llama-3-70B 给约 45 万个网页的"教育价值"打 0 到 5 分，用这些标注训练一个小分类器，再用分类器给全部 FineWeb 网页打分，保留 3 分及以上的部分。sample-10BT 是其中随机抽出的约 100 亿 token。数据集的每条记录有 `text`、`url`、`score` 等字段，训练只用 `text`。build-nanogpt 选它的原因是质量高：用 100 亿 token 训练的 124M 模型，在 HellaSwag 上就超过了用 WebText 训练的原版 GPT-2。
+
+### 7.2 分词：用 GPT-2 自己的分词器
+
+GPT-2 的分词器是字节级 BPE（原理和代码见 [LLM 基础第 3 节](/deep-learning/llm-basics/#3-分词bpe)），词表 50257 = 256 个字节 + 50000 次合并 + 1 个特殊 token `<|endoftext|>`（id 50256）。要加载官方权重或者和官方模型比较，必须用同一个分词器。OpenAI 的 `tiktoken` 库提供了它：
+
+```python
+import tiktoken
+enc = tiktoken.get_encoding("gpt2")
+enc.n_vocab                       # 50257
+enc.eot_token                     # 50256，即 <|endoftext|>
+enc.encode_ordinary("Hello world")         # [15496, 995]：'Hello'、' world'
+enc.encode_ordinary(" Hello world")        # [18435, 995]：' Hello'、' world'
+enc.encode_ordinary("ROMEO:\nBut, soft!")  # [33676, 4720, 25, 198, 1537, 11, 2705, 0]
+                                           # 'ROM' 'EO' ':' '\n' 'But' ',' ' soft' '!'
+```
+
+两个现象值得注意：空格属于后面的词（`' world'` 是一个 token），所以开头有没有空格的 "Hello" 是两个不同的 token；网页里少见的大写词 ROMEO 被切成两段。用 GPT-2 的分词器处理 Tiny Shakespeare，训练部分 301,967 个 token、验证部分 36,060 个（各含开头的一个 `<|endoftext|>`），每个 token 平均约 3.3 个字符。在 FineWeb-Edu 的一个 100 万 token 的分片里，有 881 个 `<|endoftext|>`，即平均每篇文档约 1100 个 token。
+
+本文[第 11 节](#11-实验在-tiny-shakespeare-上训练小-gpt)的小实验没有用 GPT-2 的分词器，而是用了自己训练的 1024 词表 BPE。原因是 embedding 的大小：词表 50257、宽度 192 时，`wte` 一个矩阵就有 965 万参数，是模型其余部分（约 270 万）的三倍多；而 Tiny Shakespeare 用 GPT-2 分词后只有约 34 万个 token，大部分词表项一次都不出现。`prepare_data.py` 两种都支持：
+
+```bash
+python prepare_data.py shakespeare                      # GPT-2 分词器（tiktoken）
+python prepare_data.py shakespeare --tokenizer bpe1024  # 自己的 BPE，只在训练集上训练
+python prepare_data.py fineweb                          # FineWeb-Edu，100 个分片
+```
+
+### 7.3 存成 token 文件
+
+分词只做一次，结果存在磁盘上，训练时直接读整数。`prepare_data.py` 里处理 FineWeb-Edu 的核心部分：
+
+```python
+def tokenize_doc(doc):
+    ids = [eot] + enc.encode_ordinary(doc["text"])     # 每篇文档前面加 <|endoftext|>
+    return np.array(ids, dtype=np.uint16)              # GPT-2 的 id 都小于 65536
+
+buf = np.empty(shard_size, dtype=np.uint16)            # 一个分片 1 亿 token
+fill, shard = 0, 0
+for toks in pool.imap(tokenize_doc, dataset):          # 多进程分词
+    while len(toks):                                   # 跨分片的文档拆成两半
+        k = min(shard_size - fill, len(toks))
+        buf[fill:fill + k] = toks[:k]
+        fill, toks = fill + k, toks[k:]
+        if fill == shard_size:
+            split = "val" if shard == 0 else "train"   # 第 0 片做验证集
+            np.save(f"{out}/{split}_{shard:06d}.npy", buf)
+            shard, fill = shard + 1, 0
+```
+
+这几行里有四个设计选择：
+
+1. **所有文档拼成一条长序列，不做 padding。** 每篇文档长度不同，如果每篇单独补齐到 1024，短文档会浪费大量计算。拼起来之后，每个训练窗口都填满真实的 token。窗口可能跨过文档边界，前面加的 `<|endoftext|>` 告诉模型"前面的内容和后面无关"；GPT-3 论文 [[2]](#ref-2) 明确写了这种打包方式，并且注意力不在文档边界处做额外的掩码，模型自己学会在 `<|endoftext|>` 之后忽略前文。这也是生成时用 `<|endoftext|>` 作为"从头开始写一篇新文档"的提示的原因。
+2. **用 uint16 存。** 每个 token 2 字节，100 亿 token 是 20 GB；用 int64 要 80 GB。词表超过 65536 的模型（比如词表 128K 的 Llama 3）要改用 uint32。
+3. **分片。** 每片 1 亿 token（200 MB），训练时一次只把一片读进内存，换片时再读下一片。
+4. **验证集和训练集不重叠。** FineWeb-Edu 的文档本身是打乱过的，第 0 片当验证集即可。Tiny Shakespeare 是一整部剧本，按位置切：前 90% 的字符训练，后 10% 验证。自己的 BPE 也只在训练部分上训练，验证集对分词器同样是没见过的文本。
+
+最后写一个 `meta.json`，记录分词器、词表大小、`<|endoftext|>` 的 id 和每个分片的 token 数，训练脚本读它来设置 `vocab_size`。Tiny Shakespeare 用 BPE-1024 分词后的结果：训练 411,158 个 token，验证 49,416 个 token，和 [LLM 基础第 8 节](/deep-learning/llm-basics/#8-实验tiny-shakespeare-上的分词和-n-gram-语言模型)一致。
+
+### 7.4 DataLoader：每一步取出一个 batch
+
+训练时，`DataLoaderLite` 从 token 流里连续取 $$BT + 1$$ 个 token，前 $$BT$$ 个排成 `x`，后 $$BT$$ 个排成 `y`，`y` 正好是 `x` 错开一位：
+
+```python
+class DataLoaderLite:
+    def next_batch(self):
+        B, T = self.B, self.T
+        buf = self.tokens[self.pos : self.pos + B * T + 1]   # 多取一个，给最后一个位置当目标
+        x = buf[:-1].view(B, T)
+        y = buf[1:].view(B, T)
+        self.pos += B * T                                    # 下一个 batch 接着往后取
+        if self.pos + B * T + 1 > len(self.tokens):          # 这一片用完了，换下一片
+            self.reset((self.shard + 1) % len(self.shards))
+        return x, y
+```
+
+以 $$B = 2$$、$$T = 4$$ 为例，`buf` 是 9 个 token $$t_0, \dots, t_8$$：`x` 的两行是 $$(t_0..t_3)$$ 和 $$(t_4..t_7)$$，`y` 的两行是 $$(t_1..t_4)$$ 和 $$(t_5..t_8)$$。顺序读取保证一遍下来每个 token 恰好被训练一次，即一个 epoch。
+
+**顺序读取，还是随机取窗口？** 对 FineWeb-Edu，顺序读取没有问题：文档已经打乱，一步约 50 万个 token，覆盖几百篇不同的文档。对 Tiny Shakespeare 就不一样了：它是一整部按顺序排列的剧本，小实验一步只有 $$32 \times 128 = 4096$$ 个 token，顺序读取时一个 batch 的 32 行全来自同一场戏，相邻几步也来自相邻的场次，梯度高度相关。`DataLoaderLite` 因此还有一个随机模式（`--random_windows`），每一行从当前分片里随机选一个起点。同样的模型训练 300 步：
+
+| 取 batch 的方式 | 第 100 步 | 第 200 步 | 第 300 步 |
+|---|---|---|---|
+| 顺序读取 | 4.91 | 4.58 | 4.46 |
+| 随机窗口 | 4.74 | 4.32 | **4.21** |
+
+数字是整个验证集上的损失（nats / token）。[第 11 节](#11-实验在-tiny-shakespeare-上训练小-gpt)的实验用随机窗口。
+
+> **易错点**
+>
+> 1. **要取 $$BT + 1$$ 个 token。** 只取 $$BT$$ 个，最后一个位置没有目标，`view` 也会对不上形状。
+> 2. **uint16 读进来要转成 int64。** `nn.Embedding` 和 `F.cross_entropy` 要求 long 类型的下标；直接在 uint16 上做减法之类的运算还会溢出。
+> 3. **验证集不能和训练集重叠。** 在同一段文本上随机取窗口分别当训练和验证，验证损失会因为见过的内容而偏低。
+> 4. **用 `encode_ordinary` 而不是 `encode`。** 网页里可能真的出现 `<|endoftext|>` 这串字符；`encode_ordinary` 把它当普通文本切分，不会把它变成特殊 token。
+> 5. **词表补到 50304 之后（[第 8.3 节](#83-gpu-上的加速手段)），多出的 47 个 id 从不出现在训练数据里。** 训练后它们的概率接近零，但生成时如果采到，分词器找不到对应的字节，要过滤掉。
+
+## 8. 训练
+
+### 8.1 训练配方
 
 GPT-2 论文没有给出完整的训练细节，常用的配方来自 GPT-3 论文 [[2]](#ref-2) 里同尺寸（125M）的设置，build-nanogpt [[4]](#ref-4) 也照此复现：
 
@@ -409,7 +569,7 @@ def lr_at(step):                                      # 预热 + 余弦
 for step in range(STEPS):
     for g in opt.param_groups:
         g["lr"] = lr_at(step)
-    x, y = get_batch(train_ids)                       # y 是 x 错开一位
+    x, y = train_loader.next_batch()                  # y 是 x 错开一位（第 7.4 节）
     _, loss = model(x, y)
     opt.zero_grad(set_to_none=True)
     loss.backward()
@@ -417,9 +577,89 @@ for step in range(STEPS):
     opt.step()
 ```
 
+这是最小的训练循环，[第 8.2 节](#82-完整的训练循环)把它扩展成完整的训练脚本。
+
 **为什么 $$\beta_2 = 0.95$$。** 默认的 0.999 让二阶矩估计记住很久以前的梯度，大模型训练中偶尔出现的梯度尖峰之后，更新量会在很长一段时间里失准；0.95 让它更快适应。**为什么不衰减偏置和 LayerNorm。** 它们是一维的缩放和平移，参数很少，衰减它们只会削弱模型的表达能力，起不到正则化作用。
 
-### 7.2 GPU 上的加速手段
+### 8.2 完整的训练循环
+
+上面的循环只够在 CPU 上跑几分钟。真正训练几个小时到几天，还需要梯度累积、混合精度、定期评估和生成、日志、checkpoint 和断点续训。[`train_gpt2.py`](https://github.com/chaowang15/deep-learning/blob/main/code/llm/train_gpt2.py) 把这些都放进一个文件，主循环是这样的：
+
+```python
+grad_accum = total_batch // (B * T)            # 例：2**19 // (16 * 1024) = 32
+for step in range(start, max_steps + 1):
+    if step % eval_every == 0:
+        evaluate(model, val_loader)            # 固定的一批验证 token，model.eval() + no_grad
+    if step > start and step % ckpt_every == 0:
+        save(step)                             # 权重、优化器状态、步数、数据位置、随机数状态
+    if step % sample_every == 0:
+        sample(step)                           # 生成一小段文本，看模型学到了什么
+    if step == max_steps:
+        break
+
+    opt.zero_grad(set_to_none=True)
+    for _ in range(grad_accum):                # 一步更新 = grad_accum 个小 batch
+        x, y = train_loader.next_batch()
+        x, y = x.to(device), y.to(device)
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            _, loss = model(x, y)              # 前向用 bf16，权重和梯度仍是 fp32
+        (loss / grad_accum).backward()         # 梯度在 .grad 里累加
+    norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+    for g in opt.param_groups:
+        g["lr"] = lr_at(step)
+    opt.step()
+    log(step, loss, lr, norm, tokens_per_sec)
+```
+
+逐项说明：
+
+**梯度累积。** 124M 的配方要求一步约 50 万个 token（$$2^{19} = 524{,}288$$），一张显卡一次放不下 $$512 \times 1024$$ 的 batch。做法是一次只算 $$B \times T$$ 个 token，连续算 `grad_accum` 次，梯度在 `.grad` 里累加，最后更新一次。因为 `F.cross_entropy` 对 batch 取平均，每次的损失要先除以 `grad_accum`，累加的结果才等于大 batch 的平均梯度。[`train_checks.py`](https://github.com/chaowang15/deep-learning/blob/main/code/llm/train_checks.py) 在一个小 GPT 上验证了这一点：8 条序列一次算的梯度，和 4 个 2 条序列的小 batch 各除以 4 再累加的梯度，最大差 $$8 \times 10^{-9}$$（浮点误差）；忘了除以 4，梯度的范数正好是 4.000 倍。
+
+**混合精度。** `torch.autocast(dtype=torch.bfloat16)` 让矩阵乘法用 bf16 计算，参数、梯度和优化器状态仍然是 fp32。bf16 的指数位和 fp32 一样多，数值范围相同，小梯度不会像 fp16 那样下溢成零，所以不需要 fp16 训练时的 `GradScaler`。它只改变计算精度：在同一个小 GPT 上，fp32 的损失是 6.9517，bf16 autocast 是 6.9516。RTX 30 系列以后的显卡都支持 bf16。
+
+**评估。** 每隔 `eval_every` 步，在**固定的**一批验证 token 上算平均损失（每次都 `reset()` 到验证集开头），这样不同步数的验证损失可以直接比较。评估前 `model.eval()` 关掉 dropout，评估后 `model.train()` 打开。
+
+**生成。** 每隔 `sample_every` 步用固定的提示和随机种子生成一段文本。损失的数字很抽象，样本能直接看出模型学到了哪一步。比如 Tiny Shakespeare 上第 300 步的样本已经有"角色名、冒号、换行"的格式，但大多数词还拼不对。
+
+**checkpoint 和断点续训。** 训练几天，中途断电或者被抢占是常事。checkpoint 要存的不只是权重：
+
+| 存什么 | 为什么 |
+|---|---|
+| 模型权重 | 训练的结果本身 |
+| 优化器状态 | AdamW 的一阶、二阶矩，丢了相当于重新预热 |
+| 步数 | 学习率调度要从这一步接着算 |
+| DataLoader 的位置（第几片、第几个 token）和它的随机数状态 | 否则续训时会重复训练已经见过的数据 |
+| 全局随机数状态 | dropout 等随机操作可以复现 |
+
+在 Tiny Shakespeare 上的检查：训练 300 步存 checkpoint，退出后用 `--resume` 重新启动，第 300 步的验证损失和退出前完全相同（4.4499），之后接着训练。
+
+**日志。** 每 10 步打印一行，同时写进 `log.txt`：
+
+```
+step    200 | loss 4.3487 | lr 9.94e-04 | norm 0.60 | 638 ms | 6,419 tok/s
+```
+
+训练时主要看这几个数：
+
+| 数字 | 正常的样子 | 不正常时先查什么 |
+|---|---|---|
+| 第 0 步的损失 | 约 $$\ln V$$（[第 6.2 节](#62-检查初始损失)） | 初始化、错位 |
+| 训练损失 | 稳定下降，偶尔小的尖峰 | 学习率太大；数据里有大量重复或乱码 |
+| 训练和验证损失的差 | 数据多时几乎为零 | 差距越来越大是过拟合；验证损失比训练还低很多，查数据泄露或掩码（[第 11.3 节](#113-反例去掉因果掩码)） |
+| 梯度范数 `norm` | 预热后在 1 附近或以下，缓慢变化 | 持续很大或剧烈跳动，说明训练不稳定 |
+| 每秒 token 数 | 稳定 | 突然变慢，多半是数据读取或换片太慢 |
+
+整个脚本支持 CUDA、Apple 的 MPS 和 CPU，在 GPU 上自动打开 TF32 和 bf16。用法：
+
+```bash
+cd code/llm
+python prepare_data.py shakespeare --tokenizer bpe1024
+python train_gpt2.py --data ../data/shakespeare_bpe1024 --preset tiny --random_windows
+```
+
+`--preset tiny` 是[第 11 节](#11-实验在-tiny-shakespeare-上训练小-gpt)的小配置，`--preset gpt2-124m` 是完整的 124M 配方（[第 12 节](#12-复现完整的-gpt-2-124m-需要什么)）；命令行参数可以覆盖其中任何一项。
+
+### 8.3 GPU 上的加速手段
 
 在 GPU 上训练真正的 124M 模型时，build-nanogpt 依次加入了下面这些手段，每一项都不改变模型的数学，只改变计算方式：
 
@@ -434,11 +674,11 @@ for step in range(STEPS):
 
 > **易错点**
 >
-> 1. **梯度累积时损失要除以累积步数。** `F.cross_entropy` 默认取平均；直接把 $$k$$ 个小 batch 的损失 `backward()` 累加，梯度是大 batch 的 $$k$$ 倍。
+> 1. **梯度累积时损失要除以累积步数。** `F.cross_entropy` 默认取平均；直接把 $$k$$ 个小 batch 的损失 `backward()` 累加，梯度是大 batch 的 $$k$$ 倍（[第 8.2 节](#82-完整的训练循环)的检查里正好是 4.000 倍）。
 > 2. **权重共享的参数只能出现在一个优化器组里。** 按 `dim()` 分组时它只出现一次；如果按模块名分组，可能把同一个张量放进两组，PyTorch 会报错。
 > 3. **评估时调用 `model.eval()`**，否则 dropout 仍然生效，验证损失偏高；评估完再 `model.train()`。
 
-## 8. 生成
+## 9. 生成
 
 ```python
 @torch.no_grad()
@@ -461,7 +701,7 @@ def generate(self, idx, max_new_tokens, temperature=1.0, top_k=None, top_p=None)
 
 各个解码策略的含义见 [LLM 基础第 5 节](/deep-learning/llm-basics/#5-生成解码策略)。这个实现每步都把整段前文重新算一遍，生成 $$n$$ 个 token 的计算量是 $$O(n^2)$$ 次 token 前向；实际系统用 KV Cache 把前文的 K、V 存起来，每步只算新 token（[高效推理第 2 节](/deep-learning/efficient-inference/#2-kv-cache)）。
 
-## 9. 加载官方权重
+## 10. 加载官方权重
 
 因为模块名和官方 checkpoint 一致，加载权重基本上就是按名字复制。唯一的坑是：OpenAI 的原始实现用的是 `Conv1D`，它的权重形状是 `[in, out]`，和 `nn.Linear` 的 `[out, in]` 相反，四类矩阵要转置：
 
@@ -513,27 +753,29 @@ a person who wants to give a new generation of students a new look
 
 logits 逐位相同，说明结构、模块顺序、GELU 的近似形式、LayerNorm 的 $$\epsilon$$、权重共享和转置全部和官方一致。
 
-## 10. 实验：在 Tiny Shakespeare 上训练小 GPT
+## 11. 实验：在 Tiny Shakespeare 上训练小 GPT
 
-### 10.1 设置
+### 11.1 设置
 
-数据和分词器与 [LLM 基础第 8 节](/deep-learning/llm-basics/#8-实验tiny-shakespeare-上的分词和-n-gram-语言模型)完全相同：Tiny Shakespeare，前 90% 训练（41.1 万个 token）、后 10% 验证（4.9 万个 token），自己训练的字节级 BPE，词表 1024。模型就是上面的 `GPT` 类，只换一个小配置：
+数据的准备方法见[第 7 节](#7-数据从原始文本到训练-batch)，数据和分词器与 [LLM 基础第 8 节](/deep-learning/llm-basics/#8-实验tiny-shakespeare-上的分词和-n-gram-语言模型)完全相同：Tiny Shakespeare，前 90% 训练（41.1 万个 token）、后 10% 验证（4.9 万个 token），自己训练的字节级 BPE，词表 1024。模型就是上面的 `GPT` 类，只换一个小配置：
 
 | $$L$$ | $$h$$ | $$d$$ | $$T_{\max}$$ | 参数量 | batch | 步数 | dropout |
 |---|---|---|---|---|---|---|---|
 | 6 | 6 | 192 | 128 | 289 万 | 32 × 128 token | 2000 | 0.2 |
 
-训练配方见[第 7.1 节](#71-训练配方)，CPU（4 线程）上约 18 分钟。验证损失在整个验证集上计算，并换算成每字符比特数（bpc），和上一篇的 n-gram 直接比较。
+训练配方见[第 8.1 节](#81-训练配方)，batch 用随机窗口取（[第 7.4 节](#74-dataloader每一步取出一个-batch)），CPU（4 线程）上约 18 分钟。验证损失在整个验证集上计算，并换算成每字符比特数（bpc），和上一篇的 n-gram 直接比较。
 
 ![小 GPT 在 Tiny Shakespeare 上的训练曲线](/deep-learning/assets/gpt2-from-scratch/train_curve.png)
 
-### 10.2 结果
+### 11.2 结果
 
 | 模型 | 参数量 | 验证集损失（nats / token） | 验证集 bpc |
 |---|---|---|---|
 | 均匀分布（$$\ln 1024$$） | 0 | 6.93 | 4.44 |
 | 最好的 n-gram（BPE 2-gram，[LLM 基础第 8.2 节](/deep-learning/llm-basics/#82-n-gram-语言模型)） | 计数表 | | 2.63 |
 | **小 GPT，2000 步** | 289 万 | **3.44** | **2.20** |
+
+用[第 8.2 节](#82-完整的训练循环)的完整脚本 `train_gpt2.py --preset tiny --random_windows` 重跑一遍，第 2000 步的验证损失是 3.437（2.20 bpc），和上表一致。这次运行在第 1040 步左右被意外中断，用 `--resume` 从第 1000 步的 checkpoint 接着训练：续训后第 1000 步的验证损失和中断前完全相同（3.6537），之后正常下降。
 
 1. **GPT 在第 300 步左右就超过了最好的 n-gram**，最终把每字符比特数从 2.63 降到 2.20，同样的文本少用约 16% 的比特。n-gram 一旦看更长的上下文就过拟合；GPT 用 128 个 token 的上下文，验证损失仍然一路下降。差别在于参数共享：相似的上下文得到相似的表示，没在训练集里出现过的组合也能给出合理的预测。
 2. **训练损失和验证损失接近**（最后约 3.26 和 3.44）。数据只有 41 万个 token，模型过了约 20 遍数据，dropout 0.2 让过拟合保持在较小的程度。
@@ -587,7 +829,7 @@ I am not as I am not,
 
 和上一篇 n-gram 的样本相比，GPT 学会了剧本的**长程格式**：角色名独占一行、以冒号结尾，台词按诗行断开，角色之间空一行。这些规律跨越几十个 token，n-gram 的 2–4 个 token 的上下文学不到。用词仍然有很多拼错和不通顺的地方（`contraw`、`feelesses`），这是 290 万参数和 41 万 token 的上限。温度的作用也比 n-gram 上清楚得多：0.3 时反复出现 "I'll not"、"I am not"，进入重复；1.0 加 top-p 时用词更丰富，但更容易出现生造的词。
 
-### 10.3 反例：去掉因果掩码
+### 11.3 反例：去掉因果掩码
 
 同样的模型和配方，只把 `is_causal=True` 改成 `False`，训练 1000 步（图中橙色曲线）：
 
@@ -597,23 +839,40 @@ I am not as I am not,
 
 这个现象说明，**训练损失低得不正常，往往是信息泄露，而不是模型很强**。它的验证损失也很低，所以只看验证损失发现不了问题，必须看生成结果，或者检查掩码。
 
-## 11. 复现完整的 GPT-2 124M 需要什么
+## 12. 复现完整的 GPT-2 124M 需要什么
 
-本文的小实验只说明"代码是对的、能学"。要真正复现 GPT-2 124M 的效果，需要的是数据和算力，代码几乎不用改：
+本文的小实验只说明"代码是对的、能学"。要真正复现 GPT-2 124M 的效果，代码不用改，缺的是数据和算力：
 
 | 项 | build-nanogpt / llm.c 的做法 |
 |---|---|
-| 数据 | FineWeb-Edu（高质量教育类网页）的 100 亿 token 子集，用 GPT-2 的分词器预先切好存成二进制文件 |
-| 训练量 | 每步约 52 万 token，共 19073 步，正好一遍 100 亿 token |
+| 数据 | FineWeb-Edu sample-10BT，用 GPT-2 的分词器切成 100 个分片、每片 1 亿 token（[第 7 节](#7-数据从原始文本到训练-batch)） |
+| 训练量 | 每步 $$2^{19} \approx 52$$ 万 token，共 19073 步，正好一遍 100 亿 token |
+| 学习率 | 峰值 $$6\times10^{-4}$$，预热 715 步，余弦衰减到 $$6\times10^{-5}$$ |
 | 计算量 | $$6ND \approx 6 \times 1.24\times10^8 \times 10^{10} \approx 7.5\times10^{18}$$ FLOPs（[LLM 基础式 (6)](/deep-learning/llm-basics/#eq-6)） |
 | 硬件和时间 | 8 张 A100 约 1.5 小时（llm.c 报告约 90 分钟，云上约 20 美元） |
 | 评估 | 验证损失，以及 HellaSwag 常识推理准确率；复现的模型在 HellaSwag 上达到并超过原版 GPT-2 124M |
 
 能用更少的数据追上原版，主要是因为 FineWeb-Edu 的数据质量高于 2019 年的 WebText。
 
-**在单张消费级显卡上。** 以 RTX 3080（10GB）为例：124M 模型的参数、梯度和 AdamW 状态约 2GB，再加上激活值，单步用 16 × 1024 的小 batch、配合梯度累积凑到 52 万 token，显存够用。按 3080 的 BF16 算力约为 A100 的五分之一粗略估算，跑完 100 亿 token 需要两到三天。只跑 10 亿 token（约十分之一），几个小时就能得到一个能写出通顺英文的小模型。
+**用本文的脚本在单张 RTX 3080（10GB）上跑。** `--preset gpt2-124m` 就是上表的配方：
 
-## 12. 总结
+```bash
+cd code/llm
+pip install torch numpy tiktoken datasets
+python prepare_data.py fineweb          # 下载 + 分词，输出约 20 GB 的 token 文件
+python train_gpt2.py --data ../data/fineweb_gpt2 --preset gpt2-124m --B 8 --compile
+# 中断之后加 --resume 接着训练
+```
+
+几点估算：
+
+1. **显存。** 参数、梯度和 AdamW 的两个矩都是 fp32，共 $$124\text{M} \times 16$$ 字节 ≈ 2 GB。激活值随 $$B$$ 线性增长。粗略估算：12 个 block 的激活在 $$B = 16$$ 时约 5 GB；logits 是 $$B \times T \times V$$，加上计算交叉熵时转成 fp32 的副本约 8 GB，合计约 13 GB，超过 3080 的显存。$$B = 8$$ 时约 7 GB，加上 2 GB 的状态，刚好放得下。放不下就用 `--B 4`，梯度累积的步数会自动加倍（$$B = 8$$ 时是 64，$$B = 4$$ 时是 128），每步的有效 batch 和训练结果都不变，只是更慢。
+2. **磁盘。** token 文件 100 亿 × 2 字节 = 20 GB，另外 Hugging Face 的下载缓存还要占几十 GB，分词完可以删掉。
+3. **时间。** 3080 的 bf16 算力约为 A100 的五分之一，按 8 张 A100 约 1.5 小时推算，一张 3080 跑完 100 亿 token 要两到三天。只跑十分之一（`--max_steps 1900`），几个小时就能得到一个能写出通顺英文的小模型。
+
+本文的脚本没有包含的两项：多卡数据并行（DDP，用 `torchrun` 启动，见 build-nanogpt [[4]](#ref-4) 和[大规模训练第 4 节](/deep-learning/large-scale-training/#4-数据并行ddp)），和 HellaSwag 评估（build-nanogpt 的 `hellaswag.py`）。单卡训练用不到前者；后者只影响评估，不影响训练。
+
+## 13. 总结
 
 | 部分 | 实现要点 | 对应的公式或数字 |
 |---|---|---|
@@ -623,11 +882,13 @@ I am not as I am not,
 | Block | pre-LN，两条残差 | [式 (3)](#eq-3) |
 | 输出 | 最终 LayerNorm；`lm_head` 和 `wte` 共享权重 | 参数量 124,439,808 |
 | 初始化 | std 0.02；`c_proj` 再乘 $$1/\sqrt{2L}$$ | 初始损失约 $$\ln V = 10.8$$ |
-| 训练 | 输入和目标错开一位；AdamW（0.9, 0.95），只衰减矩阵；预热 + 余弦；梯度裁剪 1.0 | $$C \approx 6ND$$ |
+| 数据 | 文档前加 `<\|endoftext\|>`，拼成一条 token 流；uint16 分片；验证集不重叠；取 $$BT+1$$ 个 token 错开一位 | 100 亿 token = 20 GB |
+| 训练 | AdamW（0.9, 0.95），只衰减矩阵；预热 + 余弦；梯度裁剪 1.0 | $$C \approx 6ND$$ |
+| 训练脚本 | 梯度累积（损失除以步数）、bf16 autocast、固定验证集评估、定期生成、checkpoint 存优化器和数据位置 | 每步 $$2^{19}$$ token |
 | 生成 | 截断到 $$T_{\max}$$，温度、top-k、top-p | |
 | 官方权重 | 四类 Conv1D 矩阵要转置；跳过掩码缓冲区 | |
 
-## 13. 自检
+## 14. 自检
 
 1. GPT-2 的一次前向里，哪几处改变了张量形状？其余部分为什么都是在宽度 $$d$$ 上做加法？
 2. 注意力分头时为什么是先 `view(B, T, h, d/h)` 再 `transpose(1, 2)`？反过来会怎样？
@@ -636,13 +897,17 @@ I am not as I am not,
 5. 权重共享为什么能省参数？代码上怎样正确地共享？数参数时要注意什么？
 6. 为什么写回残差流的投影层初始化要再乘 $$1/\sqrt{2L}$$？
 7. 刚初始化的 GPT-2，损失应该是多少？为什么忘了错位时，未训练的模型损失就偏低？
-8. AdamW 为什么只衰减矩阵、不衰减偏置和 LayerNorm？$$\beta_2$$ 为什么取 0.95？
-9. 梯度累积时损失要怎样处理？
-10. 加载官方权重时哪些矩阵要转置？为什么不能靠"形状对不上就转置"来判断？
-11. 小 GPT 在验证集上比最好的 n-gram 好多少？它好在哪里？
-12. 去掉因果掩码之后，训练损失和生成结果分别会怎样？为什么？
+8. 为什么把所有文档拼成一条长序列，而不是每篇文档单独 padding 到 1024？`<|endoftext|>` 起什么作用？
+9. token 文件为什么用 uint16 存？什么情况下不够用？
+10. 在 Tiny Shakespeare 上为什么要随机取窗口，FineWeb-Edu 上顺序读取却没有问题？
+11. AdamW 为什么只衰减矩阵、不衰减偏置和 LayerNorm？$$\beta_2$$ 为什么取 0.95？
+12. 梯度累积时损失要怎样处理？用 bf16 训练为什么不需要 `GradScaler`？
+13. 断点续训时，checkpoint 里除了模型权重还要存什么？
+14. 加载官方权重时哪些矩阵要转置？为什么不能靠"形状对不上就转置"来判断？
+15. 小 GPT 在验证集上比最好的 n-gram 好多少？它好在哪里？
+16. 去掉因果掩码之后，训练损失和生成结果分别会怎样？为什么？
 
-<details>
+<details markdown="1">
 <summary>参考答案</summary>
 
 1. 注意力内部（分头成 $$[B, h, T, d/h]$$，注意力分数 $$[B, h, T, T]$$）、MLP 中间层（$$4d$$）、最后的 logits（$$V$$）。其余每个子层的输出都加回残差流，所以必须保持宽度 $$d$$。
@@ -652,20 +917,26 @@ I am not as I am not,
 5. 输入 embedding 和输出层都是 $$V \times d$$，共享后只存一份（GPT-2 small 省 3860 万）。代码上让两个模块的 `weight` 指向同一个 `Parameter`；数参数时用 `model.parameters()`，它对共享张量只返回一次。
 6. 每个 block 往残差流里加两项，$$L$$ 层共 $$2L$$ 项，方差随层数线性累积；把这些层的初始权重缩小 $$\sqrt{2L}$$ 倍，累加后的方差与层数无关。
 7. 约 $$\ln 50257 \approx 10.8$$。权重共享时，输出给 token $$j$$ 的分数是隐藏向量和 $$W_E[j]$$ 的内积，而隐藏向量里本来就含有输入 token 的 embedding，所以"预测输入本身"天然得分更高。
-8. 偏置和 LayerNorm 参数是一维的、数量很少，衰减它们只会限制模型的平移和缩放能力，起不到正则化作用。$$\beta_2 = 0.95$$ 让二阶矩估计更快地忘掉旧梯度，梯度尖峰之后更新量更快恢复正常，大模型训练更稳定。
-9. 每个小 batch 的损失除以累积步数再 `backward()`，这样累加得到的梯度等于大 batch 的平均梯度。
-10. `attn.c_attn`、`attn.c_proj`、`mlp.c_fc`、`mlp.c_proj` 的权重（原实现是 Conv1D，形状为 `[in, out]`）。`attn.c_proj` 是方阵，不转置也不会报错，只会输出错误结果，所以必须按名字转置。
-11. 验证集从 2.63 bpc 降到 2.20 bpc。n-gram 只能对见过的上下文计数，上下文一长就过拟合；GPT 通过参数共享把相似的上下文映射到相似的表示，能用 128 个 token 的上下文而不过拟合，学到了角色名、诗行等长程格式。
-12. 前几百步正常，之后训练和验证损失突然掉到接近零：目标 $$x_{t+1}$$ 就在输入里，模型学会了直接抄。验证时同样没有掩码，所以验证损失也很低。生成时最后一个位置没有下一个 token 可抄，只会输出重复的片段。
+8. 每篇文档长度不同，单独 padding 会让短文档浪费大量计算；拼起来之后每个窗口都是真实的 token。`<|endoftext|>` 标出文档边界，告诉模型前面的内容和后面无关；生成时也可以用它作为"开始一篇新文档"的提示。
+9. GPT-2 的 id 都小于 65536，uint16 每个 token 只占 2 字节，100 亿 token 是 20 GB，用 int64 要 80 GB。词表超过 65536（如 Llama 3 的 128K）时要用 uint32。
+10. Tiny Shakespeare 是一整部按顺序排列的剧本，小实验一步只有 4096 个 token，顺序读取时一个 batch 全来自同一场戏，相邻几步的梯度高度相关（300 步时验证损失 4.46，随机窗口是 4.21）。FineWeb-Edu 的文档已经打乱，一步约 50 万 token、覆盖几百篇文档，顺序读取的 batch 本身就足够多样，还能保证每个 token 每个 epoch 恰好训练一次。
+11. 偏置和 LayerNorm 参数是一维的、数量很少，衰减它们只会限制模型的平移和缩放能力，起不到正则化作用。$$\beta_2 = 0.95$$ 让二阶矩估计更快地忘掉旧梯度，梯度尖峰之后更新量更快恢复正常，大模型训练更稳定。
+12. 每个小 batch 的损失除以累积步数再 `backward()`，这样累加得到的梯度等于大 batch 的平均梯度（忘了除，梯度是 $$k$$ 倍）。bf16 的指数位和 fp32 一样多，数值范围相同，小梯度不会下溢成零；fp16 的指数范围小，才需要 `GradScaler` 把损失放大再缩回来。
+13. 优化器状态（AdamW 的一阶、二阶矩）、当前步数（学习率调度要接着算）、DataLoader 的位置和随机数状态（不重复训练已经见过的数据）、全局随机数状态。只存权重，续训相当于换了一个优化器重新预热。
+14. `attn.c_attn`、`attn.c_proj`、`mlp.c_fc`、`mlp.c_proj` 的权重（原实现是 Conv1D，形状为 `[in, out]`）。`attn.c_proj` 是方阵，不转置也不会报错，只会输出错误结果，所以必须按名字转置。
+15. 验证集从 2.63 bpc 降到 2.20 bpc。n-gram 只能对见过的上下文计数，上下文一长就过拟合；GPT 通过参数共享把相似的上下文映射到相似的表示，能用 128 个 token 的上下文而不过拟合，学到了角色名、诗行等长程格式。
+16. 前几百步正常，之后训练和验证损失突然掉到接近零：目标 $$x_{t+1}$$ 就在输入里，模型学会了直接抄。验证时同样没有掩码，所以验证损失也很低。生成时最后一个位置没有下一个 token 可抄，只会输出重复的片段。
 
 </details>
 
-## 14. 要点回顾
+## 15. 要点回顾
 
 - GPT-2 = token embedding + 位置 embedding → $$L$$ 个 pre-LN block（因果自注意力 + MLP，各一条残差）→ 最终 LayerNorm → 与 embedding 共享权重的输出层。
 - 和官方 checkpoint 使用相同的模块名，参数量精确为 **124,439,808**；四个尺寸只改 $$L$$、$$h$$、$$d$$。
 - 注意力：一个线性层算出 Q、K、V，`view` 再 `transpose` 分头，`F.scaled_dot_product_attention(is_causal=True)` 完成掩码和缩放。
 - 初始化：std 0.02，写回残差流的投影层再乘 $$1/\sqrt{2L}$$；初始损失应接近 $$\ln V$$，否则先查实现。
+- 数据：每篇文档前加 `<|endoftext|>`，拼成一条 token 流，存成 uint16 分片；验证集和训练集不重叠；DataLoader 取 $$BT+1$$ 个 token，`x` 和 `y` 错开一位。单个有序文档（Tiny Shakespeare）要随机取窗口。
+- 训练脚本：梯度累积时损失除以累积步数；bf16 autocast 不需要 `GradScaler`；在固定的验证 token 上评估；checkpoint 要存优化器状态、步数和数据位置。
 - 训练配方：输入和目标错开一位；AdamW $$(0.9, 0.95)$$，只衰减矩阵；预热 + 余弦；梯度裁剪 1.0。GPU 上再加混合精度、`torch.compile`、FlashAttention 和梯度累积。
 - 加载官方权重时，四类 Conv1D 矩阵按名字转置。
 - 实验：289 万参数的小 GPT 在 Tiny Shakespeare 上 CPU 训练 18 分钟，验证集 2.20 bpc，好于最好的 n-gram（2.63），并学会了剧本的长程格式；去掉因果掩码后损失掉到 0.03，生成却只会重复，说明低得不正常的损失往往是信息泄露。
