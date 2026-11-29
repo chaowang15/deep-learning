@@ -1,5 +1,11 @@
-{%- comment -%} Date, reading time and tags under a post's h1 (notes.js moves it right after the h1). {%- endcomment -%}
+{%- comment -%} Roadmap position, date, reading time and tags under a post's h1 (notes.js moves it right after the h1). {%- endcomment -%}
+{%- include roadmap-index.html url=page.url %}
 <div class="note-meta" data-note-meta>
+  {%- if rm_idx != nil %}
+  {%- assign num = rm_idx | plus: 1 %}
+  <a class="note-meta-roadmap" href="{{ '/' | relative_url }}#stage-{{ rm_stage_i }}">阶段 {{ rm_stage_i }} · {{ rm_stage.name }} · 第 {% if num < 10 %}0{% endif %}{{ num }} 篇</a>
+  <span class="note-meta-sep">·</span>
+  {%- endif %}
   <time datetime="{{ page.date | date: '%Y-%m-%d' }}">{{ page.date | date: '%Y.%m.%d' }}</time>
   <span class="note-meta-sep">·</span>
   <span>约 {% include reading-time.html content=content %} 分钟</span>

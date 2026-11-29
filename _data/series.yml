@@ -1,38 +1,62 @@
-# Reading series shown as "上一篇 / 下一篇" at the bottom of each post.
-# `posts` lists page URLs in reading order. A post should be in at most one series.
-# New post: append its URL (e.g. /vit-clip/) where it fits in the reading order.
+# The learning roadmap: the one reading order for the whole site.
+# Each entry is a stage; `posts` lists page URLs in reading order.
+# The homepage groups cards by stage, numbers them 01, 02, ... across all
+# stages, and each post's "上一篇 / 下一篇" follows this global order.
+# New post: insert its URL into the stage where it fits. Numbers are computed,
+# never written by hand, and URLs never change.
+# A post with a `summary` that is not listed here shows up under "其他" on the homepage.
 
-- name: "生成模型主线"
+- name: "基础"
+  desc: "后面所有文章默认读者已经掌握的数学和神经网络知识。"
   posts:
     - /math-foundation/
     - /nn-basics/
+
+- name: "经典生成模型"
+  desc: "扩散模型之前的两类生成模型，ELBO、latent、对抗训练等概念在后面反复出现。"
+  posts:
     - /generative-models-1-vae/
     - /generative-models-2-gan/
+
+- name: "扩散模型核心"
+  desc: "从原理、从零实现到少步采样和统一视角：DDPM、DDIM、Flow Matching、Score SDE。"
+  posts:
     - /diffusion-study/
     - /ddpm-from-scratch/
     - /ddim/
     - /flow-matching/
     - /score-sde/
-    - /consistency-models/
+
+- name: "Transformer"
+  desc: "注意力机制、ViT 和 CLIP。Stable Diffusion 的文本编码器和 DiT 的主干都建立在这里。"
+  posts:
     - /transformer-study/
-    - /dit/
     - /vit-clip/
 
-- name: "Stable Diffusion 生态"
+- name: "Latent 扩散与主干网络"
+  desc: "把扩散搬进 latent 空间，拆解 Stable Diffusion，再用 Transformer 替换 U-Net。"
   posts:
     - /latent-diffusion/
     - /stable-diffusion/
+    - /dit/
+
+- name: "微调与控制"
+  desc: "在预训练的 Stable Diffusion 上做低成本微调，并加入空间和图像条件。"
+  posts:
     - /lora/
     - /controlnet/
     - /t2i-adapter/
     - /ip-adapter/
 
-- name: "实时视频与数字人"
+- name: "少步生成与实时视频"
+  desc: "从一两步生成的一致性模型，到实时视频扩散和数字人系统。"
   posts:
+    - /consistency-models/
     - /fast-video-diffusion/
     - /muse-realtime-avatar/
 
-- name: "训练与推理工程"
+- name: "工程专题"
+  desc: "多卡训练和推理加速，不依赖前面的内容，可以随时阅读。"
   posts:
     - /large-scale-training/
     - /efficient-inference/

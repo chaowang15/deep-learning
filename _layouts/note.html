@@ -23,7 +23,7 @@
       document.documentElement.setAttribute("data-theme", t);
     })();
   </script>
-  <link rel="stylesheet" href="/deep-learning/assets/notes.css?v=20261128za">
+  <link rel="stylesheet" href="/deep-learning/assets/notes.css?v=20261129a">
   <script>
     window.MathJax = {
       tex: {
@@ -85,7 +85,14 @@
 
     {%- if page.tag_panel %}
     <aside class="note-toc note-tag-panel" aria-label="Topics">
-      <div class="note-toc-title">Topics</div>
+      <div class="note-toc-title note-recent-title">最新文章</div>
+      <ol class="note-recent">
+        {%- assign recent = site.pages | where_exp: "p", "p.summary" | sort: "date" | reverse %}
+        {%- for n in recent limit: 5 %}
+        <li><a href="{{ n.url | relative_url }}">{{ n.title | split: "：" | first }}</a><time datetime="{{ n.date | date: '%Y-%m-%d' }}">{{ n.date | date: '%m.%d' }}</time></li>
+        {%- endfor %}
+      </ol>
+      <div class="note-toc-title note-topics-title">Topics</div>
       <p class="note-tag-panel-hint">点击标签筛选文章</p>
       {% include tag-filters.html grouped=true %}
     </aside>
@@ -113,9 +120,9 @@
     ↑
   </button>
 
-  <script src="/deep-learning/assets/notes.js?v=20261128x"></script>
+  <script src="/deep-learning/assets/notes.js?v=20261129a"></script>
   {%- if page.tag_panel %}
-  <script src="/deep-learning/assets/tags.js?v=20261128u"></script>
+  <script src="/deep-learning/assets/tags.js?v=20261129a"></script>
   {%- endif %}
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-S94YYNZWEY"></script>
   <script>
