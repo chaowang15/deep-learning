@@ -14,6 +14,7 @@
 | [`dit/`](dit/) | DiT 实现与实验 |
 | [`vitclip/`](vitclip/) | ViT 与 CLIP 实现与实验 |
 | [`adapters/`](adapters/) | ControlNet、T2I-Adapter、LoRA 实验（共用一个冻结的 Tiny U-Net） |
+| [`ldm/`](ldm/) | Latent Diffusion：KL 自编码器 + latent 扩散 + 像素对照 |
 | [`llm/`](llm/) | 大语言模型：BPE 分词器、n-gram 语言模型、GPT-2 从零实现与训练 |
 | [`systems/`](systems/) | 大规模训练与高效推理的示例代码 |
 | [`_template/`](_template/) | 新论文 / 新主题学习项目的骨架，复制后改名即可 |
@@ -40,7 +41,7 @@
 | 大规模训练、高效推理 | [`systems/`](systems/) | 见目录 README | 几秒到几分钟 |
 | 大语言模型基础 | [`llm/`](llm/) | `basics_exp.py` | 约 1 分钟 |
 | GPT-2 从零实现 | [`llm/`](llm/) | `gpt2.py`、`train_shakespeare.py`、`verify_pretrained.py` | 约 18 分钟 |
-| Latent Diffusion | 暂无 | 实验脚本当时没有保留，以后补 | |
+| Latent Diffusion | [`ldm/`](ldm/) | `ldm.py ae 4` → `ldm.py latent`（`pixel`、`ae 2/8` 可选） | 主线约 16 分钟，全部约 66 分钟 |
 | Stable Diffusion、IP-Adapter、Transformer、实时视频扩散、Muse | 无 | 只有页面上的代码片段，没有完整实验 | |
 
 约定：
