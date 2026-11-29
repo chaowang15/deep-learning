@@ -78,6 +78,11 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **VQ-VAE** | vector-quantized variational autoencoder | latent 是离散码本索引的 VAE。 | [VAE 与 VQ-VAE · 6. VQ-VAE：离散的 latent](/deep-learning/generative-models-1-vae/#6-vq-vae离散的-latent) |
 | **GAN** | generative adversarial network | 生成器和判别器对抗训练的生成模型。 | [GAN · 2. GAN 原理和推导](/deep-learning/generative-models-2-gan/#2-gan-原理和推导) |
 | **WGAN** | Wasserstein GAN | 用 Wasserstein 距离代替 JS 散度的 GAN，训练更稳定。 | [GAN · 4.2 WGAN 和 WGAN-GP](/deep-learning/generative-models-2-gan/#42-wgan-和-wgan-gp) |
+| **FID** | Fréchet Inception Distance | 生成图和真实图的 Inception 特征各拟合一个高斯，两者的 Fréchet 距离；越小越好。 | [生成模型的评测 · 4. FID](/deep-learning/metrics/#4-fid) |
+| **Inception Score** | IS | 生成图的类别预测是否明确、整体类别是否均匀；不看真实数据。 | [生成模型的评测 · 3. Inception Score](/deep-learning/metrics/#3-inception-score) |
+| **KID** | Kernel Inception Distance | 在特征上用多项式核算 MMD²，是 FID 的无偏替代。 | [生成模型的评测 · 5. KID](/deep-learning/metrics/#5-kid) |
+| **精确率与召回率** | precision and recall | 生成样本落在真实数据流形上的比例（质量）和真实样本被生成数据覆盖的比例（多样性）。 | [生成模型的评测 · 6. 精确率与召回率](/deep-learning/metrics/#6-精确率与召回率) |
+| **CLIP score** |  | 生成图和 prompt 的 CLIP 向量的余弦相似度，衡量图文一致性。 | [生成模型的评测 · 7. 条件生成：CLIP score](/deep-learning/metrics/#7-条件生成clip-score) |
 | **PatchGAN** |  | 对图像的每个局部块分别判真假的判别器。 | [GAN · 4.4 图像翻译：Pix2Pix、PatchGAN 和 CycleGAN](/deep-learning/generative-models-2-gan/#44-图像翻译pix2pixpatchgan-和-cyclegan) |
 | **VQGAN** | vector-quantized GAN | 加了感知损失和 PatchGAN 判别器的 VQ-VAE，重建更清晰。 | [GAN · 4.6 VQGAN](/deep-learning/generative-models-2-gan/#46-vqgan) |
 | **DDPM** | denoising diffusion probabilistic model | 逐步加噪、训练网络预测噪声、再逐步去噪的扩散模型。 | [扩散模型原理 · 1. 整体结构：前向过程与反向过程](/deep-learning/diffusion-study/#1-整体结构前向过程与反向过程)<br>另见 [DDPM 从零实现 · 0. 全文路线](/deep-learning/ddpm-from-scratch/#0-全文路线) |

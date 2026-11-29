@@ -70,6 +70,11 @@
     - {term: "VQ-VAE", en: "vector-quantized variational autoencoder", gloss: "latent 是离散码本索引的 VAE。", home: "/generative-models-1-vae/#sec-6"}
     - {term: "GAN", en: "generative adversarial network", gloss: "生成器和判别器对抗训练的生成模型。", home: "/generative-models-2-gan/#sec-2"}
     - {term: "WGAN", en: "Wasserstein GAN", aka: ["WGAN-GP"], gloss: "用 Wasserstein 距离代替 JS 散度的 GAN，训练更稳定。", home: "/generative-models-2-gan/#sec-4.2"}
+    - {term: "FID", en: "Fréchet Inception Distance", gloss: "生成图和真实图的 Inception 特征各拟合一个高斯，两者的 Fréchet 距离；越小越好。", home: "/metrics/#sec-4"}
+    - {term: "Inception Score", en: "IS", gloss: "生成图的类别预测是否明确、整体类别是否均匀；不看真实数据。", home: "/metrics/#sec-3"}
+    - {term: "KID", en: "Kernel Inception Distance", gloss: "在特征上用多项式核算 MMD²，是 FID 的无偏替代。", home: "/metrics/#sec-5"}
+    - {term: "精确率与召回率", en: "precision and recall", gloss: "生成样本落在真实数据流形上的比例（质量）和真实样本被生成数据覆盖的比例（多样性）。", home: "/metrics/#sec-6"}
+    - {term: "CLIP score", en: "", gloss: "生成图和 prompt 的 CLIP 向量的余弦相似度，衡量图文一致性。", home: "/metrics/#sec-7"}
     - {term: "PatchGAN", en: "", gloss: "对图像的每个局部块分别判真假的判别器。", home: "/generative-models-2-gan/#sec-4.4"}
     - {term: "VQGAN", en: "vector-quantized GAN", gloss: "加了感知损失和 PatchGAN 判别器的 VQ-VAE，重建更清晰。", home: "/generative-models-2-gan/#sec-4.6"}
     - {term: "DDPM", en: "denoising diffusion probabilistic model", gloss: "逐步加噪、训练网络预测噪声、再逐步去噪的扩散模型。", home: "/diffusion-study/#sec-1", also: ["/ddpm-from-scratch/#sec-0"]}
