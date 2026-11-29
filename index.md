@@ -12,6 +12,7 @@ tag_panel: true
 </p>
 
 <div class="tag-bar">
+  {% include category-nav.html row=true %}
   {% include tag-filters.html %}
 </div>
 
