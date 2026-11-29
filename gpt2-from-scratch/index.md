@@ -489,6 +489,30 @@ def from_pretrained(cls, name="gpt2"):
 > 1. **`c_attn.weight` 是 $$768 \times 2304$$，转不转置形状都对不上，容易发现；但 `attn.c_proj.weight` 是 $$768 \times 768$$ 的方阵，忘了转置不会报错**，只是输出全错。要按名字转置，不能靠"形状不对再转"。
 > 2. Hugging Face 的 checkpoint 里 `attn.bias` 不是偏置，而是一个下三角的掩码缓冲区，要跳过。
 
+**验证。** 在一台 MacBook 的 CPU 上（PyTorch 2.8、transformers 4.57）用上面的 `from_pretrained` 加载官方 124M 权重，和 Hugging Face 自己的 `GPT2LMHeadModel` 对同一个提示 "Hello, I'm a language model," 做前向，整个过程约 13 秒：
+
+| 检查项 | 结果 |
+|---|---|
+| 参数量 | 124,439,808 |
+| 两个实现的 logits 最大差 | **0.0**（逐位相同） |
+| 每个位置的 argmax 是否一致 | 是 |
+| 一段普通英文上的损失 | 3.22 nats / token |
+
+用本文的 `generate`（top-k 50）续写同一个提示，其中两条：
+
+```
+Hello, I'm a language model, so I can make sense of this syntax and do other things.
+
+In languages like Swift and C#, the last two operators are the most
+```
+
+```
+Hello, I'm a language model, a tool, a kind of humanist. In this case, I'm just
+a person who wants to give a new generation of students a new look
+```
+
+logits 逐位相同，说明结构、模块顺序、GELU 的近似形式、LayerNorm 的 $$\epsilon$$、权重共享和转置全部和官方一致。
+
 ## 10. 实验：在 Tiny Shakespeare 上训练小 GPT
 
 ### 10.1 设置
