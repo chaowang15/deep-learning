@@ -11,6 +11,10 @@ tag_panel: true
   这是我的深度学习技术博客，内容集中在数学基础、生成模型、Transformer 架构和代码实现细节。文章按从基础到前沿的顺序分成几个大类，从上往下读最连贯；也可以用标签按主题筛选。
 </p>
 
+<div class="search-trigger-wrap">
+  <button type="button" class="search-trigger search-trigger--inline" data-search-open><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>搜索全部文章…</span><kbd>/</kbd></button>
+</div>
+
 <div class="tag-bar">
   {% include category-nav.html row=true %}
   {% include tag-filters.html %}
