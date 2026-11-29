@@ -1,0 +1,16 @@
+{%- assign note = include.note -%}
+<article class="note-index-card" data-note-card data-tags="{% for t in note.tags %}{{ t | slugify }} {% endfor %}">
+  <a class="note-index-card-head" href="{{ note.url | relative_url }}">
+    <span class="note-index-card-title">{%- if include.num %}<span class="note-index-num">{% if include.num < 10 %}0{% endif %}{{ include.num }}</span>{% endif %}<strong>{{ note.title }}</strong></span>
+    <span class="note-index-card-meta"><span class="note-index-card-rt">约 {% include reading-time.html content=note.content %} 分钟</span></span>
+  </a>
+  <span class="note-index-summary">{{ note.summary }}</span>
+  {%- if note.tags %}
+  <span class="note-index-tags">
+    {%- for t in note.tags %}
+    {%- assign td = site.data.tags.tags | where: "name", t | first %}
+    <button type="button" class="tag-chip tag-chip--sm" data-group="{{ td.group | default: 'other' }}" data-filter="tag:{{ t | slugify }}" data-filter-label="{{ t }}" aria-pressed="false">{{ t }}</button>
+    {%- endfor %}
+  </span>
+  {%- endif %}
+</article>

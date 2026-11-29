@@ -7,6 +7,7 @@
   }
 
   const list = document.querySelector("[data-note-list]");
+  const stages = Array.from(document.querySelectorAll("[data-note-stage]"));
   const status = document.querySelector("[data-tag-status]");
   const statusKind = document.querySelector("[data-tag-status-kind]");
   const statusName = document.querySelector("[data-tag-status-name]");
@@ -78,6 +79,10 @@
     if (empty) {
       empty.hidden = shown > 0;
     }
+    // Hide a roadmap stage when none of its cards match the filter.
+    stages.forEach((stage) => {
+      stage.hidden = !stage.querySelector("[data-note-card]:not([hidden])");
+    });
 
     if (updateUrl) {
       const url = filter ? `#${filter.replace(":", "=")}` : location.pathname + location.search;

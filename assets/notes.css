@@ -991,6 +991,130 @@ a {
   font-weight: 650;
 }
 
+/* ---------- Roadmap stages on the homepage ---------- */
+
+.note-index-list {
+  gap: 34px;
+}
+
+.note-stage {
+  display: grid;
+  gap: 12px;
+  scroll-margin-top: 84px;
+}
+
+.note-stage[hidden] {
+  display: none;
+}
+
+.note-stage-head {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+  align-items: baseline;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--note-border);
+}
+
+.note-stage-no {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--note-accent) 12%, transparent);
+  color: var(--note-accent);
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.note-stage-name {
+  color: var(--note-text);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.note-stage-desc {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+  color: var(--note-muted);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.note-index-card-title {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.note-index-num {
+  flex: 0 0 auto;
+  color: var(--note-accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.note-meta-roadmap {
+  color: var(--note-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.note-meta-roadmap:hover {
+  text-decoration: underline;
+}
+
+.series-nav-stage {
+  margin-top: 10px;
+  color: var(--note-text);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.series-nav-all .series-nav-stage + ol {
+  margin-top: 4px;
+}
+
+/* Sidebar: newest posts */
+.note-topics-title {
+  margin-top: 22px;
+}
+
+.note-recent {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+}
+
+.note-recent li {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+
+.note-recent a {
+  overflow: hidden;
+  color: var(--note-text);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-recent a:hover {
+  color: var(--note-accent);
+}
+
+.note-recent time {
+  flex: 0 0 auto;
+  color: var(--note-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
 /* ---------- Dark theme ---------- */
 
 [data-theme="dark"] {
