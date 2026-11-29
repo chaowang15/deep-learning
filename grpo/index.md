@@ -522,7 +522,7 @@ def train_grpo(model, ref, sample_tasks, steps=100, P=32, G=8, lr=1e-5, beta=0.0
 
 > **易错点**
 > - `old` 必须在任何一次更新之前算好，并且不带梯度。如果每个小批都用当前模型重新算 `old`，比率永远是 1，裁剪形同虚设。
-> - 参考模型要在 `eval` 模式下，并且不参与优化器。模型里有 dropout（见[神经网络基础第 6.3 节](/deep-learning/nn-basics/#sec-6.3)） 时，`old` 和 `ref` 也都要在 `eval` 模式下算。
+> - 参考模型要在 `eval` 模式下，并且不参与优化器。模型里有 dropout（见[神经网络基础第 6.3 节](/deep-learning/nn-basics/#63-dropout)） 时，`old` 和 `ref` 也都要在 `eval` 模式下算。
 > - 采样占了绝大部分时间：本文的实验里，一步中生成 256 个回答的时间是两次梯度更新的好几倍。真实系统用 vLLM 一类推理引擎专门负责采样（见[高效推理](/deep-learning/efficient-inference/)）。
 
 ## 6. 实验一：纠正示范里的错误
@@ -554,7 +554,7 @@ GRPO 每步取 32 个训练提示（三种技能随机混合），每个提示�
 
 几点观察：
 
-1. **GRPO 稳定地把采样答对率从 70% 提到 87%**，曲线单调上升，没有出现上一篇 DPO（$$\beta = 0.1$$）那种先升后降：DPO 的偏好对是固定的，训练久了会在这一批数据上过拟合；GRPO 每一步都用当前模型重新采样，模型已经学会的题自动变成“全对的组”，不再产生梯度（训练后期每批里约一半的组全对）。
+1. **GRPO 稳定地把采样答对率从 70% 提到 87%**，曲线单调上升，没有出现上一篇 DPO（$$\beta = 0.1$$）那种先升后降：DPO 的偏好对是固定的，训练久了会在这一批数据上过拟合（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-欠拟合过拟合与泛化)）；GRPO 每一步都用当前模型重新采样，模型已经学会的题自动变成“全对的组”，不再产生梯度（训练后期每批里约一半的组全对）。
 2. **贪心答对率没有下降**（91.3%），说明它没有破坏模型原有的能力；KL 一直很小（< 0.03）。
 3. **最终结果和 RFT 几乎一样。** 这个任务里奖励只有 0/1，对的回答本来就占多数，“推高对的”（RFT）和“推高对的、同时压低错的”（GRPO）效果相近。DeepSeekMath [[1]](#ref-1) 在 7B 模型的数学题上的比较是：在线 RFT 好于离线 RFT，GRPO 又好于在线 RFT，原因正是 GRPO 能按奖励的高低给出不同大小、可正可负的梯度系数。
 
@@ -728,7 +728,7 @@ trainer = GRPOTrainer(
                     scale_rewards="group",   # 除以组内标准差；"none" 即 Dr. GRPO
                     loss_type="dapo"),       # token 级平均；"grpo" 是式 (6) 的按回答平均
 )
-trainer.train()     # 日志里的 reward、reward_std、kl、clip_ratio、completions/mean_length 就是第 5.5 节的指标
+trainer.train()     # 日志里的 reward、kl、clip_ratio、completions/mean_length 对应第 5.5 节的指标
 ```
 
 几处和本文的对应关系：
