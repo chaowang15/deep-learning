@@ -6,6 +6,7 @@
 |---|---|
 | [`foundations/`](foundations/) | 数学基础、神经网络基础两篇的数值验证和小实验 |
 | [`diffusion/`](diffusion/) | DDPM 从零实现，一个阶段一个 notebook |
+| [`pixelcnn/`](pixelcnn/) | 生成模型概览：PixelCNN（masked convolution）实验 |
 | [`vae/`](vae/) | VAE / VQ-VAE 实验 |
 | [`gan/`](gan/) | GAN / DCGAN / WGAN-GP / VQGAN 实验 |
 | [`flow/`](flow/) | Flow Matching / Rectified Flow 实验 |
@@ -29,6 +30,7 @@
 | 数学基础、神经网络基础 | [`foundations/`](foundations/) | `math_checks.py`、`nn_checks.py` | 几秒 |
 | DDPM 从零实现 | [`diffusion/`](diffusion/) | `src/`、`notebooks/00–05`、`pytest` | 训练约 25 分钟 |
 | DDIM | [`diffusion/`](diffusion/) | `src/sample.py`（`sample_ddim`、`ddim_invert`）、`tests/test_sample.py` | 几秒（画图脚本未保留） |
+| 生成模型概览 | [`pixelcnn/`](pixelcnn/) | `check_mask.py`、`pixelcnn_exp.py`（数据同 `vae/`） | 约 12 分钟 |
 | VAE / VQ-VAE | [`vae/`](vae/) | `vae_exp.py`、`vae_sigma.py`、`vqvae_exp.py` | 约 22 分钟 |
 | GAN | [`gan/`](gan/) | `toy_exp.py`、`mnist_gan.py`、`vqgan.py` | 约 12 分钟 |
 | Flow Matching | [`flow/`](flow/) | `toy_exp.py`、`fmnist_fm.py` | 约 20 分钟 |

@@ -133,7 +133,7 @@ VAE 全称是 Variational AutoEncoder（变分自编码器，见[神经网络基
 
 不妨假设 $Z$ 有一个先验分布 $P(Z)$。一个合理的选择是标准正态分布 $\mathcal{N}(0, I)$，用来描述头发长短、年龄大小、笑容大小这类连续属性。那么如何生成 $X$？如下图，可以设计一个 Decoder，记它的参数为 $\theta$：先从 $Z$ 的分布中采样得到一个取值 $z$，再将它输入 Decoder 得到 $X$。
 
-![用 Decoder 网络表示 p(x|z)](/deep-learning/assets/generative-models/Untitled%2024.png)
+![用 Decoder 网络表示 p(x\|z)](/deep-learning/assets/generative-models/Untitled%2024.png)
 
 我们的最终目标始终是：**让模型生成的 X 尽可能像真实数据**。用数学语言表示，目标和 FVBN 一致：最大化 $P(X)$ 这个似然，只是此时它由 Decoder 网络 $\theta$ 决定：
 
@@ -600,7 +600,7 @@ $$\sigma^2$$ 越小，重建越准、KL 越大、用到的维度越多；$$\sigm
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models-1-vae/vae_latent2d.png" alt="二维 latent 空间">
-<figcaption>左：测试集每张图的编码均值 μ(x)，按类别着色。同类聚在一起，整体大致占据 N(0, I) 的高概率区域，没有[第 1 节](#1-背景和初衷-background)那样的大片空白。右：在 z 平面的网格上解码（坐标取标准正态的分位点）。相邻位置的图像平滑过渡：鞋类在下方，上衣在上方，裤子在左侧，包在右侧，和左图的类别分布一致。</figcaption>
+<figcaption>左：测试集每张图的编码均值 μ(x)，按类别着色。同类聚在一起，整体大致占据 N(0, I) 的高概率区域，没有<a href="#1-背景和初衷-background">第 1 节</a>那样的大片空白。右：在 z 平面的网格上解码（坐标取标准正态的分位点）。相邻位置的图像平滑过渡：鞋类在下方，上衣在上方，裤子在左侧，包在右侧，和左图的类别分布一致。</figcaption>
 </figure>
 
 ## 5. VAE 变种: 卷积 VAE (Convolutional VAE, or Conv-VAE)
@@ -921,12 +921,12 @@ perplexity 定义为 $$\exp\big(-\sum_k p_k \log p_k\big)$$，$$p_k$$ 是码字 
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models-1-vae/vq_recon.png" alt="VAE 和 VQ-VAE 的重建对比">
-<figcaption>第 1 行：测试图像。第 2 行：[第 4.3 节](#43-实验正确的-loss-和尺度写错的-loss)的 VAE 用编码均值 μ 重建，只保留了大致的类别和轮廓，凉鞋变成了实心的鞋、印花消失。第 3 行：VQ-VAE 用 7×7 个索引重建，镂空的凉鞋、毛衣上的图案、包的提手都保留了下来。</figcaption>
+<figcaption>第 1 行：测试图像。第 2 行：<a href="#43-实验正确的-loss-和尺度写错的-loss">第 4.3 节</a>的 VAE 用编码均值 μ 重建，只保留了大致的类别和轮廓，凉鞋变成了实心的鞋、印花消失。第 3 行：VQ-VAE 用 7×7 个索引重建，镂空的凉鞋、毛衣上的图案、包的提手都保留了下来。</figcaption>
 </figure>
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models-1-vae/vq_samples.png" alt="VQ-VAE 的生成结果">
-<figcaption>上：用 [6.4 节](#64-第二阶段学习先验)的 Transformer 先验逐个采样 49 个索引，再查码本、解码，生成了裤子、上衣、包、运动鞋等不同类别。下：49 个索引各自从 64 个码字中均匀随机抽取，解码出来是没有意义的纹理拼贴。码本和 Decoder 完全相同，区别只在先验。这说明 VQ-VAE 本身不能直接生成，必须有第二阶段的先验。</figcaption>
+<figcaption>上：用 <a href="#64-第二阶段学习先验">6.4 节</a>的 Transformer 先验逐个采样 49 个索引，再查码本、解码，生成了裤子、上衣、包、运动鞋等不同类别。下：49 个索引各自从 64 个码字中均匀随机抽取，解码出来是没有意义的纹理拼贴。码本和 Decoder 完全相同，区别只在先验。这说明 VQ-VAE 本身不能直接生成，必须有第二阶段的先验。</figcaption>
 </figure>
 
 ### 6.6 常用的改进

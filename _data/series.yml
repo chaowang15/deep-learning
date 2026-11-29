@@ -13,8 +13,9 @@
     - /glossary/
 
 - name: "经典生成模型"
-  desc: "扩散模型之前的两类生成模型，ELBO、latent、对抗训练等概念在后面反复出现。"
+  desc: "生成模型的分类和自回归模型，以及扩散模型之前的两类生成模型 VAE 和 GAN。ELBO、latent、对抗训练等概念在后面反复出现。"
   posts:
+    - /generative-models/
     - /generative-models-1-vae/
     - /generative-models-2-gan/
 

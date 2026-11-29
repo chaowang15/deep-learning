@@ -92,6 +92,9 @@ tags:
   - name: VQ-VAE
     zh: "VQ-VAE"
     group: named
+  - name: PixelCNN
+    zh: "PixelCNN"
+    group: named
   - name: ControlNet
     zh: "ControlNet"
     group: named
