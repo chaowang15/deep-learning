@@ -83,6 +83,9 @@ tags:
   - name: Llama
     zh: "Llama 系列"
     group: named
+  - name: DPO
+    zh: "DPO 偏好优化"
+    group: named
   - name: BPE
     zh: "BPE 分词"
     group: named

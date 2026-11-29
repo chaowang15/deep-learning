@@ -116,9 +116,16 @@
     - {term: "scaling law", gloss: "损失随参数量、数据量、算力按幂律下降的经验规律。", home: "/llm-basics/#sec-6.1"}
     - {term: "Chinchilla", gloss: "给定算力下参数量和训练 token 数的最优配比，约 1:20。", home: "/llm-basics/#sec-6.2"}
     - {term: "上下文学习", aka: ["in-context learning", "few-shot"], gloss: "不更新参数，只在提示里给几个例子，模型就能完成新任务。", home: "/llm-basics/#sec-7.1"}
-    - {term: "SFT", aka: ["监督微调"], gloss: "用人工写的指令-回答对继续训练预训练模型。", home: "/llm-basics/#sec-7.2"}
-    - {term: "RLHF", gloss: "用人类偏好训练奖励模型，再用强化学习优化语言模型。", home: "/llm-basics/#sec-7.3"}
-    - {term: "DPO", gloss: "不训练奖励模型，直接用偏好对优化语言模型。", home: "/llm-basics/#sec-7.4"}
+    - {term: "SFT", aka: ["监督微调"], gloss: "用示范对话继续训练预训练模型，损失和预训练相同，只在回答部分计算。", home: "/sft-dpo/#sec-4", also: ["/llm-basics/#sec-7.2"]}
+    - {term: "RLHF", gloss: "用人类偏好训练奖励模型，再用强化学习优化语言模型。", home: "/llm-basics/#sec-7.3", also: ["/sft-dpo/#sec-6.1"]}
+    - {term: "DPO", gloss: "不训练奖励模型，直接用偏好对优化语言模型：提高好回答、降低差回答相对参考模型的对数概率。", home: "/sft-dpo/#sec-6", also: ["/llm-basics/#sec-7.4"]}
+    - {term: "对话模板", aka: ["chat template"], gloss: "把对话（角色和内容）转成模型输入序列的规则，用特殊 token 标出谁在说话、一轮在哪里结束。", home: "/sft-dpo/#sec-3.1"}
+    - {term: "偏好对", aka: ["偏好数据"], gloss: "同一个提示下一好（chosen）一差（rejected）的两个回答，偏好优化的训练数据。", home: "/sft-dpo/#sec-5.2"}
+    - {term: "on-policy", gloss: "训练数据由当前模型自己生成；来自其他模型的数据叫 off-policy。", home: "/sft-dpo/#sec-5.2"}
+    - {term: "Bradley–Terry 模型", aka: ["Bradley-Terry"], gloss: "假设 A 好于 B 的概率是两者得分之差的 sigmoid；奖励模型和 DPO 都建立在它上面。", home: "/sft-dpo/#sec-6.1"}
+    - {term: "隐式奖励", aka: ["implicit reward"], gloss: "β 乘以策略和参考模型对数概率之比；DPO 训练的模型本身就定义了这个奖励。", home: "/sft-dpo/#sec-6.3"}
+    - {term: "参考模型", aka: ["reference model"], gloss: "偏好优化中冻结的 SFT 模型，策略的变化都相对它来衡量，并受 β 约束不偏离太远。", home: "/sft-dpo/#sec-6.5"}
+    - {term: "RFT", aka: ["rejection sampling fine-tuning"], gloss: "从模型自己的采样里挑出好的（如答对的）回答，再用它们做 SFT。", home: "/sft-dpo/#sec-8"}
     - {term: "权重共享", aka: ["weight tying"], skip: ["nn-basics"], gloss: "输入 embedding 和输出层用同一个矩阵。", home: "/gpt2-from-scratch/#sec-5.1"}
     - {term: "pre-LN", aka: ["pre-norm"], gloss: "归一化放在子层之前、残差流本身不归一化的 block 结构。", home: "/gpt2-from-scratch/#sec-4.2"}
     - {term: "RoPE", gloss: "按位置旋转 Q 和 K，让注意力分数只依赖相对位置。", home: "/gpt2-to-llama/#sec-4"}

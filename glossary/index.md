@@ -128,9 +128,16 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **scaling law** | 损失随参数量、数据量、算力按幂律下降的经验规律。 | [LLM 基础 · 6.1 损失随规模按幂律下降](/deep-learning/llm-basics/#61-损失随规模按幂律下降) |
 | **Chinchilla** | 给定算力下参数量和训练 token 数的最优配比，约 1:20。 | [LLM 基础 · 6.2 Chinchilla：算力最优的配比](/deep-learning/llm-basics/#62-chinchilla算力最优的配比) |
 | **上下文学习（in-context learning、few-shot）** | 不更新参数，只在提示里给几个例子，模型就能完成新任务。 | [LLM 基础 · 7.1 上下文学习](/deep-learning/llm-basics/#71-上下文学习) |
-| **SFT（监督微调）** | 用人工写的指令-回答对继续训练预训练模型。 | [LLM 基础 · 7.2 监督微调（SFT）](/deep-learning/llm-basics/#72-监督微调sft) |
-| **RLHF** | 用人类偏好训练奖励模型，再用强化学习优化语言模型。 | [LLM 基础 · 7.3 RLHF：用人的偏好继续优化](/deep-learning/llm-basics/#73-rlhf用人的偏好继续优化) |
-| **DPO** | 不训练奖励模型，直接用偏好对优化语言模型。 | [LLM 基础 · 7.4 DPO：不训练奖励模型](/deep-learning/llm-basics/#74-dpo不训练奖励模型) |
+| **SFT（监督微调）** | 用示范对话继续训练预训练模型，损失和预训练相同，只在回答部分计算。 | [后训练实战 · 4. SFT](/deep-learning/sft-dpo/#4-sft)<br>另见 [LLM 基础 · 7.2 监督微调（SFT）](/deep-learning/llm-basics/#72-监督微调sft) |
+| **RLHF** | 用人类偏好训练奖励模型，再用强化学习优化语言模型。 | [LLM 基础 · 7.3 RLHF：用人的偏好继续优化](/deep-learning/llm-basics/#73-rlhf用人的偏好继续优化)<br>另见 [后训练实战 · 6.1 RLHF 的目标](/deep-learning/sft-dpo/#61-rlhf-的目标) |
+| **DPO** | 不训练奖励模型，直接用偏好对优化语言模型：提高好回答、降低差回答相对参考模型的对数概率。 | [后训练实战 · 6. DPO 的推导](/deep-learning/sft-dpo/#6-dpo-的推导)<br>另见 [LLM 基础 · 7.4 DPO：不训练奖励模型](/deep-learning/llm-basics/#74-dpo不训练奖励模型) |
+| **对话模板（chat template）** | 把对话（角色和内容）转成模型输入序列的规则，用特殊 token 标出谁在说话、一轮在哪里结束。 | [后训练实战 · 3.1 特殊 token 和模板](/deep-learning/sft-dpo/#31-特殊-token-和模板) |
+| **偏好对（偏好数据）** | 同一个提示下一好（chosen）一差（rejected）的两个回答，偏好优化的训练数据。 | [后训练实战 · 5.2 偏好从哪来](/deep-learning/sft-dpo/#52-偏好从哪来) |
+| **on-policy** | 训练数据由当前模型自己生成；来自其他模型的数据叫 off-policy。 | [后训练实战 · 5.2 偏好从哪来](/deep-learning/sft-dpo/#52-偏好从哪来) |
+| **Bradley–Terry 模型（Bradley-Terry）** | 假设 A 好于 B 的概率是两者得分之差的 sigmoid；奖励模型和 DPO 都建立在它上面。 | [后训练实战 · 6.1 RLHF 的目标](/deep-learning/sft-dpo/#61-rlhf-的目标) |
+| **隐式奖励（implicit reward）** | β 乘以策略和参考模型对数概率之比；DPO 训练的模型本身就定义了这个奖励。 | [后训练实战 · 6.3 把奖励写成策略的函数](/deep-learning/sft-dpo/#63-把奖励写成策略的函数) |
+| **参考模型（reference model）** | 偏好优化中冻结的 SFT 模型，策略的变化都相对它来衡量，并受 β 约束不偏离太远。 | [后训练实战 · 6.5 β 和参考模型](/deep-learning/sft-dpo/#65-β-和参考模型) |
+| **RFT（rejection sampling fine-tuning）** | 从模型自己的采样里挑出好的（如答对的）回答，再用它们做 SFT。 | [后训练实战 · 8. 实验](/deep-learning/sft-dpo/#8-实验) |
 | **权重共享（weight tying）** | 输入 embedding 和输出层用同一个矩阵。 | [GPT-2 从零实现 · 5.1 Embedding、权重共享和前向](/deep-learning/gpt2-from-scratch/#51-embedding权重共享和前向) |
 | **pre-LN（pre-norm）** | 归一化放在子层之前、残差流本身不归一化的 block 结构。 | [GPT-2 从零实现 · 4.2 Block：pre-LN 和残差流](/deep-learning/gpt2-from-scratch/#42-blockpre-ln-和残差流) |
 | **RoPE** | 按位置旋转 Q 和 K，让注意力分数只依赖相对位置。 | [从 GPT-2 到 Llama · 4. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码) |

@@ -16,6 +16,7 @@
 | [`adapters/`](adapters/) | ControlNet、T2I-Adapter、LoRA 实验（共用一个冻结的 Tiny U-Net） |
 | [`ldm/`](ldm/) | Latent Diffusion：KL 自编码器 + latent 扩散 + 像素对照 |
 | [`llm/`](llm/) | LLM：BPE 分词器、n-gram 语言模型、GPT-2 从零实现与训练 |
+| [`posttrain/`](posttrain/) | 后训练：SFT、DPO、RFT（玩具任务上的小 Llama） |
 | [`systems/`](systems/) | 大规模训练与高效推理的示例代码 |
 | [`_template/`](_template/) | 新论文 / 新主题学习项目的骨架，复制后改名即可 |
 
@@ -42,6 +43,7 @@
 | LLM 基础 | [`llm/`](llm/) | `basics_exp.py` | 约 1 分钟 |
 | GPT-2 从零实现 | [`llm/`](llm/) | `gpt2.py`、`train_shakespeare.py`、`verify_pretrained.py`；数据和完整训练脚本 `prepare_data.py` → `train_gpt2.py`、`train_checks.py` | 约 18 分钟（`train_gpt2.py --preset tiny` 约 20 分钟） |
 | 从 GPT-2 到 Llama | [`llm/`](llm/) | `llama.py`、`llama_checks.py`、`llama_exp.py ladder / extrap / kvcache` | 约 40 分钟 |
+| 后训练实战：SFT 和 DPO | [`posttrain/`](posttrain/) | `pretrain.py` → `exp.py sft` → `exp.py noisy`（`exp.py dpo` 是第 8.1 节的对照，`exp.py figs` 画图） | 预训练约 18 分钟，每个实验 15–25 分钟 |
 | Latent Diffusion | [`ldm/`](ldm/) | `ldm.py ae 4` → `ldm.py latent`（`pixel`、`ae 2/8` 可选） | 主线约 16 分钟，全部约 66 分钟 |
 | Stable Diffusion、IP-Adapter、Transformer、实时视频扩散、Muse | 无 | 只有页面上的代码片段，没有完整实验 | |
 
