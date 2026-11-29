@@ -21,9 +21,9 @@ description: "Diffusion Transformers from scratch: why replace the U-Net, patchi
 
 # DiT：用 Transformer 做扩散模型的主干网络
 
-前面几篇讲的都是扩散模型"怎么训练、怎么采样"：[DDPM](/deep-learning/ddpm-from-scratch/) 预测噪声，[DDIM](/deep-learning/ddim/) 解 ODE，[Flow Matching](/deep-learning/flow-matching/) 预测速度。这些方法对网络只有一个要求：**输入带噪的图像 $$z_t$$ 和条件（时间 $$t$$、类别或文本），输出一个同样大小的张量**。从 DDPM 到 Stable Diffusion 1.5/2/XL，这个网络一直是 U-Net。
+前面几篇讲的都是扩散模型"怎么训练、怎么采样"：[DDPM](/deep-learning/ddpm-from-scratch/) 预测噪声，[DDIM](/deep-learning/ddim/) 解 ODE，[Flow Matching](/deep-learning/flow-matching/) 预测速度。这些方法对网络只有一个要求：**输入带噪的图像 $$z_t$$ 和条件（时间 $$t$$、类别或文本），输出一个同样大小的张量**。从 DDPM 到 Stable Diffusion 1.5（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)）/2/XL，这个网络一直是 U-Net。
 
-DiT（Diffusion Transformer，Peebles 和 Xie，2023）[[1]](#ref-1) 把 U-Net 换成了一个几乎不加修改的标准 Transformer。它证明了 U-Net 的卷积结构不是扩散模型必需的，并且 Transformer 主干的生成质量随计算量稳定提升。此后的 Sora、Stable Diffusion 3、FLUX、Movie Gen、Wan 等主流图像和视频生成模型，主干都是 DiT 的变体。
+DiT（Diffusion Transformer，Peebles 和 Xie，2023）[[1]](#ref-1) 把 U-Net 换成了一个几乎不加修改的标准 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）。它证明了 U-Net 的卷积结构不是扩散模型必需的，并且 Transformer 主干的生成质量随计算量稳定提升。此后的 Sora、Stable Diffusion 3、FLUX、Movie Gen、Wan 等主流图像和视频生成模型，主干都是 DiT 的变体。
 
 本文的记号和前面各篇一致：扩散在 latent 空间进行时，输入记作 $$z_t$$（和 [Stable Diffusion](/deep-learning/stable-diffusion/)、[LDM](/deep-learning/latent-diffusion/) 篇相同）；DiT 论文里记作 $$x_t$$。像素空间的实验中 $$z_t$$ 就是图像本身。
 
@@ -40,13 +40,13 @@ DiT（Diffusion Transformer，Peebles 和 Xie，2023）[[1]](#ref-1) 把 U-Net �
 
 ## 背景
 
-本节介绍后文用到的基础知识和基本概念。熟悉 ViT 和 Stable Diffusion U-Net 结构的读者可以直接阅读[第 0 节](#0-全文路线)。
+本节介绍后文用到的基础知识和基本概念。熟悉 ViT（见[ViT 和 CLIP 篇第 2 节](/deep-learning/vit-clip/#2-vit)） 和 Stable Diffusion U-Net 结构的读者可以直接阅读[第 0 节](#0-全文路线)。
 
 ### 前置知识
 
-- **Transformer**：self-attention、多头注意力、LayerNorm、残差和前馈网络。见 [Transformer](/deep-learning/transformer-study/)。DiT 只用到 encoder 部分（没有 causal mask，也没有 decoder）。
+- **Transformer**：self-attention、多头注意力、LayerNorm（见[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)）、残差（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)）和前馈网络。见 [Transformer](/deep-learning/transformer-study/)。DiT 只用到 encoder 部分（没有 causal mask，也没有 decoder）。
 - **U-Net 主干**：时间嵌入、ResBlock、下采样/上采样、skip connection、cross-attention。见 [Stable Diffusion 拆解第 5 节](/deep-learning/stable-diffusion/#5-u-net带时间和文本条件的去噪网络)、[第 6 节](/deep-learning/stable-diffusion/#6-精确的-sd-15-u-net逐模块实现)和 [DDPM 第 5 节](/deep-learning/ddpm-from-scratch/#5-噪声预测网络)。
-- **latent 空间**：自编码器把 $$256 \times 256 \times 3$$ 的图像压成 $$32 \times 32 \times 4$$ 的 latent，扩散在 latent 里进行。见 [LDM](/deep-learning/latent-diffusion/)。
+- **latent 空间**：自编码器（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-autoencoder)）把 $$256 \times 256 \times 3$$ 的图像压成 $$32 \times 32 \times 4$$ 的 latent，扩散在 latent 里进行。见 [LDM](/deep-learning/latent-diffusion/)。
 - **训练目标**：DiT 论文用 DDPM（预测噪声 $$\epsilon$$，外加学习方差），本文的实验用 [Flow Matching](/deep-learning/flow-matching/)（预测速度 $$\epsilon - z_0$$）。主干网络和训练目标是两件独立的事，[第 6 节](#6-训练和采样)会说明换目标时网络只需改输出通道数。
 
 ### 为什么要用 DiT
@@ -80,7 +80,7 @@ U-Net 并不是一个"差"的结构，它适合图像有明确的原因：
 
 1. **设计空间大，全靠经验。** 每一级的通道数、每级几个残差块、哪几级加注意力、注意力头数、条件怎样注入，都是需要调的超参数。ADM 论文的大部分篇幅就是在做这些消融；SDXL 又重新调了一遍。模型规模变化后，原来的最优配置不一定还是最优。
 2. **没有清楚的缩放规律。** 想用 10 倍的算力训练一个更好的模型时，U-Net 没有一个"往哪个方向加"的明确答案：加通道、加层数、还是在更高分辨率加注意力，效果都不一样，也很难预测。
-3. **全局交互有限。** 卷积的感受野是局部的；自注意力的代价随位置数平方增长，所以 U-Net 只在低分辨率层加注意力，高分辨率层的像素之间不能直接交换信息，全局一致性要靠一次次下采样间接获得。
+3. **全局交互有限。** 卷积的感受野（见[神经网络基础第 7.2 节](/deep-learning/nn-basics/#72-下采样与感受野)）是局部的；自注意力的代价随位置数平方增长，所以 U-Net 只在低分辨率层加注意力，高分辨率层的像素之间不能直接交换信息，全局一致性要靠一次次下采样间接获得。
 4. **难以和其他模态统一。** 文本、音频、视频帧都是序列。U-Net 只能通过 cross-attention 单向地"读"文本；做视频时要在空间卷积之外另加时间卷积和时间注意力层，结构越来越复杂。
 5. **工程生态是分开的。** 2020 年以后，大规模训练的基础设施（FlashAttention、张量并行和序列并行、混合精度、各种推理优化）几乎都是围绕 Transformer 发展的。U-Net 的卷积和多分辨率结构很难直接用上这些工具。
 
@@ -148,7 +148,7 @@ DiT 的输入部分直接来自 ViT [[3]](#ref-3)。ViT 做图像分类的流程
 3. 加上位置编码（否则 Transformer 不知道每块原来在哪里），再在最前面加一个可学习的 `[CLS]` token；
 4. 经过若干层标准的 Transformer encoder，取 `[CLS]` 位置的输出做分类。
 
-DiT 沿用了 1–2 步和位置编码，但不需要 `[CLS]`：扩散要对**每个位置**都输出预测值，所以每个 token 的输出都要用到。下一篇 ViT 与 CLIP 会更详细地介绍 ViT 本身。
+DiT 沿用了 1–2 步和位置编码，但不需要 `[CLS]`：扩散要对**每个位置**都输出预测值，所以每个 token 的输出都要用到。下一篇 ViT 与 CLIP（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)） 会更详细地介绍 ViT 本身。
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 300" role="img" aria-label="DiT 的整体数据流">
@@ -327,7 +327,7 @@ def get_2d_sincos_pos_embed(D, grid_size):
 > **易错点**
 >
 > 1. **编码和 token 的顺序要一致。** 卷积输出 `flatten(2)` 后 token 按行优先排列（先第 0 行的所有列），`meshgrid(..., indexing="xy")` 得到的网格也是行优先，第 $$k$$ 个 token 位于第 $$\lfloor k / (I/p) \rfloor$$ 行、第 $$k \bmod (I/p)$$ 列。换成 `indexing="ij"` 会把行列对调。
-> 2. **固定编码不能换分辨率直接用可学习编码的权重。** DiT 用固定编码的好处之一是换分辨率时只需重新计算这张表；后来的 SD3、FLUX 改用 RoPE 或可插值的编码来支持多种分辨率和长宽比。
+> 2. **固定编码不能换分辨率直接用可学习编码的权重。** DiT 用固定编码的好处之一是换分辨率时只需重新计算这张表；后来的 SD3、FLUX 改用 RoPE（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)） 或可插值的编码来支持多种分辨率和长宽比。
 
 ## 4. 条件注入
 
@@ -427,7 +427,7 @@ $$
 \tag{2}
 $$
 
-其中 $$\mathrm{LN}$$ 不带可学习参数（`elementwise_affine=False`），$$\gamma(c), \beta(c) \in \mathbb{R}^D$$ 对同一张图的所有 token 相同。这个思路来自 GAN 和风格迁移里的 AdaIN、FiLM，也和 U-Net 里"把时间嵌入投影后加到特征上"（[DDPM 篇第 5.3 节](/deep-learning/ddpm-from-scratch/#53-带时间条件的残差块timeresblock)）是同一类做法：**条件通过逐通道的缩放和平移改变整层的特征分布**。
+其中 $$\mathrm{LN}$$ 不带可学习参数（`elementwise_affine=False`），$$\gamma(c), \beta(c) \in \mathbb{R}^D$$ 对同一张图的所有 token 相同。这个思路来自 GAN（见[GAN 篇第 2 节](/deep-learning/generative-models-2-gan/#2-gan-原理和推导)） 和风格迁移里的 AdaIN、FiLM，也和 U-Net 里"把时间嵌入投影后加到特征上"（[DDPM 篇第 5.3 节](/deep-learning/ddpm-from-scratch/#53-带时间条件的残差块timeresblock)）是同一类做法：**条件通过逐通道的缩放和平移改变整层的特征分布**。
 
 它比 cross-attention 更适合 $$t$$ 和 $$y$$：条件只是一个向量，不需要逐 token 地"查询"它；而它又比 in-context 更直接：条件作用在每一层，而不是只靠注意力从两个额外 token 里慢慢读出来。
 
@@ -646,7 +646,7 @@ DiT 本身只是一个网络结构，训练方式完全沿用已有的做法 [[1
 
 - **latent**：用 Stable Diffusion 的自编码器，256 图像编码成 $$32 \times 32 \times 4$$，乘以缩放因子 0.18215（见 [SD 篇第 3.2 节](/deep-learning/stable-diffusion/#32-scaling-factor)）。
 - **扩散过程**：DDPM，$$T = 1000$$，线性 $$\beta$$ 调度（$$10^{-4}$$ 到 $$0.02$$）；网络预测噪声 $$\epsilon$$，同时按 Improved DDPM 的做法**学习方差**：输出的后 $$C$$ 个通道 $$v$$ 在两个可选方差之间插值，$$\Sigma_\theta = \exp\big(v \log\beta_t + (1-v)\log\tilde\beta_t\big)$$，用变分下界的那一项训练。所以输出通道是 $$2C = 8$$。
-- **优化**：AdamW，学习率 $$10^{-4}$$ 恒定，无 weight decay，无 warmup，batch 256，EMA 衰减 0.9999；数据增强只有水平翻转。论文特别指出：不需要学习率 warmup 和额外的正则化，训练就很稳定，这在很大程度上归功于 adaLN-Zero 的初始化。
+- **优化**：AdamW（见[神经网络基础第 5.1 节](/deep-learning/nn-basics/#51-从-sgd-到-adamw)），学习率 $$10^{-4}$$ 恒定，无 weight decay，无 warmup（见[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-学习率调度)），batch 256，EMA（见[神经网络基础第 5.3 节](/deep-learning/nn-basics/#53-ema参数的滑动平均)） 衰减 0.9999；数据增强只有水平翻转。论文特别指出：不需要学习率 warmup 和额外的正则化，训练就很稳定，这在很大程度上归功于 adaLN-Zero 的初始化。
 - **采样**：250 步 DDPM，CFG。
 
 ### 6.2 换成 Flow Matching
@@ -676,7 +676,7 @@ def fm_loss(model, z0, y):
 >
 > 1. **学习方差时，前 $$C$$ 个通道才是 $$\epsilon$$。** 用 MSE 训练时只对前 $$C$$ 个通道算损失，后 $$C$$ 个通道用变分下界训练；采样时也只把前 $$C$$ 个通道当作噪声预测。
 > 2. **latent 的缩放因子。** 输入 DiT 前要乘 0.18215，解码前要除回去，否则 latent 的方差和标准高斯不匹配（LDM 篇已详细讨论）。
-> 3. **训练和推理的 dropout 开关。** 标签丢弃只在 `model.train()` 时生效；采样前要 `model.eval()`，并且显式传空类别 id 来得到无条件分支，不能依赖随机丢弃。
+> 3. **训练和推理的 dropout（见[神经网络基础第 6 节](/deep-learning/nn-basics/#6-正则化与-train--eval-模式)） 开关。** 标签丢弃只在 `model.train()` 时生效；采样前要 `model.eval()`，并且显式传空类别 id 来得到无条件分支，不能依赖随机丢弃。
 
 ## 7. 实验：FashionMNIST
 
@@ -838,7 +838,7 @@ assert m2.blocks[0].adaLN_modulation[-1].weight.abs().sum() > 0
 print("all checks passed")
 ```
 
-第 5 项值得说明：初始时最后的输出线性层为 0，所以第一步反向传播时，梯度传不到更早的层（输出层权重为 0，传回 token 的梯度为 0）；第一步更新后输出层不再为 0，第二步各 block 的门控才收到非零梯度。这是零初始化网络的正常行为，不影响训练。
+第 5 项值得说明：初始时最后的输出线性层为 0，所以第一步反向传播（见[神经网络基础第 3 节](/deep-learning/nn-basics/#3-反向传播与-autograd)）时，梯度传不到更早的层（输出层权重为 0，传回 token 的梯度为 0）；第一步更新后输出层不再为 0，第二步各 block 的门控才收到非零梯度。这是零初始化网络的正常行为，不影响训练。
 
 ## 10. 要点回顾
 
@@ -848,4 +848,4 @@ print("all checks passed")
 - **效果跟着计算量走。** patch 越小、模型越大，Gflops 越高，FID 越低；参数量相同时，更小的 patch 更好。
 - **网络和训练目标解耦。** 论文用 DDPM（预测 $$\epsilon$$ + 学习方差）；换成 Flow Matching 只需改输出通道和时间输入，这就是 SiT 和 SD3 的做法。
 - **适用场景。** DiT 的优势在大数据、大算力、需要继续放大的场景，典型应用是大规模文生图和视频生成；数据少、训练短时，带卷积先验的 U-Net 更容易训好。FashionMNIST 的小实验中，相同计算量训练 2500 步时 DiT 明显不如 U-Net；两者都训练到 7500 步后，训练损失几乎相同，DiT 的生成指标略好（不用 CFG 时更明显），U-Net 在低噪声端误差仍更小。这个规模只能说明 DiT 训练足够后能追上 U-Net，不能用来判断哪种结构更好。四种条件注入方式中 adaLN-Zero 收敛最快。
-- **后续的主线。** 文本条件改用 cross-attention 或 MM-DiT 的联合注意力，训练目标换成 Rectified Flow，位置编码换成 RoPE，再扩展到视频的时空 patch。
+- **后续的主线。** 文本条件改用 cross-attention 或 MM-DiT 的联合注意力，训练目标换成 Rectified Flow（见[Flow Matching 篇第 4 节](/deep-learning/flow-matching/#4-rectified-flow直线路径与-reflow)），位置编码换成 RoPE，再扩展到视频的时空 patch。

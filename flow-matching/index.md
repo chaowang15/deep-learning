@@ -20,7 +20,7 @@ description: "Flow matching and rectified flow from scratch: velocity fields, th
 
 # Flow Matching 与 Rectified Flow：从速度场到 SD3
 
-[DDPM](/deep-learning/ddpm-from-scratch/) 把生成拆成几百个"去掉一点噪声"的小步；[DDIM](/deep-learning/ddim/) 发现确定性的采样其实是在解一个 ODE，于是可以用几十步走完。**Flow Matching** 把这个观察推到底：既然最终用的是 ODE，那就**直接学这个 ODE 的速度场**，不再经过"加噪的马尔可夫链"和"预测噪声"这层包装。
+[DDPM](/deep-learning/ddpm-from-scratch/) 把生成拆成几百个"去掉一点噪声"的小步；[DDIM](/deep-learning/ddim/) 发现确定性的采样其实是在解一个 ODE，于是可以用几十步走完。**Flow Matching** 把这个观察推到底：既然最终用的是 ODE，那就**直接学这个 ODE 的速度场**，不再经过"加噪的马尔可夫链（见[数学基础第 1.5 节](/deep-learning/math-foundation/#15-马尔可夫链)）"和"预测噪声"这层包装。
 
 它最常用的形式（Rectified Flow）只有两行：
 
@@ -28,7 +28,7 @@ $$
 x_t = (1-t)\,x_0 + t\,\epsilon,\qquad \mathcal{L} = \mathbb{E}\,\big\lVert v_\theta(x_t, t) - (\epsilon - x_0)\big\rVert^2
 $$
 
-即在数据和噪声之间连一条直线，让网络预测沿直线运动的速度。Stable Diffusion 3、FLUX，以及 Movie Gen、Wan、HunyuanVideo 等视频模型都用这个目标训练。
+即在数据和噪声之间连一条直线，让网络预测沿直线运动的速度。Stable Diffusion 3（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)）、FLUX，以及 Movie Gen、Wan、HunyuanVideo 等视频模型都用这个目标训练。
 
 本文的记号和前面的扩散系列一致：**$$t = 0$$ 是数据，$$t = 1$$ 是噪声**，生成时从 $$t = 1$$ 走到 $$t = 0$$。这和 SD3 论文相同，但和 Flow Matching、Rectified Flow 两篇原论文的方向相反，[第 1 节](#1-符号约定)给出对照表。
 
@@ -50,7 +50,7 @@ $$
 ### 前置知识
 
 - **DDPM 的前向加噪** $$x_t = a_t x_0 + s_t \epsilon$$（$$a_t = \sqrt{\bar\alpha_t}$$，$$s_t = \sqrt{1-\bar\alpha_t}$$），以及 ε / x₀ / v 三种预测目标：见 [DDPM 从零实现第 4 节](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process)、[第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v)。
-- **ODE 和 Euler 法**，以及"确定性 DDIM 是一个 ODE 的 Euler 法"：见 [DDIM](/deep-learning/ddim/) 背景和[第 5 节](#5-和-ddpmddim-的关系)。
+- **ODE 和 Euler 法**（见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-euler-法和-heun-法)），以及"确定性 DDIM 是一个 ODE 的 Euler 法"：见 [DDIM](/deep-learning/ddim/) 背景和[第 5 节](#5-和-ddpmddim-的关系)。
 - **生成模型要解决的问题**（从一个简单分布采样，变成从数据分布采样）：见 [VAE](/deep-learning/generative-models-1-vae/)、[GAN](/deep-learning/generative-models-2-gan/)。本文的二维实验和 GAN 篇用的是同一个"8 个高斯"的数据，可以对照着看。
 
 ### 速度场和流
@@ -195,7 +195,7 @@ $$
 
 ### 2.3 难点在哪里
 
-用 ODE 做生成模型的想法比 Flow Matching 更早，叫 Continuous Normalizing Flow（CNF）。CNF 用最大似然训练：要算 $$\log p_0(x)$$，必须把 ODE 从头到尾解一遍，还要沿途积分速度场的散度。每个训练样本都要跑一次 ODE 求解器，训练极慢，很难扩展到图像。
+用 ODE 做生成模型的想法比 Flow Matching 更早，叫 Continuous Normalizing Flow（CNF）。CNF 用最大似然（见[数学基础第 6 节](/deep-learning/math-foundation/#6-最大似然估计)）训练：要算 $$\log p_0(x)$$，必须把 ODE 从头到尾解一遍，还要沿途积分速度场的散度。每个训练样本都要跑一次 ODE 求解器，训练极慢，很难扩展到图像。
 
 Flow Matching 换了一个思路：**先人为指定概率路径 $$p_t$$，再直接回归产生它的速度场**，训练时完全不需要解 ODE。困难在于：路径上的边缘速度场 $$u_t(x)$$ 写不出来。[第 3 节](#3-flow-matching)解决这个问题。
 
@@ -460,7 +460,7 @@ $$
 
 ### 6.1 训练
 
-把式 (7) 直接写成代码。网络沿用 DDPM 篇的类别条件 Tiny U-Net，只把时间输入从整数步换成 $$[0, 1]$$ 里的小数：
+把式 (7) 直接写成代码。网络沿用 DDPM 篇的类别条件 Tiny U-Net（见[神经网络基础第 10.2 节](/deep-learning/nn-basics/#102-u-net)），只把时间输入从整数步换成 $$[0, 1]$$ 里的小数：
 
 ```python
 import torch
@@ -488,7 +488,7 @@ def fm_loss(model, x0, labels, p_drop=0.1):
     return F.mse_loss(model(x_t, t, labels), u)        # ‖v_θ(x_t, t, y) − u‖²
 ```
 
-和 DDPM 的训练循环相比，变化只有三处：时间是连续的；$$x_t$$ 用直线插值，没有噪声调度表；目标从 `noise` 换成 `eps - x0`。
+和 DDPM 的训练循环相比，变化只有三处：时间是连续的；$$x_t$$ 用直线插值，没有噪声调度（见[DDPM 篇第 3 节](/deep-learning/ddpm-from-scratch/#3-噪声调度noise-schedule)）表；目标从 `noise` 换成 `eps - x0`。
 
 时间 $$t$$ 也可以不均匀采样。SD3 用 logit-normal 分布（[第 8.1 节](#81-logit-normal-时间采样)），代码只差一行：
 
@@ -567,7 +567,7 @@ def sample(model, eps, labels, num_steps, w=3.0, solver="euler"):
 
 ## 7. 实验：FashionMNIST
 
-网络与 DDPM 篇相同（类别条件 Tiny U-Net，`base_channels = 48`，46 万参数），用[第 6.1 节](#61-训练)的损失训练 2500 步（batch 128，Adam，峰值学习率 $$10^{-3}$$，EMA 0.999），在 4 核 CPU 上约 19 分钟。下面所有采样都用 EMA 权重、CFG $$w = 3$$。
+网络与 DDPM 篇相同（类别条件 Tiny U-Net，`base_channels = 48`，46 万参数），用[第 6.1 节](#61-训练)的损失训练 2500 步（batch 128，Adam，峰值学习率 $$10^{-3}$$，EMA 0.999），在 4 核 CPU 上约 19 分钟。下面所有采样都用 EMA（见[神经网络基础第 5.3 节](/deep-learning/nn-basics/#53-ema参数的滑动平均)） 权重、CFG $$w = 3$$。
 
 ![Flow Matching 训练损失](/deep-learning/assets/flow-matching/fmnist_curve.png)
 
@@ -636,8 +636,8 @@ FLUX 用的是同一个函数，写法是 $$t' = e^{\mu}/(e^{\mu} + (1/t - 1))$$
 
 ### 8.3 其他
 
-- **主干网络。** SD3 和 FLUX 都把 U-Net 换成了 Transformer（MM-DiT），文本 token 和图像 token 在同一个注意力里交互。Flow Matching 只决定训练目标和采样方式，和网络结构无关；本文的 Tiny U-Net 换成任意"输入 $$x_t, t$$、输出同形状速度"的网络都可以。
-- **latent 空间。** 和 [LDM](/deep-learning/latent-diffusion/) 一样，$$x_0$$ 是自编码器的 latent，不是像素。SD3 的 latent 有 16 个通道（SD 1.5 是 4 个）。
+- **主干网络。** SD3 和 FLUX 都把 U-Net 换成了 Transformer（MM-DiT，见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)），文本 token 和图像 token 在同一个注意力里交互。Flow Matching 只决定训练目标和采样方式，和网络结构无关；本文的 Tiny U-Net 换成任意"输入 $$x_t, t$$、输出同形状速度"的网络都可以。
+- **latent 空间。** 和 [LDM](/deep-learning/latent-diffusion/) 一样，$$x_0$$ 是自编码器（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-autoencoder)）的 latent，不是像素。SD3 的 latent 有 16 个通道（SD 1.5 是 4 个）。
 - **采样步数。** SD3 默认用 28 步 Euler；在线性路径上这就是 28 步 DDIM（[第 5.4 节](#54-线性路径上euler-一步就是-ddim-一步)）。
 - **引导蒸馏。** FLUX.1-dev 把 CFG 的 $$w$$ 当成一个输入（类似时间 $$t$$）蒸馏进网络，每步只需调用一次网络，不再需要两路；FLUX.1-schnell 进一步蒸馏到 1–4 步。
 

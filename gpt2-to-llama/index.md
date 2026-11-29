@@ -21,7 +21,7 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 
 # 从 GPT-2 到 Llama：现代 LLM 的五处结构改动
 
-[GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)写出了 2019 年的 GPT-2。四年后 Meta 发布的 **Llama** [[1]](#ref-1) 成了开源 LLM 的标准结构：Llama 2、Llama 3 [[2]](#ref-2)，以及 Qwen、Mistral、SmolLM 等大多数开源模型，主体都是同一套设计。它和 GPT-2 一样是 decoder-only Transformer，一样是 pre-norm、残差流、因果注意力、预测下一个 token，区别只在五个组件上：
+[GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)写出了 2019 年的 GPT-2。四年后 Meta 发布的 **Llama** [[1]](#ref-1) 成了开源 LLM 的标准结构：Llama 2、Llama 3 [[2]](#ref-2)，以及 Qwen、Mistral、SmolLM 等大多数开源模型，主体都是同一套设计。它和 GPT-2 一样是 decoder-only（见[LLM 基础第 4.1 节](/deep-learning/llm-basics/#41-从编码器-解码器到只有解码器)） Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)），一样是 pre-norm、残差流（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)）、因果注意力、预测下一个 token，区别只在五个组件上：
 
 | 组件 | GPT-2 | Llama | 主要为了什么 |
 |---|---|---|---|
@@ -50,7 +50,7 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 
 ### 前置知识
 
-- **GPT-2 的完整实现**：因果自注意力、MLP、pre-LN block、残差流、权重共享、训练和生成。见 [GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)，本文的代码直接在它上面修改。
+- **GPT-2 的完整实现**：因果自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-self-attention-单头注意力机制)）、MLP、pre-LN block、残差流、权重共享、训练和生成。见 [GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)，本文的代码直接在它上面修改。
 - **LLM 的基本概念**：下一个 token 预测、解码、参数量和计算量的估算。见 [LLM 基础](/deep-learning/llm-basics/)。
 - **LayerNorm、GELU 等激活函数**：见 [神经网络基础](/deep-learning/nn-basics/)第 [9](/deep-learning/nn-basics/#9-归一化) 节；那里也简单提到了 RMSNorm 和 GEGLU。
 - **二维旋转矩阵**：把平面上的向量逆时针转 $$\theta$$ 角，是乘以 $$\begin{pmatrix}\cos\theta & -\sin\theta\\ \sin\theta & \cos\theta\end{pmatrix}$$。旋转不改变向量长度，两个向量各转一个角度后，内积只取决于转角之差。RoPE 就建立在这一点上。
@@ -148,7 +148,7 @@ print(q.norm(), rope(q, 77).norm())   # 旋转不改变长度
 
 ## 2. 整体结构
 
-Llama 的前向和 GPT-2 一样分四步：查 embedding，过 $$L$$ 个 block，最后一个归一化，乘以输出矩阵得到 logits。一个 block 内部：
+Llama 的前向和 GPT-2 一样分四步：查 embedding，过 $$L$$ 个 block，最后一个归一化，乘以输出矩阵得到 logits（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)）。一个 block 内部：
 
 <span id="eq-1"></span>
 
@@ -389,7 +389,7 @@ RoPE 虽然能算出任意位置的旋转，但**模型没有在超过训练长�
 
 ## 5. SwiGLU
 
-[神经网络基础第 1.3 节](/deep-learning/nn-basics/#13-常用激活函数)介绍过 GLU 门控和 SiLU 激活，Stable Diffusion 用的 GEGLU 也是同一类结构；这里讲 Llama 用的 SwiGLU。
+[神经网络基础第 1.3 节](/deep-learning/nn-basics/#13-常用激活函数)介绍过 GLU 门控和 SiLU 激活，Stable Diffusion（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)） 用的 GEGLU 也是同一类结构；这里讲 Llama 用的 SwiGLU。
 
 **GLU 的想法。** 普通 MLP 是 $$W_2\,\sigma(W_1 x)$$。门控线性单元（GLU）多一个矩阵，用它的输出经过激活函数当作"门"，逐元素地乘到另一路线性输出上，决定每一维放多少过去。Shazeer [[5]](#ref-5) 比较了多种激活函数的 GLU，发现用 Swish（也叫 SiLU，$$\mathrm{silu}(z) = z\,\sigma(z)$$）的版本效果最好，称为 SwiGLU：
 
@@ -532,7 +532,7 @@ v = v.repeat_interleave(rep, dim=1)
 
 - **去掉偏置。** 所有线性层都没有偏置，RMSNorm 也没有。PaLM 报告这让大模型训练更稳定；参数也少一点。
 - **输出层是否和 embedding 共享。** Llama 的 7B 及以上不共享（词表 128K 时，共享能省的参数只占总量的 6%，不共享更灵活）；SmolLM2 这类小模型仍然共享，因为 embedding 占小模型参数的比例很大（SmolLM2-135M 里约 21%）。
-- **词表变大。** Llama 1/2 用 32000 的 SentencePiece BPE（Google 的分词库，直接在原始文本上训练 BPE，不需要先按空格切词），Llama 3 换成 128256 的 tiktoken 式 BPE（tiktoken 见 [GPT-2 篇第 7.2 节](/deep-learning/gpt2-from-scratch/#72-分词用-gpt-2-自己的分词器)），同样的文本 token 数更少，多语言更好。
+- **词表变大。** Llama 1/2 用 32000 的 SentencePiece BPE（Google 的分词库，直接在原始文本上训练 BPE，不需要先按空格切词，见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-bpe-的训练)），Llama 3 换成 128256 的 tiktoken 式 BPE（tiktoken 见 [GPT-2 篇第 7.2 节](/deep-learning/gpt2-from-scratch/#72-分词用-gpt-2-自己的分词器)），同样的文本 token 数更少，多语言更好。
 - **上下文变长**：2048（Llama 1）、4096（Llama 2）、8192（Llama 3）、128K（Llama 3.1）。
 - **训练配方基本不变**：AdamW（[神经网络基础第 5 节](/deep-learning/nn-basics/#5-优化器与学习率)）$$(0.9, 0.95)$$、权重衰减 0.1、预热加余弦、梯度裁剪 1.0，和 [GPT-2 篇第 8.1 节](/deep-learning/gpt2-from-scratch/#81-训练配方)相同。
 
@@ -618,7 +618,7 @@ The Moon is a satellite of the Earth. It is a rocky body that orbits the Earth.
 The Moon is the only natural satellite of the Earth.
 ```
 
-温度 0.8、top-k 50 的一条采样：
+温度（见[LLM 基础第 5.3 节](/deep-learning/llm-basics/#53-温度)） 0.8、top-k（见[LLM 基础第 5.4 节](/deep-learning/llm-basics/#54-top-k-和-top-p)） 50 的一条采样：
 
 ```
 Once upon a time, in a land far, far away, there was a magical place called the
@@ -711,7 +711,7 @@ GPT-2 和最后一行各用另一个随机种子重跑了一次，第 600 步分
 <details markdown="1">
 <summary>参考答案</summary>
 
-1. 归一化（RMSNorm）、位置信息（RoPE）、MLP（SwiGLU）、K/V 的头数（GQA）、偏置（全部去掉）。decoder-only、pre-norm、残差流、因果掩码、预测下一个 token、训练配方都没有变。
+1. 归一化（RMSNorm）、位置信息（RoPE）、MLP（SwiGLU）、K/V 的头数（GQA）、偏置（全部去掉）。decoder-only、pre-norm、残差流、因果掩码（见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-因果掩码)）、预测下一个 token、训练配方都没有变。
 2. RMSNorm 不减均值、没有偏置，只除以均方根再乘以 $$g$$。$$d$$ 个平方相加，bf16 的精度不够，误差会进入每一层的输入。
 3. 长度固定（表外的位置没有向量）；编码的是绝对位置，"相隔几个 token"这种相对关系要在每个位置分别学。
 4. $$\tilde q_m^\top \tilde k_n = (R_m q)^\top (R_n k) = q^\top R_m^\top R_n k = q^\top R_{n-m} k$$，用到 $$R_m^\top = R_{-m}$$ 和旋转角相加。

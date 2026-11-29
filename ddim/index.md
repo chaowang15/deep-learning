@@ -25,7 +25,7 @@ description: "Why DDIM can sample in a few dozen steps with an unchanged DDPM mo
 本文围绕三个问题展开：
 
 1. **为什么可以跳步？** 关键在于：DDPM 的训练只用到了边缘分布 $$q(x_t \mid x_0)$$。
-2. **为什么跳了步结果还准？** 确定性的 DDIM 等价于用 Euler 法求解一个平滑的 ODE，步长可以很大。
+2. **为什么跳了步结果还准？** 确定性的 DDIM 等价于用 Euler 法（见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-euler-法和-heun-法)）求解一个平滑的 ODE，步长可以很大。
 3. **具体怎么实现？** 给出时间步选择、单步更新、完整采样循环和 DDIM 反演的代码，变量名和公式一一对应，并列出易错点。
 
 最后用上一篇在 FashionMNIST 上训练的同一个模型做实验，所有图都是真实运行结果。
@@ -56,7 +56,7 @@ DDIM 完全复用 DDPM 训练好的网络 $$\epsilon_\theta(x_t, t)$$ 和同一�
 
 ### 马尔可夫链和边缘分布
 
-**马尔可夫链**：一串随机变量 $$x_0, x_1, \dots, x_T$$，每一个只依赖于前一个，即 $$x_t$$ 只由 $$x_{t-1}$$ 决定。DDPM 的前向加噪就是这样一条链：每步在上一步的结果上加一点噪声。
+**马尔可夫链**（见[数学基础第 1.5 节](/deep-learning/math-foundation/#15-马尔可夫链)）：一串随机变量 $$x_0, x_1, \dots, x_T$$，每一个只依赖于前一个，即 $$x_t$$ 只由 $$x_{t-1}$$ 决定。DDPM 的前向加噪就是这样一条链：每步在上一步的结果上加一点噪声。
 
 **边缘分布**：不管中间怎么走，只看"第 $$t$$ 步的 $$x_t$$ 长什么样"。DDPM 里它就是第一行公式 $$q(x_t \mid x_0) = \mathcal{N}(\sqrt{\bar\alpha_t}\,x_0, (1-\bar\alpha_t) I)$$。
 
@@ -208,7 +208,7 @@ $$
 >
 > 1. **$$\sigma$$ 公式里是 $$\bar\alpha_t / \bar\alpha_s$$，不是 $$\beta_t$$。** 跳步时两步之间隔了很多个 $$\beta$$，这一跳的"等效 $$\beta$$"是 $$1 - \bar\alpha_t/\bar\alpha_s$$。直接套 DDPM 的 $$\beta_t$$ 会让随机项小一个数量级。
 > 2. **噪声方向用的是预测噪声 $$\epsilon_\theta$$，不是新采样的噪声。** 新噪声只出现在 $$\sigma z$$ 这一项。如果把方向项也换成 `randn`，$$\eta = 0$$ 时也不再是确定性的，结果会变成一团噪声。
-> 3. **$$\eta = 0$$ 的确定性只来自采样器本身。** 如果网络里有 dropout 却忘了 `model.eval()`，或者训练时随机丢标签的逻辑在采样时也被调用了，同一个 $$x_T$$ 的结果仍然会变。
+> 3. **$$\eta = 0$$ 的确定性只来自采样器本身。** 如果网络里有 dropout（见[神经网络基础第 6 节](/deep-learning/nn-basics/#6-正则化与-train--eval-模式)） 却忘了 `model.eval()`，或者训练时随机丢标签的逻辑在采样时也被调用了，同一个 $$x_T$$ 的结果仍然会变。
 
 ## 5. 为什么跳了步结果还准
 
@@ -253,7 +253,7 @@ $$
 - **误差随步长线性下降。** Euler 法是一阶方法，步长缩小 10 倍，误差缩小约 10 倍，平方误差缩小约 100 倍。[第 8.2 节](#82-收敛速度)的收敛实验正好是这个斜率。
 - **更快的采样器就是更好的 ODE 解法。** DPM-Solver、Heun、UniPC 等用高阶方法解同一个 ODE，用更少的步数达到同样的误差（[第 9 节](#9-和其他采样器的关系)）。
 
-DDPM（$$\eta = 1$$）对应的是带随机项的 SDE，随机项要靠小步长才能被准确模拟，所以它少步时退化得比 DDIM 快。
+DDPM（$$\eta = 1$$）对应的是带随机项的 SDE（见[Score SDE 篇第 4 节](/deep-learning/score-sde/#4-连续时间sde)），随机项要靠小步长才能被准确模拟，所以它少步时退化得比 DDIM 快。
 
 ### 5.3 几何直觉：在一段圆弧上转动
 
@@ -370,7 +370,7 @@ def sample_ddim(model, shape, sched, device, num_steps=50, eta=0.0, x_T=None, cl
 > 2. **最后要跳到 $$\bar\alpha = 1$$。** 常见的写法只在选中的时间步之间跳（`for i in range(len(steps) - 1)`），最后停在下标 0，也就是论文的 $$t = 1$$，返回的还是带一点噪声的 $$x_1$$。本例里 $$\bar\alpha_1 = 0.9999$$，看不出差别，但 $$\beta_1$$ 更大或步数更少时就会留下残余噪声。
 > 3. **第一步必须从 $$T-1$$ 开始。** 采样的起点 $$x_T \sim \mathcal{N}(0, I)$$ 只在 $$t = T$$ 时成立。有的实现（例如 `arange(0, T, T // N)` 再反转）第一步是 $$T - T/N$$，等于把纯噪声当成噪声较少的 $$x_t$$，图像会偏灰、对比度不足。
 > 4. **根号里的 `1 - abar_s - sigma2` 要先 `clamp`。** $$\eta \le 1$$ 时它理论上非负，但跳到 $$\bar\alpha_s = 1$$ 时恰好是 0，浮点误差可能让它变成极小的负数；有的实现还允许 $$\eta > 1$$，那时它真的会变负。`sqrt` 一旦得到 `nan`，会一路传到最后。`clamp(min=0)` 再开根号。
-> 5. **裁剪 $$\hat x_0$$ 后要重新计算 $$\epsilon$$。** 只裁 $$\hat x_0$$、仍然用原来的 $$\epsilon_\theta$$ 算方向项，两项就对不上同一个 $$x_t$$ 了。`clip_x0` 默认关闭；像素空间、步数很少时打开会更稳，latent diffusion 一般不裁。
+> 5. **裁剪 $$\hat x_0$$ 后要重新计算 $$\epsilon$$。** 只裁 $$\hat x_0$$、仍然用原来的 $$\epsilon_\theta$$ 算方向项，两项就对不上同一个 $$x_t$$ 了。`clip_x0` 默认关闭；像素空间、步数很少时打开会更稳，latent diffusion（见[LDM 篇第 2 节](/deep-learning/latent-diffusion/#2-论文的整体结构)） 一般不裁。
 > 6. **步数太少时，最后一个选中的时间步是浪费的。** 等间隔选法总会选中下标 0，而从 0 跳到干净图像几乎什么都不做。例如 $$N = 2$$ 时选中的是 `[299, 0]`，实际只有第一步有用，效果和 $$N = 1$$ 一样（见 8.2）。改用"末端对齐"的选法（例如 $$N=2$$ 取 `[299, 149]`）可以缓解，$$N \ge 20$$ 时两种选法几乎没有区别。
 
 ### 6.4 总结：DDIM 采样的完整流程
@@ -510,7 +510,7 @@ $$
 | 常用步数 | $$T$$（几百到 1000） | 20～100 | 10～25 |
 | 同一个 $$x_T$$ | 每次结果不同 | 结果固定，可反演 | 结果固定 |
 
-Stable Diffusion 等库里的 `DDIMScheduler`、`EulerDiscreteScheduler`、`DPMSolverMultistepScheduler` 就是这张表里的不同列：U-Net 是同一个，换的只是怎么从 $$\epsilon_\theta$$ 一步步走到 $$x_0$$。理解了 DDIM 的"预测 $$\hat x_0$$，再重新加噪"和它的 ODE 解释，其余采样器都是在此基础上提高精度。
+Stable Diffusion（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)） 等库里的 `DDIMScheduler`、`EulerDiscreteScheduler`、`DPMSolverMultistepScheduler` 就是这张表里的不同列：U-Net（见[神经网络基础第 10.2 节](/deep-learning/nn-basics/#102-u-net)） 是同一个，换的只是怎么从 $$\epsilon_\theta$$ 一步步走到 $$x_0$$。理解了 DDIM 的"预测 $$\hat x_0$$，再重新加噪"和它的 ODE 解释，其余采样器都是在此基础上提高精度。
 
 ## 10. 自检
 

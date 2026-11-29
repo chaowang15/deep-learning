@@ -74,7 +74,7 @@ description: "Neural network basics used throughout the blog: MLPs, activations,
 
 ## 1. MLP 与激活函数
 
-本节介绍最基本的网络结构**多层感知机**（MLP）。它由线性层和激活函数交替堆叠而成，Transformer 的前馈层、扩散模型的时间嵌入网络里都有它。
+本节介绍最基本的网络结构**多层感知机**（MLP）。它由线性层和激活函数交替堆叠而成，Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)） 的前馈层、扩散模型的时间嵌入网络里都有它。
 
 ### 1.1 线性层
 
@@ -127,7 +127,7 @@ $$
 \operatorname{GLU}(x) = (xW_a) \odot \sigma(xW_b). \tag{3}
 $$
 
-$$\sigma$$ 取 GELU 就是 **GEGLU**（[Stable Diffusion 第 6.3 节](/deep-learning/stable-diffusion/#63-前馈网络geglu和-basictransformerblock)的前馈网络），取 SiLU 就是 **SwiGLU**（LLaMA 等 LLM）[[10]](#ref-10)。
+$$\sigma$$ 取 GELU 就是 **GEGLU**（[Stable Diffusion 第 6.3 节](/deep-learning/stable-diffusion/#63-前馈网络geglu和-basictransformerblock)的前馈网络），取 SiLU 就是 **SwiGLU**（LLaMA 等 LLM，为什么用它、隐藏层宽度怎么取以及完整实现见[Llama 篇第 5 节](/deep-learning/gpt2-to-llama/#5-swiglu)）[[10]](#ref-10)。
 
 ```python
 import torch, torch.nn as nn, torch.nn.functional as F
@@ -165,7 +165,7 @@ $$
 
 `torch.softmax` 和 `log_softmax` 内部都这样做了。
 
-**温度。** $$\operatorname{softmax}(z/\tau)$$：$$\tau < 1$$ 让分布更尖锐，$$\tau > 1$$ 更平坦。CLIP 的可学习温度、语言模型采样的 temperature 都是这个 $$\tau$$。
+**温度。** $$\operatorname{softmax}(z/\tau)$$：$$\tau < 1$$ 让分布更尖锐，$$\tau > 1$$ 更平坦。CLIP（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)） 的可学习温度、语言模型采样的 temperature 都是这个 $$\tau$$。
 
 ### 2.2 交叉熵与 one-hot
 
@@ -205,7 +205,7 @@ $$
 \mathcal{L}_{\text{BCE}} = -\big[\,y\log\hat p + (1 - y)\log(1 - \hat p)\,\big], \qquad \hat p = \operatorname{sigmoid}(z). \tag{8}
 $$
 
-GAN 的判别器损失就是 BCE。应当用 `F.binary_cross_entropy_with_logits(logits, y)`：它把 sigmoid 和 log 合并计算，在 logits 很大时依然准确。
+GAN（见[GAN 篇第 2 节](/deep-learning/generative-models-2-gan/#2-gan-原理和推导)） 的判别器损失就是 BCE。应当用 `F.binary_cross_entropy_with_logits(logits, y)`：它把 sigmoid 和 log 合并计算，在 logits 很大时依然准确。
 
 **回归。** 输出是连续数值时，直接度量预测和目标之间的距离：MSE $$\lVert y - \hat y\rVert^2$$（扩散模型的噪声预测）、L1 $$\lvert y - \hat y\rvert$$（对离群值不敏感，图像重建常用）、Huber（两者的折中）。
 
@@ -486,7 +486,7 @@ d.eval();  print(d(x).equal(x))  # True：推理时是恒等映射
 
 ## 7. 卷积神经网络
 
-**卷积神经网络**（CNN）是处理图像的标准结构，扩散模型的 U-Net、VAE、GAN 都由卷积层搭成。本节介绍卷积层的计算和尺寸公式、下采样与感受野，以及用来放大特征图的转置卷积。
+**卷积神经网络**（CNN）是处理图像的标准结构，扩散模型的 U-Net、VAE（见[VAE 篇第 3 节](/deep-learning/generative-models-1-vae/#3-vae-原理推导)）、GAN 都由卷积层搭成。本节介绍卷积层的计算和尺寸公式、下采样与感受野，以及用来放大特征图的转置卷积。
 
 ### 7.1 卷积层
 
@@ -575,7 +575,7 @@ print(x_rec.shape, ((x_rec - x).norm() / x.norm()))       # 形状恢复成 (1,3
 **棋盘格伪影** [[7]](#ref-7)。当 kernel 大小不能被 stride 整除时，输出中不同位置被叠加的次数不同：用全 1 的 3×3 核、stride 2 作用在全 1 的输入上，输出内部的值在 1、2、4 之间交替，形成棋盘格。kernel 为 4、stride 为 2 时每个内部位置都被叠加 4 次，输出均匀。网络可以学着去抵消这种不均匀，但很难完全消除，生成的图像上常能看到细小的网格纹理。常用的解决办法：
 
 1. 让 kernel 能被 stride 整除，例如 $$k = 4, s = 2$$；
-2. **先插值放大，再接普通卷积**（最近邻或双线性放大 + 3×3 卷积）。Stable Diffusion 的 U-Net 和 VAE 解码器都采用这种做法。
+2. **先插值放大，再接普通卷积**（最近邻或双线性放大 + 3×3 卷积）。Stable Diffusion（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)） 的 U-Net 和 VAE 解码器都采用这种做法。
 
 <figure>
 <img src="/deep-learning/assets/nn-basics/checkerboard.png" alt="三种上采样方式作用在全 1 输入上的结果">
@@ -649,7 +649,7 @@ $$
 
 **BatchNorm 的 train / eval 差异。** 训练时用当前 batch 的统计量，同时维护一份滑动平均的 `running_mean` / `running_var`；`eval()` 后改用滑动平均值。所以 BatchNorm 在 batch 很小时统计量不准（batch 为 1 时训练模式直接报错），并且训练和推理的行为不一致。扩散模型的 batch 往往很小、而且每张图的噪声水平不同，混在一起统计没有意义，所以 U-Net 用不依赖 batch 的 GroupNorm（通常 32 组）。
 
-**RMSNorm** 去掉了减均值这一步，只除以均方根（root mean square）：
+**RMSNorm** 去掉了减均值这一步，只除以均方根（root mean square；它的动机、数值细节和在 Llama 里的实现见[Llama 篇第 3 节](/deep-learning/gpt2-to-llama/#3-rmsnorm)）：
 
 <span id="eq-26"></span>
 

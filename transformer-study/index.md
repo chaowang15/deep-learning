@@ -26,7 +26,7 @@ Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的
 
 1. **[第 1 节](#1-以-rnn-为代表的-seq2seq-模型回顾)** 回顾 RNN 做序列到序列（seq2seq）任务的方式，以及它的两个问题：无法并行、信息必须挤进一个定长向量。
 2. **[第 2 节](#2-attention-流程和机制)** 介绍在 RNN 上加入的注意力机制，这是 Transformer 注意力的前身。
-3. **[第 3 节](#3-transformer-框架和流程)** 逐个模块讲解 Transformer：Embedding 与位置编码、Self-Attention、Multi-Head Attention、残差与 LayerNorm、前馈网络、Encoder、带 mask 的 Decoder、Cross-Attention、Label Smoothing 损失和逐词推理，每个模块都给出公式和对应的 PyTorch 代码。
+3. **[第 3 节](#3-transformer-框架和流程)** 逐个模块讲解 Transformer：Embedding（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-embedding)） 与位置编码、Self-Attention、Multi-Head Attention、残差（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)）与 LayerNorm（见[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)）、前馈网络、Encoder、带 mask 的 Decoder、Cross-Attention、Label Smoothing 损失和逐词推理，每个模块都给出公式和对应的 PyTorch 代码。
 4. **[第 4 节](#4-总结)、[第 5 节](#5-要点回顾)** 用一张表总结整个流程，并列出要点。
 
 ## 参考资料
@@ -48,9 +48,9 @@ Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的
 
 ### 需要的预备知识
 
-- **神经网络基础**：全连接层 `nn.Linear`、ReLU、softmax、交叉熵损失、反向传播和优化器。
+- **神经网络基础**：全连接层 `nn.Linear`、ReLU、softmax（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)）、交叉熵（见[神经网络基础第 2.2 节](/deep-learning/nn-basics/#22-交叉熵与-one-hot)）损失、反向传播（见[神经网络基础第 3 节](/deep-learning/nn-basics/#3-反向传播与-autograd)）和优化器。
 - **PyTorch 张量操作**：`matmul` 的批量矩阵乘法（只对最后两维做矩阵乘，前面的维度当作 batch）、`view` / `transpose` 改变形状、广播（broadcasting）。[第 3 节](#3-transformer-框架和流程)的代码大量用到这些操作。
-- 本站的 [VAE](/deep-learning/generative-models-1-vae/) 和 [GAN](/deep-learning/generative-models-2-gan/) 两篇不是本文的前置，但读完本文后可以接着读 [DiT](/deep-learning/dit/)，它把扩散模型的 U-Net 换成了本文的 Transformer。
+- 本站的 [VAE](/deep-learning/generative-models-1-vae/) 和 [GAN](/deep-learning/generative-models-2-gan/) 两篇不是本文的前置，但读完本文后可以接着读 [DiT](/deep-learning/dit/)，它把扩散模型的 U-Net（见[神经网络基础第 10.2 节](/deep-learning/nn-basics/#102-u-net)） 换成了本文的 Transformer。
 
 ### 基本概念
 
@@ -169,7 +169,7 @@ $$Q,K,V$$ 分别是 query、key、value 矩阵；[第 1 节](#1-以-rnn-为代�
 
 本节内容参考 [[1]](#ref-1)[[2]](#ref-2)。
 
-RNN 和 LSTM 的共同点是每一个隐状态 $$\mathbf{h}_t$$ 的计算都依赖上一步的 $$\mathbf{h}_{t-1}$$，因此一个句子内的计算**无法并行**，训练很慢。LSTM 通过门控（gates）可以记住更长的距离，但仍然有梯度消失问题，能有效利用的上下文长度有限；而且它每一步的计算比 RNN 多，训练有时更慢。
+RNN 和 LSTM 的共同点是每一个隐状态 $$\mathbf{h}_t$$ 的计算都依赖上一步的 $$\mathbf{h}_{t-1}$$，因此一个句子内的计算**无法并行**，训练很慢。LSTM 通过门控（gates）可以记住更长的距离，但仍然有梯度消失（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-梯度消失与爆炸)）问题，能有效利用的上下文长度有限；而且它每一步的计算比 RNN 多，训练有时更慢。
 
 Transformer 原论文 [[1]](#ref-1) 对循环网络的评价：
 
@@ -1362,11 +1362,11 @@ Label Smoothing 出自 Szegedy et al. *Rethinking the Inception Architecture for
 
 举例：例如 $v=8$ , 对应的 Groundtruth word ID index $j=3$ ，那么理想的 $y = [0,0,0,1,0,0,0,0]$
 
-问题在于，one-hot 目标要求正确位置的概率等于 1，这只有在 logits 趋于无穷大时才能达到，模型会被推向过度自信（over-confident），容易过拟合、泛化变差。因此，Label Smoothing 方法的作用是：生成一种经过平滑的分布 $y'$ ：它的 Groundtruth word ID 这个位置的值是一个 confidence 值，通常不是1.0，而是通常稍微低于1.0，例如 0.9。而其他位置的值中，对应 PAD 单词所在的位置依然是 0， 剩下的值则是一个很小的值而不是0，通常这样计算： $s/(v-2)$ ，其中 $s$ 是 smoothing factor，它通常就等于 1 - confidence。例如这里就是 1-0.9=0.1。而分母的 $v-2$ 的目的是减去PAD和正确的位置这两个位置，确保整个分布的总和还是1.0。
+问题在于，one-hot 目标要求正确位置的概率等于 1，这只有在 logits（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)） 趋于无穷大时才能达到，模型会被推向过度自信（over-confident），容易过拟合、泛化变差。因此，Label Smoothing 方法的作用是：生成一种经过平滑的分布 $y'$ ：它的 Groundtruth word ID 这个位置的值是一个 confidence 值，通常不是1.0，而是通常稍微低于1.0，例如 0.9。而其他位置的值中，对应 PAD 单词所在的位置依然是 0， 剩下的值则是一个很小的值而不是0，通常这样计算： $s/(v-2)$ ，其中 $s$ 是 smoothing factor，它通常就等于 1 - confidence。例如这里就是 1-0.9=0.1。而分母的 $v-2$ 的目的是减去PAD和正确的位置这两个位置，确保整个分布的总和还是1.0。
 
 例如，前面同样的例子中, 假设 PAD 所在位置是 0， $v=8$ ,  那么平滑后的分布就变成了： $y'=[0.0,\ 0.0166,\  0.0166,\  0.9,\  0.0166,\  0.0166,\  0.0166,\  0.0166]$
 
-平滑后的目标不再要求正确位置的概率为 1，相当于一种正则化。原论文 [[1]](#ref-1) 的观察是：label smoothing 会让模型的 perplexity 变差（模型对预测更"不确定"），但翻译的准确率和 BLEU 分数更高。
+平滑后的目标不再要求正确位置的概率为 1，相当于一种正则化。原论文 [[1]](#ref-1) 的观察是：label smoothing 会让模型的 perplexity（见[LLM 基础第 2.2 节](/deep-learning/llm-basics/#22-训练目标交叉熵和困惑度)） 变差（模型对预测更"不确定"），但翻译的准确率和 BLEU 分数更高。
 
 ```python
 class LabelSmoothing(nn.Module):

@@ -21,7 +21,7 @@ description: "How T2I-Adapter adds spatial control to a frozen Stable Diffusion 
 
 # T2I-Adapter：用一个轻量小网络控制扩散模型
 
-[ControlNet](/deep-learning/controlnet/) 给 Stable Diffusion 加空间控制的办法是：把 U-Net 的前半段整个复制一份来处理条件图。效果很好，但代价也大：SD 1.5 上 ControlNet 有 3.6 亿参数，而且**每个去噪步都要跑一遍**。
+[ControlNet](/deep-learning/controlnet/) 给 Stable Diffusion（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)） 加空间控制的办法是：把 U-Net（见[神经网络基础第 10.2 节](/deep-learning/nn-basics/#102-u-net)） 的前半段整个复制一份来处理条件图。效果很好，但代价也大：SD 1.5 上 ControlNet 有 3.6 亿参数，而且**每个去噪步都要跑一遍**。
 
 T2I-Adapter 的出发点是：控制信号并不需要这么大的网络，一个很小的、**和时间步无关**的卷积网络就足够：
 
@@ -78,7 +78,7 @@ T2I-Adapter 和 ControlNet 处理的都是第三类：条件图和输出图像�
 
 > **易错点**
 >
-> 1. **"轻量"指的是相对 ControlNet。** SD 1.5 的完整版 adapter 也有 7700 万参数，存成 fp32 约 300 MB，比一个 LoRA 大得多。
+> 1. **"轻量"指的是相对 ControlNet。** SD 1.5 的完整版 adapter 也有 7700 万参数，存成 fp32 约 300 MB，比一个 LoRA（见[LoRA 篇第 2 节](/deep-learning/lora/#2-lora-的公式)） 大得多。
 > 2. **adapter 和底模是配套的。** 它学的是"往这个 U-Net 的这几层特征里加什么"，换成通道数、结构不同的底模（比如 SD 1.5 换 SDXL）就要重新训练一个；同结构的微调模型（社区的 SD 1.5 微调版）通常可以直接用。
 
 ## 2. 结构和公式
@@ -152,7 +152,7 @@ $$
 \mathcal{L} = \mathbb{E}_{z_0,\,t,\,c_{\text{text}},\,C,\,\epsilon}\Big[\big\lVert \epsilon - \epsilon_\theta\big(z_t,\ t,\ c_{\text{text}},\ \mathcal{F}_{\text{AD}}(C)\big)\big\rVert_2^2\Big]
 $$
 
-梯度只更新 $$\mathcal{F}_{\text{AD}}$$ 的参数，U-Net、VAE、文本编码器全部冻结。
+梯度只更新 $$\mathcal{F}_{\text{AD}}$$ 的参数，U-Net、VAE（见[VAE 篇第 3 节](/deep-learning/generative-models-1-vae/#3-vae-原理推导)）、文本编码器全部冻结。
 
 | 符号 | 含义 | SD 1.5 上的 shape |
 |---|---|---|
@@ -163,7 +163,7 @@ $$
 
 ### 2.3 具体加在哪一层
 
-SD 1.5 的编码器有 4 个下采样 block，每个 block 里是"ResBlock → Transformer"重复 2 次，然后（前 3 个 block）一个下采样卷积。adapter 的特征加在**每个 block 最后一对 ResBlock/Transformer 的输出上、下采样之前**：
+SD 1.5 的编码器有 4 个下采样 block，每个 block 里是"ResBlock → Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）"重复 2 次，然后（前 3 个 block）一个下采样卷积。adapter 的特征加在**每个 block 最后一对 ResBlock/Transformer 的输出上、下采样之前**：
 
 ```
 Down 1:  Res → Attn → Res → Attn → (+ ω·F_c^1) → skip → Downsample → skip
@@ -207,7 +207,7 @@ $$
 > **易错点**
 >
 > 1. **特征是加在 block 内部，不是加在 skip 上。** 自己实现时如果把 adapter 特征当成 ControlNet 残差加在 skip 上，代码能跑，但条件不会传到更深的编码器层，效果会差很多。在 Diffusers 里就是用错了参数名（见 [6.3 节](#63-自己写训练一步)）。
-> 2. **adapter 没有零初始化。** 和 ControlNet 不同，论文的 adapter 用普通初始化，训练开始时就会扰动 U-Net 的特征。[第 5 节](#5-实验在-fashionmnist-上训练一个-canny-adapter)的小实验里，第 0 步的生成结果已经被明显打乱；好处是没有 ControlNet 那种"前几百步不动、然后突然收敛"，控制效果从第一步就开始上升。如果希望训练起点精确等于原模型，可以在每个输出后面加一个零初始化的 1×1 卷积，这是可选的改法，不是论文的原始做法。
+> 2. **adapter 没有零初始化（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-零初始化让新模块从什么都不做开始)）。** 和 ControlNet 不同，论文的 adapter 用普通初始化，训练开始时就会扰动 U-Net 的特征。[第 5 节](#5-实验在-fashionmnist-上训练一个-canny-adapter)的小实验里，第 0 步的生成结果已经被明显打乱；好处是没有 ControlNet 那种"前几百步不动、然后突然收敛"，控制效果从第一步就开始上升。如果希望训练起点精确等于原模型，可以在每个输出后面加一个零初始化的 1×1 卷积，这是可选的改法，不是论文的原始做法。
 > 3. **只算一次是推理时的事。** 训练时每个 batch 的条件图不同，adapter 每步都要前向和反向。
 
 ## 3. SD 1.5 上的精确实现
@@ -353,7 +353,7 @@ with torch.no_grad():
 | 分割 | 语义分割，按类别上色 | 3 |
 | 颜色（color） | 图像大幅降采样再放大，得到色块图 | 3 |
 
-除了这些空间条件，论文还有一个 **style adapter**：用 CLIP 图像编码器提取参考图的特征，变成几个 token 拼在文本 token 后面。它不走上面的卷积结构，思路更接近后来的 IP-Adapter（[IP-Adapter 篇](/deep-learning/ip-adapter/)讨论了为什么"拼在文本后面"效果不如解耦的 cross-attention）。
+除了这些空间条件，论文还有一个 **style adapter**：用 CLIP（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)） 图像编码器提取参考图的特征，变成几个 token 拼在文本 token 后面。它不走上面的卷积结构，思路更接近后来的 IP-Adapter（[IP-Adapter 篇](/deep-learning/ip-adapter/)讨论了为什么"拼在文本后面"效果不如解耦的 cross-attention）。
 
 训练时 U-Net、VAE、文本编码器全部冻结，只训练 adapter。因为网络小、而且前向不经过 U-Net 的拷贝，训练成本比 ControlNet 低得多。
 
@@ -394,8 +394,8 @@ print((t >= 500).float().mean())                                 # 约 0.79；�
 
 - 冻结的 base：DDPM 篇里训练好的类别条件 Tiny U-Net（FashionMNIST，$$T = 300$$，基础通道 48，46 万参数），它有两个分辨率（$$28 \times 28$$ 和 $$14 \times 14$$）；
 - 条件：OpenCV Canny（阈值 50/150）提取的边缘图；
-- 训练：batch 64，AdamW，学习率 $$10^{-4}$$，2000 步，50% 概率丢掉类别标签；时间步用均匀采样（和 ControlNet 实验保持一致）；
-- 评估：测试集前 64 张图的边缘图作条件，不给类别，DDIM 20 步，对生成图提取 Canny 边缘，和条件边缘图算 F1（允许 1 像素误差）。不受控时 F1 约 0.64。
+- 训练：batch 64，AdamW（见[神经网络基础第 5.1 节](/deep-learning/nn-basics/#51-从-sgd-到-adamw)），学习率 $$10^{-4}$$，2000 步，50% 概率丢掉类别标签；时间步用均匀采样（和 ControlNet 实验保持一致）；
+- 评估：测试集前 64 张图的边缘图作条件，不给类别，DDIM（见[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)） 20 步，对生成图提取 Canny 边缘，和条件边缘图算 F1（允许 1 像素误差）。不受控时 F1 约 0.64。
 
 ### 5.1 Tiny T2I-Adapter
 
@@ -576,7 +576,7 @@ def t2i_adapter_training_step(batch, vae, text_encoder, unet, adapter, noise_sch
 >
 > 1. **参数名是 `down_intrablock_additional_residuals`。** 早期版本的 Diffusers 用 `down_block_additional_residuals` 传 T2I-Adapter 特征，靠特征个数来区分是 adapter 还是 ControlNet，现在这条路已经废弃。用错参数名时，特征会被当作 ControlNet 残差加到 skip 上（[2.3 节](#23-具体加在哪一层)的区别），效果明显变差。
 > 2. **每次调用都传一个新列表。** U-Net 内部会从这个列表里逐个 `pop` 特征，同一个列表第二次传进去就是空的。采样循环里复用特征时，传 `[f.clone() for f in feats]` 或至少 `list(feats)`；pipeline 内部就是这么做的。
-> 3. **CFG 时特征也要复制。** 有条件和无条件两个分支都要加 adapter 特征（条件图不随 prompt 变），batch 拼接时特征也要沿 batch 维复制一份。
+> 3. **CFG（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)） 时特征也要复制。** 有条件和无条件两个分支都要加 adapter 特征（条件图不随 prompt 变），batch 拼接时特征也要沿 batch 维复制一份。
 
 ## 7. 和 ControlNet 对比、要点回顾
 

@@ -20,13 +20,13 @@ description: "Diffusion models and DDPM from first principles: forward process, 
 
 # 扩散模型原理：前向加噪、反向去噪与 ELBO
 
-扩散模型（Diffusion Model）是目前图像、视频生成的主流方法，Stable Diffusion、DALL·E 2/3、Sora 等都建立在它之上。它的思路是：先定义一个**固定的**加噪过程，把真实图像一步步变成纯高斯噪声；再训练一个神经网络学习**反过来**的去噪过程。生成时从纯噪声出发，反复调用这个网络去噪，就得到一张新图像。
+扩散模型（Diffusion Model）是目前图像、视频生成的主流方法，Stable Diffusion（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)）、DALL·E 2/3、Sora 等都建立在它之上。它的思路是：先定义一个**固定的**加噪过程，把真实图像一步步变成纯高斯噪声；再训练一个神经网络学习**反过来**的去噪过程。生成时从纯噪声出发，反复调用这个网络去噪，就得到一张新图像。
 
 本文是扩散模型的原理篇，围绕四个问题展开：
 
 1. **前向加噪怎么定义？** 为什么每一步是 $$\sqrt{\alpha_t}\,x_{t-1}$$ 加噪声，以及为什么可以一步从 $$x_0$$ 算出任意 $$x_t$$。
 2. **反向去噪为什么可以学？** 为什么反向的每一步可以近似成高斯分布，以及在已知 $$x_0$$ 时它的均值和方差的闭式解。
-3. **训练目标从哪来？** 从最大似然出发推导 ELBO，再一步步化简成"预测噪声的 MSE"。
+3. **训练目标从哪来？** 从最大似然（见[数学基础第 6 节](/deep-learning/math-foundation/#6-最大似然估计)）出发推导 ELBO，再一步步化简成"预测噪声的 MSE"。
 4. **怎么训练和采样？** 两个算法各自只有几行，最后给出一个可以直接运行的二维小例子。
 
 完整的 PyTorch 实现（U-Net、训练、采样、在 FashionMNIST 上的实验）见 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/)；少步采样见 [DDIM](/deep-learning/ddim/)。
@@ -71,7 +71,7 @@ description: "Diffusion models and DDPM from first principles: forward process, 
 
 下面几条在推导里会反复用到，更详细的推导见 [数学基础篇](/deep-learning/math-foundation/)。
 
-**1. 高斯分布与重参数化。** 若 $$x \sim \mathcal{N}(\mu, \sigma^2 I)$$，则可以写成
+**1. 高斯分布与重参数化（见[数学基础第 3.3 节](/deep-learning/math-foundation/#33-重参数化)）。** 若 $$x \sim \mathcal{N}(\mu, \sigma^2 I)$$，则可以写成
 
 $$
 x = \mu + \sigma \epsilon, \qquad \epsilon \sim \mathcal{N}(0, I).
@@ -91,9 +91,9 @@ $$
 
 **4. 贝叶斯公式。** $$p(a \mid b) = \dfrac{p(b \mid a)\,p(a)}{p(b)}$$，加上条件 $$c$$ 时同样成立：$$p(a \mid b, c) = \dfrac{p(b \mid a, c)\,p(a \mid c)}{p(b \mid c)}$$。
 
-**5. 马尔可夫链。** 若 $$x_t$$ 只依赖 $$x_{t-1}$$，联合分布可以写成相邻两步条件分布的连乘：$$q(x_{0:T}) = q(x_0)\prod_{t=1}^{T} q(x_t \mid x_{t-1})$$。这里 $$x_{0:T}$$ 是 $$x_0, x_1, \dots, x_T$$ 的简写。
+**5. 马尔可夫链（见[数学基础第 1.5 节](/deep-learning/math-foundation/#15-马尔可夫链)）。** 若 $$x_t$$ 只依赖 $$x_{t-1}$$，联合分布可以写成相邻两步条件分布的连乘：$$q(x_{0:T}) = q(x_0)\prod_{t=1}^{T} q(x_t \mid x_{t-1})$$。这里 $$x_{0:T}$$ 是 $$x_0, x_1, \dots, x_T$$ 的简写。
 
-**6. KL 散度。** 衡量两个分布 $$q$$、$$p$$ 的差异，$$\mathrm{KL}(q \,\Vert\, p) = \mathbb{E}_{q}\big[\log \frac{q}{p}\big] \ge 0$$，两者相等时为 0。两个高斯之间的 KL 有闭式解；当方差固定时，它只和两个均值之差的平方成正比。
+**6. KL 散度（见[数学基础第 5.2 节](/deep-learning/math-foundation/#52-kl-散度)）。** 衡量两个分布 $$q$$、$$p$$ 的差异，$$\mathrm{KL}(q \,\Vert\, p) = \mathbb{E}_{q}\big[\log \frac{q}{p}\big] \ge 0$$，两者相等时为 0。两个高斯之间的 KL 有闭式解；当方差固定时，它只和两个均值之差的平方成正比。
 
 ### 一个数值例子：一个像素的加噪
 
@@ -235,7 +235,7 @@ betas = torch.linspace(beta_start ** 0.5, beta_end ** 0.5, T, dtype=torch.float6
 
 ![线性与 scaled linear 的 beta 曲线对比](/deep-learning/assets/diffusion-study/Untitled%202.png)
 
-后来 Improved DDPM 提出了 cosine schedule，让 $$\bar\alpha_t$$ 按余弦曲线下降，避免线性 schedule 在最后几百步几乎全是噪声的问题；Stable Diffusion 3、FLUX 等则改用 [Flow Matching](/deep-learning/flow-matching/) 的线性插值路径。schedule 的选择会影响训练效率和画质，但不改变本文的推导。
+后来 Improved DDPM 提出了 cosine schedule（见[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-学习率调度)），让 $$\bar\alpha_t$$ 按余弦曲线下降，避免线性 schedule 在最后几百步几乎全是噪声的问题；Stable Diffusion 3、FLUX 等则改用 [Flow Matching](/deep-learning/flow-matching/) 的线性插值路径。schedule 的选择会影响训练效率和画质，但不改变本文的推导。
 
 ## 3. 反向过程与训练目标
 
@@ -306,7 +306,7 @@ $$
 
 其余两项同理，并把 $$\mathbb{E}\big[\log \frac{p}{q}\big]$$ 写成 $$-\mathrm{KL}(q \,\Vert\, p)$$。
 
-这个分解很直观，但有一个实际问题：一致性项要对 $$x_{t-1}$$ 和 $$x_{t+1}$$ **两个**随机变量求期望，用蒙特卡洛估计时方差很大，训练不稳定 [[4]](#ref-4)。DDPM 实际用的是下面第二种分解。
+这个分解很直观，但有一个实际问题：一致性项要对 $$x_{t-1}$$ 和 $$x_{t+1}$$ **两个**随机变量求期望，用蒙特卡洛估计（见[数学基础第 2.4 节](/deep-learning/math-foundation/#24-蒙特卡洛估计)）时方差很大，训练不稳定 [[4]](#ref-4)。DDPM 实际用的是下面第二种分解。
 
 #### 第二种分解：以 $$x_0$$ 为条件
 
@@ -474,7 +474,7 @@ $$
 
 ### 4.2 一个可运行的小例子
 
-下面在二维数据（单位圆上的点）上完整地训练并采样一个扩散模型，用一个小 MLP 代替 U-Net，CPU 上约 15 秒。代码和上面两个算法逐行对应。
+下面在二维数据（单位圆上的点）上完整地训练并采样一个扩散模型，用一个小 MLP 代替 U-Net（见[神经网络基础第 10.2 节](/deep-learning/nn-basics/#102-u-net)），CPU 上约 15 秒。代码和上面两个算法逐行对应。
 
 ```python
 import math
