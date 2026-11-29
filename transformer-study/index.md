@@ -6,7 +6,7 @@ keywords: >-
 summary: >-
   从 RNN seq2seq 的局限出发，引出注意力机制，再逐个模块讲解 Transformer：Embedding 与位置编码、缩放点积注意力、多头注意力、残差与 LayerNorm、Encoder、带 mask 的 Decoder、Cross-Attention、Label Smoothing 损失和逐词推理，每个模块给出公式和对应的 PyTorch 代码。
 layout: note
-title: "Transformer 学习"
+title: "Transformer：从 Seq2Seq、注意力到完整架构"
 description: "Transformer from RNN seq2seq to attention, multi-head attention, encoder-decoder, masks, label smoothing and inference, with formulas and PyTorch code."
 ---
 
@@ -18,7 +18,7 @@ description: "Transformer from RNN seq2seq to attention, multi-head attention, e
 .tf-fig figcaption{text-align:center;color:#667085;font-size:.9em;margin-top:.4em}
 </style>
 
-# Transformer 学习
+# Transformer：从 Seq2Seq、注意力到完整架构
 
 Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的大语言模型（GPT、LLaMA）、视觉模型（ViT）以及扩散模型的主干网络（[DiT](/deep-learning/dit/)、Stable Diffusion 中 U-Net 的注意力层）都由它的基本模块搭成。它的核心是**注意力机制（Attention）**：序列中每个位置直接与所有其他位置计算相关度，再按相关度加权汇总信息，因此不需要像 RNN 那样逐步传递状态，可以整句并行计算。
 

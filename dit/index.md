@@ -44,7 +44,7 @@ DiT（Diffusion Transformer，Peebles 和 Xie，2023）[[1]](#ref-1) 把 U-Net �
 
 ### 前置知识
 
-- **Transformer**：self-attention、多头注意力、LayerNorm、残差和前馈网络。见 [Transformer 学习](/deep-learning/transformer-study/)。DiT 只用到 encoder 部分（没有 causal mask，也没有 decoder）。
+- **Transformer**：self-attention、多头注意力、LayerNorm、残差和前馈网络。见 [Transformer](/deep-learning/transformer-study/)。DiT 只用到 encoder 部分（没有 causal mask，也没有 decoder）。
 - **U-Net 主干**：时间嵌入、ResBlock、下采样/上采样、skip connection、cross-attention。见 [Stable Diffusion 拆解第 5 节](/deep-learning/stable-diffusion/#5-u-net带时间和文本条件的去噪网络)、[第 6 节](/deep-learning/stable-diffusion/#6-精确的-sd-15-u-net逐模块实现)和 [DDPM 第 5 节](/deep-learning/ddpm-from-scratch/#5-噪声预测网络)。
 - **latent 空间**：自编码器把 $$256 \times 256 \times 3$$ 的图像压成 $$32 \times 32 \times 4$$ 的 latent，扩散在 latent 里进行。见 [LDM](/deep-learning/latent-diffusion/)。
 - **训练目标**：DiT 论文用 DDPM（预测噪声 $$\epsilon$$，外加学习方差），本文的实验用 [Flow Matching](/deep-learning/flow-matching/)（预测速度 $$\epsilon - z_0$$）。主干网络和训练目标是两件独立的事，[第 6 节](#6-训练和采样)会说明换目标时网络只需改输出通道数。

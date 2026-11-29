@@ -27,7 +27,7 @@ description: "A complete DDPM implementation from scratch in PyTorch, formula by
 2. 代码实现，变量名和公式符号一一对应；
 3. 易错点：公式正确、但实现时容易出错的地方。
 
-完整的理论推导（ELBO 等）见之前的笔记 [Diffusion Models 扩散模型学习](/deep-learning/diffusion-study/)，本文只推导实现所需的部分。
+完整的理论推导（ELBO 等）见[扩散模型原理](/deep-learning/diffusion-study/)，本文只推导实现所需的部分。
 
 ## 参考资料
 
@@ -37,7 +37,7 @@ description: "A complete DDPM implementation from scratch in PyTorch, formula by
 - <a id="ref-2"></a>**[2] 写得很清楚的博客（适合最先看）**：Lilian Weng. *What are Diffusion Models?* [lilianweng.github.io/posts/2021-07-11-diffusion-models/](https://lilianweng.github.io/posts/2021-07-11-diffusion-models/)。从前向过程推到训练目标的完整推导，公式细节不清楚时先看这篇。
 - <a id="ref-3"></a>**[3] CFG**：Ho, Salimans. *Classifier-Free Diffusion Guidance*. 2022. [arxiv.org/abs/2207.12598](https://arxiv.org/abs/2207.12598)。[第 9 节](#9-条件生成与-classifier-free-guidance)的训练时丢标签、采样时两路预测外推。
 - <a id="ref-4"></a>**[4] v-prediction**：Salimans, Ho. *Progressive Distillation for Fast Sampling of Diffusion Models*. ICLR 2022. [arxiv.org/abs/2202.00512](https://arxiv.org/abs/2202.00512)。[第 10 节](#10-网络到底该预测什么εx-还是-v)的 v 参数化出自这篇。
-- <a id="ref-5"></a>**[5] 推导最完整的教程**：Calvin Luo. *Understanding Diffusion Models: A Unified Perspective*. 2022. [arxiv.org/abs/2208.11970](https://arxiv.org/abs/2208.11970)。从 VAE 讲到扩散模型，ELBO 每一步都写出来了，想把理论推一遍时看这篇；也可以看之前的笔记 [Diffusion Models 扩散模型学习](/deep-learning/diffusion-study/)。
+- <a id="ref-5"></a>**[5] 推导最完整的教程**：Calvin Luo. *Understanding Diffusion Models: A Unified Perspective*. 2022. [arxiv.org/abs/2208.11970](https://arxiv.org/abs/2208.11970)。从 VAE 讲到扩散模型，ELBO 每一步都写出来了，想把理论推一遍时看这篇；也可以看[扩散模型原理](/deep-learning/diffusion-study/)。
 
 ## 背景：扩散模型想解决什么问题
 
@@ -663,7 +663,7 @@ $$
 \mathcal{L}_{\text{simple}} = \mathbb{E}_{x_0,\,t,\,\epsilon}\Big[\big\lVert \epsilon - \epsilon_\theta(x_t, t) \big\rVert^2\Big]
 $$
 
-这就是 DDPM 的全部训练目标：一个普通的 MSE。它是从变分下界（ELBO）简化来的，推导见之前的笔记；写代码只需要这一行。
+这就是 DDPM 的全部训练目标：一个普通的 MSE。它是从变分下界（ELBO）简化来的，推导见[扩散模型原理](/deep-learning/diffusion-study/)；写代码只需要这一行。
 
 两个常见问题：
 
