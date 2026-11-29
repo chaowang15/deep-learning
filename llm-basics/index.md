@@ -1,0 +1,690 @@
+---
+date: 2026-11-29 10:00:00 -0800
+tags: [Transformer, GPT, BPE, Sampling, LLM]
+keywords: >-
+  large language model, language modeling, next-token prediction, chain rule, cross-entropy, perplexity, bits per character, tokenization, BPE, byte-level BPE, GPT-2 regex, decoder-only Transformer, causal mask, pre-LN, weight tying, parameter count, FLOPs, 6ND, greedy decoding, beam search, temperature, top-k, top-p, nucleus sampling, scaling laws, Chinchilla, in-context learning, SFT, RLHF, reward model, PPO, DPO, n-gram.
+summary: >-
+  大语言模型的基础：语言模型为什么就是"预测下一个 token"，交叉熵和困惑度怎样衡量它；BPE 分词怎样把文本切成 token（附从零实现）；decoder-only Transformer 的因果掩码、结构、参数量和计算量；温度、top-k、top-p 等解码策略；scaling law 和 Chinchilla 的"每个参数约 20 个 token"；以及从预训练模型到对话助手的 SFT、RLHF 和 DPO。附 Tiny Shakespeare 上的 BPE 和 n-gram 语言模型小实验。
+layout: note
+title: "大语言模型基础：从预测下一个 token 到对话助手"
+description: "LLM fundamentals: next-token prediction, cross-entropy and perplexity, BPE tokenization from scratch, decoder-only Transformers with causal masks, parameter and FLOP counts, decoding strategies, scaling laws, and post-training with SFT, RLHF and DPO."
+---
+
+<style>
+.llm-fig{margin:1.4em 0}
+.llm-fig svg{width:100%;height:auto;display:block;max-width:780px;margin:0 auto}
+.llm-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:13px;fill:#202124}
+.llm-fig svg .sm{font-size:11.5px;fill:#667085}
+.llm-fig figcaption{text-align:center;color:#667085;font-size:.9em;margin-top:.4em}
+</style>
+
+# 大语言模型基础：从预测下一个 token 到对话助手
+
+ChatGPT、Claude、Llama 这些大语言模型（large language model，LLM）做的事情，归根到底只有一件：**给定前面的文字，预测下一个 token 的概率分布**。把这个分布采样出一个 token，接到输入后面，再预测下一个，如此循环，就生成了一段回答。
+
+这个目标看起来简单，但要预测得准，模型必须"懂"语法、事实、推理和对话的规律。GPT-2 [[1]](#ref-1) 和 GPT-3 [[2]](#ref-2) 发现，只要把这件事用足够大的 Transformer、足够多的文本做下去，模型就会出现翻译、问答、写代码等能力，而这些能力从来没有被单独训练过。
+
+本文讲清楚这条路线的每一个环节：文本怎样变成 token、模型结构是什么、怎样训练和采样、模型和数据该多大，以及怎样把一个"续写文本"的模型变成一个"听指令"的助手。下一篇《GPT-2 从零实现》会把这里的模型完整写出来并训练。
+
+## 参考资料
+
+本文主要参考 GPT-2 [[1]](#ref-1)、GPT-3 [[2]](#ref-2) 两篇论文，分词参考 BPE [[3]](#ref-3)，模型规模参考 Chinchilla [[4]](#ref-4)，后训练参考 InstructGPT [[5]](#ref-5)；正文中用 [n] 标注具体出处，其他论文在用到的地方直接给出链接。
+
+1. <a id="ref-1"></a>**主论文（GPT-2）**：Alec Radford, Jeffrey Wu, Rewon Child, David Luan, Dario Amodei, Ilya Sutskever. *Language Models are Unsupervised Multitask Learners*. OpenAI, 2019. [PDF](https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf)
+2. <a id="ref-2"></a>**规模带来的能力（GPT-3）**：Tom B. Brown et al. *Language Models are Few-Shot Learners*. NeurIPS 2020. [arXiv:2005.14165](https://arxiv.org/abs/2005.14165)
+3. <a id="ref-3"></a>**子词分词（BPE）**：Rico Sennrich, Barry Haddow, Alexandra Birch. *Neural Machine Translation of Rare Words with Subword Units*. ACL 2016. [arXiv:1508.07909](https://arxiv.org/abs/1508.07909)
+4. <a id="ref-4"></a>**模型和数据该多大（Chinchilla）**：Jordan Hoffmann et al. *Training Compute-Optimal Large Language Models*. NeurIPS 2022. [arXiv:2203.15556](https://arxiv.org/abs/2203.15556)
+5. <a id="ref-5"></a>**从语言模型到助手（InstructGPT）**：Long Ouyang et al. *Training language models to follow instructions with human feedback*. NeurIPS 2022. [arXiv:2203.02155](https://arxiv.org/abs/2203.02155)
+6. <a id="ref-6"></a>**写得很清楚的教程和代码**：Andrej Karpathy 的 [minbpe](https://github.com/karpathy/minbpe)（BPE 分词）、[nanoGPT](https://github.com/karpathy/nanoGPT) 和 [build-nanogpt](https://github.com/karpathy/build-nanogpt)（GPT-2 复现），以及配套的视频课程 *Neural Networks: Zero to Hero*。
+
+## 背景
+
+本节介绍后文用到的基础知识和基本概念。熟悉语言模型的读者可以直接阅读[第 0 节](#0-全文路线)。
+
+### 前置知识
+
+- **Transformer**：自注意力、多头注意力、编码器和解码器、训练时的掩码。见 [Transformer 篇第 3 节](/deep-learning/transformer-study/#3-transformer-框架和流程)。本文用到的是其中的**解码器**部分（[第 3.8 节](/deep-learning/transformer-study/#38-decoder-全流程)）。
+- **交叉熵与 softmax**：分类网络输出 logits，经过 softmax 得到概率，用交叉熵训练。见 [神经网络基础第 2 节](/deep-learning/nn-basics/#2-输出层与损失函数)。
+- **最大似然、熵与 KL 散度**：见 [数学基础第 5 节](/deep-learning/math-foundation/#5-信息论熵交叉熵与-kl-散度)、[第 6 节](/deep-learning/math-foundation/#6-最大似然估计)。
+- **残差连接、LayerNorm、AdamW**：见 [神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)、[第 9 节](/deep-learning/nn-basics/#9-归一化)、[第 5 节](/deep-learning/nn-basics/#5-优化器与学习率)。
+
+### 什么是语言模型
+
+**语言模型**给一段文本 $$x_1, x_2, \dots, x_T$$ 赋予一个概率 $$p(x_1, \dots, x_T)$$。按概率的链式法则，它总可以拆成一连串"下一个 token"的条件概率：
+
+$$
+p(x_1, \dots, x_T) = p(x_1)\,p(x_2 \mid x_1)\,p(x_3 \mid x_1, x_2)\cdots p(x_T \mid x_{<T})
+$$
+
+所以只要有一个模型能回答"给定前文 $$x_{<t}$$，下一个 token $$x_t$$ 是什么的概率"，就同时得到了：
+
+1. **打分**：任意一段文本有多"像话"；
+2. **生成**：从 $$p(x_1)$$ 采样一个 token，再从 $$p(x_2 \mid x_1)$$ 采样一个，依次类推。
+
+这里的 token 是文本的基本单位，可以是一个字符、一个词，或者介于两者之间的"子词"（[第 3 节](#3-分词把文本变成-token)）。
+
+早期的语言模型是 **n-gram**：只看前 $$n-1$$ 个 token，用训练语料里的出现次数估计概率。它的问题是上下文一长，绝大多数组合在语料里从没出现过，概率估不出来（[第 8.2 节](#82-n-gram-语言模型)的实验）。神经网络语言模型用参数共享解决这个问题：相似的上下文得到相似的表示，没见过的组合也能泛化。Transformer 让上下文可以长到几千甚至上百万个 token。
+
+### 数值示例：一句话的概率和损失
+
+设模型对 "the cat sat" 三个 token 依次给出
+
+$$
+p(\text{the}) = 0.05,\quad p(\text{cat} \mid \text{the}) = 0.01,\quad p(\text{sat} \mid \text{the cat}) = 0.2
+$$
+
+1. **整句概率**：$$0.05 \times 0.01 \times 0.2 = 10^{-4}$$。
+2. **平均负对数似然**（每个 token 的交叉熵损失）：$$-\frac{1}{3}\ln 10^{-4} = \frac{9.21}{3} = 3.07$$ nats。
+3. **困惑度**（perplexity）：$$e^{3.07} = 21.5$$。可以理解为"模型在每个位置平均像是在 21.5 个等可能的候选里猜"。
+4. **对比：完全不懂的模型。** 如果词表有 $$V = 50257$$ 个 token（GPT-2 的大小），对每个 token 都给 $$1/V$$，损失是 $$\ln 50257 = 10.82$$，困惑度就是 50257。一个刚初始化的语言模型，损失应该就在这个值附近，这是检查实现对不对的第一个信号。
+
+### 一个可以运行的最小例子
+
+用字符级的二元模型（bigram，只看前一个字符）统计频率、计算损失并生成文本：
+
+```python
+import torch
+
+text = "hello world. hello there. how are you? " * 50
+chars = sorted(set(text)); V = len(chars)
+stoi = {c: i for i, c in enumerate(chars)}
+ids = torch.tensor([stoi[c] for c in text])
+
+# 统计 "前一个字符 -> 下一个字符" 的次数，加 1 平滑后归一化成条件概率表
+counts = torch.ones(V, V)
+counts.index_put_((ids[:-1], ids[1:]), torch.ones(len(ids) - 1), accumulate=True)
+P = counts / counts.sum(1, keepdim=True)          # P[a, b] = p(下一个是 b | 当前是 a)
+
+nll = -P[ids[:-1], ids[1:]].log().mean()          # 每个字符的平均交叉熵
+print(f"loss {nll:.3f} nats, perplexity {nll.exp():.2f}, uniform {torch.log(torch.tensor(V)):.3f}")
+
+g = torch.Generator().manual_seed(0)
+x = [stoi["h"]]
+for _ in range(40):                                # 自回归生成：采样一个，接上，再采样
+    x.append(torch.multinomial(P[x[-1]], 1, generator=g).item())
+print("".join(chars[i] for i in x))
+```
+
+损失远低于均匀分布的 $$\ln V$$，生成的文本有局部的样子，但没有长程结构。把"查表"换成以整个前文为输入的 Transformer，就是 GPT。
+
+## 0. 全文路线
+
+| 节 | 内容 | 关键结论 |
+|---|---|---|
+| 1 | 符号约定 | |
+| 2 | 语言模型 | 训练目标就是每个位置预测下一个 token 的交叉熵；一次前向同时算 $$T$$ 个位置 |
+| 3 | 分词 | BPE 反复合并最频繁的相邻对；GPT-2 用字节级 BPE，词表 50257 |
+| 4 | decoder-only Transformer | 因果掩码；pre-LN block；参数量约 $$12Ld^2$$，训练计算量约 $$6ND$$ |
+| 5 | 生成 | 贪心、beam search、温度、top-k、top-p |
+| 6 | Scaling law | 损失随参数量、数据量、计算量按幂律下降；算力最优约每参数 20 个 token |
+| 7 | 从预训练到助手 | 上下文学习；SFT；RLHF（奖励模型 + PPO）；DPO |
+| 8 | 实验 | Tiny Shakespeare 上的 BPE 和 n-gram |
+| 9–11 | 总结、自检、要点回顾 | |
+
+## 1. 符号约定
+
+| 符号 | 含义 | 代码变量 | shape |
+|---|---|---|---|
+| $$V$$ | 词表大小（GPT-2 为 50257） | `vocab_size` | |
+| $$x_1, \dots, x_T$$ | token 序列，$$x_t \in \{0, \dots, V-1\}$$ | `idx` | `[B, T]` |
+| $$x_{<t}$$ | 位置 $$t$$ 之前的所有 token | | |
+| $$T$$ | 序列长度，最大为上下文长度 $$T_{\max}$$ | `T`, `block_size` | |
+| $$B$$ | batch 大小 | `B` | |
+| $$d$$ | 隐藏维度（GPT-2 small 为 768） | `n_embd` | |
+| $$L$$ | Transformer block 层数 | `n_layer` | |
+| $$h$$ | 注意力头数 | `n_head` | |
+| $$z_t \in \mathbb{R}^V$$ | 位置 $$t$$ 输出的 logits | `logits` | `[B, T, V]` |
+| $$p_\theta(x_t \mid x_{<t})$$ | 模型预测的下一个 token 分布，$$= \mathrm{softmax}(z_{t-1})$$ | | |
+| $$N$$ | 模型参数量（通常不含 embedding） | | |
+| $$D$$ | 训练用的 token 总数 | | |
+| $$C$$ | 训练计算量（FLOPs） | | |
+| $$\tau$$ | 采样温度 | `temperature` | |
+
+**下标的约定。** 位置 $$t$$ 的输出 $$z_t$$ 用来预测**下一个** token $$x_{t+1}$$。这是实现语言模型时最容易错的地方（[第 2.3 节](#23-并行训练一次前向算-t-个损失)）。
+
+## 2. 语言模型：预测下一个 token
+
+语言模型的训练目标是让模型给真实文本尽可能高的概率。本节说明这个目标就是逐位置的交叉熵，以及 Transformer 为什么能一次前向把所有位置的损失都算出来。
+
+### 2.1 链式法则
+
+<span id="eq-1"></span>
+
+$$
+p_\theta(x_1, \dots, x_T) = \prod_{t=1}^{T} p_\theta(x_t \mid x_{<t})
+\tag{1}
+$$
+
+这一步没有任何近似，任何序列分布都可以这样分解。模型的设计只决定条件概率 $$p_\theta(x_t \mid x_{<t})$$ 怎样计算：n-gram 只看最近 $$n-1$$ 个 token，RNN 把前文压成一个固定长度的向量，Transformer 直接对前文的所有 token 做注意力。
+
+### 2.2 训练目标：交叉熵和困惑度
+
+最大似然就是最大化训练文本的对数概率。对 [式 (1)](#eq-1) 取负对数并对位置取平均：
+
+<span id="eq-2"></span>
+
+$$
+\mathcal{L}(\theta) = -\frac{1}{T}\sum_{t=1}^{T} \log p_\theta(x_t \mid x_{<t})
+\tag{2}
+$$
+
+每一项就是一个 $$V$$ 类分类问题的交叉熵：正确答案是真实的下一个 token。所以训练语言模型在代码上就是 `F.cross_entropy(logits, targets)`，和图像分类没有区别。
+
+常用的两个派生指标：
+
+<span id="eq-3"></span>
+
+$$
+\mathrm{PPL} = e^{\mathcal{L}},\qquad
+\mathrm{bpc} = \frac{\mathcal{L}\cdot(\text{token 数})}{\ln 2\cdot(\text{字符数})}
+\tag{3}
+$$
+
+- **困惑度**（perplexity，PPL）：等效的"每步候选个数"。
+- **每字符比特数**（bits per character，bpc）：把损失换算成比特，再除以字符数而不是 token 数。不同分词器的 token 长度不同，每 token 的损失不能直接比较，换算到每字符之后才可以比（[第 8 节](#8-实验tiny-shakespeare-上的分词和-n-gram-语言模型)）。
+
+### 2.3 并行训练：一次前向算 $$T$$ 个损失
+
+RNN 训练时也是"给真实前文，预测下一个"（teacher forcing），但必须按时间一步一步算。Transformer 用**因果掩码**（[第 4.2 节](#42-因果掩码)）保证位置 $$t$$ 只看得到 $$x_{\le t}$$，于是一条长度 $$T$$ 的序列一次前向就同时给出 $$T$$ 个预测：
+
+```python
+# idx: [B, T+1] 的一段连续 token
+x, y = idx[:, :-1], idx[:, 1:]          # 输入和目标错开一位
+logits = model(x)                        # [B, T, V]；logits[:, t] 只依赖 x[:, :t+1]
+loss = F.cross_entropy(logits.reshape(-1, V), y.reshape(-1))   # 式 (2)
+```
+
+一条 1024 个 token 的序列提供 1024 个训练样本，这是 Transformer 语言模型训练效率高的原因之一。
+
+> **易错点**
+>
+> 1. **输入和目标要错开一位。** `x = idx[:, :-1]`、`y = idx[:, 1:]`。忘了错位，模型只要把输入抄到输出就能让损失趋近于零，但什么也没学到。
+> 2. **因果掩码不能漏。** 漏了掩码，位置 $$t$$ 能看到 $$x_{t+1}$$，训练损失会低得不正常，生成时却完全不会说话。训练损失远低于预期时，先查掩码。
+> 3. **初始损失应接近 $$\ln V$$。** GPT-2 的词表下约 10.8。明显偏高说明输出层初始化太大，logits 过于自信。
+
+## 3. 分词：把文本变成 token
+
+模型的输入是整数序列，所以第一步要把文本切成 token 并编号。切法决定了词表大小、序列长度，也影响模型擅长什么、不擅长什么。
+
+### 3.1 字符、词还是子词
+
+| 切法 | 词表大小 | 序列长度 | 问题 |
+|---|---|---|---|
+| 字符（或字节） | 很小（字节只有 256） | 很长 | 注意力的计算量随长度平方增长；模型要自己从字母拼出词 |
+| 词 | 很大（几十万），仍有未登录词 | 短 | 新词、拼写错误、词形变化都变成 `<unk>`；罕见词的 embedding 学不好 |
+| **子词**（BPE 等） | 可控（几万到十几万） | 适中 | 常见词是一个 token，罕见词拆成几段，任何文本都能表示 |
+
+现在的 LLM 都用子词。最常用的算法是 **BPE**（byte pair encoding）[[3]](#ref-3)，它原本是一种数据压缩算法。
+
+### 3.2 BPE 的训练
+
+从最小单位（字符或字节）出发，**反复把训练语料里出现次数最多的相邻 token 对合并成一个新 token**，直到词表达到目标大小：
+
+1. 把语料切成最小单位，词表 = 所有最小单位；
+2. 统计所有相邻对的出现次数；
+3. 把最频繁的一对 $$(a, b)$$ 合并成新 token $$ab$$，加入词表，记下这条合并规则；
+4. 回到第 2 步，直到词表有 $$V$$ 个 token。
+
+例如语料里 "low lower lowest newer newest" 各出现若干次，第一次合并可能是 `w`+`e` → `we`，然后 `l`+`o` → `lo`，再 ` `+`lo` → ` lo`，最后 ` lowest` 整个成为一个 token。合并规则的顺序就是 token 的"出生顺序"，编码新文本时也按这个顺序应用。
+
+```python
+from collections import Counter
+
+def merge(ids, pair, new_id):
+    """把元组 ids 里所有的相邻对 pair 替换成 new_id。"""
+    out, i = [], 0
+    while i < len(ids):
+        if i < len(ids) - 1 and (ids[i], ids[i + 1]) == pair:
+            out.append(new_id); i += 2
+        else:
+            out.append(ids[i]); i += 1
+    return tuple(out)
+
+def train_bpe(chunks, vocab_size):
+    """chunks: 预切分后的文本片段列表（见 3.3 节）。返回合并规则和词表。"""
+    words = Counter(tuple(c.encode("utf-8")) for c in chunks)   # 片段 -> 字节元组，带出现次数
+    merges, vocab = {}, {i: bytes([i]) for i in range(256)}
+    for new_id in range(256, vocab_size):
+        stats = Counter()
+        for w, n in words.items():                # 统计相邻对，按片段出现次数加权
+            for p in zip(w, w[1:]):
+                stats[p] += n
+        pair = max(stats, key=stats.get)          # 最频繁的一对
+        merges[pair] = new_id
+        vocab[new_id] = vocab[pair[0]] + vocab[pair[1]]
+        words = Counter({merge(w, pair, new_id): n for w, n in words.items()})
+    return merges, vocab
+
+def encode(chunk, merges):
+    ids = tuple(chunk.encode("utf-8"))
+    while len(ids) >= 2:                          # 每次合并"出生最早"的那一对
+        pair = min(zip(ids, ids[1:]), key=lambda p: merges.get(p, float("inf")))
+        if pair not in merges:
+            break
+        ids = merge(ids, pair, merges[pair])
+    return list(ids)
+
+def decode(ids, vocab):
+    return b"".join(vocab[i] for i in ids).decode("utf-8", errors="replace")
+```
+
+### 3.3 字节级 BPE 和 GPT-2 的预切分
+
+GPT-2 [[1]](#ref-1) 做了两个关键选择：
+
+- **字节级**：最小单位是 UTF-8 的 256 个字节，而不是 Unicode 字符。任何文本（中文、emoji、乱码）都能无损表示，永远不会出现未登录 token。GPT-2 的词表是 256 个字节 + 50000 次合并 + 1 个特殊 token `<|endoftext|>` = **50257**。
+- **正则预切分**：先用一个正则表达式把文本切成"词、数字、标点、空白"这样的片段，BPE 只在片段内部合并。否则会学出 `dog.`、`dog!`、`dog?` 这样把词和标点粘在一起的 token，浪费词表。GPT-2 的正则是
+
+```python
+import regex as re   # 需要支持 \p{L} 的 regex 库，不是标准库 re
+GPT2_PAT = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
+print(re.findall(GPT2_PAT, "Hello world, it's 2024!"))
+# ['Hello', ' world', ',', ' it', "'s", ' 2024', '!']
+```
+
+注意空格是**跟在后面的词一起**的：`" world"` 是一个片段，所以 `"world"` 和 `" world"` 是两个不同的 token。
+
+### 3.4 分词带来的现象
+
+分词不是无关紧要的预处理。很多 LLM 的"怪"行为直接来自分词：
+
+- **数单词里的字母**："strawberry" 可能被切成 `str`、`aw`、`berry` 三个 token，模型看到的是三个编号而不是十个字母，所以数 r 的个数很困难。
+- **算术**：数字被切成长短不一的片段（`2024` 可能是一个 token，`2025` 是两个），模型很难学会逐位运算。较新的分词器把数字按单个数字或三位一组切分。
+- **非英语更贵**：词表主要从英语语料学来，同样的意思用中文或其他语言表达，token 数可能是英语的两三倍，上下文更快用完、推理更贵。
+- **空格敏感**：`"Hello"` 和 `" Hello"` 是不同的 token；提示词末尾多一个空格，可能让模型的续写明显变差。
+
+> **易错点**
+>
+> 1. **编码要按合并的顺序，而不是贪心地找最长的 token。** 训练时先学的合并在编码时也要先用，否则同一段文本可能得到和训练时不同的切分。
+> 2. **解码要先拼字节，再整体解码 UTF-8。** 一个汉字是 3 个字节，可能被切到两个 token 里；单独解码某一个 token 会得到半个字符。
+> 3. **特殊 token 不参与 BPE。** `<|endoftext|>` 这样的 token 要在预切分之前单独识别，否则用户输入里的同样字符串会被当成控制符号。
+
+## 4. Decoder-only Transformer
+
+现在的 LLM 几乎都是 **decoder-only** 的 Transformer：只保留原始 Transformer 的解码器，去掉编码器和交叉注意力。本节讲它的结构，以及参数量和计算量怎样估算。完整的代码实现见下一篇《GPT-2 从零实现》。
+
+### 4.1 从编码器-解码器到只有解码器
+
+原始 Transformer（[Transformer 篇第 3 节](/deep-learning/transformer-study/#3-transformer-框架和流程)）为机器翻译设计：编码器读源语言句子，解码器一边看编码器的输出（交叉注意力），一边自回归地生成目标语言。
+
+语言模型没有"源句子"，只有一条序列，所以只需要解码器，交叉注意力也随之去掉。GPT（2018）最早这样做；BERT 则只保留编码器，用来做理解任务而不是生成。后来的经验是：decoder-only 结构最简单，任何任务都可以写成"给前文、续写后文"，扩展规模时最省心。
+
+### 4.2 因果掩码
+
+自注意力里，位置 $$i$$ 对位置 $$j$$ 的注意力分数是 $$q_i^\top k_j / \sqrt{d_k}$$。因果掩码把 $$j > i$$ 的分数设成 $$-\infty$$，softmax 之后权重为零：
+
+<span id="eq-4"></span>
+
+$$
+\mathrm{Attn}(Q, K, V) = \mathrm{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}} + M\right)V,\qquad
+M_{ij} = \begin{cases} 0, & j \le i \\ -\infty, & j > i \end{cases}
+\tag{4}
+$$
+
+<figure class="llm-fig">
+<svg viewBox="0 0 780 340" role="img" aria-label="因果掩码和 decoder-only Transformer 结构">
+  <text x="150" y="16" text-anchor="middle" font-weight="600">因果掩码 M（行：查询位置 i，列：键位置 j）</text>
+  <g transform="translate(40,52)">
+    <g font-size="12">
+      <text x="20" y="-6" class="sm" text-anchor="middle">The</text><text x="60" y="-6" class="sm" text-anchor="middle">cat</text><text x="100" y="-6" class="sm" text-anchor="middle">sat</text><text x="140" y="-6" class="sm" text-anchor="middle">on</text><text x="180" y="-6" class="sm" text-anchor="middle">the</text><text x="220" y="-6" class="sm" text-anchor="middle">mat</text>
+    </g>
+    <g>
+      <rect x="0" y="0" width="40" height="40" fill="#cfe0f7" stroke="#fff"/>
+      <rect x="0" y="40" width="40" height="40" fill="#cfe0f7" stroke="#fff"/><rect x="40" y="40" width="40" height="40" fill="#cfe0f7" stroke="#fff"/>
+      <rect x="0" y="80" width="40" height="40" fill="#cfe0f7" stroke="#fff"/><rect x="40" y="80" width="40" height="40" fill="#cfe0f7" stroke="#fff"/><rect x="80" y="80" width="40" height="40" fill="#cfe0f7" stroke="#fff"/>
+      <rect x="0" y="120" width="40" height="40" fill="#cfe0f7" stroke="#fff"/><rect x="40" y="120" width="40" height="40" fill="#cfe0f7" stroke="#fff"/><rect x="80" y="120" width="40" height="40" fill="#cfe0f7" stroke="#fff"/><rect x="120" y="120" width="40" height="40" fill="#cfe0f7" stroke="#fff"/>
+      <rect x="0" y="160" width="40" height="40" fill="#cfe0f7" stroke="#fff"/><rect x="40" y="160" width="40" height="40" fill="#cfe0f7" stroke="#fff"/><rect x="80" y="160" width="40" height="40" fill="#cfe0f7" stroke="#fff"/><rect x="120" y="160" width="40" height="40" fill="#cfe0f7" stroke="#fff"/><rect x="160" y="160" width="40" height="40" fill="#cfe0f7" stroke="#fff"/>
+      <rect x="0" y="200" width="240" height="40" fill="#cfe0f7" stroke="#fff"/>
+      <path d="M40 0 H240 V200 H200 V160 H160 V120 H120 V80 H80 V40 H40 Z" fill="#f2f4f7"/>
+      <rect x="0" y="0" width="240" height="240" fill="none" stroke="#98a2b3"/>
+      <text x="170" y="60" class="sm" text-anchor="middle">−∞（看不到未来）</text>
+      <text x="60" y="190" class="sm" text-anchor="middle">0（可见）</text>
+    </g>
+    <g class="sm">
+      <text x="-8" y="25" text-anchor="end">The</text><text x="-8" y="65" text-anchor="end">cat</text><text x="-8" y="105" text-anchor="end">sat</text><text x="-8" y="145" text-anchor="end">on</text><text x="-8" y="185" text-anchor="end">the</text><text x="-8" y="225" text-anchor="end">mat</text>
+    </g>
+    <text x="120" y="268" class="sm" text-anchor="middle">第 i 行的输出用来预测第 i+1 个 token</text>
+  </g>
+  <g transform="translate(420,20)">
+    <text x="170" y="2" text-anchor="middle" font-weight="600">decoder-only Transformer（GPT-2）</text>
+    <rect x="70" y="270" width="200" height="30" rx="6" fill="#f3f5f7" stroke="#667085"/><text x="170" y="290" text-anchor="middle">token embedding + 位置 embedding</text>
+    <rect x="40" y="95" width="260" height="160" rx="10" fill="none" stroke="#98a2b3" stroke-dasharray="4 3"/>
+    <text x="292" y="112" class="sm" text-anchor="end">× L 层</text>
+    <rect x="80" y="210" width="180" height="30" rx="6" fill="#e6eef6" stroke="#2f5d8a"/><text x="170" y="230" text-anchor="middle">LayerNorm → 因果自注意力</text>
+    <rect x="80" y="160" width="180" height="30" rx="6" fill="#f8ece0" stroke="#b5651d"/><text x="170" y="180" text-anchor="middle">LayerNorm → MLP（4d）</text>
+    <text x="275" y="230" font-size="16">⊕</text><text x="275" y="180" font-size="16">⊕</text>
+    <text x="300" y="205" class="sm">残差</text>
+    <rect x="80" y="55" width="180" height="30" rx="6" fill="#f3f5f7" stroke="#667085"/><text x="170" y="75" text-anchor="middle">最终 LayerNorm</text>
+    <rect x="80" y="12" width="180" height="30" rx="6" fill="#e5f1e7" stroke="#3f7a4f"/><text x="170" y="32" text-anchor="middle">LM head → logits [B, T, V]</text>
+    <path d="M170 270 V242 M170 210 V192 M170 160 V122 M170 105 V87 M170 55 V44" stroke="#202124" fill="none"/>
+    <text x="268" y="26" class="sm">与输入嵌入</text><text x="268" y="41" class="sm">共享权重</text>
+  </g>
+</svg>
+<figcaption>左：因果掩码让每个位置只能注意自己和之前的 token。右：GPT-2 的结构，每个 block 是"LayerNorm → 子层 → 残差相加"，重复 L 次。</figcaption>
+</figure>
+
+### 4.3 一个 block
+
+GPT-2 的 block 是 **pre-LN** 的：LayerNorm 放在子层之前，残差路径上不做归一化：
+
+<span id="eq-5"></span>
+
+$$
+h \leftarrow h + \mathrm{Attn}\big(\mathrm{LN}_1(h)\big),\qquad
+h \leftarrow h + \mathrm{MLP}\big(\mathrm{LN}_2(h)\big)
+\tag{5}
+$$
+
+- **注意力**：$$h$$ 个头，每头维度 $$d/h$$，带因果掩码；
+- **MLP**：$$d \to 4d \to d$$，激活函数是 GELU；
+- 所有 block 之后再接一个 LayerNorm，然后是输出层（LM head）：$$z = \mathrm{LN}_f(h)\,W_E^\top$$，把隐藏向量映射成 $$V$$ 维的 logits。
+
+原始 Transformer 是 post-LN（先相加再归一化）。pre-LN 让残差路径从输入到输出是一条"干净"的恒等通道，深层网络更容易训练，几乎所有现代 LLM 都用 pre-LN（[神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)）。
+
+**权重共享（weight tying）。** 输入的 token embedding $$W_E \in \mathbb{R}^{V \times d}$$ 和输出层用同一个矩阵：输入时按行取向量，输出时和每一行做内积打分。GPT-2 small 里它有 3860 万个参数，占总量的 31%，共享省下了这么多参数，而且效果通常不差。
+
+### 4.4 参数量和计算量
+
+一个 block 的参数（忽略偏置和 LayerNorm）：注意力的 $$W_Q, W_K, W_V, W_O$$ 共 $$4d^2$$，MLP 的两层共 $$8d^2$$，合计 $$12d^2$$。所以
+
+<span id="eq-6"></span>
+
+$$
+N \approx 12\,L\,d^2,\qquad C_{\text{train}} \approx 6\,N\,D,\qquad C_{\text{forward}} \approx 2N \text{ FLOPs / token}
+\tag{6}
+$$
+
+**为什么是 $$6ND$$。** 前向时每个参数参与一次乘法和一次加法，每个 token 约 $$2N$$ FLOPs；反向要对激活和权重各求一次梯度，约是前向的 2 倍，合计 $$6N$$ 每 token，乘以训练 token 数 $$D$$。这里忽略了注意力分数 $$QK^\top$$ 的计算，它和上下文长度成正比，序列不太长时占比很小。
+
+**算一遍 GPT-2 small。** $$L = 12$$、$$d = 768$$、$$V = 50257$$、$$T_{\max} = 1024$$：
+
+| 部分 | 参数量 |
+|---|---|
+| 每个 block：$$12d^2 + 13d$$（含偏置和两个 LayerNorm） | 7,087,872 |
+| 12 个 block | 85,054,464 |
+| token embedding $$V \times d$$（和输出层共享） | 38,597,376 |
+| 位置 embedding $$T_{\max} \times d$$ | 786,432 |
+| 最终 LayerNorm | 1,536 |
+| **合计** | **124,439,808** |
+
+这就是"GPT-2 124M"的来历。用 100 亿个 token 训练它，计算量约 $$6 \times 1.24\times10^8 \times 10^{10} \approx 7.5 \times 10^{18}$$ FLOPs；一张 A100 的 BF16 峰值约 $$3\times10^{14}$$ FLOPs/s，按 40% 的利用率算约 17 小时。
+
+### 4.5 GPT 系列的规模
+
+| 模型 | 年份 | 参数量 | 层数 $$L$$ | 维度 $$d$$ | 上下文 | 训练 token |
+|---|---|---|---|---|---|---|
+| GPT | 2018 | 1.17 亿 | 12 | 768 | 512 | BooksCorpus（约 7000 本书） |
+| GPT-2 small | 2019 | 1.24 亿 | 12 | 768 | 1024 | WebText 40GB |
+| GPT-2 XL | 2019 | 15 亿 | 48 | 1600 | 1024 | WebText 40GB |
+| GPT-3 | 2020 | 1750 亿 | 96 | 12288 | 2048 | 3000 亿 |
+
+GPT-2 的四个尺寸（124M、350M、774M、1.5B）结构完全相同，只改 $$L$$、$$d$$、$$h$$。从 GPT-2 到现代的 Llama 等模型，主体结构没有变，改动集中在几个组件：RoPE 位置编码、RMSNorm、SwiGLU 激活、分组查询注意力（GQA），以及更长的上下文。
+
+## 5. 生成：解码策略
+
+训练好的模型给出的是每一步的概率分布。怎样从分布里选出 token，对生成质量影响很大。本节介绍常用的几种解码策略。
+
+### 5.1 自回归生成
+
+```python
+@torch.no_grad()
+def generate(model, idx, max_new_tokens, temperature=1.0, top_k=None, top_p=None):
+    for _ in range(max_new_tokens):
+        logits = model(idx[:, -T_max:])[:, -1, :]          # 只要最后一个位置的预测
+        logits = logits / temperature                       # 式 (7)
+        if top_k is not None:                               # 只保留概率最大的 k 个
+            kth = torch.topk(logits, top_k).values[:, -1:]
+            logits[logits < kth] = -float("inf")
+        probs = F.softmax(logits, dim=-1)
+        if top_p is not None:                               # 只保留累计概率达到 p 的最小集合
+            sp, si = probs.sort(dim=-1, descending=True)
+            drop = sp.cumsum(-1) - sp > top_p               # 前面的累计已超过 p 的 token 去掉
+            sp[drop] = 0
+            probs = torch.zeros_like(probs).scatter(-1, si, sp)
+            probs = probs / probs.sum(-1, keepdim=True)
+        nxt = torch.multinomial(probs, 1)                   # 按概率采样
+        idx = torch.cat([idx, nxt], dim=1)
+    return idx
+```
+
+每生成一个 token 都要把整段前文重新算一遍，大部分计算是重复的。实际系统用 **KV Cache** 把前文的 K、V 存下来，每步只算新 token，见 [高效推理第 2 节](/deep-learning/efficient-inference/#2-kv-cache)。
+
+### 5.2 贪心和 beam search
+
+- **贪心**：每步取概率最大的 token。确定、快，但容易陷入重复（"I think that I think that..."）。
+- **beam search**：同时保留 $$k$$ 条得分最高的候选序列。适合翻译这类答案比较确定的任务；用在开放式生成时，文本往往平淡、重复，因为人写的文本并不是概率最高的那一条。
+
+### 5.3 温度
+
+把 logits 除以温度 $$\tau$$ 再做 softmax：
+
+<span id="eq-7"></span>
+
+$$
+p_i = \frac{\exp(z_i / \tau)}{\sum_j \exp(z_j / \tau)}
+\tag{7}
+$$
+
+$$\tau < 1$$ 让分布更尖锐（更保守，$$\tau \to 0$$ 就是贪心），$$\tau > 1$$ 让分布更平（更多样，也更容易胡说）。例如 logits $$(2, 1, 0)$$：$$\tau = 1$$ 时概率 $$(0.67, 0.24, 0.09)$$；$$\tau = 0.5$$ 时 $$(0.87, 0.12, 0.02)$$；$$\tau = 2$$ 时 $$(0.51, 0.31, 0.19)$$。
+
+### 5.4 top-k 和 top-p
+
+纯采样的问题是**长尾**：词表有几万个 token，每个都有一点点概率，加起来不小，偶尔采到一个离谱的 token，后面的文本就跑偏了。
+
+- **top-k**：只在概率最大的 $$k$$ 个 token 里采样。缺点是 $$k$$ 固定：分布很尖时 $$k$$ 个里混进了不该选的，分布很平时又砍掉了合理的候选。
+- **top-p**（nucleus sampling，[Holtzman et al., 2019](https://arxiv.org/abs/1904.09751)）：取概率从大到小累加、刚好达到 $$p$$ 的最小集合（例如 $$p = 0.9$$），只在这个集合里采样。集合大小随分布自动变化，是目前最常用的方法，通常和温度一起用。
+
+> **易错点**
+>
+> 1. **温度要在 softmax 之前作用于 logits**，而不是对概率做幂次之后忘了重新归一化。
+> 2. **top-p 至少保留一个 token。** 上面代码里的 `cumsum - sp > top_p` 保证概率最大的 token 一定留下，即使它单独的概率已经超过 $$p$$。
+> 3. **生成时要截断到上下文长度。** 位置 embedding 只有 $$T_{\max}$$ 个，超出后要丢掉最早的 token（`idx[:, -T_max:]`）。
+
+## 6. Scaling law：模型和数据该多大
+
+同样的算力，应该训练一个更大的模型，还是用更多的数据训练一个小模型？scaling law 回答的就是这个问题。
+
+### 6.1 损失随规模按幂律下降
+
+[Kaplan et al., 2020](https://arxiv.org/abs/2001.08361) 在很宽的范围内观察到，测试损失和参数量 $$N$$、数据量 $$D$$、计算量 $$C$$ 之间是幂律关系（在对数坐标下是直线），只要另外两个因素不成为瓶颈：
+
+<span id="eq-8"></span>
+
+$$
+L(N) \approx \Big(\frac{N_c}{N}\Big)^{\alpha_N},\qquad
+L(D) \approx \Big(\frac{D_c}{D}\Big)^{\alpha_D}
+\tag{8}
+$$
+
+指数都很小（约 0.05–0.1），意味着每降低一点损失，规模要乘上一个很大的倍数。另一方面，模型的形状（层数和宽度的比例、头数）在很大范围内影响不大，主要看总参数量。
+
+### 6.2 Chinchilla：算力最优的配比
+
+Kaplan 的结论建议"算力增加时主要加大模型"，于是有了 GPT-3（1750 亿参数、3000 亿 token）这样"大模型、少数据"的配置。Chinchilla [[4]](#ref-4) 重新做了更仔细的实验，结论是参数量和数据量应该**同比例**增长：
+
+$$
+N_{\text{opt}} \propto C^{0.5},\qquad D_{\text{opt}} \propto C^{0.5},\qquad D_{\text{opt}} \approx 20\,N_{\text{opt}}
+$$
+
+即**每个参数约 20 个训练 token**。按这个配比训练的 Chinchilla（700 亿参数、1.4 万亿 token）用和 Gopher（2800 亿参数）相同的算力，效果全面超过后者。
+
+**例子。** GPT-2 small（1.24 亿参数）的算力最优数据量约 $$20 \times 1.24 \times 10^8 \approx 25$$ 亿 token。build-nanogpt 用 100 亿 token 训练它，超出了这个配比，但能得到更好的小模型。
+
+### 6.3 推理成本改变了配比
+
+"算力最优"只考虑训练成本。模型上线后要服务大量请求，推理成本和参数量成正比，于是更划算的做法是**训练一个更小的模型，喂远多于 20 倍的数据**。例如 Llama 3 8B 训练了约 15 万亿 token，是"每参数 20 个"的近 100 倍。损失仍在下降，只是下降得慢。
+
+## 7. 从预训练模型到对话助手
+
+预训练得到的模型（base model）只会续写文本：问它一个问题，它可能接着写出更多问题，而不是回答。本节介绍怎样把它变成一个能听懂指令、回答有用且安全的助手。
+
+### 7.1 上下文学习
+
+GPT-3 [[2]](#ref-2) 发现，足够大的 base model 不用更新参数，只要在输入里给几个例子，就能完成新任务：
+
+```
+英译中：
+sea otter => 海獭
+cheese => 奶酪
+peppermint =>
+```
+
+这叫**上下文学习**（in-context learning）或 few-shot prompting。它说明预训练已经学到了大量任务，只是需要合适的提示把它"唤出来"。但写提示很费事，模型也不一定照做，于是有了后训练。
+
+### 7.2 监督微调（SFT）
+
+收集"指令 → 好的回答"的示范数据（通常几万到几十万条，由人写或由更强的模型生成），用和预训练**完全相同的**下一个 token 损失继续训练。区别只有两点：
+
+- 数据是对话格式，用特殊 token 标出谁在说话，例如 `<|user|> ... <|assistant|> ...`；
+- **只在回答部分计算损失**，提示部分的 token 不算损失（它们是给定的，不需要学会生成）。
+
+SFT 之后，模型就学会了"看到用户的问题，就以助手的身份回答"。
+
+### 7.3 RLHF：用人的偏好继续优化
+
+很多质量差异很难用示范写出来，但人很容易比较两个回答哪个更好。InstructGPT [[5]](#ref-5) 的 RLHF（reinforcement learning from human feedback）分两步：
+
+1. **训练奖励模型**：对同一个提示采样两个回答，人标注更好的 $$y_w$$ 和更差的 $$y_l$$。奖励模型 $$r_\phi$$（通常从 SFT 模型初始化，把输出层换成一个标量）用 Bradley–Terry 损失训练：
+
+<span id="eq-9"></span>
+
+$$
+\mathcal{L}_{\text{RM}} = -\log\sigma\big(r_\phi(x, y_w) - r_\phi(x, y_l)\big)
+\tag{9}
+$$
+
+2. **强化学习**：用 PPO 优化策略 $$\pi_\theta$$（即语言模型），最大化奖励，同时用 KL 惩罚防止它偏离 SFT 模型 $$\pi_{\text{ref}}$$ 太远：
+
+<span id="eq-10"></span>
+
+$$
+\max_\theta\ \mathbb{E}_{x,\ y \sim \pi_\theta}\big[r_\phi(x, y)\big] - \beta\,\mathrm{KL}\big(\pi_\theta(\cdot \mid x)\,\Vert\,\pi_{\text{ref}}(\cdot \mid x)\big)
+\tag{10}
+$$
+
+KL 项很重要：奖励模型只是人类偏好的近似，没有约束时策略会找到奖励模型的漏洞（reward hacking），生成得分很高但实际很差的文本。
+
+InstructGPT 的结果是：13 亿参数的 RLHF 模型，人类评估更喜欢它的回答，而不是 1750 亿参数的 GPT-3。
+
+### 7.4 DPO：不训练奖励模型
+
+RLHF 的工程很复杂：要同时维护策略、参考模型、奖励模型和价值网络，PPO 也不太稳定。DPO（[Rafailov et al., 2023](https://arxiv.org/abs/2305.18290)）证明了 [式 (10)](#eq-10) 的最优策略可以用闭式表示，代回之后得到一个直接在偏好数据上训练的损失：
+
+<span id="eq-11"></span>
+
+$$
+\mathcal{L}_{\text{DPO}} = -\log\sigma\!\left(\beta\log\frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta\log\frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right)
+\tag{11}
+$$
+
+形式上和 [式 (9)](#eq-9) 一样，只是"奖励"换成了策略和参考模型的对数概率比。训练只需要两个模型的前向，像普通的监督学习一样简单，因此被广泛使用。
+
+### 7.5 小结
+
+| 阶段 | 数据 | 损失 | 得到什么 |
+|---|---|---|---|
+| 预训练 | 数万亿 token 的网页、书、代码 | 下一个 token 的交叉熵 | 会续写、有知识的 base model |
+| SFT | 几万到几十万条示范对话 | 同上，只算回答部分 | 会按对话格式回答 |
+| RLHF / DPO | 人（或模型）标注的偏好对 | 奖励模型 + PPO，或 DPO | 回答更有用、更符合人的偏好、更安全 |
+
+几乎全部的计算量和知识都来自预训练，后训练改变的是"行为方式"。近年来的推理模型还在后训练里加入了针对数学、代码等可验证任务的强化学习，让模型学会先写出较长的思考过程再回答。
+
+## 8. 实验：Tiny Shakespeare 上的分词和 n-gram 语言模型
+
+数据是 Tiny Shakespeare（莎士比亚剧本，111.5 万个字符），前 90% 训练，后 10% 验证。分词器是本文第 3 节的字节级 BPE（GPT-2 的正则预切分），在训练集上学到 4096 个 token；更小的词表取合并列表的前缀。全部实验在 CPU 上约 1 分钟。
+
+![BPE 词表大小与序列长度；n-gram 语言模型的训练和验证损失](/deep-learning/assets/llm-basics/bpe_ngram.png)
+
+### 8.1 BPE
+
+| 词表大小 | 256（纯字节） | 512 | 1024 | 2048 | 4096 |
+|---|---|---|---|---|---|
+| 每字符的 token 数 | 1.00 | 0.53 | 0.44 | 0.39 | 0.35 |
+
+- **前 256 次合并就把序列缩短了近一半**，之后收益递减：每次合并只省掉一个越来越罕见的组合。
+- **最早学到的合并**依次是 ` t`、`he`、` a`、`ou`、` s`、` m`、`in`、` w`、`re`、`ha`，第 11 次就是 ` the`。预切分让空格和后面的词粘在一起，所以很多 token 以空格开头。
+- 用 1024 的词表切 "ROMEO:\nBut, soft! what light through yonder window breaks?"：`ROMEO` 是一个 token（剧本里反复出现的人名），` what` 也是，而 ` yonder` 被切成 ` y`、`ond`、`er`，` breaks` 被切成 ` bre`、`ak`、`s`。常见词完整，罕见词拆开，这正是 BPE 的设计目标。
+
+### 8.2 n-gram 语言模型
+
+用前 $$n-1$$ 个 token 的出现次数估计下一个 token 的概率（加 0.01 平滑），损失换算成每字符比特数（[式 (3)](#eq-3)），所以字节级和 BPE 可以直接比较。
+
+| $$n$$ | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| 字节级，训练 | 4.77 | 3.54 | 2.75 | 2.18 | 1.88 | 1.74 |
+| 字节级，验证 | 4.83 | 3.59 | 2.99 | **2.65** | 2.73 | 3.28 |
+| BPE-1024，训练 | 3.40 | 2.14 | 1.45 | 1.33 | 1.32 | 1.34 |
+| BPE-1024，验证 | 3.65 | **2.63** | 2.84 | 3.44 | 3.85 | 4.07 |
+
+1. **上下文越长，训练损失越低，但验证损失先降后升。** 字节级在 $$n = 4$$（看前 3 个字符）时验证最好，BPE 在 $$n = 2$$（看前 1 个 token）时最好。再长的上下文组合在训练集里大多只出现过一两次，模型只是在背训练集，遇到新组合就只能靠平滑猜。这就是 n-gram 的根本限制：**它不能在相似的上下文之间共享统计**。
+2. **BPE 让同样的 $$n$$ 覆盖更长的文本**：一个 BPE token 平均约 2.3 个字符，所以 BPE 的 2-gram 已经和字节级的 4-gram 差不多好。但 BPE 的组合数也多得多，过拟合来得更早。
+3. **最好的 n-gram 是约 2.6 bpc。** 下一篇用一个小 Transformer 在同样的数据上训练，可以把这个数字明显压低：神经网络把"见过的上下文"推广到"相似的上下文"，这正是 n-gram 做不到的。
+
+### 8.3 采样
+
+用 BPE 4-gram 模型（遇到没见过的上下文退回 2-gram）从 "ROMEO:\n" 开始生成 60 个 token：
+
+| 设置 | 生成的文本（开头） |
+|---|---|
+| $$\tau = 0.3$$ | Nay, but hear me. / DUKE VINCENTIO: / These eyes, that now are dimm'd like a portly gentleman! |
+| $$\tau = 1.0$$ | So prosperous days! / Utter your gravity, / In hand and hope of life and victors wear at the |
+| $$\tau = 1.5$$ | There let him sink, and be misery itself forswear this again. / Fetch hither Richard? |
+| $$\tau = 1.0$$，top-p 0.8 | Following him a breathing nature's tears: a bride! / Thy father was, and I'll find such a man, |
+
+每一段在局部都像莎士比亚，但整体不连贯；生成文本里最长的、和训练集逐字相同的片段有 27–33 个字符，说明 4-gram 很大程度上是在拼接训练集的片段。这里温度的效果不明显，因为 4-gram 的条件分布本身已经很稀疏（大多数上下文只有一两个后续），温度改变不了只有一个候选的分布。在神经网络语言模型上，温度和 top-p 的作用会清楚得多。
+
+## 9. 总结
+
+| 环节 | 做什么 | 关键公式或数字 |
+|---|---|---|
+| 目标 | 预测下一个 token | $$p(x_{1:T}) = \prod_t p(x_t \mid x_{<t})$$；损失 = 交叉熵，初始约 $$\ln V$$ |
+| 分词 | 字节级 BPE，反复合并最频繁的相邻对 | GPT-2：256 + 50000 + 1 = 50257 |
+| 结构 | decoder-only Transformer：因果掩码、pre-LN、权重共享 | $$N \approx 12Ld^2$$；GPT-2 small 1.24 亿 |
+| 训练 | 输入、目标错开一位，一次前向算所有位置 | $$C \approx 6ND$$ |
+| 生成 | 自回归采样，温度 + top-p；KV Cache 加速 | $$p_i \propto \exp(z_i/\tau)$$ |
+| 规模 | 损失随规模按幂律下降 | 算力最优约每参数 20 个 token |
+| 后训练 | SFT → RLHF（奖励模型 + PPO）或 DPO | 只算回答部分的损失；KL 约束 |
+
+## 10. 自检
+
+1. 为什么任何序列分布都可以写成"下一个 token"条件概率的乘积？语言模型的设计决定的是哪一部分？
+2. 语言模型的训练损失和分类网络的交叉熵有什么关系？一个刚初始化的 GPT-2 损失应该是多少？
+3. 为什么比较不同分词器的模型时要用每字符比特数，而不是每 token 的损失？
+4. Transformer 为什么一次前向就能算出整条序列所有位置的损失？输入和目标是怎样对应的？
+5. BPE 训练的每一步做什么？编码新文本时，合并的顺序为什么重要？
+6. GPT-2 为什么用字节级 BPE？为什么要先用正则预切分？
+7. 举两个由分词造成的 LLM 行为问题。
+8. pre-LN 和 post-LN 有什么区别？现代 LLM 为什么都用 pre-LN？
+9. 推导一个 block 约 $$12d^2$$ 个参数，以及训练计算量约 $$6ND$$。
+10. 温度、top-k、top-p 分别怎样改变采样分布？top-p 比 top-k 好在哪里？
+11. Chinchilla 的结论是什么？为什么实际的模型经常用远多于"每参数 20 个 token"的数据？
+12. SFT 和预训练的损失有什么异同？RLHF 里的 KL 项起什么作用？DPO 省掉了什么？
+
+<details>
+<summary>参考答案</summary>
+
+1. 概率的链式法则对任意联合分布都成立，没有近似。模型只决定每个条件概率 $$p(x_t \mid x_{<t})$$ 怎样从前文计算。
+2. 每个位置是一个 $$V$$ 类分类，正确类别是真实的下一个 token，损失就是这些交叉熵的平均。初始化时输出接近均匀分布，损失约 $$\ln 50257 \approx 10.8$$。
+3. 不同分词器的 token 长度不同：token 越长，每个 token 包含的信息越多，每 token 的损失自然越大。按字符归一化之后衡量的是"压缩同一段文本需要多少比特"，可以直接比较。
+4. 因果掩码保证位置 $$t$$ 只依赖 $$x_{\le t}$$，所以每个位置的输出都是一个合法的"给定前文的预测"，彼此不泄露答案。输入是 `idx[:, :-1]`，目标是 `idx[:, 1:]`，位置 $$t$$ 的输出预测 $$x_{t+1}$$。
+5. 统计所有相邻对的出现次数，把最频繁的一对合并成新 token 并记下规则。编码时要按学到的顺序应用合并，否则得到的切分和训练时不一致，同一段文本会被编成模型没见过的 token 序列。
+6. 字节级保证任何文本都能表示，没有未登录词，基础词表只有 256。预切分让合并不跨越词、数字和标点的边界，避免学出 `dog.`、`dog!` 这样的冗余 token。
+7. 数单词中的字母（模型看到的是子词编号，不是字母）；算术（数字被切成长短不一的片段）；非英语的 token 数更多；提示末尾的空格改变切分。
+8. pre-LN 把 LayerNorm 放在子层之前，残差路径是纯粹的恒等映射；post-LN 在残差相加之后归一化。pre-LN 的梯度可以沿恒等路径直接传到底层，深层网络训练更稳定，对学习率预热的依赖更小。
+9. 注意力有 $$W_Q, W_K, W_V, W_O$$ 四个 $$d \times d$$ 矩阵，共 $$4d^2$$；MLP 有 $$d \times 4d$$ 和 $$4d \times d$$ 两个矩阵，共 $$8d^2$$。前向每个参数每 token 一次乘加，即 $$2N$$ FLOPs；反向对激活和权重各求一次梯度，约 $$4N$$；合计 $$6N$$ 每 token，乘以 $$D$$。
+10. 温度缩放 logits，控制分布的尖锐程度；top-k 只保留概率最大的 $$k$$ 个；top-p 保留累计概率达到 $$p$$ 的最小集合。top-p 的候选数随分布自适应：分布尖时只留很少几个，分布平时保留更多。
+11. 给定算力时，参数量和数据量应同比例增长，大约每参数 20 个 token。这只最小化了训练成本；模型上线后的推理成本和参数量成正比，所以训练一个更小但数据更多的模型，总成本更低。
+12. 损失形式相同，都是下一个 token 的交叉熵；SFT 用对话格式的示范数据，只在回答部分算损失。KL 项让策略不要离 SFT 模型太远，防止利用奖励模型的漏洞、生成退化的文本。DPO 省掉了单独的奖励模型和 PPO 的强化学习循环，直接在偏好对上做监督式训练。
+
+</details>
+
+## 11. 要点回顾
+
+- 语言模型就是**预测下一个 token**：链式法则把序列概率拆成条件概率的乘积，训练损失是每个位置的交叉熵，初始值约 $$\ln V$$。
+- **分词**：现代 LLM 用字节级 BPE，反复合并最频繁的相邻对；GPT-2 词表 50257，先用正则预切分。很多"怪"行为（数字母、算术、多语言成本）来自分词。
+- **结构**：decoder-only Transformer，因果掩码、pre-LN、MLP 宽 $$4d$$、输入输出权重共享；参数量约 $$12Ld^2$$，GPT-2 small 是 124,439,808 个。
+- **训练**：输入和目标错开一位，一次前向算所有位置；训练计算量约 $$6ND$$。
+- **生成**：自回归采样；温度控制尖锐程度，top-p 截掉长尾；KV Cache 避免重复计算。
+- **规模**：损失随参数、数据、计算按幂律下降；Chinchilla 的算力最优配比约每参数 20 个 token，考虑推理成本时用更多数据训练更小的模型。
+- **后训练**：SFT 教会对话格式，RLHF（奖励模型 + PPO + KL 约束）或 DPO 让回答更符合人的偏好。
+- **n-gram 实验**：上下文一长就过拟合，因为它不能在相似上下文之间共享统计，这正是神经网络语言模型要解决的问题。

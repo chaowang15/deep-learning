@@ -13,6 +13,7 @@
 | [`consistency/`](consistency/) | 一致性模型实验（二维 CD / CT，FashionMNIST 一致性蒸馏） |
 | [`dit/`](dit/) | DiT 实现与实验 |
 | [`vitclip/`](vitclip/) | ViT 与 CLIP 实现与实验 |
+| [`llm/`](llm/) | 大语言模型：BPE 分词器、n-gram 语言模型实验 |
 | [`systems/`](systems/) | 大规模训练与高效推理的示例代码 |
 | [`_template/`](_template/) | 新论文 / 新主题学习项目的骨架，复制后改名即可 |
 

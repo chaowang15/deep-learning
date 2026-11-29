@@ -77,6 +77,12 @@ tags:
   - name: CLIP
     zh: "CLIP"
     group: named
+  - name: GPT
+    zh: "GPT 系列"
+    group: named
+  - name: BPE
+    zh: "BPE 分词"
+    group: named
   - name: VQ-VAE
     zh: "VQ-VAE"
     group: named

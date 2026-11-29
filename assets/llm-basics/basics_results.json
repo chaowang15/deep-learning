@@ -1,0 +1,179 @@
+{
+ "first_merges": [
+  " t",
+  "he",
+  " a",
+  "ou",
+  " s",
+  " m",
+  "in",
+  " w",
+  "re",
+  "ha",
+  " the",
+  "nd",
+  " b",
+  "is",
+  "or",
+  " f",
+  "er",
+  "ll",
+  "it",
+  "on"
+ ],
+ "e1": [
+  {
+   "vocab": 256,
+   "tokens": 111540,
+   "tok_per_char": 1.0
+  },
+  {
+   "vocab": 512,
+   "tokens": 59401,
+   "tok_per_char": 0.5325533440918057
+  },
+  {
+   "vocab": 1024,
+   "tokens": 49416,
+   "tok_per_char": 0.44303388918773534
+  },
+  {
+   "vocab": 2048,
+   "tokens": 43557,
+   "tok_per_char": 0.3905056481979559
+  },
+  {
+   "vocab": 4096,
+   "tokens": 38551,
+   "tok_per_char": 0.3456248879325802
+  }
+ ],
+ "example_tokens": [
+  "ROMEO",
+  ":",
+  "\n",
+  "But",
+  ",",
+  " so",
+  "f",
+  "t",
+  "!",
+  " what",
+  " li",
+  "ght",
+  " th",
+  "r",
+  "ough",
+  " y",
+  "ond",
+  "er",
+  " w",
+  "ind",
+  "ow",
+  " bre",
+  "ak",
+  "s",
+  "?"
+ ],
+ "e2": [
+  {
+   "tok": "byte",
+   "n": 1,
+   "train_bpc": 4.7740022188888975,
+   "val_bpc": 4.829176975728624
+  },
+  {
+   "tok": "byte",
+   "n": 2,
+   "train_bpc": 3.537575890539607,
+   "val_bpc": 3.5888462304841795
+  },
+  {
+   "tok": "byte",
+   "n": 3,
+   "train_bpc": 2.750245683346525,
+   "val_bpc": 2.9883897988396333
+  },
+  {
+   "tok": "byte",
+   "n": 4,
+   "train_bpc": 2.1839719939133952,
+   "val_bpc": 2.649846126318662
+  },
+  {
+   "tok": "byte",
+   "n": 5,
+   "train_bpc": 1.8823054297251944,
+   "val_bpc": 2.732334161786089
+  },
+  {
+   "tok": "byte",
+   "n": 6,
+   "train_bpc": 1.7372369691915177,
+   "val_bpc": 3.2811479503918344
+  },
+  {
+   "tok": "bpe1024",
+   "n": 1,
+   "train_bpc": 3.403425687945312,
+   "val_bpc": 3.648537453287977
+  },
+  {
+   "tok": "bpe1024",
+   "n": 2,
+   "train_bpc": 2.1429508502221437,
+   "val_bpc": 2.6318871362958216
+  },
+  {
+   "tok": "bpe1024",
+   "n": 3,
+   "train_bpc": 1.4535343744967002,
+   "val_bpc": 2.8434015897900644
+  },
+  {
+   "tok": "bpe1024",
+   "n": 4,
+   "train_bpc": 1.330664248611801,
+   "val_bpc": 3.436397274471681
+  },
+  {
+   "tok": "bpe1024",
+   "n": 5,
+   "train_bpc": 1.3231762171201131,
+   "val_bpc": 3.8526857384816298
+  },
+  {
+   "tok": "bpe1024",
+   "n": 6,
+   "train_bpc": 1.343838983772532,
+   "val_bpc": 4.071597879286985
+  }
+ ],
+ "e3": [
+  {
+   "temp": 0.3,
+   "top_p": 1.0,
+   "text": "ROMEO:\nNay, but hear me.\n\nDUKE VINCENTIO:\nThese eyes, that now are dimm'd like a portly gentleman!\nRomeo, will you go with me.\n\nHENRY BOLINGBROKE:\nThey are as child",
+   "longest_copy": 33
+  },
+  {
+   "temp": 1.0,
+   "top_p": 1.0,
+   "text": "ROMEO:\nSo prosperous days!\nUtter your gravity,\nIn hand and hope of life and victors wear at the\ndial is now upon the price to haunt assembling dart of love\n",
+   "longest_copy": 30
+  },
+  {
+   "temp": 1.5,
+   "top_p": 1.0,
+   "text": "ROMEO:\nThere let him sink, and be misery itself forswear this again.\nFetch hither Richard? Richard leave to live,\nTo go with Paris: then comes she to me, gods do\nthis man made",
+   "longest_copy": 29
+  },
+  {
+   "temp": 1.0,
+   "top_p": 0.8,
+   "text": "ROMEO:\nFollowing him a breathing nature's tears: a bride!\nThy father was, and I'll find such a man,\nFor false accusation blush'd upon! Thy temples of my",
+   "longest_copy": 27
+  }
+ ],
+ "minutes": 1.1082814494768778
+}
