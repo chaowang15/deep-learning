@@ -39,6 +39,77 @@ T2I-Adapter 的出发点是：控制信号并不需要这么大的网络，一�
 - <a id="ref-2"></a>**[2] 官方仓库**：TencentARC/T2I-Adapter [github.com/TencentARC/T2I-Adapter](https://github.com/TencentARC/T2I-Adapter)。各种条件的 adapter 权重和训练代码。
 - <a id="ref-3"></a>**[3] Diffusers 文档**：Hugging Face Diffusers: T2I-Adapter [huggingface.co/docs/diffusers/en/using-diffusers/t2i_adapter](https://huggingface.co/docs/diffusers/en/using-diffusers/t2i_adapter)。[第 6 节](#6-用-diffusers)的推理和 `MultiAdapter`。
 
+## 背景
+
+本节介绍后文用到的基础知识和基本概念。
+
+### 前置知识
+
+- **ControlNet**：冻结 SD、复制编码器、零卷积残差，本文处处和它比较，见 [ControlNet 篇](/deep-learning/controlnet/)。
+- **SD 的 U-Net**：编码器有 4 个分辨率（64、32、16、8），adapter 的特征就加在这 4 级上，见 [Stable Diffusion 篇](/deep-learning/stable-diffusion/)。
+- **扩散采样的步数和时间步**：高噪声的早期决定结构，低噪声的后期补细节，见 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/)和 [DDIM 篇](/deep-learning/ddim/)。
+- **pixel unshuffle**：把每 $$r \times r$$ 的像素块搬到通道维，分辨率降 $$r$$ 倍、通道升 $$r^2$$ 倍，不丢信息。
+
+### 只看条件图的网络只需要算一次
+
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 230" role="img" aria-label="50 步采样中 ControlNet 每步都要运行，T2I-Adapter 只运行一次">
+  <text x="20" y="40" class="lane">ControlNet</text>
+  <text x="20" y="74" class="sm">输入 z_t、t、条件图</text>
+  <rect x="150" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="161" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="172" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="183" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="194" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="205" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="216" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="227" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="238" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="249" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="260" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="271" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="282" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="293" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="304" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="315" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="326" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="337" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="348" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="359" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="370" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="381" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="392" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="403" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="414" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="425" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="436" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="447" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="458" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="469" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="480" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="491" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="502" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="513" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="524" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="535" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="546" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="557" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="568" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="579" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="590" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="601" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="612" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="623" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="634" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="645" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="656" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="667" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="678" y="58" width="8" height="22" fill="#2a6fdb"/><rect x="689" y="58" width="8" height="22" fill="#2a6fdb"/>
+  <text x="700" y="74" class="sm">50 次</text>
+  <text x="20" y="130" class="lane">T2I-Adapter</text>
+  <text x="20" y="164" class="sm">只输入条件图</text>
+  <rect x="120" y="148" width="22" height="22" fill="#12b76a"/>
+  <rect x="150" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="161" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="172" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="183" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="194" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="205" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="216" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="227" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="238" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="249" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="260" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="271" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="282" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="293" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="304" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="315" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="326" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="337" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="348" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="359" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="370" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="381" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="392" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="403" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="414" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="425" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="436" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="447" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="458" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="469" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="480" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="491" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="502" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="513" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="524" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="535" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="546" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="557" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="568" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="579" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="590" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="601" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="612" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="623" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="634" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="645" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="656" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="667" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="678" y="148" width="8" height="22" fill="#d0d5dd"/><rect x="689" y="148" width="8" height="22" fill="#d0d5dd"/>
+  <text x="700" y="164" class="sm">1 次</text>
+  <text x="150" y="200" class="sm">灰色：U-Net 的 50 个去噪步，每一步都直接加上同一份 adapter 特征</text>
+  <text x="150" y="216" class="sm">（CFG 时 U-Net 每步跑两次，ControlNet 也跟着跑两次）</text>
+</svg>
+<figcaption>采样 50 步时两种方法的调用次数。T2I-Adapter 不看带噪 latent 和时间步，它的输出在整个采样过程中不变，所以算一次就够（第 2.4 节）。</figcaption>
+</figure>
+
+### 数值示例：开销差多少
+
+SD 1.5、DDIM（见[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)） 50 步、开 CFG（每步 U-Net 跑两次，见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)）：
+
+- **ControlNet**：3.61 亿参数的网络每步也要跑两次，共 100 次；相当于每步多算了大约 42% 的 U-Net。
+- **T2I-Adapter**：0.77 亿参数，整个采样只跑 1 次，和 100 次 U-Net 前向相比几乎可以忽略。
+
+代价也来自这里：所有时间步拿到的是**同一份**控制特征，不能像 ControlNet 那样根据当前的 $$z_t$$ 调整，所以控制精度略低（[第 5.2 节](#52-结果)的实验：2000 步时边缘 F1 0.820 对 0.849）。
+
+### 一个可以运行的最小例子
+
+演示 adapter 的第一步 pixel unshuffle 怎样把 512×512 的条件图变到 latent 分辨率，并数一数 50 步采样里两种方法各被调用多少次：
+
+```python
+import torch
+import torch.nn as nn
+
+torch.manual_seed(0)
+cond = torch.rand(1, 3, 512, 512)                   # 条件图（边缘、深度……），范围 [0, 1]
+x = nn.PixelUnshuffle(8)(cond)                      # 每 8x8 的像素块搬到通道维
+print(tuple(x.shape))                               # (1, 192, 64, 64)：和 SD 的 latent 同分辨率
+
+calls = {"adapter": 0, "controlnet": 0}
+adapter = nn.Conv2d(192, 320, 1)                    # 代替真正的 adapter：只看条件图
+def run_adapter(c):
+    calls["adapter"] += 1
+    return adapter(c)
+
+def run_controlnet(z, t, c):                        # ControlNet 要看 z_t 和 t，每步都得重算
+    calls["controlnet"] += 1
+    return z + c.mean() * t
+
+feats = run_adapter(x)                              # 采样开始前算一次
+z = torch.randn(1, 4, 64, 64)
+for t in torch.linspace(1, 0, 50):                  # 50 步采样，CFG 时每步 2 次前向
+    for _ in range(2):
+        _ = feats                                   # adapter：每步直接复用同一份特征
+        _ = run_controlnet(z, t, x)
+print(calls)                                        # {'adapter': 1, 'controlnet': 100}
+```
+
 ## 0. 全文路线
 
 | 节 | 内容 |
@@ -49,7 +120,8 @@ T2I-Adapter 的出发点是：控制信号并不需要这么大的网络，一�
 | 4 | 训练：数据、冻结什么、三次方时间步采样 |
 | 5 | 实验：FashionMNIST 上训练一个 Canny adapter，和 ControlNet 对比 |
 | 6 | 用 Diffusers 推理、组合多个 adapter、自己写训练一步 |
-| 7 | 和 ControlNet 的对比；要点回顾 |
+| 7 | 和 ControlNet 的对比 |
+| 8–10 | 总结、自检、要点回顾 |
 
 ## 1. 要解决什么问题
 
@@ -578,7 +650,7 @@ def t2i_adapter_training_step(batch, vae, text_encoder, unet, adapter, noise_sch
 > 2. **每次调用都传一个新列表。** U-Net 内部会从这个列表里逐个 `pop` 特征，同一个列表第二次传进去就是空的。采样循环里复用特征时，传 `[f.clone() for f in feats]` 或至少 `list(feats)`；pipeline 内部就是这么做的。
 > 3. **CFG（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)） 时特征也要复制。** 有条件和无条件两个分支都要加 adapter 特征（条件图不随 prompt 变），batch 拼接时特征也要沿 batch 维复制一份。
 
-## 7. 和 ControlNet 对比、要点回顾
+## 7. 和 ControlNet 对比
 
 ### 7.1 对比
 
@@ -596,7 +668,47 @@ def t2i_adapter_training_step(batch, vae, text_encoder, unet, adapter, noise_sch
 
 怎么选：显存、速度敏感（比如移动端、实时预览、同时挂好几个条件）用 T2I-Adapter；对结构精度要求高（姿态、线稿上色）用 ControlNet。
 
-### 7.2 要点回顾
+## 8. 总结
+
+| 环节 | 做法 | 要点 |
+|---|---|---|
+| 结构 | pixel unshuffle ×8 → conv → 4 个 stage 的 ResBlock，输出 4 个分辨率的特征 | SD 1.5 上 7737 万参数，通道 320 / 640 / 1280 / 1280 |
+| 注入 | $$\hat F_{\text{enc}}^i = F_{\text{enc}}^i + \omega F_c^i$$，加在 U-Net 编码器 4 个下采样 block 内部 | Diffusers 里走 `down_intrablock_additional_residuals` |
+| 计算 | 不看 $$z_t$$ 和 $$t$$，整个采样只算一次 | 推理开销几乎为零；所有时间步共用一份特征 |
+| 训练 | 冻结 SD，只训练 adapter；时间步 $$t = (1 - u^3) T$$ | 偏向高噪声阶段，结构主要在那里决定 |
+| 组合 | 多个 adapter 的特征按权重相加 | 不需要联合训练 |
+| 本文实验 | FashionMNIST 上的 Canny adapter，和 ControlNet 同一套设置 | 起步快、上限略低（0.820 对 0.849）、推理便宜（多 0.24 s 对 0.69 s） |
+
+## 9. 自检
+
+1. T2I-Adapter 为什么整个采样只需要算一次？ControlNet 为什么不行？
+2. 背景的例子里，50 步、开 CFG 时 ControlNet 和 adapter 各跑多少次？
+3. 只算一次的代价是什么？
+4. pixel unshuffle ×8 把 $$3 \times 512 \times 512$$ 的条件图变成什么形状？为什么用它而不是普通的下采样？
+5. adapter 的特征加在 U-Net 的哪里？和 ControlNet 的注入位置有什么不同？
+6. 为什么训练时用 $$t = (1 - u^3) T$$ 采样时间步？$$t > T/2$$ 的概率是多少？
+7. T2I-Adapter 没有零初始化，本文实验里第 0 步有什么现象？
+8. 多个 adapter 怎样组合？为什么可以不联合训练？
+9. 测速时为什么要把 adapter 放在采样循环外面？
+10. 什么场景下选 T2I-Adapter，什么场景下选 ControlNet？
+
+<details markdown="1">
+<summary>参考答案</summary>
+
+1. adapter 的输入只有条件图，输出和 $$z_t$$、$$t$$ 无关，在整个采样过程中不变，算一次缓存起来即可。ControlNet 的输入包含 $$z_t$$ 和 $$t$$，每一步都不同，必须每步重算。
+2. ControlNet 100 次（50 步 × 2），adapter 1 次。
+3. 所有时间步拿到同一份控制特征，不能根据当前的带噪 latent 调整，控制精度（尤其是细节）略低于 ControlNet。
+4. $$192 \times 64 \times 64$$。pixel unshuffle 只是重新排列像素，不丢任何信息，同时一步就把分辨率降到 latent 大小，后面的卷积更便宜。
+5. 加在 U-Net 编码器 4 个下采样 block 内部（每个分辨率一份）。ControlNet 的残差加在 12 条 skip 和中间层上。
+6. 结构主要在高噪声的早期决定，而 adapter 只能给所有时间步同一份特征，所以让它优先学好最影响结构的时间步。概率是 $$0.5^{1/3} \approx 0.79$$。
+7. 第 0 步的输出已经被随机初始化的 adapter 扰动（F1 0.71，不等于 base 的 0.62），但也因此从第一步开始就在学，前期比 ControlNet 涨得快。
+8. 把各个 adapter 的特征按权重相加后注入。每个 adapter 都只是在冻结的同一个 U-Net 上加一份特征，加法是线性的，互相之间不需要协调。
+9. adapter 最大的优点就是只算一次；放在循环里每步重算时，开销会变成 50 倍甚至更多，测出来的结果会比 ControlNet 还慢，抹掉了这个优点。
+10. 显存或速度敏感（移动端、实时预览、同时挂多个条件）选 T2I-Adapter；对结构精度要求高（姿态、线稿上色）选 ControlNet。
+
+</details>
+
+## 10. 要点回顾
 
 - T2I-Adapter 冻结整个 SD，只训练一个把条件图翻译成 4 个多尺度特征的小网络，特征直接加到 U-Net 编码器 4 个下采样 block 内部：$$\hat F_{\text{enc}}^i = F_{\text{enc}}^i + \omega F_c^i$$。
 - SD 1.5 上的结构：pixel unshuffle ×8 → conv → 4 个 stage（每个 2 个无归一化的 ResBlock，通道 320/640/1280/1280），共 7737 万参数。
