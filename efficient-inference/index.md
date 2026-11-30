@@ -501,7 +501,7 @@ print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700
 - **张量并行**（见[大规模训练第 6 节](/deep-learning/large-scale-training/#6-张量并行)）：一个模型切到同一台服务器的多张卡上，每张卡读的权重变少，**单个请求的延迟降低**。模型放不下一张卡时（如 70B 模型 bf16 有 140 GB）是必需的。
 - **流水线并行**（见[大规模训练第 7 节](/deep-learning/large-scale-training/#7-流水线并行)）：主要用于跨节点放下超大模型，对单个请求的延迟没有帮助。
 - **数据并行（多副本，见[大规模训练第 4 节](/deep-learning/large-scale-training/#4-数据并行ddp)）**：同一个模型部署多份，各自处理不同的请求，提高总吞吐量。
-- **专家并行**：MoE 模型把不同专家放在不同卡上。
+- **专家并行**：MoE 模型（见 [MoE 篇](/deep-learning/moe/)）把不同专家放在不同卡上。
 - **prefill / decode 分离**：prefill 是算力瓶颈，decode 是带宽瓶颈，放在同一组 GPU 上会互相干扰（一个长 prompt 的 prefill 会卡住所有正在 decode 的请求）。一些系统把两者放在不同的 GPU 上，prefill 完成后把 KV Cache 传给 decode 节点。
 
 ### 7.2 指标

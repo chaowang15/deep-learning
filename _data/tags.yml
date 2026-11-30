@@ -89,6 +89,9 @@ tags:
   - name: GRPO
     zh: "GRPO 强化学习"
     group: named
+  - name: MoE
+    zh: "混合专家 MoE"
+    group: named
   - name: BPE
     zh: "BPE 分词"
     group: named
