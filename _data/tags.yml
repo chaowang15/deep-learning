@@ -38,6 +38,9 @@ tags:
   - name: Multimodal
     zh: "视觉编码器与多模态"
     group: basics
+  - name: 3D
+    zh: "三维视觉"
+    group: basics
   - name: VAE
     zh: "变分自编码器"
     group: models

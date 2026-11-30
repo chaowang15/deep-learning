@@ -156,6 +156,20 @@
     - {term: "RoPE", en: "rotary position embedding", gloss: "按位置旋转 Q 和 K，让注意力分数只依赖相对位置。", home: "/gpt2-to-llama/#sec-4"}
     - {term: "GQA", en: "grouped-query attention", aka: ["MQA"], gloss: "几个查询头共用一组 K、V，缩小 KV Cache。", home: "/gpt2-to-llama/#sec-6.2", also: ["/efficient-inference/#sec-2.3"], skip: ["llava"]}
 
+- group: "三维视觉"
+  terms:
+    - {term: "旋转矩阵", en: "rotation matrix", aka: ["SO(3)"], skip: ["gpt2-to-llama"], gloss: "行列式为 1 的正交矩阵；三列是旋转后的三根坐标轴。", home: "/3d-basics/#sec-2.2"}
+    - {term: "齐次坐标", en: "homogeneous coordinates", gloss: "在坐标后补一个 1（方向补 0），把旋转加平移写成一个 4×4 矩阵乘法。", home: "/3d-basics/#sec-2.3"}
+    - {term: "欧拉角", en: "Euler angles", aka: ["yaw-pitch-roll"], gloss: "绕三根坐标轴依次转三个角；直观，但有 12 种约定和万向节锁。", home: "/3d-basics/#sec-3.1"}
+    - {term: "万向节锁", en: "gimbal lock", aka: ["gimbal lock"], gloss: "中间那个角到 ±90° 时，第一和第三个角转的是同一根轴，丢掉一个自由度。", home: "/3d-basics/#sec-3.1"}
+    - {term: "轴角", en: "axis-angle", aka: ["旋转向量", "axis-angle"], gloss: "单位转轴乘以转角得到的 3 维向量；指数映射把它变成旋转矩阵。", home: "/3d-basics/#sec-3.2"}
+    - {term: "Rodrigues 公式", en: "Rodrigues' formula", gloss: "由转轴和转角直接写出旋转矩阵的公式，即反对称矩阵的矩阵指数。", home: "/3d-basics/#sec-3.2"}
+    - {term: "四元数", en: "quaternion", aka: ["quaternion"], gloss: "用半角的 cos 和 sin 组成的 4 维单位向量表示旋转；q 和 −q 是同一个旋转。", home: "/3d-basics/#sec-3.3"}
+    - {term: "slerp", en: "spherical linear interpolation", aka: ["球面插值"], gloss: "沿球面大圆、以恒定角速度在两个单位向量（或四元数）之间插值。", home: "/ddim/#sec-8.4", also: ["/3d-basics/#sec-4"]}
+    - {term: "6D 旋转表示", en: "6D rotation representation", aka: ["6D 表示"], gloss: "用旋转矩阵的前两列表示旋转、Gram-Schmidt 还原；连续，适合做网络输出。", home: "/3d-basics/#sec-3.4"}
+    - {term: "相机内参", en: "camera intrinsics", aka: ["内参"], gloss: "焦距和主点组成的矩阵 K，把相机坐标系里的点投到像素。", home: "/3d-basics/#sec-5.1"}
+    - {term: "相机外参", en: "camera extrinsics", aka: ["外参"], gloss: "相机在世界里的位置和朝向，写成世界到相机（或相机到世界）的刚体变换。", home: "/3d-basics/#sec-5.2"}
+
 - group: "训练与推理工程"
   terms:
     - {term: "混合精度", en: "mixed precision", aka: ["bf16", "BF16"], gloss: "用 16 位浮点计算、32 位保存权重，省显存、提速度。", home: "/large-scale-training/#sec-2.2"}

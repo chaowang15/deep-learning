@@ -21,6 +21,7 @@
 | [`posttrain/`](posttrain/) | 后训练：SFT、DPO、RFT、GRPO（玩具任务上的小 Llama） |
 | [`moe/`](moe/) | 混合专家 MoE：路由、负载均衡、细粒度和共享专家，放进小 Llama |
 | [`mllm/`](mllm/) | 多模态 LLM：迷你 CLIP + 小 Llama 的迷你 LLaVA，两阶段训练和投影层、token 数量的对比 |
+| [`geom3d/`](geom3d/) | 三维基础：旋转的各种表示和互相转换、针孔相机与射线、旋转表示回归实验 |
 | [`systems/`](systems/) | 大规模训练与高效推理的示例代码 |
 | [`_template/`](_template/) | 新论文 / 新主题学习项目的骨架，复制后改名即可 |
 

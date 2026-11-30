@@ -1,0 +1,54 @@
+{
+ "roundtrip": {
+  "quaternion": 1.1102230246251565e-15,
+  "axis_angle": 1.3322676295501878e-15,
+  "euler": 1.9290125052862095e-14,
+  "rot6d": 9.992007221626409e-16,
+  "svd9d": 1.6653345369377348e-15
+ },
+ "rodrigues_vs_expm": 2.7755575615628914e-15,
+ "log_near_pi": 8.881784197001252e-16,
+ "quat_rotate_vs_matrix": 1.7763568394002505e-15,
+ "quat_mul_vs_matmul": 1.0269562977782698e-15,
+ "q_and_minus_q": 0.0,
+ "gimbal_same_matrix": 5.551115123125783e-17,
+ "gimbal_droll_equals_minus_dyaw": 2.220446049250313e-16,
+ "euler_jump": {
+  "angle_deg": 0.19999999999616758,
+  "yaw_values_deg": [
+   179.9,
+   -179.9
+  ]
+ },
+ "quat_jump": {
+  "angle_deg": 0.11459155901126919,
+  "q": [
+   [
+    0.0005,
+    0.0,
+    0.0,
+    1.0
+   ],
+   [
+    0.0005,
+    -0.0,
+    -0.0,
+    -1.0
+   ]
+  ]
+ },
+ "slerp_angles_deg": [
+  0.0,
+  40.0,
+  80.0,
+  120.0,
+  160.0
+ ],
+ "lerp_matrix_mid": {
+  "det": 0.030153689607045835,
+  "is_rotation": false
+ },
+ "ray_through_projected_point": 1.887379141862766e-15,
+ "center_ray_angle_deg": 0.7309260975988905,
+ "opengl_flip_twice": 0.0
+}

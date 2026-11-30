@@ -166,6 +166,22 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **RoPE** | rotary position embedding | 按位置旋转 Q 和 K，让注意力分数只依赖相对位置。 | [从 GPT-2 到 Llama · 4. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码) |
 | **GQA** | grouped-query attention | 几个查询头共用一组 K、V，缩小 KV Cache。 | [从 GPT-2 到 Llama · 6.2 MHA、MQA、GQA](/deep-learning/gpt2-to-llama/#62-mhamqagqa)<br>另见 [高效推理 · 2.3 KV Cache 的显存，以及 MQA、GQA、MLA](/deep-learning/efficient-inference/#23-kv-cache-的显存以及-mqagqamla) |
 
+## 三维视觉
+
+| 术语 | 英文 | 是什么 | 详细讲解 |
+|---|---|---|---|
+| **旋转矩阵** | rotation matrix | 行列式为 1 的正交矩阵；三列是旋转后的三根坐标轴。 | [三维基础 · 2.2 旋转矩阵](/deep-learning/3d-basics/#22-旋转矩阵) |
+| **齐次坐标** | homogeneous coordinates | 在坐标后补一个 1（方向补 0），把旋转加平移写成一个 4×4 矩阵乘法。 | [三维基础 · 2.3 刚体变换和齐次坐标](/deep-learning/3d-basics/#23-刚体变换和齐次坐标) |
+| **欧拉角** | Euler angles | 绕三根坐标轴依次转三个角；直观，但有 12 种约定和万向节锁。 | [三维基础 · 3.1 欧拉角](/deep-learning/3d-basics/#31-欧拉角) |
+| **万向节锁** | gimbal lock | 中间那个角到 ±90° 时，第一和第三个角转的是同一根轴，丢掉一个自由度。 | [三维基础 · 3.1 欧拉角](/deep-learning/3d-basics/#31-欧拉角) |
+| **轴角** | axis-angle | 单位转轴乘以转角得到的 3 维向量；指数映射把它变成旋转矩阵。 | [三维基础 · 3.2 轴角与旋转向量](/deep-learning/3d-basics/#32-轴角与旋转向量) |
+| **Rodrigues 公式** | Rodrigues' formula | 由转轴和转角直接写出旋转矩阵的公式，即反对称矩阵的矩阵指数。 | [三维基础 · 3.2 轴角与旋转向量](/deep-learning/3d-basics/#32-轴角与旋转向量) |
+| **四元数** | quaternion | 用半角的 cos 和 sin 组成的 4 维单位向量表示旋转；q 和 −q 是同一个旋转。 | [三维基础 · 3.3 四元数](/deep-learning/3d-basics/#33-四元数) |
+| **slerp** | spherical linear interpolation | 沿球面大圆、以恒定角速度在两个单位向量（或四元数）之间插值。 | [DDIM · 8.4 噪声空间插值](/deep-learning/ddim/#84-噪声空间插值)<br>另见 [三维基础 · 4. 旋转的插值](/deep-learning/3d-basics/#4-旋转的插值) |
+| **6D 旋转表示** | 6D rotation representation | 用旋转矩阵的前两列表示旋转、Gram-Schmidt 还原；连续，适合做网络输出。 | [三维基础 · 3.4 6D 表示和表示的连续性](/deep-learning/3d-basics/#34-6d-表示和表示的连续性) |
+| **相机内参** | camera intrinsics | 焦距和主点组成的矩阵 K，把相机坐标系里的点投到像素。 | [三维基础 · 5.1 针孔相机和内参](/deep-learning/3d-basics/#51-针孔相机和内参) |
+| **相机外参** | camera extrinsics | 相机在世界里的位置和朝向，写成世界到相机（或相机到世界）的刚体变换。 | [三维基础 · 5.2 外参](/deep-learning/3d-basics/#52-外参) |
+
 ## 训练与推理工程
 
 | 术语 | 英文 | 是什么 | 详细讲解 |
