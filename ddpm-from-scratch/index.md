@@ -388,7 +388,8 @@ def q_sample(x0, t, sqrt_alpha_bars, sqrt_one_minus_alpha_bars, noise=None):
     # 下标和查表都放到 x0 所在的 device 上，系数转成 x0 的 dtype
     t = t.to(device=x0.device, dtype=torch.long)
     sqrt_alpha_bars = sqrt_alpha_bars.to(device=x0.device, dtype=x0.dtype)
-    sqrt_one_minus_alpha_bars = sqrt_one_minus_alpha_bars.to(device=x0.device, dtype=x0.dtype)
+    sqrt_one_minus_alpha_bars = sqrt_one_minus_alpha_bars.to(device=x0.device,
+                                                             dtype=x0.dtype)
 
     # 按图查表：[T] --索引 t--> [B] --view--> [B, 1, 1, 1]
     sqrt_alpha_bar_t = sqrt_alpha_bars[t].view(-1, 1, 1, 1)                  # √ᾱ_t
@@ -436,7 +437,8 @@ steps = torch.tensor([t - 1 for t in paper_t])        # 转成 0-based 下标，
 
 x0_batch = x0.repeat_interleave(len(steps), dim=0)   # [3,1,28,28] → [15,1,28,28]
 t_batch = steps.repeat(x0.shape[0])                   # [5] → [15]
-xt, _ = q_sample(x0_batch, t_batch, sched["sqrt_alpha_bars"], sched["sqrt_one_minus_alpha_bars"])
+xt, _ = q_sample(x0_batch, t_batch, sched["sqrt_alpha_bars"],
+                 sched["sqrt_one_minus_alpha_bars"])
 ```
 
 > **易错点：`repeat_interleave` 和 `repeat` 的区别**
@@ -532,7 +534,8 @@ class TimeResBlock(nn.Module):
         self.conv2 = nn.Conv2d(out_ch, out_ch, kernel_size=3, padding=1)
         self.time_proj = nn.Linear(time_dim, out_ch)                     # W_t
         # 残差相加要求通道数一致：不一致时用 1x1 卷积对齐
-        self.skip = nn.Identity() if in_ch == out_ch else nn.Conv2d(in_ch, out_ch, kernel_size=1)
+        self.skip = nn.Identity() if in_ch == out_ch else nn.Conv2d(in_ch, out_ch,
+                                                                    kernel_size=1)
 
     def forward(self, x, time_emb):
         # x: [B, in_ch, H, W]；time_emb: [B, time_dim]
@@ -586,17 +589,20 @@ class TinyUNet(nn.Module):
         self.time_dim = time_dim
         c = base_channels
         # 时间编码之后再过一个小 MLP，让网络学习怎么使用它
-        self.time_mlp = nn.Sequential(nn.Linear(time_dim, time_dim), nn.SiLU(), nn.Linear(time_dim, time_dim))
+        self.time_mlp = nn.Sequential(nn.Linear(time_dim, time_dim), nn.SiLU(),
+                                      nn.Linear(time_dim, time_dim))
         self.encoder = TimeResBlock(in_channels, c, time_dim)
-        self.down = nn.Conv2d(c, 2 * c, kernel_size=4, stride=2, padding=1)          # H → H/2
+        self.down = nn.Conv2d(c, 2 * c, kernel_size=4, stride=2, padding=1)  # H → H/2
         self.bottleneck = TimeResBlock(2 * c, 2 * c, time_dim)
-        self.attention = SpatialSelfAttention(2 * c) if use_attention else nn.Identity()  # 见 5.5
-        self.up = nn.ConvTranspose2d(2 * c, c, kernel_size=4, stride=2, padding=1)   # H/2 → H
+        # 见 5.5
+        self.attention = SpatialSelfAttention(2 * c) if use_attention else nn.Identity()
+        self.up = nn.ConvTranspose2d(2 * c, c, kernel_size=4, stride=2, padding=1)  # H/2 → H
         self.decoder = TimeResBlock(2 * c, c, time_dim)       # 输入是 [up, skip] 拼接，2c 通道
         self.output = nn.Conv2d(c, in_channels, kernel_size=3, padding=1)
 
     def forward(self, x_t, t):
-        time_emb = self.time_mlp(sinusoidal_timestep_embedding(t, self.time_dim))  # [B, time_dim]
+        # [B, time_dim]
+        time_emb = self.time_mlp(sinusoidal_timestep_embedding(t, self.time_dim))
         skip = self.encoder(x_t, time_emb)            # [B, c, H, W]
         h = self.down(skip)                           # [B, 2c, H/2, W/2]
         h = self.bottleneck(h, time_emb)              # [B, 2c, H/2, W/2]
@@ -876,7 +882,8 @@ def ddim_step(model, x_t, t_index, prev_index, sched, eta=0.0):
     t = torch.full((x_t.shape[0],), t_index, device=x_t.device, dtype=torch.long)
     pred_noise = model(x_t, t)                                           # ε_θ
     abar_t = sched["alpha_bars"][t_index]                                # ᾱ_t
-    abar_s = sched["alpha_bars"][prev_index] if prev_index >= 0 else abar_t.new_tensor(1.0)  # ᾱ_s
+    # ᾱ_s
+    abar_s = sched["alpha_bars"][prev_index] if prev_index >= 0 else abar_t.new_tensor(1.0)
 
     # x̂0 = (x_t − √(1-ᾱ_t) · ε_θ) / √ᾱ_t
     x0_hat = (x_t - torch.sqrt(1 - abar_t) * pred_noise) / torch.sqrt(abar_t)
@@ -885,7 +892,8 @@ def ddim_step(model, x_t, t_index, prev_index, sched, eta=0.0):
     # √(1 − ᾱ_s − σ²)，clamp 防止数值误差出现负数
     dir_coef = torch.sqrt(torch.clamp(1 - abar_s - sigma2, min=0.0))
     # x_s = √ᾱ_s · x̂0 + √(1-ᾱ_s-σ²) · ε_θ + σ · z
-    return torch.sqrt(abar_s) * x0_hat + dir_coef * pred_noise + torch.sqrt(sigma2) * torch.randn_like(x_t)
+    return (torch.sqrt(abar_s) * x0_hat + dir_coef * pred_noise
+            + torch.sqrt(sigma2) * torch.randn_like(x_t))
 
 
 @torch.no_grad()
@@ -938,7 +946,8 @@ class ClassConditionedTinyUNet(TinyUNet):
 
     def forward(self, x_t, t, labels=None):
         if labels is None:                                            # 不给条件 = 用 ∅
-            labels = torch.full((x_t.shape[0],), self.null_class_id, device=x_t.device, dtype=torch.long)
+            labels = torch.full((x_t.shape[0],), self.null_class_id, device=x_t.device,
+                                dtype=torch.long)
         time_emb = self.time_mlp(sinusoidal_timestep_embedding(t, self.time_dim))
         cond = time_emb + self.class_embedding(labels)                # [B, time_dim]
         # 下面和 TinyUNet 一样，只是把 time_emb 换成 cond
@@ -1032,11 +1041,11 @@ def output_to_x0(x_t, out, t, sched, prediction_type):
     a_t = sched["sqrt_alpha_bars"][t].view(-1, 1, 1, 1)
     s_t = sched["sqrt_one_minus_alpha_bars"][t].view(-1, 1, 1, 1)
     if prediction_type == "epsilon":
-        return (x_t - s_t * out) / a_t                                # x̂0 = (x_t − s_t ε̂) / a_t
+        return (x_t - s_t * out) / a_t  # x̂0 = (x_t − s_t ε̂) / a_t
     if prediction_type == "x0":
         return out
     if prediction_type == "v":
-        return a_t * x_t - s_t * out                                  # x̂0 = a_t x_t − s_t v̂
+        return a_t * x_t - s_t * out  # x̂0 = a_t x_t − s_t v̂
     raise ValueError(prediction_type)
 
 # 训练：loss = F.mse_loss(model(xt, t), training_target(x0, noise, t, sched, prediction_type))
@@ -1094,10 +1103,12 @@ for shape in [(4, 1, 28, 28), (4, 3, 32, 32)]:
     x0 = torch.randn(shape)
     t = torch.randint(0, T, (shape[0],))
     noise = torch.randn_like(x0)
-    xt, eps = q_sample(x0, t, sched["sqrt_alpha_bars"], sched["sqrt_one_minus_alpha_bars"], noise)
+    xt, eps = q_sample(x0, t, sched["sqrt_alpha_bars"], sched["sqrt_one_minus_alpha_bars"],
+                       noise)
     assert xt.shape == x0.shape and eps is noise
     for i in range(shape[0]):
-        expected = sched["sqrt_alpha_bars"][t[i]] * x0[i] + sched["sqrt_one_minus_alpha_bars"][t[i]] * noise[i]
+        expected = (sched["sqrt_alpha_bars"][t[i]] * x0[i]
+                    + sched["sqrt_one_minus_alpha_bars"][t[i]] * noise[i])
         assert torch.allclose(xt[i], expected)
 
 # 5. 归一化的 transform 可以被 pickle（多进程 DataLoader 需要）
@@ -1124,7 +1135,8 @@ for kind in ["epsilon", "x0", "v"]:
 
 # 9. 未训练的网络也能跑通采样，输出 shape 正确（只检查流程，不看图）
 with torch.no_grad():
-    assert sample_ddim(net, (2, 1, 28, 28), sched, "cpu", num_steps=10).shape == (2, 1, 28, 28)
+    assert sample_ddim(net, (2, 1, 28, 28), sched, "cpu", num_steps=10).shape == (2, 1, 28,
+                                                                                  28)
 ```
 
 ## 12. 要点回顾

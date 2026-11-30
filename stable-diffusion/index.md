@@ -314,13 +314,14 @@ def encode_images(images, vae, sample_posterior=True):
     # images: [B, 3, H, W]，范围 [-1, 1]
     posterior = vae.encode(images).latent_dist          # 均值、方差都是 [B, 4, H/8, W/8]
     raw = posterior.sample() if sample_posterior else posterior.mode()
-    return raw * vae.config.scaling_factor              # z0 = 0.18215 · E(x)，[B, 4, H/8, W/8]
+    return raw * vae.config.scaling_factor  # z0 = 0.18215 · E(x)，[B, 4, H/8, W/8]
 
 
 @torch.no_grad()
 def decode_latents(latents, vae):
-    decoded = vae.decode(latents / vae.config.scaling_factor).sample   # [B, 3, 8h, 8w]，约在 [-1, 1]
-    return (decoded / 2 + 0.5).clamp(0, 1)                             # [-1, 1] → [0, 1]，用于显示或保存
+    # [B, 3, 8h, 8w]，约在 [-1, 1]
+    decoded = vae.decode(latents / vae.config.scaling_factor).sample
+    return (decoded / 2 + 0.5).clamp(0, 1)  # [-1, 1] → [0, 1]，用于显示或保存
 ```
 
 什么时候用编码器、什么时候用解码器：
@@ -349,20 +350,22 @@ $$
 
 ```python
 class DiagonalGaussianPosterior:
-    def __init__(self, moments):                          # moments: [B, 8, h, w]，VAE 编码器的输出
+    def __init__(self, moments):                      # moments: [B, 8, h, w]，VAE 编码器的输出
         self.mean, self.logvar = moments.chunk(2, dim=1)  # μ、log σ²，各 [B, 4, h, w]
-        self.logvar = self.logvar.clamp(-30.0, 20.0)      # 防止 exp 溢出
+        self.logvar = self.logvar.clamp(-30.0, 20.0)  # 防止 exp 溢出
 
     def sample(self, generator=None):                     # z = μ + σ·ξ（重参数化）
         std = torch.exp(0.5 * self.logvar)
-        noise = torch.randn(self.mean.shape, generator=generator, device=self.mean.device, dtype=self.mean.dtype)
+        noise = torch.randn(self.mean.shape, generator=generator, device=self.mean.device,
+                            dtype=self.mean.dtype)
         return self.mean + std * noise
 
     def mode(self):                                       # 高斯的众数就是均值
         return self.mean
 
     def kl(self):                                         # 和 N(0, I) 的 KL，每个样本一个数，[B]
-        return 0.5 * (self.mean.square() + self.logvar.exp() - 1.0 - self.logvar).flatten(1).sum(dim=1)
+        return 0.5 * (self.mean.square()
+                      + self.logvar.exp() - 1.0 - self.logvar).flatten(1).sum(dim=1)
 ```
 
 KL 项只在**训练 VAE 本身**时用到。整个系统其实分两个阶段训练，各自的损失完全不同：
@@ -472,10 +475,10 @@ def ddpm_step(z_t, eps, t, betas, alpha_bars, generator=None):   # t 是整数�
     a_bar_prev = alpha_bars[t - 1] if t > 0 else torch.tensor(1.0)
     z0_hat = (z_t - (1 - a_bar).sqrt() * eps) / a_bar.sqrt()                       # ẑ0
     mean = (a_bar_prev.sqrt() * beta / (1 - a_bar)) * z0_hat \
-         + ((1 - beta).sqrt() * (1 - a_bar_prev) / (1 - a_bar)) * z_t             # μ，α_t = 1 − β_t
+         + ((1 - beta).sqrt() * (1 - a_bar_prev) / (1 - a_bar)) * z_t  # μ，α_t = 1 − β_t
     if t == 0:
-        return mean                                                                 # 最后一步不加噪声
-    var = beta * (1 - a_bar_prev) / (1 - a_bar)                                     # β̃_t
+        return mean                              # 最后一步不加噪声
+    var = beta * (1 - a_bar_prev) / (1 - a_bar)  # β̃_t
     noise = torch.randn(z_t.shape, generator=generator, device=z_t.device, dtype=z_t.dtype)
     return mean + var.sqrt() * noise
 ```
@@ -534,19 +537,23 @@ $$
 ```python
 def sinusoidal_timestep_embedding(timesteps, dim, max_period=10_000):
     half = dim // 2
-    freqs = torch.exp(-math.log(max_period) * torch.arange(half, device=timesteps.device) / half)  # ω_i，[D/2]
-    angles = timesteps.float()[:, None] * freqs[None, :]                                           # t·ω_i，[B, D/2]
-    return torch.cat([torch.cos(angles), torch.sin(angles)], dim=-1)                                # [B, D]
+    # ω_i，[D/2]
+    freqs = torch.exp(-math.log(max_period)
+                      * torch.arange(half, device=timesteps.device) / half)
+    angles = timesteps.float()[:, None] * freqs[None, :]  # t·ω_i，[B, D/2]
+    return torch.cat([torch.cos(angles), torch.sin(angles)], dim=-1)  # [B, D]
 
 
 class TimestepEncoder(nn.Module):
     def __init__(self, base_dim, time_dim):
         super().__init__()
         self.base_dim = base_dim
-        self.mlp = nn.Sequential(nn.Linear(base_dim, time_dim), nn.SiLU(), nn.Linear(time_dim, time_dim))
+        self.mlp = nn.Sequential(nn.Linear(base_dim, time_dim), nn.SiLU(),
+                                 nn.Linear(time_dim, time_dim))
 
     def forward(self, timesteps):                                  # [B]
-        return self.mlp(sinusoidal_timestep_embedding(timesteps, self.base_dim))   # [B, time_dim]
+        # [B, time_dim]
+        return self.mlp(sinusoidal_timestep_embedding(timesteps, self.base_dim))
 ```
 
 SD 1.5 里 `base_dim = 320`、`time_dim = 1280`（4 倍）。cos 在前、sin 在后，以及频率的分母用 $$D/2$$ 还是 $$D/2 - 1$$，不同实现各不相同，只要训练和推理一致就没有影响；但**加载别人的权重时必须完全照抄**。
@@ -575,13 +582,16 @@ class TimeResBlock(nn.Module):
         self.norm2 = group_norm(out_channels)
         self.conv2 = nn.Conv2d(out_channels, out_channels, 3, padding=1)
         # 通道数变了就用 1×1 卷积对齐，否则恒等
-        self.skip = nn.Identity() if in_channels == out_channels else nn.Conv2d(in_channels, out_channels, 1)
+        self.skip = nn.Identity() if in_channels == out_channels else nn.Conv2d(in_channels,
+                out_channels, 1)
 
-    def forward(self, x, time_embedding):          # x: [B, C_in, H, W]，time_embedding: [B, time_dim]
-        h = self.conv1(F.silu(self.norm1(x)))                                  # [B, C_out, H, W]
-        h = h + self.time_projection(time_embedding)[:, :, None, None]         # + [B, C_out, 1, 1]，广播
-        h = self.conv2(F.silu(self.norm2(h)))                                  # [B, C_out, H, W]
-        return h + self.skip(x)                                                # 残差
+    # x: [B, C_in, H, W]，time_embedding: [B, time_dim]
+    def forward(self, x, time_embedding):
+        h = self.conv1(F.silu(self.norm1(x)))  # [B, C_out, H, W]
+        # + [B, C_out, 1, 1]，广播
+        h = h + self.time_projection(time_embedding)[:, :, None, None]
+        h = self.conv2(F.silu(self.norm2(h)))  # [B, C_out, H, W]
+        return h + self.skip(x)                # 残差
 ```
 
 和 DDPM 篇的 TimeResBlock 相比，这里用的是 **pre-activation** 顺序（GroupNorm → SiLU → Conv），也是 SD 实际使用的顺序。
@@ -642,21 +652,22 @@ class SpatialCrossAttention(nn.Module):
     def forward(self, x, context):                # x: [B, C, H, W]，context: [B, L, D_text]
         B, C, H, W = x.shape
         L = context.shape[1]
-        tokens = self.norm(x).flatten(2).transpose(1, 2)           # [B, C, H, W] → [B, HW, C]
+        tokens = self.norm(x).flatten(2).transpose(1, 2)  # [B, C, H, W] → [B, HW, C]
 
         # 拆成多头：[B, N, C] → [B, N, heads, head_dim] → [B, heads, N, head_dim]
         q = self.to_q(tokens).view(B, H * W, self.num_heads, self.head_dim).transpose(1, 2)
         k = self.to_k(context).view(B, L, self.num_heads, self.head_dim).transpose(1, 2)
         v = self.to_v(context).view(B, L, self.num_heads, self.head_dim).transpose(1, 2)
 
-        scores = q @ k.transpose(-2, -1) / math.sqrt(self.head_dim)  # QKᵀ/√d，[B, heads, HW, L]
-        weights = scores.softmax(dim=-1)                              # 每个位置在 L 个词上归一化
-        out = weights @ v                                             # [B, heads, HW, head_dim]
+        # QKᵀ/√d，[B, heads, HW, L]
+        scores = q @ k.transpose(-2, -1) / math.sqrt(self.head_dim)
+        weights = scores.softmax(dim=-1)  # 每个位置在 L 个词上归一化
+        out = weights @ v                 # [B, heads, HW, head_dim]
 
         out = out.transpose(1, 2).reshape(B, H * W, C)                # 合并多头 → [B, HW, C]
         out = self.to_out(out)
-        out = out.transpose(1, 2).reshape(B, C, H, W)                 # 先换回 [B, C, HW] 再 reshape
-        return x + out                                                # 残差，[B, C, H, W]
+        out = out.transpose(1, 2).reshape(B, C, H, W)  # 先换回 [B, C, HW] 再 reshape
+        return x + out                                 # 残差，[B, C, H, W]
 ```
 
 > **易错点**
@@ -695,16 +706,18 @@ class SpatialCrossAttention(nn.Module):
 
 ```python
 class DownBlock(nn.Module):
-    def __init__(self, in_channels, out_channels, time_dim, context_dim, num_heads, add_downsample=True):
+    def __init__(self, in_channels, out_channels, time_dim, context_dim, num_heads,
+                 add_downsample=True):
         super().__init__()
         self.res_block = TimeResBlock(in_channels, out_channels, time_dim)
         self.attention = SpatialCrossAttention(out_channels, context_dim, num_heads)
-        self.downsample = Downsample(out_channels, out_channels) if add_downsample else None   # 最后一个 block 不下采样
+        # 最后一个 block 不下采样
+        self.downsample = Downsample(out_channels, out_channels) if add_downsample else None
 
     def forward(self, x, time_embedding, text_embeddings):     # x: [B, C_in, H, W]
-        x = self.res_block(x, time_embedding)                  # [B, C_out, H, W]
-        x = self.attention(x, text_embeddings)                 # [B, C_out, H, W]
-        skip = x                                               # 下采样之前保存，留给同分辨率的 UpBlock
+        x = self.res_block(x, time_embedding)   # [B, C_out, H, W]
+        x = self.attention(x, text_embeddings)  # [B, C_out, H, W]
+        skip = x                                # 下采样之前保存，留给同分辨率的 UpBlock
         if self.downsample is not None:
             x = self.downsample(x)                             # [B, C_out, H/2, W/2]
         return x, skip
@@ -724,11 +737,14 @@ class MidBlock(nn.Module):
 
 
 class UpBlock(nn.Module):
-    def __init__(self, in_channels, skip_channels, out_channels, time_dim, context_dim, num_heads, add_upsample=True):
+    def __init__(self, in_channels, skip_channels, out_channels, time_dim, context_dim,
+                 num_heads, add_upsample=True):
         super().__init__()
-        self.res_block = TimeResBlock(in_channels + skip_channels, out_channels, time_dim)   # 输入是拼接后的通道数
+        # 输入是拼接后的通道数
+        self.res_block = TimeResBlock(in_channels + skip_channels, out_channels, time_dim)
         self.attention = SpatialCrossAttention(out_channels, context_dim, num_heads)
-        self.upsample = Upsample(out_channels, out_channels) if add_upsample else None       # 最后一个 block 不上采样
+        # 最后一个 block 不上采样
+        self.upsample = Upsample(out_channels, out_channels) if add_upsample else None
 
     def forward(self, x, skip, time_embedding, text_embeddings):   # x、skip 的 H、W 必须相同
         x = torch.cat([x, skip], dim=1)                        # [B, C_in + C_skip, H, W]
@@ -762,13 +778,15 @@ class ConditionalUNet(nn.Module):
 
         # 下行：第 i 个 block 输出 chs[i]，只有最后一个不下采样
         self.down_blocks = nn.ModuleList([
-            DownBlock(chs[max(i - 1, 0)], chs[i], time_dim, context_dim, num_heads, add_downsample=i < n - 1)
+            DownBlock(chs[max(i - 1, 0)], chs[i], time_dim, context_dim, num_heads,
+                      add_downsample=i < n - 1)
             for i in range(n)
         ])
         self.mid_block = MidBlock(chs[-1], time_dim, context_dim, num_heads)
         # 上行：按分辨率从低到高，第 i 层的输入来自更深一层（最深一层来自 mid），skip 来自同一层
         self.up_blocks = nn.ModuleList([
-            UpBlock(chs[min(i + 1, n - 1)], chs[i], chs[i], time_dim, context_dim, num_heads, add_upsample=i > 0)
+            UpBlock(chs[min(i + 1, n - 1)], chs[i], chs[i], time_dim, context_dim, num_heads,
+                    add_upsample=i > 0)
             for i in reversed(range(n))
         ])
         self.output_norm = group_norm(chs[0])
@@ -778,14 +796,14 @@ class ConditionalUNet(nn.Module):
         # noisy_latent: [B, 4, H, W]，timesteps: [B]，text_embeddings: [B, L, 768]
         factor = 2 ** self.num_sampling_operations
         assert noisy_latent.shape[-1] % factor == 0 and noisy_latent.shape[-2] % factor == 0
-        t_emb = self.time_encoder(timesteps)                       # [B, time_dim]，所有 block 共用
-        x = self.input_conv(noisy_latent)                          # [B, chs[0], H, W]
+        t_emb = self.time_encoder(timesteps)  # [B, time_dim]，所有 block 共用
+        x = self.input_conv(noisy_latent)     # [B, chs[0], H, W]
 
         skips = []
         for block in self.down_blocks:                             # 每个 DownBlock 存一个 skip
             x, skip = block(x, t_emb, text_embeddings)
             skips.append(skip)
-        x = self.mid_block(x, t_emb, text_embeddings)              # [B, chs[-1], H/2^(n-1), W/2^(n-1)]
+        x = self.mid_block(x, t_emb, text_embeddings)  # [B, chs[-1], H/2^(n-1), W/2^(n-1)]
         for block, skip in zip(self.up_blocks, reversed(skips)):  # 倒序取出，分辨率一一对应
             x = block(x, skip, t_emb, text_embeddings)
         return self.output_conv(F.silu(self.output_norm(x)))       # [B, 4, H, W]
@@ -889,11 +907,13 @@ class ResnetBlock2D(nn.Module):
         self.dropout = nn.Dropout(dropout)                           # SD 1.5 训练时为 0
         self.conv2 = nn.Conv2d(out_channels, out_channels, 3, padding=1)
         self.conv_shortcut = (nn.Identity() if in_channels == out_channels
-                              else nn.Conv2d(in_channels, out_channels, 1))   # 通道变了才用 1×1 卷积
+                              # 通道变了才用 1×1 卷积
+                              else nn.Conv2d(in_channels, out_channels, 1))
 
     def forward(self, x, temb):                      # x: [B, C_in, H, W]，temb: [B, 1280]
-        h = self.conv1(F.silu(self.norm1(x)))                          # [B, C_out, H, W]
-        h = h + self.time_emb_proj(F.silu(temb))[:, :, None, None]     # + W_t·SiLU(temb)，广播到 H×W
+        h = self.conv1(F.silu(self.norm1(x)))  # [B, C_out, H, W]
+        # + W_t·SiLU(temb)，广播到 H×W
+        h = h + self.time_emb_proj(F.silu(temb))[:, :, None, None]
         h = self.conv2(self.dropout(F.silu(self.norm2(h))))           # [B, C_out, H, W]
         return h + self.conv_shortcut(x)                               # 残差
 ```
@@ -929,16 +949,17 @@ class Attention(nn.Module):
         self.to_v = nn.Linear(context_dim, query_dim, bias=False)
         self.to_out = nn.Linear(query_dim, query_dim)
 
-    def split_heads(self, t):                            # [B, N, C] → [B, heads, N, head_dim]
+    def split_heads(self, t):  # [B, N, C] → [B, heads, N, head_dim]
         B, N, _ = t.shape
         return t.view(B, N, self.num_heads, self.head_dim).transpose(1, 2)
 
-    def forward(self, x, context=None):                  # x: [B, N, C]，context: [B, M, C_ctx] 或 None
+    def forward(self, x, context=None):  # x: [B, N, C]，context: [B, M, C_ctx] 或 None
         source = x if context is None else context
         q = self.split_heads(self.to_q(x))                     # Q，[B, h, N, d]
         k = self.split_heads(self.to_k(source))                # K，[B, h, M, d]
         v = self.split_heads(self.to_v(source))                # V，[B, h, M, d]
-        weights = (q @ k.transpose(-2, -1) / math.sqrt(self.head_dim)).softmax(dim=-1)   # [B, h, N, M]
+        # [B, h, N, M]
+        weights = (q @ k.transpose(-2, -1) / math.sqrt(self.head_dim)).softmax(dim=-1)
         out = (weights @ v).transpose(1, 2).reshape(x.shape)   # 合并多头 → [B, N, C]
         return self.to_out(out)
 ```
@@ -995,7 +1016,8 @@ class GEGLU(nn.Module):
 class FeedForward(nn.Module):
     def __init__(self, dim, mult=4):
         super().__init__()
-        self.net = nn.Sequential(GEGLU(dim, dim * mult), nn.Dropout(0.0), nn.Linear(dim * mult, dim))
+        self.net = nn.Sequential(GEGLU(dim, dim * mult), nn.Dropout(0.0),
+                                 nn.Linear(dim * mult, dim))
 
     def forward(self, x):                                   # [B, N, C] → [B, N, C]
         return self.net(x)
@@ -1004,14 +1026,15 @@ class FeedForward(nn.Module):
 class BasicTransformerBlock(nn.Module):
     def __init__(self, dim, context_dim=768, num_heads=8):
         super().__init__()
-        self.norm1, self.attn1 = nn.LayerNorm(dim), Attention(dim, None, num_heads)          # self
-        self.norm2, self.attn2 = nn.LayerNorm(dim), Attention(dim, context_dim, num_heads)   # cross
+        self.norm1, self.attn1 = nn.LayerNorm(dim), Attention(dim, None, num_heads)  # self
+        # cross
+        self.norm2, self.attn2 = nn.LayerNorm(dim), Attention(dim, context_dim, num_heads)
         self.norm3, self.ff = nn.LayerNorm(dim), FeedForward(dim)
 
-    def forward(self, x, context):                          # x: [B, HW, C]，context: [B, 77, 768]
-        x = x + self.attn1(self.norm1(x))                   # 图像 token 之间互相看
-        x = x + self.attn2(self.norm2(x), context)          # 图像 token 去读文本
-        x = x + self.ff(self.norm3(x))                      # 逐 token 的非线性变换
+    def forward(self, x, context):                  # x: [B, HW, C]，context: [B, 77, 768]
+        x = x + self.attn1(self.norm1(x))           # 图像 token 之间互相看
+        x = x + self.attn2(self.norm2(x), context)  # 图像 token 去读文本
+        x = x + self.ff(self.norm3(x))              # 逐 token 的非线性变换
         return x
 ```
 
@@ -1034,10 +1057,11 @@ class SpatialTransformer(nn.Module):
         super().__init__()
         self.norm = nn.GroupNorm(32, channels, eps=1e-6)
         self.proj_in = nn.Conv2d(channels, channels, 1)      # 1×1 卷积 = 逐位置的线性层
-        self.transformer_blocks = nn.ModuleList([BasicTransformerBlock(channels, context_dim, num_heads)])
+        self.transformer_blocks = nn.ModuleList([BasicTransformerBlock(channels, context_dim,
+                                                                       num_heads)])
         self.proj_out = nn.Conv2d(channels, channels, 1)
 
-    def forward(self, x, context):                          # x: [B, C, H, W]，context: [B, 77, 768]
+    def forward(self, x, context):  # x: [B, C, H, W]，context: [B, 77, 768]
         B, C, H, W = x.shape
         h = self.proj_in(self.norm(x))                       # [B, C, H, W]
         h = h.flatten(2).transpose(1, 2)                     # [B, HW, C]：每个位置一个 token
@@ -1065,7 +1089,7 @@ class SD15DownBlock(nn.Module):
     def __init__(self, in_channels, out_channels, has_attention=True, add_downsample=True,
                  num_layers=2):
         super().__init__()
-        self.resnets = nn.ModuleList([                                # 只有第 1 个 ResBlock 改通道
+        self.resnets = nn.ModuleList([  # 只有第 1 个 ResBlock 改通道
             ResnetBlock2D(in_channels if i == 0 else out_channels, out_channels)
             for i in range(num_layers)
         ])
@@ -1113,12 +1137,14 @@ UpBlock 比 DownBlock 多一层：每层先 `pop()` 一条 skip、沿通道拼�
 
 ```python
 class SD15UpBlock(nn.Module):
-    def __init__(self, in_channels, out_channels, skip_channels, has_attention=True, add_upsample=True):
+    def __init__(self, in_channels, out_channels, skip_channels, has_attention=True,
+                 add_upsample=True):
         super().__init__()
         self.resnets = nn.ModuleList()
-        for i, c_skip in enumerate(skip_channels):                    # skip_channels：3 次 pop 的通道数
+        for i, c_skip in enumerate(skip_channels):  # skip_channels：3 次 pop 的通道数
             c_x = in_channels if i == 0 else out_channels
-            self.resnets.append(ResnetBlock2D(c_x + c_skip, out_channels))   # 输入是拼接后的通道数
+            # 输入是拼接后的通道数
+            self.resnets.append(ResnetBlock2D(c_x + c_skip, out_channels))
         self.attentions = nn.ModuleList([
             SpatialTransformer(out_channels) for _ in skip_channels
         ]) if has_attention else None
@@ -1155,7 +1181,8 @@ class SD15UpBlock(nn.Module):
 class SD15MidBlock(nn.Module):
     def __init__(self, channels=1280):
         super().__init__()
-        self.resnets = nn.ModuleList([ResnetBlock2D(channels, channels), ResnetBlock2D(channels, channels)])
+        self.resnets = nn.ModuleList([ResnetBlock2D(channels, channels),
+                                      ResnetBlock2D(channels, channels)])
         self.attentions = nn.ModuleList([SpatialTransformer(channels)])
 
     def forward(self, x, temb, context):             # [B, 1280, 8, 8] → [B, 1280, 8, 8]
@@ -1215,8 +1242,10 @@ class SD15UNet(nn.Module):
 
     def forward(self, sample, timesteps, encoder_hidden_states):
         # sample: [B, 4, h, w]，timesteps: [B] 或标量，encoder_hidden_states: [B, 77, 768]
-        timesteps = torch.as_tensor(timesteps, device=sample.device).reshape(-1).expand(sample.shape[0])
-        temb = self.time_mlp(sinusoidal_timestep_embedding(timesteps, 320).to(sample.dtype))   # [B, 1280]
+        timesteps = torch.as_tensor(timesteps,
+                                    device=sample.device).reshape(-1).expand(sample.shape[0])
+        # [B, 1280]
+        temb = self.time_mlp(sinusoidal_timestep_embedding(timesteps, 320).to(sample.dtype))
 
         x = self.conv_in(sample)                                       # [B, 320, h, w]
         skips = [x]                                                    # 第 1 条 skip
@@ -1236,7 +1265,7 @@ class SD15UNet(nn.Module):
 
 ```python
 sd15 = SD15UNet().eval()
-print(sum(p.numel() for p in sd15.parameters()))            # 859520964，和官方 SD 1.5 U-Net 相同
+print(sum(p.numel() for p in sd15.parameters()))  # 859520964，和官方 SD 1.5 U-Net 相同
 with torch.no_grad():
     out = sd15(torch.randn(1, 4, 16, 16), torch.tensor([500]), torch.randn(1, 77, 768))
 print(out.shape)                                            # torch.Size([1, 4, 16, 16])
@@ -1262,12 +1291,13 @@ $$
 
 ```python
 def stable_diffusion_training_step(images, prompts, tokenizer, text_encoder, vae, unet,
-                                   noise_scheduler, optimizer, device, condition_dropout_prob=0.1):
+                                   noise_scheduler, optimizer, device,
+                                   condition_dropout_prob=0.1):
     # 1. 冻结的 VAE：[B, 3, 512, 512] → z0 [B, 4, 64, 64]（已乘 scaling factor）
     latents = encode_images(images, vae, sample_posterior=True)
 
     # 2. 每张图随机一个 t 和一份噪声，一步加噪：z_t = √ᾱ_t z0 + √(1−ᾱ_t) ε
-    noise = torch.randn_like(latents)                                              # ε，[B, 4, 64, 64]
+    noise = torch.randn_like(latents)  # ε，[B, 4, 64, 64]
     timesteps = torch.randint(0, noise_scheduler.config.num_train_timesteps,
                               (latents.shape[0],), device=latents.device)          # [B]
     noisy_latents = noise_scheduler.add_noise(latents, noise, timesteps)           # z_t
@@ -1275,14 +1305,15 @@ def stable_diffusion_training_step(images, prompts, tokenizer, text_encoder, vae
     # 3. 10% 的描述换成空串（CFG 的无条件分支），再用冻结的 CLIP 编码
     drop = torch.rand(len(prompts)) < condition_dropout_prob
     prompts = ["" if d else p for d, p in zip(drop.tolist(), prompts)]
-    text_embeddings = encode_prompts(prompts, tokenizer, text_encoder, device)      # c，[B, 77, 768]
+    # c，[B, 77, 768]
+    text_embeddings = encode_prompts(prompts, tokenizer, text_encoder, device)
 
     # 4. 预测噪声，MSE，只更新 U-Net
-    pred = unet(noisy_latents, timesteps, encoder_hidden_states=text_embeddings).sample   # ε̂
-    loss = F.mse_loss(pred.float(), noise.float())                                 # ‖ε − ε̂‖²
+    pred = unet(noisy_latents, timesteps, encoder_hidden_states=text_embeddings).sample  # ε̂
+    loss = F.mse_loss(pred.float(), noise.float())  # ‖ε − ε̂‖²
     optimizer.zero_grad(set_to_none=True)
     loss.backward()
-    torch.nn.utils.clip_grad_norm_(unet.parameters(), max_norm=1.0)               # 梯度范数超过 1 就整体缩放
+    torch.nn.utils.clip_grad_norm_(unet.parameters(), max_norm=1.0)  # 梯度范数超过 1 就整体缩放
     optimizer.step()
     return loss.item()
 ```
@@ -1320,17 +1351,20 @@ $$
 ```python
 @torch.no_grad()
 def encode_cfg_prompts(prompts, negative_prompts, tokenizer, text_encoder, device):
-    uncond = encode_prompts(negative_prompts, tokenizer, text_encoder, device)   # c_neg，[B, 77, 768]
-    cond = encode_prompts(prompts, tokenizer, text_encoder, device)              # c，[B, 77, 768]
-    return torch.cat([uncond, cond], dim=0)                                      # 无条件在前，[2B, 77, 768]
+    # c_neg，[B, 77, 768]
+    uncond = encode_prompts(negative_prompts, tokenizer, text_encoder, device)
+    # c，[B, 77, 768]
+    cond = encode_prompts(prompts, tokenizer, text_encoder, device)
+    return torch.cat([uncond, cond], dim=0)  # 无条件在前，[2B, 77, 768]
 
 
 @torch.no_grad()
 def predict_noise_with_cfg(latents, t, cfg_embeddings, unet, scheduler, guidance_scale):
-    model_input = torch.cat([latents, latents], dim=0)                 # 同一份 latent 复制两份，[2B, 4, h, w]
+    model_input = torch.cat([latents, latents], dim=0)  # 同一份 latent 复制两份，[2B, 4, h, w]
     model_input = scheduler.scale_model_input(model_input, t)
-    noise = unet(model_input, t, encoder_hidden_states=cfg_embeddings).sample   # [2B, 4, h, w]
-    eps_uncond, eps_cond = noise.chunk(2)                              # 顺序和 cfg_embeddings 的拼接顺序一致
+    # [2B, 4, h, w]
+    noise = unet(model_input, t, encoder_hidden_states=cfg_embeddings).sample
+    eps_uncond, eps_cond = noise.chunk(2)  # 顺序和 cfg_embeddings 的拼接顺序一致
     return eps_uncond + guidance_scale * (eps_cond - eps_uncond)       # ε_cfg，[B, 4, h, w]
 ```
 
@@ -1345,7 +1379,8 @@ def generate_images(prompts, tokenizer, text_encoder, vae, unet, scheduler, devi
     negative_prompts = negative_prompts or [""] * B
 
     # 1. 文本只编码一次：[2B, 77, 768]
-    cfg_embeddings = encode_cfg_prompts(prompts, negative_prompts, tokenizer, text_encoder, device)
+    cfg_embeddings = encode_cfg_prompts(prompts, negative_prompts, tokenizer, text_encoder,
+                                        device)
 
     # 2. 从 latent 空间的随机噪声开始：[B, 4, height/8, width/8]
     generator = torch.Generator(device).manual_seed(seed)
@@ -1356,7 +1391,8 @@ def generate_images(prompts, tokenizer, text_encoder, vae, unet, scheduler, devi
 
     # 3. 循环：U-Net（2B）→ CFG 合并 → scheduler 走一步
     for t in scheduler.timesteps:
-        eps = predict_noise_with_cfg(latents, t, cfg_embeddings, unet, scheduler, guidance_scale)
+        eps = predict_noise_with_cfg(latents, t, cfg_embeddings, unet, scheduler,
+                                     guidance_scale)
         latents = scheduler.step(eps, t, latents).prev_sample          # [B, 4, h, w]
 
     # 4. VAE 只解码一次：[B, 3, height, width]，范围 [0, 1]
@@ -1492,7 +1528,7 @@ except AssertionError:
     pass
 
 # 5. CFG 的拼接顺序：w = 1 时结果等于有条件预测，w = 0 时等于无条件预测
-class FakeUNet:                                    # 输出 = latent + 文本条件的均值，便于区分两个分支
+class FakeUNet:  # 输出 = latent + 文本条件的均值，便于区分两个分支
     class Out:
         def __init__(self, sample): self.sample = sample
     def __call__(self, sample, t, encoder_hidden_states):
@@ -1505,7 +1541,8 @@ latents = torch.randn(B, 4, 8, 8)
 c_neg, c = torch.zeros(B, L, D_text), torch.ones(B, L, D_text)
 cfg_embeddings = torch.cat([c_neg, c])
 for w, expected in [(1.0, latents + 1), (0.0, latents)]:
-    out = predict_noise_with_cfg(latents, 0, cfg_embeddings, FakeUNet(), IdentityScheduler(), w)
+    out = predict_noise_with_cfg(latents, 0, cfg_embeddings, FakeUNet(), IdentityScheduler(),
+                                 w)
     assert torch.allclose(out, expected)
 
 # 6. SD 1.x 的 scaled_linear 调度：终点信号系数约 0.068，不是 0

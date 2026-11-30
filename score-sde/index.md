@@ -162,13 +162,14 @@ def score(x):
     """∇ log p(x)，p 是两个高斯的混合。x: [N] -> [N]"""
     # [N, 2]：各分量的 log(权重 × 密度)，省略了公共常数
     logc = torch.log(w) - 0.5 * ((x[:, None] - mu) / sd) ** 2 - torch.log(sd)
-    r = torch.softmax(logc, dim=1)                                             # 后验 p(分量 k | x)
-    return (r * (-(x[:, None] - mu) / sd ** 2)).sum(1)                        # 各分量 score 的加权平均
+    r = torch.softmax(logc, dim=1)  # 后验 p(分量 k | x)
+    return (r * (-(x[:, None] - mu) / sd ** 2)).sum(1)  # 各分量 score 的加权平均
 
 x = torch.randn(100_000)                       # 任意初始化
 delta = 0.01                                   # 步长
 for _ in range(2000):
-    x = x + delta * score(x) + (2 * delta) ** 0.5 * torch.randn_like(x)   # x ← x + δ∇log p + √(2δ) z
+    # x ← x + δ∇log p + √(2δ) z
+    x = x + delta * score(x) + (2 * delta) ** 0.5 * torch.randn_like(x)
 print((x > 0).float().mean())                  # 约 0.63，接近右峰的权重 0.65
 ```
 
@@ -695,7 +696,8 @@ class VP:
     def coef(self, t):                    # 式 (5)：α_t = exp(−½∫β)，σ_t = √(1 − α_t²)
         a = torch.exp(-0.5 * (self.b0 * t + 0.5 * (self.b1 - self.b0) * t * t))
         return a, (1 - a * a).sqrt()
-    def f_g2(self, x, t): return -0.5 * self.beta(t)[:, None] * x, self.beta(t)   # f(x, t)、g(t)²
+    # f(x, t)、g(t)²
+    def f_g2(self, x, t): return -0.5 * self.beta(t)[:, None] * x, self.beta(t)
     def prior(self, n): return torch.randn(n, 2)           # N(0, I)
 
 
@@ -704,7 +706,7 @@ class VE:
     name, smin, smax, t_eps = "VE", 0.01, 12.0, 1e-3
     def coef(self, t):                                     # α_t = 1，σ_t = σ(t)
         return torch.ones_like(t), self.smin * (self.smax / self.smin) ** t
-    def f_g2(self, x, t):                                  # f = 0，g² = dσ²/dt = 2σ² ln(σ_max/σ_min)
+    def f_g2(self, x, t):  # f = 0，g² = dσ²/dt = 2σ² ln(σ_max/σ_min)
         s = self.coef(t)[1]
         return torch.zeros_like(x), 2 * s * s * math.log(self.smax / self.smin)
     def prior(self, n): return self.smax * torch.randn(n, 2)   # N(0, σ_max² I)
@@ -721,8 +723,8 @@ def train(model, sample_t, coef, data, steps=8000, bs=1024, lr=2e-3, var=9.0):
         t = sample_t(bs)                                   # t ~ U(t_eps, 1)
         a, s = coef(t)                                     # α_t, σ_t: [B]
         eps = torch.randn_like(x0)
-        x_t = a[:, None] * x0 + s[:, None] * eps           # x_t = α_t x0 + σ_t ε，一步加噪，不模拟 SDE
-        c_in = (a * a * var + s * s).rsqrt()               # 输入缩放：让网络输入的方差约为 1
+        x_t = a[:, None] * x0 + s[:, None] * eps  # x_t = α_t x0 + σ_t ε，一步加噪，不模拟 SDE
+        c_in = (a * a * var + s * s).rsqrt()      # 输入缩放：让网络输入的方差约为 1
         loss = ((model(x_t, t, c_in) - eps) ** 2).mean()   # 式 (9)，λ(t) = σ_t²：等价于预测噪声
         opt.zero_grad(); loss.backward(); opt.step(); sched.step()
 
@@ -730,7 +732,8 @@ def train(model, sample_t, coef, data, steps=8000, bs=1024, lr=2e-3, var=9.0):
 def score_fn(model, sde, var=9.0):
     def s(x, t):
         a, sg = sde.coef(t)
-        return -model(x, t, (a * a * var + sg * sg).rsqrt()) / sg[:, None]     # s_θ = −ε_θ / σ_t
+        # s_θ = −ε_θ / σ_t
+        return -model(x, t, (a * a * var + sg * sg).rsqrt()) / sg[:, None]
     return s
 ```
 
@@ -759,7 +762,7 @@ def sample(sde, score, n, steps, method, snr=0.16):
             f2, g22 = sde.f_g2(xe, t2)
             d2 = f2 - 0.5 * g22[:, None] * score(xe, t2)
             x = x - 0.5 * (d1 + d2) * h
-        elif method == "pc":                               # 第 6.2 节：预测器 + 一步 Langevin 校正
+        elif method == "pc":  # 第 6.2 节：预测器 + 一步 Langevin 校正
             x = x - (f - g2[:, None] * score(x, t)) * h
             x = x + (g2 * h).sqrt()[:, None] * torch.randn_like(x)
             t2 = ts[i + 1].expand(n)
@@ -777,7 +780,8 @@ def sample(sde, score, n, steps, method, snr=0.16):
 
 ```python
 def ode_logp(sde, score, x, steps=400):
-    """式 (13)：log p(x) = log p_1(x_1) + ∫ ∇·u dt，u = f − 1/2 g² s。二维时精确计算散度，RK4 积分。"""
+    """式 (13)：log p(x) = log p_1(x_1) + ∫ ∇·u dt，u = f − 1/2 g² s。
+    二维时精确计算散度，RK4 积分。"""
     def u_and_div(x, t):
         with torch.enable_grad():
             x = x.detach().requires_grad_(True)
@@ -889,9 +893,9 @@ def sample_eta(model, eps, labels, n, eta):
     for i in range(n):
         t, h = float(ts[i]), float(ts[i] - ts[i + 1])
         v = model(x, torch.full((len(x),), t), labels)       # 网络预测的速度 v̂
-        e_hat = x + (1 - t) * v                              # ε̂ = x_t + (1 − t) v̂；score = −ε̂/t
-        x = x - h * (v + eta * e_hat)                        # 漂移：ODE 速度 + ηε̂
-        if eta > 0 and i < n - 1:                            # 最后一步不加噪声
+        e_hat = x + (1 - t) * v        # ε̂ = x_t + (1 − t) v̂；score = −ε̂/t
+        x = x - h * (v + eta * e_hat)  # 漂移：ODE 速度 + ηε̂
+        if eta > 0 and i < n - 1:      # 最后一步不加噪声
             x = x + (2 * eta * t * h) ** 0.5 * torch.randn_like(x)
     return x.clamp(-1, 1)
 ```

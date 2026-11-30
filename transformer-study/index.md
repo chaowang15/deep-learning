@@ -491,7 +491,8 @@ class PositionalEncoding(nn.Module):
         pe = torch.zeros(max_len, d_model)
         position = torch.arange(0, max_len).unsqueeze(1)
         # 注意这里只计算偶数位置，对应就是公式中的2i。
-        # 另外这里用了 exp(-2i*ln(10000)/d_model) = 1/10000^(2i/d_model) 来计算公式里的分母（log 是自然对数）
+        # 另外这里用了 exp(-2i*ln(10000)/d_model) = 1/10000^(2i/d_model) 来计算公式里的分母（log 是
+        # 自然对数）
         div_term = torch.exp(
             torch.arange(0, d_model, 2) * -(math.log(10000.0) / d_model)
         )
@@ -682,14 +683,17 @@ class MultiHeadedAttention(nn.Module):
     def forward(self, query, key, value, mask=None):
         # 通常输入的Q,K,V还是三个维度 (batch_size, seq_len, d_model)
         if mask is not None:
-            # 增加 head 维度: (b, 1, seq_len) -> (b, 1, 1, seq_len), 或 (b, n, n) -> (b, 1, n, n)
+            # 增加 head 维度: (b, 1, seq_len) -> (b, 1, 1, seq_len), 或 (b, n, n) -> (b, 1, n,
+            # n)
             mask = mask.unsqueeze(1)
         batch_size = query.size(0)
 
         # 对Q,K,V都经过对应的Linear层。下面是一个简洁写法。
         # (batch_size, seq_len, d_model) -> (batch_size, seq_len, h, d_k)
-        # NOTE: 1) these two lines are equivalent to the following commented lines for each of query, key, value:
-        # 2) the zip(A,B) operation can align the length of A and B by taking the minimum length of the two, and
+        # NOTE: 1) these two lines are equivalent to the following commented lines for each
+        # of query, key, value:
+        # 2) the zip(A,B) operation can align the length of A and B by taking the minimum
+        # length of the two, and
         #   here A,B could be either list or tuples.
         query, key, value = [
             lin(x).view(batch_size, -1, self.h, self.d_k).transpose(1, 2)
@@ -697,12 +701,14 @@ class MultiHeadedAttention(nn.Module):
         ]
         """
         # 上面的简单写法展开后如下所示，下面是以Query为例，K,V类似。
-        ## Split the above lines into the following commented lines for each of query, key, value:
+        # Split the above lines into the following commented lines for each of query, key,
+        # value:
         # (batch_size, seq_len, d_model)
         query = self.linears[0](query)
         # (batch_size, seq_len, h, d_k), since d_k = d_model // h
         query = query.view(batch_size, -1, self.h, self.d_k)
-        # (batch_size, h, seq_len, d_k), since we want to compute attention on the last two dimensions, for each head
+        # (batch_size, h, seq_len, d_k), since we want to compute attention on the last two
+        # dimensions, for each head
         query = query.transpose(1, 2)
         """
 
@@ -712,21 +718,29 @@ class MultiHeadedAttention(nn.Module):
 
         # 合并全部heads的结果，然后恢复 (batch_size, seq_len, d_model) 的形式
         # concat results of all heads together and merge the two dimensions.
-        # (batch_size, h, seq_len, d_k) -> (batch_size, seq_len, d_model), since d_model = h * d_k
+        # (batch_size, h, seq_len, d_k) -> (batch_size, seq_len, d_model), since d_model = h
+        # * d_k
         # What this line does is:
-        # 1) transpose(1, 2): Swaps dimensions 1 and 2, changing tensor from shape [batch_size, h, seq_len, d_k] to [batch_size, seq_len, h, d_k]
-        # 2) contiguous(): Makes the tensor contiguous in memory after transposing, which is a MUST and required for view() to work correctly, otherwise
-        #   it will raise an error during runtime (since transpose() only changes the "viewing" shape of the tensor but not the memory layout, while the
+        # 1) transpose(1, 2): Swaps dimensions 1 and 2, changing tensor from shape
+        # [batch_size, h, seq_len, d_k] to [batch_size, seq_len, h, d_k]
+        # 2) contiguous(): Makes the tensor contiguous in memory after transposing, which is
+        # a MUST and required for view() to work correctly, otherwise
+        # it will raise an error during runtime (since transpose() only changes the "viewing"
+        # shape of the tensor but not the memory layout, while the
         #   view() function MUST take a continuous tensor to reshape).
-        # 3) view(batch_size, -1, self.h * self.d_k): Reshapes the tensor to [batch_size, seq_len, d_model] where d_model = h * d_k
-        #    The -1 automatically calculates the seq_len dimension based on the total number of elements
+        # 3) view(batch_size, -1, self.h * self.d_k): Reshapes the tensor to [batch_size,
+        # seq_len, d_model] where d_model = h * d_k
+        # The -1 automatically calculates the seq_len dimension based on the total number of
+        # elements
         x = x.transpose(1, 2).contiguous().view(batch_size, -1, self.h * self.d_k)
 
-        # It might be not that necessary to release memory here, but just to be safe that they won't be used anywhere else after this.
+        # It might be not that necessary to release memory here, but just to be safe that
+        # they won't be used anywhere else after this.
         del query, key, value
 
         # 最后经过Linear层
-        # Remember to run the last linear layer. (batch_size, seq_len, d_model) -> (batch_size, seq_len, d_model)
+        # Remember to run the last linear layer. (batch_size, seq_len, d_model) ->
+        # (batch_size, seq_len, d_model)
         return self.linears[-1](x)
 
 ```
@@ -805,7 +819,8 @@ class SublayerConnection(nn.Module):
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, x, sublayer):
-        # 这里定义了LayerNorm以及Add Residual的重复操作（注意是 Pre-LN：先 norm 再进 sublayer，见上面的注），并且输入sublayer，它可以
+        # 这里定义了LayerNorm以及Add Residual的重复操作（注意是 Pre-LN：先 norm 再进 sublayer，见上面
+        # 的注），并且输入sublayer，它可以
         # 是Multi-Headed Attention，也可以是 Feed Forward，这样就避免重复实现，使代码简洁
         return x + self.dropout(sublayer(self.norm(x)))
 
@@ -856,17 +871,20 @@ def attention(query, key, value, mask=None, dropout=None):
 
     Args:
         query: size [b, n, d_model] for single head, or [b, h, n, d_q] for multi-headed
-        key: size [b, m, d_model] for single head, or [b, h, m, d_k] for multi-headed. d_q = d_k
+        key: size [b, m, d_model] for single head,
+             or [b, h, m, d_k] for multi-headed. d_q = d_k
         value: size [b, m, d_model] for single head or [b, h, m, d_v] for multi-headed.
         mask: size [b, 1, m] for src_mask, or [b, n, n] for tgt_mask
         dropout: nn.Dropout, dropout layer
 
         NOTE: Transformer 流程中有 2 Self Attentions 和 1 Cross Attention:
-        self-attention: Q,K,V 来源相同(都是src 或都是 tgt), 此时m=n, 且 mask 会对应 src_mask or tgt_mask
-        cross attention: 那么通常 Q 来自 tgt 而 K,V 来自 src, 此时 n=tgt_seq_len, m=src_seq_len, 两者通常不同,
-        而对应的 mask 是 src_mask
+        self-attention: Q,K,V 来源相同(都是src 或都是 tgt), 此时m=n,
+            且 mask 会对应 src_mask or tgt_mask
+        cross attention: 那么通常 Q 来自 tgt 而 K,V 来自 src,
+            此时 n=tgt_seq_len, m=src_seq_len, 两者通常不同, 而对应的 mask 是 src_mask
 
-        实现中的 d_q, d_k, d_v 通常是完全相等的, 且 d_q = d_k = d_v = d_model // h, h is the number of heads
+        实现中的 d_q, d_k, d_v 通常是完全相等的,
+        且 d_q = d_k = d_v = d_model // h, h is the number of heads
         例如 d_model = 512, h = 8, d_q = d_k = d_v = 64
 
     Returns:
@@ -876,17 +894,20 @@ def attention(query, key, value, mask=None, dropout=None):
     d_k = query.size(-1)
 
     # Q: (b,h,n,d_q), K: (b,h,m,d_k), d_q = d_k, 而 n,m 在 cross attention 时不等
-    # NOTE: matmul(A,B)中, 如果A,B前面1-2维度完全相同并且后两维可以支持数组相乘, 那么它的结果就是 multiplication per batch,
+    # NOTE: matmul(A,B)中, 如果A,B前面1-2维度完全相同并且后两维可以支持数组相乘, 那么它的结果就是
+    # multiplication per batch,
     # 即它会认为前面两维 b,h 是 batch 然后对后两维相乘. 结果就是 (b,h,n,m)
     scores = torch.matmul(query, key.transpose(-2, -1)) / math.sqrt(d_k)
 
     if mask is not None:
         # NOTE: 两种情况
-        # 1) self attention: mask=src_mask or tgt_mask: [b, 1, n] or [b, n, n], 此时 scores都是[b, h, n, n] (n=m)
+        # 1) self attention: mask=src_mask or tgt_mask: [b, 1, n] or [b, n, n], 此时 scores都
+        # 是[b, h, n, n] (n=m)
         # 2) cross attention: mask=src_mask: [b,1,m], 此时 scores=[b, h, n, m]
         # "masked_fill()" supports broadcasting, 所以无论哪种情况都可以运行
         #
-        # 注意这里将等于0的位置设置为很大的负数 -1e9（相当于 -inf），而不是0。这是因为此后 scores 要做 softmax，
+        # 注意这里将等于0的位置设置为很大的负数 -1e9（相当于 -inf），而不是0。这是因为此后 scores 要做
+        # softmax，
         # 其公式是 e^x/sum(e^x)，我们希望 softmax 后这些 invalid 位置的权重为 0，而只有 e^(-inf)=0
         scores = scores.masked_fill(mask == 0, -1e9)
 
@@ -900,7 +921,8 @@ def attention(query, key, value, mask=None, dropout=None):
 
 class MultiHeadedAttention(nn.Module):
     def __init__(self, h, d_model, dropout=0.1):
-        # h: number of heads (e.g. 8), d_model: embedding size (e.g. 512), dropout: dropout ratio (e.g. 0.1)
+        # h: number of heads (e.g. 8), d_model: embedding size (e.g. 512), dropout: dropout
+        # ratio (e.g. 0.1)
         super(MultiHeadedAttention, self).__init__()
         assert d_model % h == 0
 
@@ -908,7 +930,8 @@ class MultiHeadedAttention(nn.Module):
         self.d_k = d_model // h  # e.g. 512 // 8 = 64
         self.h = h  # e.g. 8
 
-        # Clone a list of 4 Linear layers. First 3 for Q,K,V, last for the final linear output layer
+        # Clone a list of 4 Linear layers. First 3 for Q,K,V, last for the final linear
+        # output layer
         self.linears = clones(nn.Linear(d_model, d_model), 4)
         self.attn = None
         self.dropout = nn.Dropout(p=dropout)
@@ -919,32 +942,38 @@ class MultiHeadedAttention(nn.Module):
             query: torch.Tensor, query tensor, size [batch_size, seq_len, d_model]
             key: torch.Tensor, key tensor, size [batch_size, seq_len, d_model]
             value: torch.Tensor, value tensor, size [batch_size, seq_len, d_model]
-            mask: torch.Tensor, mask tensor to mask out certain positions, size [batch_size, 1, seq_len] or [batch_size, seq_len, seq_len]
+            mask: torch.Tensor, mask tensor to mask out certain positions,
+                size [batch_size, 1, seq_len] or [batch_size, seq_len, seq_len]
 
         Returns:
             output: torch.Tensor, attention output, size [batch_size, seq_len, d_model]
         """
         if mask is not None:
             # 增加 head 维度，使同一个 mask 作用到所有 h 个头上:
-            # (b, 1, seq_len) -> (b, 1, 1, seq_len)，或 (b, seq_len, seq_len) -> (b, 1, seq_len, seq_len)
+            # (b, 1, seq_len) -> (b, 1, 1, seq_len)，或 (b, seq_len, seq_len) -> (b, 1,
+            # seq_len, seq_len)
             mask = mask.unsqueeze(1)
         batch_size = query.size(0)
 
         # (batch_size, seq_len, d_model) -> (batch_size, seq_len, h, d_k)
-        # NOTE: 1) these two lines are equivalent to the following commented lines for each of query, key, value:
-        # 2) the zip(A,B) operation can align the length of A and B by taking the minimum length of the two, and
+        # NOTE: 1) these two lines are equivalent to the following commented lines for each
+        # of query, key, value:
+        # 2) the zip(A,B) operation can align the length of A and B by taking the minimum
+        # length of the two, and
         #   here A,B could be either list or tuples.
         query, key, value = [
             lin(x).view(batch_size, -1, self.h, self.d_k).transpose(1, 2)
             for lin, x in zip(self.linears, (query, key, value))
         ]
         """
-        ## Split the above lines into the following commented lines for each of query, key, value:
+        # Split the above lines into the following commented lines for each of query, key,
+        # value:
         # (batch_size, seq_len, d_model)
         query = self.linears[0](query)
         # (batch_size, seq_len, h, d_k), since d_k = d_model // h
         query = query.view(batch_size, -1, self.h, self.d_k)
-        # (batch_size, h, seq_len, d_k), since we want to compute attention on the last two dimensions, for each head
+        # (batch_size, h, seq_len, d_k), since we want to compute attention on the last two
+        # dimensions, for each head
         query = query.transpose(1, 2)
         """
 
@@ -952,20 +981,28 @@ class MultiHeadedAttention(nn.Module):
         x, self.attn = attention(query, key, value, mask=mask, dropout=self.dropout)
 
         # concat results of all heads together and merge the two dimensions.
-        # (batch_size, h, seq_len, d_k) -> (batch_size, seq_len, d_model), since d_model = h * d_k
+        # (batch_size, h, seq_len, d_k) -> (batch_size, seq_len, d_model), since d_model = h
+        # * d_k
         # What this line does is:
-        # 1) transpose(1, 2): Swaps dimensions 1 and 2, changing tensor from shape [batch_size, h, seq_len, d_k] to [batch_size, seq_len, h, d_k]
-        # 2) contiguous(): Makes the tensor contiguous in memory after transposing, which is a MUST and required for view() to work correctly, 
-        # otherwise it will raise an error during runtime (since transpose() only changes the "viewing" shape of the tensor but not the memory 
+        # 1) transpose(1, 2): Swaps dimensions 1 and 2, changing tensor from shape
+        # [batch_size, h, seq_len, d_k] to [batch_size, seq_len, h, d_k]
+        # 2) contiguous(): Makes the tensor contiguous in memory after transposing, which is
+        # a MUST and required for view() to work correctly,
+        # otherwise it will raise an error during runtime (since transpose() only changes the
+        # "viewing" shape of the tensor but not the memory
         # layout, while the view() function MUST take a continuous tensor to reshape).
-        # 3) view(batch_size, -1, self.h * self.d_k): Reshapes the tensor to [batch_size, seq_len, d_model] where d_model = h * d_k
-        #    The -1 automatically calculates the seq_len dimension based on the total number of elements
+        # 3) view(batch_size, -1, self.h * self.d_k): Reshapes the tensor to [batch_size,
+        # seq_len, d_model] where d_model = h * d_k
+        # The -1 automatically calculates the seq_len dimension based on the total number of
+        # elements
         x = x.transpose(1, 2).contiguous().view(batch_size, -1, self.h * self.d_k)
 
-        # It might be not that necessary to release memory here, but just to be safe that they won't be used anywhere else after this.
+        # It might be not that necessary to release memory here, but just to be safe that
+        # they won't be used anywhere else after this.
         del query, key, value
 
-        # Remember to run the last linear layer. (batch_size, seq_len, d_model) -> (batch_size, seq_len, d_model)
+        # Remember to run the last linear layer. (batch_size, seq_len, d_model) ->
+        # (batch_size, seq_len, d_model)
         return self.linears[-1](x)
 ```
 
@@ -1012,8 +1049,10 @@ class EncoderLayer(nn.Module):
     """
 
     def __init__(self, size, self_attn, feed_forward, dropout):
-        # size: embedding size, 通常等于 d_model, self_attn 和 feed_forward 要提前定义好, dropout: dropout ratio
-        # size 在 EncoderLayer 里用于 SublayerConnection 中 LayerNorm 的定义, 另外 Encoder 也会读取 layer.size 定义最后的 LayerNorm
+        # size: embedding size, 通常等于 d_model, self_attn 和 feed_forward 要提前定义好,
+        # dropout: dropout ratio
+        # size 在 EncoderLayer 里用于 SublayerConnection 中 LayerNorm 的定义, 另外 Encoder 也会读
+        # 取 layer.size 定义最后的 LayerNorm
         super(EncoderLayer, self).__init__()
         self.size = size
         self.self_attn = self_attn
@@ -1044,7 +1083,8 @@ class Encoder(nn.Module):
 
     def forward(self, x, mask):
         # x: (batch_size, seq_len, d_model)
-        # mask: (batch_size, 1, seq_len) or (batch_size, seq_len, seq_len), depends on self.layers API
+        # mask: (batch_size, 1, seq_len) or (batch_size, seq_len, seq_len), depends on
+        # self.layers API
         # return: (batch_size, seq_len, d_model)
         # 输入的x,mask这个接口完全取决于EncoderLayer.forward()的定义
         for layer in self.layers:
@@ -1087,7 +1127,8 @@ def make_model(src_vocab, tgt_vocab, N=6, d_model=512, d_ff=2048, h=8, dropout=0
 
     # This was important from their code.
     # Initialize parameters with Glorot / fan_avg.
-    # Paper title: Understanding the difficulty of training deep feedforward neural networks Xavier
+    # Paper title: Understanding the difficulty of training deep feedforward neural networks
+    # Xavier
     # 参考实现中的初始化方法 (Xavier/Glorot uniform)
     for p in model.parameters():
         if p.dim() > 1:
@@ -1139,19 +1180,27 @@ src_mask= (src!= pad).unsqueeze(-2)
 
 # Decoder tgt_mask 设计
 def make_std_mask(tgt: torch.Tensor, pad: int) -> torch.Tensor:
-    # [batch_size, 1, seq_len], all original non-zero elements are 1, and the rest 0 (by default pad=0)
+    # [batch_size, 1, seq_len], all original non-zero elements are 1, and the rest 0 (by
+    # default pad=0)
     # NOTE 本方法用于建立 Decoder 中使用的 tgt_mask，它既要屏蔽 pad（id=0），
     # 还要屏蔽未来的 words。下面这行是为了前者。
     tgt_mask = (tgt != pad).unsqueeze(-2) # (b, 1, seq_len)
 
-    # NOTE: here the subsequent_mask() returns the look-ahead mask [1, seq_len, seq_len], with
-    # all lower left triangle is 1 (include diagonal) the rest 0. So how and why this "&" operation works
-    # on two tensors with size [batch_size, 1, seq_len] and [1, seq_len, seq_len]? The answer is that,
-    # pytorch will broadcast the two tensors to fit each other's size. That is, it first broadcasts the left
-    # tensor [batch_size, 1, seq_len] to [batch_size, seq_len, seq_len], and also broadcast the right tensor
-    # [1, seq_len, seq_len] to [batch_size, seq_len, seq_len], and then do the "&" operation. So the final result
+    # NOTE: here the subsequent_mask() returns the look-ahead mask [1, seq_len, seq_len],
+    # with
+    # all lower left triangle is 1 (include diagonal) the rest 0. So how and why this "&"
+    # operation works
+    # on two tensors with size [batch_size, 1, seq_len] and [1, seq_len, seq_len]? The answer
+    # is that,
+    # pytorch will broadcast the two tensors to fit each other's size. That is, it first
+    # broadcasts the left
+    # tensor [batch_size, 1, seq_len] to [batch_size, seq_len, seq_len], and also broadcast
+    # the right tensor
+    # [1, seq_len, seq_len] to [batch_size, seq_len, seq_len], and then do the "&" operation.
+    # So the final result
     # is a [batch_size, seq_len, seq_len].
-    # 这里 & 后面的mask就是为了屏蔽未来words，因此设置成了一个binary下三角阵，下三角部分和对角线上都是1，其余是0。两个 masks做了
+    # 这里 & 后面的mask就是为了屏蔽未来words，因此设置成了一个binary下三角阵，下三角部分和对角线上都是1，其
+    # 余是0。两个 masks做了
     # 且运算后得到最终的mask，兼顾了两种功能。
     tgt_mask = tgt_mask & subsequent_mask(tgt.size(-1)).type_as(tgt_mask.data)
     return tgt_mask # (b, seq_len, seq_len)
@@ -1192,8 +1241,10 @@ Decoder 中的剩下的模块，即本章 Section 3.8 中剩下没讲的，其�
 class DecoderLayer(nn.Module):
     """
     和 EncoderLayer 类似但是会多一个步骤, 包括3个步骤:
-    1) MultiHeadedAttention (self attention with target data only) -> SublayerConnection (包含 LayerNorm -> Add Residual)
-    2) MultiHeadedAttention (cross attention, takes input both Encoder output and the last self attention output) -> SublayerConnection
+    1) MultiHeadedAttention (self attention with target data only)
+       -> SublayerConnection (包含 LayerNorm -> Add Residual)
+    2) MultiHeadedAttention (cross attention, takes input both Encoder output
+       and the last self attention output) -> SublayerConnection
     3) FeedForward -> SublayerConnection
 
     Dropout 层已经在 SublayerConnection 添加了, 这里只是传入 dropout ratio
@@ -1201,9 +1252,11 @@ class DecoderLayer(nn.Module):
 
     def __init__(self, size, self_attn, src_attn, feed_forward, dropout):
         # size: embedding size, 通常等于 d_model
-        # self_attn, src_attn, feed_forward 要提前定义好, 其中 src_attn 是使用了 Encoder source data 的 attention 机制
+        # self_attn, src_attn, feed_forward 要提前定义好, 其中 src_attn 是使用了 Encoder source
+        # data 的 attention 机制
         # dropout: dropout ratio
-        # 类似的, size 在 DecoderLayer 里用于 SublayerConnection 中 LayerNorm 的定义, Decoder 也会读取 layer.size
+        # 类似的, size 在 DecoderLayer 里用于 SublayerConnection 中 LayerNorm 的定义, Decoder 也
+        # 会读取 layer.size
         super(DecoderLayer, self).__init__()
         self.size = size
         self.self_attn = self_attn
@@ -1216,10 +1269,12 @@ class DecoderLayer(nn.Module):
         # memory: (batch_size, src_len, d_model)
         # src_mask: (batch_size, 1, src_len), tgt_mask: (batch_size, seq_len, seq_len)
         # return: (batch_size, seq_len, d_model)
-        #! NOTE: 同样类似 Encoder 中的定义, 这里的某些 SublayerConnection() 的第二个参数是关于attention的函数而不是数值。
+        # ! NOTE: 同样类似 Encoder 中的定义, 这里的某些 SublayerConnection() 的第二个参数是关于
+        # attention的函数而不是数值。
         #! 这是为了将其作为类似一个 Layer 的形式传入
 
-        # 1) MultiHeadedAttention (self attention) -> SublayerConnection (包含 LayerNorm -> Add Residual)
+        # 1) MultiHeadedAttention (self attention) -> SublayerConnection (包含 LayerNorm ->
+        # Add Residual)
         x = self.sublayer[0](x, lambda x: self.self_attn(x, x, x, tgt_mask))
         # 2) MultiHeadedAttention (cross attention) -> SublayerConnection
         x = self.sublayer[1](x, lambda x: self.src_attn(x, memory, memory, src_mask))
@@ -1258,8 +1313,9 @@ class Decoder(nn.Module):
 ```python
 class Generator(nn.Module):
     """
-    Generator 就是 Decoder 之后到最终输出的这几层, 很简单只包含 Linear -> Softmax. 其中 Linear 作用是将
-    最后一维的 Embedding size (d_model) 重新变为 vocab_size, 而 Softmax 则是将数值重新变成概率值
+    Generator 就是 Decoder 之后到最终输出的这几层, 很简单只包含 Linear -> Softmax.
+    其中 Linear 作用是将最后一维的 Embedding size (d_model) 重新变为 vocab_size,
+    而 Softmax 则是将数值重新变成概率值
     """
 
     def __init__(self, d_model, vocab):
@@ -1274,14 +1330,16 @@ class Generator(nn.Module):
 
 class Transformer(nn.Module):
     """
-    Transformer 就是 Encoder + Decoder + Generator. 参考实现 [5] 把这个类命名为 EncoderDecoder, 这里改名为 Transformer
+    Transformer 就是 Encoder + Decoder + Generator.
+    参考实现 [5] 把这个类命名为 EncoderDecoder, 这里改名为 Transformer
     (前面提到的英译中实现也是这样命名的)
     """
 
     def __init__(self, encoder, decoder, src_embed, tgt_embed, generator):
         # encoder, decoder, src_embed, tgt_embed, generator 都是提前定义好的. 注意:
         # 1) src_embed, tgt_embed 都包括了 Word Embedding -> Positional Embedding 这两个步骤,
-        # 通常可以用 src_embed = nn.Sequential(Embedding, PositionalEmbedding) 这样提前定义好然后传入
+        # 通常可以用 src_embed = nn.Sequential(Embedding, PositionalEmbedding) 这样提前定义好然后
+        # 传入
         # 2) generator只是传入进来但没有包含到流程中, 它会在外面显式调用, 方便操作
 
         super(Transformer, self).__init__()
@@ -1344,7 +1402,8 @@ def make_model(src_vocab, tgt_vocab, N=6, d_model=512, d_ff=2048, h=8, dropout=0
 
     # This was important from their code.
     # Initialize parameters with Glorot / fan_avg.
-    # Paper title: Understanding the difficulty of training deep feedforward neural networks Xavier
+    # Paper title: Understanding the difficulty of training deep feedforward neural networks
+    # Xavier
     # 参考实现中的初始化方法 (Xavier/Glorot uniform)
     for p in model.parameters():
         if p.dim() > 1:
@@ -1378,7 +1437,8 @@ class LabelSmoothing(nn.Module):
     def __init__(self, size, padding_idx, smoothing=0.0):
         # size: vocabulary size 注意这个不是 d_model 了
         # padding_idx: index of padding token in vocabulary, usually 0
-        # smoothing: smoothing parameter (epsilon), default is 0.0 (no smoothing) 通常用较小的值例如 0.1
+        # smoothing: smoothing parameter (epsilon), default is 0.0 (no smoothing) 通常用较小的
+        # 值例如 0.1
         super(LabelSmoothing, self).__init__()
 
         # KLDivLoss expects log probabilities as input and probabilities as target
@@ -1395,7 +1455,8 @@ class LabelSmoothing(nn.Module):
         # target: groundtruth true labels, shape [b]
         # return: loss value
         #NOTE: 通常 x 传入时就已经被reshape成了只有2个维度, 即类似 [b,n,v] -> [b*n,v], 故 x=[b,v] 中
-        # 的 b 其实指的是 batch size * seq_len. target同理, 被reshape成了只有1个维度, 类似 [b,n] -> [b*n]
+        # 的 b 其实指的是 batch size * seq_len. target同理, 被reshape成了只有1个维度, 类似 [b,n] ->
+        # [b*n]
 
         # Ensure input has correct vocabulary size dimension
         assert x.size(1) == self.size
@@ -1416,10 +1477,13 @@ class LabelSmoothing(nn.Module):
         #! the value of src to the index position of the dim dimension.
         #! 它的作用是将 src 中的每个数值 src[i,j] 赋给 self 数组中的第 dim 维度下的第 index[i,j]
         #! 这个位置. 即: 它只修改第 dim 维度. 例如这里, true_dist is (b, v), dim=1, index is (b,1)
-        #! 而 src=self.confidence 是一个 scalar 固定值. 因此, dim=1 说明修改的是 true_dist 的 v 这个
-        #! 维度即 vocab. 具体的话就是 true_dist[0,index[0][0]] = src, true_dist[1,index[1][0]] = src, ...
+        # ! 而 src=self.confidence 是一个 scalar 固定值. 因此, dim=1 说明修改的是 true_dist 的 v 这
+        # 个
+        # ! 维度即 vocab. 具体的话就是 true_dist[0,index[0][0]] = src, true_dist[1,index[1][0]]
+        # = src, ...
         #! 而 index=target.data.unsqueeze(1) 其实就是 target word ID index.
-        #! 总结的话就是, 把 true_dist 的维度 dim=1 这里维度上的, index = groundtruth word ID from target 的这些
+        # ! 总结的话就是, 把 true_dist 的维度 dim=1 这里维度上的, index = groundtruth word ID from
+        # target 的这些
         #! 位置上都赋值为 confidence 值, 例如 0.9 (剩下全部位置还是上面计算得到的一个极小值)
         true_dist.scatter_(1, target.data.unsqueeze(1), self.confidence)
 
@@ -1439,10 +1503,14 @@ class LabelSmoothing(nn.Module):
         self.true_dist = true_dist  # 这就是新的 Smoothed Groundtruth distribution
 
         # 计算 x 和新的 smoothed groundtruth distribution 的 KL Divergence Loss
-        #!NOTE: 本函数的输入x通常是Transformer整个流程的输出结果, 其最后一层是 Generator. 从它的 forward 函数定义
-        #! 看, 它的最后一层是 log_softmax, 即计算了 softmax 后再取了log. 即, x 的值是已经计算了log的. 不过，显然这里的
-        #! true_dist并没有计算log, 那么下面这个方法为何正确呢？这是因为, criterion 即 nn.KLDivLoss(input, target) 比较特别
-        #! 它的输入 input 已经被要求要在 log-space 了, 而 target 则默认没有被要求(有个参数可以切换 target 是否已经
+        # !NOTE: 本函数的输入x通常是Transformer整个流程的输出结果, 其最后一层是 Generator. 从它的
+        # forward 函数定义
+        # ! 看, 它的最后一层是 log_softmax, 即计算了 softmax 后再取了log. 即, x 的值是已经计算了log的.
+        # 不过，显然这里的
+        # ! true_dist并没有计算log, 那么下面这个方法为何正确呢？这是因为, criterion 即
+        # nn.KLDivLoss(input, target) 比较特别
+        # ! 它的输入 input 已经被要求要在 log-space 了, 而 target 则默认没有被要求(有个参数可以切换
+        # target 是否已经
         #! 在这里面了）
         return self.criterion(x, true_dist)
 
@@ -1503,7 +1571,8 @@ class SimpleLossCompute:
         # Update weights if optimizer is provided (training mode)
         # NOTE: training mode 才有 opt 传入, 而 validation 的话就不用
         if self.opt is not None:
-            # Compute gradients through backpropagation only if optimizer is provided (training mode)
+            # Compute gradients through backpropagation only if optimizer is provided
+            # (training mode)
             loss.backward()
 
             self.opt.step()  # Apply gradients to update weights
@@ -1547,7 +1616,8 @@ def run_epoch(self, data, loss_compute):
     for i, batch in enumerate(data):
         batch = batch.to(self.device)
         out = self.model(batch.src, batch.tgt, batch.src_mask, batch.tgt_mask)
-        # 调用时，follow __call__() API in SimpleLossCompute()，而 tgt_y 就是提到的每个位置错开一位的 tgt[:, 1:] 这样
+        # 调用时，follow __call__() API in SimpleLossCompute()，而 tgt_y 就是提到的每个位置错开一位
+        # 的 tgt[:, 1:] 这样
         loss = loss_compute(out, batch.tgt_y, batch.ntokens)
         total_loss += loss
         total_tokens += batch.ntokens
@@ -1555,7 +1625,8 @@ def run_epoch(self, data, loss_compute):
         if i % batch_interval == 1:
             elapsed = time.time() - start
             print(
-                f"  Epoch {self.current_epoch}, Batch {i}, tokens {batch.ntokens}, tokens/sec {tokens / elapsed:.3f}, loss {loss / batch.ntokens:.3f}"
+                f"  Epoch {self.current_epoch}, Batch {i}, tokens {batch.ntokens}, "
+                f"tokens/sec {tokens / elapsed:.3f}, loss {loss / batch.ntokens:.3f}"
             )
             start = time.time()
             tokens = 0
@@ -1599,7 +1670,8 @@ def evaluate(self, src, pad=0, bos_id=2, max_len=50):
             out = self.model.decode(memory, src_mask, tgt, tgt_mask)
 
             # NOTE 根据我们的 decoder 设计, 输入 tgt 中的 dim=1 即 tgt_len 这个维度
-            # 的范围是 [0:t-1], 预测的 out 中的 tgt_len 这个维度的范围是 [1:t] (参见 Batch 中的 tgt 和 tgt_y)
+            # 的范围是 [0:t-1], 预测的 out 中的 tgt_len 这个维度的范围是 [1:t] (参见 Batch 中的 tgt
+            # 和 tgt_y)
             # 即我们用从 0 开始到当前的 t-1 时刻的所有单词来预测未来时刻 t 的单词. 因此, 每次预测后
             # 只需要位置 t 的这个新的预测值, 它正是 dim=1 这个维度的最后一个位置, 即 out[:, -1]
             # (b, d_model) -> (b, vocab_size)
@@ -1608,7 +1680,8 @@ def evaluate(self, src, pad=0, bos_id=2, max_len=50):
             # (b), positions of max elements along dim=1
             _, next_word = torch.max(prob, dim=1)
 
-            # 将新的预测值合并历史记录, 构成新的 concat (b, tgt_len) with (b, 1) to get (b, tgt_len+1)
+            # 将新的预测值合并历史记录, 构成新的 concat (b, tgt_len) with (b, 1) to get (b,
+            # tgt_len+1)
             tgt = torch.cat([tgt, next_word.unsqueeze(-1)], dim=1)
 
     return tgt

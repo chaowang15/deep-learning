@@ -121,9 +121,11 @@ for mu in (-2.0, 0.0, 1.0, 2.0):                         # 生成器输出的分
     d_star = p_data / (p_data + p_g + 1e-300)            # 最优判别器
     v = np.sum(p_data * np.log(d_star + 1e-300) + p_g * np.log(1 - d_star + 1e-300)) * dx
     m = (p_data + p_g) / 2
-    jsd = 0.5 * np.sum(p_data * np.log(p_data / m + 1e-300) + p_g * np.log(p_g / m + 1e-300)) * dx
+    jsd = 0.5 * np.sum(p_data * np.log(p_data / m + 1e-300)
+                       + p_g * np.log(p_g / m + 1e-300)) * dx
     d2 = d_star[np.argmin(abs(x - 2))]                   # D*(2)
-    print(f"mu={mu:4.1f}  V={v:7.4f}  -log4+2JSD={-np.log(4) + 2 * jsd:7.4f}  D*(2)={d2:.3f}")
+    print(f"mu={mu:4.1f}  V={v:7.4f}  "
+          f"-log4+2JSD={-np.log(4) + 2 * jsd:7.4f}  D*(2)={d2:.3f}")
 ```
 
 输出里两列完全相等，$$\mu = 2$$ 时取到 $$-1.3863$$，$$D^*(2) = 0.5$$。注意 $$\mu = -2$$ 时价值已经接近 0（JS 散度接近上限 $$\log 2$$），继续把 $$\mu$$ 往左移，它几乎不再变化：两个分布几乎不重叠时，JS 散度（见[数学基础第 5.5 节](/deep-learning/math-foundation/#55-js-散度)）给不出“往哪边走”的信号。这就是[第 2.7 节](#27-训练中的难点)的训练难点和 [WGAN](#42-wgan-和-wgan-gp) 的出发点。
@@ -447,7 +449,8 @@ class Generator(nn.Module):
 # 直接用 tensor 即可。真实图像不需要梯度：real_imgs = imgs.to(device)
 real_imgs = Variable(imgs.type(Tensor))
 
-# 噪声：标准正态分布 N(0, 1)，shape [B, latent_dim]。等价的新写法：z = torch.randn(B, opt.latent_dim)
+# 噪声：标准正态分布 N(0, 1)，shape [B, latent_dim]。等价的新写法：z = torch.randn(B,
+# opt.latent_dim)
 z = Variable(Tensor(np.random.normal(0, 1, (imgs.shape[0], opt.latent_dim))))
 
 gen_imgs = generator(z)                                          # G(z): [B, 1, 28, 28]
@@ -472,8 +475,8 @@ class Discriminator(nn.Module):
         )
 
     def forward(self, img):
-        img_flat = img.view(img.size(0), -1)                     # 先把图像拉平成 [B, 784]，再进入 Linear
-        validity = self.model(img_flat)                          # [B, 1]
+        img_flat = img.view(img.size(0), -1)  # 先把图像拉平成 [B, 784]，再进入 Linear
+        validity = self.model(img_flat)       # [B, 1]
         return validity
 ```
 
@@ -508,7 +511,7 @@ optimizer_G.step()
 optimizer_D.zero_grad()
 real_loss = adversarial_loss(discriminator(real_imgs), valid)              # -log D(x)
 # 注意这里要用 detach()：训练判别器时，阻止梯度经过 gen_imgs 传回生成器
-fake_loss = adversarial_loss(discriminator(gen_imgs.detach()), fake)       # -log(1 - D(G(z)))
+fake_loss = adversarial_loss(discriminator(gen_imgs.detach()), fake)  # -log(1 - D(G(z)))
 d_loss = (real_loss + fake_loss) / 2
 d_loss.backward()
 optimizer_D.step()
@@ -543,13 +546,14 @@ opt_G = torch.optim.Adam(G.parameters(), lr=2e-4, betas=(0.5, 0.999))
 opt_D = torch.optim.Adam(D.parameters(), lr=2e-4, betas=(0.5, 0.999))
 
 for epoch in range(10):
-    for x, _ in train_loader:                              # x: [B, 1, 28, 28]，已归一化到 [-1, 1]
+    for x, _ in train_loader:  # x: [B, 1, 28, 28]，已归一化到 [-1, 1]
         B = x.shape[0]
         fake = G(torch.randn(B, 100))                      # G(z)
 
         # ---- 判别器：最大化 log D(x) + log(1 - D(G(z)))，即最小化两项 BCE
         logit_real, logit_fake = D(x), D(fake.detach())    # detach：这一步不更新 G
-        loss_D = F.binary_cross_entropy_with_logits(logit_real, torch.ones_like(logit_real)) \
+        loss_D = F.binary_cross_entropy_with_logits(logit_real,
+                                                    torch.ones_like(logit_real)) \
                + F.binary_cross_entropy_with_logits(logit_fake, torch.zeros_like(logit_fake))
         opt_D.zero_grad(); loss_D.backward(); opt_D.step()
 
@@ -585,12 +589,13 @@ class DCGenerator(nn.Module):
         self.ch = ch
         # 投影并 reshape：100 -> 128×7×7
         self.fc = nn.Sequential(
-            nn.Linear(z_dim, 2 * ch * 7 * 7, bias=False), nn.BatchNorm1d(2 * ch * 7 * 7), nn.ReLU())
+            nn.Linear(z_dim, 2 * ch * 7 * 7,
+                      bias=False), nn.BatchNorm1d(2 * ch * 7 * 7), nn.ReLU())
         self.net = nn.Sequential(
             nn.ConvTranspose2d(2 * ch, ch, 4, 2, 1, bias=False),         # 7 -> 14
             nn.BatchNorm2d(ch), nn.ReLU(),
-            nn.ConvTranspose2d(ch, 1, 4, 2, 1),                          # 14 -> 28
-            nn.Tanh())                                                   # 输出层：Tanh，不加 BN
+            nn.ConvTranspose2d(ch, 1, 4, 2, 1),  # 14 -> 28
+            nn.Tanh())                           # 输出层：Tanh，不加 BN
 
     def forward(self, z):                                                # z: [B, 100]
         return self.net(self.fc(z).view(-1, 2 * self.ch, 7, 7))          # [B, 1, 28, 28]
@@ -600,11 +605,11 @@ class DCDiscriminator(nn.Module):
     def __init__(self, ch=64):
         super().__init__()
         self.net = nn.Sequential(
-            nn.Conv2d(1, ch, 4, 2, 1), nn.LeakyReLU(0.2),                # 28 -> 14，输入层不加 BN
-            nn.Conv2d(ch, 2 * ch, 4, 2, 1, bias=False),                  # 14 -> 7
+            nn.Conv2d(1, ch, 4, 2, 1), nn.LeakyReLU(0.2),  # 28 -> 14，输入层不加 BN
+            nn.Conv2d(ch, 2 * ch, 4, 2, 1, bias=False),    # 14 -> 7
             nn.BatchNorm2d(2 * ch), nn.LeakyReLU(0.2),
             nn.Flatten(),
-            nn.Linear(2 * ch * 7 * 7, 1))                                # 输出 logit，不加 Sigmoid
+            nn.Linear(2 * ch * 7 * 7, 1))  # 输出 logit，不加 Sigmoid
 
     def forward(self, x):                                                # x: [B, 1, 28, 28]
         return self.net(x)                                               # [B, 1]
@@ -680,7 +685,7 @@ class CondDiscriminator(nn.Module):
         self.net = nn.Sequential(
             nn.Linear(784 + emb, 512), nn.LeakyReLU(0.2),        # 输入是 [x, embed(y)]
             nn.Linear(512, 256), nn.LeakyReLU(0.2),
-            nn.Linear(256, 1))                                   # logit：x 是否是"符合 y 的真实数据"
+            nn.Linear(256, 1))  # logit：x 是否是"符合 y 的真实数据"
 
     def forward(self, x, y):
         return self.net(torch.cat([x.flatten(1), self.embed(y)], dim=1))
@@ -731,7 +736,8 @@ $$
 def wgan_gp_d_loss(D, x_real, x_fake, lam=10.0):
     # critic 要让真实样本的分高、生成样本的分低
     loss = D(x_fake).mean() - D(x_real).mean()
-    eps = torch.rand(x_real.shape[0], *([1] * (x_real.dim() - 1)))   # 每个样本一个 ε，[B, 1, 1, 1]
+    # 每个样本一个 ε，[B, 1, 1, 1]
+    eps = torch.rand(x_real.shape[0], *([1] * (x_real.dim() - 1)))
     x_hat = (eps * x_real + (1 - eps) * x_fake).requires_grad_(True)  # 插值点
     grad = torch.autograd.grad(D(x_hat).sum(), x_hat, create_graph=True)[0]   # ∇_x̂ D(x̂)
     gp = ((grad.flatten(1).norm(dim=1) - 1) ** 2).mean()          # (||∇||₂ - 1)²
@@ -846,8 +852,9 @@ class PatchDiscriminator(nn.Module):
     def __init__(self, ch=64):
         super().__init__()
         self.net = nn.Sequential(
-            nn.Conv2d(1, ch, 4, 2, 1), nn.LeakyReLU(0.2),                                   # 28 -> 14
-            nn.Conv2d(ch, 2 * ch, 4, 2, 1, bias=False), nn.BatchNorm2d(2 * ch), nn.LeakyReLU(0.2),
+            nn.Conv2d(1, ch, 4, 2, 1), nn.LeakyReLU(0.2),  # 28 -> 14
+            nn.Conv2d(ch, 2 * ch, 4, 2, 1,
+                      bias=False), nn.BatchNorm2d(2 * ch), nn.LeakyReLU(0.2),
             nn.Conv2d(2 * ch, 1, 3, 1, 1))                         # [B, 1, 7, 7]
 
     def forward(self, x):
@@ -873,7 +880,7 @@ def train_step(model, disc, opt_ae, opt_d, x, use_gan, disc_weight=0.5):
     rec_loss = (x_rec - x).abs().mean()                    # L1（完整的 VQGAN 还要加 LPIPS）
     loss = rec_loss + vq_loss
     if use_gan:
-        g_loss = -disc(x_rec * 2 - 1).mean()               # hinge 的生成器 loss；判别器输入用 [-1, 1]
+        g_loss = -disc(x_rec * 2 - 1).mean()  # hinge 的生成器 loss；判别器输入用 [-1, 1]
         lam = adaptive_weight(rec_loss, g_loss, model.decoder[-1].weight)
         loss = loss + disc_weight * lam * g_loss
     opt_ae.zero_grad(); loss.backward(); opt_ae.step()

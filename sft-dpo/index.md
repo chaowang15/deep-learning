@@ -180,7 +180,8 @@ step 300 loss 0.172  p(A)=1.000 p(B)=0.000 p(C)=0.000  logits [8.37, -7.37, 0.5]
 
 ```python
 SPECIAL = ["<|user|>", "<|assistant|>", "<|end|>"]
-CHARS = sorted(set(string.ascii_lowercase + string.ascii_uppercase + string.digits + " +=()?.,:'\n"))
+CHARS = sorted(set(string.ascii_lowercase + string.ascii_uppercase + string.digits
+                   + " +=()?.,:'\n"))
 ITOS = SPECIAL + CHARS                     # 特殊 token 排在最前面：id 0, 1, 2
 STOI = {s: i for i, s in enumerate(ITOS)}
 USER, ASSISTANT, END = (STOI[s] for s in SPECIAL)
@@ -331,7 +332,8 @@ def build_example(q, a, mask_prompt=True, add_end=True):
     ids = p + r
     labels = ids[1:]
     if mask_prompt:
-        labels = [IGNORE] * (len(p) - 1) + labels[len(p) - 1:]   # 第一个保留的标签 = 回答的第一个 token
+        # 第一个保留的标签 = 回答的第一个 token
+        labels = [IGNORE] * (len(p) - 1) + labels[len(p) - 1:]
     return ids[:-1], labels
 ```
 
@@ -373,14 +375,16 @@ def collate(examples, pad_id=toy.END):
 def sft_loss(model, X, Y):
     """batch 内所有回答 token 的平均交叉熵（式 1）。"""
     logits, _ = model(X)
-    return F.cross_entropy(logits.reshape(-1, logits.size(-1)), Y.reshape(-1), ignore_index=IGNORE)
+    return F.cross_entropy(logits.reshape(-1, logits.size(-1)), Y.reshape(-1),
+                           ignore_index=IGNORE)
 
 
 def train_sft(model, data, steps=600, B=64, lr=3e-4, seed=0):
     g = torch.Generator().manual_seed(seed)
     opt = model.configure_optimizers(0.0, lr)          # AdamW，SFT 一般不加权重衰减
     for step in range(steps):
-        cur = lr * min(1, (step + 1) / 50) * 0.5 * (1 + math.cos(math.pi * step / steps))  # 预热 + 余弦
+        # 预热 + 余弦
+        cur = lr * min(1, (step + 1) / 50) * 0.5 * (1 + math.cos(math.pi * step / steps))
         for grp in opt.param_groups:
             grp["lr"] = cur
         model.train()
@@ -469,14 +473,16 @@ def make_pairs(model, n_prompts, k, seed, exclude, temperature=1.0):
         if (k_, a) not in exclude:
             tasks.append((k_, a, ans, toy.question(rng, k_, a)))
     prompts = [chat_prompt(q) for *_, q in tasks for _ in range(k)]
-    outs = generate(model, prompts, max_new=40, temperature=temperature, stop=toy.END, seed=seed)
+    outs = generate(model, prompts, max_new=40, temperature=temperature, stop=toy.END,
+                    seed=seed)
     pairs = []
     for i, (kind, a, ans, q) in enumerate(tasks):
         good, bad = [], []
         for o in outs[i * k:(i + 1) * k]:
             ended = bool(o) and o[-1] == toy.END
             reply = toy.decode(o[:-1] if ended else o)
-            (good if ended and toy.is_correct(kind, a, ans, reply) else bad).append((reply, ended))
+            (good if ended and toy.is_correct(kind, a, ans, reply)
+             else bad).append((reply, ended))
         if good and bad:
             w, l = good[0], rng.choice(bad)
             pairs.append({"q": q, "kind": kind, "chosen": w[0],
@@ -633,7 +639,8 @@ def seq_logprob(model, X, Y):
     logits, _ = model(X)
     logp = F.log_softmax(logits.float(), dim=-1)                              # [B, T, V]
     mask = Y != IGNORE                                                        # m_t
-    tok = torch.gather(logp, 2, Y.clamp(min=0).unsqueeze(-1)).squeeze(-1)    # 取出标签 token 的 log p
+    # 取出标签 token 的 log p
+    tok = torch.gather(logp, 2, Y.clamp(min=0).unsqueeze(-1)).squeeze(-1)
     return (tok * mask).sum(-1)                                               # [B]
 ```
 
@@ -691,7 +698,8 @@ def ref_logprobs(ref, enc, B=128):
     return torch.cat(out_w), torch.cat(out_l)
 
 
-def train_dpo(model, enc, ref_w, ref_l, beta=0.1, steps=120, B=32, lr=5e-5, seed=0, alpha=0.0):
+def train_dpo(model, enc, ref_w, ref_l, beta=0.1, steps=120, B=32, lr=5e-5, seed=0,
+              alpha=0.0):
     """alpha > 0 时加上 chosen 的逐 token SFT 损失（第 9.1 节的式 9）。"""
     g = torch.Generator().manual_seed(seed)
     opt = model.configure_optimizers(0.0, lr)
@@ -861,7 +869,8 @@ pref_data = load_dataset("trl-lib/ultrafeedback_binarized", split="train")
 dpo = DPOTrainer(
     model="smollm2-sft",
     train_dataset=pref_data,
-    args=DPOConfig(output_dir="smollm2-dpo", beta=0.1, learning_rate=5e-7, num_train_epochs=1),
+    args=DPOConfig(output_dir="smollm2-dpo", beta=0.1, learning_rate=5e-7,
+                   num_train_epochs=1),
 )
 dpo.train()     # 日志里的 rewards/accuracies、rewards/margins、logps/chosen 等就是第 7.2 节的指标
 ```

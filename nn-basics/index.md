@@ -1274,10 +1274,13 @@ $$
 ```python
 x = torch.randn(8, 6, 5, 5) * 3 + 1
 def norm(x, dims):                                        # 在给定维度上标准化
-    return (x - x.mean(dims, keepdim=True)) / (x.var(dims, unbiased=False, keepdim=True) + 1e-5).sqrt()
-print((norm(x, (0, 2, 3)) - nn.BatchNorm2d(6)(x)).abs().max())                    # BN：跨 B,H,W
-print((norm(x, (1, 2, 3)) - nn.LayerNorm([6, 5, 5], elementwise_affine=False)(x)).abs().max())   # LN
-g = norm(x.view(8, 2, 3, 5, 5), (2, 3, 4)).view_as(x)                              # GN：2 组，每组 3 个通道
+    return (x - x.mean(dims, keepdim=True)) / (x.var(dims, unbiased=False, keepdim=True)
+                                               + 1e-5).sqrt()
+print((norm(x, (0, 2, 3)) - nn.BatchNorm2d(6)(x)).abs().max())  # BN：跨 B,H,W
+# LN
+print((norm(x, (1, 2, 3)) - nn.LayerNorm([6, 5, 5],
+                                         elementwise_affine=False)(x)).abs().max())
+g = norm(x.view(8, 2, 3, 5, 5), (2, 3, 4)).view_as(x)  # GN：2 组，每组 3 个通道
 print((g - nn.GroupNorm(2, 6, affine=False)(x)).abs().max())
 t = torch.randn(2, 7, 16)
 print((t / t.pow(2).mean(-1, keepdim=True).add(1e-6).sqrt()
@@ -1317,7 +1320,8 @@ $$
 **和 PCA 的关系。** **PCA**（principal component analysis，主成分分析）是经典的线性降维方法：找出数据方差最大的 $$k$$ 个相互正交的方向（主成分），把数据投影到这些方向上，可以用矩阵的奇异值分解（SVD，见[数学基础第 10.4 节](/deep-learning/math-foundation/#104-svd-与低秩近似)）直接算出。编码器、解码器都是**没有激活函数的线性层**、损失是 MSE 时，自编码器的最优解张成的子空间就是 PCA 的前 $$k$$ 个主成分，重建误差和 PCA 相同。加上非线性后，自编码器能学到弯曲的低维结构，PCA 不能。
 
 ```python
-Z = torch.randn(4000, 3); X = Z @ torch.randn(3, 20) + 0.05 * torch.randn(4000, 20)   # 20 维数据，内在 3 维
+# 20 维数据，内在 3 维
+Z = torch.randn(4000, 3); X = Z @ torch.randn(3, 20) + 0.05 * torch.randn(4000, 20)
 X = X - X.mean(0)
 _, _, Vh = torch.linalg.svd(X, full_matrices=False)
 k = 2
@@ -1327,7 +1331,7 @@ opt = torch.optim.Adam([*enc.parameters(), *dec.parameters()], lr=1e-2)
 for _ in range(3000):
     loss = ((dec(enc(X)) - X) ** 2).mean()
     opt.zero_grad(); loss.backward(); opt.step()
-print(pca_err, loss)          # 两者几乎相等（实验中 k=2：0.5034 vs 0.5035；k=3：0.00211 vs 0.00214）
+print(pca_err, loss)  # 两者几乎相等（实验中 k=2：0.5034 vs 0.5035；k=3：0.00211 vs 0.00214）
 ```
 
 普通自编码器的 $$z$$ 空间没有任何约束，随便取一个 $$z$$ 解码出来往往不是合理的图像，所以它不能直接用来生成。[VAE](/deep-learning/generative-models-1-vae/) 给 $$z$$ 加上"接近标准高斯"的约束，解决了这个问题；[LDM](/deep-learning/latent-diffusion/) 则先训练一个自编码器做压缩，再在 $$z$$ 空间里训练扩散模型。
@@ -1371,11 +1375,15 @@ U-Net [[11]](#ref-11) 是一个编码器-解码器，加上**跨层连接**（sk
 class TinyUNet(nn.Module):
     def __init__(self, c=16):
         super().__init__()
-        self.e1  = nn.Sequential(nn.Conv2d(1, c, 3, padding=1), nn.GroupNorm(4, c), nn.SiLU())
-        self.e2  = nn.Sequential(nn.Conv2d(c, 2*c, 3, stride=2, padding=1), nn.GroupNorm(8, 2*c), nn.SiLU())
-        self.mid = nn.Sequential(nn.Conv2d(2*c, 2*c, 3, padding=1), nn.GroupNorm(8, 2*c), nn.SiLU())
-        self.up  = nn.ConvTranspose2d(2*c, c, 4, stride=2, padding=1)     # k=4, s=2：没有棋盘格
-        self.d1  = nn.Sequential(nn.Conv2d(2*c, c, 3, padding=1), nn.GroupNorm(4, c), nn.SiLU())
+        self.e1  = nn.Sequential(nn.Conv2d(1, c, 3, padding=1), nn.GroupNorm(4, c),
+                                 nn.SiLU())
+        self.e2  = nn.Sequential(nn.Conv2d(c, 2*c, 3, stride=2, padding=1),
+                                 nn.GroupNorm(8, 2*c), nn.SiLU())
+        self.mid = nn.Sequential(nn.Conv2d(2*c, 2*c, 3, padding=1), nn.GroupNorm(8, 2*c),
+                                 nn.SiLU())
+        self.up  = nn.ConvTranspose2d(2*c, c, 4, stride=2, padding=1)  # k=4, s=2：没有棋盘格
+        self.d1  = nn.Sequential(nn.Conv2d(2*c, c, 3, padding=1), nn.GroupNorm(4, c),
+                                 nn.SiLU())
         self.out = nn.Conv2d(c, 1, 1)
 
     def forward(self, x):                   # x: (B, 1, 28, 28)
@@ -1542,14 +1550,16 @@ print(max(abs(a - b) for a, b in zip(losses_np, losses_pt)), acc_pt)
 import copy, math, torch, torch.nn.functional as F
 
 torch.manual_seed(0)
-device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu")
+device = "cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available()
+                                                   else "cpu")
 
 model = MyModel().to(device)
 ema = copy.deepcopy(model).eval().requires_grad_(False)
 opt = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=0.01)
 total, warm = 10_000, 500
 sched = torch.optim.lr_scheduler.LambdaLR(
-    opt, lambda s: (s + 1) / warm if s < warm else 0.5 * (1 + math.cos(math.pi * (s - warm) / (total - warm))))
+    opt, lambda s: (s + 1) / warm if s < warm
+                   else 0.5 * (1 + math.cos(math.pi * (s - warm) / (total - warm))))
 
 step = 0
 while step < total:

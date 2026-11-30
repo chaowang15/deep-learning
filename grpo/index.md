@@ -143,10 +143,11 @@ for step in range(201):
 ```
 
 ```
-step   0 samples [2, 2, 1, 2] rewards [0, 0, 0, 0] adv [0, 0, 0, 0]          p = [0.186, 0.506, 0.307]
-step  10 samples [0, 0, 1, 0] rewards [1, 1, 0, 1] adv [0.5, 0.5, -1.5, 0.5] p = [0.753, 0.102, 0.144]
-step  30 samples [0, 0, 0, 0] rewards [1, 1, 1, 1] adv [0, 0, 0, 0]          p = [0.960, 0.020, 0.020]
-step 200 samples [0, 0, 0, 0] rewards [1, 1, 1, 1] adv [0, 0, 0, 0]          p = [0.997, 0.001, 0.002]
+step  samples       rewards       adv                    p
+   0  [2, 2, 1, 2]  [0, 0, 0, 0]  [0, 0, 0, 0]           [0.186, 0.506, 0.307]
+  10  [0, 0, 1, 0]  [1, 1, 0, 1]  [0.5, 0.5, -1.5, 0.5]  [0.753, 0.102, 0.144]
+  30  [0, 0, 0, 0]  [1, 1, 1, 1]  [0, 0, 0, 0]           [0.960, 0.020, 0.020]
+ 200  [0, 0, 0, 0]  [1, 1, 1, 1]  [0, 0, 0, 0]           [0.997, 0.001, 0.002]
 ```
 
 （`samples` 里 0、1、2 分别是 A、B、C；`p` 是这一步更新后的概率。）
@@ -391,7 +392,8 @@ def rollout(model, tasks, G, reward_fn, temperature=1.0, max_new=40, seed=0):
     """每个提示采样 G 个回答。tasks: [(kind, args, ans, question)]。
     返回训练样本（提示已屏蔽）、奖励 (P*G,) 和解码后的回答。"""
     prompts = [chat_prompt(t[3]) for t in tasks for _ in range(G)]      # 同一提示连续 G 份
-    outs = generate(model, prompts, max_new=max_new, temperature=temperature, stop=toy.END, seed=seed)
+    outs = generate(model, prompts, max_new=max_new, temperature=temperature, stop=toy.END,
+                    seed=seed)
     examples, rewards, replies = [], [], []
     for i, (p, o) in enumerate(zip(prompts, outs)):
         kind, args, ans, _ = tasks[i // G]
@@ -462,7 +464,8 @@ def grpo_loss(logp, old_logp, ref_logp, adv, mask, clip=0.2, beta=0.04, agg="seq
     with torch.no_grad():
         n = mask.sum()
         clipped = ((ratio - 1).abs() > clip).float() * mask
-        stats = {"kl": ((kl * mask).sum() / n).item(), "clip_frac": (clipped.sum() / n).item()}
+        stats = {"kl": ((kl * mask).sum() / n).item(),
+                 "clip_frac": (clipped.sum() / n).item()}
     return loss, stats
 ```
 
@@ -479,7 +482,8 @@ def grpo_loss(logp, old_logp, ref_logp, adv, mask, clip=0.2, beta=0.04, agg="seq
 
 ```python
 def train_grpo(model, ref, sample_tasks, steps=100, P=32, G=8, lr=1e-5, beta=0.04, clip=0.2,
-               scale="std", agg="seq", n_minibatch=2, reward_fn=correct_reward, max_new=40, seed=0,
+               scale="std", agg="seq", n_minibatch=2, reward_fn=correct_reward, max_new=40,
+               seed=0,
                log_every=10, eval_fn=None, eval_every=None):
     rng = random.Random(seed)
     opt = model.configure_optimizers(0.0, lr)
@@ -487,7 +491,7 @@ def train_grpo(model, ref, sample_tasks, steps=100, P=32, G=8, lr=1e-5, beta=0.0
     hist = []
     for step in range(steps):
         for grp in opt.param_groups:
-            grp["lr"] = lr * min(1, (step + 1) / 10)                        # 10 步 warmup，之后恒定
+            grp["lr"] = lr * min(1, (step + 1) / 10)  # 10 步 warmup，之后恒定
         tasks = sample_tasks(rng, P)
         examples, r, replies = rollout(model, tasks, G, reward_fn, max_new=max_new,
                                        seed=seed * 100003 + step)
@@ -496,13 +500,14 @@ def train_grpo(model, ref, sample_tasks, steps=100, P=32, G=8, lr=1e-5, beta=0.0
         mask = (Y != IGNORE).float()
         with torch.no_grad():
             model.eval()
-            old = token_logprobs(model, X, Y)                                # pi_old：采样时的策略
-            refl = token_logprobs(ref, X, Y) if beta > 0 else old            # pi_ref：冻结的 SFT 模型
+            old = token_logprobs(model, X, Y)                      # pi_old：采样时的策略
+            refl = token_logprobs(ref, X, Y) if beta > 0 else old  # pi_ref：冻结的 SFT 模型
         model.train()
         perm = torch.randperm(len(examples), generator=torch.Generator().manual_seed(step))
         for idx in perm.chunk(n_minibatch):
             lp = token_logprobs(model, X[idx], Y[idx])
-            loss, st = grpo_loss(lp, old[idx], refl[idx], adv[idx], mask[idx], clip, beta, agg)
+            loss, st = grpo_loss(lp, old[idx], refl[idx], adv[idx], mask[idx], clip, beta,
+                                 agg)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)

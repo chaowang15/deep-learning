@@ -317,9 +317,10 @@ ddim_timesteps(300, 50)   # [299, 293, 287, ..., 6, 0]
 def ddim_step(model, x_t, t_index, prev_index, sched, eta=0.0, clip_x0=False):
     # t_index = t - 1；prev_index = s - 1，-1 表示跳到干净图像（ᾱ_0 = 1）
     t = torch.full((x_t.shape[0],), t_index, device=x_t.device, dtype=torch.long)   # [B]
-    pred_noise = model(x_t, t)                                                       # ε_θ(x_t, t)
-    abar_t = sched["alpha_bars"][t_index]                                            # ᾱ_t
-    abar_s = sched["alpha_bars"][prev_index] if prev_index >= 0 else abar_t.new_tensor(1.0)  # ᾱ_s
+    pred_noise = model(x_t, t)             # ε_θ(x_t, t)
+    abar_t = sched["alpha_bars"][t_index]  # ᾱ_t
+    # ᾱ_s
+    abar_s = sched["alpha_bars"][prev_index] if prev_index >= 0 else abar_t.new_tensor(1.0)
 
     # x̂0 = (x_t − √(1−ᾱ_t) · ε_θ) / √ᾱ_t
     x0_hat = (x_t - torch.sqrt(1 - abar_t) * pred_noise) / torch.sqrt(abar_t)
@@ -333,7 +334,8 @@ def ddim_step(model, x_t, t_index, prev_index, sched, eta=0.0, clip_x0=False):
     # √(1 − ᾱ_s − σ²)，clamp 防止浮点误差让根号里出现负数
     dir_coef = torch.sqrt(torch.clamp(1 - abar_s - sigma2, min=0.0))
     # x_s = √ᾱ_s · x̂0 + √(1−ᾱ_s−σ²) · ε_θ + σ · z
-    return torch.sqrt(abar_s) * x0_hat + dir_coef * pred_noise + torch.sqrt(sigma2) * torch.randn_like(x_t)
+    return (torch.sqrt(abar_s) * x0_hat + dir_coef * pred_noise
+            + torch.sqrt(sigma2) * torch.randn_like(x_t))
 ```
 
 | 公式 | 代码 | shape |
@@ -353,7 +355,7 @@ def ddim_step(model, x_t, t_index, prev_index, sched, eta=0.0, clip_x0=False):
 def sample_ddim(model, shape, sched, device, num_steps=50, eta=0.0, x_T=None, clip_x0=False):
     model.eval()
     sched = {k: v.to(device) for k, v in sched.items()}
-    steps = ddim_timesteps(sched["betas"].shape[0], num_steps)        # 例如 [299, 293, ..., 0]
+    steps = ddim_timesteps(sched["betas"].shape[0], num_steps)  # 例如 [299, 293, ..., 0]
     # x_T ~ N(0, I)；也可以传入固定的 x_T，η = 0 时同一个 x_T 一定得到同一张图
     x_t = torch.randn(shape, device=device) if x_T is None else x_T.to(device)
     for i, t_index in enumerate(steps):
@@ -407,8 +409,8 @@ $$
 @torch.no_grad()
 def ddim_invert(model, x0, sched, num_steps=50):
     model.eval()
-    steps = ddim_timesteps(sched["betas"].shape[0], num_steps)[::-1]   # 0, ..., T-1（从小到大）
-    seq = [-1] + steps                                                  # -1 表示干净图像（ᾱ = 1）
+    steps = ddim_timesteps(sched["betas"].shape[0], num_steps)[::-1]  # 0, ..., T-1（从小到大）
+    seq = [-1] + steps  # -1 表示干净图像（ᾱ = 1）
     x = x0
     for s_index, t_index in zip(seq[:-1], seq[1:]):
         # 用起点的 ε_θ(x_s, s) 近似；干净图像处没有对应的时间步，用下标 0
@@ -417,7 +419,8 @@ def ddim_invert(model, x0, sched, num_steps=50):
         abar_s = sched["alpha_bars"][s_index] if s_index >= 0 else x.new_tensor(1.0)
         abar_t = sched["alpha_bars"][t_index]
         x0_hat = (x - torch.sqrt(1 - abar_s) * eps) / torch.sqrt(abar_s)   # x̂0
-        x = torch.sqrt(abar_t) * x0_hat + torch.sqrt(1 - abar_t) * eps     # x_t = √ᾱ_t x̂0 + √(1−ᾱ_t) ε
+        # x_t = √ᾱ_t x̂0 + √(1−ᾱ_t) ε
+        x = torch.sqrt(abar_t) * x0_hat + torch.sqrt(1 - abar_t) * eps
     return x                                                            # x_T
 
 # 重建：x_T = ddim_invert(model, x0, sched, 50)
@@ -545,7 +548,8 @@ for t in [1, 50, 299]:
 
 # 3. 噪声预测完美时，1 步、5 步、50 步都精确还原 x0（5.1 节）
 for n in [1, 5, 50]:
-    assert torch.allclose(sample_ddim(oracle, x0.shape, sched, "cpu", num_steps=n), x0, atol=1e-4)
+    assert torch.allclose(sample_ddim(oracle, x0.shape, sched, "cpu", num_steps=n), x0,
+                          atol=1e-4)
 
 # 4. η = 0 是确定性的，反演后再生成能还原 x0（第 7 节）
 x_T = ddim_invert(oracle, x0, sched, num_steps=20)

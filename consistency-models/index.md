@@ -392,16 +392,16 @@ def cd_loss(student, target, teacher, x0, y, ts, w):
     z = torch.randn_like(x0)
     # x_{t_{n+1}}：按前向路径加噪
     x_hi = (1 - t_hi).view(-1, 1, 1, 1) * x0 + t_hi.view(-1, 1, 1, 1) * z
-    x_lo = teacher_step(teacher, x_hi, t_hi, t_lo, y, w)                       # x̂_{t_n}：教师走一步
+    x_lo = teacher_step(teacher, x_hi, t_hi, t_lo, y, w)  # x̂_{t_n}：教师走一步
     with torch.no_grad():
         tgt = consistency_fn(target, x_lo, t_lo, y)          # f_{θ⁻}(x̂_{t_n}, t_n)
-    return F.mse_loss(consistency_fn(student, x_hi, t_hi, y), tgt)             # 式 (5)，d = L2，λ = 1
+    return F.mse_loss(consistency_fn(student, x_hi, t_hi, y), tgt)  # 式 (5)，d = L2，λ = 1
 
 
 # 训练循环中，每一步优化学生之后更新目标网络（式 (6)）
 with torch.no_grad():
     for pt, ps in zip(target.parameters(), student.parameters()):
-        pt.mul_(MU).add_(ps, alpha=1 - MU)                                     # θ⁻ ← μ θ⁻ + (1 − μ) θ
+        pt.mul_(MU).add_(ps, alpha=1 - MU)  # θ⁻ ← μ θ⁻ + (1 − μ) θ
 ```
 
 一致性训练（CT）只改一行：`x_lo` 不再由教师给出，而是用同一个 `z` 加噪到 `t_lo`（[式 (7)](#eq-7)）：

@@ -410,10 +410,10 @@ class TinyControlNet(nn.Module):
         r_skip, r_mid = self.control(x_t, t, cond)                   # 可训练分支：两个残差
         b = self.base
         time_emb = b.time_mlp(sinusoidal_timestep_embedding(t, b.time_dim))
-        skip = b.encoder(x_t, time_emb)                              # [B, c, H, W]
-        h = b.attention(b.bottleneck(b.down(skip), time_emb))        # [B, 2c, H/2, W/2]
-        h = h + control_scale * r_mid                                # h̃_mid = h_mid + s·r_mid
-        skip = skip + control_scale * r_skip                         # h̃_skip = h_skip + s·r_skip
+        skip = b.encoder(x_t, time_emb)                        # [B, c, H, W]
+        h = b.attention(b.bottleneck(b.down(skip), time_emb))  # [B, 2c, H/2, W/2]
+        h = h + control_scale * r_mid                          # h̃_mid = h_mid + s·r_mid
+        skip = skip + control_scale * r_skip                   # h̃_skip = h_skip + s·r_skip
         h = torch.cat([b.up(h), skip], dim=1)
         return b.output(b.decoder(h, time_emb))                      # ε̂，[B, C, H, W]
 ```
@@ -634,7 +634,8 @@ class SD15ControlNet(nn.Module):
             x, new_skips = block(x, temb, encoder_hidden_states)       # 文本也送进拷贝
             skips.extend(new_skips)
         x = self.mid_block(x, temb, encoder_hidden_states)
-        down_residuals = [scale * zc(s) for zc, s in zip(self.zero_convs, skips)]   # r_1 … r_12
+        # r_1 … r_12
+        down_residuals = [scale * zc(s) for zc, s in zip(self.zero_convs, skips)]
         mid_residual = scale * self.mid_zero_conv(x)                                 # r_mid
         return down_residuals, mid_residual
 ```
@@ -657,7 +658,7 @@ def unet_forward_with_control(unet, sample, timesteps, encoder_hidden_states,
         skips = [h + r for h, r in zip(skips, down_residuals)]        # h̃_i = h_i + s·r_i
     x = unet.mid_block(x, temb, encoder_hidden_states)
     if mid_residual is not None:
-        x = x + mid_residual                                          # h̃_mid = h_mid + s·r_mid
+        x = x + mid_residual  # h̃_mid = h_mid + s·r_mid
     for block in unet.up_blocks:
         x = block(x, skips, temb, encoder_hidden_states)
     return unet.conv_out(F.silu(unet.conv_norm_out(x)))
@@ -676,7 +677,8 @@ context = torch.randn(1, 77, 768)
 cond = torch.rand(1, 3, 128, 128)            # 条件图是 latent 的 8 倍大
 with torch.no_grad():
     down_res, mid_res = controlnet(z, 500, context, cond)
-    print([tuple(r.shape[1:]) for r in down_res])   # (320,16,16)×3, (320,8,8), (640,8,8)×2, ...
+    # (320,16,16)×3, (320,8,8), (640,8,8)×2, ...
+    print([tuple(r.shape[1:]) for r in down_res])
     same = torch.equal(unet_forward_with_control(unet, z, 500, context, down_res, mid_res),
                        unet(z, 500, context))
 print(same)                                  # True：第 0 步和原 U-Net 完全一样
@@ -756,7 +758,8 @@ def combine_residuals(controlnets, conds, scales, sample, t, text):
     total_down, total_mid = None, None
     for net, cond, s in zip(controlnets, conds, scales):
         down, mid = net(sample, t, text, cond, scale=s)              # 每个已经乘了自己的 s_k
-        total_down = down if total_down is None else [a + b for a, b in zip(total_down, down)]
+        total_down = down if total_down is None else [a + b for a,
+                                                      b in zip(total_down, down)]
         total_mid = mid if total_mid is None else total_mid + mid
     return total_down, total_mid
 ```

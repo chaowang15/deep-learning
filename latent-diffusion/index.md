@@ -104,7 +104,8 @@ import torch.nn.functional as F
 
 torch.manual_seed(0)
 # “图像”：低频内容（8x8 随机图放大到 32x32）+ 很弱的高频细节
-content = F.interpolate(torch.randn(256, 1, 8, 8), size=32, mode="bilinear", align_corners=False)
+content = F.interpolate(torch.randn(256, 1, 8, 8), size=32, mode="bilinear",
+                        align_corners=False)
 x = content + 0.05 * torch.randn(256, 1, 32, 32)
 
 def encode(x, f=4):                     # 最简单的“编码器”：f x f 平均池化
@@ -411,10 +412,11 @@ class VectorQuantizer(nn.Module):
     def forward(self, z):                                          # z: [B, d, h, w]
         flat = z.permute(0, 2, 3, 1).reshape(-1, z.shape[1])       # [B·h·w, d]
         idx = torch.cdist(flat, self.codebook.weight).argmin(dim=1)
-        z_q = self.codebook(idx).view(z.shape[0], z.shape[2], z.shape[3], -1).permute(0, 3, 1, 2)
+        z_q = self.codebook(idx).view(z.shape[0], z.shape[2], z.shape[3], -1).permute(0, 3,
+                                                                                      1, 2)
         # 码本损失 + commitment 损失（β 控制编码器向码本靠拢的力度）
         loss = F.mse_loss(z_q, z.detach()) + self.beta * F.mse_loss(z, z_q.detach())
-        z_q = z + (z_q - z).detach()                               # straight-through：反向时梯度直通
+        z_q = z + (z_q - z).detach()  # straight-through：反向时梯度直通
         return z_q, loss
 ```
 
@@ -582,8 +584,8 @@ def estimate_scale_factor(autoencoder, images):
 def ldm_training_step(unet, autoencoder, optimizer, x0, labels, sched, scale):
     # x0: [B, C, H, W] 图像；autoencoder 已冻结
     with torch.no_grad():
-        z, _, _ = autoencoder.encode(x0)                      # 从 q(z|x) 采样，[B, 4, H/f, W/f]
-        z0 = z * scale                                        # z0 = s · E(x)
+        z, _, _ = autoencoder.encode(x0)  # 从 q(z|x) 采样，[B, 4, H/f, W/f]
+        z0 = z * scale                    # z0 = s · E(x)
     t = torch.randint(0, sched["betas"].shape[0], (z0.shape[0],), device=z0.device)
     noise = torch.randn_like(z0)
     a = sched["sqrt_alpha_bars"][t].view(-1, 1, 1, 1)
@@ -606,7 +608,7 @@ def ldm_training_step(unet, autoencoder, optimizer, x0, labels, sched, scale):
 def ldm_sample(unet, autoencoder, labels, sched, scale, latent_shape, num_steps=50, w=3.0):
     unet.eval()
     steps = ddim_timesteps(sched["betas"].shape[0], num_steps)        # DDIM 篇
-    z = torch.randn(labels.shape[0], *latent_shape)                   # z_T ~ N(0, I)，在 latent 空间
+    z = torch.randn(labels.shape[0], *latent_shape)  # z_T ~ N(0, I)，在 latent 空间
     for i, t_index in enumerate(steps):
         prev = steps[i + 1] if i + 1 < len(steps) else -1
         t = torch.full((z.shape[0],), t_index, dtype=torch.long)

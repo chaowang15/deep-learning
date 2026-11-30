@@ -351,10 +351,11 @@ $$
 
 ```python
 def rope_cos_sin(T, head_dim, theta=10000.0, start=0):
-    inv_freq = 1.0 / theta ** (torch.arange(0, head_dim, 2).float() / head_dim)  # 式 (4)，[hd/2]
-    pos = torch.arange(start, start + T).float()          # 位置 m；用 KV Cache 时从 start 开始
-    ang = torch.outer(pos, inv_freq)                      # [T, hd/2]，转角 m * omega_i
-    ang = torch.cat([ang, ang], dim=-1)                   # [T, hd]：第 i 维和第 i + hd/2 维同一个角
+    # 式 (4)，[hd/2]
+    inv_freq = 1.0 / theta ** (torch.arange(0, head_dim, 2).float() / head_dim)
+    pos = torch.arange(start, start + T).float()  # 位置 m；用 KV Cache 时从 start 开始
+    ang = torch.outer(pos, inv_freq)              # [T, hd/2]，转角 m * omega_i
+    ang = torch.cat([ang, ang], dim=-1)           # [T, hd]：第 i 维和第 i + hd/2 维同一个角
     return ang.cos(), ang.sin()
 
 def rotate_half(x):
@@ -438,7 +439,7 @@ class MLP(nn.Module):
 
 ```python
 def forward(self, x, cos, sin, start_pos=0, use_cache=False):
-    ...                                                   # 算 q、k、v，并用位置 start_pos.. 旋转
+    ...  # 算 q、k、v，并用位置 start_pos.. 旋转
     if use_cache:
         if start_pos == 0:                                # prefill：缓存从头开始
             self.cache_k, self.cache_v = k, v
@@ -596,10 +597,12 @@ def from_pretrained(cls, name):
                       n_head=hc.num_attention_heads, n_kv_head=hc.num_key_value_heads,
                       n_embd=hc.hidden_size, ffn_hidden=hc.intermediate_size,
                       norm_eps=hc.rms_norm_eps, rope_theta=hc.rope_theta,
-                      tie_embeddings=hc.tie_word_embeddings, max_seq_len=hc.max_position_embeddings)
+                      tie_embeddings=hc.tie_word_embeddings,
+                      max_seq_len=hc.max_position_embeddings)
     model = cls(cfg)
     sd = AutoModelForCausalLM.from_pretrained(name).state_dict()
-    model.load_state_dict({k: v for k, v in sd.items() if "rotary_emb" not in k}, strict=False)
+    model.load_state_dict({k: v for k, v in sd.items() if "rotary_emb" not in k},
+                          strict=False)
     return model
 ```
 

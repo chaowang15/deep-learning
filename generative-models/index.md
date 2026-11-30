@@ -126,7 +126,7 @@ print(round(nll_ind, 3), round(nll_ar, 3))                         # 约 1.386 �
 
 x1 = rng.random(1000) < q1                                         # 自回归采样：先 x1，再 x2
 x2 = rng.random(1000) < q2[x1.astype(int)]
-print(np.mean(x1 == x2))                                           # 约 0.8：两个像素相同的比例和数据一致
+print(np.mean(x1 == x2))  # 约 0.8：两个像素相同的比例和数据一致
 ```
 
 像素多了以后，条件概率 $$p(x_i \mid x_{<i})$$ 没法再靠计数，于是用神经网络表示它，这就是[第 3 节](#3-自回归模型pixelrnn-与-pixelcnn)的 PixelCNN。
@@ -356,8 +356,8 @@ class MaskedConv2d(nn.Conv2d):
         kH, kW = self.kernel_size
         mask = torch.ones(kH, kW)
         mask[kH // 2, kW // 2 + (mask_type == 'B'):] = 0   # 当前行：中心（A）或中心右边（B）置 0
-        mask[kH // 2 + 1:] = 0                             # 下面所有行置 0
-        self.register_buffer('mask', mask[None, None])     # [1, 1, kH, kW]，广播到所有输入输出通道
+        mask[kH // 2 + 1:] = 0                          # 下面所有行置 0
+        self.register_buffer('mask', mask[None, None])  # [1, 1, kH, kW]，广播到所有输入输出通道
 
     def forward(self, x):
         return F.conv2d(x, self.weight * self.mask, self.bias, self.stride, self.padding)

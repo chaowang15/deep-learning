@@ -143,9 +143,10 @@ for n in range(N):
     for j in range(k):
         y[n] += gates[n, j] * experts[top_idx[n, j]](x[n])
 
-print(top_idx.tolist())     # [[0, 3], [0, 3], [2, 0], [0, 3], [2, 3], [3, 1], [0, 1], [2, 0]]
-print(gates[0].tolist())    # [0.639, 0.361]
-print(torch.bincount(top_idx.flatten(), minlength=E).tolist())   # [6, 2, 3, 5]：专家 1 只分到 2 次
+print(top_idx.tolist())   # [[0, 3], [0, 3], [2, 0], [0, 3], [2, 3], [3, 1], [0, 1], [2, 0]]
+print(gates[0].tolist())  # [0.639, 0.361]
+# [6, 2, 3, 5]：专家 1 只分到 2 次
+print(torch.bincount(top_idx.flatten(), minlength=E).tolist())
 ```
 
 16 次分配里专家 0 拿到 6 次，专家 1 只有 2 次。这还只是随机初始化，训练中这种不均衡会被放大。[第 5 节](#5-实现)把这个双重循环改写成按专家分组的批量计算。
@@ -412,7 +413,8 @@ $$
 def route(self, x):
     """x: [N, d] -> 选中的专家 [N, k]，门控值 [N, k]，路由分数 [N, E]"""
     logits = self.router(x)                                          # 式 (1)：s = W_r x
-    choose = logits + self.bias if self.balance == "bias" else logits   # 式 (4)：偏置只用来选专家
+    # 式 (4)：偏置只用来选专家
+    choose = logits + self.bias if self.balance == "bias" else logits
     idx = choose.topk(self.k, dim=-1).indices                        # T = TopK(s + b, k)
     gates = F.softmax(logits.gather(-1, idx), dim=-1)                # 式 (2)：门控值只用原始分数
     return idx, gates, logits
@@ -445,7 +447,7 @@ def route(self, x):
 ```python
 def forward(self, x):
     shape = x.shape
-    x = x.reshape(-1, shape[-1])                                     # [N, d]，N = B*T 个 token
+    x = x.reshape(-1, shape[-1])  # [N, d]，N = B*T 个 token
     N = x.shape[0]
     idx, gates, logits = self.route(x)
 
@@ -459,7 +461,7 @@ def forward(self, x):
     counts = torch.bincount(flat_e, minlength=self.E)                # c_i：每个专家分到几个
 
     keep = torch.ones_like(flat_g, dtype=torch.bool)
-    if self.cf is not None:                                          # 容量：每个专家只保留前 C 个
+    if self.cf is not None:  # 容量：每个专家只保留前 C 个
         cap = int(self.cf * self.k * N / self.E)
         start = torch.cumsum(counts, 0) - counts
         rank = torch.arange(len(flat_e), device=x.device) - start[flat_e]
@@ -495,11 +497,11 @@ def forward(self, x):
     frac = counts.float() / (N * self.k)                             # f_i，没有梯度
     aux = x.new_zeros(())
     if self.balance == "aux":
-        P = F.softmax(logits, dim=-1).mean(0)                        # P_i，在全部 E 个专家上 softmax
+        P = F.softmax(logits, dim=-1).mean(0)  # P_i，在全部 E 个专家上 softmax
         aux = self.aux_alpha * self.E * (frac.detach() * P).sum()    # 式 (3)
-    if self.z_beta:                                                  # router z-loss（3.4 节）
+    if self.z_beta:                            # router z-loss（3.4 节）
         aux = aux + self.z_beta * torch.logsumexp(logits, -1).pow(2).mean()
-    if self.balance == "bias" and self.training:                     # 3.5 节：b_i += γ sign(c̄ - c_i)
+    if self.balance == "bias" and self.training:  # 3.5 节：b_i += γ sign(c̄ - c_i)
         with torch.no_grad():
             self.bias += self.gamma * torch.sign(counts.float().mean() - counts.float())
     return y.reshape(shape), aux
@@ -516,10 +518,12 @@ class MoEBlock(Block):
     def __init__(self, cfg):
         super().__init__(cfg)
         self.mlp = MoE(cfg.n_embd, cfg.n_experts, cfg.top_k, cfg.expert_hidden, cfg.n_shared,
-                       cfg.balance, cfg.aux_alpha, cfg.z_beta, cfg.bias_gamma, cfg.capacity_factor)
+                       cfg.balance, cfg.aux_alpha, cfg.z_beta, cfg.bias_gamma,
+                       cfg.capacity_factor)
 
     def forward(self, x, cos, sin, start_pos=0, use_cache=False):
-        x = x + self.drop(self.self_attn(self.input_layernorm(x), cos, sin, start_pos, use_cache))
+        x = x + self.drop(self.self_attn(self.input_layernorm(x), cos, sin, start_pos,
+                                         use_cache))
         h, aux = self.mlp(self.post_attention_layernorm(x))
         self.aux = aux                                               # 每层记下自己的辅助损失
         return x + h
@@ -537,7 +541,8 @@ loss = loss + model.aux_loss()          # 所有层的辅助损失之和；balan
 1. dispatch vs per-token loop: max abs diff 1.79e-07
 2. aux loss formula at perfectly uniform f and P: 0.0100  (= alpha)
    two experts take everything, router agrees: 0.0200  (= 2 alpha)
-3. capacity factor 1.0, skewed router: counts [100, 0, 100, 0], cap 50, dropped 100 of 200 assignments
+3. capacity factor 1.0, skewed router: counts [100, 0, 100, 0], cap 50,
+   dropped 100 of 200 assignments
 4. model                         total     active
    dense 512                      3.05M    3.05M
    dense 2048                     8.36M    8.36M
