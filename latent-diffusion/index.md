@@ -42,6 +42,87 @@ description: "Why latent diffusion runs DDPM inside an autoencoder's latent spac
 - <a id="ref-3"></a>**[3] VQGAN**：Esser, Rombach, Ommer. *Taming Transformers for High-Resolution Image Synthesis*. CVPR 2021. [arxiv.org/abs/2012.09841](https://arxiv.org/abs/2012.09841)。[第 3 节](#3-第一阶段感知压缩的自编码器) L1 + LPIPS + PatchGAN 的自编码器训练方式。
 - <a id="ref-4"></a>**[4] LPIPS**：Zhang et al. *The Unreasonable Effectiveness of Deep Features as a Perceptual Metric*. CVPR 2018. [arxiv.org/abs/1801.03924](https://arxiv.org/abs/1801.03924)。感知损失。
 
+## 背景
+
+本节介绍后文用到的基础知识和基本概念。
+
+### 前置知识
+
+- **DDPM**：前向加噪、训练网络预测噪声、反向逐步去噪，见 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/)；DDIM 采样见 [DDIM 篇](/deep-learning/ddim/)。
+- **VAE 和 VQ-VAE**：编码器、解码器、KL 正则、码本，见 [VAE 与 VQ-VAE](/deep-learning/generative-models-1-vae/)。
+- **PatchGAN 和 VQGAN**：对抗损失让重建更清晰，见 [GAN 篇第 4.4 节](/deep-learning/generative-models-2-gan/#44-图像翻译pix2pixpatchgan-和-cyclegan)、[第 4.6 节](/deep-learning/generative-models-2-gan/#46-vqgan)。
+- **cross-attention**：query 来自一个序列，key / value 来自另一个序列，见 [Transformer 篇](/deep-learning/transformer-study/)。
+- **CFG**：同时算有条件和无条件预测，沿两者之差外推，见 [DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)。
+
+### 把扩散放到小得多的空间里
+
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 300" role="img" aria-label="像素空间和 latent 空间的去噪对比">
+  <defs><marker id="bga" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker></defs>
+  <text x="150" y="24" text-anchor="middle" class="lane">像素空间扩散（DDPM）</text>
+  <rect x="40" y="40" width="220" height="220" fill="#fff4ec" stroke="#e0662b"/>
+  <text x="150" y="145" text-anchor="middle">x：512 × 512 × 3</text>
+  <text x="150" y="165" text-anchor="middle" class="sm">78.6 万个数</text>
+  <text x="150" y="285" text-anchor="middle" class="sm">U-Net 每一步都处理全部像素，重复几十步</text>
+  <text x="530" y="24" text-anchor="middle" class="lane">latent 扩散（LDM）</text>
+  <rect x="330" y="100" width="100" height="100" fill="#fff4ec" stroke="#e0662b"/>
+  <text x="380" y="155" text-anchor="middle" class="sm">图像 x</text>
+  <path d="M432,150 L478,150" stroke="#667085" stroke-width="1.5" marker-end="url(#bga)"/>
+  <text x="455" y="140" text-anchor="middle" class="sm">编码 ℰ</text>
+  <rect x="490" y="135" width="30" height="30" fill="#eef4ff" stroke="#2a6fdb"/>
+  <text x="505" y="185" text-anchor="middle" class="sm">z：64 × 64 × 4</text>
+  <text x="505" y="201" text-anchor="middle" class="sm">1.6 万个数（1/48）</text>
+  <path d="M522,150 L560,150" stroke="#667085" stroke-width="1.5" marker-end="url(#bga)"/>
+  <rect x="565" y="120" width="80" height="60" rx="6" fill="#ecfdf3" stroke="#12b76a"/>
+  <text x="605" y="145" text-anchor="middle">在 z 上</text>
+  <text x="605" y="163" text-anchor="middle">去噪 N 步</text>
+  <path d="M647,150 L685,150" stroke="#667085" stroke-width="1.5" marker-end="url(#bga)"/>
+  <text x="666" y="140" text-anchor="middle" class="sm">解码 𝒟</text>
+  <text x="712" y="155" text-anchor="middle" class="sm">图像</text>
+  <text x="530" y="285" text-anchor="middle" class="sm">编码器训练时用一次，解码器生成时只跑一次</text>
+</svg>
+<figcaption>同样生成一张 512×512 的图：像素扩散每一步都处理约 78.6 万个数；LDM 先压缩到 64×64×4（SD 的设置），扩散的每一步只处理 1/48 的数据。</figcaption>
+</figure>
+
+### 数值示例：省在哪里
+
+SD 1.x 的设置：图像 $$512 \times 512 \times 3 = 786{,}432$$ 个数，latent $$64 \times 64 \times 4 = 16{,}384$$ 个数，少了 48 倍。
+
+- **卷积**的计算量大致和空间位置数成正比：$$512^2 / 64^2 = 64$$ 倍。
+- **self-attention**（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-self-attention-单头注意力机制)） 的计算量和 token 数的平方成正比：在 $$64 \times 64$$ 的 latent 上每个位置是一个 token，共 4096 个，一张注意力图有 $$4096^2 \approx 1.7 \times 10^7$$ 个元素；同样做在 $$512 \times 512$$ 的像素上是 $$262{,}144^2 \approx 6.9 \times 10^{10}$$ 个，多 4096 倍，根本算不动。
+- **采样** 50 步时，这些开销都要乘 50；而解码器只在最后跑一次。
+
+[第 7 节](#7-实验fashionmnist-上的-tiny-ldm)的小实验里，$$32 \times 32$$ 的图压到 $$4 \times 8 \times 8$$，同一个 U-Net 每步训练快了约 13 倍。
+
+### 一个可以运行的最小例子
+
+自然图像的大部分信息集中在低频。下面用平均池化当“编码器”、双线性放大当“解码器”，演示 $$f = 4$$ 的压缩只丢掉很少的信息，并计算 latent 缩放因子（[第 5.2 节](#52-latent-缩放因子)）：
+
+```python
+import torch
+import torch.nn.functional as F
+
+torch.manual_seed(0)
+# “图像”：低频内容（8x8 随机图放大到 32x32）+ 很弱的高频细节
+content = F.interpolate(torch.randn(256, 1, 8, 8), size=32, mode="bilinear", align_corners=False)
+x = content + 0.05 * torch.randn(256, 1, 32, 32)
+
+def encode(x, f=4):                     # 最简单的“编码器”：f x f 平均池化
+    return F.avg_pool2d(x, f)
+
+def decode(z, f=4):                     # 最简单的“解码器”：双线性放大回原尺寸
+    return F.interpolate(z, scale_factor=f, mode="bilinear", align_corners=False)
+
+z = encode(x)
+rel_err = ((decode(z) - x) ** 2).mean() / (x ** 2).mean()
+print(x[0].numel(), z[0].numel())       # 1024 -> 64：每步要处理的元素少了 16 倍
+print(round(rel_err.item(), 3))         # 约 0.13：丢掉的主要是高频细节和插值误差
+s = 1 / z.std()                         # latent 缩放因子：让扩散模型看到单位方差的 latent
+print(round(s.item(), 2), round((s * z).std().item(), 2))
+```
+
+真正的 LDM 用一个训练好的自编码器（[第 3 节](#3-第一阶段感知压缩的自编码器)）代替这里的池化和插值：它学会了保留边缘和纹理，再用感知损失和对抗损失把细节补回来，所以同样 $$f = 8$$ 时重建在感知上几乎无损。
+
 ## 0. 全文路线
 
 | 节 | 内容 |
@@ -54,7 +135,8 @@ description: "Why latent diffusion runs DDPM inside an autoencoder's latent spac
 | 6 | 条件机制：cross-attention 和拼接 |
 | 7 | 实验：FashionMNIST 上的 Tiny LDM，和像素空间对比 |
 | 8 | 论文结果，从 LDM 到 Stable Diffusion |
-| 9 | 代价、后续发展、要点回顾 |
+| 9 | 代价、后续发展 |
+| 10–12 | 总结、自检、要点回顾 |
 
 **符号约定**：
 
@@ -691,7 +773,7 @@ Stable Diffusion 1.x 是论文作者和 Stability AI、Runway 合作，把文生
 
 最重要的变化是**换成了冻结的 CLIP（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)） 文本编码器**：它已经在大量图文对上学会了把文字映射到视觉语义，比从头训一个 Transformer 好得多，也省掉了文本编码器的训练成本。各个模块的逐层实现见 [Stable Diffusion 篇](/deep-learning/stable-diffusion/)；在冻结的 SD 上加空间控制见 [ControlNet 篇](/deep-learning/controlnet/)。
 
-## 9. 代价、后续发展、要点回顾
+## 9. 代价和后续发展
 
 ### 9.1 代价：自编码器是质量的上限
 
@@ -709,7 +791,54 @@ LDM 的整条链路是 $$x \to z \to \tilde x$$。即使扩散模型完美地生
 - **视频**：时空自编码器把视频在时间和空间上一起压缩，再在 3D latent 里扩散；
 - **回到像素空间**：也有工作用更好的网络结构和训练技巧直接在像素空间做高分辨率扩散，以避开自编码器的瓶颈。
 
-### 9.3 要点回顾
+## 10. 总结
+
+| 阶段 | 做什么 | 关键细节 |
+|---|---|---|
+| 1. 训练自编码器 | $$x \to z = \mathcal E(x) \to \tilde x = \mathcal D(z)$$，只做感知压缩 | L1 + LPIPS + PatchGAN，极弱的 KL（约 $$10^{-6}$$）或 VQ 正则；$$f = 4$$ 或 8 |
+| 2. 计算缩放因子 | $$s = 1 / \hat\sigma(z)$$ | SD 1.x 是 0.18215；忘乘会让噪声调度失效 |
+| 3. 训练扩散模型 | 冻结 $$\mathcal E$$，在 $$z_0 = s\,\mathcal E(x)$$ 上做标准 DDPM | 公式不变，只把 $$x_t$$ 换成 $$z_t$$ |
+| 4. 加条件 | 文本、类别用 $$\tau_\theta$$ + cross-attention；分割图、低分辨率图用拼接 | 训练时随机丢弃条件，配合 CFG |
+| 5. 生成 | 在 latent 里用 DDIM 等采样，最后 $$\tilde x = \mathcal D(z_0 / s)$$ | 解码器只跑一次 |
+
+| | 像素空间扩散 | latent 扩散 |
+|---|---|---|
+| 每步处理的数据 | 全部像素 | 压缩 $$f^2$$ 倍（再乘通道比） |
+| 质量上限 | 只受扩散模型限制 | 受自编码器重建能力限制（小字、人脸、手） |
+| 本文实验（3000 步） | 每步 0.42 秒，样本还是噪点 | 每步 0.031 秒，样本已清晰可辨 |
+
+## 11. 自检
+
+1. LDM 改了 DDPM 的哪些公式？它真正改变的是什么？
+2. 什么是感知压缩和语义压缩？LDM 为什么把两者分给两个模型？
+3. 为什么 LDM 的 latent 是二维特征图，而不是一个向量或一串一维 token？这对压缩倍数有什么影响？
+4. 自编码器的训练目标为什么要加 LPIPS 和 PatchGAN，而不只用 L1？
+5. KL 正则的权重为什么只有 $$10^{-6}$$ 左右？如果像普通 VAE 那样取 1 会怎样？
+6. $$f$$ 太小和太大分别有什么问题？
+7. latent 缩放因子 $$s$$ 的作用是什么？SD 1.x 的 VAE 如果忘了乘 $$s$$，会发生什么？
+8. 背景的例子里，在 $$64 \times 64$$ 的 latent 和 $$512 \times 512$$ 的像素上做 self-attention，注意力图的大小差多少倍？
+9. 文本条件和分割图条件分别用什么方式接入 U-Net？为什么不同？
+10. 第 7.3 节里，直接把高斯噪声送进解码器为什么得不到合理的图？
+11. 为什么说自编码器是 LDM 的质量上限？后来的模型怎样缓解？
+
+<details markdown="1">
+<summary>参考答案</summary>
+
+1. 一个也没改：加噪、训练目标、采样器都和 DDPM 一样，只是把扩散变量从像素 $$x_t$$ 换成了 latent $$z_t$$。真正改变的是“在哪个空间里扩散”，以及多了一个预先训练、冻结的自编码器。
+2. 感知压缩去掉人眼察觉不到的高频细节，占了大部分比特，但几乎不涉及语义；语义压缩学的是物体、构图、概念。前者用自编码器一次性做完，后者交给扩散模型，扩散模型就不必在每一步为高频细节付出计算。
+3. 二维特征图保留了空间结构，卷积和注意力的归纳偏置都还能用，解码器只需要“局部地”还原细节，所以可以只温和地压缩（$$f = 4$$ 或 8），重建几乎无损。压成一维 token 需要更强的压缩和更复杂的先验。
+4. 只用 L1 / L2，模型对不确定的细节取平均，重建模糊；LPIPS 在深度特征上比较，惩罚感知上的差异；PatchGAN 判别器惩罚“不真实”的局部纹理。两者让解码器生成清晰的细节。
+5. 这里的目的是做一个几乎无损的压缩器，不是从先验采样（采样由扩散模型负责）。KL 只用来防止 latent 的尺度和方差失控。权重取 1 时，KL 会把 latent 推向先验，携带的信息变少，重建变模糊，扩散模型的质量上限也跟着降低。
+6. $$f$$ 太小（1、2）：latent 几乎和像素一样大，省不了多少计算，训练也慢。$$f$$ 太大（16、32）：压缩过度，重建丢细节，扩散模型再好也补不回来。
+7. 让 latent 接近单位方差，和噪声调度假设的数据尺度一致。SD 的 VAE latent 标准差约 5.5，不乘 $$s$$ 时，加噪到最后一步也远不是纯噪声，信噪比完全错位，训练和采样都会出问题。
+8. latent 上 4096 个 token，注意力图 $$4096^2$$；像素上 262,144 个 token，注意力图 $$262{,}144^2$$。比值是 $$64^2 = 4096$$ 倍。
+9. 文本、类别这类没有空间结构的条件：先用 $$\tau_\theta$$ 编码成一串向量，再通过 cross-attention 注入每一层。分割图、低分辨率图、修补的掩码这类和图像空间对齐的条件：直接下采样到 latent 大小，和 $$z_t$$ 在通道维拼接。
+10. 自编码器的 KL 正则极弱，latent 的分布并不是 $$\mathcal N(0, I)$$，解码器只见过真实图像编码出的 latent。随机噪声落在它没见过的区域，解码出来没有意义；需要扩散模型把噪声变成“像真实 latent 的” latent。
+11. 生成的图最多和自编码器的重建一样好：小字、远处的人脸、手指等细节在压缩里丢掉后，扩散模型无法恢复。后来的模型重新训练更好的 VAE，并把 latent 通道从 4 增加到 16（SD 3、FLUX）。
+
+</details>
+
+## 12. 要点回顾
 
 - LDM 没有改 DDPM 的任何公式，只是把扩散变量从 $$x_t$$ 换成了 $$z_t$$。
 - 两阶段：先训一个只做**感知压缩**的自编码器（L1 + LPIPS + PatchGAN + 极弱的 KL 或 VQ 正则），冻结；再在它的 latent 里训扩散模型，学**语义**。
