@@ -235,7 +235,7 @@ betas = torch.linspace(beta_start ** 0.5, beta_end ** 0.5, T, dtype=torch.float6
 
 ![线性与 scaled linear 的 beta 曲线对比](/deep-learning/assets/diffusion-study/Untitled%202.png)
 
-后来 Improved DDPM 提出了 cosine schedule（见[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-学习率调度)），让 $$\bar\alpha_t$$ 按余弦曲线下降，避免线性 schedule 在最后几百步几乎全是噪声的问题；Stable Diffusion 3、FLUX 等则改用 [Flow Matching](/deep-learning/flow-matching/) 的线性插值路径。schedule 的选择会影响训练效率和画质，但不改变本文的推导。
+后来 Improved DDPM 提出了余弦噪声调度（noise 的 cosine schedule，和训练时学习率的余弦调度不是一回事），让 $$\bar\alpha_t$$ 按 $$\cos^2$$ 曲线从 1 平滑降到 0，避免线性 schedule 在最后几百步几乎全是噪声的问题；Stable Diffusion 3、FLUX 等则改用 [Flow Matching](/deep-learning/flow-matching/) 的线性插值路径。schedule 的选择会影响训练效率和画质，但不改变本文的推导。
 
 ## 3. 反向过程与训练目标
 
