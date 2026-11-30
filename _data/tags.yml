@@ -92,6 +92,9 @@ tags:
   - name: MoE
     zh: "混合专家 MoE"
     group: named
+  - name: LLaVA
+    zh: "LLaVA 多模态 LLM"
+    group: named
   - name: BPE
     zh: "BPE 分词"
     group: named

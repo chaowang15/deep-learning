@@ -135,6 +135,12 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **top-k** | top-k sampling | 只在概率最高的 k 个 token 里采样。 | [LLM 基础 · 5.4 top-k 和 top-p](/deep-learning/llm-basics/#54-top-k-和-top-p) |
 | **MoE** | mixture of experts | 把 FFN 换成多个专家，每个 token 由路由只选其中几个计算；参数多而每个 token 的计算少。 | [混合专家模型 MoE · 2. MoE 层](/deep-learning/moe/#2-moe-层) |
 | **负载均衡** | load balancing (MoE) | 让 MoE 的各个专家分到差不多的 token，常用辅助损失或选专家时的偏置。 | [混合专家模型 MoE · 3. 负载均衡](/deep-learning/moe/#3-负载均衡) |
+| **多模态 LLM** | multimodal LLM (MLLM), vision-language model | 能以图片和文字为输入、输出文字的 LLM，常见结构是视觉编码器 + 投影层 + LLM。 | [多模态 LLM · 背景](/deep-learning/llava/#背景) |
+| **LLaVA** | Large Language and Vision Assistant | 把 CLIP 的 patch 特征经投影层变成视觉 token，拼在文字前送进 LLM 的多模态模型。 | [多模态 LLM · 2. 整体结构](/deep-learning/llava/#2-整体结构) |
+| **视觉 token** | visual tokens | 图像特征经投影后得到的、放进 LLM 输入序列的向量。 | [多模态 LLM · 2. 整体结构](/deep-learning/llava/#2-整体结构) |
+| **视觉指令微调** | visual instruction tuning | 用带图片的指令对话数据微调多模态 LLM。 | [多模态 LLM · 5.2 第二阶段：视觉指令微调](/deep-learning/llava/#52-第二阶段视觉指令微调) |
+| **Q-Former** | Querying Transformer | BLIP-2 的接口模块：32 个可学习查询通过交叉注意力从图像特征中提取信息。 | [多模态 LLM · 8.2 BLIP-2：Q-Former 压缩，作为输入前缀](/deep-learning/llava/#82-blip-2q-former-压缩作为输入前缀) |
+| **Perceiver Resampler** |  | Flamingo 用固定数量的可学习查询把视觉特征压缩成 64 个向量的模块。 | [多模态 LLM · 8.1 Flamingo：交叉注意力插在 LLM 内部](/deep-learning/llava/#81-flamingo交叉注意力插在-llm-内部) |
 | **beam search** |  | 每步保留若干个得分最高的候选序列的解码方法。 | [LLM 基础 · 5.2 贪心和 beam search](/deep-learning/llm-basics/#52-贪心和-beam-search) |
 | **scaling law** |  | 损失随参数量、数据量、算力按幂律下降的经验规律。 | [LLM 基础 · 6.1 损失随规模按幂律下降](/deep-learning/llm-basics/#61-损失随规模按幂律下降) |
 | **Chinchilla** |  | 给定算力下参数量和训练 token 数的最优配比，约 1:20。 | [LLM 基础 · 6.2 Chinchilla：算力最优的配比](/deep-learning/llm-basics/#62-chinchilla算力最优的配比) |
