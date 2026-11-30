@@ -1132,6 +1132,75 @@ a {
   display: none;
 }
 
+/* Recent posts: small box in the homepage sidebar; a compact copy above the tags on narrow screens */
+.recent-posts {
+  margin: 0 0 22px;
+  padding: 10px 12px 8px;
+  border: 1px solid var(--note-border);
+  border-radius: 10px;
+  background: var(--note-paper);
+}
+
+.recent-posts .recent-posts-title {
+  margin-bottom: 4px;
+}
+
+.recent-posts .recent-posts-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recent-posts .recent-posts-list li {
+  margin: 0;
+  padding: 0;
+}
+
+.recent-posts .recent-posts-list li::before,
+.recent-posts .recent-posts-list li::after {
+  content: none;
+}
+
+.recent-posts-list li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.recent-posts-list a,
+.note-toc .recent-posts-list a {
+  display: -webkit-box;
+  min-width: 0;
+  padding: 4px 0;
+  overflow: hidden;
+  color: var(--note-text);
+  font-size: 13.5px;
+  line-height: 1.4;
+  text-decoration: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.recent-posts-list a:hover,
+.note-toc .recent-posts-list a:hover {
+  color: var(--note-accent);
+}
+
+.recent-posts-list time {
+  flex: 0 0 auto;
+  color: var(--note-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-posts--compact {
+  margin: 0 0 14px;
+}
+
 /* ---------- Dark theme ---------- */
 
 [data-theme="dark"] {

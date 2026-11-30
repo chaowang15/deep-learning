@@ -16,6 +16,7 @@ tag_panel: true
 </div>
 
 <div class="tag-bar">
+  {% include recent-posts.html compact=true limit=4 %}
   {% include category-nav.html row=true %}
   {% include tag-filters.html %}
 </div>
