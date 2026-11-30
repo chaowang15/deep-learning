@@ -1,0 +1,11 @@
+{%- comment -%} The newest posts by front-matter date: title + month-day (no year). include.limit (default 5); include.compact adds the narrow-screen box style. {%- endcomment -%}
+{%- assign recent_limit = include.limit | default: 5 %}
+{%- assign recent = site.pages | where_exp: "p", "p.summary" | sort: "date" | reverse %}
+<section class="recent-posts{% if include.compact %} recent-posts--compact{% endif %}" aria-label="最新文章">
+  <div class="note-toc-title recent-posts-title">最新文章</div>
+  <ol class="recent-posts-list">
+    {%- for n in recent limit: recent_limit %}
+    <li><a href="{{ n.url | relative_url }}" title="{{ n.title | escape }}">{{ n.title }}</a><time datetime="{{ n.date | date: '%Y-%m-%d' }}">{{ n.date | date: '%m-%d' }}</time></li>
+    {%- endfor %}
+  </ol>
+</section>
