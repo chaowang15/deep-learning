@@ -42,6 +42,100 @@ description: "How ControlNet adds edge, depth and pose control to a frozen diffu
 - <a id="ref-2"></a>**[2] 官方仓库**：lllyasviel/ControlNet [github.com/lllyasviel/ControlNet](https://github.com/lllyasviel/ControlNet)。各种条件图的预处理器和 SD 1.5 的 ControlNet 权重。
 - <a id="ref-3"></a>**[3] Diffusers 训练文档**：Hugging Face Diffusers: ControlNet training [huggingface.co/docs/diffusers/en/training/controlnet](https://huggingface.co/docs/diffusers/en/training/controlnet)。[第 7 节](#7-用-diffusers-训练和推理)训练和推理代码对应的官方脚本说明。
 
+## 背景
+
+本节介绍后文用到的基础知识和基本概念。
+
+### 前置知识
+
+- **扩散模型的训练和采样**：预测噪声的 MSE、DDIM 采样、CFG，见 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/)和 [DDIM 篇](/deep-learning/ddim/)。
+- **U-Net 和 skip 连接**：编码器各层的特征通过 skip 送到解码器，ControlNet 的残差就加在这些 skip 上，见[神经网络基础第 10.2 节](/deep-learning/nn-basics/#102-u-net)。
+- **Stable Diffusion**：latent 空间里的文生图 U-Net，见 [Stable Diffusion 篇](/deep-learning/stable-diffusion/)和 [Latent Diffusion 篇](/deep-learning/latent-diffusion/)。
+- **反向传播**：一层的权重梯度等于输出梯度乘以输入，见[神经网络基础](/deep-learning/nn-basics/)。
+
+### 冻结原模型，旁边加一条从 0 开始的支路
+
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 250" role="img" aria-label="ControlNet 的一个 block：冻结层、可训练拷贝和两个零卷积">
+  <defs><marker id="bgc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker></defs>
+  <text x="40" y="58" class="lane">x</text>
+  <path d="M55,52 L200,52" stroke="#667085" stroke-width="1.5" marker-end="url(#bgc)"/>
+  <rect x="205" y="30" width="170" height="44" rx="6" fill="#f2f4f7" stroke="#98a2b3"/>
+  <text x="290" y="50" text-anchor="middle">F：预训练的层</text>
+  <text x="290" y="66" text-anchor="middle" class="sm">冻结</text>
+  <path d="M377,52 L560,52" stroke="#667085" stroke-width="1.5" marker-end="url(#bgc)"/>
+  <circle cx="575" cy="52" r="13" fill="#fff" stroke="#667085"/><text x="575" y="57" text-anchor="middle">+</text>
+  <path d="M589,52 L690,52" stroke="#667085" stroke-width="1.5" marker-end="url(#bgc)"/>
+  <text x="700" y="58" class="lane">y</text>
+  <path d="M100,52 L100,170 L174,170" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#bgc)"/>
+  <text x="40" y="232" class="lane">c</text>
+  <path d="M55,226 L80,226" stroke="#667085" stroke-width="1.5"/>
+  <rect x="80" y="205" width="60" height="40" rx="6" fill="#fef3f2" stroke="#d92d20"/>
+  <text x="110" y="230" text-anchor="middle" class="sm">零卷积</text>
+  <path d="M140,225 L190,225 L190,186" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#bgc)"/>
+  <circle cx="190" cy="170" r="13" fill="#fff" stroke="#667085"/><text x="190" y="175" text-anchor="middle">+</text>
+  <path d="M204,170 L230,170" stroke="#667085" stroke-width="1.5" marker-end="url(#bgc)"/>
+  <rect x="235" y="148" width="170" height="44" rx="6" fill="#eef4ff" stroke="#2a6fdb"/>
+  <text x="320" y="168" text-anchor="middle">F 的拷贝</text>
+  <text x="320" y="184" text-anchor="middle" class="sm">可训练，从 F 的权重出发</text>
+  <path d="M407,170 L450,170" stroke="#667085" stroke-width="1.5" marker-end="url(#bgc)"/>
+  <rect x="455" y="150" width="60" height="40" rx="6" fill="#fef3f2" stroke="#d92d20"/>
+  <text x="485" y="175" text-anchor="middle" class="sm">零卷积</text>
+  <path d="M515,170 L575,170 L575,67" stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#bgc)"/>
+  <text x="590" y="130" class="sm">训练开始时这条支路输出 0：</text>
+  <text x="590" y="146" class="sm">y 和原模型完全相同</text>
+</svg>
+<figcaption>一个 block 上的 ControlNet（第 2.1 节的简化版）。条件图 c 经过零卷积加到拷贝的输入上，拷贝的输出再经过零卷积加回原层的输出。两个零卷积的权重和偏置都初始化为 0。</figcaption>
+</figure>
+
+### 数值示例：全零的层为什么还能学
+
+零卷积就是一个权重 $$W$$、偏置 $$b$$ 都为 0 的 $$1 \times 1$$ 卷积。它的输出 $$y = W x + b$$ 起初恒为 0，但它的梯度不是 0：
+
+$$
+\frac{\partial \mathcal L}{\partial W} = \frac{\partial \mathcal L}{\partial y}\, x^\top
+$$
+
+只和输入 $$x$$、输出梯度有关，和 $$W$$ 本身无关。设某个通道的输入 $$x = (1, 2)$$，输出梯度是 $$0.5$$，学习率 $$0.1$$：一步 SGD 后 $$W = -0.1 \times 0.5 \times (1, 2) = (-0.05, -0.1)$$，已经不是 0 了。之后这条支路就开始影响输出。
+
+反过来，零卷积**前面**的层（拷贝）在第一步拿不到梯度：梯度要穿过 $$W$$ 才能往回传，而 $$W = 0$$。所以训练的头一两步里，各部分是依次“启动”的（[第 2.4 节](#24-全零的权重为什么还能学)）。
+
+### 一个可以运行的最小例子
+
+用线性层代替卷积，搭一个最小的“冻结层 + 拷贝 + 两个零层”，验证第 0 步输出和原层逐位相同，以及零层在更新后开始变化：
+
+```python
+import copy
+import torch
+import torch.nn as nn
+
+torch.manual_seed(0)
+block = nn.Sequential(nn.Linear(8, 8), nn.ReLU())        # 预训练好的一层（冻结）
+copy_ = copy.deepcopy(block)                             # 先复制，再冻结原层：拷贝是可训练的
+block.requires_grad_(False)
+zero_in, zero_out = nn.Linear(8, 8), nn.Linear(8, 8)     # 两个“零卷积”（这里用线性层代替）
+for z in (zero_in, zero_out):
+    nn.init.zeros_(z.weight)
+    nn.init.zeros_(z.bias)
+
+def controlled(x, c):
+    return block(x) + zero_out(copy_(x + zero_in(c)))    # y = F(x) + Z(F_copy(x + Z(c)))
+
+x, c, target = torch.randn(16, 8), torch.randn(16, 8), torch.randn(16, 8)
+print(torch.equal(controlled(x, c), block(x)))           # True：第 0 步和原模型逐位相同
+
+params = list(copy_.parameters()) + list(zero_in.parameters()) + list(zero_out.parameters())
+opt = torch.optim.SGD(params, lr=0.1)
+for step in range(2):
+    loss = ((controlled(x, c) - target) ** 2).mean()
+    opt.zero_grad()
+    loss.backward()
+    opt.step()
+    w_out, w_in = zero_out.weight.abs().sum().item(), zero_in.weight.abs().sum().item()
+    print(step, round(w_out, 4), round(w_in, 4))
+# 第一次更新后 zero_out 已经不是 0；zero_in 要等 zero_out 不为 0 之后（第二次更新）才开始变化
+```
+
 ## 0. 全文路线
 
 | 节 | 内容 |
@@ -54,7 +148,8 @@ description: "How ControlNet adds edge, depth and pose control to a frozen diffu
 | 6 | 推理：control scale、CFG、guess mode、多个 ControlNet、分时段控制 |
 | 7 | 用 Diffusers 训练和推理 |
 | 8 | 不同的条件图怎么准备 |
-| 9 | 相关方法、要点回顾 |
+| 9 | 相关方法 |
+| 10–12 | 总结、自检、要点回顾 |
 
 **符号约定**：
 
@@ -808,7 +903,7 @@ def segmentation_condition(labels, num_classes, size):
 > 2. **条件图的错误会原样传给结果。** 姿态检测把手腕检测错了，生成的手就是错的；ControlNet 会忠实地服从一张错的条件图。
 > 3. **条件图分辨率要和输出一致**（SD 1.5 是 512×512，即 latent 的 8 倍），pipeline 会自动缩放，但缩放方式（尤其是分割图）要注意。
 
-## 9. 相关方法与要点回顾
+## 9. 相关方法
 
 ### 9.1 相关方法
 
@@ -820,7 +915,48 @@ def segmentation_condition(labels, num_classes, size):
 | IP-Adapter | 参考图像（风格、身份） | 新增一组 cross-attention 读图像特征，和文本的 cross-attention 并联 | 管"像什么"，不管像素对齐的结构；可以和 ControlNet 同时用 |
 | Uni-ControlNet、ControlNet-Union | 多种条件 | 一个网络同时接收多种条件 | 省掉"每种条件一个模型" |
 
-### 9.2 要点回顾
+## 10. 总结
+
+| 环节 | 做法 | 要点 |
+|---|---|---|
+| 结构 | 冻结原 U-Net；复制编码器和中间层作为可训练拷贝；拷贝的输出经零卷积加到 skip 和中间层 | SD 1.5：12 条 skip + 1 个中间层，13 个零卷积 |
+| 条件输入 | 小卷积网络把条件图降到 latent 分辨率，经零卷积加到拷贝的输入 | 条件图不进 VAE，范围 $$[0, 1]$$ |
+| 初始化 | 零卷积的权重和偏置全为 0 | 第 0 步和原模型逐位相同；零权重仍有梯度 |
+| 训练 | 噪声 MSE 不变，只训练 ControlNet；50% 置空 prompt | 会出现“突然收敛” |
+| 推理 | 采样器不变；control scale 缩放残差，CFG 管文本 | 可以多个 ControlNet 叠加，可以只在部分时间步施加 |
+| 代价 | SD 1.5 上约 3.61 亿参数（U-Net 的 42%），每步多算半个 U-Net | 更轻的替代：T2I-Adapter、ControlNet-XS |
+| 本文实验 | FashionMNIST 上的 Canny ControlNet | 400～600 步突然学会；零初始化比随机初始化早一倍起飞；scale 从 0 到 2，边缘 F1 从 0.68 到 0.97 |
+
+## 11. 自检
+
+1. 为什么不直接微调整个扩散模型，或者把条件图拼接到输入上？
+2. ControlNet 为什么复制原 U-Net 的编码器，而不是新建一个随机初始化的网络？
+3. 零卷积的输出起初恒为 0，它为什么还能学？背景里一步 SGD 后 $$W$$ 是多少？
+4. 训练第一步里，零卷积前面的拷贝能得到梯度吗？为什么？
+5. 什么是“突然收敛”？训练前几百步样本没有变化，说明代码有问题吗？
+6. 本文实验里把输出零卷积换成随机初始化，结果有什么不同？在 SD 这样的大模型上影响可能更大，为什么？
+7. control scale 和 CFG 的 guidance scale 分别控制什么？
+8. 为什么训练时要以 50% 的概率置空文本（或类别）条件？
+9. 先冻结 U-Net 再 `deepcopy` 会出什么问题？
+10. ControlNet 和 T2I-Adapter（见[T2I-Adapter 篇第 2 节](/deep-learning/t2i-adapter/#2-结构和公式)）、IP-Adapter（见[IP-Adapter 篇第 2 节](/deep-learning/ip-adapter/#2-结构和公式)） 各自适合什么条件？
+
+<details markdown="1">
+<summary>参考答案</summary>
+
+1. 直接微调需要大量配对数据，小数据上容易过拟合、破坏预训练学到的生成能力，而且每种条件都要存一整份模型。拼接到输入要改第一层的结构，新加的通道从随机初始化开始，同样会扰动原模型。ControlNet 冻结原模型，只学一个从 0 开始的增量。
+2. 拷贝从原模型的权重出发，已经会从带噪图像里提取有用的多尺度特征，只需学会“怎样结合条件图”；新建的网络要从头学这些，慢得多，对小数据也更不稳定。
+3. 权重的梯度是输出梯度乘以输入，和权重本身无关，只要输入不为 0 就有梯度。$$W = (-0.05, -0.1)$$。
+4. 得不到。梯度要乘上零卷积的权重才能往回传，第一步时它是 0。零卷积更新为非零之后，拷贝才开始得到梯度。
+5. 训练中样本长时间几乎不受条件图影响，然后在很短的步数内突然学会按条件生成。前几百步不变是零初始化的正常表现，不代表代码错；判断代码要看初始输出是否等于原模型、零卷积是否有非零梯度。
+6. 随机初始化时第 0 步的输出已经被随机残差扰动，起飞时间晚了一倍多，后期能追上。大模型上 13 路随机残差同时加进每一层 skip，初始扰动大得多，可能直接破坏生成质量，训练要先“修复”这些损坏。
+7. control scale 乘在控制残差上，决定条件图的影响有多强；CFG 组合有文本和无文本两次预测，决定文本的影响有多强。两者相互独立。
+8. 逼 ControlNet 只看条件图也能认出要画什么，不依赖文本；这样推理时 prompt 简单甚至为空，控制也有效（guess mode）。
+9. `deepcopy` 会把 `requires_grad=False` 一起复制过去，拷贝也被冻结，ControlNet 什么也学不到。应当先复制、再冻结原模型。
+10. ControlNet：像素对齐的空间条件（边缘、深度、姿态、分割），控制最强、开销最大。T2I-Adapter：同样是空间条件，更轻，适合对控制精度要求不高或要叠加多种条件时。IP-Adapter：参考图像的风格、身份等“像什么”的信息，不管像素对齐。
+
+</details>
+
+## 12. 要点回顾
 
 - **ControlNet 解决什么问题？** 在不损坏预训练扩散模型的前提下，加入像素对齐的空间条件（边缘、深度、姿态、分割等）。文本管"画什么"，条件图管"怎么摆"。
 - **结构是什么？** 冻结原 U-Net；复制它的编码器和中间层作为可训练拷贝，额外接收条件图；拷贝在每个分辨率的输出经过零卷积，作为残差加到原 U-Net 的 skip 连接和中间层输出上。最终的噪声预测仍由冻结的解码器输出。
