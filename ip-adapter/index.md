@@ -40,6 +40,72 @@ description: "How IP-Adapter lets Stable Diffusion take an image as a prompt: CL
 - <a id="ref-3"></a>**[3] Diffusers 文档**：Hugging Face Diffusers: IP-Adapter [huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter](https://huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter)。[第 6 节](#6-用-diffusers)的加载、调强度、缓存嵌入。
 - <a id="ref-4"></a>**[4] 权重**：h94/IP-Adapter [huggingface.co/h94/IP-Adapter](https://huggingface.co/h94/IP-Adapter)。[第 6.4 节](#64-常用权重)列出的各个权重文件。
 
+## 背景
+
+本节介绍后文用到的基础知识和基本概念。
+
+### 前置知识
+
+- **CLIP 图像编码器**：把一张图编码成一个和文本对齐的向量，见 [ViT 与 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)。
+- **cross-attention**：U-Net 的每个位置用 query 去读文本 token 的 key / value，见 [Latent Diffusion 篇第 6.1 节](/deep-learning/latent-diffusion/#61-cross-attention通用的条件接口)。
+- **softmax**：注意力权重在所有 key 上归一化，和为 1，见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)。
+- **ControlNet 和 T2I-Adapter**：同为“冻结 SD、加一个小模块”的思路，但给的是空间条件，见 [ControlNet 篇](/deep-learning/controlnet/)、[T2I-Adapter 篇](/deep-learning/t2i-adapter/)。
+
+### 图像 token 不能和文本 token 挤在一起
+
+IP-Adapter 把参考图变成 4 个 token，交给 U-Net 的 cross-attention 去读。最直接的做法是把它们拼到 77 个文本 token 后面，但这样两种 token 在同一个 softmax 里抢注意力。IP-Adapter 的做法是给图像 token 单独一套 key / value 和单独的 softmax，再把结果按 $$\lambda$$ 加到文本注意力的输出上（[第 2.3 节](#23-解耦-cross-attention)、[第 2.4 节](#24-为什么必须解耦)）。
+
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 210" role="img" aria-label="拼接和解耦两种方式下，图像 token 分到的注意力">
+  <text x="20" y="40" class="lane">拼接：81 个 token 共用一个 softmax</text>
+  <rect x="20" y="55" width="680" height="34" fill="#eef4ff" stroke="#2a6fdb"/>
+  <rect x="666" y="55" width="34" height="34" fill="#fffbeb" stroke="#f79009"/>
+  <text x="340" y="77" text-anchor="middle">77 个文本 token：约 95%</text>
+  <text x="705" y="106" text-anchor="end" class="sm" style="fill:#b54708">4 个图像 token：约 5%</text>
+  <text x="20" y="140" class="lane">解耦：两个 softmax 各自归一化</text>
+  <rect x="20" y="155" width="330" height="34" fill="#eef4ff" stroke="#2a6fdb"/>
+  <text x="185" y="177" text-anchor="middle">文本注意力：权重和为 1</text>
+  <text x="372" y="177" text-anchor="middle" class="lane">+ λ ×</text>
+  <rect x="395" y="155" width="305" height="34" fill="#fffbeb" stroke="#f79009"/>
+  <text x="547" y="177" text-anchor="middle">图像注意力：权重和也为 1</text>
+</svg>
+<figcaption>一个 query 的注意力分配（注意力分数差不多时）。拼接时图像 token 只占很小一部分；解耦后图像注意力单独归一化，它的影响由 λ 直接控制。</figcaption>
+</figure>
+
+### 数值示例：拼接时图像 token 分到多少
+
+假设某个 query 对所有 token 的注意力分数差不多。拼接时 81 个 token 平分权重，4 个图像 token 合起来只分到 $$4 / 81 \approx 4.9\%$$，参考图几乎不起作用；想让它起作用，就要让图像 token 的分数远高于文本，又会把文本挤掉。解耦后，图像注意力的权重在 4 个图像 token 上单独归一化，和为 1，再乘 $$\lambda$$：$$\lambda = 0$$ 时完全是原模型，$$\lambda = 1$$ 时图像和文本的贡献在同一个量级。
+
+### 一个可以运行的最小例子
+
+用随机的 query、key、value 比较拼接和解耦两种做法：
+
+```python
+import torch
+import torch.nn.functional as F
+
+torch.manual_seed(0)
+d = 64
+q = torch.randn(1, 1, d)                                  # U-Net 里某个位置的 query
+k_txt, v_txt = torch.randn(1, 77, d), torch.randn(1, 77, d)   # 77 个文本 token
+k_img, v_img = torch.randn(1, 4, d), torch.randn(1, 4, d)     # 4 个图像 token
+
+# 拼接：文本和图像 token 在同一个 softmax 里竞争
+k_cat, v_cat = torch.cat([k_txt, k_img], 1), torch.cat([v_txt, v_img], 1)
+w = torch.softmax(q @ k_cat.transpose(1, 2) / d ** 0.5, -1)
+print(round(w[..., 77:].sum().item(), 3))                 # 图像 token 只分到很小一部分注意力
+
+# 解耦：两个 softmax 分开算，再按 λ 相加
+def decoupled(lam):
+    z_txt = F.scaled_dot_product_attention(q, k_txt, v_txt)
+    z_img = F.scaled_dot_product_attention(q, k_img, v_img)
+    return z_txt + lam * z_img
+
+z_text_only = F.scaled_dot_product_attention(q, k_txt, v_txt)
+print(torch.equal(decoupled(0.0), z_text_only))           # True：λ = 0 精确退回原模型
+print(round((decoupled(1.0) - z_text_only).norm().item(), 2))  # λ = 1：输出明显改变，图像分支开始起作用
+```
+
 ## 0. 全文路线
 
 | 节 | 内容 |
@@ -50,7 +116,8 @@ description: "How IP-Adapter lets Stable Diffusion take an image as a prompt: CL
 | 4 | 训练：数据、冻结、丢弃策略、训练一步 |
 | 5 | 推理：λ、CFG、和文本 / 空间控制组合 |
 | 6 | 用 Diffusers：加载、调强度、和 ControlNet 组合、缓存图像嵌入 |
-| 7 | 变体（Plus、Face、FaceID）、相关方法、要点回顾 |
+| 7 | 变体（Plus、Face、FaceID）、相关方法 |
+| 8–10 | 总结、自检、要点回顾 |
 
 ## 1. 图像提示要解决什么
 
@@ -480,7 +547,7 @@ FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA�
 > 1. **Plus 版本和图像编码器的输出要对上。** Plus 用的是 CLIP 倒数第二层的 patch 特征，不是全局嵌入；Diffusers 会根据权重自动处理，但自己写训练或推理代码时要换输入。
 > 2. **用了 IP-Adapter 以后，负向图像也可以给。** `ip_adapter_image_embeds` 里负分支默认是全零嵌入；也可以换成一张"不想要的风格"图的嵌入，作用类似负向提示词。
 
-## 7. 变体、相关方法、要点回顾
+## 7. 变体和相关方法
 
 ### 7.1 变体
 
@@ -514,7 +581,48 @@ FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA�
 | 每次生成的额外前向 | 每步一次 | 一次 | 一次（CLIP 编码器） |
 | 退回原模型 | 强度 0 | 强度 0 | λ = 0 |
 
-### 7.4 要点回顾
+## 8. 总结
+
+| 环节 | 做法 | 要点 |
+|---|---|---|
+| 图像特征 | 冻结的 CLIP 图像编码器 → 1024 维全局嵌入 → Linear + LayerNorm → 4 个 token | 每次生成只算一次 |
+| 注入 | 每个 cross-attention 加一对 $$W_k', W_v'$$，共用 Q：$$Z = \operatorname{Attn}(Q, K, V) + \lambda \operatorname{Attn}(Q, K', V')$$ | 两个 softmax 分开算（解耦） |
+| 初始化 | $$W_k', W_v'$$ 复制文本的 $$W_k, W_v$$ | 不是零初始化，$$\lambda = 1$$ 从第一步就有影响 |
+| 训练 | 参考图 = 目标图；只训练投影层和 16 对 K′、V′（SD 1.5 上 2232 万参数） | 文本、图像、两者各以 0.05 的概率丢弃 |
+| 推理 | $$\lambda$$ 调参考图的强度；CFG 负分支用全零图像嵌入 | $$\lambda = 0$$ 精确退回原模型 |
+| 组合 | 和文本、ControlNet、T2I-Adapter 同时用 | 参考图管“像什么”，条件图管“摆成什么样” |
+| 变体 | Plus（patch 特征 + resampler，16 个 token）、Face、FaceID（人脸识别嵌入 + LoRA） | 主干结构不变 |
+
+## 9. 自检
+
+1. IP-Adapter 和 ControlNet、T2I-Adapter 给的条件有什么本质不同？
+2. 为什么要把 CLIP 的全局嵌入投影成 4 个 token，而不是直接当 1 个 token 用？
+3. 为什么不能把图像 token 直接拼到文本 token 后面？背景里拼接时图像 token 大约分到多少注意力？
+4. 解耦 cross-attention 的公式是什么？哪些参数是新加的、可训练的？
+5. 新加的 $$W_k', W_v'$$ 为什么用文本的 $$W_k, W_v$$ 初始化？
+6. $$\lambda = 0$$ 时输出为什么和原模型完全相同？这和 ControlNet 的零初始化有什么区别？
+7. 训练时为什么让参考图就是目标图本身？这样会不会让模型只学会“复制”？
+8. 推理时 CFG 的负分支里，图像条件怎么给？
+9. $$\lambda$$ 调大和调小分别有什么效果？
+10. 为什么同一个 IP-Adapter 可以挂在同一底模的各种微调版本上？
+
+<details markdown="1">
+<summary>参考答案</summary>
+
+1. ControlNet 和 T2I-Adapter 给的是和输出像素对齐的空间条件，管结构（画在哪、什么形状）；IP-Adapter 给的是参考图的内容和风格，不要求对齐，管“像什么”。
+2. 一个 token 做 cross-attention 时，softmax 只有一个选项，权重恒为 1，表达力太弱；投影成 4 个 token 后，U-Net 的不同位置可以读取参考图的不同方面。
+3. 冻结的文本 $$W_k, W_v$$ 不适合图像 token，而且两种 token 在同一个 softmax 里互相挤占：分数相近时 4 个图像 token 只分到约 $$4/81 \approx 4.9\%$$。
+4. $$Z = \operatorname{Attn}(Q, K, V) + \lambda \operatorname{Attn}(Q, K', V')$$，$$K' = c_{\text{img}} W_k'$$，$$V' = c_{\text{img}} W_v'$$。新加、可训练的是投影层和每个 cross-attention 里的 $$W_k', W_v'$$。
+5. 让图像分支从一个“和文本分支同样会读 token”的起点出发，投影层只需要把图像特征映射到类似文本 token 的空间，训练更快。
+6. $$\lambda = 0$$ 时第二项为 0，剩下的正是原模型的文本 cross-attention，而原模型的参数都冻结没动。区别是 ControlNet 的零卷积让训练开始时输出也等于原模型；IP-Adapter 不是零初始化，训练时 $$\lambda = 1$$，从第一步就改变了输出。
+7. 这样不需要额外的配对数据，任何图文对都能用。模型拿到的是 CLIP 的全局嵌入（低维、丢掉了像素细节），只能学会“生成和参考图语义、风格相近的图”，学不会逐像素复制；文本、图像的随机丢弃也迫使它同时利用两种条件。
+8. 用全零的图像嵌入，和训练时“丢弃图像条件”的做法一致。
+9. 调大：生成结果越像参考图，但越不听文本提示；调小：越听文本，参考图的影响越弱。只用图像提示时常取 1，图像加文本时 0.5 左右，只借一点风格时 0.2～0.4（第 5.1 节）。
+10. 训练时底模冻结，IP-Adapter 只学“怎样把图像特征送进 cross-attention”；同一底模的微调版本（风格模型、LoRA）的 cross-attention 结构和特征空间基本一致，所以可以直接挂上去。
+
+</details>
+
+## 10. 要点回顾
 
 - IP-Adapter 把参考图当提示：冻结的 CLIP 图像编码器 → 全局嵌入 → Linear + LayerNorm → 4 个图像 token。
 - 每个 cross-attention 加一对新的 $$W_k', W_v'$$（用文本的 $$W_k, W_v$$ 初始化），共用 Q，和文本注意力分开算再相加：$$Z = \operatorname{Attn}(Q, K, V) + \lambda \operatorname{Attn}(Q, K', V')$$。
