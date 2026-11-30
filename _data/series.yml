@@ -62,13 +62,14 @@
     - /muse-realtime-avatar/
 
 - name: "LLM"
-  desc: "从预测下一个 token 讲起：分词、decoder-only Transformer、解码策略和 scaling law；从零实现 GPT-2 并逐项改成 Llama 的现代结构；再做后训练：SFT、DPO，以及推理模型用的强化学习 GRPO。前置是 Transformer 一类。"
+  desc: "从预测下一个 token 讲起：分词、decoder-only Transformer、解码策略和 scaling law；从零实现 GPT-2 并逐项改成 Llama 的现代结构；再做后训练：SFT、DPO，以及推理模型用的强化学习 GRPO；最后是混合专家模型 MoE。前置是 Transformer 一类。"
   posts:
     - /llm-basics/
     - /gpt2-from-scratch/
     - /gpt2-to-llama/
     - /sft-dpo/
     - /grpo/
+    - /moe/
 
 - name: "工程专题"
   desc: "多卡训练和推理加速，不依赖前面的内容，可以随时阅读。"

@@ -19,6 +19,7 @@
 | [`ldm/`](ldm/) | Latent Diffusion：KL 自编码器 + latent 扩散 + 像素对照 |
 | [`llm/`](llm/) | LLM：BPE 分词器、n-gram 语言模型、GPT-2 从零实现与训练 |
 | [`posttrain/`](posttrain/) | 后训练：SFT、DPO、RFT、GRPO（玩具任务上的小 Llama） |
+| [`moe/`](moe/) | 混合专家 MoE：路由、负载均衡、细粒度和共享专家，放进小 Llama |
 | [`systems/`](systems/) | 大规模训练与高效推理的示例代码 |
 | [`_template/`](_template/) | 新论文 / 新主题学习项目的骨架，复制后改名即可 |
 
@@ -49,6 +50,7 @@
 | 从 GPT-2 到 Llama | [`llm/`](llm/) | `llama.py`、`llama_checks.py`、`llama_exp.py ladder / extrap / kvcache` | 约 40 分钟 |
 | 后训练实战：SFT 和 DPO | [`posttrain/`](posttrain/) | `pretrain.py` → `exp.py sft` → `exp.py noisy`（`exp.py dpo` 是第 8.1 节的对照，`exp.py figs` 画图） | 预训练约 18 分钟，每个实验 15–25 分钟 |
 | 推理模型的强化学习：GRPO | [`posttrain/`](posttrain/) | `exp_grpo.py main`（需要 `exp.py noisy` 的 `sft_noisy.pt`）、`exp_grpo.py reason`、`exp_grpo.py figs` | 约 50 分钟 |
+| 混合专家模型 MoE | [`moe/`](moe/) | `moe_checks.py`；`moe_exp.py run <name>`（7 个设置）→ `moe_exp.py figs` | 检查几秒；每个设置 6–10 分钟，共约 50 分钟 |
 | Latent Diffusion | [`ldm/`](ldm/) | `ldm.py ae 4` → `ldm.py latent`（`pixel`、`ae 2/8` 可选） | 主线约 16 分钟，全部约 66 分钟 |
 | Stable Diffusion、IP-Adapter、Transformer、实时视频扩散、Muse | 无 | 只有页面上的代码片段，没有完整实验 | |
 

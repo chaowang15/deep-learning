@@ -890,7 +890,7 @@ GPipe 要先做完所有 $$m$$ 个微批次的前向，每张卡要同时保存 
 
 **上下文并行**（context parallelism，Ring Attention 等）：序列长到几十万 token 时，连注意力本身都放不下。把序列切成 $$c$$ 段分到 $$c$$ 张卡上，每张卡算自己那段 query 的注意力，K、V 分块在卡之间环形传递，配合 FlashAttention 的分块计算，最后得到和完整注意力一样的结果。
 
-**专家并行**（expert parallelism）：MoE 模型有很多个"专家"MLP，每个 token 只用其中几个。把不同的专家放在不同的卡上，token 通过 all-to-all 发到它要用的专家所在的卡，算完再发回来。
+**专家并行**（expert parallelism）：MoE 模型（见 [MoE 篇](/deep-learning/moe/)）有很多个"专家"MLP，每个 token 只用其中几个。把不同的专家放在不同的卡上，token 通过 all-to-all 发到它要用的专家所在的卡，算完再发回来。
 
 ## 8. 组合起来：3D 并行
 
