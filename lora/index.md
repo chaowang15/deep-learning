@@ -35,7 +35,76 @@ LoRA（Low-Rank Adaptation，Hu 等人，ICLR 2022，论文 *LoRA: Low-Rank Adap
 - <a id="ref-3"></a>**[3] Diffusers LoRA 训练文档**：Hugging Face Diffusers: LoRA [huggingface.co/docs/diffusers/en/training/lora](https://huggingface.co/docs/diffusers/en/training/lora)。[第 5 节](#5-stable-diffusion-上的-lora) SD 上的训练脚本和加载方式。
 - <a id="ref-4"></a>**[4] DreamBooth**：Ruiz et al. *DreamBooth: Fine Tuning Text-to-Image Diffusion Models for Subject-Driven Generation*. CVPR 2023. [arxiv.org/abs/2208.12242](https://arxiv.org/abs/2208.12242)。[第 6 节](#6-经典应用一人物物体风格定制)的稀有 token 和先验保留损失。
 - <a id="ref-5"></a>**[5] AnimateDiff**：Guo et al. *AnimateDiff: Animate Your Personalized Text-to-Image Diffusion Models without Specific Tuning*. ICLR 2024. [arxiv.org/abs/2307.04725](https://arxiv.org/abs/2307.04725)。[第 7 节](#7-经典应用二视频生成里的-lora)的运动模块和 MotionLoRA；代码在 [guoyww/AnimateDiff](https://github.com/guoyww/AnimateDiff)。
-- <a id="ref-6"></a>**[6] QLoRA**：Dettmers et al. *QLoRA: Efficient Finetuning of Quantized LLMs*. NeurIPS 2023. [arxiv.org/abs/2305.14314](https://arxiv.org/abs/2305.14314)。[第 9 节](#9-常见变体与要点回顾)变体表里的第一行。
+- <a id="ref-6"></a>**[6] QLoRA**：Dettmers et al. *QLoRA: Efficient Finetuning of Quantized LLMs*. NeurIPS 2023. [arxiv.org/abs/2305.14314](https://arxiv.org/abs/2305.14314)。[第 9 节](#9-常见变体)变体表里的第一行。
+
+## 背景
+
+本节介绍后文用到的基础知识和基本概念。
+
+### 前置知识
+
+- **线性层和矩阵乘法**：一个线性层就是 $$y = W x$$，$$W$$ 是 $$d \times k$$ 的矩阵，见[神经网络基础](/deep-learning/nn-basics/)。
+- **矩阵的秩和 SVD**：秩是矩阵里线性无关的方向数；截断 SVD 给出最好的低秩近似，见[数学基础第 10.4 节](/deep-learning/math-foundation/#104-svd-与低秩近似)。
+- **注意力的 q / k / v 投影**：LoRA 最常加在这几个线性层上，见 [Transformer 篇](/deep-learning/transformer-study/)。
+- **Adam**：每个参数要额外存两份状态（一阶、二阶矩），见[神经网络基础第 5.1 节](/deep-learning/nn-basics/#51-从-sgd-到-adamw)。
+- **Stable Diffusion 的 U-Net**：第 5～7 节的应用对象，见 [Stable Diffusion 篇](/deep-learning/stable-diffusion/)。
+
+### 只学一个低秩的增量
+
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 250" role="img" aria-label="LoRA：冻结的大矩阵加上两个小矩阵的乘积">
+  <rect x="40" y="40" width="170" height="170" fill="#f2f4f7" stroke="#98a2b3"/>
+  <text x="125" y="120" text-anchor="middle" class="lane">W₀</text>
+  <text x="125" y="140" text-anchor="middle" class="sm">d × k，冻结</text>
+  <text x="125" y="232" text-anchor="middle" class="sm">768 × 768 = 589,824</text>
+  <text x="245" y="132" text-anchor="middle" class="lane">+</text>
+  <rect x="285" y="40" width="22" height="170" fill="#eef4ff" stroke="#2a6fdb"/>
+  <text x="296" y="30" text-anchor="middle" class="lane">B</text>
+  <text x="296" y="232" text-anchor="middle" class="sm">d × r</text>
+  <text x="330" y="132" text-anchor="middle" class="lane">×</text>
+  <rect x="350" y="114" width="170" height="22" fill="#ecfdf3" stroke="#12b76a"/>
+  <text x="435" y="105" text-anchor="middle" class="lane">A</text>
+  <text x="435" y="156" text-anchor="middle" class="sm">r × k</text>
+  <text x="435" y="232" text-anchor="middle" class="sm">r = 8：768×8 + 8×768 = 12,288</text>
+  <text x="640" y="95" text-anchor="middle">只训练 B 和 A</text>
+  <text x="640" y="118" text-anchor="middle" class="sm">B 初始化为 0：起点 = 原模型</text>
+  <text x="640" y="138" text-anchor="middle" class="sm">训练完可合并：W = W₀ + (α/r)·BA</text>
+  <text x="640" y="158" text-anchor="middle" class="sm">也可以不合并，按强度 s 开关</text>
+</svg>
+<figcaption>LoRA 不改动预训练权重 W₀，只在旁边学一个秩不超过 r 的增量 ΔW = (α/r)·BA。768 维的线性层、r = 8 时，可训练参数只有原来的 2%。</figcaption>
+</figure>
+
+### 数值示例：省了多少
+
+一个 $$768 \times 768$$ 的线性层（SD 1.5 文本编码器和很多注意力层的宽度）：
+
+- 全量微调：$$768 \times 768 = 589{,}824$$ 个可训练参数，Adam 还要再存两份，一共约 177 万个数；
+- LoRA $$r = 8$$：$$B$$ 是 $$768 \times 8$$，$$A$$ 是 $$8 \times 768$$，共 $$8 \times (768 + 768) = 12{,}288$$ 个，约为 2.1%，Adam 状态也跟着变成 2.1%；
+- 保存时只存 $$B$$、$$A$$：fp16 下约 24 KB，而这一层本身约 1.2 MB。
+
+LoRA 为什么不会损失太多效果：论文发现微调学到的权重增量 $$\Delta W$$ 本来就是“低秩”的，少数几个方向就包含了几乎全部变化（[第 2.5 节](#25-低秩为什么够论文的分析)）。
+
+### 一个可以运行的最小例子
+
+用 SVD 看一个低秩增量的能量集中在哪里，并验证 $$B = 0$$ 时 LoRA 层的输出和原层完全一样（[第 2.2 节](#22-初始化为什么-b--0)）：
+
+```python
+import torch
+
+torch.manual_seed(0)
+d, k, r = 768, 768, 8
+W0 = torch.randn(d, k) / k ** 0.5                       # 预训练权重（冻结）
+# 一个假想的“微调增量”：秩 8 的结构 + 很小的噪声
+dW = 0.01 * torch.randn(d, r) @ torch.randn(r, k) + 0.002 * torch.randn(d, k)
+S = torch.linalg.svdvals(dW)                            # 奇异值，从大到小
+print(round(((S[:r] ** 2).sum() / (S ** 2).sum()).item(), 3))   # 0.995：前 8 个方向几乎就是全部
+print(d * k, r * (d + k))                               # 589824 12288：参数少了 48 倍
+
+A = 0.01 * torch.randn(r, k)                            # LoRA：A 随机，B 为 0
+B = torch.zeros(d, r)
+x = torch.randn(4, k)
+print(torch.equal(x @ W0.T, x @ W0.T + (x @ A.T) @ B.T))       # True：训练开始时和原模型完全一样
+```
 
 ## 0. 全文路线
 
@@ -49,7 +118,8 @@ LoRA（Low-Rank Adaptation，Hu 等人，ICLR 2022，论文 *LoRA: Low-Rank Adap
 | 6 | 经典应用一：DreamBooth 式的人物/物体/风格定制 |
 | 7 | 经典应用二：视频生成，AnimateDiff 与 MotionLoRA |
 | 8 | 多个 LoRA 的组合、强度和合并；训练时的常见问题 |
-| 9 | 常见变体（QLoRA、DoRA、LoHa/LoKr 等），要点回顾 |
+| 9 | 常见变体（QLoRA、DoRA、LoHa/LoKr 等） |
+| 10–12 | 总结、自检、要点回顾 |
 
 **符号约定**：
 
@@ -724,7 +794,7 @@ def merge_loras_into(base_model_fn, loras, r=4, alpha=4.0):
 > 1. **合并顺序不影响结果，但强度会叠加。** 两个强度都为 1 的风格 LoRA 叠在一起，相当于总的风格更新幅度翻倍，容易过头。
 > 2. **合并进权重后就"拆不开"了。** 要保留随时调整、随时卸载的灵活性，就不要合并；要部署速度，就合并后另存一份。
 
-## 9. 常见变体与要点回顾
+## 9. 常见变体
 
 ### 9.1 常见变体
 
@@ -739,7 +809,50 @@ def merge_loras_into(base_model_fn, loras, r=4, alpha=4.0):
 
 最后一行说明 LoRA 不只能学"内容"，也能学"采样行为"：任何能表示成一个小的权重增量的能力，都可以做成 LoRA 来分发和组合。 [[6]](#ref-6)
 
-### 9.2 要点回顾
+## 10. 总结
+
+| 环节 | 做法 | 要点 |
+|---|---|---|
+| 前向 | $$h = W_0 x + \frac{\alpha}{r} B A x$$ | $$W_0$$ 冻结，只训练 $$B$$（$$d \times r$$）和 $$A$$（$$r \times k$$） |
+| 初始化 | $$A$$ 随机，$$B = 0$$ | 起点和原模型完全一样，两个矩阵都能得到梯度 |
+| 缩放 | 乘 $$\alpha / r$$ | 换 $$r$$ 时不必重调学习率 |
+| 训练 | 学习率约为全量微调的 10 倍 | 省梯度、优化器状态和存储，不省激活 |
+| 推理 | 合并 $$W = W_0 + s\,\Delta W$$，或不合并按强度 $$s$$ 开关 | 合并后零额外开销；$$s = 0$$ 精确回到原模型 |
+| 插在哪 | SD：注意力的 q / k / v / out（可加卷积层）；LLM：注意力和 MLP 的线性层 | SD 1.5 上 $$r = 4$$ 约 80 万参数 |
+| 本文实验 | FashionMNIST 小扩散模型学“线稿风格” | $$r = 4$$ 用 5.6% 的参数达到全量微调的大部分效果，$$r = 16$$ 基本持平 |
+
+## 11. 自检
+
+1. 全量微调一个大模型，显存和存储都花在哪里？LoRA 省掉了哪些，没省掉哪些？
+2. 一个 $$d \times k$$ 的线性层加上秩为 $$r$$ 的 LoRA，可训练参数是多少？背景里 $$768 \times 768$$、$$r = 8$$ 时是多少？
+3. 为什么 $$B$$ 初始化为 0、$$A$$ 随机？如果两者都初始化为 0 会怎样？
+4. $$\alpha / r$$ 缩放的作用是什么？
+5. LoRA 合并进权重之后，推理速度和原模型一样吗？不合并有什么好处？
+6. 为什么低秩的增量就够用？
+7. LoRA 的学习率为什么通常要比全量微调大？
+8. 推理时强度 $$s = 0$$ 时，输出和底模完全相同吗？全量微调能做到这一点吗？
+9. DreamBooth 的“先验保留损失”解决什么问题？
+10. AnimateDiff 为什么可以直接复用社区训练的图像 LoRA？
+11. 两个 LoRA 叠加时为什么可能互相干扰？怎么缓解？
+
+<details markdown="1">
+<summary>参考答案</summary>
+
+1. 参数本身、梯度、优化器状态（Adam 每个参数两份）、激活，以及每个任务保存一整份模型。LoRA 省掉了绝大部分梯度和优化器状态，以及存储（只存 $$B$$、$$A$$）；没省掉前向的激活，也仍然要加载整个底模。
+2. $$r(d + k)$$。$$8 \times (768 + 768) = 12{,}288$$，约为 $$768^2$$ 的 2.1%。
+3. $$B = 0$$ 让 $$\Delta W = 0$$，训练开始时模型和原模型完全一样，不会一上来破坏预训练的能力；$$A$$ 随机保证 $$B$$ 的梯度 $$\propto (A x)$$ 不为 0。两者都为 0 时，两个矩阵的梯度都是 0，永远学不动。
+4. 让 $$\Delta W$$ 的尺度不随 $$r$$ 改变，换 $$r$$ 时不必重新调学习率；通常取 $$\alpha = r$$ 或 $$2r$$。
+5. 一样：合并后就是一个普通的 $$d \times k$$ 矩阵，没有额外计算。不合并的好处是可以随时调强度、切换或叠加不同的 LoRA，底模只存一份。
+6. 预训练模型已经学会了大部分能力，微调主要是放大一些已有但没被强调的方向，所以 $$\Delta W$$ 的有效秩很低；论文测得 $$r$$ 很小时效果已经接近全量微调。
+7. $$B$$ 从 0 开始，$$\Delta W$$ 起初很小，且可训练的参数少、更新的方向受限；用全量微调的小学习率时收敛很慢。常见设置是全量 $$10^{-5}$$～$$10^{-4}$$、LoRA $$10^{-4}$$～$$10^{-3}$$。
+8. 完全相同（本文实验里 `torch.equal` 为真），因为底模权重一个都没改。全量微调改了所有权重，要回到原模型只能重新加载原来的权重。
+9. 只用几张某个物体的照片微调时，模型会把整个类别（例如所有的狗）都画成这一只，并失去多样性（语言漂移）。先验保留损失用原模型自己生成的同类图像一起训练，让模型保留对整个类别的理解。
+10. AnimateDiff 冻结图像模型，只额外训练插入的时间（运动）模块；图像 LoRA 修改的是空间层的权重，和运动模块互不冲突，所以可以直接挂在同一个底模上。
+11. 两个 LoRA 都是加在同一批权重上的增量，学到的方向可能重叠或冲突，叠加后某些特征被过度放大或互相抵消。缓解办法是降低各自的强度、只在部分层上叠加，或者用专门的合并方法。
+
+</details>
+
+## 12. 要点回顾
 
 - LoRA 冻结 $$W_0$$，只学一个低秩增量 $$\Delta W = \frac{\alpha}{r} B A$$；参数从 $$dk$$ 降到 $$r(d + k)$$。
 - $$B$$ 初始化为 0、$$A$$ 随机：起点和原模型完全一样，并且两个矩阵都能学。
