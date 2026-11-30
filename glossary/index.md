@@ -45,7 +45,9 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **SwiGLU** | Swish-gated linear unit | 用 SiLU 做门的门控 MLP，Llama 等现代 LLM 的标准 MLP。 | [从 GPT-2 到 Llama · 5. SwiGLU](/deep-learning/gpt2-to-llama/#5-swiglu)<br>另见 [神经网络基础 · 1.3 常用激活函数](/deep-learning/nn-basics/#13-常用激活函数) |
 | **softmax** |  | 把一组实数变成和为 1 的概率。 | [神经网络基础 · 2.1 logits 与 softmax](/deep-learning/nn-basics/#21-logits-与-softmax) |
 | **logits** |  | softmax 之前的原始分数。 | [神经网络基础 · 2.1 logits 与 softmax](/deep-learning/nn-basics/#21-logits-与-softmax) |
-| **autograd** | automatic differentiation | 按链式法则自动计算梯度。 | [神经网络基础 · 3. 反向传播与 autograd](/deep-learning/nn-basics/#3-反向传播与-autograd) |
+| **autograd** | automatic differentiation | 按链式法则自动计算梯度。 | [神经网络基础 · 3. 反向传播与 autograd](/deep-learning/nn-basics/#3-反向传播与-autograd)<br>另见 [GPT-2 从零实现 · 12. 手写反向传播：不用 autograd 训练 GPT](/deep-learning/gpt2-from-scratch/#12-手写反向传播不用-autograd-训练-gpt) |
+| **梯度检查** | gradient check | 用有限差分或另一套实现核对手写梯度是否正确。 | [神经网络基础 · 3.1 计算图和链式法则](/deep-learning/nn-basics/#31-计算图和链式法则)<br>另见 [GPT-2 从零实现 · 12.8 拼成整个 GPT，和 autograd 对照](/deep-learning/gpt2-from-scratch/#128-拼成整个-gpt和-autograd-对照) |
+| **向量-雅可比积** | vector-Jacobian product | 上游梯度乘以雅可比矩阵；反向传播每一层只算这个乘积，不构造雅可比本身。 | [GPT-2 从零实现 · 12.2 每一层的接口：前向存缓存，反向收梯度](/deep-learning/gpt2-from-scratch/#122-每一层的接口前向存缓存反向收梯度) |
 | **零初始化** | zero initialization | 把新加模块的最后一层初始化为 0，让它一开始什么都不做。 | [神经网络基础 · 4.2 零初始化：让新模块从”什么都不做”开始](/deep-learning/nn-basics/#42-零初始化让新模块从什么都不做开始)<br>另见 [ControlNet · 2.3 为什么要零初始化](/deep-learning/controlnet/#23-为什么要零初始化)；[DiT · 4.4 adaLN-Zero：每个 block 从恒等映射开始](/deep-learning/dit/#44-adaln-zero每个-block-从恒等映射开始) |
 | **交叉熵** | cross-entropy | 真实类别的负对数概率，分类和语言模型的标准损失。 | [神经网络基础 · 2.2 交叉熵与 one-hot](/deep-learning/nn-basics/#22-交叉熵与-one-hot) |
 | **梯度消失** | vanishing gradients | 梯度在深层网络里逐层连乘后变得极小或极大，导致训练失败。 | [神经网络基础 · 3.3 梯度消失与爆炸](/deep-learning/nn-basics/#33-梯度消失与爆炸) |
@@ -131,6 +133,8 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **温度** | temperature | 采样前把 logits 除以 T：T 越小越确定，越大越随机。 | [LLM 基础 · 5.3 温度](/deep-learning/llm-basics/#53-温度) |
 | **top-p** | nucleus sampling | 只在累积概率达到 p 的最小 token 集合里采样。 | [LLM 基础 · 5.4 top-k 和 top-p](/deep-learning/llm-basics/#54-top-k-和-top-p) |
 | **top-k** | top-k sampling | 只在概率最高的 k 个 token 里采样。 | [LLM 基础 · 5.4 top-k 和 top-p](/deep-learning/llm-basics/#54-top-k-和-top-p) |
+| **MoE** | mixture of experts | 把 FFN 换成多个专家，每个 token 由路由只选其中几个计算；参数多而每个 token 的计算少。 | [混合专家模型 MoE · 2. MoE 层](/deep-learning/moe/#2-moe-层) |
+| **负载均衡** | load balancing (MoE) | 让 MoE 的各个专家分到差不多的 token，常用辅助损失或选专家时的偏置。 | [混合专家模型 MoE · 3. 负载均衡](/deep-learning/moe/#3-负载均衡) |
 | **beam search** |  | 每步保留若干个得分最高的候选序列的解码方法。 | [LLM 基础 · 5.2 贪心和 beam search](/deep-learning/llm-basics/#52-贪心和-beam-search) |
 | **scaling law** |  | 损失随参数量、数据量、算力按幂律下降的经验规律。 | [LLM 基础 · 6.1 损失随规模按幂律下降](/deep-learning/llm-basics/#61-损失随规模按幂律下降) |
 | **Chinchilla** |  | 给定算力下参数量和训练 token 数的最优配比，约 1:20。 | [LLM 基础 · 6.2 Chinchilla：算力最优的配比](/deep-learning/llm-basics/#62-chinchilla算力最优的配比) |

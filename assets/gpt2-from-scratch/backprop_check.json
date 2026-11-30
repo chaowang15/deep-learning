@@ -1,0 +1,43 @@
+{
+ "layers": {
+  "LayerNorm": 5.174704711587315e-16,
+  "GELU (tanh)": 6.018139238239133e-16,
+  "causal attention (softmax)": 2.6214683119693334e-16,
+  "softmax + cross-entropy": 1.4008791196197503e-16,
+  "Linear": 1.2215443759235677e-16
+ },
+ "params": {
+  "transformer.wte.weight": 3.486479644954429e-16,
+  "transformer.wpe.weight": 3.7995225885309167e-16,
+  "transformer.h.0.ln_1.weight": 4.398163785404217e-16,
+  "transformer.h.0.ln_1.bias": 5.679050911764062e-16,
+  "transformer.h.0.attn.c_attn.weight": 4.3124417099624984e-16,
+  "transformer.h.0.attn.c_attn.bias": 3.0512332600931224e-16,
+  "transformer.h.0.attn.c_proj.weight": 4.573132933739973e-16,
+  "transformer.h.0.attn.c_proj.bias": 4.779141943402454e-16,
+  "transformer.h.0.ln_2.weight": 5.430343775282532e-16,
+  "transformer.h.0.ln_2.bias": 5.117012811484271e-16,
+  "transformer.h.0.mlp.c_fc.weight": 5.213035040265482e-16,
+  "transformer.h.0.mlp.c_fc.bias": 5.776829396823442e-16,
+  "transformer.h.0.mlp.c_proj.weight": 4.537703037648149e-16,
+  "transformer.h.0.mlp.c_proj.bias": 3.5394606590427824e-16,
+  "transformer.h.1.ln_1.weight": 3.417175673888567e-16,
+  "transformer.h.1.ln_1.bias": 6.405629888119826e-16,
+  "transformer.h.1.attn.c_attn.weight": 2.7018531710749616e-16,
+  "transformer.h.1.attn.c_attn.bias": 3.7568678459960466e-16,
+  "transformer.h.1.attn.c_proj.weight": 2.8584036195847175e-16,
+  "transformer.h.1.attn.c_proj.bias": 3.1839177003688646e-16,
+  "transformer.h.1.ln_2.weight": 6.602024951050481e-16,
+  "transformer.h.1.ln_2.bias": 5.2688669641333875e-16,
+  "transformer.h.1.mlp.c_fc.weight": 4.348223503165256e-16,
+  "transformer.h.1.mlp.c_fc.bias": 4.454984996792976e-16,
+  "transformer.h.1.mlp.c_proj.weight": 3.2620603024711374e-16,
+  "transformer.h.1.mlp.c_proj.bias": 3.16564385329976e-16,
+  "transformer.ln_f.weight": 4.4275578166863304e-16,
+  "transformer.ln_f.bias": 2.9054286093795247e-16
+ },
+ "fd_layernorm": 4.55199848387907e-10,
+ "fd_attention": 5.384549359271266e-10,
+ "loss_numpy": 3.893128398209826,
+ "loss_torch": 3.893128398209826
+}

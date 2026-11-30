@@ -39,7 +39,9 @@
     - {term: "SwiGLU", en: "Swish-gated linear unit", gloss: "用 SiLU 做门的门控 MLP，Llama 等现代 LLM 的标准 MLP。", home: "/gpt2-to-llama/#sec-5", also: ["/nn-basics/#sec-1.3"]}
     - {term: "softmax", en: "", gloss: "把一组实数变成和为 1 的概率。", home: "/nn-basics/#sec-2.1"}
     - {term: "logits", en: "", gloss: "softmax 之前的原始分数。", home: "/nn-basics/#sec-2.1"}
-    - {term: "autograd", en: "automatic differentiation", aka: ["反向传播"], gloss: "按链式法则自动计算梯度。", home: "/nn-basics/#sec-3"}
+    - {term: "autograd", en: "automatic differentiation", aka: ["反向传播"], gloss: "按链式法则自动计算梯度。", home: "/nn-basics/#sec-3", also: ["/gpt2-from-scratch/#sec-12"]}
+    - {term: "梯度检查", en: "gradient check", aka: ["gradient check"], gloss: "用有限差分或另一套实现核对手写梯度是否正确。", home: "/nn-basics/#sec-3.1", also: ["/gpt2-from-scratch/#sec-12.8"]}
+    - {term: "向量-雅可比积", en: "vector-Jacobian product", aka: ["vector-Jacobian product"], gloss: "上游梯度乘以雅可比矩阵；反向传播每一层只算这个乘积，不构造雅可比本身。", home: "/gpt2-from-scratch/#sec-12.2"}
     - {term: "零初始化", en: "zero initialization", gloss: "把新加模块的最后一层初始化为 0，让它一开始什么都不做。", home: "/nn-basics/#sec-4.2", also: ["/controlnet/#sec-2.3", "/dit/#sec-4.4"]}
     - {term: "交叉熵", en: "cross-entropy", aka: ["cross entropy", "cross-entropy"], gloss: "真实类别的负对数概率，分类和语言模型的标准损失。", home: "/nn-basics/#sec-2.2"}
     - {term: "梯度消失", en: "vanishing gradients", aka: ["梯度爆炸"], gloss: "梯度在深层网络里逐层连乘后变得极小或极大，导致训练失败。", home: "/nn-basics/#sec-3.3"}
