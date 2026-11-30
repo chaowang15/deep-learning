@@ -330,8 +330,8 @@ fake = rng.normal(0.5, 0.8, 100_000)
 fid_1d = (real.mean() - fake.mean()) ** 2 + (real.std() - fake.std()) ** 2
 print(round(fid_1d, 3))                                     # 0.291，理论值 0.29
 
-def inception_score(p):                                     # p: (N, C)，分类器对每张图的 softmax 输出
-    py = p.mean(0)                                          # 边缘分布 p(y)
+def inception_score(p):  # p: (N, C)，分类器对每张图的 softmax 输出
+    py = p.mean(0)       # 边缘分布 p(y)
     kl = (p * (np.log(p + 1e-12) - np.log(py + 1e-12))).sum(1)
     return np.exp(kl.mean())
 
@@ -411,8 +411,8 @@ def inception_score(probs, splits=10, eps=1e-12):
     """probs: (N, C) softmax outputs. Averaged over `splits` chunks, as in the paper."""
     scores = []
     for p in np.array_split(probs, splits):
-        py = p.mean(0, keepdims=True)                                   # 边缘分布 p(y)
-        kl = (p * (np.log(p + eps) - np.log(py + eps))).sum(1)          # 每张图的 KL(p(y|x) || p(y))
+        py = p.mean(0, keepdims=True)                           # 边缘分布 p(y)
+        kl = (p * (np.log(p + eps) - np.log(py + eps))).sum(1)  # 每张图的 KL(p(y|x) || p(y))
         scores.append(np.exp(kl.mean()))
     return float(np.mean(scores)), float(np.std(scores))
 ```

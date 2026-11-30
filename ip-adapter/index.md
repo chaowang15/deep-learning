@@ -103,7 +103,8 @@ def decoupled(lam):
 
 z_text_only = F.scaled_dot_product_attention(q, k_txt, v_txt)
 print(torch.equal(decoupled(0.0), z_text_only))           # True：λ = 0 精确退回原模型
-print(round((decoupled(1.0) - z_text_only).norm().item(), 2))  # λ = 1：输出明显改变，图像分支开始起作用
+# λ = 1：输出明显改变，图像分支开始起作用
+print(round((decoupled(1.0) - z_text_only).norm().item(), 2))
 ```
 
 ## 0. 全文路线
@@ -294,7 +295,8 @@ class IPCrossAttention(nn.Module):
         b = self.base
         q = b.split_heads(b.to_q(x))                             # 共用的 Q，[B, h, N, d]
         out_text = self.attend(q, b.to_k(text), b.to_v(text))                # Attn(Q, K, V)
-        out_image = self.attend(q, self.to_k_ip(image), self.to_v_ip(image))  # Attn(Q, K', V')
+        # Attn(Q, K', V')
+        out_image = self.attend(q, self.to_k_ip(image), self.to_v_ip(image))
         out = out_text + self.scale * out_image                  # Z = Z_text + λ·Z_image
         return b.to_out(out.transpose(1, 2).reshape(x.shape))    # 不在这里加残差
 
@@ -404,11 +406,13 @@ def ip_adapter_training_step(batch, vae, text_encoder, image_encoder, unet, imag
     r = torch.rand(B, device=latents.device)
     drop_image = (r < 0.05) | ((r >= 0.10) & (r < 0.15))
     drop_text = (r >= 0.05) & (r < 0.15)
-    image_embeds = torch.where(drop_image[:, None], torch.zeros_like(image_embeds), image_embeds)
+    image_embeds = torch.where(drop_image[:, None], torch.zeros_like(image_embeds),
+                               image_embeds)
     text = torch.where(drop_text[:, None, None], empty_text.expand_as(text), text)
 
     noise = torch.randn_like(latents)
-    t = torch.randint(0, noise_scheduler.config.num_train_timesteps, (B,), device=latents.device)
+    t = torch.randint(0, noise_scheduler.config.num_train_timesteps, (B,),
+                      device=latents.device)
     noisy = noise_scheduler.add_noise(latents, noise, t)
 
     context = torch.cat([text, image_proj(image_embeds)], dim=1)  # [B, 81, 768]
@@ -499,7 +503,8 @@ from diffusers import ControlNetModel, StableDiffusionControlNetPipeline
 controlnet = ControlNetModel.from_pretrained(
     "lllyasviel/sd-controlnet-canny", torch_dtype=torch.float16)
 pipe = StableDiffusionControlNetPipeline.from_pretrained(
-    "stable-diffusion-v1-5/stable-diffusion-v1-5", controlnet=controlnet, torch_dtype=torch.float16,
+    "stable-diffusion-v1-5/stable-diffusion-v1-5", controlnet=controlnet,
+    torch_dtype=torch.float16,
 ).to("cuda")
 pipe.load_ip_adapter("h94/IP-Adapter", subfolder="models", weight_name="ip-adapter_sd15.bin")
 pipe.set_ip_adapter_scale(0.7)

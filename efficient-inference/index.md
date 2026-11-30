@@ -102,11 +102,11 @@ def decode_tokens_per_s(params, bytes_per_param=2, hbm_tb_s=2.0):
 def kv_cache_mb_per_token(layers, kv_heads, head_dim, bytes_per=2):
     return 2 * layers * kv_heads * head_dim * bytes_per / 2**20  # K 和 V
 
-print(round(decode_tokens_per_s(7e9)))                       # 143：A100 上 7B 模型 batch=1 的上限
+print(round(decode_tokens_per_s(7e9)))     # 143：A100 上 7B 模型 batch=1 的上限
 print(round(decode_tokens_per_s(7e9, bytes_per_param=0.5)))  # 571：4 位量化后
-print(kv_cache_mb_per_token(32, 32, 128))                    # 0.5：Llama 2 7B
-print(kv_cache_mb_per_token(80, 8, 128),                     # 0.3125：Llama 2 70B（GQA）
-      kv_cache_mb_per_token(80, 64, 128))                    # 2.5：如果是普通多头注意力
+print(kv_cache_mb_per_token(32, 32, 128))  # 0.5：Llama 2 7B
+print(kv_cache_mb_per_token(80, 8, 128),   # 0.3125：Llama 2 70B（GQA）
+      kv_cache_mb_per_token(80, 64, 128))  # 2.5：如果是普通多头注意力
 ```
 
 ## 0. 全文路线
@@ -476,7 +476,8 @@ def one_step():
     return rng.choice(5, p=r), False
 
 out = [one_step() for _ in range(200_000)]
-print(np.bincount([o[0] for o in out], minlength=5) / len(out))   # ≈ [0.4 0.25 0.2 0.1 0.05]，和 p 一样
+# ≈ [0.4 0.25 0.2 0.1 0.05]，和 p 一样
+print(np.bincount([o[0] for o in out], minlength=5) / len(out))
 print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700 0.7：接受率
 ```
 

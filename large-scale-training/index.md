@@ -164,7 +164,8 @@ def model_states_gb(params, zero_stage=0, n_gpus=1):
     return (p + g + o) / 1e9
 
 def activations_gb(layers, seq, micro_batch, hidden, heads, flash=True):
-    per_layer = seq * micro_batch * hidden * (34 + (0 if flash else 5 * heads * seq / hidden))
+    per_layer = seq * micro_batch * hidden * (34
+                                              + (0 if flash else 5 * heads * seq / hidden))
     return layers * per_layer / 1e9
 
 def train_days(params, tokens, n_gpus, peak_tflops=312, mfu=0.4):
@@ -520,7 +521,8 @@ def main():
     sampler = DistributedSampler(dataset, num_replicas=world, rank=rank, shuffle=True)
     loader = DataLoader(dataset, batch_size=global_batch // world, sampler=sampler)
 
-    model = DDP(make_model().cuda(), device_ids=[local_rank])   # ④ 包一层 DDP：广播初始参数、注册梯度 hook
+    # ④ 包一层 DDP：广播初始参数、注册梯度 hook
+    model = DDP(make_model().cuda(), device_ids=[local_rank])
     opt = torch.optim.AdamW(model.parameters(), lr=3e-4)
 
     for epoch in range(num_epochs):
@@ -610,7 +612,8 @@ DDP 里每张卡都存着**完整**的参数、梯度和优化器状态。$$N$$ 
 **FSDP**（Fully Sharded Data Parallel）是 PyTorch 内置的 ZeRO-3 实现（也可以配置成相当于 ZeRO-2 的模式）。它按"单元"（通常是一个 Transformer block）切分和收集参数：前向到某个 block 时 all-gather 这个 block 的参数，同时预取下一个 block 的参数，让通信和计算重叠。
 
 ```python
-from torch.distributed.fsdp import fully_shard, MixedPrecisionPolicy   # PyTorch 2.x 的 FSDP2 接口
+# PyTorch 2.x 的 FSDP2 接口
+from torch.distributed.fsdp import fully_shard, MixedPrecisionPolicy
 
 mp = MixedPrecisionPolicy(param_dtype=torch.bfloat16, reduce_dtype=torch.float32)
 for block in model.blocks:
@@ -679,7 +682,7 @@ y_full = F.gelu(x @ A) @ B
 
 A_shards = A.chunk(t, dim=1)                 # 按列切：每份 (h, 4h/t)
 B_shards = B.chunk(t, dim=0)                 # 按行切：每份 (4h/t, h)
-y_tp = sum(F.gelu(x @ A_i) @ B_i for A_i, B_i in zip(A_shards, B_shards))   # sum = all-reduce
+y_tp = sum(F.gelu(x @ A_i) @ B_i for A_i, B_i in zip(A_shards, B_shards))  # sum = all-reduce
 print((y_tp - y_full).abs().max().item())    # 2.8e-14
 ```
 

@@ -214,10 +214,11 @@ h = I // p
 # [B, C, I, I] -> [B, N, C·p·p]
 patches = z.reshape(B, C, h, p, h, p).permute(0, 2, 4, 1, 3, 5).reshape(B, h * h, C * p * p)
 tok_lin = patches @ conv.weight.reshape(D, -1).T + conv.bias
-print(torch.allclose(tok_conv, tok_lin, atol=1e-5))         # True：stride=p 的卷积就是逐块的线性层
+print(torch.allclose(tok_conv, tok_lin, atol=1e-5))  # True：stride=p 的卷积就是逐块的线性层
 
 # unpatchify：每个 token 带 p·p·C 个数，按 (行块, 列块, 块内行, 块内列, 通道) 放回
-x = z.reshape(B, C, h, p, h, p).permute(0, 2, 4, 3, 5, 1).reshape(B, h * h, p * p * C)   # 模拟网络输出
+# 模拟网络输出
+x = z.reshape(B, C, h, p, h, p).permute(0, 2, 4, 3, 5, 1).reshape(B, h * h, p * p * C)
 x = x.reshape(B, h, h, p, p, C)
 img = torch.einsum("nhwpqc->nchpwq", x).reshape(B, C, h * p, h * p)
 print(torch.equal(img, z))                                   # True
@@ -277,12 +278,13 @@ $$
 
 ```python
 def forward(self, z_t, t, y):
-    x = self.x_embedder(z_t).flatten(2).transpose(1, 2) + self.pos_embed   # [B, N, D]，式 (1) 第一行
-    c = self.t_embedder(t) + self.y_embedder(y, self.training)             # [B, D]，第二行
+    # [B, N, D]，式 (1) 第一行
+    x = self.x_embedder(z_t).flatten(2).transpose(1, 2) + self.pos_embed
+    c = self.t_embedder(t) + self.y_embedder(y, self.training)  # [B, D]，第二行
     for blk in self.blocks:                                                 # 第三行，L 次
         x = blk(x, c)
-    x = self.final_layer(x, c)                                              # [B, N, p*p*C_out]
-    return self.unpatchify(x)                                               # [B, C_out, I, I]，第四行
+    x = self.final_layer(x, c)  # [B, N, p*p*C_out]
+    return self.unpatchify(x)   # [B, C_out, I, I]，第四行
 ```
 
 和 U-Net 相比，这里没有下采样、上采样和 skip connection：所有 block 都在同一个分辨率（$$N$$ 个 token）上工作，每个 token 从第一层起就能通过注意力看到全图。
@@ -314,9 +316,10 @@ import numpy as np
 def get_2d_sincos_pos_embed(D, grid_size):
     """固定的二维 sin-cos 位置编码：[grid*grid, D]。前 D/2 维编码列号，后 D/2 维编码行号。"""
     def emb_1d(d, pos):                                            # pos: [M] -> [M, d]
-        omega = 1.0 / 10000 ** (np.arange(d // 2, dtype=np.float64) / (d / 2.0))   # ω_i，[d/2]
-        out = np.einsum("m,d->md", pos.reshape(-1), omega)                         # m·ω_i，[M, d/2]
-        return np.concatenate([np.sin(out), np.cos(out)], axis=1)                  # [M, d]
+        # ω_i，[d/2]
+        omega = 1.0 / 10000 ** (np.arange(d // 2, dtype=np.float64) / (d / 2.0))
+        out = np.einsum("m,d->md", pos.reshape(-1), omega)         # m·ω_i，[M, d/2]
+        return np.concatenate([np.sin(out), np.cos(out)], axis=1)  # [M, d]
     ar = np.arange(grid_size, dtype=np.float64)
     g0, g1 = np.meshgrid(ar, ar, indexing="xy")             # g0 = 列号，g1 = 行号
     return np.concatenate([emb_1d(D // 2, g0), emb_1d(D // 2, g1)], axis=1)       # [N, D]
@@ -469,14 +472,17 @@ class DiTBlock(nn.Module):
     """adaLN-Zero block，式 (3)。x: [B, N, D]，c: [B, D]。"""
     def __init__(self, D, heads, mlp_ratio=4.0):
         super().__init__()
-        self.norm1 = nn.LayerNorm(D, elementwise_affine=False, eps=1e-6)   # 不带 γ、β，由 adaLN 提供
-        self.attn = Attention(D, heads)                                      # 标准多头 self-attention
+        # 不带 γ、β，由 adaLN 提供
+        self.norm1 = nn.LayerNorm(D, elementwise_affine=False, eps=1e-6)
+        self.attn = Attention(D, heads)  # 标准多头 self-attention
         self.norm2 = nn.LayerNorm(D, elementwise_affine=False, eps=1e-6)
         self.mlp = Mlp(D, mlp_ratio)                                          # D -> 4D -> D
-        self.adaLN_modulation = nn.Sequential(nn.SiLU(), nn.Linear(D, 6 * D))  # c -> 6 个 [B, D]
+        # c -> 6 个 [B, D]
+        self.adaLN_modulation = nn.Sequential(nn.SiLU(), nn.Linear(D, 6 * D))
 
     def forward(self, x, c):
-        shift1, scale1, gate1, shift2, scale2, gate2 = self.adaLN_modulation(c).chunk(6, dim=1)
+        shift1, scale1, gate1, shift2, scale2, gate2 = self.adaLN_modulation(c).chunk(6,
+                                                                                      dim=1)
         # 式 (3) 第一行、第二行
         x = x + gate1.unsqueeze(1) * self.attn(modulate(self.norm1(x), shift1, scale1))
         x = x + gate2.unsqueeze(1) * self.mlp(modulate(self.norm2(x), shift2, scale2))
@@ -534,7 +540,7 @@ def unpatchify(self, x):
     B, p, c, h = x.shape[0], self.p, self.out_channels, self.grid       # h = I / p
     # 每个 token 的 p*p*C 个数按 (块内行, 块内列, 通道) 排列
     x = x.reshape(B, h, h, p, p, c)
-    x = torch.einsum("nhwpqc->nchpwq", x)                                 # [B, C, h, p, w, p]
+    x = torch.einsum("nhwpqc->nchpwq", x)  # [B, C, h, p, w, p]
     return x.reshape(B, c, h * p, h * p)
 ```
 
@@ -542,19 +548,21 @@ def unpatchify(self, x):
 
 ```python
 class DiT(nn.Module):
-    def __init__(self, input_size=32, patch_size=2, in_channels=4, hidden_size=1152, depth=28,
+    def __init__(self, input_size=32, patch_size=2, in_channels=4, hidden_size=1152,
+                 depth=28,
                  num_heads=16, num_classes=1000, class_dropout_prob=0.1, learn_sigma=True):
         super().__init__()
         self.p, self.C = patch_size, in_channels
         self.out_channels = in_channels * 2 if learn_sigma else in_channels      # ε（和 Σ）
         D = hidden_size
         # patchify：kernel = stride = p 的卷积
-        self.x_embedder = nn.Conv2d(in_channels, D, kernel_size=patch_size, stride=patch_size)
+        self.x_embedder = nn.Conv2d(in_channels, D, kernel_size=patch_size,
+                                    stride=patch_size)
         self.t_embedder = TimestepEmbedder(D)
         self.y_embedder = LabelEmbedder(num_classes, D, class_dropout_prob)
         self.grid = input_size // patch_size                                      # I / p
         self.register_buffer("pos_embed", torch.from_numpy(
-            get_2d_sincos_pos_embed(D, self.grid)).float().unsqueeze(0))         # [1, N, D]，固定
+            get_2d_sincos_pos_embed(D, self.grid)).float().unsqueeze(0))  # [1, N, D]，固定
         self.blocks = nn.ModuleList([DiTBlock(D, num_heads) for _ in range(depth)])
         self.final_layer = FinalLayer(D, patch_size, self.out_channels)
         self.initialize_weights()
@@ -575,7 +583,7 @@ class DiT(nn.Module):
             nn.init.zeros_(blk.adaLN_modulation[-1].bias)
         nn.init.zeros_(self.final_layer.adaLN_modulation[-1].weight)
         nn.init.zeros_(self.final_layer.adaLN_modulation[-1].bias)
-        nn.init.zeros_(self.final_layer.linear.weight)                            # 初始输出为 0
+        nn.init.zeros_(self.final_layer.linear.weight)  # 初始输出为 0
         nn.init.zeros_(self.final_layer.linear.bias)
 
     # forward 见第 2 节，unpatchify 见第 4.6 节
@@ -621,7 +629,8 @@ class DiT(nn.Module):
 ```python
 from torch.utils.flop_counter import FlopCounterMode
 
-m = DiT(input_size=32, patch_size=2, in_channels=4, hidden_size=1152, depth=28, num_heads=16).eval()
+m = DiT(input_size=32, patch_size=2, in_channels=4, hidden_size=1152, depth=28,
+        num_heads=16).eval()
 print(sum(p.numel() for p in m.parameters()) / 1e6)              # 674.8（M）
 with FlopCounterMode(display=False) as fc, torch.no_grad():
     m(torch.randn(1, 4, 32, 32), torch.tensor([500]), torch.tensor([1]))

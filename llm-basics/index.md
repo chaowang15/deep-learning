@@ -96,7 +96,8 @@ counts.index_put_((ids[:-1], ids[1:]), torch.ones(len(ids) - 1), accumulate=True
 P = counts / counts.sum(1, keepdim=True)          # P[a, b] = p(下一个是 b | 当前是 a)
 
 nll = -P[ids[:-1], ids[1:]].log().mean()          # 每个字符的平均交叉熵
-print(f"loss {nll:.3f} nats, perplexity {nll.exp():.2f}, uniform {torch.log(torch.tensor(V)):.3f}")
+print(f"loss {nll:.3f} nats, perplexity {nll.exp():.2f}, "
+      f"uniform {torch.log(torch.tensor(V)):.3f}")
 
 g = torch.Generator().manual_seed(0)
 x = [stoi["h"]]

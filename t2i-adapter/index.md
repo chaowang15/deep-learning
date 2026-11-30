@@ -87,9 +87,9 @@ import torch
 import torch.nn as nn
 
 torch.manual_seed(0)
-cond = torch.rand(1, 3, 512, 512)                   # 条件图（边缘、深度……），范围 [0, 1]
-x = nn.PixelUnshuffle(8)(cond)                      # 每 8x8 的像素块搬到通道维
-print(tuple(x.shape))                               # (1, 192, 64, 64)：和 SD 的 latent 同分辨率
+cond = torch.rand(1, 3, 512, 512)  # 条件图（边缘、深度……），范围 [0, 1]
+x = nn.PixelUnshuffle(8)(cond)     # 每 8x8 的像素块搬到通道维
+print(tuple(x.shape))              # (1, 192, 64, 64)：和 SD 的 latent 同分辨率
 
 calls = {"adapter": 0, "controlnet": 0}
 adapter = nn.Conv2d(192, 320, 1)                    # 代替真正的 adapter：只看条件图
@@ -328,8 +328,9 @@ class FullAdapter(nn.Module):
     [B,320,64,64] [B,640,32,32] [B,1280,16,16] [B,1280,8,8]"""
     def __init__(self, in_channels=3, channels=(320, 640, 1280, 1280), downscale_factor=8):
         super().__init__()
-        self.unshuffle = nn.PixelUnshuffle(downscale_factor)    # 512×512×3 → 64×64×192，无参数
-        self.conv_in = nn.Conv2d(in_channels * downscale_factor ** 2, channels[0], 3, padding=1)
+        self.unshuffle = nn.PixelUnshuffle(downscale_factor)  # 512×512×3 → 64×64×192，无参数
+        self.conv_in = nn.Conv2d(in_channels * downscale_factor ** 2, channels[0], 3,
+                                 padding=1)
         self.body = nn.ModuleList([
             AdapterBlock(channels[0], channels[0]),
             AdapterBlock(channels[0], channels[1], down=True),
@@ -349,7 +350,8 @@ class FullAdapter(nn.Module):
 ```python
 adapter = FullAdapter()
 print(sum(p.numel() for p in adapter.parameters()))             # 77369280，约 77M，和论文一致
-print(sum(p.numel() for p in FullAdapter(in_channels=1).parameters()))   # 77000640（草图、Canny）
+# 77000640（草图、Canny）
+print(sum(p.numel() for p in FullAdapter(in_channels=1).parameters()))
 with torch.no_grad():
     print([tuple(f.shape) for f in adapter(torch.randn(1, 3, 512, 512))])
 # [(1, 320, 64, 64), (1, 640, 32, 32), (1, 1280, 16, 16), (1, 1280, 8, 8)]
@@ -364,7 +366,8 @@ with torch.no_grad():
 ```python
 def sd15_forward_with_adapter(unet, sample, timesteps, context, adapter_feats, scale=1.0):
     """SD15UNet 的 forward，只多一步：每个下采样 block 的最后一对 resnet/attention 之后加上 F_c"""
-    timesteps = torch.as_tensor(timesteps, device=sample.device).reshape(-1).expand(sample.shape[0])
+    timesteps = torch.as_tensor(timesteps,
+                                device=sample.device).reshape(-1).expand(sample.shape[0])
     temb = unet.time_mlp(sinusoidal_timestep_embedding(timesteps, 320).to(sample.dtype))
 
     x = unet.conv_in(sample)
@@ -375,8 +378,8 @@ def sd15_forward_with_adapter(unet, sample, timesteps, context, adapter_feats, s
             if block.attentions is not None:
                 x = block.attentions[i](x, context)
             if i == len(block.resnets) - 1:
-                x = x + scale * feat                             # F_enc^i ← F_enc^i + ω·F_c^i
-            skips.append(x)                                      # 加完再存：skip 里也带着条件
+                x = x + scale * feat  # F_enc^i ← F_enc^i + ω·F_c^i
+            skips.append(x)           # 加完再存：skip 里也带着条件
         if block.downsample is not None:
             x = block.downsample(x)
             skips.append(x)
@@ -393,7 +396,7 @@ def sd15_forward_with_adapter(unet, sample, timesteps, context, adapter_feats, s
 torch.manual_seed(0)
 unet = SD15UNet().eval()
 z, t, text = torch.randn(1, 4, 16, 16), torch.tensor([500]), torch.randn(1, 77, 768)
-cond = torch.randn(1, 3, 128, 128)                              # 16×16 latent 对应 128×128 条件图
+cond = torch.randn(1, 3, 128, 128)  # 16×16 latent 对应 128×128 条件图
 with torch.no_grad():
     feats = adapter(cond)                                        # 整个采样只算一次
     ref = unet(z, t, text)
@@ -496,8 +499,8 @@ def tiny_unet_forward_with_adapter(unet, x_t, t, labels, feats, scale=1.0):
     """冻结的 ClassConditionedTinyUNet；在两个分辨率上把 adapter 特征加到编码器特征上"""
     emb = unet.time_mlp(sinusoidal_timestep_embedding(t, unet.time_dim))
     emb = emb + unet.class_embedding(labels)
-    skip = unet.encoder(x_t, emb) + scale * feats[0]               # 第 1 级：既进 skip，也往下传
-    h = unet.bottleneck(unet.down(skip), emb) + scale * feats[1]   # 第 2 级
+    skip = unet.encoder(x_t, emb) + scale * feats[0]              # 第 1 级：既进 skip，也往下传
+    h = unet.bottleneck(unet.down(skip), emb) + scale * feats[1]  # 第 2 级
     h = unet.attention(h)
     h = torch.cat([unet.up(h), skip], dim=1)
     return unet.output(unet.decoder(h, emb))
@@ -586,7 +589,8 @@ SD 1.5 用 `StableDiffusionAdapterPipeline`，加载方式相同，换成 SD 1.5
 ```python
 from diffusers import StableDiffusionAdapterPipeline, T2IAdapter
 
-adapter = T2IAdapter.from_pretrained("<SD 1.5 的 T2I-Adapter 权重>", torch_dtype=torch.float16)
+adapter = T2IAdapter.from_pretrained("<SD 1.5 的 T2I-Adapter 权重>",
+                                     torch_dtype=torch.float16)
 pipe = StableDiffusionAdapterPipeline.from_pretrained(
     "stable-diffusion-v1-5/stable-diffusion-v1-5", adapter=adapter, torch_dtype=torch.float16,
 ).to("cuda")
@@ -602,7 +606,8 @@ from diffusers import MultiAdapter
 
 adapters = MultiAdapter([adapter_sketch, adapter_depth])         # 两个独立训练的 adapter
 pipe = StableDiffusionAdapterPipeline.from_pretrained(
-    "stable-diffusion-v1-5/stable-diffusion-v1-5", adapter=adapters, torch_dtype=torch.float16,
+    "stable-diffusion-v1-5/stable-diffusion-v1-5", adapter=adapters,
+    torch_dtype=torch.float16,
 ).to("cuda")
 out = pipe(
     prompt="a cozy living room",

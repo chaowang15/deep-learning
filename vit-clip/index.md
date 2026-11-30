@@ -377,7 +377,8 @@ def interpolate_pos(pos, new_grid):            # pos: (1, 1+g*g, D)
     cls, grid = pos[:, :1], pos[:, 1:]
     g = int(grid.shape[1] ** 0.5)
     grid = grid.reshape(1, g, g, -1).permute(0, 3, 1, 2)          # 当作 D 通道的图
-    grid = F.interpolate(grid, size=(new_grid, new_grid), mode="bicubic", align_corners=False)
+    grid = F.interpolate(grid, size=(new_grid, new_grid), mode="bicubic",
+                         align_corners=False)
     return torch.cat([cls, grid.permute(0, 2, 3, 1).reshape(1, new_grid * new_grid, -1)], 1)
 ```
 
@@ -567,7 +568,8 @@ class TextEncoder(nn.Module):
         self.tower = Tower(dim, depth, heads)
         self.ln_final = nn.LayerNorm(dim)
         self.proj = nn.Parameter(torch.randn(dim, embed) * dim ** -0.5)
-        self.register_buffer("mask", torch.ones(ctx, ctx, dtype=torch.bool).tril(), persistent=False)
+        self.register_buffer("mask", torch.ones(ctx, ctx, dtype=torch.bool).tril(),
+                             persistent=False)
 
     def forward(self, ids):                              # (B, L) int -> (B, E)
         L = ids.shape[1]

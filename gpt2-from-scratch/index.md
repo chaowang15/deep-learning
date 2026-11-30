@@ -331,7 +331,8 @@ class GPT(nn.Module):
         B, T = idx.shape
         assert T <= self.cfg.block_size
         pos = torch.arange(T, device=idx.device)
-        x = self.transformer.drop(self.transformer.wte(idx) + self.transformer.wpe(pos))  # 式 (1)
+        # 式 (1)
+        x = self.transformer.drop(self.transformer.wte(idx) + self.transformer.wpe(pos))
         for block in self.transformer.h:
             x = block(x)
         logits = self.lm_head(self.transformer.ln_f(x))      # [B, T, V]
@@ -741,7 +742,8 @@ def from_pretrained(cls, name="gpt2"):
     model = cls(GPTConfig(n_layer=L, n_head=H, n_embd=D))
     sd = model.state_dict()
     sd_hf = GPT2LMHeadModel.from_pretrained(name).state_dict()
-    transposed = ("attn.c_attn.weight", "attn.c_proj.weight", "mlp.c_fc.weight", "mlp.c_proj.weight")
+    transposed = ("attn.c_attn.weight", "attn.c_proj.weight", "mlp.c_fc.weight",
+                  "mlp.c_proj.weight")
     for k, v in sd_hf.items():
         if k.endswith(".attn.masked_bias") or k.endswith(".attn.bias"):
             continue                                   # 这两个是保存下来的因果掩码，不是参数

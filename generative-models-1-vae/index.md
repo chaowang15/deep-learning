@@ -139,7 +139,8 @@ mu = torch.tensor(1.0, requires_grad=True)
 log_sigma = torch.tensor(0.5).log().requires_grad_()       # sigma = 0.5
 sigma = log_sigma.exp()
 
-kl = 0.5 * (mu ** 2 + sigma ** 2 - 1 - 2 * log_sigma)     # KL(N(mu, sigma^2) || N(0, 1)) 的闭式解
+# KL(N(mu, sigma^2) || N(0, 1)) 的闭式解
+kl = 0.5 * (mu ** 2 + sigma ** 2 - 1 - 2 * log_sigma)
 print(round(kl.item(), 3))                                 # 0.818
 
 eps = torch.randn(200_000)
@@ -149,7 +150,8 @@ log_p = torch.distributions.Normal(0.0, 1.0).log_prob(z)
 print(round((log_q - log_p).mean().item(), 3))             # 约 0.818：蒙特卡洛估计和闭式解一致
 
 (z ** 2).mean().backward()                                 # E[z^2] = mu^2 + sigma^2
-print(round(mu.grad.item(), 2), round(log_sigma.grad.item(), 2))   # 约 2.0 和 0.5，即 2*mu 和 2*sigma^2
+# 约 2.0 和 0.5，即 2*mu 和 2*sigma^2
+print(round(mu.grad.item(), 2), round(log_sigma.grad.item(), 2))
 ```
 
 ## 0. 全文路线与符号约定
@@ -723,7 +725,7 @@ class ConvVAE(nn.Module):
         h = self.enc(x)
         mu, logvar = self.fc_mu(h), self.fc_logvar(h)
         z = mu + torch.randn_like(mu) * torch.exp(0.5 * logvar)
-        return self.dec(self.fc_dec(z)), mu, logvar          # loss 与 4.2 节相同，像素求和时要先 flatten
+        return self.dec(self.fc_dec(z)), mu, logvar  # loss 与 4.2 节相同，像素求和时要先 flatten
 ```
 
 `ConvTranspose2d(k=4, s=2, p=1)` 正好把边长放大 2 倍，和 `Conv2d(k=4, s=2, p=1)` 的缩小一一对应。这里 latent 仍然是一个 $$d$$ 维向量：卷积只负责提取特征，最后仍要展平再经过全连接层得到 $$\mu, \log\sigma^2$$。Stable Diffusion（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)） 等模型里的 VAE 则把 latent 保留成一个小的特征图（例如 $$4 \times 64 \times 64$$），每个位置都有自己的 $$\mu, \log\sigma^2$$，KL 对所有位置和通道求和，见 [Latent Diffusion 篇](/deep-learning/latent-diffusion/)。
@@ -876,9 +878,9 @@ class VectorQuantizer(nn.Module):
         idx = dist.argmin(1)                                  # k = argmin_j ||z_e - e_j||
         z_q = e[idx].view(B, H, W, D).permute(0, 3, 1, 2)     # z_q = e_k  [B, D, H, W]
 
-        codebook_loss = F.mse_loss(z_q, z_e.detach())         # ||sg[z_e] - e||²，只更新码本
-        commit_loss = F.mse_loss(z_e, z_q.detach())           # ||z_e - sg[e]||²，只更新 Encoder
-        z_q_st = z_e + (z_q - z_e).detach()                   # 梯度直通：前向 = z_q，反向 ∂/∂z_e = I
+        codebook_loss = F.mse_loss(z_q, z_e.detach())  # ||sg[z_e] - e||²，只更新码本
+        commit_loss = F.mse_loss(z_e, z_q.detach())    # ||z_e - sg[e]||²，只更新 Encoder
+        z_q_st = z_e + (z_q - z_e).detach()            # 梯度直通：前向 = z_q，反向 ∂/∂z_e = I
         return z_q_st, codebook_loss + self.beta * commit_loss, idx.view(B, H, W)
 
 
@@ -918,8 +920,9 @@ class VQVAE(nn.Module):
 
 
 # 训练一步：Eq. (6)
-logits, vq_loss, _ = model(x)                                  # x: [B, 1, 28, 28]，范围 [0, 1]
-rec = F.binary_cross_entropy_with_logits(logits, x, reduction="sum") / len(x)   # 每张图的重建 loss
+logits, vq_loss, _ = model(x)  # x: [B, 1, 28, 28]，范围 [0, 1]
+# 每张图的重建 loss
+rec = F.binary_cross_entropy_with_logits(logits, x, reduction="sum") / len(x)
 loss = rec + 784 * vq_loss       # vq_loss 是逐元素平均，乘回到"每张图"的尺度，与 rec 对齐
 ```
 
@@ -1033,10 +1036,12 @@ $$
 
 ```python
 @torch.no_grad()
-def ema_update(self, z, idx, gamma=0.99, eps=1e-5):          # z: [BHW, D]，idx: [BHW]
-    onehot = F.one_hot(idx, self.K).type(z.dtype)            # [BHW, K]
-    self.N.mul_(gamma).add_(onehot.sum(0), alpha=1 - gamma)  # N_j：每个码字被分到的向量数（滑动平均）
-    self.m.mul_(gamma).add_(onehot.T @ z, alpha=1 - gamma)   # m_j：分到的向量之和（滑动平均）  [K, D]
+def ema_update(self, z, idx, gamma=0.99, eps=1e-5):  # z: [BHW, D]，idx: [BHW]
+    onehot = F.one_hot(idx, self.K).type(z.dtype)    # [BHW, K]
+    # N_j：每个码字被分到的向量数（滑动平均）
+    self.N.mul_(gamma).add_(onehot.sum(0), alpha=1 - gamma)
+    # m_j：分到的向量之和（滑动平均）  [K, D]
+    self.m.mul_(gamma).add_(onehot.T @ z, alpha=1 - gamma)
     n = self.N.sum()
     N = (self.N + eps) / (n + self.K * eps) * n              # Laplace 平滑，避免除以 0
     self.codebook.weight.copy_(self.m / N.unsqueeze(1))      # e_j = m_j / N_j

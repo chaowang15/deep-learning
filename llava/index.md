@@ -474,10 +474,11 @@ BLIP-2 的训练参数远少于 Flamingo（论文报告零样本 VQAv2 比 Flami
 
 **迷你 CLIP。** 图像编码器是 4 层 ViT（宽 96，patch 8 × 8，共 16 个 patch），文本编码器是 3 层 Transformer，在（图片，标题）对上用对称对比损失训练 1500 步。训练好之后，给一张新图片，从 256 个候选标题里找出它自己的标题，准确率是 83%（候选里有不少标题只差一个词，所以不是 100%）。之后它就冻结，作为视觉编码器。
 
-**小 Llama。** 4 层、宽 128 的 Llama，**只在文字上**预训练：把场景写成文字放在问题前面，例如
+**小 Llama。** 4 层、宽 128 的 Llama，**只在文字上**预训练：把场景写成文字放在问题前面，例如（下面是一条序列，为了排版分成两行）
 
 ```text
-scene : a red circle at top left , a blue square at bottom right ; user : what color is the square ? assistant : blue <eos>
+scene : a red circle at top left , a blue square at bottom right ;
+user : what color is the square ? assistant : blue <eos>
 ```
 
 训练 2500 步（约 5 分钟）后，它在六种问题上的准确率如下（每种 100 个没见过的场景）：
@@ -508,7 +509,8 @@ class MLLM(nn.Module):
 
     def forward(self, img, ids, targets=None):
         x = self.embed(img, ids)
-        cos, sin = rope_cos_sin(x.shape[1], D // self.llm.cfg.n_head, self.llm.cfg.rope_theta)
+        cos, sin = rope_cos_sin(x.shape[1], D // self.llm.cfg.n_head,
+                                self.llm.cfg.rope_theta)
         for layer in self.llm.model.layers:              # LLM 的各层，原样使用
             x = layer(x, cos, sin)
         logits = self.llm.lm_head(self.llm.model.norm(x))

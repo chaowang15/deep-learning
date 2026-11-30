@@ -538,7 +538,8 @@ def sample(n):
 
 samples = sample(2000)
 radius = samples.norm(dim=1)
-print(f"final loss {loss.item():.3f}, sample radius mean {radius.mean():.3f}, std {radius.std():.3f}")
+print(f"final loss {loss.item():.3f}, "
+      f"sample radius mean {radius.mean():.3f}, std {radius.std():.3f}")
 ```
 
 真实数据的半径恒为 1。训练后采样点的平均半径接近 1（一次运行的结果：平均半径 0.999，标准差 0.031），说明模型从纯噪声中还原出了圆环分布。

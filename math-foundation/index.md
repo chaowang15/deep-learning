@@ -696,7 +696,8 @@ print(kl, D.kl_divergence(D.Normal(m1, s1), D.Normal(m2, s2)))       # 0.4534 �
 
 mu, logvar = torch.tensor([0.5, -1.0, 0.2]), torch.tensor([-0.3, 0.4, 0.0])
 kl_vae = 0.5 * (mu**2 + logvar.exp() - 1 - logvar).sum()
-print(kl_vae, D.kl_divergence(D.Normal(mu, (0.5 * logvar).exp()), D.Normal(0., 1.)).sum())  # 0.7113
+# 0.7113
+print(kl_vae, D.kl_divergence(D.Normal(mu, (0.5 * logvar).exp()), D.Normal(0., 1.)).sum())
 ```
 
 ### 5.5 JS 散度
@@ -973,7 +974,7 @@ $$
 a, s = 0.8, 0.6
 xt = torch.tensor([0.3, -1.1, 2.0], requires_grad=True)
 log_pt = torch.logsumexp(torch.distributions.Normal(a * torch.tensor([-1., 1.]), s)
-                         .log_prob(xt[:, None]), dim=1)                  # 常数 log 0.5 不影响 score
+                         .log_prob(xt[:, None]), dim=1)  # 常数 log 0.5 不影响 score
 score = torch.autograd.grad(log_pt.sum(), xt)[0]
 print((xt + s**2 * score) / a)                   # Tweedie
 print(torch.tanh(a * xt / s**2))                 # 精确值，两者相同
@@ -1134,7 +1135,8 @@ $$
 A, B = torch.randn(3, 4), torch.randn(4, 3)
 print(torch.trace(A @ B), torch.trace(B @ A))                  # 相等，即使 A、B 不是方阵
 C, D, E = torch.randn(3, 3), torch.randn(3, 3), torch.randn(3, 3)
-print(torch.trace(C @ D @ E), torch.trace(E @ C @ D), torch.trace(C @ E @ D))  # 前两个相等，第三个不同
+# 前两个相等，第三个不同
+print(torch.trace(C @ D @ E), torch.trace(E @ C @ D), torch.trace(C @ E @ D))
 print(torch.trace(C), torch.linalg.eigvals(C).real.sum())      # 迹 = 特征值之和
 ```
 

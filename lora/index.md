@@ -271,18 +271,18 @@ class LoRALinear(nn.Module):
     def __init__(self, base: nn.Linear, r=4, alpha=4.0):
         super().__init__()
         self.base = base.requires_grad_(False)
-        self.lora_A = nn.Parameter(torch.empty(r, base.in_features))       # A: [r, k]
-        self.lora_B = nn.Parameter(torch.zeros(base.out_features, r))      # B: [d, r]，初始为 0
+        self.lora_A = nn.Parameter(torch.empty(r, base.in_features))   # A: [r, k]
+        self.lora_B = nn.Parameter(torch.zeros(base.out_features, r))  # B: [d, r]，初始为 0
         nn.init.kaiming_uniform_(self.lora_A, a=math.sqrt(5))
         self.scaling = alpha / r
-        self.scale = 1.0                                                   # 推理时可调的 LoRA 强度
+        self.scale = 1.0  # 推理时可调的 LoRA 强度
 
     def forward(self, x):
-        delta = (x @ self.lora_A.t()) @ self.lora_B.t()                    # B A x，不显式算 d×k 的矩阵
+        delta = (x @ self.lora_A.t()) @ self.lora_B.t()  # B A x，不显式算 d×k 的矩阵
         return self.base(x) + self.scale * self.scaling * delta
 
     def delta_weight(self):
-        return self.scaling * self.lora_B @ self.lora_A                    # ΔW = (α/r) B A，[d, k]
+        return self.scaling * self.lora_B @ self.lora_A  # ΔW = (α/r) B A，[d, k]
 ```
 
 ### 3.2 卷积层
@@ -299,7 +299,7 @@ class LoRAConv2d(nn.Module):
                                 base.padding, bias=False)
         self.lora_B = nn.Conv2d(r, base.out_channels, 1, bias=False)
         nn.init.kaiming_uniform_(self.lora_A.weight, a=math.sqrt(5))
-        nn.init.zeros_(self.lora_B.weight)                                 # B = 0 → 初始 ΔW = 0
+        nn.init.zeros_(self.lora_B.weight)  # B = 0 → 初始 ΔW = 0
         self.scaling = alpha / r
         self.scale = 1.0
 
@@ -357,7 +357,8 @@ def merge_lora(model):
 ```python
 torch.manual_seed(0)
 unet = ClassConditionedTinyUNet(10, in_channels=1, base_channels=48, time_dim=128)
-x, t, y = torch.randn(4, 1, 28, 28), torch.tensor([1, 50, 100, 200]), torch.tensor([0, 1, 2, 10])
+x, t, y = torch.randn(4, 1, 28,
+                      28), torch.tensor([1, 50, 100, 200]), torch.tensor([0, 1, 2, 10])
 with torch.no_grad():
     out_base = unet(x, t, y)
 
@@ -629,7 +630,8 @@ def dreambooth_lora_step(unet, vae, text_encoder, batch, noise_scheduler, optimi
     pred_inst, pred_prior = pred.chunk(2)
     noise_inst, noise_prior = noise.chunk(2)
     loss = F.mse_loss(pred_inst.float(), noise_inst.float())                   # 实例损失
-    loss = loss + prior_loss_weight * F.mse_loss(pred_prior.float(), noise_prior.float())  # 先验损失
+    # 先验损失
+    loss = loss + prior_loss_weight * F.mse_loss(pred_prior.float(), noise_prior.float())
     optimizer.zero_grad(set_to_none=True)
     loss.backward()
     optimizer.step()
