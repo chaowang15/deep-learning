@@ -218,11 +218,13 @@ K、V 的投影只有 $$h_{kv} d_h = 8 \times 128 = 1024$$ 行，这就是 GQA�
 
 ## 3. RMSNorm
 
+**为什么要归一化。** 残差流是逐层累加的，不同 token、不同层的向量大小可能差很多。子层（注意力、MLP）如果直接吃这样的输入，有的位置分数过大、softmax 饱和，有的位置信号太弱，训练不稳定。pre-LN 结构在每个子层的入口先把向量"标准化"到固定的尺度，子层看到的输入大小总是差不多，学习率也就更好设（归一化的一般讨论见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-归一化)）。
+
 **LayerNorm 做了什么。** 对每个 token 的 $$d$$ 维向量 $$x$$，先减去均值，再除以标准差，最后乘以可学习的缩放 $$g$$、加上偏置 $$b$$：$$\mathrm{LN}(x) = g \odot \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} + b$$。
 
 [神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)的归一化对比表里已经列出了 RMSNorm，这里展开讲。
 
-**RMSNorm 的改动。** Zhang 和 Sennrich [[5]](#ref-5) 认为 LayerNorm 起作用主要靠"缩放不变性"（输入整体放大多少倍，输出不变），减均值（"平移不变性"）不是必须的。于是去掉减均值和偏置，只除以均方根：
+**RMSNorm 的改动。** Zhang 和 Sennrich [[5]](#ref-5) 认为 LayerNorm 起作用主要靠"缩放不变性"：把输入整体乘以 10，均值和标准差也都乘以 10，除完之后输出不变，所以上一层输出的大小怎么漂移都不影响下一层。减均值带来的是"平移不变性"（输入整体加一个常数，输出不变），他们的实验表明这一项不是必须的。于是去掉减均值和偏置，只除以均方根：
 
 <span id="eq-2"></span>
 
@@ -391,7 +393,7 @@ RoPE 虽然能算出任意位置的旋转，但**模型没有在超过训练长�
 
 [神经网络基础第 1.3 节](/deep-learning/nn-basics/#13-常用激活函数)介绍过 GLU 门控和 SiLU 激活，Stable Diffusion（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)） 用的 GEGLU 也是同一类结构；这里讲 Llama 用的 SwiGLU。
 
-**GLU 的想法。** 普通 MLP 是 $$W_2\,\sigma(W_1 x)$$。门控线性单元（GLU）多一个矩阵，用它的输出经过激活函数当作"门"，逐元素地乘到另一路线性输出上，决定每一维放多少过去。Shazeer [[5]](#ref-5) 比较了多种激活函数的 GLU，发现用 Swish（也叫 SiLU，$$\mathrm{silu}(z) = z\,\sigma(z)$$）的版本效果最好，称为 SwiGLU：
+**GLU 的想法。** 普通 MLP 是 $$W_2\,\sigma(W_1 x)$$。门控线性单元（GLU）多一个矩阵，用它的输出经过激活函数当作"门"，逐元素地乘到另一路线性输出上，决定每一维放多少过去。Shazeer [[5]](#ref-5) 比较了多种激活函数的 GLU，发现用 Swish（也叫 SiLU，$$\mathrm{silu}(z) = z\,\sigma(z)$$，其中 $$\sigma(z) = 1/(1+e^{-z})$$ 是 sigmoid）的版本效果最好，称为 SwiGLU。SiLU 的形状和 GELU 很像：$$z$$ 很大时约等于 $$z$$，$$z$$ 很负时趋于 0，在 0 附近平滑过渡，负半轴有一个小小的下凹（最小值约 $$-0.28$$），不像 ReLU 那样在 0 处折断。公式是：
 
 <span id="eq-6"></span>
 
@@ -530,7 +532,7 @@ v = v.repeat_interleave(rep, dim=1)
 
 ### 7.1 其余的小改动
 
-- **去掉偏置。** 所有线性层都没有偏置，RMSNorm 也没有。PaLM 报告这让大模型训练更稳定；参数也少一点。
+- **去掉偏置。** 所有线性层都没有偏置，RMSNorm 也没有。偏置在大模型里作用很小：每个子层的输入都先经过归一化，输出又加回宽度上千的残差流，一个常数平移很容易被其他参数吸收。PaLM 报告去掉偏置让大模型训练更稳定，参数也少一点。
 - **输出层是否和 embedding 共享。** Llama 的 7B 及以上不共享（词表 128K 时，共享能省的参数只占总量的 6%，不共享更灵活）；SmolLM2 这类小模型仍然共享，因为 embedding 占小模型参数的比例很大（SmolLM2-135M 里约 21%）。
 - **词表变大。** Llama 1/2 用 32000 的 SentencePiece BPE（Google 的分词库，直接在原始文本上训练 BPE，不需要先按空格切词，见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-bpe-的训练)），Llama 3 换成 128256 的 tiktoken 式 BPE（tiktoken 见 [GPT-2 篇第 7.2 节](/deep-learning/gpt2-from-scratch/#72-分词用-gpt-2-自己的分词器)），同样的文本 token 数更少，多语言更好。
 - **上下文变长**：2048（Llama 1）、4096（Llama 2）、8192（Llama 3）、128K（Llama 3.1）。
