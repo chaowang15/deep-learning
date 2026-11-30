@@ -27,7 +27,7 @@ Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的
 1. **[第 1 节](#1-以-rnn-为代表的-seq2seq-模型回顾)** 回顾 RNN 做序列到序列（seq2seq）任务的方式，以及它的两个问题：无法并行、信息必须挤进一个定长向量。
 2. **[第 2 节](#2-attention-流程和机制)** 介绍在 RNN 上加入的注意力机制，这是 Transformer 注意力的前身。
 3. **[第 3 节](#3-transformer-框架和流程)** 逐个模块讲解 Transformer：Embedding（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-embedding)） 与位置编码、Self-Attention、Multi-Head Attention、残差（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)）与 LayerNorm（见[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)）、前馈网络、Encoder、带 mask 的 Decoder、Cross-Attention、Label Smoothing 损失和逐词推理，每个模块都给出公式和对应的 PyTorch 代码。
-4. **[第 4 节](#4-总结)、[第 5 节](#5-要点回顾)** 用一张表总结整个流程，并列出要点。
+4. **[第 4 节](#4-总结)、[第 5 节](#5-自检)、[第 6 节](#6-要点回顾)** 用一张表总结整个流程，给出自检题，并列出要点。
 
 ## 参考资料
 
@@ -1637,7 +1637,36 @@ $$
 
 $$M$$ 是 mask：允许的位置为 0，屏蔽的位置为 $$-\infty$$。
 
-## 5. 要点回顾
+## 5. 自检
+
+1. RNN 做 seq2seq 有哪两个主要问题？注意力怎样解决？
+2. 写出缩放点积注意力的公式。为什么要除以 $$\sqrt{d_k}$$？
+3. $$Q$$、$$K$$、$$V$$ 分别来自哪里？在 Encoder 的 self-attention、Decoder 的 masked self-attention 和 cross-attention 里各是什么？
+4. Multi-Head 的参数量和单头相比是多少？多头的好处是什么？
+5. 为什么需要位置编码？sin/cos 编码有什么性质？
+6. Post-LN 和 Pre-LN 有什么区别？Pre-LN 为什么要在最后再加一层 LayerNorm？
+7. Encoder 和 Decoder 的 mask 各屏蔽什么？mask 位置为什么填一个很大的负数而不是 0？
+8. 训练时 Decoder 为什么能整句并行？推理时为什么不行？
+9. Decoder 的输入和预测目标为什么要错开一位？
+10. Generator 输出 log_softmax 时，为什么损失用 `KLDivLoss` 而不是 `CrossEntropyLoss`？
+
+<details markdown="1">
+<summary>参考答案</summary>
+
+1. 一是必须按顺序逐步计算隐状态，不能并行；二是整个输入被压进一个定长向量，长句信息丢失。注意力让每个输出位置直接访问所有输入位置，按相关性加权；Transformer 再去掉 RNN，只用注意力，训练可以完全并行。
+2. $$\operatorname{softmax}(QK^\top / \sqrt{d_k})\,V$$。$$q$$、$$k$$ 各维独立、方差为 1 时，点积的方差是 $$d_k$$；不缩放时 $$d_k$$ 大则点积很大，softmax 接近 one-hot，梯度几乎为 0。除以 $$\sqrt{d_k}$$ 让方差回到 1。
+3. 都是输入乘以各自的投影矩阵。Encoder self-attention：三者都来自源句。Decoder masked self-attention：三者都来自目标句（已生成部分）。cross-attention：$$Q$$ 来自 Decoder，$$K$$、$$V$$ 来自 Encoder 的输出 memory。
+4. 一样：$$h$$ 个 $$d_k = d_{model}/h$$ 维的头合起来的投影矩阵大小和一个 $$d_{model}$$ 维的单头相同，再加一个输出投影 $$W^O$$。好处是每个头可以在不同的子空间里关注不同类型的关系。
+5. 注意力对输入顺序是置换不变的，不加位置信息就分不出词序。sin/cos 编码不需要训练；相对位移固定时，两个位置的编码之间是一个线性变换（旋转），模型容易学到相对位置。
+6. Post-LN 在残差相加之后做 LayerNorm；Pre-LN 在子层之前做，残差通路上没有归一化，训练更稳定。正因为残差通路上没有归一化，最后的输出没有被归一化过，所以在 Encoder / Decoder 末尾要再加一层 LayerNorm。
+7. Encoder 只屏蔽 pad；Decoder 的 self-attention 屏蔽 pad 和未来位置。填 0 时 $$e^0 = 1$$，被屏蔽的位置仍会分到权重；填一个很大的负数，softmax 后才接近 0。
+8. 训练时整句目标已知（teacher forcing），用 look-ahead mask 保证每个位置只看到它之前的词，一次前向就能算出所有位置的预测。推理时后面的词还不存在，必须生成一个、拼回输入，再生成下一个。
+9. 位置 $$i$$ 的输出要预测第 $$i + 1$$ 个词：输入 tgt[:, :-1]（从 `<bos>` 开始），目标 tgt[:, 1:]（到 `<eos>` 结束）。
+10. `KLDivLoss` 要求输入已经在 log 空间，正好配合 log_softmax 和 label smoothing 后的目标分布。`CrossEntropyLoss` 内部会再做一次 log_softmax，若 Generator 已经做过就重复了。
+
+</details>
+
+## 6. 要点回顾
 
 1. RNN 必须逐步计算隐状态，无法并行，且整个输入被压缩进定长向量；注意力让每个位置直接访问所有位置，Transformer 进一步去掉了 RNN，只用注意力。
 2. 缩放点积注意力：$$\text{softmax}(QK^\top/\sqrt{d_k})V$$。除以 $$\sqrt{d_k}$$ 是为了让点积的方差保持在 1 附近，避免 softmax 饱和、梯度消失。
