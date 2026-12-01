@@ -4,7 +4,7 @@ tags: [3D, Math]
 keywords: >-
   3D geometry, coordinate frame, right-handed, rigid transform, SE(3), SO(3), homogeneous coordinates, rotation matrix, orthogonal matrix, Euler angles, yaw pitch roll, intrinsic, extrinsic, gimbal lock, axis-angle, rotation vector, Rodrigues formula, exponential map, logarithm map, Lie algebra so(3), skew-symmetric matrix, quaternion, Hamilton product, unit quaternion, double cover, slerp, 6D rotation representation, Gram-Schmidt, SVD orthogonalization, continuity of rotation representations, pinhole camera, intrinsics, extrinsics, focal length, field of view, principal point, projection, camera-to-world, world-to-camera, OpenCV, OpenGL, Blender, COLMAP, camera rays, NeRF, 3D Gaussian Splatting, PyTorch.
 summary: >-
-  NeRF、3D Gaussian Splatting 这些三维方法的每一步都在做坐标变换：把世界坐标变到相机坐标，再投影到像素；或者反过来，从像素发出一条射线。本文讲清楚这些基础：坐标系、刚体变换和齐次坐标；旋转的五种表示（旋转矩阵、欧拉角、轴角、四元数、6D）各自的定义、特点、互相转换和插值，以及万向节锁和表示的连续性问题；针孔相机的内参、外参、投影和像素射线，以及 OpenCV 和 OpenGL 两种相机坐标约定。全部配 PyTorch 代码和数值检查，并用一个小实验复现"神经网络应该输出哪种旋转表示"。
+  NeRF、3D Gaussian Splatting 这些三维方法的每一步都在做坐标变换：把世界坐标变到相机坐标，再投影到像素；或者反过来，从像素发出一条射线。本文讲清楚这些基础：坐标系、刚体变换和齐次坐标；旋转的五种表示（旋转矩阵、欧拉角、轴角、四元数、6D）各自的定义、特点、互相转换和插值，以及万向节锁和表示的连续性问题；针孔相机的内参、外参、投影和像素射线，以及 OpenCV 和 OpenGL 两种相机坐标约定。全部配 PyTorch 代码和数值检查，并用一个小实验复现“神经网络应该输出哪种旋转表示”。
 layout: note
 title: "三维基础：旋转、坐标变换与相机"
 description: "3D geometry basics for NeRF and 3D Gaussian Splatting: coordinate frames, rigid transforms and homogeneous coordinates; rotation matrices, Euler angles and gimbal lock, axis-angle and the Rodrigues formula, quaternions, the 6D representation and continuity; slerp; the pinhole camera with intrinsics, extrinsics, projection and per-pixel rays, and OpenCV vs OpenGL conventions. PyTorch code with numerical checks and a CPU experiment comparing rotation representations as network outputs."
@@ -22,7 +22,7 @@ description: "3D geometry basics for NeRF and 3D Gaussian Splatting: coordinate 
 
 # 三维基础：旋转、坐标变换与相机
 
-三维视觉的方法，无论是用神经网络表示场景的 NeRF，还是用大量三维高斯表示场景的 [3D Gaussian Splatting](/deep-learning/3dgs/)，每一步都离不开几何：场景里的点在**世界坐标系**里，相机有自己的位置和朝向，一张照片上的每个像素对应空间里的一条射线；训练时要把三维的东西投影到二维图像上，和真实照片比较。这些操作反复用到同一组基础知识：**旋转怎样表示**、**坐标系之间怎样变换**、**相机怎样把三维点变成像素**。
+三维视觉的方法，无论是用神经网络表示场景的 [NeRF](/deep-learning/nerf/)，还是用大量三维高斯表示场景的 [3D Gaussian Splatting](/deep-learning/3dgs/)，每一步都离不开几何：场景里的点在**世界坐标系**里，相机有自己的位置和朝向，一张照片上的每个像素对应空间里的一条射线；训练时要把三维的东西投影到二维图像上，和真实照片比较。这些操作反复用到同一组基础知识：**旋转怎样表示**、**坐标系之间怎样变换**、**相机怎样把三维点变成像素**。
 
 这些知识本身不难，但细节很多，而且各个库的约定不同：四元数的实部放在前面还是后面，相机的 y 轴朝上还是朝下，矩阵表示“相机到世界”还是“世界到相机”。约定弄错了，代码不会报错，结果却是错的。本文把这些基础一次讲清楚：
 
@@ -299,11 +299,11 @@ def matrix_to_euler(R):
     return torch.stack([yaw, pitch, roll], -1)
 ```
 
-下面的交互图用三个嵌套的环演示[式 (4)](#eq-4)的内旋读法：外环绕世界 z 轴转 yaw，中环挂在外环上、绕外环的 y 轴转 pitch，内环挂在中环上、绕中环的 x 轴转 roll，飞机固定在内环上，所以飞机的姿态正好是 $$R_z(\psi)R_y(\vartheta)R_x(\phi)$$。把 pitch 拖到 ±90°，可以看到中环和外环转到同一个平面，内环和外环的转轴重合。
+下面的交互图用三个嵌套的环演示 [式 (4)](#eq-4) 的内旋读法：外环绕世界 z 轴转 yaw，中环挂在外环上、绕外环的 y 轴转 pitch，内环挂在中环上、绕中环的 x 轴转 roll，飞机固定在内环上，所以飞机的姿态正好是 $$R_z(\psi)R_y(\vartheta)R_x(\phi)$$。把 pitch 拖到 ±90°，可以看到中环和外环转到同一个平面，内环和外环的转轴重合。
 
 <figure class="viz-figure">
 <div class="viz" data-viz="rotation" data-mode="gimbal"><p class="viz-fallback">这里是一个演示欧拉角和万向节锁的三维交互图，需要启用 JavaScript 和 WebGL 才能显示。</p></div>
-<figcaption>万向节和欧拉角：三个滑块分别控制 yaw ψ（蓝色外环）、pitch θ（绿色中环）、roll φ（红色内环），虚线是各个环的转轴；拖动画面可以旋转视角。「演示万向节锁」把 θ 转到 90°，再分别转 ψ 和 φ：两者让飞机绕同一根轴转动。下方实时显示对应的旋转矩阵和四元数。</figcaption>
+<figcaption>万向节和欧拉角：三个滑块分别控制 yaw ψ（蓝色外环）、pitch θ（绿色中环）、roll φ（红色内环），虚线是各个环的转轴；拖动画面可以旋转视角。“演示万向节锁”把 θ 转到 90°，再分别转 ψ 和 φ：两者让飞机绕同一根轴转动。下方实时显示对应的旋转矩阵和四元数。</figcaption>
 </figure>
 
 ### 3.2 轴角与旋转向量
@@ -549,7 +549,7 @@ def slerp(q0, q1, t):
 
 <figure class="viz-figure">
 <div class="viz" data-viz="rotation" data-mode="slerp"><p class="viz-fallback">这里是一个对比欧拉角插值和 slerp 的三维交互图，需要启用 JavaScript 和 WebGL 才能显示。</p></div>
-<figcaption>欧拉角线性插值和四元数 slerp：选一组起点 A 和终点 B（半透明的飞机），点「播放」或拖动 t。下方的曲线是相对 A 转过的角度：slerp 是一条直线（匀速、走最短的路），欧拉角插值一般不是。拖动画面可以旋转视角。</figcaption>
+<figcaption>欧拉角线性插值和四元数 slerp：选一组起点 A 和终点 B（半透明的飞机），点“播放”或拖动 t。下方的曲线是相对 A 转过的角度：slerp 是一条直线（匀速、走最短的路），欧拉角插值一般不是。拖动画面可以旋转视角。</figcaption>
 </figure>
 
 ## 5. 相机模型
@@ -674,7 +674,7 @@ o_w = t_{\text{c2w}},\qquad d_w = R_{\text{c2w}}\,d_c
 \tag{15}
 $$
 
-射线是 $$o_w + s\,d_w$$（$$s > 0$$）。起点是相机中心（点，做完整变换），方向只做旋转（[第 2.3 节](#23-刚体变换和齐次坐标)）。$$d_c$$ 的第三个分量是 1，意思是“沿视线方向每走 1 个单位深度”；很多实现会把 $$d_w$$ 归一化成单位长度，这时 $$s$$ 就是到光心的欧氏距离而不是深度，两种约定在 NeRF 的代码里都出现过，要分清。
+射线是 $$o_w + s\,d_w$$（$$s > 0$$；$$t$$ 已经用来表示平移，所以参数记作 $$s$$，[NeRF 篇](/deep-learning/nerf/#1-符号约定)沿用论文写成 $$o + t\,d$$）。起点是相机中心（点，做完整变换），方向只做旋转（[第 2.3 节](#23-刚体变换和齐次坐标)）。$$d_c$$ 的第三个分量是 1，意思是“沿视线方向每走 1 个单位深度”；很多实现会把 $$d_w$$ 归一化成单位长度，这时 $$s$$ 就是到光心的欧氏距离而不是深度，两种约定在 NeRF 的代码里都出现过，要分清。
 
 **像素中心。** 像素 $$(i, j)$$ 覆盖的是 $$[i, i+1) \times [j, j+1)$$ 的方块，它的中心在 $$(i + 0.5, j + 0.5)$$。射线应该穿过像素中心。原版 NeRF 的代码用的是 $$(i, j)$$，相当于整体偏了半个像素；在低分辨率下这个偏差会让渲染结果模糊或错位。
 
@@ -727,7 +727,7 @@ def opengl_to_opencv(c2w_gl):
 
 ## 6. 三维场景的几种表示
 
-有了相机模型，剩下的问题是“场景本身怎样表示”。下表大致按出现的先后列出常见的选择，本系列后面的文章会逐个展开其中最重要的几种。
+有了相机模型，剩下的问题是“场景本身怎样表示”。下表大致按出现的先后列出常见的选择。本系列后面的 [NeRF 篇](/deep-learning/nerf/)、[3D Gaussian Splatting 篇](/deep-learning/3dgs/)和 [Triplane 篇](/deep-learning/triplane/)展开其中最重要的几种。
 
 | 表示 | 存什么 | 优点 | 缺点 |
 |---|---|---|---|
@@ -863,3 +863,4 @@ for step in range(steps):
 - 旋转插值用 slerp，注意符号和退化情形。
 - 针孔相机：$$z_c(u, v, 1)^\top = K(R_{\text{w2c}}x_w + t_{\text{w2c}})$$；像素射线的起点是相机中心，方向是 $$R_{\text{c2w}}K^{-1}(u, v, 1)^\top$$，像素中心要加 0.5。
 - OpenCV（y 下 z 前）和 OpenGL / Blender / NeRF 数据集（y 上 z 后）差一个 $$\mathrm{diag}(1, -1, -1)$$；COLMAP 给的是世界到相机的变换。
+- **易错点**：四元数的分量顺序（本文和 PyTorch3D 是 $$(w, x, y, z)$$，SciPy、ROS、Eigen 的存储和 glTF 是 $$(x, y, z, w)$$）；$$T_{\text{c2w}}$$ 和 $$T_{\text{w2c}}$$ 混用；对方向向量做了平移；比较四元数时忘了 $$q$$ 和 $$-q$$ 相同；像素中心不加 0.5；缩放图像时内参没有一起缩放；相机约定（OpenCV / OpenGL）没有转换。
