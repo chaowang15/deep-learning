@@ -7,6 +7,17 @@
 (function () {
   "use strict";
 
+  // 界面语言跟随页面：英文页是 <html lang="en">
+  const EN = (document.documentElement.lang || "").toLowerCase().startsWith("en");
+  const tr = (zh, en) => (EN ? en : zh);
+  // 在多处用到的文字
+  const TXT = {
+    play: tr("播放", "Play"),
+    pause: tr("暂停", "Pause"),
+    euler: tr("欧拉角线性插值", "Euler angles, linear interpolation"),
+    slerp: tr("四元数 slerp", "Quaternion slerp")
+  };
+
   const THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js";
   let threePromise = null;
 
@@ -91,9 +102,9 @@
 
   // ---------- 预设的两个姿态（度） ----------
   const PRESETS = {
-    general: { label: "一般情况", a: [0, 0, 0], b: [110, 55, 120] },
-    wrap: { label: "跨过 ±180°", a: [160, 20, 0], b: [-160, 20, 0] },
-    single: { label: "只转 roll", a: [0, 0, 0], b: [0, 0, 150] }
+    general: { label: tr("一般情况", "General"), a: [0, 0, 0], b: [110, 55, 120] },
+    wrap: { label: tr("跨过 ±180°", "Across ±180°"), a: [160, 20, 0], b: [-160, 20, 0] },
+    single: { label: tr("只转 roll", "Roll only"), a: [0, 0, 0], b: [0, 0, 150] }
   };
 
   const COLORS = { yaw: 0x3b82f6, pitch: 0x22a861, roll: 0xef4444, nose: 0xf97316, top: 0x6366f1 };
@@ -102,7 +113,7 @@
   function init(root) {
     const startMode = root.dataset.mode === "slerp" ? "slerp" : "gimbal";
     root.classList.add("rv");
-    root.innerHTML = `<p class="viz-fallback">正在加载 three.js…</p>`;
+    root.innerHTML = `<p class="viz-fallback">${tr("正在加载 three.js…", "Loading three.js…")}</p>`;
     return loadThree().then((THREE) => build(root, THREE, startMode));
   }
 
@@ -119,31 +130,31 @@
 
     root.innerHTML = `
       <div class="rv-top">
-        <div class="viz-seg" role="tablist" aria-label="模式">
-          <button type="button" role="tab" data-tab="gimbal">万向节与欧拉角</button>
-          <button type="button" role="tab" data-tab="slerp">插值：欧拉角 vs slerp</button>
+        <div class="viz-seg" role="tablist" aria-label="${tr("模式", "Mode")}">
+          <button type="button" role="tab" data-tab="gimbal">${tr("万向节与欧拉角", '<span class="rv-long">Gimbal &amp; Euler angles</span><span class="rv-short">Gimbal lock</span>')}</button>
+          <button type="button" role="tab" data-tab="slerp">${tr("插值：欧拉角 vs slerp", '<span class="rv-long">Interpolation: Euler vs slerp</span><span class="rv-short">Euler vs slerp</span>')}</button>
         </div>
         <div class="rv-actions" data-for="gimbal">
-          <button type="button" class="viz-btn viz-btn--primary" data-act="lock">演示万向节锁</button>
-          <button type="button" class="viz-btn" data-act="random">随机</button>
-          <button type="button" class="viz-btn viz-btn--ghost" data-act="zero">归零</button>
+          <button type="button" class="viz-btn viz-btn--primary" data-act="lock">${tr("演示万向节锁", "Show gimbal lock")}</button>
+          <button type="button" class="viz-btn" data-act="random">${tr("随机", "Random")}</button>
+          <button type="button" class="viz-btn viz-btn--ghost" data-act="zero">${tr("归零", "Reset")}</button>
         </div>
         <div class="rv-actions" data-for="slerp">
           ${Object.entries(PRESETS).map(([k, p]) => `<button type="button" class="viz-btn" data-preset="${k}">${p.label}</button>`).join("")}
-          <button type="button" class="viz-btn" data-preset="random">随机</button>
+          <button type="button" class="viz-btn" data-preset="random">${tr("随机", "Random")}</button>
         </div>
       </div>
       <div class="rv-stage">
-        <canvas class="rv-canvas" aria-label="可以拖动旋转视角的三维视图"></canvas>
+        <canvas class="rv-canvas" aria-label="${tr("可以拖动旋转视角的三维视图", "3D view; drag to rotate the camera")}"></canvas>
         <div class="rv-labels" aria-hidden="true"></div>
         <div class="rv-banner" hidden></div>
-        <div class="rv-drag-hint">拖动旋转视角</div>
+        <div class="rv-drag-hint">${tr("拖动旋转视角", "Drag to rotate the view")}</div>
       </div>
       <div class="rv-panel" data-for="gimbal">
         <div class="rv-sliders">
-          <label class="rv-s rv-yaw"><span class="rv-sname"><i></i>yaw ψ<small>外环 · 绕 z</small></span><input type="range" min="-180" max="180" step="1" data-e="0"><output></output></label>
-          <label class="rv-s rv-pitch"><span class="rv-sname"><i></i>pitch θ<small>中环 · 绕 y′</small></span><input type="range" min="-90" max="90" step="1" data-e="1"><output></output></label>
-          <label class="rv-s rv-roll"><span class="rv-sname"><i></i>roll φ<small>内环 · 绕 x″</small></span><input type="range" min="-180" max="180" step="1" data-e="2"><output></output></label>
+          <label class="rv-s rv-yaw"><span class="rv-sname"><i></i>yaw ψ<small>${tr("外环 · 绕 z", "outer ring · about z")}</small></span><input type="range" min="-180" max="180" step="1" data-e="0"><output></output></label>
+          <label class="rv-s rv-pitch"><span class="rv-sname"><i></i>pitch θ<small>${tr("中环 · 绕 y′", "middle ring · about y′")}</small></span><input type="range" min="-90" max="90" step="1" data-e="1"><output></output></label>
+          <label class="rv-s rv-roll"><span class="rv-sname"><i></i>roll φ<small>${tr("内环 · 绕 x″", "inner ring · about x″")}</small></span><input type="range" min="-180" max="180" step="1" data-e="2"><output></output></label>
         </div>
         <div class="rv-readout">
           <div class="rv-mat"><div class="rv-rlabel">R = R<sub>z</sub>(ψ) R<sub>y</sub>(θ) R<sub>x</sub>(φ)</div><div class="rv-matrix"></div></div>
@@ -152,16 +163,16 @@
       </div>
       <div class="rv-panel" data-for="slerp">
         <div class="rv-play">
-          <button type="button" class="viz-btn viz-btn--primary" data-act="play">播放</button>
+          <button type="button" class="viz-btn viz-btn--primary" data-act="play">${TXT.play}</button>
           <label class="rv-t">t <input type="range" min="0" max="1" step="0.005" data-k="t"><output></output></label>
           <div class="rv-poses"></div>
         </div>
         <div class="rv-compare">
-          <div class="rv-col rv-col--euler"><div class="rv-col-head">欧拉角线性插值</div><div class="rv-col-val" data-v="euler"></div></div>
-          <div class="rv-col rv-col--slerp"><div class="rv-col-head">四元数 slerp</div><div class="rv-col-val" data-v="slerp"></div></div>
+          <div class="rv-col rv-col--euler"><div class="rv-col-head">${TXT.euler}</div><div class="rv-col-val" data-v="euler"></div></div>
+          <div class="rv-col rv-col--slerp"><div class="rv-col-head">${TXT.slerp}</div><div class="rv-col-val" data-v="slerp"></div></div>
         </div>
-        <svg class="rv-chart" viewBox="0 0 600 170" role="img" aria-label="相对起点转过的角度随 t 的变化"></svg>
-        <div class="rv-legend"><span class="rv-lg-nose"><i></i>机头（x 轴）端点的轨迹</span><span class="rv-lg-top"><i></i>机顶（z 轴）端点的轨迹</span><span class="rv-lg-ghost"><i></i>半透明：起点 A 和终点 B</span></div>
+        <svg class="rv-chart" viewBox="0 0 600 170" role="img" aria-label="${tr("相对起点转过的角度随 t 的变化", "Angle rotated from the start as a function of t")}"></svg>
+        <div class="rv-legend"><span class="rv-lg-nose"><i></i>${tr("机头（x 轴）端点的轨迹", "Path of the nose (x-axis) tip")}</span><span class="rv-lg-top"><i></i>${tr("机顶（z 轴）端点的轨迹", "Path of the top (z-axis) tip")}</span><span class="rv-lg-ghost"><i></i>${tr("半透明：起点 A 和终点 B", "Translucent: start A and end B")}</span></div>
       </div>`;
 
     const canvas = root.querySelector(".rv-canvas");
@@ -174,7 +185,7 @@
     try {
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     } catch (e) {
-      root.innerHTML = `<p class="viz-fallback">这个浏览器不支持 WebGL，无法显示三维视图。</p>`;
+      root.innerHTML = `<p class="viz-fallback">${tr("这个浏览器不支持 WebGL，无法显示三维视图。", "This browser does not support WebGL, so the 3D view cannot be shown.")}</p>`;
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -538,8 +549,8 @@
       });
       if (state.mode === "slerp") {
         const side = W >= 560;
-        html += `<span class="rv-vtitle rv-vtitle--euler" style="left:12px;top:10px">欧拉角线性插值</span>`;
-        html += `<span class="rv-vtitle rv-vtitle--slerp" style="left:${side ? Math.floor(W / 2) + 12 : 12}px;top:${side ? 10 : Math.floor(H / 2) + 10}px">四元数 slerp</span>`;
+        html += `<span class="rv-vtitle rv-vtitle--euler" style="left:12px;top:10px">${TXT.euler}</span>`;
+        html += `<span class="rv-vtitle rv-vtitle--slerp" style="left:${side ? Math.floor(W / 2) + 12 : 12}px;top:${side ? 10 : Math.floor(H / 2) + 10}px">${TXT.slerp}</span>`;
         if (!side) html += `<span class="rv-vsplit" style="top:${Math.floor(H / 2)}px"></span>`;
         else html += `<span class="rv-vsplit rv-vsplit--v" style="left:${Math.floor(W / 2)}px"></span>`;
       }
@@ -608,15 +619,25 @@
       if (p >= 89.5) {
         banner.hidden = false;
         banner.className = "rv-banner is-lock";
-        banner.innerHTML = `<b>万向节锁：</b>θ = ${deg(state.e[1])}，中环和外环转到了同一个平面，内环的转轴和外环的转轴重合（两条虚线重合）。旋转只取决于 ψ ${state.e[1] > 0 ? "−" : "+"} φ，拖 ψ 和拖 φ 的效果一样。`;
+        const sign = state.e[1] > 0 ? "−" : "+";
+        banner.innerHTML = tr(
+          `<b>万向节锁：</b>θ = ${deg(state.e[1])}，中环和外环转到了同一个平面，内环的转轴和外环的转轴重合（两条虚线重合）。旋转只取决于 ψ ${sign} φ，拖 ψ 和拖 φ 的效果一样。`,
+          `<b>Gimbal lock:</b> θ = ${deg(state.e[1])}. The middle and outer rings are coplanar, and the inner ring's axis lines up with the outer ring's (the dashed lines overlap). Only ψ ${sign} φ matters: dragging ψ or φ has the same effect.`
+        );
         if (state.demo) {
-          banner.innerHTML += `<span class="rv-demo">演示：现在转的是${state.demo === "psi" ? " ψ（外环，蓝）" : " φ（内环，红）"}，飞机都绕同一根竖直轴转。</span>`;
+          banner.innerHTML += tr(
+            `<span class="rv-demo">演示：现在转的是${state.demo === "psi" ? " ψ（外环，蓝）" : " φ（内环，红）"}，飞机都绕同一根竖直轴转。</span>`,
+            `<span class="rv-demo">Demo: turning ${state.demo === "psi" ? "ψ (outer ring, blue)" : "φ (inner ring, red)"}; either way the plane spins about the same vertical axis.</span>`
+          );
         }
         diffEl.textContent = `ψ ${state.e[1] > 0 ? "−" : "+"} φ = ${deg(state.e[1] > 0 ? state.e[0] - state.e[2] : state.e[0] + state.e[2])}`;
       } else if (p >= 75) {
         banner.hidden = false;
         banner.className = "rv-banner is-near";
-        banner.innerHTML = `<b>接近万向节锁：</b>|θ| = ${deg(p)}，外环和内环的转轴夹角只剩 ${deg(90 - p)}，yaw 和 roll 越来越像在绕同一根轴转。`;
+        banner.innerHTML = tr(
+          `<b>接近万向节锁：</b>|θ| = ${deg(p)}，外环和内环的转轴夹角只剩 ${deg(90 - p)}，yaw 和 roll 越来越像在绕同一根轴转。`,
+          `<b>Near gimbal lock:</b> |θ| = ${deg(p)}. The outer and inner ring axes are only ${deg(90 - p)} apart, so yaw and roll act more and more alike.`
+        );
         diffEl.textContent = "";
       } else {
         banner.hidden = true;
@@ -646,7 +667,7 @@
       state.playing = false;
       state.demo = null;
       const pb = root.querySelector('[data-act="play"]');
-      if (pb) pb.textContent = "播放";
+      if (pb) pb.textContent = TXT.play;
       root.querySelector('[data-act="lock"]').classList.remove("is-on");
     }
 
@@ -746,7 +767,7 @@
         s += `<text class="rv-tick" x="${x(t)}" y="${H2 - B + 15}" text-anchor="middle">${t}</text>`;
       });
       s += `<text class="rv-axt" x="${W2 - R}" y="${H2 - 4}" text-anchor="end">t</text>`;
-      s += `<text class="rv-axt" x="${L}" y="${T - 12}" text-anchor="start">相对起点 A 转过的角度</text>`;
+      s += `<text class="rv-axt" x="${L}" y="${T - 12}" text-anchor="start">${tr("相对起点 A 转过的角度", "Angle rotated from start A")}</text>`;
       const poly = (arr, cls) => `<polyline class="${cls}" points="${arr.map((a, i) => `${x(i / (N - 1)).toFixed(1)},${y(a).toFixed(1)}`).join(" ")}"/>`;
       s += poly(angE, "rv-line rv-line--euler") + poly(angS, "rv-line rv-line--slerp");
       const k = Math.round(state.t * (N - 1));
@@ -760,12 +781,17 @@
       tIn.value = String(state.t);
       tIn.nextElementSibling.textContent = state.t.toFixed(2);
       root.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("is-on", b.dataset.preset === state.preset));
-      root.querySelector(".rv-poses").innerHTML = `A = ${poseText(state.a)}　B = ${poseText(state.b)}<span>（ψ, θ, φ）</span>`;
+      root.querySelector(".rv-poses").innerHTML = tr(
+        `A = ${poseText(state.a)}　B = ${poseText(state.b)}<span>（ψ, θ, φ）</span>`,
+        `A = ${poseText(state.a)}&emsp;B = ${poseText(state.b)} <span>(ψ, θ, φ)</span>`
+      );
       const s = sampleAt(state.t);
+      const total = tr("总共转过", "Total rotation");
       root.querySelector('[data-v="euler"]').innerHTML =
-        `(ψ, θ, φ) = ${poseText(s.e)}<br>总共转过 <b>${deg(curve.lenE)}</b>`;
+        `(ψ, θ, φ) = ${poseText(s.e)}<br>${total} <b>${deg(curve.lenE)}</b>`;
       root.querySelector('[data-v="slerp"]').innerHTML =
-        `q = (${s.qs.map((v) => fmt(v, 2)).join(", ")})<br>总共转过 <b>${deg(curve.lenS)}</b>（A、B 之间的最小转角 ${deg(curve.direct)}）`;
+        `q = (${s.qs.map((v) => fmt(v, 2)).join(", ")})<br>${total} <b>${deg(curve.lenS)}</b>` +
+        tr(`（A、B 之间的最小转角 ${deg(curve.direct)}）`, ` (shortest A→B: ${deg(curve.direct)})`);
       drawChart();
       requestRender();
     }
@@ -798,10 +824,10 @@
         syncInterp();
       }, () => {
         state.playing = false;
-        root.querySelector('[data-act="play"]').textContent = "播放";
+        root.querySelector('[data-act="play"]').textContent = TXT.play;
       });
       state.playing = true;
-      root.querySelector('[data-act="play"]').textContent = "暂停";
+      root.querySelector('[data-act="play"]').textContent = TXT.pause;
     }
 
     root.addEventListener("click", (event) => {

@@ -5,6 +5,10 @@
 (function () {
   "use strict";
 
+  // 界面语言跟随页面：英文页是 <html lang="en">
+  const EN = (document.documentElement.lang || "").toLowerCase().startsWith("en");
+  const tr = (zh, en) => (EN ? en : zh);
+
   const MODES = {
     bn: { name: "BatchNorm", short: "BN" },
     ln: { name: "LayerNorm", short: "LN" },
@@ -57,23 +61,23 @@
     root.classList.add("nv");
     root.innerHTML = `
       <div class="nv-top">
-        <div class="viz-seg" role="tablist" aria-label="归一化方法">
+        <div class="viz-seg" role="tablist" aria-label="${tr("归一化方法", "Normalization method")}">
           ${Object.entries(MODES).map(([k, m]) => `<button type="button" role="tab" data-mode="${k}"><span class="nv-long">${m.name}</span><span class="nv-short">${m.short}</span></button>`).join("")}
         </div>
         <div class="nv-sliders">
           <label>B <input type="range" min="1" max="6" step="1" data-k="B"><output data-o="B"></output></label>
           <label>C <input type="range" min="2" max="12" step="1" data-k="C"><output data-o="C"></output></label>
           <label>H = W <input type="range" min="2" max="4" step="1" data-k="HW"><output data-o="HW"></output></label>
-          <label class="nv-g">组数 G <input type="range" min="0" max="5" step="1" data-k="G"><output data-o="G"></output></label>
+          <label class="nv-g">${tr("组数 G", "Groups G")} <input type="range" min="0" max="5" step="1" data-k="G"><output data-o="G"></output></label>
         </div>
       </div>
       <div class="nv-tensor">
-        <div class="nv-tensor-head"><span class="nv-title"></span><span class="nv-hint">同一种颜色 = 共用一组均值和方差。悬停或点一个格子，看哪些元素和它一起统计。</span></div>
+        <div class="nv-tensor-head"><span class="nv-title"></span><span class="nv-hint">${tr("同一种颜色 = 共用一组均值和方差。悬停或点一个格子，看哪些元素和它一起统计。", "Same color = one shared mean and variance. Hover over or click a cell to see which elements are normalized together with it.")}</span></div>
         <div class="nv-panels"></div>
         <div class="nv-status" aria-live="polite"></div>
       </div>
       <div class="nv-bottom">
-        <div class="nv-cube-wrap"><svg class="nv-cube" viewBox="0 0 240 190" aria-hidden="true"></svg><div class="nv-cube-cap">高亮的是当前这一组在张量中的位置</div></div>
+        <div class="nv-cube-wrap"><svg class="nv-cube" viewBox="0 0 240 190" aria-hidden="true"></svg><div class="nv-cube-cap">${tr("高亮的是当前这一组在张量中的位置", "Highlighted: the current group in the tensor")}</div></div>
         <dl class="nv-stats"></dl>
         <div class="nv-demo"></div>
       </div>`;
@@ -161,7 +165,7 @@
       const h = top + C * cs + 16;
       let html = "";
       for (let n = 0; n < B; n++) {
-        let s = `<text class="nv-ptitle" x="${lw}" y="12">样本 ${n + 1}</text>`;
+        let s = `<text class="nv-ptitle" x="${lw}" y="12">${tr("样本", "Sample")} ${n + 1}</text>`;
         for (let c = 0; c < C; c++) {
           s += `<text class="nv-clabel" x="${lw - 5}" y="${top + c * cs + cs / 2 + 4}" text-anchor="end">c${c + 1}</text>`;
           for (let p = 0; p < P; p++) {
@@ -169,7 +173,7 @@
           }
         }
         s += `<text class="nv-plabel" x="${lw + (P * cs) / 2}" y="${h - 3}" text-anchor="middle">H·W = ${P}</text>`;
-        html += `<svg class="nv-panel" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="样本 ${n + 1}：${C} 个通道 × ${P} 个位置">${s}</svg>`;
+        html += `<svg class="nv-panel" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${tr(`样本 ${n + 1}：${C} 个通道 × ${P} 个位置`, `Sample ${n + 1}: ${C} channels × ${P} positions`)}">${s}</svg>`;
       }
       panels.innerHTML = html;
       cells = Array.from(panels.querySelectorAll(".nv-cell")).map((el) => ({
@@ -204,7 +208,8 @@
     function renderStatus() {
       const t = state.hover || state.pin;
       if (!t) {
-        status.innerHTML = `<span class="nv-muted">一共 ${groupCount()} 组统计量。</span>`;
+        const k = groupCount();
+        status.innerHTML = `<span class="nv-muted">${tr(`一共 ${k} 组统计量。`, `${k} ${k === 1 ? "set" : "sets"} of statistics in total.`)}</span>`;
         return;
       }
       const g = groupOf(t.n, t.c);
@@ -213,7 +218,11 @@
       const xh = (x - st.mean) / Math.sqrt(st.var + EPS);
       const hh = Math.floor(t.p / state.HW);
       const ww = t.p % state.HW;
-      status.innerHTML = `${state.pin && !state.hover ? "已选中" : "悬停"}：样本 ${t.n + 1}，通道 c${t.c + 1}，位置 (${hh + 1}, ${ww + 1})：x = ${fmt(x)}，归一化后 x̂ = ${fmt(xh)}。它所在的组共 ${st.vals.length} 个元素。`;
+      const pinned = state.pin && !state.hover;
+      status.innerHTML = tr(
+        `${pinned ? "已选中" : "悬停"}：样本 ${t.n + 1}，通道 c${t.c + 1}，位置 (${hh + 1}, ${ww + 1})：x = ${fmt(x)}，归一化后 x̂ = ${fmt(xh)}。它所在的组共 ${st.vals.length} 个元素。`,
+        `${pinned ? "Selected" : "Hover"}: sample ${t.n + 1}, channel c${t.c + 1}, position (${hh + 1}, ${ww + 1}): x = ${fmt(x)}, normalized x̂ = ${fmt(xh)}. Its group has ${st.vals.length} elements.`
+      );
     }
 
     // ---------- 等轴测的小立方体（GroupNorm 论文图 2 的画法） ----------
@@ -253,7 +262,7 @@
       const l1 = pt(B / 2, 0, 0);
       const l2 = pt(B, C / 2, 0);
       const l3 = pt(0, 0, 0.5);
-      s += `<text class="nv-axis" x="${l1[0]}" y="${l1[1] + 16}" text-anchor="middle">N（B = ${B}）</text>`;
+      s += `<text class="nv-axis" x="${l1[0]}" y="${l1[1] + 16}" text-anchor="middle">${tr(`N（B = ${B}）`, `N (B = ${B})`)}</text>`;
       s += `<text class="nv-axis" x="${l2[0] + 8}" y="${l2[1] + 12}">C = ${C}</text>`;
       s += `<text class="nv-axis" x="${l3[0] - 6}" y="${l3[1]}" text-anchor="end" transform="rotate(-90 ${l3[0] - 6} ${l3[1]})" dy="0">H, W</text>`;
       cube.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -269,20 +278,28 @@
       const cntF = { bn: `C = ${C}`, ln: `B = ${B}`, in: `B·C = ${B}×${C}`, gn: `B·G = ${B}×${G}` }[state.mode];
       const dims = { bn: "x.mean(dim=(0, 2, 3))", ln: "x.mean(dim=(1, 2, 3))", in: "x.mean(dim=(2, 3))", gn: "x.view(B, G, -1).mean(-1)" }[state.mode];
       const mod = { bn: `nn.BatchNorm2d(${C})`, ln: `nn.LayerNorm([${C}, ${HW}, ${HW}])`, in: `nn.InstanceNorm2d(${C})`, gn: `nn.GroupNorm(${G}, ${C})` }[state.mode];
-      const affine = { bn: `每个通道一对，共 ${C} 对`, ln: `每个元素位置一对，共 ${C * P} 对`, in: "默认 affine=False，没有", gn: `每个通道一对，共 ${C} 对` }[state.mode];
+      const perChannel = tr(`每个通道一对，共 ${C} 对`, `one pair per channel, ${C} pairs`);
+      const affine = {
+        bn: perChannel,
+        ln: tr(`每个元素位置一对，共 ${C * P} 对`, `one pair per element position, ${C * P} pairs`),
+        in: tr("默认 affine=False，没有", "none (affine=False by default)"),
+        gn: perChannel
+      }[state.mode];
       const batch = state.mode === "bn";
+      const yes = tr("是", "Yes");
+      const no = tr("否", "No");
       let special = "";
-      if (state.mode === "gn" && G === 1) special = "G = 1：整个样本一组，等于 LayerNorm。";
-      if (state.mode === "gn" && G === C) special = "G = C：每个通道一组，等于 InstanceNorm。";
-      if (state.mode === "bn" && B === 1) special = "B = 1：每个通道只用一张图的 H·W 个值统计，统计量很不准。";
+      if (state.mode === "gn" && G === 1) special = tr("G = 1：整个样本一组，等于 LayerNorm。", "G = 1: the whole sample is one group, the same as LayerNorm.");
+      if (state.mode === "gn" && G === C) special = tr("G = C：每个通道一组，等于 InstanceNorm。", "G = C: each channel is one group, the same as InstanceNorm.");
+      if (state.mode === "bn" && B === 1) special = tr("B = 1：每个通道只用一张图的 H·W 个值统计，统计量很不准。", "B = 1: each channel uses only the H·W values of a single image, so the statistics are very inaccurate.");
       stats.innerHTML = `
-        <div><dt>统计量的组数</dt><dd><b>${groupCount()}</b><span class="nv-f">${cntF}</span></dd></div>
-        <div><dt>每组的元素数</dt><dd><b>${per}</b><span class="nv-f">${perF}</span></dd></div>
-        <div><dt>依赖 batch</dt><dd><span class="nv-pill ${batch ? "is-bad" : "is-good"}">${batch ? "是" : "否"}</span>${batch ? "统计跨越不同样本" : "每个样本单独统计"}</dd></div>
-        <div><dt>训练推理一致</dt><dd><span class="nv-pill ${batch ? "is-bad" : "is-good"}">${batch ? "否" : "是"}</span>${batch ? "推理改用 running 统计量" : "推理时照样现算"}</dd></div>
-        <div><dt>均值怎么算</dt><dd><code>${dims}</code></dd></div>
+        <div><dt>${tr("统计量的组数", "Stat groups")}</dt><dd><b>${groupCount()}</b><span class="nv-f">${cntF}</span></dd></div>
+        <div><dt>${tr("每组的元素数", "Group size")}</dt><dd><b>${per}</b><span class="nv-f">${perF}</span></dd></div>
+        <div><dt>${tr("依赖 batch", "Depends on batch")}</dt><dd><span class="nv-pill ${batch ? "is-bad" : "is-good"}">${batch ? yes : no}</span>${batch ? tr("统计跨越不同样本", "statistics span samples") : tr("每个样本单独统计", "each sample on its own")}</dd></div>
+        <div><dt>${tr("训练推理一致", "Train = eval")}</dt><dd><span class="nv-pill ${batch ? "is-bad" : "is-good"}">${batch ? no : yes}</span>${batch ? tr("推理改用 running 统计量", "eval uses running statistics") : tr("推理时照样现算", "also computed on the fly")}</dd></div>
+        <div><dt>${tr("均值怎么算", "Mean")}</dt><dd><code>${dims}</code></dd></div>
         <div><dt>PyTorch</dt><dd><code>${mod}</code></dd></div>
-        <div><dt>γ、β</dt><dd>${affine}</dd></div>
+        <div><dt>${tr("γ、β", "γ, β")}</dt><dd>${affine}</dd></div>
         ${special ? `<div class="nv-special">${special}</div>` : ""}`;
     }
 
@@ -315,10 +332,16 @@
       const color = groupColor(g, true);
       demo.style.setProperty("--grp", color);
       demo.innerHTML = `
-        <div class="nv-demo-head"><span class="nv-swatch"></span>${isDefault ? "示例：第一组" : "当前这一组"}的 ${st.vals.length} 个数${isDefault ? "<span class=\"nv-muted\">（点一个格子换一组）</span>" : ""}</div>
-        <div class="nv-row"><div class="nv-row-label">归一化前<span>μ = ${fmt(st.mean)}，σ² = ${fmt(st.var)}</span></div>${strip(st.vals, lo, hi, st.mean, sd, "is-raw")}</div>
-        <div class="nv-row"><div class="nv-row-label">归一化后<span>均值 ${fmt(nm)}，方差 ${fmt(nv)}</span></div>${strip(norm, -3, 3, 0, 1, "is-norm")}</div>
-        <p class="nv-note">x̂ = (x − μ) / √(σ² + ε)，ε = 10⁻⁵；之后再乘 γ、加 β（初始为 1 和 0）。竖线是均值，色带是 ±1 个标准差。</p>`;
+        <div class="nv-demo-head"><span class="nv-swatch"></span>${tr(
+          `${isDefault ? "示例：第一组" : "当前这一组"}的 ${st.vals.length} 个数${isDefault ? "<span class=\"nv-muted\">（点一个格子换一组）</span>" : ""}`,
+          `${isDefault ? `Example: the ${st.vals.length} numbers of the first group` : `The ${st.vals.length} numbers of the current group`}${isDefault ? "<span class=\"nv-muted\">(click a cell to pick another)</span>" : ""}`
+        )}</div>
+        <div class="nv-row"><div class="nv-row-label">${tr("归一化前", "Before")}<span>${tr(`μ = ${fmt(st.mean)}，σ² = ${fmt(st.var)}`, `μ = ${fmt(st.mean)}, σ² = ${fmt(st.var)}`)}</span></div>${strip(st.vals, lo, hi, st.mean, sd, "is-raw")}</div>
+        <div class="nv-row"><div class="nv-row-label">${tr("归一化后", "After")}<span>${tr(`均值 ${fmt(nm)}，方差 ${fmt(nv)}`, `mean ${fmt(nm)}, variance ${fmt(nv)}`)}</span></div>${strip(norm, -3, 3, 0, 1, "is-norm")}</div>
+        <p class="nv-note">${tr(
+          "x̂ = (x − μ) / √(σ² + ε)，ε = 10⁻⁵；之后再乘 γ、加 β（初始为 1 和 0）。竖线是均值，色带是 ±1 个标准差。",
+          "x̂ = (x − μ) / √(σ² + ε), ε = 10⁻⁵; then multiply by γ and add β (initially 1 and 0). The vertical line is the mean, the band is ±1 standard deviation."
+        )}</p>`;
     }
 
     function syncControls() {
@@ -341,7 +364,11 @@
       root.querySelector('[data-o="G"]').textContent = state.G;
       root.querySelector(".nv-g").hidden = state.mode !== "gn";
       const P = state.HW * state.HW;
-      title.innerHTML = `张量 x：B × C × H × W = ${state.B} × ${state.C} × ${state.HW} × ${state.HW}<span class="nv-muted">（H、W 展平成一轴，共 ${P} 个位置）</span>`;
+      const shape = `B × C × H × W = ${state.B} × ${state.C} × ${state.HW} × ${state.HW}`;
+      title.innerHTML = tr(
+        `张量 x：${shape}<span class="nv-muted">（H、W 展平成一轴，共 ${P} 个位置）</span>`,
+        `Tensor x: ${shape} <span class="nv-muted">(H, W flattened into one axis, ${P} positions)</span>`
+      );
     }
 
     function rerender(rebuild) {

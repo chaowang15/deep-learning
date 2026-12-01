@@ -1047,6 +1047,10 @@
   gap: 8px;
 }
 
+.nv-stats > div:lang(en) {
+  grid-template-columns: 8.6em minmax(0, 1fr);
+}
+
 .nv-stats dt {
   color: var(--viz-muted);
 }
@@ -1242,6 +1246,11 @@
   background: var(--viz-panel);
 }
 
+/* English tab labels have a short form for phones (the Chinese labels fit as they are) */
+.rv-short {
+  display: none;
+}
+
 .rv-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1352,6 +1361,10 @@
   box-shadow: var(--viz-shadow);
 }
 
+.rv-banner:lang(en) {
+  max-width: 600px;
+}
+
 .rv-banner.is-near {
   border: 1px solid color-mix(in srgb, var(--viz-amber) 55%, var(--viz-bg));
   background: color-mix(in srgb, var(--viz-amber) 14%, var(--viz-bg));
@@ -1400,6 +1413,10 @@
   align-items: center;
   gap: 10px;
   font-size: 13.5px;
+}
+
+.rv-s:lang(en) {
+  grid-template-columns: 10.8em minmax(0, 1fr) 3.2em;
 }
 
 .rv-sname {
@@ -1512,6 +1529,10 @@
 
 .rv-poses span {
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+
+.rv-poses:lang(en) span {
+  white-space: nowrap;
 }
 
 .rv-compare {
@@ -1652,5 +1673,13 @@
 
   .rv-top .viz-seg button {
     padding: 0 9px;
+  }
+
+  .rv-long {
+    display: none;
+  }
+
+  .rv-short {
+    display: inline;
   }
 }
