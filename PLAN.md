@@ -87,6 +87,8 @@
 | generative-models-1-vae | `vq_recon.png`、`vq_samples.png` | `code/vae/vqvae_exp.py`（CPU 约 16 分钟） | `FIG_LANG=en python code/vae/vq_figs.py` |
 | generative-models-2-gan | `fmnist_samples.png`、`fmnist_curves.png` | `code/gan/mnist_gan.py`（CPU 约 9 分钟） | `FIG_LANG=en python code/gan/gan_figs.py` |
 | generative-models-2-gan | `toy_8gaussians.png` | 图在 `code/gan/toy_exp.py` 末尾顺带画出 | `FIG_LANG=en python code/gan/toy_exp.py`；它会重写 `assets/generative-models-2-gan/toy_results.json`，跑完用 `git checkout` 还原 json |
+| flow-matching | `toy_paths.png`、`toy_steps.png` | `code/flow/toy_exp.py`（二维玩具实验，读 `/tmp/flow_toy.pt`） | `FIG_LANG=en python code/flow/toy_figs.py` |
+| flow-matching | `fmnist_steps.png`、`fmnist_solvers.png`、`fmnist_curve.png` | `code/flow/fmnist_fm.py`（读 `/tmp/flow_fmnist.pt`；`fmnist_curve` 只读 `fmnist_train.json`，但在同一个脚本里） | `FIG_LANG=en python code/flow/fmnist_figs.py`；它会重写 `assets/flow-matching/fmnist_results.json`，跑完用 `git checkout` 还原 |
 
 ## 需要重画或替换的图
 

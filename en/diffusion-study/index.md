@@ -21,9 +21,9 @@ description: "Diffusion models and DDPM from first principles: forward process, 
 
 # Diffusion models from first principles: forward noising, reverse denoising and the ELBO
 
-Diffusion models are currently the mainstream approach to image and video generation; Stable Diffusion (see [the Stable Diffusion post](/deep-learning/en/stable-diffusion/)), DALL·E 2/3, Sora and others are all built on them. The idea is to first define a **fixed** noising process that turns a real image into pure Gaussian noise step by step, and then train a neural network to learn the **reverse** denoising process. To generate, we start from pure noise and call this network repeatedly to denoise, which gives a new image.
+Diffusion models are currently the mainstream approach to image and video generation; Stable Diffusion (see [the Stable Diffusion post](/deep-learning/stable-diffusion/)), DALL·E 2/3, Sora and others are all built on them. The idea is to first define a **fixed** noising process that turns a real image into pure Gaussian noise step by step, and then train a neural network to learn the **reverse** denoising process. To generate, we start from pure noise and call this network repeatedly to denoise, which gives a new image.
 
-This post covers the principles of diffusion models, and is the most complete treatment of the DDPM derivation on this site (the closed-form $$q(x_t \mid x_0)$$, the mean and variance of the posterior, the ELBO). The layout of the sections is in [Section 0](#sec-0).
+This post covers the principles of diffusion models, and is the most complete treatment of the DDPM derivation on this site (the closed-form $$q(x_t \mid x_0)$$, the mean and variance of the posterior, the ELBO). The layout of the sections is in [Section 0](#0-roadmap).
 
 For a complete PyTorch implementation (U-Net, training, sampling, experiments on FashionMNIST) see [the DDPM post](/deep-learning/en/ddpm-from-scratch/); for few-step sampling see [the DDIM post](/deep-learning/en/ddim/).
 
@@ -33,17 +33,17 @@ This post mainly follows the DDPM paper [1] and Lilian Weng's survey blog [3]; f
 
 - <a id="ref-1"></a>**[1] The main DDPM paper**: Ho, Jain, Abbeel. *Denoising Diffusion Probabilistic Models*. NeurIPS 2020. [arxiv.org/abs/2006.11239](https://arxiv.org/abs/2006.11239). The parameterization of the forward process, the simplified loss $$L_\text{simple}$$ and the training and sampling algorithms all come from this paper.
 - <a id="ref-2"></a>**[2] The starting point of diffusion models**: Sohl-Dickstein et al. *Deep Unsupervised Learning using Nonequilibrium Thermodynamics*. ICML 2015. [arxiv.org/abs/1503.03585](https://arxiv.org/abs/1503.03585). The first diffusion probabilistic model (DPM) built on "add noise step by step and learn the reverse process".
-- <a id="ref-3"></a>**[3] The clearest survey blog**: Lilian Weng. [What are Diffusion Models?](https://lilianweng.github.io/posts/2021-07-11-diffusion-models/) 2021. A complete derivation; most of the formulas in [Section 2](#sec-2) and [Section 3](#sec-3) can be checked against it.
-- <a id="ref-4"></a>**[4] The most detailed long-form derivation**: Calvin Luo. *Understanding Diffusion Models: A Unified Perspective*. 2022. [arxiv.org/abs/2208.11970](https://arxiv.org/abs/2208.11970). The two decompositions of the ELBO ([Section 3.2](#sec-3.2)) follow the approach of this paper.
+- <a id="ref-3"></a>**[3] The clearest survey blog**: Lilian Weng. [What are Diffusion Models?](https://lilianweng.github.io/posts/2021-07-11-diffusion-models/) 2021. A complete derivation; most of the formulas in [Section 2](#2-the-forward-process-adding-noise-step-by-step) and [Section 3](#3-the-reverse-process-and-the-training-objective) can be checked against it.
+- <a id="ref-4"></a>**[4] The most detailed long-form derivation**: Calvin Luo. *Understanding Diffusion Models: A Unified Perspective*. 2022. [arxiv.org/abs/2208.11970](https://arxiv.org/abs/2208.11970). The two decompositions of the ELBO ([Section 3.2](#32-the-evidence-lower-bound-elbo)) follow the approach of this paper.
 - <a id="ref-5"></a>**[5] Introductory tutorials**: LearnOpenCV. [An In-Depth Guide to Denoising Diffusion Probabilistic Models](https://learnopencv.com/denoising-diffusion-probabilistic-models/); and Kemal Erdem. [Step by Step Visual Introduction to Diffusion Models](https://erdem.pl/2023/11/step-by-step-visual-introduction-to-diffusion-models). The former covers the motivation and the overall flow, and the latter illustrates every step with figures and the final formulas; it is a good place to start.
 - <a id="ref-6"></a>**[6] A derivation in Chinese**: Zhenhu Zhang. [Diffusion probabilistic models (in Chinese)](https://www.zhangzhenhu.com/aigc/%E6%89%A9%E6%95%A3%E6%A6%82%E7%8E%87%E6%A8%A1%E5%9E%8B.html). The most detailed formula derivation in Chinese; some of the statements in the [overall structure](#overall-structure-the-forward-and-reverse-processes) part of the Background follow it.
-- <a id="ref-7"></a>**[7] Improved DDPM**: Nichol, Dhariwal. *Improved Denoising Diffusion Probabilistic Models*. ICML 2021. [arxiv.org/abs/2102.09672](https://arxiv.org/abs/2102.09672). The cosine noise schedule ([Section 2.4](#sec-2.4)) and learned reverse variances ([Section 3.4](#sec-3.4)) come from this paper.
+- <a id="ref-7"></a>**[7] Improved DDPM**: Nichol, Dhariwal. *Improved Denoising Diffusion Probabilistic Models*. ICML 2021. [arxiv.org/abs/2102.09672](https://arxiv.org/abs/2102.09672). The cosine noise schedule ([Section 2.4](#24-choosing-the-noise-schedule)) and learned reverse variances ([Section 3.4](#34-from-kl-to-predicting-the-noise)) come from this paper.
 
 Suggested reading order: start with [5] to build intuition, then read this post or [3] to follow the derivation, use [4] to look up derivation details, and finally read [1] and the code of [the DDPM post](/deep-learning/en/ddpm-from-scratch/).
 
 ## Background
 
-This section introduces the basics and basic concepts used later: the problem generative models solve, the probability tools used repeatedly in the derivation, the overall structure of diffusion models, and finally a one-pixel numerical example and a few lines of code that demonstrate forward noising. Readers who are familiar with these can go straight to [Section 0](#sec-0).
+This section introduces the basics and basic concepts used later: the problem generative models solve, the probability tools used repeatedly in the derivation, the overall structure of diffusion models, and finally a one-pixel numerical example and a few lines of code that demonstrate forward noising. Readers who are familiar with these can go straight to [Section 0](#0-roadmap).
 
 ### The problem generative models solve
 
@@ -68,7 +68,7 @@ Diffusion models are structurally very similar to VAEs: both can be seen as "enc
 
 The following facts are used repeatedly in the derivation; for more detailed derivations see [the math foundations post](/deep-learning/en/math-foundation/).
 
-**1. The Gaussian distribution and reparameterization** (see [the math foundations post, Section 4.3](/deep-learning/en/math-foundation/#sec-4.3))**.** If $$x \sim \mathcal{N}(\mu, \sigma^2 I)$$, it can be written as
+**1. The Gaussian distribution and reparameterization** (see [the math foundations post, Section 4.3](/deep-learning/en/math-foundation/#43-reparameterization))**.** If $$x \sim \mathcal{N}(\mu, \sigma^2 I)$$, it can be written as
 
 $$
 x = \mu + \sigma \epsilon, \qquad \epsilon \sim \mathcal{N}(0, I).
@@ -88,9 +88,9 @@ that is, it is equivalent to a single noise $$\sqrt{a^2 + b^2}\,\epsilon$$.
 
 **4. Bayes' rule.** $$p(a \mid b) = \dfrac{p(b \mid a)\,p(a)}{p(b)}$$, and with an extra condition $$c$$ it still holds: $$p(a \mid b, c) = \dfrac{p(b \mid a, c)\,p(a \mid c)}{p(b \mid c)}$$.
 
-**5. Markov chains** (see [the math foundations post, Section 2.5](/deep-learning/en/math-foundation/#sec-2.5))**.** If $$x_t$$ depends only on $$x_{t-1}$$, the joint distribution can be written as a product of conditional distributions of adjacent steps: $$q(x_{0:T}) = q(x_0)\prod_{t=1}^{T} q(x_t \mid x_{t-1})$$. Here $$x_{0:T}$$ is shorthand for $$x_0, x_1, \dots, x_T$$.
+**5. Markov chains** (see [the math foundations post, Section 2.5](/deep-learning/en/math-foundation/#25-markov-chains))**.** If $$x_t$$ depends only on $$x_{t-1}$$, the joint distribution can be written as a product of conditional distributions of adjacent steps: $$q(x_{0:T}) = q(x_0)\prod_{t=1}^{T} q(x_t \mid x_{t-1})$$. Here $$x_{0:T}$$ is shorthand for $$x_0, x_1, \dots, x_T$$.
 
-**6. KL divergence** (see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#sec-6.2))**.** It measures the difference between two distributions $$q$$ and $$p$$, $$\mathrm{KL}(q \,\Vert\, p) = \mathbb{E}_{q}\big[\log \frac{q}{p}\big] \ge 0$$, and is 0 when the two are equal. The KL between two Gaussians has a closed form; when both have the same variance it is proportional to the squared difference of the means: $$\mathrm{KL}\big(\mathcal{N}(\mu_1, \sigma^2 I) \,\Vert\, \mathcal{N}(\mu_2, \sigma^2 I)\big) = \frac{\Vert \mu_1 - \mu_2 \Vert^2}{2\sigma^2}$$. When the variances differ but are both fixed, the KL is the squared difference of the means times a coefficient plus a constant.
+**6. KL divergence** (see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence))**.** It measures the difference between two distributions $$q$$ and $$p$$, $$\mathrm{KL}(q \,\Vert\, p) = \mathbb{E}_{q}\big[\log \frac{q}{p}\big] \ge 0$$, and is 0 when the two are equal. The KL between two Gaussians has a closed form; when both have the same variance it is proportional to the squared difference of the means: $$\mathrm{KL}\big(\mathcal{N}(\mu_1, \sigma^2 I) \,\Vert\, \mathcal{N}(\mu_2, \sigma^2 I)\big) = \frac{\Vert \mu_1 - \mu_2 \Vert^2}{2\sigma^2}$$. When the variances differ but are both fixed, the KL is the squared difference of the means times a coefficient plus a constant.
 
 ### Overall structure: the forward and reverse processes
 
@@ -108,7 +108,7 @@ q(x_{0:T}) = q(x_0) \prod_{t=1}^{T} q(x_t \mid x_{t-1}), \qquad
 p_\theta(x_{0:T}) = p(x_T) \prod_{t=1}^{T} p_\theta(x_{t-1} \mid x_t),
 $$
 
-where $$q(x_0)$$ is the real data distribution and $$p(x_T) = \mathcal{N}(0, I)$$ is the starting point of the reverse process. How the time-step numbering corresponds to code indices is explained in [Section 1](#sec-1).
+where $$q(x_0)$$ is the real data distribution and $$p(x_T) = \mathcal{N}(0, I)$$ is the starting point of the reverse process. How the time-step numbering corresponds to code indices is explained in [Section 1](#1-notation).
 
 ### Worked example: adding noise to one pixel
 
@@ -126,7 +126,7 @@ If the noises in one sample are $$\epsilon_1 = 0.5,\ \epsilon_2 = -1.2,\ \epsilo
 | $$x_2$$ | $$0.949 \times 0.727 - 0.316 \times 1.2$$ | 0.311 |
 | $$x_3$$ | $$0.949 \times 0.311 + 0.316 \times 0.3$$ | 0.389 |
 
-The coefficient in front of the original signal 0.6 is multiplied by 0.949 at every step, leaving $$0.949^3 \approx 0.854$$ after three steps; the variance of the noise accumulates step by step and is $$1 - 0.9^3 = 0.271$$ after three steps. So if we treat the noises of the three steps as random variables, $$x_3$$ follows $$\mathcal{N}(0.854 \times 0.6,\ 0.271) = \mathcal{N}(0.512,\ 0.271)$$, which can be written in a single step: $$x_3 = 0.854 \times 0.6 + \sqrt{0.271}\,\epsilon$$. For example, when the merged noise happens to be $$\epsilon = -1.2$$, $$x_3 = 0.512 + 0.521 \times (-1.2) = -0.112$$. With enough steps the coefficient of the original signal tends to 0 and the noise variance tends to 1, so $$x_T$$ becomes standard Gaussian noise. [Section 2](#sec-2) derives this closed form for computing $$x_t$$ in one step.
+The coefficient in front of the original signal 0.6 is multiplied by 0.949 at every step, leaving $$0.949^3 \approx 0.854$$ after three steps; the variance of the noise accumulates step by step and is $$1 - 0.9^3 = 0.271$$ after three steps. So if we treat the noises of the three steps as random variables, $$x_3$$ follows $$\mathcal{N}(0.854 \times 0.6,\ 0.271) = \mathcal{N}(0.512,\ 0.271)$$, which can be written in a single step: $$x_3 = 0.854 \times 0.6 + \sqrt{0.271}\,\epsilon$$. For example, when the merged noise happens to be $$\epsilon = -1.2$$, $$x_3 = 0.512 + 0.521 \times (-1.2) = -0.112$$. With enough steps the coefficient of the original signal tends to 0 and the noise variance tends to 1, so $$x_T$$ becomes standard Gaussian noise. [Section 2](#2-the-forward-process-adding-noise-step-by-step) derives this closed form for computing $$x_t$$ in one step.
 
 ### A minimal example
 
@@ -168,13 +168,13 @@ The whole post revolves around four questions: how the forward noising is define
 |---|---|---|
 | 1 | Notation | $$t$$ is numbered from 1, $$T = 1000$$; the single-step noise $$\epsilon_t$$ differs from the merged noise $$\epsilon$$ |
 | 2 | The forward process: adding noise step by step | One step is $$\sqrt{\alpha_t}\,x_{t-1}$$ plus noise; the closed form $$q(x_t \mid x_0)$$ gives any $$x_t$$ in one step during training; the coefficients have square roots to preserve the variance; the choice of noise schedule |
-| 3 | The reverse process and the training objective | For small steps one reverse step is approximately Gaussian; two decompositions of the ELBO derived from maximum likelihood (see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#sec-7)); the mean and variance of the posterior $$q(x_{t-1} \mid x_t, x_0)$$; simplification to the noise-prediction MSE |
+| 3 | The reverse process and the training objective | For small steps one reverse step is approximately Gaussian; two decompositions of the ELBO derived from maximum likelihood (see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation)); the mean and variance of the posterior $$q(x_{t-1} \mid x_t, x_0)$$; simplification to the noise-prediction MSE |
 | 4 | Training and sampling | Algorithms 1 and 2 of DDPM; each step removes only about 0.6% to 2% of the noise estimate; a runnable 2-D example |
 | 5–7 | Summary, self-check, key takeaways | |
 
 ## 1. Notation
 
-This post follows the notation of the DDPM paper [[1]](#ref-1), which is also the default notation across this site. The code-variable column corresponds to the small example of [Section 4.2](#sec-4.2).
+This post follows the notation of the DDPM paper [[1]](#ref-1), which is also the default notation across this site. The code-variable column corresponds to the small example of [Section 4.2](#42-a-small-runnable-example).
 
 | Symbol | Meaning | Code variable | Shape |
 |---|---|---|---|
@@ -189,7 +189,7 @@ This post follows the notation of the DDPM paper [[1]](#ref-1), which is also th
 | $$\epsilon$$ | The merged noise in the closed form $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$, and also the target the network predicts | `eps` | `(N, 2)` |
 | $$\epsilon_\theta(x_t, t)$$ | The noise predicted by the network | `model(x_t, t)` | `(N, 2)` |
 | $$q(\cdot)$$, $$p_\theta(\cdot)$$ | The forward process (fixed, no parameters) and the reverse process (the network) | none | |
-| $$\tilde\mu_t,\ \tilde\beta_t$$ | The mean and variance of the posterior $$q(x_{t-1} \mid x_t, x_0)$$ of one reverse step given $$x_0$$ ([Section 3.3](#sec-3.3)) | none | |
+| $$\tilde\mu_t,\ \tilde\beta_t$$ | The mean and variance of the posterior $$q(x_{t-1} \mid x_t, x_0)$$ of one reverse step given $$x_0$$ ([Section 3.3](#33-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0)) | none | |
 | $$\mu_\theta,\ \sigma_t^2$$ | The mean and variance of one reverse step $$p_\theta(x_{t-1} \mid x_t)$$ of the network. $$\sigma_t^2$$ is the **variance**, is not learned, and is taken as $$\beta_t$$ or $$\tilde\beta_t$$ | `mean`, `betas[i]` (the small example takes $$\sigma_t^2 = \beta_t$$) | |
 | $$z$$ | The fresh standard Gaussian noise drawn at each sampling step | `z` | `(N, 2)` |
 
@@ -370,7 +370,7 @@ $$
 
 The other two terms work the same way, and we write $$\mathbb{E}\big[\log \frac{p}{q}\big]$$ as $$-\mathrm{KL}(q \,\Vert\, p)$$.
 
-This decomposition is intuitive, but it has a practical problem: the consistency term takes an expectation over **two** random variables, $$x_{t-1}$$ and $$x_{t+1}$$, so its Monte Carlo estimate (see [the math foundations post, Section 3.4](/deep-learning/en/math-foundation/#sec-3.4)) has high variance and training is unstable [[4]](#ref-4). What DDPM actually uses is the second decomposition below.
+This decomposition is intuitive, but it has a practical problem: the consistency term takes an expectation over **two** random variables, $$x_{t-1}$$ and $$x_{t+1}$$, so its Monte Carlo estimate (see [the math foundations post, Section 3.4](/deep-learning/en/math-foundation/#34-monte-carlo-estimation)) has high variance and training is unstable [[4]](#ref-4). What DDPM actually uses is the second decomposition below.
 
 #### The second decomposition: conditioning on $$x_0$$
 
@@ -425,7 +425,7 @@ $$
 The meaning of the three terms:
 
 - **$$L_T$$** compares the end point of the forward process with the standard Gaussian; neither has trainable parameters, so it is a constant and is ignored in training.
-- **$$L_{t-1}$$** asks the network's reverse step $$p_\theta(x_{t-1} \mid x_t)$$ to approximate "the true reverse step given $$x_0$$", $$q(x_{t-1} \mid x_t, x_0)$$. Now each term takes an expectation over only **one** random variable $$x_t$$, and $$x_t$$ can be sampled in one step with the closed form of [Section 2.2](#sec-2.2). This is the main body of training.
+- **$$L_{t-1}$$** asks the network's reverse step $$p_\theta(x_{t-1} \mid x_t)$$ to approximate "the true reverse step given $$x_0$$", $$q(x_{t-1} \mid x_t, x_0)$$. Now each term takes an expectation over only **one** random variable $$x_t$$, and $$x_t$$ can be sampled in one step with the closed form of [Section 2.2](#22-the-closed-form-at-any-time). This is the main body of training.
 - **$$L_0$$** is the reconstruction term of the last step; DDPM handles it with a discrete decoder, and in the simplified loss it is merged with $$L_{t-1}$$ into the same form.
 
 $$q(x_{t-1} \mid x_t)$$ cannot be computed, but $$q(x_{t-1} \mid x_t, x_0)$$ with the extra condition $$x_0$$ has a closed form, which is exactly why the second decomposition works. The next section derives it.
@@ -475,7 +475,7 @@ $$
 \end{aligned}
 $$
 
-The mean is a weighted combination of $$x_t$$ and $$x_0$$. Using the closed form of [Section 2.2](#sec-2.2) again, we express $$x_0$$ through $$x_t$$ and the noise:
+The mean is a weighted combination of $$x_t$$ and $$x_0$$. Using the closed form of [Section 2.2](#22-the-closed-form-at-any-time) again, we express $$x_0$$ through $$x_t$$ and the noise:
 
 $$
 x_0 = \frac{1}{\sqrt{\bar\alpha_t}}\big(x_t - \sqrt{1 - \bar\alpha_t}\, \epsilon\big),
@@ -511,7 +511,7 @@ $$
 L_{t-1} = \mathbb{E}_{q}\Big[\frac{1}{2\sigma_t^2}\big\Vert \tilde\mu_t(x_t, x_0) - \mu_\theta(x_t, t)\big\Vert^2\Big] + C .
 $$
 
-The network could output $$\mu_\theta$$ directly, but [Section 3.3](#sec-3.3) showed that the true mean has the form $$\frac{1}{\sqrt{\alpha_t}}\big(x_t - \frac{\beta_t}{\sqrt{1 - \bar\alpha_t}}\, \epsilon\big)$$, in which $$x_t$$ is the network input and known, and the only unknown is the noise $$\epsilon$$. So we let the network $$\epsilon_\theta(x_t, t)$$ predict the noise and assemble the mean in the same form:
+The network could output $$\mu_\theta$$ directly, but [Section 3.3](#33-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0) showed that the true mean has the form $$\frac{1}{\sqrt{\alpha_t}}\big(x_t - \frac{\beta_t}{\sqrt{1 - \bar\alpha_t}}\, \epsilon\big)$$, in which $$x_t$$ is the network input and known, and the only unknown is the noise $$\epsilon$$. So we let the network $$\epsilon_\theta(x_t, t)$$ predict the noise and assemble the mean in the same form:
 
 $$
 \mu_\theta(x_t, t) = \frac{1}{\sqrt{\alpha_t}}\Big(x_t - \frac{\beta_t}{\sqrt{1 - \bar\alpha_t}}\, \epsilon_\theta(x_t, t)\Big).
@@ -533,7 +533,7 @@ That is, the **mean squared error between the true noise used when adding noise 
 
 For the variance $$\sigma_t^2$$, DDPM tried $$\sigma_t^2 = \beta_t$$ and $$\sigma_t^2 = \tilde\beta_t$$ with similar results [[1]](#ref-1). Section 3.2 of the paper points out that the former is optimal when $$x_0 \sim \mathcal{N}(0, I)$$ and the latter when $$x_0$$ is fixed to a single point, and real data lies between the two. Improved DDPM [[7]](#ref-7) later let the network learn to interpolate between them.
 
-Besides the noise $$\epsilon$$, the network can also predict $$x_0$$ or the velocity $$v = \sqrt{\bar\alpha_t}\, \epsilon - \sqrt{1 - \bar\alpha_t}\, x_0$$; the three can be converted into one another, see [the DDPM from scratch post, Section 10](/deep-learning/en/ddpm-from-scratch/#sec-10).
+Besides the noise $$\epsilon$$, the network can also predict $$x_0$$ or the velocity $$v = \sqrt{\bar\alpha_t}\, \epsilon - \sqrt{1 - \bar\alpha_t}\, x_0$$; the three can be converted into one another, see [the DDPM from scratch post, Section 10](/deep-learning/en/ddpm-from-scratch/#10-what-the-network-should-predict-ε-x-or-v).
 
 ## 4. Training and sampling
 
@@ -567,11 +567,11 @@ The figure below sketches a few steps of the reverse process: at each step the n
 
 <figure><img src="/deep-learning/assets/diffusion-study/reverse-process-steps.png" alt="Sketch of step-by-step denoising in the reverse process"><figcaption>A few steps of the reverse process, one per cell: the network predicts all the noise from the current image, a part of it is subtracted according to the formula, and √β_t·ε is added back (not at the last step). The t in the figure is numbered in sampling order (t = 10 is the first step), the opposite direction of the t in this post. The wording in the figure does not match the computation in this post: the figure says "the first step subtracts only a small part, and later steps subtract more and more" and "because beta increases", but during sampling t goes from T down to 1 and β_t decreases; by the computation in the next paragraph, the fraction subtracted per step is actually larger early in sampling (about 0.020 at t = 1000) than late (about 0.006 at t = 10). In addition, the denominator √(1 − ᾱ) of the formula in the figure is missing the subscript t. Source: Kemal Erdem [5].</figcaption></figure>
 
-**How much noise is removed at each step?** The $$\epsilon_\theta$$ predicted by the network is **all** the noise accumulated from $$x_0$$ to $$x_t$$, but each step subtracts only a small part of it, with coefficient $$\frac{\beta_t}{\sqrt{\alpha_t}\sqrt{1 - \bar\alpha_t}}$$. With the linear schedule of DDPM, this coefficient is about 0.020 at $$t = 1000$$, about 0.011 at $$t = 500$$, about 0.006 to 0.007 between $$t = 100$$ and $$t = 10$$, and about 0.010 at $$t = 1$$. So each step removes only about 0.6% to 2% of the noise estimate, which is why a thousand steps are needed; simply computing $$x_t - \epsilon_\theta$$ does not give $$x_0$$, because the noise in $$x_t$$ is multiplied by the coefficient $$\sqrt{1 - \bar\alpha_t}$$ and the signal by $$\sqrt{\bar\alpha_t}$$. The correct one-step estimate of $$x_0$$ from $$x_t$$ is $$\hat x_0 = (x_t - \sqrt{1 - \bar\alpha_t}\, \epsilon_\theta) / \sqrt{\bar\alpha_t}$$ from [Section 3.3](#sec-3.3), and [DDIM](/deep-learning/en/ddim/) uses exactly this estimate to implement step-skipping sampling.
+**How much noise is removed at each step?** The $$\epsilon_\theta$$ predicted by the network is **all** the noise accumulated from $$x_0$$ to $$x_t$$, but each step subtracts only a small part of it, with coefficient $$\frac{\beta_t}{\sqrt{\alpha_t}\sqrt{1 - \bar\alpha_t}}$$. With the linear schedule of DDPM, this coefficient is about 0.020 at $$t = 1000$$, about 0.011 at $$t = 500$$, about 0.006 to 0.007 between $$t = 100$$ and $$t = 10$$, and about 0.010 at $$t = 1$$. So each step removes only about 0.6% to 2% of the noise estimate, which is why a thousand steps are needed; simply computing $$x_t - \epsilon_\theta$$ does not give $$x_0$$, because the noise in $$x_t$$ is multiplied by the coefficient $$\sqrt{1 - \bar\alpha_t}$$ and the signal by $$\sqrt{\bar\alpha_t}$$. The correct one-step estimate of $$x_0$$ from $$x_t$$ is $$\hat x_0 = (x_t - \sqrt{1 - \bar\alpha_t}\, \epsilon_\theta) / \sqrt{\bar\alpha_t}$$ from [Section 3.3](#33-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0), and [DDIM](/deep-learning/en/ddim/) uses exactly this estimate to implement step-skipping sampling.
 
 ### 4.2 A small runnable example
 
-Below we train and sample a complete diffusion model on 2-D data (points on the unit circle), with a small MLP in place of the U-Net (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#sec-11.2)); it takes about 15 seconds on a CPU. The code corresponds line by line to the two algorithms above.
+Below we train and sample a complete diffusion model on 2-D data (points on the unit circle), with a small MLP in place of the U-Net (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)); it takes about 15 seconds on a CPU. The code corresponds line by line to the two algorithms above.
 
 ```python
 import math
@@ -643,7 +643,7 @@ print(f"final loss {loss.item():.3f}, "
 
 The radius of the real data is always 1. After training, the mean radius of the sampled points is close to 1 (result of one run: mean radius 0.999, standard deviation 0.031), which shows that the model recovers the ring distribution from pure noise.
 
-Here the network takes $$t/T$$ directly as a scalar concatenated with $$x_t$$. This is enough when the data are 2-D points and the network is a small MLP; image models usually first turn $$t$$ into a vector with a sinusoidal encoding and inject it into every layer of the network, see [the DDPM from scratch post, Section 5.2](/deep-learning/en/ddpm-from-scratch/#sec-5.2).
+Here the network takes $$t/T$$ directly as a scalar concatenated with $$x_t$$. This is enough when the data are 2-D points and the network is a small MLP; image models usually first turn $$t$$ into a vector with a sinusoidal encoding and inject it into every layer of the network, see [the DDPM from scratch post, Section 5.2](/deep-learning/en/ddpm-from-scratch/#52-timestep-encoding-sinusoidal-timestep-embedding).
 
 <blockquote markdown="1">
 **Pitfalls**

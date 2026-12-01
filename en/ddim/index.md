@@ -26,7 +26,7 @@ With the model trained in the previous post, [DDPM from scratch](/deep-learning/
 This post is organized around three questions:
 
 1. **Why can steps be skipped?** The key is that the training of DDPM uses only the marginal distribution $$q(x_t \mid x_0)$$.
-2. **Why is the result still accurate after skipping steps?** Deterministic DDIM is equivalent to solving a smooth ODE with Euler's method (see [the math foundations post, Section 10.2](/deep-learning/en/math-foundation/#sec-10.2)), and the step size can be large.
+2. **Why is the result still accurate after skipping steps?** Deterministic DDIM is equivalent to solving a smooth ODE with Euler's method (see [the math foundations post, Section 10.2](/deep-learning/en/math-foundation/#102-the-euler-and-heun-methods)), and the step size can be large.
 3. **How is it implemented?** We give code for choosing time steps, the single-step update, the complete sampling loop and DDIM inversion, with variable names matching the formulas one to one, and list the pitfalls.
 
 Finally, we run experiments with the very model trained on FashionMNIST in the previous post; all figures are real run results.
@@ -36,12 +36,12 @@ Finally, we run experiments with the very model trained on FashionMNIST in the p
 This post mainly follows the original DDIM paper [1], which builds on DDPM [3]. The text marks specific sources with [n].
 
 - <a id="ref-1"></a>**[1] Main paper**: Song, Meng, Ermon. *Denoising Diffusion Implicit Models*. ICLR 2021. [arxiv.org/abs/2010.02502](https://arxiv.org/abs/2010.02502). The non-Markovian reverse process, $$\eta$$, step-skipping sampling and inversion all come from this paper (Section 4 and the appendix).
-- <a id="ref-2"></a>**[2] Official code**: ermongroup/ddim [github.com/ermongroup/ddim](https://github.com/ermongroup/ddim). A PyTorch implementation; its sampling part can be compared with [Section 6](#sec-6).
+- <a id="ref-2"></a>**[2] Official code**: ermongroup/ddim [github.com/ermongroup/ddim](https://github.com/ermongroup/ddim). A PyTorch implementation; its sampling part can be compared with [Section 6](#6-implementation).
 - <a id="ref-3"></a>**[3] DDPM**: Ho, Jain, Abbeel. *Denoising Diffusion Probabilistic Models*. NeurIPS 2020. [arxiv.org/abs/2006.11239](https://arxiv.org/abs/2006.11239). For the training objective and notation, see [the DDPM post](/deep-learning/en/ddpm-from-scratch/).
 
 ## Background
 
-This section introduces the basics used later: three formulas carried over from the previous post, and two concepts (Markov chains and marginal distributions, ODEs and Euler's method). Readers familiar with them can go straight to [Section 0](#sec-0).
+This section introduces the basics used later: three formulas carried over from the previous post, and two concepts (Markov chains and marginal distributions, ODEs and Euler's method). Readers familiar with them can go straight to [Section 0](#0-roadmap).
 
 ### Three formulas carried over from DDPM
 
@@ -49,19 +49,19 @@ DDIM fully reuses the network $$\epsilon_\theta(x_t, t)$$ trained for DDPM and t
 
 | Formula | Meaning | DDPM post |
 |---|---|---|
-| $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ | Add noise from the clean image to step $$t$$ in one step | [Section 4](/deep-learning/en/ddpm-from-scratch/#sec-4) |
-| $$\hat x_0 = \big(x_t - \sqrt{1-\bar\alpha_t}\,\epsilon_\theta(x_t, t)\big) / \sqrt{\bar\alpha_t}$$ | Recover the clean image from the predicted noise | [Section 7.1](/deep-learning/en/ddpm-from-scratch/#sec-7.1) |
-| $$x_{t-1} = \mu_\theta(x_t, t) + \sigma_t z$$ | One reverse step of DDPM, which can only go back one step at a time | [Section 7](/deep-learning/en/ddpm-from-scratch/#sec-7) |
+| $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ | Add noise from the clean image to step $$t$$ in one step | [Section 4](/deep-learning/en/ddpm-from-scratch/#4-forward-noising-the-forward-process) |
+| $$\hat x_0 = \big(x_t - \sqrt{1-\bar\alpha_t}\,\epsilon_\theta(x_t, t)\big) / \sqrt{\bar\alpha_t}$$ | Recover the clean image from the predicted noise | [Section 7.1](/deep-learning/en/ddpm-from-scratch/#71-what-it-is-and-why) |
+| $$x_{t-1} = \mu_\theta(x_t, t) + \sigma_t z$$ | One reverse step of DDPM, which can only go back one step at a time | [Section 7](/deep-learning/en/ddpm-from-scratch/#7-sampling-the-reverse-process) |
 
 The first row is the key to understanding DDIM: $$x_t$$ is just "one clean image" and "one noise sample" mixed in proportions that depend only on $$t$$.
 
 ### Markov chains and marginal distributions
 
-**Markov chain** (see [the math foundations post, Section 2.5](/deep-learning/en/math-foundation/#sec-2.5)): a sequence of random variables $$x_0, x_1, \dots, x_T$$, each depending only on the previous one, that is, $$x_t$$ is determined by $$x_{t-1}$$ alone. The forward noising of DDPM is such a chain: each step adds a little noise to the result of the previous step.
+**Markov chain** (see [the math foundations post, Section 2.5](/deep-learning/en/math-foundation/#25-markov-chains)): a sequence of random variables $$x_0, x_1, \dots, x_T$$, each depending only on the previous one, that is, $$x_t$$ is determined by $$x_{t-1}$$ alone. The forward noising of DDPM is such a chain: each step adds a little noise to the result of the previous step.
 
 **Marginal distribution**: regardless of how we got there, look only at "what $$x_t$$ at step $$t$$ looks like". In DDPM it is the formula of the first row, $$q(x_t \mid x_0) = \mathcal{N}(\sqrt{\bar\alpha_t}\,x_0, (1-\bar\alpha_t) I)$$.
 
-By analogy: going from the first floor to the tenth, "only one floor at a time" is one way to walk (a Markov chain) and "taking the elevator straight up" is another; but as long as each floor is in the same place (the marginal distributions are the same), the view from the 7th floor is the same. [Section 3](#sec-3) will show that DDPM training only ever saw "the view from each floor" and never required "you must go floor by floor"; DDIM exploits this by switching to a way of walking that can go straight there.
+By analogy: going from the first floor to the tenth, "only one floor at a time" is one way to walk (a Markov chain) and "taking the elevator straight up" is another; but as long as each floor is in the same place (the marginal distributions are the same), the view from the 7th floor is the same. [Section 3](#3-the-key-observation-training-uses-only-the-marginal-distribution) will show that DDPM training only ever saw "the view from each floor" and never required "you must go floor by floor"; DDIM exploits this by switching to a way of walking that can go straight there.
 
 ### ODEs and Euler's method
 
@@ -85,11 +85,11 @@ def euler(num_steps):
 print(euler(1), euler(10), euler(100))   # 0.0  0.3487  0.3660, closer to 0.368 with more steps
 ```
 
-Two points will be used later: **the larger the step size, the larger the error** (the error is roughly proportional to the step size); **the smoother the trajectory, the more accurate even a large step is**. [Section 5](#sec-5) will show that deterministic DDIM is exactly Euler's method applied to an ODE about denoising, where the noise predicted by the network is the slope and "skipping steps" means "a large step size".
+Two points will be used later: **the larger the step size, the larger the error** (the error is roughly proportional to the step size); **the smoother the trajectory, the more accurate even a large step is**. [Section 5](#5-why-the-result-is-still-accurate-after-skipping-steps) will show that deterministic DDIM is exactly Euler's method applied to an ODE about denoising, where the noise predicted by the network is the slope and "skipping steps" means "a large step size".
 
 ### Numerical example: skipping steps on one pixel
 
-As in the DDPM post, here is one DDIM step on a single pixel with concrete numbers (the schedule table for $$T = 300$$; [Section 4](#sec-4) derives the formulas):
+As in the DDPM post, here is one DDIM step on a single pixel with concrete numbers (the schedule table for $$T = 300$$; [Section 4](#4-constructing-a-reverse-process-that-can-skip-steps) derives the formulas):
 
 1. The clean pixel is $$x_0 = 0.6$$ and the noise is $$\epsilon = -1.2$$; at $$t = 300$$, $$\sqrt{\bar\alpha_{300}} = 0.219$$ and $$\sqrt{1-\bar\alpha_{300}} = 0.976$$, so $$x_{300} = 0.219 \times 0.6 + 0.976 \times (-1.2) = -1.039$$.
 2. The network predicts the noise $$\hat\epsilon = -1.15$$ (off by only 0.05), and the recovered $$\hat x_0 = (-1.039 - 0.976 \times (-1.15)) / 0.219 = 0.378$$. The noise is guessed wrong by only 0.05, yet the clean pixel is off by 0.22: at high noise the error is amplified by $$0.976 / 0.219 \approx 4.5$$ times.
@@ -113,7 +113,7 @@ As in the DDPM post, here is one DDIM step on a single pixel with concrete numbe
 
 ## 1. Notation
 
-We keep the notation of the previous post; the only additions are $$s$$ for "which step to jump to" and $$\eta$$ for controlling randomness. Note that in this post $$s$$ is the **target time step** ($$s < t$$); the subscripted $$s_t$$ in [the DDPM post, Section 10](/deep-learning/en/ddpm-from-scratch/#sec-10.1) and in [the flow matching post](/deep-learning/en/flow-matching/#sec-1) is the noise coefficient $$\sqrt{1-\bar\alpha_t}$$, and the two are unrelated.
+We keep the notation of the previous post; the only additions are $$s$$ for "which step to jump to" and $$\eta$$ for controlling randomness. Note that in this post $$s$$ is the **target time step** ($$s < t$$); the subscripted $$s_t$$ in [the DDPM post, Section 10](/deep-learning/en/ddpm-from-scratch/#101-three-prediction-targets) and in [the flow matching post](/deep-learning/en/flow-matching/#1-notation) is the noise coefficient $$\sqrt{1-\bar\alpha_t}$$, and the two are unrelated.
 
 | Symbol | Meaning | Code variable | Shape |
 |---|---|---|---|
@@ -126,7 +126,7 @@ We keep the notation of the previous post; the only additions are $$s$$ for "whi
 | $$\sigma_{t \to s}$$ | Standard deviation of the random noise injected at this step | `torch.sqrt(sigma2)` | scalar |
 | $$\eta$$ | Randomness switch: 0 is deterministic, 1 is DDPM-like | `eta` | float |
 | $$N$$ | Number of sampling steps (network calls) | `num_steps` | int |
-| $$\bar x,\ \lambda$$ | ODE variables of [Section 5.2](#sec-5.2): $$\bar x = x / \sqrt{\bar\alpha}$$, $$\lambda = \sqrt{(1-\bar\alpha)/\bar\alpha}$$ | none | |
+| $$\bar x,\ \lambda$$ | ODE variables of [Section 5.2](#52-deterministic-ddim-is-eulers-method-for-an-ode): $$\bar x = x / \sqrt{\bar\alpha}$$, $$\lambda = \sqrt{(1-\bar\alpha)/\bar\alpha}$$ | none | |
 
 ## 2. Why DDPM is slow
 
@@ -185,7 +185,7 @@ $$
 \big(1-\bar\alpha_s-\sigma_{t\to s}^2\big) + \sigma_{t\to s}^2 = 1-\bar\alpha_s
 $$
 
-that is, $$q(x_s \mid x_0) = \mathcal{N}(\sqrt{\bar\alpha_s}\,x_0, (1-\bar\alpha_s) I)$$, exactly the same as DDPM. This holds for **any** $$s < t$$ and does not require $$s = t-1$$, so the condition of [Section 3](#sec-3) is satisfied, and skipping steps is supported naturally. $$\sigma_{t\to s}$$ can be chosen freely in $$[0, \sqrt{1-\bar\alpha_s}]$$, and every choice gives a valid process.
+that is, $$q(x_s \mid x_0) = \mathcal{N}(\sqrt{\bar\alpha_s}\,x_0, (1-\bar\alpha_s) I)$$, exactly the same as DDPM. This holds for **any** $$s < t$$ and does not require $$s = t-1$$, so the condition of [Section 3](#3-the-key-observation-training-uses-only-the-marginal-distribution) is satisfied, and skipping steps is supported naturally. $$\sigma_{t\to s}$$ can be chosen freely in $$[0, \sqrt{1-\bar\alpha_s}]$$, and every choice gives a valid process.
 
 ### 4.3 Replacing $$x_0$$ with $$\hat x_0$$ at sampling time
 
@@ -225,11 +225,11 @@ $$
 >
 > 1. **The $$\sigma$$ formula has $$\bar\alpha_t / \bar\alpha_s$$, not $$\beta_t$$.** When skipping steps, many $$\beta$$'s lie between the two steps, and the "effective $$\beta$$" of this jump is $$1 - \bar\alpha_t/\bar\alpha_s$$. Plugging in the DDPM $$\beta_t$$ directly makes the random term an order of magnitude smaller.
 > 2. **The noise direction uses the predicted noise $$\epsilon_\theta$$, not newly sampled noise.** New noise appears only in the $$\sigma z$$ term. If the direction term is also replaced with `randn`, sampling is no longer deterministic: this amounts to taking $$\sigma$$ at its maximum $$\sqrt{1-\bar\alpha_s}$$ with the direction term's coefficient being 0; the marginals are still correct, so it is still a usable sampler, but each step throws away the noise information already in $$x_t$$, and quality drops noticeably with few steps.
-> 3. **The determinism at $$\eta = 0$$ comes only from the sampler itself.** If the network has dropout (see [the neural network basics post, Section 7](/deep-learning/en/nn-basics/#sec-7)) and you forget `model.eval()`, or the logic that randomly drops labels in training is also called at sampling time, the result for the same $$x_T$$ will still change.
+> 3. **The determinism at $$\eta = 0$$ comes only from the sampler itself.** If the network has dropout (see [the neural network basics post, Section 7](/deep-learning/en/nn-basics/#7-regularization-and-train--eval-modes)) and you forget `model.eval()`, or the logic that randomly drops labels in training is also called at sampling time, the result for the same $$x_T$$ will still change.
 
 ## 5. Why the result is still accurate after skipping steps
 
-[Section 4](#sec-4) showed that DDIM **allows** skipping steps. But after a big jump, why is the result still about the same as walking all 300 steps? [[1]](#ref-1)
+[Section 4](#4-constructing-a-reverse-process-that-can-skip-steps) showed that DDIM **allows** skipping steps. But after a big jump, why is the result still about the same as walking all 300 steps? [[1]](#ref-1)
 
 ### 5.1 If the noise prediction is perfect, one step is enough
 
@@ -239,9 +239,9 @@ $$
 x_0^{\text{DDIM}} = \sqrt{1}\cdot\hat x_0 + \sqrt{1 - 1}\cdot\epsilon = x_0
 $$
 
-One step recovers it exactly. The code check of [Section 7.3](#sec-7.3) verifies this with a fake network that "knows the answer": whether the number of steps is 1, 5 or 50, the result agrees with $$x_0$$.
+One step recovers it exactly. The code check of [Section 7.3](#73-code-checks) verifies this with a fake network that "knows the answer": whether the number of steps is 1, 5 or 50, the result agrees with $$x_0$$.
 
-A real network cannot do this: on a very noisy $$x_T$$, the best it can do is predict **the average of all possible clean images** (what MSE training learns is the conditional expectation), so the $$\hat x_0$$ obtained in one step is a blurry average image (the first column of the experiment in [Section 8.1](#sec-8.1)). After moving to time steps with less noise, the network sees more information and $$\hat x_0$$ gets clearer and clearer. **Taking several steps is meant to let the network correct $$\hat x_0$$ repeatedly on increasingly clear inputs.** As long as $$\epsilon_\theta$$ changes smoothly along the trajectory, it does not need to be corrected at every time step.
+A real network cannot do this: on a very noisy $$x_T$$, the best it can do is predict **the average of all possible clean images** (what MSE training learns is the conditional expectation), so the $$\hat x_0$$ obtained in one step is a blurry average image (the first column of the experiment in [Section 8.1](#81-step-count-from-1-step-to-300-steps)). After moving to time steps with less noise, the network sees more information and $$\hat x_0$$ gets clearer and clearer. **Taking several steps is meant to let the network correct $$\hat x_0$$ repeatedly on increasingly clear inputs.** As long as $$\epsilon_\theta$$ changes smoothly along the trajectory, it does not need to be corrected at every time step.
 
 ### 5.2 Deterministic DDIM is Euler's method for an ODE
 
@@ -267,12 +267,12 @@ $$
 namely the slope at the current point $$\times$$ the step size $$(\lambda_s - \lambda_t)$$. This explains why it can be accelerated:
 
 - **The trajectory of an ODE is deterministic and smooth.** With no fresh noise injected at each step, the slope $$\epsilon_\theta$$ changes slowly along the trajectory, and a large step does not drift too far.
-- **The error decreases linearly with the step size.** Euler's method is first-order: shrink the step size by 10 times and the error shrinks by about 10 times, the squared error by about 100 times. The convergence experiment of [Section 8.2](#sec-8.2) shows exactly this slope.
-- **A faster sampler is just a better ODE solver.** DPM-Solver, Heun, UniPC and others solve the same ODE with higher-order methods and reach the same error with fewer steps ([Section 9](#sec-9)).
+- **The error decreases linearly with the step size.** Euler's method is first-order: shrink the step size by 10 times and the error shrinks by about 10 times, the squared error by about 100 times. The convergence experiment of [Section 8.2](#82-convergence-speed) shows exactly this slope.
+- **A faster sampler is just a better ODE solver.** DPM-Solver, Heun, UniPC and others solve the same ODE with higher-order methods and reach the same error with fewer steps ([Section 9](#9-relation-to-other-samplers)).
 
-Here $$\lambda$$ is exactly $$1/\sqrt{\operatorname{SNR}}$$ (signal-to-noise ratio $$\operatorname{SNR} = \bar\alpha/(1-\bar\alpha)$$, see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#sec-10.2)). The $$\lambda$$ in papers such as DPM-Solver is another quantity: $$\lambda_{\text{DPM}} = \log\big(\sqrt{\bar\alpha}/\sqrt{1-\bar\alpha}\big) = \tfrac12 \log \operatorname{SNR}$$, i.e. half the log-SNR, which decreases as $$t$$ grows. The relation between the two is $$\lambda = e^{-\lambda_{\text{DPM}}}$$ in this post's notation; do not mix them up when reading those papers.
+Here $$\lambda$$ is exactly $$1/\sqrt{\operatorname{SNR}}$$ (signal-to-noise ratio $$\operatorname{SNR} = \bar\alpha/(1-\bar\alpha)$$, see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-signal-to-noise-ratio-snr-and-error-amplification)). The $$\lambda$$ in papers such as DPM-Solver is another quantity: $$\lambda_{\text{DPM}} = \log\big(\sqrt{\bar\alpha}/\sqrt{1-\bar\alpha}\big) = \tfrac12 \log \operatorname{SNR}$$, i.e. half the log-SNR, which decreases as $$t$$ grows. The relation between the two is $$\lambda = e^{-\lambda_{\text{DPM}}}$$ in this post's notation; do not mix them up when reading those papers.
 
-DDPM ($$\eta = 1$$) corresponds to an SDE with a random term (see [the Score SDE post, Section 4](/deep-learning/en/score-sde/#sec-4)), and the random term can only be simulated accurately with small step sizes, so DDPM degrades faster than DDIM with few steps.
+DDPM ($$\eta = 1$$) corresponds to an SDE with a random term (see [the Score SDE post, Section 4](/deep-learning/score-sde/#4-连续时间sde)), and the random term can only be simulated accurately with small step sizes, so DDPM degrades faster than DDIM with few steps.
 
 ### 5.3 Geometric intuition: rotating along an arc
 
@@ -308,7 +308,7 @@ Since $$(\sqrt{\bar\alpha_t})^2 + (\sqrt{1-\bar\alpha_t})^2 = 1$$, we can think 
 <figcaption>Sketch: the horizontal and vertical axes are the directions of the clean image and the noise, and the distance from the point to the origin is always 1 (the squares of the signal and noise coefficients sum to 1).</figcaption>
 </figure>
 
-This is the same picture as the "rotation" of $$v$$-prediction in [Section 10 of the previous post](/deep-learning/en/ddpm-from-scratch/#sec-10): $$v$$ is the tangent direction of this arc.
+This is the same picture as the "rotation" of $$v$$-prediction in [Section 10 of the previous post](/deep-learning/en/ddpm-from-scratch/#10-what-the-network-should-predict-ε-x-or-v): $$v$$ is the tangent direction of this arc.
 
 ## 6. Implementation
 
@@ -387,7 +387,7 @@ def sample_ddim(model, shape, sched, device, num_steps=50, eta=0.0, x_T=None, cl
     return x_t                                                        # x_0
 ```
 
-With classifier-free guidance, just replace the `model(x_t, t)` in `ddim_step` with the $$\epsilon_{\text{cfg}} = \epsilon_\theta(x_t, t, \varnothing) + w\,(\epsilon_\theta(x_t, t, y) - \epsilon_\theta(x_t, t, \varnothing))$$ of [Section 9 of the previous post](/deep-learning/en/ddpm-from-scratch/#sec-9); everything else stays the same.
+With classifier-free guidance, just replace the `model(x_t, t)` in `ddim_step` with the $$\epsilon_{\text{cfg}} = \epsilon_\theta(x_t, t, \varnothing) + w\,(\epsilon_\theta(x_t, t, y) - \epsilon_\theta(x_t, t, \varnothing))$$ of [Section 9 of the previous post](/deep-learning/en/ddpm-from-scratch/#9-conditional-generation-and-classifier-free-guidance); everything else stays the same.
 
 > **Pitfalls**
 >
@@ -395,7 +395,7 @@ With classifier-free guidance, just replace the `model(x_t, t)` in `ddim_step` w
 > 2. **The last step must jump to $$\bar\alpha = 1$$.** A common way to write it jumps only between the selected time steps (`for i in range(len(steps) - 1)`), stops at index 0, which is the paper's $$t = 1$$, and returns an $$x_1$$ that still has a little noise. In this example $$\bar\alpha_1 = 0.9999$$ and the difference is invisible, but with a larger $$\beta_1$$ or fewer steps residual noise is left.
 > 3. **The first step must start from $$T-1$$.** The starting point $$x_T \sim \mathcal{N}(0, I)$$ holds only at $$t = T$$. Some implementations (for example `arange(0, T, T // N)` reversed) have $$T - T/N$$ as the first step, which treats pure noise as an $$x_t$$ with less noise, and the image comes out grayish with too little contrast.
 > 4. **Apply `clamp` to the `1 - abar_s - sigma2` under the square root first.** At $$\eta \le 1$$ it is theoretically non-negative, but when jumping to $$\bar\alpha_s = 1$$ it is exactly 0, and float error can turn it into a tiny negative number; some implementations even allow $$\eta > 1$$, and then it really goes negative. Once `sqrt` gives `nan`, it propagates all the way to the end. Use `clamp(min=0)` before the square root.
-> 5. **Recompute $$\epsilon$$ after clipping $$\hat x_0$$.** If you clip only $$\hat x_0$$ and still use the original $$\epsilon_\theta$$ for the direction term, the two terms no longer correspond to the same $$x_t$$. `clip_x0` is off by default; turning it on is more stable in pixel space with very few steps, and latent diffusion (see [the LDM post, Section 3](/deep-learning/en/latent-diffusion/#sec-3)) generally does not clip.
+> 5. **Recompute $$\epsilon$$ after clipping $$\hat x_0$$.** If you clip only $$\hat x_0$$ and still use the original $$\epsilon_\theta$$ for the direction term, the two terms no longer correspond to the same $$x_t$$. `clip_x0` is off by default; turning it on is more stable in pixel space with very few steps, and latent diffusion (see [the LDM post, Section 3](/deep-learning/latent-diffusion/#3-论文的整体结构)) generally does not clip.
 > 6. **With too few steps, the last selected time step is wasted.** The evenly spaced choice always selects index 0, and jumping from 0 to the clean image does almost nothing. For example at $$N = 2$$ the selection is `[299, 0]`, only the first step is actually useful, and the result is the same as $$N = 1$$ (see 8.2). Switching to an "end-aligned" choice (for example `[299, 149]` for $$N=2$$) alleviates this, and for $$N \ge 20$$ the two choices are almost the same.
 
 ### 6.4 Summary: the complete DDIM sampling pipeline
@@ -415,7 +415,7 @@ Compared with DDPM sampling, there are only two differences: the time steps are 
 
 ### 7.1 Why inversion is possible
 
-At $$\eta = 0$$, DDIM is a deterministic map $$x_T \mapsto x_0$$, and it solves an ODE ([Section 5.2](#sec-5.2)). An ODE can be integrated backwards, so given a **real image** $$x_0$$ we can also find an $$x_T$$ such that DDIM, starting from this $$x_T$$, generates exactly $$x_0$$. This is called **DDIM inversion**, and it is the basis of many image editing methods: first invert a real image into noise, change the condition a little (for example swap the text prompt), and then generate back with DDIM. [[1]](#ref-1)
+At $$\eta = 0$$, DDIM is a deterministic map $$x_T \mapsto x_0$$, and it solves an ODE ([Section 5.2](#52-deterministic-ddim-is-eulers-method-for-an-ode)). An ODE can be integrated backwards, so given a **real image** $$x_0$$ we can also find an $$x_T$$ such that DDIM, starting from this $$x_T$$, generates exactly $$x_0$$. This is called **DDIM inversion**, and it is the basis of many image editing methods: first invert a real image into noise, change the condition a little (for example swap the text prompt), and then generate back with DDIM. [[1]](#ref-1)
 
 The update formula is exactly the same as in sampling, only with the direction reversed, going from a small time step $$s$$ to a large time step $$t$$:
 
@@ -460,7 +460,7 @@ def ddim_invert(model, x0, sched, num_steps=50):
 
 ### 7.3 Code checks
 
-A fake network that "knows the answer" (it returns the exact noise for a fixed $$x_0$$) is used to check the derivations and code of Sections 4–7, and it runs in a few seconds. `make_beta_schedule` comes from [the DDPM post, Section 3](/deep-learning/en/ddpm-from-scratch/#sec-3):
+A fake network that "knows the answer" (it returns the exact noise for a fixed $$x_0$$) is used to check the derivations and code of Sections 4–7, and it runs in a few seconds. `make_beta_schedule` comes from [the DDPM post, Section 3](/deep-learning/en/ddpm-from-scratch/#3-noise-schedule):
 
 ```python
 T = 300
@@ -511,7 +511,7 @@ One class per row (trouser, sneaker, bag, ankle boot, dress, pullover); all DDIM
 
 ![DDIM with different step counts](/deep-learning/assets/ddim/ddim_steps.png)
 
-- **1 step** (and 2 steps, for the reason in pitfall 6): one jump all the way down gives the network's "average guess" of $$x_0$$, with the right outline but blurry details, consistent with the analysis of [Section 5.1](#sec-5.1).
+- **1 step** (and 2 steps, for the reason in pitfall 6): one jump all the way down gives the network's "average guess" of $$x_0$$, with the right outline but blurry details, consistent with the analysis of [Section 5.1](#51-if-the-noise-prediction-is-perfect-one-step-is-enough).
 - **5 steps** already take shape, and **after 10 steps** it is hard to tell from 300 steps. The images in the same row have the same shape, which shows that they converge to the end point of the same ODE trajectory.
 - **The last column, DDPM**, starts from the same $$x_T$$ but gets a different image: DDPM adds fresh random noise at every step, and the end point is not determined by $$x_T$$.
 
@@ -523,7 +523,7 @@ With 64 different $$x_T$$, take the 300-step DDIM result as the "exact solution"
 
 ![DDIM convergence](/deep-learning/assets/ddim/ddim_convergence.png)
 
-From 5 steps on, it is roughly a straight line with slope about $$-2$$ on log-log axes: 10 times more steps lowers the squared error by about two orders of magnitude (10 steps $$6.5 \times 10^{-3}$$, 100 steps $$4.3 \times 10^{-5}$$, about 150 times, slightly more than the 100 times that a slope of $$-2$$ corresponds to). This is exactly the signature of first-order Euler's method (the error is proportional to the step size, and the squared error to the square of the step size), confirming the ODE interpretation of [Section 5.2](#sec-5.2).
+From 5 steps on, it is roughly a straight line with slope about $$-2$$ on log-log axes: 10 times more steps lowers the squared error by about two orders of magnitude (10 steps $$6.5 \times 10^{-3}$$, 100 steps $$4.3 \times 10^{-5}$$, about 150 times, slightly more than the 100 times that a slope of $$-2$$ corresponds to). This is exactly the signature of first-order Euler's method (the error is proportional to the step size, and the squared error to the square of the step size), confirming the ODE interpretation of [Section 5.2](#52-deterministic-ddim-is-eulers-method-for-an-ode).
 
 The errors for 1 and 2 steps are the same, which is the waste described in pitfall 6. Switching the time steps to the end-aligned choice is clearly better with few steps, and the two are the same with more steps:
 
@@ -580,7 +580,7 @@ Take 8 real images from the test set (unseen during model training), run DDIM in
 | Typical step count | $$T$$ (hundreds to 1000) | 20–100 | 10–25 |
 | Same $$x_T$$ | Different result each time | Fixed result, invertible | Fixed result |
 
-The `DDIMScheduler`, `EulerDiscreteScheduler` and `DPMSolverMultistepScheduler` in libraries such as Stable Diffusion (see [the overall flow in the Stable Diffusion post](/deep-learning/en/stable-diffusion/)) are exactly the different columns of this table: the U-Net (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#sec-11.2)) is the same, and only how to walk from $$\epsilon_\theta$$ to $$x_0$$ step by step changes. Once you understand DDIM's "predict $$\hat x_0$$, then re-noise" and its ODE interpretation, the other samplers all improve accuracy on top of it.
+The `DDIMScheduler`, `EulerDiscreteScheduler` and `DPMSolverMultistepScheduler` in libraries such as Stable Diffusion (see [the overall flow in the Stable Diffusion post](/deep-learning/stable-diffusion/)) are exactly the different columns of this table: the U-Net (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)) is the same, and only how to walk from $$\epsilon_\theta$$ to $$x_0$$ step by step changes. Once you understand DDIM's "predict $$\hat x_0$$, then re-noise" and its ODE interpretation, the other samplers all improve accuracy on top of it.
 
 ## 10. Summary
 

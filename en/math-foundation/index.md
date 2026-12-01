@@ -113,15 +113,15 @@ print(x0[near].mean(), math.tanh(2.0))              # both are about 0.964
 
 | Section | Content | Key points | Used mainly in |
 |---|---|---|---|
-| [2. Probability basics](#2-probability-basics) | Probability density, joint / marginal / conditional distributions, Bayes' rule, likelihood, Markov chains | In models with a latent variable, the difficulty always comes from the marginalization integral | the derivation in [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#41-deriving-the-vae-and-the-evidence-lower-bound-elbo); the posterior in [the diffusion principles post, Section 3.3](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
-| [3. Expectation and variance](#3-expectation-variance-and-covariance) | Linearity, when variances add, conditional expectation, Monte Carlo | The optimum of MSE is the conditional expectation | Every loss function is an expectation; [the flow matching post, Section 3.2](/deep-learning/flow-matching/#32-边缘速度场条件速度的条件期望) |
-| [4. The Gaussian distribution](#4-the-gaussian-distribution) | Reparameterization, adding independent Gaussians, completing the square, the high-dimensional shell | Still Gaussian after linear maps, sums and products | the forward noising in [the DDPM post, Section 4](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process); the posterior in [the diffusion principles post, Section 3.3](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
-| [5. Change of variables](#5-change-of-variables-and-the-jacobian) | The Jacobian determinant | Divide the density by the factor by which the volume is stretched | Normalizing flows; the continuity equation in [the flow matching post, Section 2.2](/deep-learning/flow-matching/#22-连续性方程) |
+| [2. Probability basics](#2-probability-basics) | Probability density, joint / marginal / conditional distributions, Bayes' rule, likelihood, Markov chains | In models with a latent variable, the difficulty always comes from the marginalization integral | the derivation in [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#41-deriving-the-vae-and-the-evidence-lower-bound-elbo); the posterior in [the diffusion principles post, Section 3.3](/deep-learning/en/diffusion-study/#33-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0) |
+| [3. Expectation and variance](#3-expectation-variance-and-covariance) | Linearity, when variances add, conditional expectation, Monte Carlo | The optimum of MSE is the conditional expectation | Every loss function is an expectation; [the flow matching post, Section 3.2](/deep-learning/en/flow-matching/#32-the-marginal-velocity-field-the-conditional-expectation-of-the-conditional-velocity) |
+| [4. The Gaussian distribution](#4-the-gaussian-distribution) | Reparameterization, adding independent Gaussians, completing the square, the high-dimensional shell | Still Gaussian after linear maps, sums and products | the forward noising in [the DDPM post, Section 4](/deep-learning/en/ddpm-from-scratch/#4-forward-noising-the-forward-process); the posterior in [the diffusion principles post, Section 3.3](/deep-learning/en/diffusion-study/#33-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0) |
+| [5. Change of variables](#5-change-of-variables-and-the-jacobian) | The Jacobian determinant | Divide the density by the factor by which the volume is stretched | Normalizing flows; the continuity equation in [the flow matching post, Section 2.2](/deep-learning/en/flow-matching/#22-the-continuity-equation) |
 | [6. Information theory](#6-information-theory-entropy-cross-entropy-and-kl-divergence) | Entropy, cross-entropy, KL, forward vs. reverse KL, JS divergence | KL is nonnegative and asymmetric; forward KL covers modes, reverse KL locks onto one | the KL term in [the VAE post, Section 4.2](/deep-learning/en/generative-models-1-vae/#42-computing-the-vae-loss); the JS divergence in [the GAN post, Section 3.3](/deep-learning/en/generative-models-2-gan/#33-the-global-optimum-the-generators-objective-is-the-js-divergence); DMD in [the real-time video diffusion post](/deep-learning/fast-video-diffusion/) |
 | [7. Maximum likelihood](#7-maximum-likelihood-estimation) | How MLE relates to KL, MSE and cross-entropy | The common losses are all negative log-likelihoods | Almost every training objective |
-| [8. Jensen and the ELBO](#8-jensens-inequality-and-the-elbo) | Lower bound for latent-variable models | Log-likelihood = ELBO + KL | [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#41-deriving-the-vae-and-the-evidence-lower-bound-elbo); [the diffusion principles post, Section 3.2](/deep-learning/diffusion-study/#32-证据下界-elbo) |
+| [8. Jensen and the ELBO](#8-jensens-inequality-and-the-elbo) | Lower bound for latent-variable models | Log-likelihood = ELBO + KL | [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#41-deriving-the-vae-and-the-evidence-lower-bound-elbo); [the diffusion principles post, Section 3.2](/deep-learning/en/diffusion-study/#32-the-evidence-lower-bound-elbo) |
 | [9. The score function](#9-the-score-function) | Score, Langevin sampling, Tweedie's formula | Predicting the noise is equivalent to estimating the score | The score view of diffusion models, DMD |
-| [10. Numerical ODE solvers](#10-odes-and-numerical-solvers) | Euler, Heun, SDEs | The error difference between first- and second-order methods | the samplers in [the DDIM post, Section 5.2](/deep-learning/ddim/#52-确定性-ddim-是一个-ode-的-euler-法) and [the flow matching post, Section 6.2](/deep-learning/flow-matching/#62-采样eulerheun-和-cfg) |
+| [10. Numerical ODE solvers](#10-odes-and-numerical-solvers) | Euler, Heun, SDEs | The error difference between first- and second-order methods | the samplers in [the DDIM post, Section 5.2](/deep-learning/en/ddim/#52-deterministic-ddim-is-eulers-method-for-an-ode) and [the flow matching post, Section 6.2](/deep-learning/en/flow-matching/#62-sampling-euler-heun-and-cfg) |
 | [11. Linear algebra](#11-linear-algebra) | Dot product and cosine, trace, expectation of a quadratic form, SVD and low rank, and finally the code checks for the whole post | Cyclic permutation of the trace; the best low-rank approximation | attention in [the Transformer post](/deep-learning/en/transformer-study/); [the ViT and CLIP post, Section 3.4](/deep-learning/vit-clip/#34-对称对比损失和可学习温度); [the LoRA post, Section 2.3](/deep-learning/lora/#23-低秩假设) |
 | [12](#12-summary)–[14](#14-key-takeaways) | Summary, self-check, key takeaways | | |
 
@@ -237,7 +237,7 @@ $$
 p(z \mid x, c) = \frac{p(x \mid z, c)\,p(z \mid c)}{p(x \mid c)}.
 $$
 
-The posterior $$q(x_{t-1} \mid x_t, x_0)$$ in diffusion models is computed with this conditional version ($$c = x_0$$); see [the diffusion principles post, Section 3.3](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差).
+The posterior $$q(x_{t-1} \mid x_t, x_0)$$ in diffusion models is computed with this conditional version ($$c = x_0$$); see [the diffusion principles post, Section 3.3](/deep-learning/en/diffusion-study/#33-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0).
 
 ### 2.4 Probability versus likelihood
 
@@ -256,7 +256,7 @@ $$
 q(x_{0:T}) = q(x_0)\prod_{t=1}^{T} q(x_t \mid x_{t-1}).
 $$
 
-The forward noising process of DDPM is a Markov chain; see [the DDPM post, Section 4](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process).
+The forward noising process of DDPM is a Markov chain; see [the DDPM post, Section 4](/deep-learning/en/ddpm-from-scratch/#4-forward-noising-the-forward-process).
 
 ## 3. Expectation, variance and covariance
 
@@ -422,7 +422,7 @@ for n in [100, 10_000, 1_000_000]:
 
 ## 4. The Gaussian distribution
 
-The Gaussian (normal) distribution is the most commonly used distribution in generative models: the noise added by diffusion models, the latent prior of a VAE, and the starting point of flow matching (see [the flow matching post, Section 3](/deep-learning/flow-matching/#3-flow-matching)) are all standard Gaussians. It is so convenient because of a very clean set of properties: it stays Gaussian after a linear transformation, the sum of independent Gaussians is Gaussian, and the product of Gaussians is Gaussian. This section covers the definition (4.1), the mean and variance (4.2), reparameterization (4.3), two composition properties (4.4, 4.5), and a counterintuitive feature of high-dimensional Gaussians (4.6).
+The Gaussian (normal) distribution is the most commonly used distribution in generative models: the noise added by diffusion models, the latent prior of a VAE, and the starting point of flow matching (see [the flow matching post, Section 3](/deep-learning/en/flow-matching/#3-flow-matching)) are all standard Gaussians. It is so convenient because of a very clean set of properties: it stays Gaussian after a linear transformation, the sum of independent Gaussians is Gaussian, and the product of Gaussians is Gaussian. This section covers the definition (4.1), the mean and variance (4.2), reparameterization (4.3), two composition properties (4.4, 4.5), and a counterintuitive feature of high-dimensional Gaussians (4.6).
 
 ### 4.1 Definition
 
@@ -577,7 +577,7 @@ $$
 \frac{1}{v_{\text{post}}} = \frac{1}{v_0} + \frac{1}{v_1}, \qquad m_{\text{post}} = v_{\text{post}}\Big(\frac{m_0}{v_0} + \frac{y}{v_1}\Big). \tag{16}
 $$
 
-That is, the **precisions** (reciprocals of the variances) add, and the mean is an average weighted by precision. [The diffusion principles post, Section 3.3](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差) finds the mean and variance of $$q(x_{t-1} \mid x_t, x_0)$$ with the same completing-the-square steps, only with more coefficients.
+That is, the **precisions** (reciprocals of the variances) add, and the mean is an average weighted by precision. [The diffusion principles post, Section 3.3](/deep-learning/en/diffusion-study/#33-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0) finds the mean and variance of $$q(x_{t-1} \mid x_t, x_0)$$ with the same completing-the-square steps, only with more coefficients.
 
 ```python
 m0, v0, y, v1 = 0.0, 1.0, 2.0, 0.5
@@ -605,7 +605,7 @@ Moreover, the standard deviation of the norm is about $$1/\sqrt{2} \approx 0.71$
 | 64 | 7.96 | 0.71 | 8.00 |
 | 4096 | 64.00 | 0.71 | 64.00 |
 
-This explains why [the DDIM post, Section 8.4](/deep-learning/ddim/#84-噪声空间插值) uses spherical interpolation (slerp) rather than straight-line interpolation when interpolating in noise space: the midpoint of the straight line between two noises has norm about $$\sqrt{d/2}$$, which falls in a region with almost no samples.
+This explains why [the DDIM post, Section 8.4](/deep-learning/en/ddim/#84-interpolation-in-noise-space) uses spherical interpolation (slerp) rather than straight-line interpolation when interpolating in noise space: the midpoint of the straight line between two noises has norm about $$\sqrt{d/2}$$, which falls in a region with almost no samples.
 
 ## 5. Change of variables and the Jacobian
 
@@ -644,7 +644,7 @@ p_true = torch.distributions.LogNormal(0., 1.).log_prob(x).exp()
 print(p_formula, p_true)                           # both are 0.2039
 ```
 
-This formula is the entire foundation of normalizing flows: use a chain of invertible networks $$f$$ to turn a Gaussian into data, compute $$\log p_x(x)$$ exactly with [Eq. (17)](#eq-17), and do maximum likelihood. Its continuous-time version is [the continuity equation in the flow matching post, Section 2.2](/deep-learning/flow-matching/#22-连续性方程).
+This formula is the entire foundation of normalizing flows: use a chain of invertible networks $$f$$ to turn a Gaussian into data, compute $$\log p_x(x)$$ exactly with [Eq. (17)](#eq-17), and do maximum likelihood. Its continuous-time version is [the continuity equation in the flow matching post, Section 2.2](/deep-learning/en/flow-matching/#22-the-continuity-equation).
 
 ## 6. Information theory: entropy, cross-entropy and KL divergence
 
@@ -893,7 +893,7 @@ $$
 \mathrm{ELBO} = \underbrace{\mathbb{E}_{z \sim q}[\log p_\theta(x \mid z)]}_{\text{reconstruction term}} - \underbrace{\mathrm{KL}\big(q(z) \,\Vert\, p(z)\big)}_{\text{prior regularization term}}. \tag{29}
 $$
 
-A diffusion model replaces $$z$$ with $$x_{1:T}$$ and $$q$$ with the fixed noising process, and the derivation is exactly the same; see [the diffusion principles post, Section 3.2](/deep-learning/diffusion-study/#32-证据下界-elbo).
+A diffusion model replaces $$z$$ with $$x_{1:T}$$ and $$q$$ with the fixed noising process, and the derivation is exactly the same; see [the diffusion principles post, Section 3.2](/deep-learning/en/diffusion-study/#32-the-evidence-lower-bound-elbo).
 
 Below we verify [Eq. (28)](#eq-28) on a small example whose exact answer can be computed. Let
 
@@ -1126,7 +1126,7 @@ for n in [2, 4, 8, 16, 32]:
 <figcaption>On log-log axes, the Euler error has slope −1 (first order) and the Heun error has slope −2 (second order). At 32 steps the Euler error is 5.8e-3 and the Heun error is 6.1e-5.</figcaption>
 </figure>
 
-[The DDIM post, Section 5.2](/deep-learning/ddim/#52-确定性-ddim-是一个-ode-的-euler-法) shows that deterministic DDIM is exactly the Euler method for a certain ODE; [the flow matching post, Section 7.2](/deep-learning/flow-matching/#72-采样器的阶数) compares Euler and Heun on image generation; samplers such as EDM and DPM-Solver are higher-order solvers, or solvers that fit the structure of the diffusion ODE more closely.
+[The DDIM post, Section 5.2](/deep-learning/en/ddim/#52-deterministic-ddim-is-eulers-method-for-an-ode) shows that deterministic DDIM is exactly the Euler method for a certain ODE; [the flow matching post, Section 7.2](/deep-learning/en/flow-matching/#72-the-order-of-the-sampler) compares Euler and Heun on image generation; samplers such as EDM and DPM-Solver are higher-order solvers, or solvers that fit the structure of the diffusion ODE more closely.
 
 ### 10.3 A glimpse of SDEs
 

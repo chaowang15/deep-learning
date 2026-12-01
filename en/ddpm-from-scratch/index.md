@@ -36,13 +36,13 @@ The formulas and algorithms in this post mainly follow the original DDPM paper [
 
 - <a id="ref-1"></a>**[1] Main paper**: Ho, Jain, Abbeel. *Denoising Diffusion Probabilistic Models*. NeurIPS 2020. [arxiv.org/abs/2006.11239](https://arxiv.org/abs/2006.11239). The forward noising, the noise-prediction training objective and the sampling formula all come from this paper; the official code (TensorFlow) is at [hojonathanho/diffusion](https://github.com/hojonathanho/diffusion).
 - <a id="ref-2"></a>**[2] A very clear blog post (best to read first)**: Lilian Weng. *What are Diffusion Models?* [lilianweng.github.io/posts/2021-07-11-diffusion-models/](https://lilianweng.github.io/posts/2021-07-11-diffusion-models/). The complete derivation from the forward process to the training objective; read it first when the details of a formula are unclear.
-- <a id="ref-3"></a>**[3] CFG**: Ho, Salimans. *Classifier-Free Diffusion Guidance*. 2022. [arxiv.org/abs/2207.12598](https://arxiv.org/abs/2207.12598). Dropping the label during training and extrapolating between two predictions during sampling, in [Section 9](#sec-9).
-- <a id="ref-4"></a>**[4] v-prediction**: Salimans, Ho. *Progressive Distillation for Fast Sampling of Diffusion Models*. ICLR 2022. [arxiv.org/abs/2202.00512](https://arxiv.org/abs/2202.00512). The v parameterization of [Section 10](#sec-10) comes from this paper.
+- <a id="ref-3"></a>**[3] CFG**: Ho, Salimans. *Classifier-Free Diffusion Guidance*. 2022. [arxiv.org/abs/2207.12598](https://arxiv.org/abs/2207.12598). Dropping the label during training and extrapolating between two predictions during sampling, in [Section 9](#9-conditional-generation-and-classifier-free-guidance).
+- <a id="ref-4"></a>**[4] v-prediction**: Salimans, Ho. *Progressive Distillation for Fast Sampling of Diffusion Models*. ICLR 2022. [arxiv.org/abs/2202.00512](https://arxiv.org/abs/2202.00512). The v parameterization of [Section 10](#10-what-the-network-should-predict-ε-x-or-v) comes from this paper.
 - <a id="ref-5"></a>**[5] The most complete derivation tutorial**: Calvin Luo. *Understanding Diffusion Models: A Unified Perspective*. 2022. [arxiv.org/abs/2208.11970](https://arxiv.org/abs/2208.11970). It goes from VAEs to diffusion models and writes out every step of the ELBO; read it if you want to work through the theory, or see [the diffusion models post](/deep-learning/en/diffusion-study/).
 
 ## Background
 
-This section introduces the basics and concepts used later: what problem diffusion models try to solve, their basic idea, and three pieces of background knowledge needed for the implementation. Readers familiar with them can go straight to [Section 0](#sec-0).
+This section introduces the basics and concepts used later: what problem diffusion models try to solve, their basic idea, and three pieces of background knowledge needed for the implementation. Readers familiar with them can go straight to [Section 0](#0-roadmap).
 
 ### What generative models do
 
@@ -104,7 +104,7 @@ $$
 
 That is, first draw a standard Gaussian noise $$\epsilon$$, then scale and shift it. All the noising formulas in this post are written in this form, which in code is `mu + sigma * torch.randn_like(x)`. For images, every pixel does this independently, written $$\mathcal{N}(\mu, \sigma^2 I)$$, where $$I$$ is the identity matrix, meaning the pixels are independent with the same variance.
 
-**② Adding two independent Gaussians adds their variances.** If $$a \sim \mathcal{N}(0, \sigma_1^2)$$ and $$b \sim \mathcal{N}(0, \sigma_2^2)$$ are independent, then $$a + b \sim \mathcal{N}(0, \sigma_1^2 + \sigma_2^2)$$. This is what lets [Section 4](#sec-4) merge "adding noise $$t$$ times" into "adding noise once". A few lines of code verify it:
+**② Adding two independent Gaussians adds their variances.** If $$a \sim \mathcal{N}(0, \sigma_1^2)$$ and $$b \sim \mathcal{N}(0, \sigma_2^2)$$ are independent, then $$a + b \sim \mathcal{N}(0, \sigma_1^2 + \sigma_2^2)$$. This is what lets [Section 4](#4-forward-noising-the-forward-process) merge "adding noise $$t$$ times" into "adding noise once". A few lines of code verify it:
 
 ```python
 import torch
@@ -114,11 +114,11 @@ b = 0.8 * torch.randn(1_000_000)          # std 0.8, variance 0.64
 print((a + b).var())                       # about 1.0 = 0.36 + 0.64
 ```
 
-**③ Mean squared error (MSE).** $$\lVert y - \hat y \rVert^2$$: subtract the prediction from the target elementwise, square, and average, i.e. `F.mse_loss(pred, target)`. The training objective of DDPM is just one MSE: the MSE between the noise predicted by the network and the true noise that was added ([Section 6](#sec-6)).
+**③ Mean squared error (MSE).** $$\lVert y - \hat y \rVert^2$$: subtract the prediction from the target elementwise, square, and average, i.e. `F.mse_loss(pred, target)`. The training objective of DDPM is just one MSE: the MSE between the noise predicted by the network and the true noise that was added ([Section 6](#6-training)).
 
 ### Numerical example: training and sampling on one pixel
 
-Before getting to the code, here is one training step and one sampling step on a single pixel with concrete numbers (the numbers come from the schedule table for $$T = 300$$ in [Section 3](#sec-3), at step $$t = 100$$):
+Before getting to the code, here is one training step and one sampling step on a single pixel with concrete numbers (the numbers come from the schedule table for $$T = 300$$ in [Section 3](#3-noise-schedule), at step $$t = 100$$):
 
 1. **Adding noise (training).** The clean pixel is $$x_0 = 0.6$$ and the noise drawn is $$\epsilon = -1.2$$. The two coefficients at step 100 are $$\sqrt{\bar\alpha_{100}} = 0.844$$ and $$\sqrt{1-\bar\alpha_{100}} = 0.537$$, so the noisy pixel is
    $$x_{100} = 0.844 \times 0.6 + 0.537 \times (-1.2) = -0.138$$.
@@ -164,16 +164,16 @@ First, align the formula symbols with the code variable names; all later formula
 | $$x_0$$ | Clean image | `x0` | `[B, C, H, W]` |
 | $$x_t$$ | Noisy image at step $$t$$ | `xt` | `[B, C, H, W]` |
 | $$\epsilon$$ | Standard Gaussian noise used for closed-form noising, also the training target | `noise` | `[B, C, H, W]` |
-| $$\epsilon_t$$ | The new noise added at step $$t$$ ($$x_{t-1} \to x_t$$) in step-by-step noising; appears only in [Section 4.1](#sec-4.1) | none | |
+| $$\epsilon_t$$ | The new noise added at step $$t$$ ($$x_{t-1} \to x_t$$) in step-by-step noising; appears only in [Section 4.1](#41-what-it-is-and-why) | none | |
 | $$\beta_t$$ | Noising strength at step $$t$$ | `betas[t-1]` | whole table `[T]` |
 | $$\alpha_t = 1-\beta_t$$ | Fraction of signal kept at step $$t$$ | `alphas[t-1]` | `[T]` |
 | $$\bar\alpha_t = \prod_{i=1}^{t}\alpha_i$$ | Cumulative fraction of signal kept | `alpha_bars[t-1]` | `[T]` |
 | $$\bar\alpha_{t-1}$$, with $$\bar\alpha_0 = 1$$ | Cumulative fraction at the previous step | `alpha_bars_prev[t-1]` | `[T]` |
-| $$\tilde\beta_t$$ | Variance of the reverse process ([Section 7](#sec-7)) | `posterior_variance[t-1]` | `[T]` |
-| $$\epsilon_\theta(x_t, t)$$ | Noise predicted by the network ([Section 5](#sec-5)) | `pred_noise` | `[B, C, H, W]` |
-| $$s$$ | The target time step DDIM jumps to in [Section 8](#sec-8), $$s < t$$ | `prev_index` (equal to $$s-1$$) | Python int |
-| $$a_t,\ s_t$$ | Shorthand for $$\sqrt{\bar\alpha_t}$$ and $$\sqrt{1-\bar\alpha_t}$$ in [Section 10](#sec-10); the subscripted $$s_t$$ is the noise coefficient and has nothing to do with the target time step $$s$$ | `a_t`, `s_t` | `[B, 1, 1, 1]` |
-| $$w$$ | Guidance strength of CFG; $$w = 1$$ is plain conditional generation ([Section 9.2](#sec-9.2)) | `w` | float |
+| $$\tilde\beta_t$$ | Variance of the reverse process ([Section 7](#7-sampling-the-reverse-process)) | `posterior_variance[t-1]` | `[T]` |
+| $$\epsilon_\theta(x_t, t)$$ | Noise predicted by the network ([Section 5](#5-the-noise-prediction-network)) | `pred_noise` | `[B, C, H, W]` |
+| $$s$$ | The target time step DDIM jumps to in [Section 8](#8-ddim-few-step-sampling), $$s < t$$ | `prev_index` (equal to $$s-1$$) | Python int |
+| $$a_t,\ s_t$$ | Shorthand for $$\sqrt{\bar\alpha_t}$$ and $$\sqrt{1-\bar\alpha_t}$$ in [Section 10](#10-what-the-network-should-predict-ε-x-or-v); the subscripted $$s_t$$ is the noise coefficient and has nothing to do with the target time step $$s$$ | `a_t`, `s_t` | `[B, 1, 1, 1]` |
+| $$w$$ | Guidance strength of CFG; $$w = 1$$ is plain conditional generation ([Section 9.2](#92-classifier-free-guidance-cfg)) | `w` | float |
 
 Here $$B$$ is the batch size, and $$C, H, W$$ are the number of channels and the image size (`1, 28, 28` for 28×28 grayscale, `3, 32, 32` for 32×32 RGB).
 
@@ -198,7 +198,7 @@ Here $$B$$ is the batch size, and $$C, H, W$$ are the number of channels and the
   <rect x="420" y="105" width="170" height="90" rx="10" fill="#fff4ec" stroke="#e0662b"/>
   <text x="505" y="133" text-anchor="middle">Forward noising</text>
   <text x="505" y="153" text-anchor="middle" class="mono">q_sample(x0, t, …)</text>
-  <text x="505" y="176" text-anchor="middle" class="sm">mixes x0 and noise (formula below)</text>
+  <text x="505" y="176" text-anchor="middle" class="sm">mixes x0 and noise</text>
   <rect x="630" y="70" width="110" height="46" rx="10" fill="#fff" stroke="#475467"/>
   <text x="685" y="98" text-anchor="middle">noisy image xt</text>
   <rect x="630" y="185" width="110" height="46" rx="10" fill="#fff" stroke="#475467"/>
@@ -218,7 +218,7 @@ Here $$B$$ is the batch size, and $$C, H, W$$ are the number of channels and the
 <figcaption>Data flow and tensor shapes among the first three parts during training. The boxes use code variable names; the corresponding formula is below.</figcaption>
 </figure>
 
-The "forward noising" step in the figure does the following (derived in detail in [Section 4](#sec-4)):
+The "forward noising" step in the figure does the following (derived in detail in [Section 4](#4-forward-noising-the-forward-process)):
 
 $$
 x_t = \sqrt{\bar\alpha_t}\, x_0 + \sqrt{1-\bar\alpha_t}\, \epsilon
@@ -288,7 +288,7 @@ $$
 - $$\alpha_t$$: the fraction of signal kept after a single step;
 - $$\bar\alpha_t$$: the cumulative fraction of signal kept from $$x_0$$ to step $$t$$, which decreases monotonically with $$t$$.
 
-The two quantities needed for reverse sampling in [Section 7](#sec-7) are also computed here once. The mean and variance of one reverse step are:
+The two quantities needed for reverse sampling in [Section 7](#7-sampling-the-reverse-process) are also computed here once. The mean and variance of one reverse step are:
 
 $$
 \mu_\theta(x_t, t) = \frac{1}{\sqrt{\alpha_t}}\Big(x_t - \frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\,\epsilon_\theta(x_t, t)\Big),\qquad
@@ -351,7 +351,7 @@ The right panel is the most important intuition for the forward process: as $$t$
 
 > **Pitfalls**
 >
-> 1. **Off by one in the index.** See [Section 1](#sec-1). When writing the sampling loop, write `for i in reversed(range(T))` in the code, so that `i` goes from `T-1` down to `0`; writing `range(T, 0, -1)` goes out of range at `i = T`.
+> 1. **Off by one in the index.** See [Section 1](#1-notation). When writing the sampling loop, write `for i in reversed(range(T))` in the code, so that `i` goes from `T-1` down to `0`; writing `range(T, 0, -1)` goes out of range at `i = T`.
 > 2. **`cumprod` includes the current term.** `alpha_bars[i]` $$= \alpha_1 \cdots \alpha_{i+1}$$ (in the code, `alphas[0] * … * alphas[i]`), not up to `alphas[i-1]`. When deriving by hand it is easy to multiply one term too few and end up one step off from the code.
 > 3. **`alpha_bars_prev` needs a 1 prepended.** At $$t=1$$ the "previous step" is the clean image $$x_0$$, and the fraction of signal kept is 1. Note that `torch.cat` accepts only tensors, so write `torch.ones(1, device=device)` rather than Python's `1.0`, and keep it on the same device as `alpha_bars`, otherwise it raises an error.
 > 4. **$$\tilde\beta_1 = 0$$ is intentional.** Since $$\bar\alpha_0 = 1$$, the numerator is 0: the last sampling step takes only the mean and adds no noise. The side effect is that if you later need $$\log \tilde\beta_t$$ (for example in the improved DDPM that learns the variance), you get `log(0) = -inf`; the usual fix is to replace the first entry with $$\tilde\beta_2$$ before taking the log.
@@ -361,7 +361,7 @@ The right panel is the most important intuition for the forward process: as $$t$
 
 ### 4.1 What it is and why
 
-The forward process is a fixed Markov chain (see [the math foundations post, Section 2.5](/deep-learning/en/math-foundation/#sec-2.5)), where each step adds a little Gaussian noise on top of the previous step [[1]](#ref-1)[[2]](#ref-2):
+The forward process is a fixed Markov chain (see [the math foundations post, Section 2.5](/deep-learning/en/math-foundation/#25-markov-chains)), where each step adds a little Gaussian noise on top of the previous step [[1]](#ref-1)[[2]](#ref-2):
 
 $$
 q(x_t \mid x_{t-1}) = \mathcal{N}\big(x_t;\ \sqrt{\alpha_t}\,x_{t-1},\ \beta_t I\big)
@@ -369,7 +369,7 @@ q(x_t \mid x_{t-1}) = \mathcal{N}\big(x_t;\ \sqrt{\alpha_t}\,x_{t-1},\ \beta_t I
 x_t = \sqrt{\alpha_t}\,x_{t-1} + \sqrt{1-\alpha_t}\,\epsilon_t
 $$
 
-If we added noise step by step, every training sample would need a loop of $$t$$ iterations, which is too slow. Fortunately the noises $$\epsilon_1, \dots, \epsilon_t$$ of the steps are independent Gaussians; substituting the single-step formula repeatedly, they can be merged into a single noise (basic knowledge ② in the Background), which gives the **closed form** (the complete derivation is in [the diffusion models post, Section 2.2](/deep-learning/en/diffusion-study/#sec-2.2)):
+If we added noise step by step, every training sample would need a loop of $$t$$ iterations, which is too slow. Fortunately the noises $$\epsilon_1, \dots, \epsilon_t$$ of the steps are independent Gaussians; substituting the single-step formula repeatedly, they can be merged into a single noise (basic knowledge ② in the Background), which gives the **closed form** (the complete derivation is in [the diffusion models post, Section 2.2](/deep-learning/en/diffusion-study/#22-the-closed-form-at-any-time)):
 
 $$
 \boxed{\,x_t = \sqrt{\bar\alpha_t}\, x_0 + \sqrt{1-\bar\alpha_t}\, \epsilon,\qquad \epsilon \sim \mathcal{N}(0, I)\,}
@@ -380,7 +380,7 @@ This one formula is the core of DDPM, and it has two direct consequences:
 - **No loop in training**: draw a random $$t$$ and compute $$x_t$$ in one step.
 - **The training target is $$\epsilon$$**: the network sees $$(x_t, t)$$ and predicts the noise $$\epsilon$$ that was added. So the implementation must return $$\epsilon$$ as well.
 
-Note also that the squares of the two coefficients sum to exactly 1: $$(\sqrt{\bar\alpha_t})^2 + (\sqrt{1-\bar\alpha_t})^2 = 1$$. If the variance of $$x_0$$ is close to 1, the variance of $$x_t$$ stays near 1 at every time step and neither blows up nor collapses. This is another reason why [Section 2](#sec-2) normalizes the data.
+Note also that the squares of the two coefficients sum to exactly 1: $$(\sqrt{\bar\alpha_t})^2 + (\sqrt{1-\bar\alpha_t})^2 = 1$$. If the variance of $$x_0$$ is close to 1, the variance of $$x_t$$ stays near 1 at every time step and neither blows up nor collapses. This is another reason why [Section 2](#2-data-normalization) normalizes the data.
 
 ### 4.2 Code
 
@@ -413,7 +413,7 @@ def q_sample(x0, t, sqrt_alpha_bars, sqrt_one_minus_alpha_bars, noise=None):
     return xt, noise   # noise is the training target ε
 ```
 
-Usage in training ([Section 6](#sec-6) writes it out in full):
+Usage in training ([Section 6](#6-training) writes it out in full):
 
 ```python
 t = torch.randint(0, T, (x0.shape[0],))          # [B], one random time step per image
@@ -427,7 +427,7 @@ xt, noise = q_sample(x0, t, sched["sqrt_alpha_bars"], sched["sqrt_one_minus_alph
 > 2. **`t` is a vector, not a scalar.** Drawing the time step independently for each image lets one batch cover several noise levels, with lower gradient variance. `sqrt_alpha_bars[t]` indexes with an integer tensor and fetches $$B$$ coefficients at once.
 > 3. **The index must be `long` and on the same device as the table.** The schedule tables are usually built on the CPU while the images are on the GPU / MPS; indexing a CPU table with a GPU `t` raises a device mismatch error. The code above moves everything to `x0.device` and casts the coefficients to `x0.dtype`, so that later training in half precision does not trigger type promotion from float32 × float16.
 > 4. **Always return the same `noise`.** The training loss is $$\lVert \epsilon - \epsilon_\theta(x_t, t) \rVert^2$$, and the target must be **the noise that was used to produce this $$x_t$$**. If you draw another random noise outside as the target, the target has nothing to do with the input and the loss can never go down.
-> 5. **Allow `noise` to be passed in.** When checking the code, passing a fixed noise lets you compare the result with the formula element by element (see [Section 10.3](#sec-10.3)).
+> 5. **Allow `noise` to be passed in.** When checking the code, passing a fixed noise lets you compare the result with the formula element by element (see [Section 10.3](#103-code-checks)).
 
 ### 4.3 Results
 
@@ -437,8 +437,8 @@ Forward noising on FashionMNIST, one image per row; the first column is $$x_0$$ 
 
 A few observations:
 
-1. For $$t \le 50$$ the image barely changes, and the noise takes over quickly only in the middle and later part, consistent with the curves in [Section 3](#sec-3).
-2. **At $$T = 300$$ the last step is not pure noise**: $$\sqrt{\bar\alpha_{300}} \approx 0.22$$, and if you look closely the last column still shows a faint outline. The original DDPM paper uses $$T = 1000$$ with the same $$\beta$$ range, giving $$\sqrt{\bar\alpha_{1000}} \approx 0.006$$, which is close to pure noise. 300 is chosen here to make training and sampling faster on a small dataset; the cost is that the sampling start $$x_T \sim \mathcal{N}(0, I)$$ differs from the true distribution of $$x_T$$. This point is used again when [Section 10](#sec-10) discusses error amplification.
+1. For $$t \le 50$$ the image barely changes, and the noise takes over quickly only in the middle and later part, consistent with the curves in [Section 3](#3-noise-schedule).
+2. **At $$T = 300$$ the last step is not pure noise**: $$\sqrt{\bar\alpha_{300}} \approx 0.22$$, and if you look closely the last column still shows a faint outline. The original DDPM paper uses $$T = 1000$$ with the same $$\beta$$ range, giving $$\sqrt{\bar\alpha_{1000}} \approx 0.006$$, which is close to pure noise. 300 is chosen here to make training and sampling faster on a small dataset; the cost is that the sampling start $$x_T \sim \mathcal{N}(0, I)$$ differs from the true distribution of $$x_T$$. This point is used again when [Section 10](#10-what-the-network-should-predict-ε-x-or-v) discusses error amplification.
 
 ### 4.4 A visualization trick: computing "every image × every time step" at once
 
@@ -475,11 +475,11 @@ $$
 
 This is an "image in, image out" task, so image diffusion models almost all use a **U-Net**: the encoder downsamples step by step to capture the global structure, the decoder upsamples to restore the resolution, and skip connections send high-resolution details directly to the decoder. The one essential difference from an ordinary U-Net is that **the network must know which step it is at**. The same blurry image has very little noise at $$t=10$$ and needs only a light touch-up, but at $$t=290$$ it is almost all noise. So $$t$$ has to be encoded as a vector and injected into every layer of the network.
 
-This section has three components: the timestep encoding, a residual block conditioned on time (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#sec-9)), and a Tiny U-Net that downsamples only once.
+This section has three components: the timestep encoding, a residual block conditioned on time (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#9-residual-connections)), and a Tiny U-Net that downsamples only once.
 
 ### 5.2 Timestep encoding (sinusoidal timestep embedding)
 
-The integer $$t$$ is not suited to be fed to the network directly (its range is large, and adjacent steps have no "similar" structure). The common approach is the same as the positional encoding of the Transformer (see [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#sec-4.1)): use a set of sin / cos at different frequencies to encode $$t$$ as a vector of length $$d$$ (called `time_dim` in the code). Let $$D = d/2$$:
+The integer $$t$$ is not suited to be fed to the network directly (its range is large, and adjacent steps have no "similar" structure). The common approach is the same as the positional encoding of the Transformer (see [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#41-the-transformer-flow-chart)): use a set of sin / cos at different frequencies to encode $$t$$ as a vector of length $$d$$ (called `time_dim` in the code). Let $$D = d/2$$:
 
 $$
 \omega_i = \exp\!\Big(-\frac{\ln 10000 \cdot i}{D-1}\Big),\quad i = 0,\dots,D-1
@@ -564,8 +564,8 @@ class TimeResBlock(nn.Module):
 >
 > 1. **Expand the time bias to `[B, C, 1, 1]`.** It is the same reason as the `[B] → [B, 1, 1, 1]` in forward noising: adding `[B, C]` directly to `[B, C, H, W]` aligns the last two dimensions and raises an error, or silently computes the wrong thing when `C == W`.
 > 2. **When the number of channels changes, the skip must project.** When `in_ch != out_ch`, `x` and `h` cannot be added directly; use a 1×1 convolution to bring `x` to `out_ch` channels.
-> 3. **Should there be a final SiLU** (see [the neural network basics post, Section 2.3](/deep-learning/en/nn-basics/#sec-2.3))**?** What is written here is $$\operatorname{SiLU}(h + \operatorname{skip}(x))$$. In many diffusion implementations the residual block has no final activation and simply returns `h + skip(x)`, keeping the residual path linear. Both can be trained; it is just a design choice.
-> 4. **The teaching version omits normalization.** A real diffusion U-Net usually has a GroupNorm before each convolution (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#sec-10.1)) and dropout (see [the neural network basics post, Section 7](/deep-learning/en/nn-basics/#sec-7)). They are removed here to keep the focus on "how the time condition is injected"; with a small model and simple data the effect is small.
+> 3. **Should there be a final SiLU** (see [the neural network basics post, Section 2.3](/deep-learning/en/nn-basics/#23-common-activation-functions))**?** What is written here is $$\operatorname{SiLU}(h + \operatorname{skip}(x))$$. In many diffusion implementations the residual block has no final activation and simply returns `h + skip(x)`, keeping the residual path linear. Both can be trained; it is just a design choice.
+> 4. **The teaching version omits normalization.** A real diffusion U-Net usually has a GroupNorm before each convolution (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#101-four-kinds-of-normalization)) and dropout (see [the neural network basics post, Section 7](/deep-learning/en/nn-basics/#7-regularization-and-train--eval-modes)). They are removed here to keep the focus on "how the time condition is injected"; with a small model and simple data the effect is small.
 
 ### 5.4 Tiny U-Net
 
@@ -629,14 +629,14 @@ class TinyUNet(nn.Module):
 
 > **Pitfalls**
 >
-> 1. **H and W must be divisible by 2.** A convolution with `kernel_size=4, stride=2, padding=1` turns 28 into 14, and a transposed convolution (see [the neural network basics post, Section 8.3](/deep-learning/en/nn-basics/#sec-8.3)) turns 14 back into 28. If the input is odd (say 27), upsampling after downsampling does not return to the original size, and the sizes of the skip and `h` do not match at `torch.cat`. With several downsamplings the requirement is stricter: 28 can be downsampled only twice (28→14→7), and at the third time 7 is no longer divisible.
+> 1. **H and W must be divisible by 2.** A convolution with `kernel_size=4, stride=2, padding=1` turns 28 into 14, and a transposed convolution (see [the neural network basics post, Section 8.3](/deep-learning/en/nn-basics/#83-transposed-convolution)) turns 14 back into 28. If the input is odd (say 27), upsampling after downsampling does not return to the original size, and the sizes of the skip and `h` do not match at `torch.cat`. With several downsamplings the requirement is stricter: 28 can be downsampled only twice (28→14→7), and at the third time 7 is no longer divisible.
 > 2. **The channel count doubles after concatenation.** `torch.cat([h, skip], dim=1)` gives `2c` channels, so the decoder's input channels must be `2c`, not `c`. Using concatenation rather than addition for the skip connection is standard for U-Nets.
 > 3. **Do not put an activation on the output layer.** The noise $$\epsilon$$ is an unbounded Gaussian; `tanh` or `sigmoid` would squash the output to a finite interval, and the network could not express larger noise values. The last layer is just an ordinary convolution.
 > 4. **The output channels equal the input channels.** The prediction is noise with the same shape as $$x_t$$, so the output channels of `self.output` are `in_channels` (1 for grayscale, 3 for RGB).
 
 ### 5.5 Optional: self-attention in the bottleneck
 
-Convolutions see only local neighborhoods; self-attention (see [the Transformer post, Section 4.4](/deep-learning/en/transformer-study/#sec-4.4)) lets every position see the whole feature map. The way to do it is to treat each pixel of the feature map as a token:
+Convolutions see only local neighborhoods; self-attention (see [the Transformer post, Section 4.4](/deep-learning/en/transformer-study/#44-scaled-dot-product-attention-single-head)) lets every position see the whole feature map. The way to do it is to treat each pixel of the feature map as a token:
 
 $$
 [B, C, H, W] \xrightarrow{\text{flatten}} [B, HW, C] \xrightarrow{\ \operatorname{Attention}(Q,K,V) = \operatorname{softmax}\left(QK^\top/\sqrt{d}\right)V\ } [B, HW, C] \xrightarrow{\text{reshape}} [B, C, H, W]
@@ -671,7 +671,7 @@ class SpatialSelfAttention(nn.Module):
 
 ### 6.1 What it is and why
 
-Training does not need to run the whole chain. Each batch does only four things: draw random time steps, draw random noise, build $$x_t$$ in one step with the closed form of [Section 4](#sec-4), and have the network predict that noise [[1]](#ref-1):
+Training does not need to run the whole chain. Each batch does only four things: draw random time steps, draw random noise, build $$x_t$$ in one step with the closed form of [Section 4](#4-forward-noising-the-forward-process), and have the network predict that noise [[1]](#ref-1):
 
 $$
 t \sim \operatorname{Uniform}\{1,\dots,T\},\qquad
@@ -683,12 +683,12 @@ $$
 \mathcal{L}_{\text{simple}} = \mathbb{E}_{x_0,\,t,\,\epsilon}\Big[\big\lVert \epsilon - \epsilon_\theta(x_t, t) \big\rVert^2\Big]
 $$
 
-This is the entire training objective of DDPM: an ordinary MSE. It is simplified from the variational lower bound (ELBO); the derivation is in [the diffusion models post, Section 3.2](/deep-learning/en/diffusion-study/#sec-3.2) and [Section 3.4](/deep-learning/en/diffusion-study/#sec-3.4); to write the code you need only this one line.
+This is the entire training objective of DDPM: an ordinary MSE. It is simplified from the variational lower bound (ELBO); the derivation is in [the diffusion models post, Section 3.2](/deep-learning/en/diffusion-study/#32-the-evidence-lower-bound-elbo) and [Section 3.4](/deep-learning/en/diffusion-study/#34-from-kl-to-predicting-the-noise); to write the code you need only this one line.
 
 Two common questions:
 
 - **Why draw a random $$t$$ for each image?** The network has to denoise at all noise levels. Each image in a batch draws its own $$t$$, so a single forward pass covers many noise levels.
-- **Why predict the noise rather than $$x_0$$ directly?** In training the true noise $$\epsilon$$ is known, and the target is always a standard Gaussian with variance 1, so the scale is stable; moreover, predicting the noise is equivalent to score matching, and it also worked best in the experiments of the DDPM paper. [Section 10](#sec-10) compares the three targets $$\epsilon$$, $$x_0$$ and $$v$$ side by side.
+- **Why predict the noise rather than $$x_0$$ directly?** In training the true noise $$\epsilon$$ is known, and the target is always a standard Gaussian with variance 1, so the scale is stable; moreover, predicting the noise is equivalent to score matching, and it also worked best in the experiments of the DDPM paper. [Section 10](#10-what-the-network-should-predict-ε-x-or-v) compares the three targets $$\epsilon$$, $$x_0$$ and $$v$$ side by side.
 
 ### 6.2 Code
 
@@ -735,15 +735,15 @@ def train_ddpm(model, optimizer, dataloader, sched, num_epochs, device):
 
 > **Pitfalls**
 >
-> 1. **The loss target must be the `noise` returned by `q_sample`.** See [Section 4](#sec-4).
+> 1. **The loss target must be the `noise` returned by `q_sample`.** See [Section 4](#4-forward-noising-the-forward-process).
 > 2. **The upper bound of `torch.randint(0, T, ...)` excludes `T`.** It gives `0 … T-1`, exactly all valid indices; writing `randint(1, T+1)` goes out of range.
 > 3. **Record the loss with `.item()` or `.detach()`.** If you store the `loss` with its computation graph in a list directly, the graph is never freed and GPU (host) memory keeps growing.
 > 4. **It is normal for the loss to drop fast and then stay flat.** The MSE of noise prediction is easy at large $$t$$ ($$x_t$$ is almost pure noise) and hard at small $$t$$ (the noise is weak and hard to tell apart); averaged, it drops quickly and then is almost flat (in the run of this post it is about 0.09 at step 1000 and about 0.077 at step 4000). The loss does not directly reflect generation quality; look at the samples.
-> 5. **Real training usually also uses EMA** (see [the neural network basics post, Section 6.3](/deep-learning/en/nn-basics/#sec-6.3))**.** Sampling with the exponential moving average (EMA) of the model parameters instead of the latest parameters gives more stable generation quality. The teaching version leaves it out for simplicity.
+> 5. **Real training usually also uses EMA** (see [the neural network basics post, Section 6.3](/deep-learning/en/nn-basics/#63-ema-a-moving-average-of-the-parameters))**.** Sampling with the exponential moving average (EMA) of the model parameters instead of the latest parameters gives more stable generation quality. The teaching version leaves it out for simplicity.
 
 ### 6.3 Results
 
-Trained on FashionMNIST: Tiny U-Net (`base_channels=48`, about 460K parameters), $$T=300$$, batch 128, AdamW (see [the neural network basics post, Section 6.1](/deep-learning/en/nn-basics/#sec-6.1)) with learning rate $$10^{-3}$$, 4000 steps, about 25 minutes on a CPU. What is trained here is actually the class-conditional version of [Section 9](#sec-9) (10% of the samples drop the class label), so the same model can generate both unconditionally and by class.
+Trained on FashionMNIST: Tiny U-Net (`base_channels=48`, about 460K parameters), $$T=300$$, batch 128, AdamW (see [the neural network basics post, Section 6.1](/deep-learning/en/nn-basics/#61-from-sgd-to-adamw)) with learning rate $$10^{-3}$$, 4000 steps, about 25 minutes on a CPU. What is trained here is actually the class-conditional version of [Section 9](#9-conditional-generation-and-classifier-free-guidance) (10% of the samples drop the class label), so the same model can generate both unconditionally and by class.
 
 ![Training loss](/deep-learning/assets/ddpm-from-scratch/loss.png)
 
@@ -755,7 +755,7 @@ The gray line is the loss at every step and the blue line is a 50-step moving av
 
 At generation time there is no $$x_0$$; we can only start from pure noise $$x_T \sim \mathcal{N}(0, I)$$ and walk back step by step: $$x_T \to x_{T-1} \to \cdots \to x_0$$. Each step needs $$p(x_{t-1} \mid x_t)$$. [[1]](#ref-1)
 
-The key fact: if we **know both** $$x_t$$ and $$x_0$$, the "reverse direction" of the forward process is a Gaussian that can be computed (the true posterior; derivation in [the diffusion models post, Section 3.3](/deep-learning/en/diffusion-study/#sec-3.3)):
+The key fact: if we **know both** $$x_t$$ and $$x_0$$, the "reverse direction" of the forward process is a Gaussian that can be computed (the true posterior; derivation in [the diffusion models post, Section 3.3](/deep-learning/en/diffusion-study/#33-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0)):
 
 $$
 q(x_{t-1} \mid x_t, x_0) = \mathcal{N}\big(x_{t-1};\ \tilde\mu_t(x_t, x_0),\ \tilde\beta_t I\big)
@@ -767,7 +767,7 @@ $$
 \tilde\beta_t = \frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\,\beta_t
 $$
 
-At sampling time $$x_0$$ is unknown, but the network gives a noise estimate, and inverting the closed form of [Section 4](#sec-4) gives an estimate of $$x_0$$:
+At sampling time $$x_0$$ is unknown, but the network gives a noise estimate, and inverting the closed form of [Section 4](#4-forward-noising-the-forward-process) gives an estimate of $$x_0$$:
 
 $$
 \hat x_0 = \frac{x_t - \sqrt{1-\bar\alpha_t}\,\epsilon_\theta(x_t, t)}{\sqrt{\bar\alpha_t}}
@@ -780,7 +780,7 @@ $$
 x_{t-1} = \mu_\theta(x_t, t) + \sigma_t z,\quad z \sim \mathcal{N}(0, I)\ }
 $$
 
-Here $$\sigma_t^2 = \tilde\beta_t$$ (the `posterior_variance` already computed in [Section 3](#sec-3)). At the last step $$t = 1$$, $$\tilde\beta_1 = 0$$ and no noise is added. $$z$$ is random noise **freshly drawn** at every step, not a network output, and it is what gives the generation its diversity.
+Here $$\sigma_t^2 = \tilde\beta_t$$ (the `posterior_variance` already computed in [Section 3](#3-noise-schedule)). At the last step $$t = 1$$, $$\tilde\beta_1 = 0$$ and no noise is added. $$z$$ is random noise **freshly drawn** at every step, not a network output, and it is what gives the generation its diversity.
 
 ### 7.2 Code
 
@@ -831,8 +831,8 @@ def sample_ddpm(model, shape, sched, device):
 > 2. **The loop variable is a Python int, while the network wants a `[B]` tensor.** `p_sample` builds it with `torch.full`; when looking up the coefficient tables, index with the int directly, which gives a scalar and needs no `view(-1, 1, 1, 1)`.
 > 3. **No noise at the last step.** When `t_index == 0`, return the mean directly. Even if you forget the check, it merely multiplies by 0 since $$\tilde\beta_1 = 0$$; but if you switch to $$\sigma_t^2 = \beta_t$$ (another common choice, with $$\beta_1 \ne 0$$), an extra layer of noise gets added at the last step.
 > 4. **`@torch.no_grad()` and `model.eval()`.** Sampling runs $$T$$ forward passes; without turning gradients off, the computation graph of the whole chain is kept and memory blows up quickly.
-> 5. **Slow sampling is inherent to DDPM.** Generating a batch of images needs $$T$$ network forward passes (300 here, 1000 in the original paper). The DDIM of [Section 8](#sec-8) (see [the DDIM post, Section 4](/deep-learning/en/ddim/#sec-4)) was designed to solve this problem.
-> 6. **`clamp` and denormalize before displaying.** The output $$x_0$$ is roughly in $$[-1, 1]$$ but may go slightly out of range; process it with the `denormalize` of [Section 2](#sec-2). Some implementations also clip $$\hat x_0$$ to $$[-1, 1]$$ at every step before computing the mean, which you will see in the unified formulation of [Section 10](#sec-10).
+> 5. **Slow sampling is inherent to DDPM.** Generating a batch of images needs $$T$$ network forward passes (300 here, 1000 in the original paper). The DDIM of [Section 8](#8-ddim-few-step-sampling) (see [the DDIM post, Section 4](/deep-learning/en/ddim/#4-constructing-a-reverse-process-that-can-skip-steps)) was designed to solve this problem.
+> 6. **`clamp` and denormalize before displaying.** The output $$x_0$$ is roughly in $$[-1, 1]$$ but may go slightly out of range; process it with the `denormalize` of [Section 2](#2-data-normalization). Some implementations also clip $$\hat x_0$$ to $$[-1, 1]$$ at every step before computing the mean, which you will see in the unified formulation of [Section 10](#10-what-the-network-should-predict-ε-x-or-v).
 
 ### 7.3 Results
 
@@ -846,7 +846,7 @@ What one sample looks like during the reverse process, with $$t$$ going from 300
 
 It is the exact opposite of the forward process: most of the early steps only settle the rough outline within the noise, and the details of the clothing appear only in the last few dozen steps.
 
-This small model was trained for only 4000 steps; the unconditional samples can be recognized as clothes, shoes and bags, but the edges and textures are still messy. A larger network, longer training and EMA would all clearly improve it; after adding the class condition in [Section 9](#sec-9) below, the results are also much better.
+This small model was trained for only 4000 steps; the unconditional samples can be recognized as clothes, shoes and bags, but the edges and textures are still messy. A larger network, longer training and EMA would all clearly improve it; after adding the class condition in [Section 9](#9-conditional-generation-and-classifier-free-guidance) below, the results are also much better.
 
 ### 7.4 Summary: the complete training and sampling pipeline
 
@@ -861,15 +861,15 @@ Now all the components of DDPM are in place. Map the two algorithms of the paper
 | 5 | Loss $$= \lVert \epsilon - \hat\epsilon \rVert^2$$, backpropagate and update the parameters (`ddpm_training_step`) | $$x_{t-1} = \mu_\theta + \sigma_t z$$, no noise when $$t = 1$$ (`p_sample`) |
 | 6 | | The loop ends with $$x_0$$; denormalize and save (`denormalize`) |
 
-The two sides share only two things: the schedule tables of [Section 3](#sec-3) and the network of [Section 5](#sec-5). In training, the network sees only **one** random time step each time, while in sampling it is called $$T$$ times in sequence; training never runs the whole chain, and sampling must run all of it.
+The two sides share only two things: the schedule tables of [Section 3](#3-noise-schedule) and the network of [Section 5](#5-the-noise-prediction-network). In training, the network sees only **one** random time step each time, while in sampling it is called $$T$$ times in sequence; training never runs the whole chain, and sampling must run all of it.
 
 ## 8. DDIM: few-step sampling
 
 ### 8.1 What it is and why
 
-The starting point of DDIM: the training objective uses only the marginal distribution $$q(x_t \mid x_0)$$ (the closed form of [Section 4](#sec-4)) and never the transition between "two adjacent steps". So we can **leave training unchanged and not retrain the model**, and switch to a different reverse process that jumps from $$t$$ directly to any earlier step $$s < t$$.
+The starting point of DDIM: the training objective uses only the marginal distribution $$q(x_t \mid x_0)$$ (the closed form of [Section 4](#4-forward-noising-the-forward-process)) and never the transition between "two adjacent steps". So we can **leave training unchanged and not retrain the model**, and switch to a different reverse process that jumps from $$t$$ directly to any earlier step $$s < t$$.
 
-This section only gives the formulas, how to call it, and the results on this post's model. Why steps can be skipped, why it is still accurate after skipping (the ODE interpretation), the complete implementation and its pitfalls, DDIM inversion and more experiments are in a separate post, [DDIM: why it can skip steps, and how to implement it](/deep-learning/en/ddim/). The $$s$$ in this section denotes the target time step to jump to, and has nothing to do with the noise coefficient $$s_t$$ of [Section 10](#sec-10).
+This section only gives the formulas, how to call it, and the results on this post's model. Why steps can be skipped, why it is still accurate after skipping (the ODE interpretation), the complete implementation and its pitfalls, DDIM inversion and more experiments are in a separate post, [DDIM: why it can skip steps, and how to implement it](/deep-learning/en/ddim/). The $$s$$ in this section denotes the target time step to jump to, and has nothing to do with the noise coefficient $$s_t$$ of [Section 10](#10-what-the-network-should-predict-ε-x-or-v).
 
 First compute $$\hat x_0$$ from the network's noise estimate (as in 7.1), then "re-noise" it to step $$s$$. The noise direction used in the re-noising is the network's predicted $$\epsilon_\theta$$:
 
@@ -889,7 +889,7 @@ $$
 
 ### 8.2 Code
 
-The complete implementation is the three functions in [the DDIM post, Section 6](/deep-learning/en/ddim/#sec-6): `ddim_timesteps` (choose the time steps), `ddim_step` (single-step update) and `sample_ddim` (sampling loop); they directly reuse this post's schedule tables `sched` and the network. The core of the single-step update is the two formulas above, which in `ddim_step` are these lines (`abar_t` and `abar_s` are $$\bar\alpha_t$$ and $$\bar\alpha_s$$):
+The complete implementation is the three functions in [the DDIM post, Section 6](/deep-learning/en/ddim/#6-implementation): `ddim_timesteps` (choose the time steps), `ddim_step` (single-step update) and `sample_ddim` (sampling loop); they directly reuse this post's schedule tables `sched` and the network. The core of the single-step update is the two formulas above, which in `ddim_step` are these lines (`abar_t` and `abar_s` are $$\bar\alpha_t$$ and $$\bar\alpha_s$$):
 
 ```python
 # x̂0 = (x_t − √(1−ᾱ_t) · ε_θ) / √ᾱ_t
@@ -1078,7 +1078,7 @@ $$
 
 ### 10.3 Code checks
 
-With all the code of the post written, a few assertions check the shapes and formulas (item 9 uses `sample_ddim` from [the DDIM post, Section 6](/deep-learning/en/ddim/#sec-6)). These checks need no data download and run in under a second; you can run them again after changing the code:
+With all the code of the post written, a few assertions check the shapes and formulas (item 9 uses `sample_ddim` from [the DDIM post, Section 6](/deep-learning/en/ddim/#6-implementation)). These checks need no data download and run in under a second; you can run them again after changing the code:
 
 ```python
 T = 300
@@ -1186,13 +1186,13 @@ Training uses only the closed-form noising and one MSE, and never runs the Marko
 
 ## 13. Key takeaways
 
-- **Why can $$x_t$$ be obtained from $$x_0$$ in one step?** Each step is linear Gaussian, a linear combination of Gaussians is still Gaussian, the mean coefficients multiply up to $$\sqrt{\bar\alpha_t}$$, and the variances merge into $$1-\bar\alpha_t$$ (derivation in [the diffusion models post, Section 2.2](/deep-learning/en/diffusion-study/#sec-2.2)).
+- **Why can $$x_t$$ be obtained from $$x_0$$ in one step?** Each step is linear Gaussian, a linear combination of Gaussians is still Gaussian, the mean coefficients multiply up to $$\sqrt{\bar\alpha_t}$$, and the variances merge into $$1-\bar\alpha_t$$ (derivation in [the diffusion models post, Section 2.2](/deep-learning/en/diffusion-study/#22-the-closed-form-at-any-time)).
 - **Does the forward process have learnable parameters?** No, $$\beta_t$$ is fixed in advance. Learning happens only in the reverse process, that is, in the network that predicts the noise.
 - **Why normalize the data to $$[-1, 1]$$?** To match the scale of standard Gaussian noise, so that the variance of $$x_t$$ stays around 1; it also makes $$x_T$$ close to $$\mathcal{N}(0, I)$$, giving sampling a reasonable starting point.
 - **Why does each image draw its own $$t$$ in training?** One forward pass covers several noise levels, with lower gradient variance. In the implementation, mind the `[B] → [B, 1, 1, 1]` broadcast.
 - **What does the choice of $$T$$ affect?** If $$T$$ is too small, the last step keeps too much residual signal and the sampling start is inconsistent with the training distribution; if $$T$$ is large, sampling takes many steps and is slow (methods such as DDIM exist to solve this).
-- **How is the time step given to the network?** First turn the integer $$t$$ into a $$d$$-dimensional vector with a sinusoidal encoding, pass it through an MLP, and in each residual block project it to `[B, C, 1, 1]` and add it to the feature map. Feeding $$t$$ directly as one scalar channel usually works worse, since the network can hardly tell adjacent time steps apart (the 2-D toy example in [the diffusion models post](/deep-learning/en/diffusion-study/#sec-4.2) does this and it is enough there).
-- **Why is the training objective so simple?** After simplifying the ELBO (see [the math foundations post, Section 8.2](/deep-learning/en/math-foundation/#sec-8.2)), every step becomes an MSE on the predicted noise. Training does not walk the Markov chain, and $$x_t$$ for any $$t$$ can be built in one step.
+- **How is the time step given to the network?** First turn the integer $$t$$ into a $$d$$-dimensional vector with a sinusoidal encoding, pass it through an MLP, and in each residual block project it to `[B, C, 1, 1]` and add it to the feature map. Feeding $$t$$ directly as one scalar channel usually works worse, since the network can hardly tell adjacent time steps apart (the 2-D toy example in [the diffusion models post](/deep-learning/en/diffusion-study/#42-a-small-runnable-example) does this and it is enough there).
+- **Why is the training objective so simple?** After simplifying the ELBO (see [the math foundations post, Section 8.2](/deep-learning/en/math-foundation/#82-the-evidence-lower-bound-elbo)), every step becomes an MSE on the predicted noise. Training does not walk the Markov chain, and $$x_t$$ for any $$t$$ can be built in one step.
 - **Why does sampling have to go step by step?** The network has only learned to "remove a little noise at noise level $$t$$". DDPM also adds a little random noise back at each step (except the last), so it must run all $$T$$ steps.
 - **Why can DDIM skip steps?** It shares the same trained network with DDPM and only switches to a non-Markovian reverse process: first estimate $$\hat x_0$$, then jump directly to any earlier time step. At $$\eta = 0$$ it is fully deterministic, and the same initial noise always gives the same image.
 - **What does CFG cost?** In training you only replace the label with the null class with 10% probability; in sampling each step needs two network passes (conditional and unconditional), halving the speed, in exchange for stronger class consistency.

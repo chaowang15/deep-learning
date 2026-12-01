@@ -21,7 +21,7 @@ description: "Flow matching and rectified flow from scratch: velocity fields, th
 
 # Flow matching and rectified flow: from velocity fields to SD3
 
-[DDPM](/deep-learning/en/ddpm-from-scratch/) splits generation into hundreds of small steps of "remove a little noise"; [DDIM](/deep-learning/en/ddim/) found that deterministic sampling is actually solving an ODE, so it can finish in a few dozen steps. **Flow matching** takes this observation to its conclusion: since an ODE is what we end up using, **learn the velocity field of this ODE directly**, without the wrapper of a "noising Markov chain" (see [the math foundations post, Section 2.5](/deep-learning/en/math-foundation/#sec-2.5)) and "predicting the noise".
+[DDPM](/deep-learning/en/ddpm-from-scratch/) splits generation into hundreds of small steps of "remove a little noise"; [DDIM](/deep-learning/en/ddim/) found that deterministic sampling is actually solving an ODE, so it can finish in a few dozen steps. **Flow matching** takes this observation to its conclusion: since an ODE is what we end up using, **learn the velocity field of this ODE directly**, without the wrapper of a "noising Markov chain" (see [the math foundations post, Section 2.5](/deep-learning/en/math-foundation/#25-markov-chains)) and "predicting the noise".
 
 Its most common form (rectified flow) is just two lines:
 
@@ -29,29 +29,29 @@ $$
 x_t = (1-t)\,x_0 + t\,\epsilon,\qquad \mathcal{L} = \mathbb{E}\,\big\lVert v_\theta(x_t, t) - (\epsilon - x_0)\big\rVert^2
 $$
 
-That is, draw a straight line between the data and the noise, and have the network predict the velocity of motion along the line. Stable Diffusion 3 (see [the overall flow in the Stable Diffusion post](/deep-learning/en/stable-diffusion/)), FLUX, and video models such as Movie Gen, Wan and HunyuanVideo are all trained with this objective.
+That is, draw a straight line between the data and the noise, and have the network predict the velocity of motion along the line. Stable Diffusion 3 (see [the overall flow in the Stable Diffusion post](/deep-learning/stable-diffusion/)), FLUX, and video models such as Movie Gen, Wan and HunyuanVideo are all trained with this objective.
 
-The notation in this post is consistent with the earlier diffusion series: **$$t = 0$$ is data and $$t = 1$$ is noise**, and generation goes from $$t = 1$$ to $$t = 0$$. This is the same as the SD3 paper, but the opposite direction to the two original papers on flow matching and rectified flow; [Section 1](#sec-1) gives a comparison table.
+The notation in this post is consistent with the earlier diffusion series: **$$t = 0$$ is data and $$t = 1$$ is noise**, and generation goes from $$t = 1$$ to $$t = 0$$. This is the same as the SD3 paper, but the opposite direction to the two original papers on flow matching and rectified flow; [Section 1](#1-notation) gives a comparison table.
 
 ## References
 
 This post mainly follows the original flow matching paper [1] and the original rectified flow paper [2]; the training setup of SD3 comes from [3]. For systematic study see Meta's tutorial and codebase [4], and for the correspondence with diffusion models see the blog post [5]. The text marks specific sources with [n].
 
-- <a id="ref-1"></a>**[1] Main flow matching paper**: Lipman, Chen, Ben-Hamu, Nickel, Le. *Flow Matching for Generative Modeling*. ICLR 2023. [arxiv.org/abs/2210.02747](https://arxiv.org/abs/2210.02747). The conditional flow matching loss and the proof of its equivalence to the marginal objective ([Section 3](#sec-3)) come from this paper.
-- <a id="ref-2"></a>**[2] Main rectified flow paper**: Liu, Gong, Liu. *Flow Straight and Fast: Learning to Generate and Transfer Data with Rectified Flow*. ICLR 2023. [arxiv.org/abs/2209.03003](https://arxiv.org/abs/2209.03003). Straight-line interpolation, reflow and its properties ([Section 4](#sec-4)) come from this paper.
-- <a id="ref-3"></a>**[3] SD3**: Esser et al. *Scaling Rectified Flow Transformers for High-Resolution Image Synthesis*. ICML 2024. [arxiv.org/abs/2403.03206](https://arxiv.org/abs/2403.03206). Logit-normal time sampling and the resolution-dependent time shift ([Section 8](#sec-8)) come from this paper.
+- <a id="ref-1"></a>**[1] Main flow matching paper**: Lipman, Chen, Ben-Hamu, Nickel, Le. *Flow Matching for Generative Modeling*. ICLR 2023. [arxiv.org/abs/2210.02747](https://arxiv.org/abs/2210.02747). The conditional flow matching loss and the proof of its equivalence to the marginal objective ([Section 3](#3-flow-matching)) come from this paper.
+- <a id="ref-2"></a>**[2] Main rectified flow paper**: Liu, Gong, Liu. *Flow Straight and Fast: Learning to Generate and Transfer Data with Rectified Flow*. ICLR 2023. [arxiv.org/abs/2209.03003](https://arxiv.org/abs/2209.03003). Straight-line interpolation, reflow and its properties ([Section 4](#4-rectified-flow-straight-paths-and-reflow)) come from this paper.
+- <a id="ref-3"></a>**[3] SD3**: Esser et al. *Scaling Rectified Flow Transformers for High-Resolution Image Synthesis*. ICML 2024. [arxiv.org/abs/2403.03206](https://arxiv.org/abs/2403.03206). Logit-normal time sampling and the resolution-dependent time shift ([Section 8](#8-flow-matching-in-sd3-and-flux)) come from this paper.
 - <a id="ref-4"></a>**[4] The most systematic tutorial and code**: Lipman et al. *Flow Matching Guide and Code*. 2024. [arxiv.org/abs/2412.06264](https://arxiv.org/abs/2412.06264), codebase [facebookresearch/flow_matching](https://github.com/facebookresearch/flow_matching). It has the definitions, proofs and many variants; look here when the details of a derivation are unclear.
-- <a id="ref-5"></a>**[5] A blog post that explains the relation to diffusion**: Gao, Hoogeboom, Heek, Bortoli, Murphy, Salimans. *Diffusion Meets Flow Matching: Two Sides of the Same Coin*. 2024. [diffusionflow.github.io](https://diffusionflow.github.io/). More discussion of "one Euler step equals one DDIM step" ([Section 5](#sec-5)) and of converting the loss weighting can be found here.
-- <a id="ref-6"></a>**[6] Reflow on a large model**: Liu et al. *InstaFlow: One Step is Enough for High-Quality Diffusion-Based Text-to-Image Generation*. ICLR 2024. [arxiv.org/abs/2309.06380](https://arxiv.org/abs/2309.06380). Doing reflow on Stable Diffusion and then distilling gives a one-step generation model ([Section 4.4](#sec-4.4)).
+- <a id="ref-5"></a>**[5] A blog post that explains the relation to diffusion**: Gao, Hoogeboom, Heek, Bortoli, Murphy, Salimans. *Diffusion Meets Flow Matching: Two Sides of the Same Coin*. 2024. [diffusionflow.github.io](https://diffusionflow.github.io/). More discussion of "one Euler step equals one DDIM step" ([Section 5](#5-relation-to-ddpm-and-ddim)) and of converting the loss weighting can be found here.
+- <a id="ref-6"></a>**[6] Reflow on a large model**: Liu et al. *InstaFlow: One Step is Enough for High-Quality Diffusion-Based Text-to-Image Generation*. ICLR 2024. [arxiv.org/abs/2309.06380](https://arxiv.org/abs/2309.06380). Doing reflow on Stable Diffusion and then distilling gives a one-step generation model ([Section 4.4](#44-after-reflow-one-step-generation)).
 
 ## Background
 
-This section introduces the basics and concepts used later. Readers familiar with the ODE view of DDIM and the notion of a velocity field can go straight to [Section 0](#sec-0).
+This section introduces the basics and concepts used later. Readers familiar with the ODE view of DDIM and the notion of a velocity field can go straight to [Section 0](#0-roadmap).
 
 ### Prerequisites
 
-- **The forward noising of DDPM** $$x_t = a_t x_0 + s_t \epsilon$$ ($$a_t = \sqrt{\bar\alpha_t}$$, $$s_t = \sqrt{1-\bar\alpha_t}$$), and the three prediction targets ε / x₀ / v: see [DDPM from scratch, Section 4](/deep-learning/en/ddpm-from-scratch/#sec-4) and [Section 10](/deep-learning/en/ddpm-from-scratch/#sec-10).
-- **ODEs and Euler's method** (see [the math foundations post, Section 10.2](/deep-learning/en/math-foundation/#sec-10.2)), and "deterministic DDIM is Euler's method for an ODE": see the Background section of [DDIM](/deep-learning/en/ddim/) and [Section 5](#sec-5) of this post.
+- **The forward noising of DDPM** $$x_t = a_t x_0 + s_t \epsilon$$ ($$a_t = \sqrt{\bar\alpha_t}$$, $$s_t = \sqrt{1-\bar\alpha_t}$$), and the three prediction targets ε / x₀ / v: see [DDPM from scratch, Section 4](/deep-learning/en/ddpm-from-scratch/#4-forward-noising-the-forward-process) and [Section 10](/deep-learning/en/ddpm-from-scratch/#10-what-the-network-should-predict-ε-x-or-v).
+- **ODEs and Euler's method** (see [the math foundations post, Section 10.2](/deep-learning/en/math-foundation/#102-the-euler-and-heun-methods)), and "deterministic DDIM is Euler's method for an ODE": see the Background section of [DDIM](/deep-learning/en/ddim/) and [Section 5](#5-relation-to-ddpm-and-ddim) of this post.
 - **The problem generative models solve** (turning sampling from a simple distribution into sampling from the data distribution): see [VAE](/deep-learning/en/generative-models-1-vae/) and [GAN](/deep-learning/en/generative-models-2-gan/). The 2-D experiment in this post uses the same "8 Gaussians" data as the GAN post, so the two can be compared.
 
 ### Velocity fields and flows
@@ -98,7 +98,7 @@ $$
 \arg\min_f\ \mathbb{E}\,\lVert f(x) - y \rVert^2 = \mathbb{E}[\,y \mid x\,]
 $$
 
-When one input $$x$$ corresponds to several possible targets, the network learns their average. This is why "one step gives a blurry average image" in [Section 5.1 of the DDIM post](/deep-learning/en/ddim/#sec-5.1), and it will be used again in [Section 3](#sec-3) and [Section 4](#sec-4).
+When one input $$x$$ corresponds to several possible targets, the network learns their average. This is why "one step gives a blurry average image" in [Section 5.1 of the DDIM post](/deep-learning/en/ddim/#51-if-the-noise-prediction-is-perfect-one-step-is-enough), and it will be used again in [Section 3](#3-flow-matching) and [Section 4](#4-rectified-flow-straight-paths-and-reflow).
 
 ### Numerical example: one pixel
 
@@ -111,7 +111,7 @@ Take the straight path of SD3, $$x_t = (1-t)x_0 + t\epsilon$$, with clean pixel 
 
 ### A minimal runnable example
 
-When the data is the 1-D Gaussian $$\mathcal{N}(2, 0.5^2)$$, the marginal velocity field ([Section 3.2](#sec-3.2)) can be written exactly. Below we use it directly to carry a standard Gaussian into the data distribution, without training any network:
+When the data is the 1-D Gaussian $$\mathcal{N}(2, 0.5^2)$$, the marginal velocity field ([Section 3.2](#32-the-marginal-velocity-field-the-conditional-expectation-of-the-conditional-velocity)) can be written exactly. Below we use it directly to carry a standard Gaussian into the data distribution, without training any network:
 
 ```python
 import torch
@@ -166,7 +166,7 @@ The standard deviation is 0.48 rather than 0.5; the shortfall is the discretizat
 | $$\hat x_0,\ \hat\epsilon$$ | Estimates of the data and the noise converted from $$\hat v$$ (Eq. 8) | none | `[B, C, H, W]` |
 | $$N$$ | Number of sampling steps | `num_steps` | int |
 
-**Do not confuse the two "velocities".** The $$v$$ and $$\hat v$$ in this post both denote the velocity $$\epsilon - x_0$$ on the straight path, the derivative with respect to time $$t$$. The $$v$$ in [Section 10 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#sec-10.1) is the v-prediction target $$a_t\epsilon - s_t x_0$$ (on the variance-preserving path, the derivative with respect to the "angle" $$\phi$$). They are different quantities with different directions; [Section 5.2](#sec-5.2) gives the conversion.
+**Do not confuse the two "velocities".** The $$v$$ and $$\hat v$$ in this post both denote the velocity $$\epsilon - x_0$$ on the straight path, the derivative with respect to time $$t$$. The $$v$$ in [Section 10 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#101-three-prediction-targets) is the v-prediction target $$a_t\epsilon - s_t x_0$$ (on the variance-preserving path, the derivative with respect to the "angle" $$\phi$$). They are different quantities with different directions; [Section 5.2](#52-the-prediction-targets-can-be-converted-into-one-another) gives the conversion.
 
 **Comparison with the notation of the original papers.** Different papers use different conventions for the time direction and the variable names; this post unifies them to match the diffusion series and SD3:
 
@@ -195,13 +195,13 @@ $$
 \tag{1}
 $$
 
-It expresses "conservation of probability mass": the change of density at a place equals the difference between the probability flowing in and flowing out at that point. $$p_t u_t$$ is the flux of probability, and $$\nabla\cdot$$ (the divergence) measures the net outflow. Whenever $$u_t$$ and $$p_t$$ satisfy Eq. (1), we say that **$$u_t$$ generates $$p_t$$**. [Section 3.2](#sec-3.2) uses this equation to prove that the marginal velocity field is correct.
+It expresses "conservation of probability mass": the change of density at a place equals the difference between the probability flowing in and flowing out at that point. $$p_t u_t$$ is the flux of probability, and $$\nabla\cdot$$ (the divergence) measures the net outflow. Whenever $$u_t$$ and $$p_t$$ satisfy Eq. (1), we say that **$$u_t$$ generates $$p_t$$**. [Section 3.2](#32-the-marginal-velocity-field-the-conditional-expectation-of-the-conditional-velocity) uses this equation to prove that the marginal velocity field is correct.
 
 ### 2.3 Where the difficulty lies
 
-The idea of using an ODE as a generative model is older than flow matching, and is called a Continuous Normalizing Flow (CNF). CNFs are trained with maximum likelihood (see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#sec-7)): to compute $$\log p_0(x)$$, the ODE has to be solved from start to end, and the divergence of the velocity field has to be integrated along the way. Every training sample needs one run of the ODE solver, so training is extremely slow and hard to scale to images.
+The idea of using an ODE as a generative model is older than flow matching, and is called a Continuous Normalizing Flow (CNF). CNFs are trained with maximum likelihood (see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation)): to compute $$\log p_0(x)$$, the ODE has to be solved from start to end, and the divergence of the velocity field has to be integrated along the way. Every training sample needs one run of the ODE solver, so training is extremely slow and hard to scale to images.
 
-Flow matching takes a different approach: **specify the probability path $$p_t$$ by hand first, then regress directly the velocity field that generates it**, with no ODE solving at all during training. The difficulty is that the marginal velocity field $$u_t(x)$$ on the path cannot be written down. [Section 3](#sec-3) solves this problem.
+Flow matching takes a different approach: **specify the probability path $$p_t$$ by hand first, then regress directly the velocity field that generates it**, with no ODE solving at all during training. The difficulty is that the marginal velocity field $$u_t(x)$$ on the path cannot be written down. [Section 3](#3-flow-matching) solves this problem.
 
 ## 3. Flow matching
 
@@ -227,7 +227,7 @@ $$
 p_t(x) = \mathbb{E}_{x_0, \epsilon}\big[\, p_t(x \mid x_0, \epsilon)\,\big]
 $$
 
-This is the same as the forward process of DDPM: given $$x_0$$, $$x_t$$ is a Gaussian; averaging over $$x_0$$ gives the marginal distribution of $$x_t$$. $$p_0 = p_{\text{data}}$$ and $$p_1 = \mathcal{N}(0, I)$$, which meets the requirement of [Section 2](#sec-2).
+This is the same as the forward process of DDPM: given $$x_0$$, $$x_t$$ is a Gaussian; averaging over $$x_0$$ gives the marginal distribution of $$x_t$$. $$p_0 = p_{\text{data}}$$ and $$p_1 = \mathcal{N}(0, I)$$, which meets the requirement of [Section 2](#2-generating-data-with-an-ode).
 
 ### 3.2 The marginal velocity field: the conditional expectation of the conditional velocity
 
@@ -290,7 +290,7 @@ $$
 
 This is the same thing as "the optimum of MSE is the conditional expectation" in the Background: regressing many different conditional velocities from the same input $$x_t$$, the network learns their average, which is the marginal velocity field of Eq. (4).
 
-**This constant is not 0.** The same $$x_t$$ can be produced by many different $$(x_0, \epsilon)$$, whose conditional velocities all differ, and the network cannot fit all these targets at once. So the CFM loss **does not go down to 0**; it is normal for the training curve to stay near a fairly high value (the loss curve in [Section 7](#sec-7) ends at about 0.25), and you cannot conclude from it that the model is poorly trained.
+**This constant is not 0.** The same $$x_t$$ can be produced by many different $$(x_0, \epsilon)$$, whose conditional velocities all differ, and the network cannot fit all these targets at once. So the CFM loss **does not go down to 0**; it is normal for the training curve to stay near a fairly high value (the loss curve in [Section 7](#7-experiments-fashionmnist) ends at about 0.25), and you cannot conclude from it that the model is poorly trained.
 
 ### 3.4 Common choices of path
 
@@ -303,13 +303,13 @@ How $$a_t, s_t$$ in Eq. (2) are chosen determines which method it is. They are a
 | Variance preserving (continuous version of DDPM) | $$\sqrt{\bar\alpha(t)}$$ | $$\sqrt{1-\bar\alpha(t)}$$ | Depends on the schedule; the trajectory is an arc | DDPM, DDIM |
 | Cosine | $$\cos\frac{\pi t}{2}$$ | $$\sin\frac{\pi t}{2}$$ | $$\frac{\pi}{2}\big(\cos\tfrac{\pi t}{2}\,\epsilon - \sin\tfrac{\pi t}{2}\,x_0\big)$$ | Cosine schedule of improved DDPM |
 
-The $$\sigma_{\min}$$ in the flow matching paper [[1]](#ref-1) keeps a little noise at $$t = 0$$; in practice it is almost always set directly to 0, which is the straight line of the first row. The difference between these paths is only "how much noise is added at what time", and [Section 5](#sec-5) will show that they can be converted into one another.
+The $$\sigma_{\min}$$ in the flow matching paper [[1]](#ref-1) keeps a little noise at $$t = 0$$; in practice it is almost always set directly to 0, which is the straight line of the first row. The difference between these paths is only "how much noise is added at what time", and [Section 5](#5-relation-to-ddpm-and-ddim) will show that they can be converted into one another.
 
 > **Pitfalls**
 >
-> 1. **What the network learns is the marginal velocity, not the conditional velocity.** The training target is $$\epsilon - x_0$$, but at $$x_t$$ the network cannot see $$x_0$$ and $$\epsilon$$, and can only output the average of all possible targets. The trajectory obtained by following this average velocity at generation time is not the same thing as the straight lines used in training ([Section 4.2](#sec-4.2)).
+> 1. **What the network learns is the marginal velocity, not the conditional velocity.** The training target is $$\epsilon - x_0$$, but at $$x_t$$ the network cannot see $$x_0$$ and $$\epsilon$$, and can only output the average of all possible targets. The trajectory obtained by following this average velocity at generation time is not the same thing as the straight lines used in training ([Section 4.2](#42-the-conditional-paths-are-straight-but-the-generation-trajectories-are-curved)).
 > 2. **The CFM loss has a floor it cannot go below.** It equals the variance of the conditional velocity given $$x_t$$. Comparing the absolute values of the loss across different paths or datasets is meaningless.
-> 3. **Time is continuous.** In training $$t \sim U(0, 1)$$ (or the logit-normal of [Section 8](#sec-8)); integers are not drawn from $$\{1, \dots, T\}$$. The time encoding of the network must accept fractions; this post keeps the sinusoidal encoding of DDPM and multiplies $$t$$ by 1000 before the input, scaling it to 0–1000, the same order of magnitude as integer time steps (the original DDPM paper has $$T = 1000$$; the DDPM post uses $$T = 300$$, with range 0–299).
+> 3. **Time is continuous.** In training $$t \sim U(0, 1)$$ (or the logit-normal of [Section 8](#8-flow-matching-in-sd3-and-flux)); integers are not drawn from $$\{1, \dots, T\}$$. The time encoding of the network must accept fractions; this post keeps the sinusoidal encoding of DDPM and multiplies $$t$$ by 1000 before the input, scaling it to 0–1000, the same order of magnitude as integer time steps (the original DDPM paper has $$T = 1000$$; the DDPM post uses $$T = 300$$, with range 0–299).
 
 ## 4. Rectified flow: straight paths and reflow
 
@@ -337,7 +337,7 @@ In training, $$x_0$$ and $$\epsilon$$ are **paired independently at random**, so
 
 ![Trajectories of 2-D rectified flow and reflow](/deep-learning/assets/flow-matching/toy_paths.png)
 
-The data in the figure are 8 Gaussians on a circle of radius 3 (the same as the 2-D experiment in the GAN post), and the network is a 4-layer MLP. (a) is the randomly paired straight lines of training; (b) is the trajectories obtained by solving the ODE with 100 Euler steps from the trained model, where the trajectories of points near the center clearly bend; (c) is the trajectories after reflow in [Section 4.3](#sec-4.3).
+The data in the figure are 8 Gaussians on a circle of radius 3 (the same as the 2-D experiment in the GAN post), and the network is a 4-layer MLP. (a) is the randomly paired straight lines of training; (b) is the trajectories obtained by solving the ODE with 100 Euler steps from the trained model, where the trajectories of points near the center clearly bend; (c) is the trajectories after reflow in [Section 4.3](#43-reflow-retraining-with-the-models-own-pairing).
 
 The direct consequence of the bent trajectories is that **few-step sampling is inaccurate**. The top row of the figure below is the same model sampled with different step counts:
 
@@ -388,7 +388,7 @@ Besides reflow, there are other ways to make the pairing more "nearby", for exam
 
 ### 5.1 The same family
 
-The table in [Section 3.4](#sec-3.4) shows that the forward process of DDPM, $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$, is also a Gaussian path, just with different $$a_t, s_t$$. **Diffusion models and flow matching use the same kind of conditional path, and differ in only three places**:
+The table in [Section 3.4](#34-common-choices-of-path) shows that the forward process of DDPM, $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$, is also a Gaussian path, just with different $$a_t, s_t$$. **Diffusion models and flow matching use the same kind of conditional path, and differ in only three places**:
 
 1. The path coefficients $$a_t, s_t$$ (the noise schedule);
 2. What the network predicts ($$\epsilon$$, $$x_0$$ or the velocity);
@@ -405,7 +405,7 @@ $$
 \tag{8}
 $$
 
-Check: $$x_t - t(\epsilon - x_0) = (1-t)x_0 + t\epsilon - t\epsilon + tx_0 = x_0$$. So a network that predicts the velocity also gives $$\hat x_0$$ and $$\hat\epsilon$$, and the conversion between $$\hat\epsilon$$ and $$\hat x_0$$ in [Section 10 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#sec-10) holds here too (the $$v$$ of v-prediction is another quantity, see below).
+Check: $$x_t - t(\epsilon - x_0) = (1-t)x_0 + t\epsilon - t\epsilon + tx_0 = x_0$$. So a network that predicts the velocity also gives $$\hat x_0$$ and $$\hat\epsilon$$, and the conversion between $$\hat\epsilon$$ and $$\hat x_0$$ in [Section 10 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#10-what-the-network-should-predict-ε-x-or-v) holds here too (the $$v$$ of v-prediction is another quantity, see below).
 
 **Relation to the v-prediction of the DDPM post.** The variance-preserving (VP) path $$x^{\text{VP}} = a\,x_0 + s\,\epsilon$$ satisfies $$a^2 + s^2 = 1$$ and can be written as $$a = \cos\phi$$, $$s = \sin\phi$$. The v-prediction target $$v^{\text{VP}} = a\epsilon - s x_0 = dx^{\text{VP}}/d\phi$$ is the derivative of the VP path itself with respect to the angle. If we regard the VP path as a function of time through some schedule $$\phi(t)$$, its derivative with respect to time, $$(d\phi/dt)\,v^{\text{VP}}$$, has the same direction as $$v^{\text{VP}}$$ and differs only by a factor; but this is the velocity of the VP path, not the velocity $$\epsilon - x_0$$ of the straight path.
 
@@ -438,7 +438,7 @@ $$
 \tag{9}
 $$
 
-That is, **the velocity loss of flow matching is equivalent to "the DDPM loss for predicting the noise, multiplied by the weight $$1/(1-t)^2$$"**. This weight grows as $$t \to 1$$ (the high-noise end), which amounts to making the model pay more attention to the high-noise end, whereas the weight of the original DDPM $$\epsilon$$ loss at the high-noise end is on the small side. The SD3 paper [[3]](#ref-3) compared a dozen or so combinations of "path × prediction target × weight" under exactly this unified view ([Section 8](#sec-8)).
+That is, **the velocity loss of flow matching is equivalent to "the DDPM loss for predicting the noise, multiplied by the weight $$1/(1-t)^2$$"**. This weight grows as $$t \to 1$$ (the high-noise end), which amounts to making the model pay more attention to the high-noise end, whereas the weight of the original DDPM $$\epsilon$$ loss at the high-noise end is on the small side. The SD3 paper [[3]](#ref-3) compared a dozen or so combinations of "path × prediction target × weight" under exactly this unified view ([Section 8](#8-flow-matching-in-sd3-and-flux)).
 
 ### 5.4 On a linear path, one Euler step is one DDIM step
 
@@ -456,9 +456,9 @@ $$
 = x_t + (t' - t)\,\hat v
 $$
 
-**The two are exactly the same.** The reason is direct: one DDIM step is "walk to $$t'$$ along the conditional path determined by the current $$\hat x_0$$ and $$\hat\epsilon$$"; the conditional path of the straight path is a straight line, and walking along a straight line equals multiplying the current velocity by the step size. The code in [Section 7](#sec-7) verifies this numerically on a trained network (the maximum error is of order $$10^{-7}$$, i.e. float error).
+**The two are exactly the same.** The reason is direct: one DDIM step is "walk to $$t'$$ along the conditional path determined by the current $$\hat x_0$$ and $$\hat\epsilon$$"; the conditional path of the straight path is a straight line, and walking along a straight line equals multiplying the current velocity by the step size. The code in [Section 7](#7-experiments-fashionmnist) verifies this numerically on a trained network (the maximum error is of order $$10^{-7}$$, i.e. float error).
 
-So on a model like SD3, the "Euler sampler" and the "DDIM sampler" are the same thing; the conclusion of [Section 5.2 of the DDIM post](/deep-learning/en/ddim/#sec-5.2), "DDIM is Euler in the $$(\bar x, \lambda)$$ coordinates", becomes "Euler directly in the $$(x, t)$$ coordinates" on the straight path.
+So on a model like SD3, the "Euler sampler" and the "DDIM sampler" are the same thing; the conclusion of [Section 5.2 of the DDIM post](/deep-learning/en/ddim/#52-deterministic-ddim-is-eulers-method-for-an-ode), "DDIM is Euler in the $$(\bar x, \lambda)$$ coordinates", becomes "Euler directly in the $$(x, t)$$ coordinates" on the straight path.
 
 ### 5.5 Comparison table
 
@@ -478,7 +478,7 @@ The row "is the start pure noise" is worth noting: in the DDPM post, with $$T = 
 
 ### 6.1 Training
 
-Write Eq. (7) directly as code. The network keeps the class-conditional Tiny U-Net of the DDPM post (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#sec-11.2)), with only the time input changed from integer steps to fractions in $$[0, 1]$$:
+Write Eq. (7) directly as code. The network keeps the class-conditional Tiny U-Net of the DDPM post (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)), with only the time input changed from integer steps to fractions in $$[0, 1]$$:
 
 ```python
 import torch
@@ -509,9 +509,9 @@ def fm_loss(model, x0, labels, p_drop=0.1):
     return F.mse_loss(model(x_t, t, labels), u)        # ‖v_θ(x_t, t, y) − u‖²
 ```
 
-Compared with the DDPM training loop, there are only three changes: time is continuous; $$x_t$$ uses straight-line interpolation with no noise schedule table (see [Section 3 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#sec-3)); and the target changes from `noise` to `eps - x0`.
+Compared with the DDPM training loop, there are only three changes: time is continuous; $$x_t$$ uses straight-line interpolation with no noise schedule table (see [Section 3 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#3-noise-schedule)); and the target changes from `noise` to `eps - x0`.
 
-The time $$t$$ can also be sampled non-uniformly. SD3 uses a logit-normal distribution ([Section 8.1](#sec-8.1)), and the code differs by only one line:
+The time $$t$$ can also be sampled non-uniformly. SD3 uses a logit-normal distribution ([Section 8.1](#81-logit-normal-time-sampling)), and the code differs by only one line:
 
 ```python
 def sample_t(B, mode="uniform", m=0.0, s=1.0):
@@ -535,7 +535,7 @@ $$
 \tilde v = v_\theta(x, t, \varnothing) + w\,\big(v_\theta(x, t, y) - v_\theta(x, t, \varnothing)\big)
 $$
 
-By Eq. (8), $$\hat\epsilon$$ is an affine function of $$\hat v$$, and the two branches share the same $$x_t$$, so doing CFG on the velocity and doing CFG on the noise are equivalent; the meaning of $$w$$ is the same as in [Section 9.2 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#sec-9.2).
+By Eq. (8), $$\hat\epsilon$$ is an affine function of $$\hat v$$, and the two branches share the same $$x_t$$, so doing CFG on the velocity and doing CFG on the noise are equivalent; the meaning of $$w$$ is the same as in [Section 9.2 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#92-classifier-free-guidance-cfg).
 
 ```python
 @torch.no_grad()
@@ -637,11 +637,11 @@ print("all checks passed")
 
 ## 7. Experiments: FashionMNIST
 
-The network is the same as in the DDPM post (class-conditional Tiny U-Net, `base_channels = 48`, 460K parameters), trained with the loss of [Section 6.1](#sec-6.1) for 2500 steps (batch 128, Adam, peak learning rate $$10^{-3}$$, EMA 0.999), about 19 minutes on a 4-core CPU. The training setup differs from the experiment in [Section 6.3 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#sec-6.3) (there it was AdamW, no EMA, 4000 steps), so the comparisons with the DDPM model below are only qualitative. All the sampling below uses the EMA weights (see [the neural network basics post, Section 6.3](/deep-learning/en/nn-basics/#sec-6.3)) and CFG $$w = 3$$.
+The network is the same as in the DDPM post (class-conditional Tiny U-Net, `base_channels = 48`, 460K parameters), trained with the loss of [Section 6.1](#61-training) for 2500 steps (batch 128, Adam, peak learning rate $$10^{-3}$$, EMA 0.999), about 19 minutes on a 4-core CPU. The training setup differs from the experiment in [Section 6.3 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#63-results) (there it was AdamW, no EMA, 4000 steps), so the comparisons with the DDPM model below are only qualitative. All the sampling below uses the EMA weights (see [the neural network basics post, Section 6.3](/deep-learning/en/nn-basics/#63-ema-a-moving-average-of-the-parameters)) and CFG $$w = 3$$.
 
 ![Flow matching training loss](/deep-learning/assets/flow-matching/fmnist_curve.png)
 
-The loss drops below 0.3 in the first 500 steps, then slowly decreases to about 0.25 and barely moves. As said in [Section 3.3](#sec-3.3), this is the floor set by the variance of the conditional velocity, and does not mean the model has stopped improving.
+The loss drops below 0.3 in the first 500 steps, then slowly decreases to about 0.25 and barely moves. As said in [Section 3.3](#33-the-conditional-flow-matching-loss), this is the floor set by the variance of the conditional velocity, and does not mean the model has stopped improving.
 
 ### 7.1 Step count
 
@@ -651,7 +651,7 @@ One class per row (trouser, sneaker, bag, ankle boot, dress, pullover); the same
 
 - **1 step**: one step from $$t = 1$$ to $$t = 0$$ gives $$\hat x_0 = \epsilon - \hat v$$, which is the network's average guess of $$x_0$$ on pure noise: the outline and class are right but blurry, the same phenomenon as the 1 step of the 2-D experiment and the 1 step of the DDIM post.
 - **2 steps** already show a concrete shape, **5 steps** basically take shape, and **after 10 steps** it is hard to tell from 50 steps. The images in the same row have the same shape, which shows they are approximations of the same ODE trajectory at different precisions.
-- This model has not been through reflow, and its few-step behavior is similar to the DDPM model sampled with DDIM in the DDIM post (the training setups on the two sides differ, so only a qualitative comparison is possible), consistent with the conclusion of [Section 5.4](#sec-5.4): on a linear path Euler is DDIM.
+- This model has not been through reflow, and its few-step behavior is similar to the DDPM model sampled with DDIM in the DDIM post (the training setups on the two sides differ, so only a qualitative comparison is possible), consistent with the conclusion of [Section 5.4](#54-on-a-linear-path-one-euler-step-is-one-ddim-step): on a linear path Euler is DDIM.
 
 On this trained network, take $$t = 0.7$$ and $$t' = 0.4$$, and compare one Euler step with "first convert to $$\hat x_0, \hat\epsilon$$ by Eq. (8), then take one DDIM step"; the maximum difference between the two is $$3.6 \times 10^{-7}$$, i.e. float32 rounding error.
 
@@ -663,13 +663,13 @@ With 64 different $$\epsilon$$, using the result of 200-step Heun as the referen
 
 - With very few network calls (3, 5), Heun can take only 2 or 3 steps, is about the same as Euler, and has no advantage.
 - From 10 calls up, Heun is clearly more accurate: at about 20 calls, the error of Euler is $$1.7 \times 10^{-3}$$ and that of Heun is $$5.0 \times 10^{-4}$$, about 3.4 times smaller.
-- The slope of Euler on log-log axes is about $$-2$$ (from 10 to 50 calls, the squared error drops from $$5.3 \times 10^{-3}$$ to $$3.0 \times 10^{-4}$$), the same as [Section 8.2 of the DDIM post](/deep-learning/en/ddim/#sec-8.2), the signature of a first-order method. The slope of Heun is steeper, but less than the theoretical $$-4$$, because the reference itself is only a 200-step approximate solution, and CFG makes the velocity field less smooth.
+- The slope of Euler on log-log axes is about $$-2$$ (from 10 to 50 calls, the squared error drops from $$5.3 \times 10^{-3}$$ to $$3.0 \times 10^{-4}$$), the same as [Section 8.2 of the DDIM post](/deep-learning/en/ddim/#82-convergence-speed), the signature of a first-order method. The slope of Heun is steeper, but less than the theoretical $$-4$$, because the reference itself is only a 200-step approximate solution, and CFG makes the velocity field less smooth.
 
 In real large models both are common: SD3 uses Euler by default, and EDM-style samplers use Heun. The more curved the trajectory, the bigger the advantage of higher-order methods; the straighter the trajectory (for example after reflow), the more Euler suffices.
 
 ## 8. Flow matching in SD3 and FLUX
 
-SD3 [[3]](#ref-3) systematically compared many combinations of "path × prediction target × time sampling" on the same network architecture (the unified view of [Section 5](#sec-5)), and finally chose rectified flow with logit-normal time sampling. Below are its main changes on top of [Section 6](#sec-6).
+SD3 [[3]](#ref-3) systematically compared many combinations of "path × prediction target × time sampling" on the same network architecture (the unified view of [Section 5](#5-relation-to-ddpm-and-ddim)), and finally chose rectified flow with logit-normal time sampling. Below are its main changes on top of [Section 6](#6-implementation).
 
 ### 8.1 Logit-normal time sampling
 
@@ -680,9 +680,9 @@ t = \operatorname{sigmoid}(n),\quad n \sim \mathcal{N}(m, s^2),\qquad
 \pi(t) = \frac{1}{s\sqrt{2\pi}}\,\frac{1}{t(1-t)}\exp\!\Big(-\frac{(\operatorname{logit}(t) - m)^2}{2s^2}\Big)
 $$
 
-With $$m = 0, s = 1$$ the density is highest near $$t = 0.5$$ and tends to 0 at both ends. In the ablation experiments of the paper, this setting (written rf/lognorm(0.00, 1.00)) performed best overall across different numbers of sampling steps. The code is the `logit_normal` branch of `sample_t` in [Section 6.1](#sec-6.1).
+With $$m = 0, s = 1$$ the density is highest near $$t = 0.5$$ and tends to 0 at both ends. In the ablation experiments of the paper, this setting (written rf/lognorm(0.00, 1.00)) performed best overall across different numbers of sampling steps. The code is the `logit_normal` branch of `sample_t` in [Section 6.1](#61-training).
 
-By Eq. (9), non-uniform sampling of $$t$$ is equivalent to multiplying the loss by a weight that varies with $$t$$, so it is the same kind of adjustment as "different prediction targets correspond to different weights" in [Section 5.3](#sec-5.3).
+By Eq. (9), non-uniform sampling of $$t$$ is equivalent to multiplying the loss by a weight that varies with $$t$$, so it is the same kind of adjustment as "different prediction targets correspond to different weights" in [Section 5.3](#53-the-loss-weights-can-be-converted-into-one-another).
 
 ### 8.2 Resolution-dependent time shift
 
@@ -706,9 +706,9 @@ FLUX uses the same function, written $$t' = e^{\mu}/(e^{\mu} + (1/t - 1))$$, i.e
 
 ### 8.3 Other points
 
-- **Backbone.** SD3 and FLUX both replace the U-Net with a Transformer (MM-DiT, see [the DiT post, Section 8](/deep-learning/en/dit/#sec-8) and [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#sec-4.1)), where text tokens and image tokens interact in the same attention. Flow matching decides only the training objective and the sampling method, and is independent of the network architecture; the Tiny U-Net of this post can be replaced by any network that takes $$x_t, t$$ and outputs a velocity of the same shape.
-- **Latent space.** As in [LDM](/deep-learning/en/latent-diffusion/), $$x_0$$ is the latent of an autoencoder (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#sec-11.1)), not pixels. The latent of SD3 has 16 channels (SD 1.5 has 4).
-- **Sampling steps.** SD3 uses 28 Euler steps by default; on a linear path this is 28 DDIM steps ([Section 5.4](#sec-5.4)).
+- **Backbone.** SD3 and FLUX both replace the U-Net with a Transformer (MM-DiT, see [the DiT post, Section 8](/deep-learning/dit/#8-后续发展) and [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#41-the-transformer-flow-chart)), where text tokens and image tokens interact in the same attention. Flow matching decides only the training objective and the sampling method, and is independent of the network architecture; the Tiny U-Net of this post can be replaced by any network that takes $$x_t, t$$ and outputs a velocity of the same shape.
+- **Latent space.** As in [LDM](/deep-learning/latent-diffusion/), $$x_0$$ is the latent of an autoencoder (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)), not pixels. The latent of SD3 has 16 channels (SD 1.5 has 4).
+- **Sampling steps.** SD3 uses 28 Euler steps by default; on a linear path this is 28 DDIM steps ([Section 5.4](#54-on-a-linear-path-one-euler-step-is-one-ddim-step)).
 - **Guidance distillation.** FLUX.1-dev distills the CFG $$w$$ into the network as an input (like the time $$t$$), so only one network call per step is needed instead of two; FLUX.1-schnell is distilled further to 1–4 steps.
 
 ## 9. Summary
