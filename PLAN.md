@@ -5,6 +5,7 @@
 ## 待办
 
 - [ ] 三维视觉系列：NeRF、3D Gaussian Splatting、Triplane（`series.yml` 的分类描述和 3d-basics 已经预告）。NeRF 的代码草稿在远程分支 `claude/project-thread-s9vyfg` 的 `code/nerf/`。
+- [x] 三维动画基础（骨骼、蒙皮、IK、retargeting）：`3d-animation/`、`code/anim/`，已完成。可以补的：3d-basics 第 3.4 节提到 SMPL 处加一个指向 3d-animation 第 7.3 节的链接；以后写神经网络 avatar 时把第 12.3 节展开。
 - [ ] “快速生成”分类目前只有一致性模型一篇；DMD 等蒸馏方法在“视频与数字人”的 fast-video-diffusion 里。考虑补一篇蒸馏方法，或调整分类。
 - [ ] 考虑把 gpt2-from-scratch 第 12 节“手写反向传播”（约 440 行）拆成独立的一篇。
 
