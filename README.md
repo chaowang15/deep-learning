@@ -128,6 +128,47 @@ summary: >-
 | CFG | $$\epsilon_u + w(\epsilon_c - \epsilon_u)$$，$$w = 1$$ 是普通的条件生成；论文写成 $$(1+w)\epsilon_c - w\epsilon_u$$ 时要换算 |
 | latent | 写“latent”，第一次出现时写“latent（隐变量）” |
 
+### 交互式可视化
+
+文章里可以嵌入用原生 JavaScript 写的交互图（不用构建工具、不用 npm）。现有的组件：
+
+| 名字 | 文章和位置 | 内容 |
+|---|---|---|
+| `transformer` | Transformer 第 4.1 节 | 结构浏览器：点选模块看 shape、公式、代码，逐步走完一次前向 |
+| `norm` | 神经网络基础第 10.1 节 | BatchNorm / LayerNorm / InstanceNorm / GroupNorm 的统计范围 |
+| `rotation` | 三维基础第 3.1 节（`data-mode="gimbal"`）、第 4 节（`data-mode="slerp"`） | 万向节锁；欧拉角插值和 slerp 的对比（three.js） |
+
+**在文章里使用。** 在要放图的位置写一个占位元素，外面套 `figure`，和其他图一样写图注；占位元素里的文字是不支持 JavaScript 或加载失败时显示的说明：
+
+```html
+<figure class="viz-figure">
+<div class="viz" data-viz="norm"><p class="viz-fallback">这里是一个……的交互图，需要启用 JavaScript 才能显示。</p></div>
+<figcaption>一句话说明画的是什么、怎么操作。</figcaption>
+</figure>
+```
+
+不需要改 front matter 或 layout：`assets/notes.js` 找到页面上的 `.viz[data-viz]`，在它快滚动到可见区域时才加载 `assets/viz/<名字>.js` 和 `assets/viz/viz.css`（带和其他资源相同的 `?v=` 缓存版本号），所以没有交互图的页面不会多任何请求。占位元素上的其他 `data-*` 属性可以给组件传参数（例如 `rotation` 的 `data-mode`）。
+
+**新增组件。** 新建 `assets/viz/<名字>.js`，用一个立即执行的函数包起来，最后注册：
+
+```js
+(function () {
+  "use strict";
+  function init(el) {
+    // el 是占位元素：把内容画进去；需要异步加载时返回一个 Promise
+  }
+  window.NoteViz.define("<名字>", init);
+})();
+```
+
+`init` 抛出异常、返回的 Promise 被拒绝或者脚本加载失败时，占位元素里会显示“加载失败”。需要第三方库时在 `init` 里用 `import()` 从 CDN 加载并写死版本号（参考 `rotation.js` 加载 three.js 的写法），不要在页面一打开时就加载。
+
+**配色。** 组件跟随 6 个主题，不放在深色模式下给普通图片用的浅色卡片上（`figure.viz-figure` 已经排除）。样式写在 `assets/viz/viz.css`，每个组件一节，类名用两三个字母的前缀（`tx-`、`nv-`、`rv-`）。颜色只用这些变量：`--viz-bg`（组件背景）、`--viz-panel`（工具栏、次级面板）、`--viz-line`（边框）、`--viz-text`、`--viz-muted`、`--viz-accent`（主按钮、当前步骤），以及分类用的色相 `--viz-blue`、`--viz-orange`、`--viz-amber`、`--viz-green`、`--viz-red`、`--viz-pink`、`--viz-violet`、`--viz-teal`、`--viz-gray`；浅色底和描边用 `color-mix(in srgb, var(--viz-blue) 15%, var(--viz-bg))` 这样从色相和背景混出来，深色主题下自动正确。色相在 `[data-theme="dark"] .viz` 里有一套更亮的值，新加色相时两处都要写。按钮用公共的 `.viz-btn`（`.viz-btn--primary`、`.viz-btn--ghost`）和分段按钮 `.viz-seg`。改完要在 6 个主题下都看一遍，深色最容易出问题。
+
+**尺寸。** 正文栏约 800–900px 宽，组件宽度占满正文栏，高度尽量不超过一屏（约 700–900px）。手机宽度（390px）下不能横向溢出：两栏的布局在窄屏改成上下排列，SVG 用 `viewBox` 加 `width: 100%` 缩放，缩小后看不清的文字在 `@media (max-width: 560px)` 里放大。所有交互都要支持触摸：悬停的效果同时给点击（点击固定选中），拖动的画布用 `touch-action: pan-y`，不要挡住页面的上下滚动。
+
+**公式。** 组件里的公式可以直接写 Unicode（ψ、θ、dₕ），或者写成 `\(…\)` / `\[…\]` 后调用页面已有的 MathJax：`MathJax.startup.promise.then(() => MathJax.typesetPromise([el]))`，替换内容之前先 `MathJax.typesetClear([el])`。
+
 ## 其他自动生成的内容
 
 - 首页卡片和文章标题下方的日期显示到「日」（`date` 字段），阅读时长按正文字数估算（去掉代码块和公式，约 500 字/分钟），不需要手写。
