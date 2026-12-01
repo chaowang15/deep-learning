@@ -5,6 +5,10 @@
 (function () {
   "use strict";
 
+  // 界面语言跟随页面的 <html lang>：en 开头用英文，否则中文
+  const EN = /^en/i.test(document.documentElement.lang || "");
+  const t = (zh, en) => (EN ? en : zh);
+
   // ---------- 例子：英译中，B = 1 ----------
   const SRC = ["I", "love", "machine", "learning", "!", "<eos>", "<pad>"]; // S = 7，最后一个是 pad
   const TGT = ["<bos>", "我", "爱", "机器", "学习", "！"]; // T = 6，即 tgt[:, :-1]
@@ -188,21 +192,35 @@
   }
 
   // ---------- 文章小节链接 ----------
+  // 链接文字；锚点在运行时按节号找（中英文页的节号相同，标题 id 不同）
   const SEC = {
-    "4.1": ["41-transformer-流程图", "4.1 节 Transformer 流程图"],
-    "4.2.1": ["421-输入-embedding", "4.2.1 节 输入 Embedding"],
-    "4.2.2": ["422-位置编码", "4.2.2 节 位置编码"],
-    "4.4": ["44-缩放点积注意力单头", "4.4 节 缩放点积注意力"],
-    "4.5": ["45-多头注意力", "4.5 节 多头注意力"],
-    "4.6": ["46-encoder-中注意力之后的操作", "4.6 节 注意力之后的操作"],
-    "4.7.3": ["473-encoderlayer-和-encoder", "4.7.3 节 EncoderLayer 和 Encoder"],
-    "4.8.2": ["482-第一个多头注意力带-mask-的自注意力", "4.8.2 节 带 mask 的自注意力"],
-    "4.8.3": ["483-交叉注意力", "4.8.3 节 交叉注意力"],
-    "4.8.4": ["484-整个-decoder-的实现", "4.8.4 节 Decoder 的实现"],
-    "4.9": ["49-完整的-transformer-实现", "4.9 节 完整的 Transformer"],
-    "4.10.2": ["4102-最终的损失实现", "4.10.2 节 损失"],
-    "4.11": ["411-推理", "4.11 节 推理"]
+    "4.1": t("4.1 节 Transformer 流程图", "Section 4.1: The Transformer flow chart"),
+    "4.2.1": t("4.2.1 节 输入 Embedding", "Section 4.2.1: Input embedding"),
+    "4.2.2": t("4.2.2 节 位置编码", "Section 4.2.2: Positional encoding"),
+    "4.4": t("4.4 节 缩放点积注意力", "Section 4.4: Scaled dot-product attention"),
+    "4.5": t("4.5 节 多头注意力", "Section 4.5: Multi-head attention"),
+    "4.6": t("4.6 节 注意力之后的操作", "Section 4.6: Operations after attention"),
+    "4.7.3": t("4.7.3 节 EncoderLayer 和 Encoder", "Section 4.7.3: EncoderLayer and Encoder"),
+    "4.8.2": t("4.8.2 节 带 mask 的自注意力", "Section 4.8.2: Masked self-attention"),
+    "4.8.3": t("4.8.3 节 交叉注意力", "Section 4.8.3: Cross-attention"),
+    "4.8.4": t("4.8.4 节 Decoder 的实现", "Section 4.8.4: The Decoder implementation"),
+    "4.9": t("4.9 节 完整的 Transformer", "Section 4.9: The complete Transformer"),
+    "4.10.2": t("4.10.2 节 损失", "Section 4.10.2: The loss"),
+    "4.11": t("4.11 节 推理", "Section 4.11: Inference")
   };
+
+  const secIds = {};
+  // 页面里文字以 “节号 + 空格” 开头的 h2 / h3 / h4 的 id；找不到时返回 null
+  function secId(num) {
+    if (!(num in secIds)) {
+      const prefix = `${num} `;
+      const h = Array.from(document.querySelectorAll("h2[id], h3[id], h4[id]")).find((el) => el.textContent.trim().startsWith(prefix));
+      secIds[num] = h ? h.id : null;
+    }
+    return secIds[num];
+  }
+
+  const NN_NORM_HREF = t("/deep-learning/nn-basics/#101-四种归一化", "/deep-learning/en/nn-basics/#101-four-kinds-of-normalization");
 
   // ---------- 每个模块的说明 ----------
   // 返回 { title, en, kind, desc, ins, outs, tex, code, params, sec, expand }
@@ -227,83 +245,95 @@
       // ----- 整体结构 -----
       case "src_ids":
         return {
-          title: "源句子 token id", en: "src", kind: "io",
-          desc: "英文源句子切成 token、查词表得到的整数 id。batch 里的句子补齐到同一长度，不足的位置补 pad（id 为 0）。这里 S = 7，最后一个是 pad。",
+          title: t("源句子 token id", "Source token ids"), en: "src", kind: "io",
+          desc: t("英文源句子切成 token、查词表得到的整数 id。batch 里的句子补齐到同一长度，不足的位置补 pad（id 为 0）。这里 S = 7，最后一个是 pad。",
+            "The English source sentence, split into tokens and looked up in the vocabulary as integer ids. Sentences in a batch are padded to the same length with pad (id 0). Here S = 7, and the last token is a pad."),
           ins: [], outs: [{ name: "src", shape: ["B", "S"], kind: "ids", ctx: "src", tokens: SRC }],
           tex: String.raw`\text{src}\in\{0,1,\dots,|\mathcal V|-1\}^{B\times S}`,
           code: "batch.src", sec: "4.2.1"
         };
       case "tgt_ids":
         return {
-          title: "目标句子 token id（右移一位）", en: "tgt[:, :-1]", kind: "io",
-          desc: "Decoder 的输入是目标句子去掉最后一个 token、以 &lt;bos&gt; 开头，每个位置要预测的是下一个 token（teacher forcing）。训练时整句一起送进去，靠 mask 挡住未来的位置。这里 T = 6。",
+          title: t("目标句子 token id（右移一位）", "Target token ids (shifted right)"), en: "tgt[:, :-1]", kind: "io",
+          desc: t("Decoder 的输入是目标句子去掉最后一个 token、以 &lt;bos&gt; 开头，每个位置要预测的是下一个 token（teacher forcing）。训练时整句一起送进去，靠 mask 挡住未来的位置。这里 T = 6。",
+            "The Decoder input is the target sentence without its last token, starting with &lt;bos&gt;; each position predicts the next token (teacher forcing). During training the whole sentence goes in at once, and the mask hides future positions. Here T = 6."),
           ins: [], outs: [{ name: "tgt", shape: ["B", "T"], kind: "ids", ctx: "tgt", tokens: TGT }],
-          tex: String.raw`\begin{aligned}\text{输入}&:\ \texttt{tgt[:, :-1]}\\\text{目标}&:\ \texttt{tgt[:, 1:]}\end{aligned}`,
-          code: "batch.tgt，batch.tgt_y", sec: "4.10.2"
+          tex: t(String.raw`\begin{aligned}\text{输入}&:\ \texttt{tgt[:, :-1]}\\\text{目标}&:\ \texttt{tgt[:, 1:]}\end{aligned}`,
+            String.raw`\begin{aligned}\text{input}&:\ \texttt{tgt[:, :-1]}\\\text{target}&:\ \texttt{tgt[:, 1:]}\end{aligned}`),
+          code: t("batch.tgt，batch.tgt_y", "batch.tgt, batch.tgt_y"), sec: "4.10.2"
         };
       case "src_emb":
       case "tgt_emb":
         return {
           title: "Embedding ×√d", en: "Embeddings", kind: "embed",
-          desc: `用一张 |𝒱|×d 的查找表把每个 id 变成 d 维向量，再乘以 √d（= ${Math.sqrt(D.d).toFixed(1)}），让它和位置编码的数值相当。${ctx === "dec" ? "Decoder 用目标语言的词表。" : ""}`,
+          desc: t(`用一张 |𝒱|×d 的查找表把每个 id 变成 d 维向量，再乘以 √d（= ${Math.sqrt(D.d).toFixed(1)}），让它和位置编码的数值相当。${ctx === "dec" ? "Decoder 用目标语言的词表。" : ""}`,
+            `A |𝒱|×d lookup table turns each id into a d-dimensional vector, which is then multiplied by √d (= ${Math.sqrt(D.d).toFixed(1)}) so that its scale is comparable to the positional encoding.${ctx === "dec" ? " The Decoder uses the target-language vocabulary." : ""}`),
           ins: [{ name: ctx === "enc" ? "src" : "tgt", shape: ["B", L], kind: "ids", ctx: ctx === "enc" ? "src" : "tgt", tokens: ctx === "enc" ? SRC : TGT }],
           outs: [act("X", L)],
           tex: String.raw`X=\text{Embed}(\text{ids})\cdot\sqrt{d}`,
-          code: "Embeddings.forward：self.lut(x) * math.sqrt(self.d_model)",
+          code: t("Embeddings.forward：", "Embeddings.forward: ") + "self.lut(x) * math.sqrt(self.d_model)",
           params: `|𝒱|·d = ${fmtCount(D.V * D.d)}`, sec: "4.2.1"
         };
       case "src_pe":
       case "tgt_pe":
         return {
-          title: "位置编码", en: "Positional Encoding", kind: "embed",
-          desc: "加上只取决于位置的 sin / cos 编码，让模型分得出词序；之后有一个 dropout。结果就是第 1 层的输入。",
+          title: t("位置编码", "Positional encoding"), en: t("Positional Encoding", "PositionalEncoding"), kind: "embed",
+          desc: t("加上只取决于位置的 sin / cos 编码，让模型分得出词序；之后有一个 dropout。结果就是第 1 层的输入。",
+            "Adds a sin / cos encoding that depends only on the position, so the model can tell word order; a dropout follows. The result is the input to layer 1."),
           ins: [act("X", L)], outs: [act("X + PE", L)],
           tex: String.raw`\begin{aligned}X&=X+PE_{[:${L}]}\\PE_{(pos,2i)}&=\sin\big(pos/10000^{2i/d}\big)\\PE_{(pos,2i+1)}&=\cos\big(pos/10000^{2i/d}\big)\end{aligned}`,
           code: "PositionalEncoding.forward",
-          params: "0（pe 是 buffer，不训练）", sec: "4.2.2"
+          params: t("0（pe 是 buffer，不训练）", "0 (pe is a buffer, not trained)"), sec: "4.2.2"
         };
       case "enc_layer":
         return {
           title: "EncoderLayer ×L", en: "Encoder", kind: "container",
-          desc: `L = ${D.L} 个结构相同、参数不共享的层。每层两个子层：多头自注意力和前馈网络，各自后面跟一个 Add & Norm。输入输出形状相同。`,
+          desc: t(`L = ${D.L} 个结构相同、参数不共享的层。每层两个子层：多头自注意力和前馈网络，各自后面跟一个 Add & Norm。输入输出形状相同。`,
+            `L = ${D.L} layers with the same structure and unshared parameters. Each layer has two sublayers, multi-head self-attention and a feed-forward network, each followed by Add & Norm. Input and output have the same shape.`),
           ins: [act("X", "S"), { name: "src_mask", shape: ["B", 1, "S"], kind: "mask", ctx: "enc" }],
           outs: [act("X", "S")],
           tex: String.raw`\begin{aligned}X&=\text{LayerNorm}(X+\text{MultiHead}(X))\\X&=\text{LayerNorm}(X+\text{FFN}(X))\end{aligned}`,
-          code: "EncoderLayer、Encoder",
-          params: `每层 ${fmtCount(4 * D.d * D.d + 4 * D.d + 2 * D.d * D.d_ff + D.d_ff + D.d + 4 * D.d)}（注意力 + FFN + 2 个 LayerNorm）`,
+          code: t("EncoderLayer、Encoder", "EncoderLayer, Encoder"),
+          params: t(`每层 ${fmtCount(4 * D.d * D.d + 4 * D.d + 2 * D.d * D.d_ff + D.d_ff + D.d + 4 * D.d)}（注意力 + FFN + 2 个 LayerNorm）`,
+            `${fmtCount(4 * D.d * D.d + 4 * D.d + 2 * D.d * D.d_ff + D.d_ff + D.d + 4 * D.d)} per layer (attention + FFN + 2 LayerNorms)`),
           sec: "4.7.3"
         };
       case "dec_layer":
         return {
           title: "DecoderLayer ×L", en: "Decoder", kind: "container",
-          desc: `同样 L = ${D.L} 层。每层三个子层：带 mask 的自注意力、交叉注意力（K、V 来自 memory）、前馈网络，各自后面跟一个 Add & Norm。`,
+          desc: t(`同样 L = ${D.L} 层。每层三个子层：带 mask 的自注意力、交叉注意力（K、V 来自 memory）、前馈网络，各自后面跟一个 Add & Norm。`,
+            `Also L = ${D.L} layers. Each layer has three sublayers: masked self-attention, cross-attention (K and V come from memory) and a feed-forward network, each followed by Add & Norm.`),
           ins: [act("x", "T"), act("memory", "S"), { name: "src_mask", shape: ["B", 1, "S"], kind: "mask", ctx: "cross" }, { name: "tgt_mask", shape: ["B", "T", "T"], kind: "mask", ctx: "dec" }],
           outs: [act("x", "T")],
           tex: String.raw`\begin{aligned}x&=\text{LayerNorm}(x+\text{MaskedMHA}(x))\\x&=\text{LayerNorm}(x+\text{MHA}(x,\text{mem},\text{mem}))\\x&=\text{LayerNorm}(x+\text{FFN}(x))\end{aligned}`,
-          code: "DecoderLayer、Decoder",
-          params: `每层 ${fmtCount(2 * (4 * D.d * D.d + 4 * D.d) + 2 * D.d * D.d_ff + D.d_ff + D.d + 6 * D.d)}`,
+          code: t("DecoderLayer、Decoder", "DecoderLayer, Decoder"),
+          params: t(`每层 ${fmtCount(2 * (4 * D.d * D.d + 4 * D.d) + 2 * D.d * D.d_ff + D.d_ff + D.d + 6 * D.d)}`,
+            `${fmtCount(2 * (4 * D.d * D.d + 4 * D.d) + 2 * D.d * D.d_ff + D.d_ff + D.d + 6 * D.d)} per layer`),
           sec: "4.8.4"
         };
       case "enc_attn":
       case "dec_attn":
         return {
-          title: ctx === "enc" ? "多头自注意力" : "带 mask 的多头自注意力",
+          title: ctx === "enc" ? t("多头自注意力", "Multi-head self-attention") : t("带 mask 的多头自注意力", "Masked multi-head self-attention"),
           en: ctx === "enc" ? "Multi-Head Self-Attention" : "Masked Multi-Head Attention", kind: "attn",
           desc: ctx === "enc"
-            ? "Q、K、V 都来自同一个 X。h 个头并行计算缩放点积注意力，再拼接、投影回 d 维。src_mask 只屏蔽 pad。"
-            : "结构和 Encoder 的自注意力完全相同，区别是 tgt_mask：同时屏蔽 pad 和未来的位置，第 i 个 token 只能看到前 i 个 token。",
+            ? t("Q、K、V 都来自同一个 X。h 个头并行计算缩放点积注意力，再拼接、投影回 d 维。src_mask 只屏蔽 pad。",
+              "Q, K and V all come from the same X. The h heads compute scaled dot-product attention in parallel; the results are concatenated and projected back to d dimensions. src_mask masks only the pads.")
+            : t("结构和 Encoder 的自注意力完全相同，区别是 tgt_mask：同时屏蔽 pad 和未来的位置，第 i 个 token 只能看到前 i 个 token。",
+              "Exactly the same structure as the Encoder's self-attention; the difference is tgt_mask, which masks both pads and future positions, so token i can only see the first i tokens."),
           ins: [act("X", L), { name: maskName, shape: maskShape, kind: "mask", ctx }],
           outs: [act("MultiHead(X)", L)],
           tex: String.raw`\begin{aligned}\text{MultiHead}(X)&=\text{Concat}(\text{head}_1,\dots,\text{head}_h)\,W^O\\\text{head}_i&=\text{softmax}\Big(\frac{Q_iK_i^\top}{\sqrt{d_h}}+M\Big)V_i\end{aligned}`,
-          code: `MultiHeadedAttention.forward；在层里调用 self_attn(x, x, x, ${ctx === "enc" ? "mask" : "tgt_mask"})`,
+          code: t("MultiHeadedAttention.forward；在层里调用 ", "MultiHeadedAttention.forward; called in the layer as ") + `self_attn(x, x, x, ${ctx === "enc" ? "mask" : "tgt_mask"})`,
           params: mhaParams, sec: ctx === "enc" ? "4.5" : "4.8.2", expand: `attn:${ctx}`
         };
       case "dec_cross":
         return {
-          title: "交叉注意力", en: "Cross-Attention", kind: "attn",
-          desc: "Q 来自 Decoder 上一个子层的输出（长度 T），K、V 来自 Encoder 的输出 memory（长度 S）。计算和自注意力完全相同，只是分数矩阵是 T×S；mask 用 src_mask 屏蔽源句子的 pad。",
+          title: t("交叉注意力", "Cross-attention"), en: "Cross-Attention", kind: "attn",
+          desc: t("Q 来自 Decoder 上一个子层的输出（长度 T），K、V 来自 Encoder 的输出 memory（长度 S）。计算和自注意力完全相同，只是分数矩阵是 T×S；mask 用 src_mask 屏蔽源句子的 pad。",
+            "Q comes from the output of the previous Decoder sublayer (length T), and K and V come from the Encoder output memory (length S). The computation is the same as self-attention, except that the score matrix is T×S; the mask is src_mask, which masks the pads of the source sentence."),
           ins: [act("x → Q", "T"), act("memory → K, V", "S"), { name: "src_mask", shape: ["B", 1, "S"], kind: "mask", ctx: "cross" }],
-          outs: [act("输出", "T")],
+          outs: [act(t("输出", "Output"), "T")],
           tex: String.raw`\begin{aligned}Q&=xW^Q\\K&=\text{mem}\,W^K,\quad V=\text{mem}\,W^V\\\text{head}_i&=\text{softmax}\Big(\frac{Q_iK_i^\top}{\sqrt{d_h}}+M\Big)V_i\end{aligned}`,
           code: "self.src_attn(x, memory, memory, src_mask)",
           params: mhaParams, sec: "4.8.3", expand: "attn:cross"
@@ -314,74 +344,81 @@
       case "dec_an2":
       case "dec_an3":
         return {
-          title: "Add & Norm", en: "残差 + LayerNorm", kind: "norm",
-          desc: "把子层的输入和输出相加（残差连接），再对每个 token 的 d 维向量做 LayerNorm。图里按原论文画成 Post-LN；参考实现是 Pre-LN：x + dropout(sublayer(norm(x)))，展开后可以看到对比。",
+          title: "Add & Norm", en: t("残差 + LayerNorm", "residual + LayerNorm"), kind: "norm",
+          desc: t("把子层的输入和输出相加（残差连接），再对每个 token 的 d 维向量做 LayerNorm。图里按原论文画成 Post-LN；参考实现是 Pre-LN：x + dropout(sublayer(norm(x)))，展开后可以看到对比。",
+            "Adds the sublayer's input to its output (residual connection), then applies LayerNorm to each token's d-dimensional vector. The diagram follows the original paper (Post-LN); the reference implementation is Pre-LN, x + dropout(sublayer(norm(x))). Expand it to compare."),
           ins: [act("X", L), act("Sublayer(X)", L)], outs: [act("LayerNorm(X + Sublayer(X))", L)],
           tex: String.raw`X=\text{LayerNorm}\big(X+\text{Sublayer}(X)\big)`,
           code: "SublayerConnection.forward",
-          params: "2d = " + fmtCount(2 * D.d) + "（LayerNorm 的 γ、β）", sec: "4.6", expand: `addnorm:${ctx}`
+          params: "2d = " + fmtCount(2 * D.d) + t("（LayerNorm 的 γ、β）", " (LayerNorm γ and β)"), sec: "4.6", expand: `addnorm:${ctx}`
         };
       case "enc_ffn":
       case "dec_ffn":
         return {
-          title: "前馈网络 FFN", en: "Position-wise Feed-Forward", kind: "ffn",
-          desc: "两个 Linear 中间一个 ReLU，中间层升到 d_ff = 4d 维。同一组参数作用在每个位置上，位置之间不交互。",
+          title: t("前馈网络 FFN", "Position-wise feed-forward network (FFN)"), en: "Position-wise Feed-Forward", kind: "ffn",
+          desc: t("两个 Linear 中间一个 ReLU，中间层升到 d_ff = 4d 维。同一组参数作用在每个位置上，位置之间不交互。",
+            "Two Linear layers with a ReLU in between; the middle layer is widened to d_ff = 4d dimensions. The same parameters are applied at every position, and positions do not interact."),
           ins: [act("X", L)], outs: [act("FFN(X)", L)],
           tex: String.raw`\text{FFN}(x)=\max(0,\,xW_1+b_1)\,W_2+b_2`,
-          code: "PositionwiseFeedForward.forward：self.w_2(self.dropout(self.w_1(x).relu()))",
+          code: t("PositionwiseFeedForward.forward：", "PositionwiseFeedForward.forward: ") + "self.w_2(self.dropout(self.w_1(x).relu()))",
           params: ffnParams, sec: "4.6", expand: `ffn:${ctx}`
         };
       case "enc_norm":
         return {
-          title: "最后的 LayerNorm → memory", en: "Encoder.norm", kind: "norm",
-          desc: "参考实现是 Pre-LN，残差相加后的结果没有归一化，所以 L 层之后补一层 LayerNorm。输出叫 memory，Decoder 的每一层交叉注意力都用它来算 K、V。",
+          title: t("最后的 LayerNorm → memory", "Final LayerNorm → memory"), en: "Encoder.norm", kind: "norm",
+          desc: t("参考实现是 Pre-LN，残差相加后的结果没有归一化，所以 L 层之后补一层 LayerNorm。输出叫 memory，Decoder 的每一层交叉注意力都用它来算 K、V。",
+            "The reference implementation is Pre-LN, so the sum after each residual connection is not normalized; one more LayerNorm is added after the L layers. Its output is called memory, and the cross-attention in every Decoder layer computes K and V from it."),
           ins: [act("X", "S")], outs: [act("memory", "S")],
           tex: String.raw`\text{memory}=\text{LayerNorm}(X)`,
-          code: "Encoder.forward 末尾的 self.norm(x)", params: "2d = " + fmtCount(2 * D.d), sec: "4.7.3"
+          code: t("Encoder.forward 末尾的 self.norm(x)", "self.norm(x) at the end of Encoder.forward"), params: "2d = " + fmtCount(2 * D.d), sec: "4.7.3"
         };
       case "dec_norm":
         return {
-          title: "最后的 LayerNorm", en: "Decoder.norm", kind: "norm",
-          desc: "和 Encoder 一样，Pre-LN 需要在 L 层之后补一层 LayerNorm。",
+          title: t("最后的 LayerNorm", "Final LayerNorm"), en: "Decoder.norm", kind: "norm",
+          desc: t("和 Encoder 一样，Pre-LN 需要在 L 层之后补一层 LayerNorm。", "As in the Encoder, Pre-LN needs one more LayerNorm after the L layers."),
           ins: [act("x", "T")], outs: [act("x", "T")],
           tex: String.raw`x=\text{LayerNorm}(x)`,
-          code: "Decoder.forward 末尾的 self.norm(x)", params: "2d = " + fmtCount(2 * D.d), sec: "4.8.4"
+          code: t("Decoder.forward 末尾的 self.norm(x)", "self.norm(x) at the end of Decoder.forward"), params: "2d = " + fmtCount(2 * D.d), sec: "4.8.4"
         };
       case "gen_proj":
         return {
-          title: "Linear：投影到词表", en: "Generator.proj", kind: "gen",
-          desc: "把每个位置的 d 维向量投影成 |𝒱| 个 logits（目标语言词表的大小，这里取 10000）。",
+          title: t("Linear：投影到词表", "Linear: project to the vocabulary"), en: "Generator.proj", kind: "gen",
+          desc: t("把每个位置的 d 维向量投影成 |𝒱| 个 logits（目标语言词表的大小，这里取 10000）。",
+            "Projects the d-dimensional vector at each position to |𝒱| logits (the size of the target vocabulary, 10000 here)."),
           ins: [act("x", "T")], outs: [{ name: "logits", shape: ["B", "T", "V"], kind: "probs" }],
           tex: String.raw`\text{logits}=x\,W_{\text{proj}}+b`,
-          code: "Generator：self.proj = nn.Linear(d_model, vocab)",
+          code: t("Generator：", "Generator: ") + "self.proj = nn.Linear(d_model, vocab)",
           params: `d·|𝒱| + |𝒱| = ${fmtCount(D.d * D.V + D.V)}`, sec: "4.9"
         };
       case "gen_softmax":
         return {
           title: "log_softmax", en: "Generator", kind: "softmax",
-          desc: "在词表维上做 log_softmax，得到每个位置在整个词表上的 log 概率。训练时它和 label smoothing 后的目标分布算 KL 散度（4.10 节）。",
+          desc: t("在词表维上做 log_softmax，得到每个位置在整个词表上的 log 概率。训练时它和 label smoothing 后的目标分布算 KL 散度（4.10 节）。",
+            "log_softmax over the vocabulary dimension gives each position's log probabilities over the whole vocabulary. During training, the loss is the KL divergence between them and the label-smoothed target distribution (Section 4.10)."),
           ins: [{ name: "logits", shape: ["B", "T", "V"], kind: "probs" }],
-          outs: [{ name: "log 概率", shape: ["B", "T", "V"], kind: "probs" }],
+          outs: [{ name: t("log 概率", "log probs"), shape: ["B", "T", "V"], kind: "probs" }],
           tex: String.raw`\begin{aligned}&\log p(y_{t+1}\mid y_{\le t},\text{src})\\&\quad=\log\text{softmax}(\text{logits})\end{aligned}`,
           code: "F.log_softmax(self.proj(x), dim=-1)", params: "0", sec: "4.9"
         };
       case "out":
         return {
-          title: "输出：下一个 token 的分布", en: "prediction", kind: "io",
-          desc: `位置 i 的分布预测第 i + 1 个 token：训练时和 tgt[:, 1:]（${NEXT.join(" ")}）比较算损失，一次前向得到所有位置的损失；推理时只取最后一个位置 out[:, -1]，选出的 token 拼到输入后面再算下一步。`,
-          ins: [{ name: "log 概率", shape: ["B", "T", "V"], kind: "probs" }],
-          outs: [{ name: "目标 tgt[:, 1:]", shape: ["B", "T"], kind: "ids", ctx: "tgt", tokens: NEXT }],
-          tex: String.raw`\begin{aligned}\text{训练}&:\ \mathcal L=\textstyle\sum_t \mathrm{KL}\big(y'_t\,\Vert\,p_t\big)\\\text{推理}&:\ \hat y=\arg\max\, p_{\text{last}}\end{aligned}`,
-          code: "SimpleLossCompute、evaluate", sec: "4.11"
+          title: t("输出：下一个 token 的分布", "Output: next-token distribution"), en: "prediction", kind: "io",
+          desc: t(`位置 i 的分布预测第 i + 1 个 token：训练时和 tgt[:, 1:]（${NEXT.join(" ")}）比较算损失，一次前向得到所有位置的损失；推理时只取最后一个位置 out[:, -1]，选出的 token 拼到输入后面再算下一步。`,
+            `The distribution at position i predicts token i + 1. During training it is compared with tgt[:, 1:] (<span lang="zh-CN">${NEXT.join(" ")}</span>) to compute the loss, so one forward pass gives the loss at every position; at inference only the last position out[:, -1] is used, and the chosen token is appended to the input for the next step.`),
+          ins: [{ name: t("log 概率", "log probs"), shape: ["B", "T", "V"], kind: "probs" }],
+          outs: [{ name: t("目标 tgt[:, 1:]", "target tgt[:, 1:]"), shape: ["B", "T"], kind: "ids", ctx: "tgt", tokens: NEXT }],
+          tex: t(String.raw`\begin{aligned}\text{训练}&:\ \mathcal L=\textstyle\sum_t \mathrm{KL}\big(y'_t\,\Vert\,p_t\big)\\\text{推理}&:\ \hat y=\arg\max\, p_{\text{last}}\end{aligned}`,
+            String.raw`\begin{aligned}\text{training}&:\ \mathcal L=\textstyle\sum_t \mathrm{KL}\big(y'_t\,\Vert\,p_t\big)\\\text{inference}&:\ \hat y=\arg\max\, p_{\text{last}}\end{aligned}`),
+          code: t("SimpleLossCompute、evaluate", "SimpleLossCompute, evaluate"), sec: "4.11"
         };
 
       // ----- 注意力内部（ctx = enc / dec / cross） -----
       case "in_x":
         return ctx === "cross"
-          ? { title: "x：Decoder 一侧", en: "query 的来源", kind: "io", desc: "Decoder 上一个子层（带 mask 的自注意力 + Add & Norm）的输出，只用来算 Q。", ins: [], outs: [act("x", "T")], tex: String.raw`x\in\mathbb R^{B\times T\times d}`, code: "src_attn(x, memory, memory, src_mask) 的第一个参数", sec: "4.8.3" }
-          : { title: "X：子层的输入", en: "query = key = value", kind: "io", desc: `自注意力里 Q、K、V 来自同一个张量：${side} 上一层的输出（第 1 层是 embedding 加位置编码）。`, ins: [], outs: [act("X", L)], tex: String.raw`X\in\mathbb R^{B\times ${L}\times d}`, code: `self_attn(x, x, x, ${ctx === "enc" ? "mask" : "tgt_mask"})`, sec: "4.4" };
+          ? { title: t("x：Decoder 一侧", "x: the Decoder side"), en: t("query 的来源", "source of the query"), kind: "io", desc: t("Decoder 上一个子层（带 mask 的自注意力 + Add & Norm）的输出，只用来算 Q。", "The output of the previous Decoder sublayer (masked self-attention + Add & Norm); it is used only to compute Q."), ins: [], outs: [act("x", "T")], tex: String.raw`x\in\mathbb R^{B\times T\times d}`, code: t("src_attn(x, memory, memory, src_mask) 的第一个参数", "first argument of src_attn(x, memory, memory, src_mask)"), sec: "4.8.3" }
+          : { title: t("X：子层的输入", "X: input to the sublayer"), en: "query = key = value", kind: "io", desc: t(`自注意力里 Q、K、V 来自同一个张量：${side} 上一层的输出（第 1 层是 embedding 加位置编码）。`, `In self-attention, Q, K and V come from the same tensor: the output of the previous ${side} layer (for layer 1, the embedding plus positional encoding).`), ins: [], outs: [act("X", L)], tex: String.raw`X\in\mathbb R^{B\times ${L}\times d}`, code: `self_attn(x, x, x, ${ctx === "enc" ? "mask" : "tgt_mask"})`, sec: "4.4" };
       case "in_mem":
-        return { title: "memory：Encoder 的输出", en: "key、value 的来源", kind: "io", desc: "Encoder 最后一层 LayerNorm 的输出。每一层 Decoder 的交叉注意力都用同一个 memory，Encoder 只算一次。", ins: [], outs: [act("memory", "S")], tex: String.raw`\text{memory}\in\mathbb R^{B\times S\times d}`, code: "Transformer.encode(src, src_mask)", sec: "4.8.3" };
+        return { title: t("memory：Encoder 的输出", "memory: the Encoder output"), en: t("key、value 的来源", "source of the keys and values"), kind: "io", desc: t("Encoder 最后一层 LayerNorm 的输出。每一层 Decoder 的交叉注意力都用同一个 memory，Encoder 只算一次。", "The output of the Encoder's final LayerNorm. The cross-attention in every Decoder layer uses the same memory, so the Encoder runs only once."), ins: [], outs: [act("memory", "S")], tex: String.raw`\text{memory}\in\mathbb R^{B\times S\times d}`, code: "Transformer.encode(src, src_mask)", sec: "4.8.3" };
       case "q_proj":
       case "k_proj":
       case "v_proj": {
@@ -390,8 +427,9 @@
         const from = ctx === "cross" ? (which === "Q" ? "x" : "memory") : "X";
         const idx = { Q: 0, K: 1, V: 2 }[which];
         return {
-          title: `Linear：算出 ${which}`, en: `${which.toLowerCase()} 投影`, kind: "linear",
-          desc: `一个 d×d 的 Linear。实现里把 h 个头各自的 d×d<sub>h</sub> 投影矩阵并排拼成一个 d×d，一次算出所有头的 ${which}。${ctx === "cross" ? (which === "Q" ? "交叉注意力中 Q 来自 Decoder 一侧。" : "交叉注意力中 K、V 来自 memory，长度是 S。") : ""}`,
+          title: t(`Linear：算出 ${which}`, `Linear: compute ${which}`), en: t(`${which.toLowerCase()} 投影`, `${which.toLowerCase()} projection`), kind: "linear",
+          desc: t(`一个 d×d 的 Linear。实现里把 h 个头各自的 d×d<sub>h</sub> 投影矩阵并排拼成一个 d×d，一次算出所有头的 ${which}。${ctx === "cross" ? (which === "Q" ? "交叉注意力中 Q 来自 Decoder 一侧。" : "交叉注意力中 K、V 来自 memory，长度是 S。") : ""}`,
+            `A d×d Linear. The implementation places the h per-head d×d<sub>h</sub> projection matrices side by side as one d×d matrix, so ${which} for all heads is computed at once.${ctx === "cross" ? (which === "Q" ? " In cross-attention, Q comes from the Decoder side." : " In cross-attention, K and V come from memory, with length S.") : ""}`),
           ins: [act(from, len)], outs: [act(which, len)],
           tex: String.raw`${which}=${from === "memory" ? String.raw`\text{memory}\,` : from}W^{${which}},\qquad W^{${which}}\in\mathbb R^{d\times d}`,
           code: `self.linears[${idx}](${which === "Q" ? "query" : which === "K" ? "key" : "value"})`,
@@ -404,18 +442,20 @@
         const which = id[0].toUpperCase();
         const len = which === "Q" ? L : Lk;
         return {
-          title: `分头：${which}`, en: "view + transpose", kind: "op",
-          desc: `把最后一维 d 拆成 h 个头、每个头 d<sub>h</sub> = d/h = ${D.d_h} 维，再交换第 1、2 维，让头成为和 B 一样的“batch”维。只改形状，没有计算。`,
+          title: t(`分头：${which}`, `Split ${which} into heads`), en: "view + transpose", kind: "op",
+          desc: t(`把最后一维 d 拆成 h 个头、每个头 d<sub>h</sub> = d/h = ${D.d_h} 维，再交换第 1、2 维，让头成为和 B 一样的“batch”维。只改形状，没有计算。`,
+            `Splits the last dimension d into h heads of d<sub>h</sub> = d/h = ${D.d_h} dimensions each, then swaps dimensions 1 and 2 so that the heads become a "batch" dimension like B. Only the shape changes; nothing is computed.`),
           ins: [act(which, len)],
-          outs: [{ name: `${which}（多头）`, shape: ["B", "h", len, "d_h"], kind: "heads" }],
+          outs: [{ name: t(`${which}（多头）`, `${which} (heads)`), shape: ["B", "h", len, "d_h"], kind: "heads" }],
           tex: String.raw`(B,${len},d)\to(B,${len},h,d_h)\to(B,h,${len},d_h)`,
           code: ".view(batch_size, -1, self.h, self.d_k).transpose(1, 2)", params: "0", sec: "4.5"
         };
       }
       case "qk":
         return {
-          title: "Q 乘 Kᵀ：打分", en: "MatMul", kind: "attn",
-          desc: `每个头里，第 i 个 query 和第 j 个 key 的点积就是分数矩阵的 (i, j) 元素。matmul 只对最后两维做矩阵乘，B、h 当作 batch。${ctx === "cross" ? "交叉注意力里分数矩阵是 T×S。" : ""}`,
+          title: t("Q 乘 Kᵀ：打分", "Q times Kᵀ: scores"), en: "MatMul", kind: "attn",
+          desc: t(`每个头里，第 i 个 query 和第 j 个 key 的点积就是分数矩阵的 (i, j) 元素。matmul 只对最后两维做矩阵乘，B、h 当作 batch。${ctx === "cross" ? "交叉注意力里分数矩阵是 T×S。" : ""}`,
+            `In each head, the dot product of query i and key j is entry (i, j) of the score matrix. matmul multiplies only the last two dimensions and treats B and h as batch dimensions.${ctx === "cross" ? " In cross-attention the score matrix is T×S." : ""}`),
           ins: [{ name: "Q", shape: ["B", "h", L, "d_h"], kind: "heads" }, { name: "K", shape: ["B", "h", Lk, "d_h"], kind: "heads" }],
           outs: [{ name: "Scores", shape: ["B", "h", L, Lk], kind: "scores", ctx }],
           tex: String.raw`\text{Scores}=QK^\top`,
@@ -423,8 +463,9 @@
         };
       case "scale":
         return {
-          title: "缩放 ÷√dₕ", en: "Scale", kind: "attn",
-          desc: `除以 √d<sub>h</sub> = ${Math.sqrt(D.d_h).toFixed(D.d_h === 64 || D.d_h === 16 || D.d_h === 256 ? 0 : 2)}。q、k 各维独立、方差为 1 时，点积的方差是 d<sub>h</sub>；缩放把它拉回 1，避免 softmax 过尖、梯度过小。`,
+          title: t("缩放 ÷√dₕ", "Scale: ÷√dₕ"), en: "Scale", kind: "attn",
+          desc: t(`除以 √d<sub>h</sub> = ${Math.sqrt(D.d_h).toFixed(D.d_h === 64 || D.d_h === 16 || D.d_h === 256 ? 0 : 2)}。q、k 各维独立、方差为 1 时，点积的方差是 d<sub>h</sub>；缩放把它拉回 1，避免 softmax 过尖、梯度过小。`,
+            `Divide by √d<sub>h</sub> = ${Math.sqrt(D.d_h).toFixed(D.d_h === 64 || D.d_h === 16 || D.d_h === 256 ? 0 : 2)}. When the components of q and k are independent with variance 1, the dot product has variance d<sub>h</sub>; scaling brings it back to 1, so softmax is not too peaked and the gradients do not vanish.`),
           ins: [{ name: "Scores", shape: ["B", "h", L, Lk], kind: "scores", ctx }],
           outs: [{ name: "Scores / √dₕ", shape: ["B", "h", L, Lk], kind: "scores", ctx }],
           tex: String.raw`\text{Scores}=\frac{QK^\top}{\sqrt{d_h}}`,
@@ -433,20 +474,24 @@
       case "mask":
       case "mask_in":
         return {
-          title: `mask：${maskName}`, en: "masked_fill", kind: "mask",
+          title: t(`mask：${maskName}`, `Mask: ${maskName}`), en: "masked_fill", kind: "mask",
           desc: ctx === "dec"
-            ? "look-ahead mask 和 pad mask 做“且”：对角线以上（key 在 query 之后）的位置被屏蔽，填成 −1e9，softmax 后权重为 0。"
-            : "屏蔽源句子里 pad 所在的列（图中最后一列）：任何 query 都不应该关注 pad。被屏蔽的位置填 −1e9（相当于 −∞），不填 0 是因为 e⁰ = 1 仍会分到权重。",
-          ins: [{ name: "Scores", shape: ["B", "h", L, Lk], kind: "scores", ctx }, { name: `${maskName}（unsqueeze(1) 后）`, shape: ctx === "dec" ? ["B", 1, "T", "T"] : ["B", 1, 1, "S"], kind: "mask", ctx }],
+            ? t("look-ahead mask 和 pad mask 做“且”：对角线以上（key 在 query 之后）的位置被屏蔽，填成 −1e9，softmax 后权重为 0。",
+              "The look-ahead mask ANDed with the pad mask: positions above the diagonal (key after the query) are masked and filled with −1e9, so their weight is 0 after softmax.")
+            : t("屏蔽源句子里 pad 所在的列（图中最后一列）：任何 query 都不应该关注 pad。被屏蔽的位置填 −1e9（相当于 −∞），不填 0 是因为 e⁰ = 1 仍会分到权重。",
+              "Masks the column of the source pad (the last column): no query should attend to a pad. Masked positions are filled with −1e9 (effectively −∞), not 0, because e⁰ = 1 would still get some weight."),
+          ins: [{ name: "Scores", shape: ["B", "h", L, Lk], kind: "scores", ctx }, { name: t(`${maskName}（unsqueeze(1) 后）`, `${maskName} (after unsqueeze(1))`), shape: ctx === "dec" ? ["B", 1, "T", "T"] : ["B", 1, 1, "S"], kind: "mask", ctx }],
           outs: [{ name: "Scores + M", shape: ["B", "h", L, Lk], kind: "masked", ctx }],
-          tex: String.raw`\text{Scores}+M,\qquad M_{ij}=\begin{cases}0 & \text{允许}\\-\infty & \text{屏蔽}\end{cases}`,
-          code: ctx === "dec" ? "scores.masked_fill(mask == 0, -1e9)；mask 来自 make_std_mask" : "scores.masked_fill(mask == 0, -1e9)；src_mask = (src != pad).unsqueeze(-2)",
+          tex: t(String.raw`\text{Scores}+M,\qquad M_{ij}=\begin{cases}0 & \text{允许}\\-\infty & \text{屏蔽}\end{cases}`,
+            String.raw`\text{Scores}+M,\qquad M_{ij}=\begin{cases}0 & \text{allowed}\\-\infty & \text{masked}\end{cases}`),
+          code: "scores.masked_fill(mask == 0, -1e9)" + (ctx === "dec" ? t("；mask 来自 make_std_mask", "; mask comes from make_std_mask") : t("；", "; ") + "src_mask = (src != pad).unsqueeze(-2)"),
           params: "0", sec: ctx === "dec" ? "4.8.2" : "4.4"
         };
       case "softmax":
         return {
-          title: "softmax：得到注意力权重 A", en: "Softmax", kind: "softmax",
-          desc: `在最后一维（key 所在的维）上归一化：每一行非负、和为 1。${ctx === "dec" ? "屏蔽之后 A 是下三角的。" : "pad 列的权重为 0。"}格子的深浅是示意数值。`,
+          title: t("softmax：得到注意力权重 A", "softmax: attention weights A"), en: "Softmax", kind: "softmax",
+          desc: t(`在最后一维（key 所在的维）上归一化：每一行非负、和为 1。${ctx === "dec" ? "屏蔽之后 A 是下三角的。" : "pad 列的权重为 0。"}格子的深浅是示意数值。`,
+            `Normalizes over the last dimension (the key dimension): each row is non-negative and sums to 1. ${ctx === "dec" ? "After masking, A is lower triangular." : "The pad column gets weight 0."} The shading of the cells is illustrative.`),
           ins: [{ name: "Scores + M", shape: ["B", "h", L, Lk], kind: "masked", ctx }],
           outs: [{ name: "A", shape: ["B", "h", L, Lk], kind: "attn", ctx }],
           tex: String.raw`A=\text{softmax}(\text{Scores}+M),\qquad \textstyle\sum_j A_{ij}=1`,
@@ -454,8 +499,9 @@
         };
       case "av":
         return {
-          title: "A 乘 V：加权平均", en: "MatMul", kind: "attn",
-          desc: "输出的第 i 行是 V 的各行按 A 第 i 行的权重做的加权平均。A 在前、V 在后。",
+          title: t("A 乘 V：加权平均", "A times V: weighted average"), en: "MatMul", kind: "attn",
+          desc: t("输出的第 i 行是 V 的各行按 A 第 i 行的权重做的加权平均。A 在前、V 在后。",
+            "Row i of the output is the average of the rows of V, weighted by row i of A. A comes first, V second."),
           ins: [{ name: "A", shape: ["B", "h", L, Lk], kind: "attn", ctx }, { name: "V", shape: ["B", "h", Lk, "d_h"], kind: "heads" }],
           outs: [{ name: "head₁ … headₕ", shape: ["B", "h", L, "d_h"], kind: "heads" }],
           tex: String.raw`\text{head}_i=A_iV_i`,
@@ -463,8 +509,9 @@
         };
       case "concat":
         return {
-          title: "拼接所有头", en: "Concat", kind: "op",
-          desc: "把头的维度换回去，再把 h 个 d<sub>h</sub> 维拼成 d 维。transpose 之后内存不连续，view 之前要 contiguous()。",
+          title: t("拼接所有头", "Concatenate the heads"), en: "Concat", kind: "op",
+          desc: t("把头的维度换回去，再把 h 个 d<sub>h</sub> 维拼成 d 维。transpose 之后内存不连续，view 之前要 contiguous()。",
+            "Swaps the head dimension back, then joins the h vectors of d<sub>h</sub> dimensions into d dimensions. After transpose the memory is not contiguous, so contiguous() is needed before view."),
           ins: [{ name: "head₁ … headₕ", shape: ["B", "h", L, "d_h"], kind: "heads" }],
           outs: [act("Concat", L)],
           tex: String.raw`(B,h,${L},d_h)\to(B,${L},h,d_h)\to(B,${L},d)`,
@@ -472,38 +519,39 @@
         };
       case "o_proj":
         return {
-          title: "输出投影 W<sup>O</sup>", en: "Linear", kind: "linear",
-          desc: "一个 d×d 的 Linear，把各个头的信息混合起来；输出和注意力的输入形状相同，才能做残差相加。",
+          title: t("输出投影 W<sup>O</sup>", "Output projection W<sup>O</sup>"), en: "Linear", kind: "linear",
+          desc: t("一个 d×d 的 Linear，把各个头的信息混合起来；输出和注意力的输入形状相同，才能做残差相加。",
+            "A d×d Linear that mixes information across the heads; the output has the same shape as the attention input, so the residual addition works."),
           ins: [act("Concat", L)], outs: [act("MultiHead", L)],
           tex: String.raw`\begin{aligned}&\text{Concat}(\text{head}_1,\dots,\text{head}_h)\,W^O\\&W^O\in\mathbb R^{d\times d}\end{aligned}`,
           code: "self.linears[-1](x)", params: `d² + d = ${fmtCount(D.d * D.d + D.d)}`, sec: "4.5"
         };
       case "a_out":
-        return { title: "注意力的输出", en: "output", kind: "io", desc: "形状和输入 X 相同，接下来进入 Add & Norm。", ins: [], outs: [act("MultiHead", L)], tex: String.raw`\in\mathbb R^{B\times ${L}\times d}`, code: "MultiHeadedAttention.forward 的返回值", sec: "4.5" };
+        return { title: t("注意力的输出", "Attention output"), en: "output", kind: "io", desc: t("形状和输入 X 相同，接下来进入 Add & Norm。", "Same shape as the input X; next comes Add & Norm."), ins: [], outs: [act("MultiHead", L)], tex: String.raw`\in\mathbb R^{B\times ${L}\times d}`, code: t("MultiHeadedAttention.forward 的返回值", "return value of MultiHeadedAttention.forward"), sec: "4.5" };
 
       // ----- FFN 内部 -----
       case "f_in":
-        return { title: "FFN 的输入", en: "x", kind: "io", desc: "上一个 Add & Norm 的输出，每个 token 一个 d 维向量。", ins: [], outs: [act("x", L)], tex: String.raw`x\in\mathbb R^{B\times ${L}\times d}`, code: "PositionwiseFeedForward.forward(x)", sec: "4.6" };
+        return { title: t("FFN 的输入", "FFN input"), en: "x", kind: "io", desc: t("上一个 Add & Norm 的输出，每个 token 一个 d 维向量。", "The output of the previous Add & Norm: one d-dimensional vector per token."), ins: [], outs: [act("x", L)], tex: String.raw`x\in\mathbb R^{B\times ${L}\times d}`, code: "PositionwiseFeedForward.forward(x)", sec: "4.6" };
       case "w1":
-        return { title: "Linear W₁：升维", en: "w_1", kind: "linear", desc: `把每个 token 从 d = ${D.d} 维升到 d<sub>ff</sub> = 4d = ${D.d_ff} 维，给逐位置的非线性变换更大的容量。`, ins: [act("x", L)], outs: [{ name: "xW₁ + b₁", shape: ["B", L, "d_ff"], kind: "wide" }], tex: String.raw`xW_1+b_1,\qquad W_1\in\mathbb R^{d\times d_{ff}}`, code: "self.w_1 = nn.Linear(d_model, d_ff)", params: `d·d<sub>ff</sub> + d<sub>ff</sub> = ${fmtCount(D.d * D.d_ff + D.d_ff)}`, sec: "4.6" };
+        return { title: t("Linear W₁：升维", "Linear W₁: expand"), en: "w_1", kind: "linear", desc: t(`把每个 token 从 d = ${D.d} 维升到 d<sub>ff</sub> = 4d = ${D.d_ff} 维，给逐位置的非线性变换更大的容量。`, `Expands each token from d = ${D.d} to d<sub>ff</sub> = 4d = ${D.d_ff} dimensions, giving the position-wise nonlinear transform more capacity.`), ins: [act("x", L)], outs: [{ name: "xW₁ + b₁", shape: ["B", L, "d_ff"], kind: "wide" }], tex: String.raw`xW_1+b_1,\qquad W_1\in\mathbb R^{d\times d_{ff}}`, code: "self.w_1 = nn.Linear(d_model, d_ff)", params: `d·d<sub>ff</sub> + d<sub>ff</sub> = ${fmtCount(D.d * D.d_ff + D.d_ff)}`, sec: "4.6" };
       case "relu":
-        return { title: "ReLU（+ dropout）", en: "relu", kind: "op", desc: "逐元素 max(0, ·)。参考实现在 ReLU 之后还有一个 dropout，图里省略。", ins: [{ name: "xW₁ + b₁", shape: ["B", L, "d_ff"], kind: "wide" }], outs: [{ name: "max(0, ·)", shape: ["B", L, "d_ff"], kind: "wide" }], tex: String.raw`\max(0,\,xW_1+b_1)`, code: "self.w_1(x).relu()，self.dropout(...)", params: "0", sec: "4.6" };
+        return { title: t("ReLU（+ dropout）", "ReLU (+ dropout)"), en: "relu", kind: "op", desc: t("逐元素 max(0, ·)。参考实现在 ReLU 之后还有一个 dropout，图里省略。", "Element-wise max(0, ·). The reference implementation also applies a dropout after the ReLU, omitted in the diagram."), ins: [{ name: "xW₁ + b₁", shape: ["B", L, "d_ff"], kind: "wide" }], outs: [{ name: "max(0, ·)", shape: ["B", L, "d_ff"], kind: "wide" }], tex: String.raw`\max(0,\,xW_1+b_1)`, code: t("self.w_1(x).relu()，self.dropout(...)", "self.w_1(x).relu(), self.dropout(...)"), params: "0", sec: "4.6" };
       case "w2":
-        return { title: "Linear W₂：降回 d 维", en: "w_2", kind: "linear", desc: "降回 d 维，FFN 的输出和输入形状相同，可以做残差相加。", ins: [{ name: "max(0, ·)", shape: ["B", L, "d_ff"], kind: "wide" }], outs: [act("FFN(x)", L)], tex: String.raw`\begin{aligned}&\max(0,\,xW_1+b_1)\,W_2+b_2\\&W_2\in\mathbb R^{d_{ff}\times d}\end{aligned}`, code: "self.w_2 = nn.Linear(d_ff, d_model)", params: `d<sub>ff</sub>·d + d = ${fmtCount(D.d_ff * D.d + D.d)}`, sec: "4.6" };
+        return { title: t("Linear W₂：降回 d 维", "Linear W₂: back to d"), en: "w_2", kind: "linear", desc: t("降回 d 维，FFN 的输出和输入形状相同，可以做残差相加。", "Projects back to d dimensions, so the FFN output has the same shape as its input and the residual addition works."), ins: [{ name: "max(0, ·)", shape: ["B", L, "d_ff"], kind: "wide" }], outs: [act("FFN(x)", L)], tex: String.raw`\begin{aligned}&\max(0,\,xW_1+b_1)\,W_2+b_2\\&W_2\in\mathbb R^{d_{ff}\times d}\end{aligned}`, code: "self.w_2 = nn.Linear(d_ff, d_model)", params: `d<sub>ff</sub>·d + d = ${fmtCount(D.d_ff * D.d + D.d)}`, sec: "4.6" };
       case "f_out":
-        return { title: "FFN 的输出", en: "output", kind: "io", desc: "接下来进入 Add & Norm。", ins: [], outs: [act("FFN(x)", L)], tex: String.raw`\in\mathbb R^{B\times ${L}\times d}`, code: "PositionwiseFeedForward.forward 的返回值", sec: "4.6" };
+        return { title: t("FFN 的输出", "FFN output"), en: "output", kind: "io", desc: t("接下来进入 Add & Norm。", "Next comes Add & Norm."), ins: [], outs: [act("FFN(x)", L)], tex: String.raw`\in\mathbb R^{B\times ${L}\times d}`, code: t("PositionwiseFeedForward.forward 的返回值", "return value of PositionwiseFeedForward.forward"), sec: "4.6" };
 
       // ----- Add & Norm 内部 -----
       case "n_res":
-        return { title: "残差：子层的输入 X", en: "residual", kind: "io", desc: "子层的输入不经过任何变换，直接送到加号（残差连接）。", ins: [], outs: [act("X", L)], tex: "X", code: "SublayerConnection.forward 的参数 x", sec: "4.6" };
+        return { title: t("残差：子层的输入 X", "Residual: the sublayer input X"), en: "residual", kind: "io", desc: t("子层的输入不经过任何变换，直接送到加号（残差连接）。", "The sublayer input goes straight to the addition without any transform (residual connection)."), ins: [], outs: [act("X", L)], tex: "X", code: t("SublayerConnection.forward 的参数 x", "argument x of SublayerConnection.forward"), sec: "4.6" };
       case "n_sub":
-        return { title: "子层的输出", en: "Sublayer(X)", kind: "io", desc: "多头注意力或 FFN 的输出，形状和 X 相同。参考实现在相加之前还有一个 dropout。", ins: [], outs: [act("Sublayer(X)", L)], tex: String.raw`\text{Sublayer}(X)`, code: "self.dropout(sublayer(...))", sec: "4.6" };
+        return { title: t("子层的输出", "Sublayer output"), en: "Sublayer(X)", kind: "io", desc: t("多头注意力或 FFN 的输出，形状和 X 相同。参考实现在相加之前还有一个 dropout。", "The output of multi-head attention or the FFN, with the same shape as X. The reference implementation applies a dropout before the addition."), ins: [], outs: [act("Sublayer(X)", L)], tex: String.raw`\text{Sublayer}(X)`, code: "self.dropout(sublayer(...))", sec: "4.6" };
       case "add":
-        return { title: "残差相加", en: "Add", kind: "op", desc: "逐元素相加。梯度可以沿这条“捷径”直接传回前面的层。", ins: [act("X", L), act("Sublayer(X)", L)], outs: [act("X + Sublayer(X)", L)], tex: String.raw`X+\text{Sublayer}(X)`, code: "x + self.dropout(sublayer(self.norm(x)))", params: "0", sec: "4.6" };
+        return { title: t("残差相加", "Residual addition"), en: "Add", kind: "op", desc: t("逐元素相加。梯度可以沿这条“捷径”直接传回前面的层。", "Element-wise addition. Gradients can flow straight back to earlier layers along this shortcut."), ins: [act("X", L), act("Sublayer(X)", L)], outs: [act("X + Sublayer(X)", L)], tex: String.raw`X+\text{Sublayer}(X)`, code: "x + self.dropout(sublayer(self.norm(x)))", params: "0", sec: "4.6" };
       case "ln":
-        return { title: "LayerNorm", en: "Norm", kind: "norm", desc: "对每个 token 的 d 维向量单独减均值、除以标准差，再乘 γ 加 β。统计量不依赖 batch，训练和推理一致（四种归一化的对比见<a href='/deep-learning/nn-basics/#101-四种归一化'>神经网络基础第 10.1 节</a>的交互图）。", ins: [act("X + Sublayer(X)", L)], outs: [act("输出", L)], tex: String.raw`\begin{aligned}&\text{LN}(x)=\gamma\odot\frac{x-\mu}{\sqrt{\sigma^2+\epsilon}}+\beta\\&\mu,\sigma^2\ \text{在每个 token 的 } d \text{ 维上统计}\end{aligned}`, code: "LayerNorm（参考实现自己写的类，作用同 nn.LayerNorm(d)）", params: "2d = " + fmtCount(2 * D.d), sec: "4.6" };
+        return { title: "LayerNorm", en: "Norm", kind: "norm", desc: t(`对每个 token 的 d 维向量单独减均值、除以标准差，再乘 γ 加 β。统计量不依赖 batch，训练和推理一致（四种归一化的对比见<a href='${NN_NORM_HREF}'>神经网络基础第 10.1 节</a>的交互图）。`, `Subtracts the mean of each token's d-dimensional vector, divides by its standard deviation, then multiplies by γ and adds β. The statistics do not depend on the batch, so training and inference behave the same (four kinds of normalization are compared in the interactive figure in <a href='${NN_NORM_HREF}'>Section 10.1 of the neural network basics post</a>).`), ins: [act("X + Sublayer(X)", L)], outs: [act(t("输出", "Output"), L)], tex: t(String.raw`\begin{aligned}&\text{LN}(x)=\gamma\odot\frac{x-\mu}{\sqrt{\sigma^2+\epsilon}}+\beta\\&\mu,\sigma^2\ \text{在每个 token 的 } d \text{ 维上统计}\end{aligned}`, String.raw`\begin{aligned}&\text{LN}(x)=\gamma\odot\frac{x-\mu}{\sqrt{\sigma^2+\epsilon}}+\beta\\&\mu,\sigma^2\ \text{over the } d \text{ dims of each token}\end{aligned}`), code: t("LayerNorm（参考实现自己写的类，作用同 nn.LayerNorm(d)）", "LayerNorm (the reference implementation's own class, same as nn.LayerNorm(d))"), params: "2d = " + fmtCount(2 * D.d), sec: "4.6" };
       case "n_out":
-        return { title: "Add & Norm 的输出", en: "output", kind: "io", desc: "送进下一个子层或下一层。", ins: [], outs: [act("输出", L)], tex: String.raw`\in\mathbb R^{B\times ${L}\times d}`, code: "SublayerConnection.forward 的返回值", sec: "4.6" };
+        return { title: t("Add & Norm 的输出", "Add & Norm output"), en: "output", kind: "io", desc: t("送进下一个子层或下一层。", "Goes to the next sublayer or the next layer."), ins: [], outs: [act(t("输出", "Output"), L)], tex: String.raw`\in\mathbb R^{B\times ${L}\times d}`, code: t("SublayerConnection.forward 的返回值", "return value of SublayerConnection.forward"), sec: "4.6" };
       default:
         return null;
     }
@@ -535,30 +583,30 @@
     const Dx = 264;
     const n = {};
     const put = (id, x, y, label, kind, extra) => (n[id] = node(id, x, y, BW, BH, label, kind, extra));
-    put("src_ids", E, 14, "源句子 src", "io", { tokens: "src" });
+    put("src_ids", E, 14, t("源句子 src", "Source src"), "io", { tokens: "src" });
     put("src_emb", E, 64, "Embedding ×√d", "embed");
-    put("src_pe", E, 112, "+ 位置编码", "embed");
-    put("enc_attn", E, 174, "多头自注意力", "attn", { expand: "attn:enc" });
+    put("src_pe", E, 112, t("+ 位置编码", "+ Positional encoding"), "embed");
+    put("enc_attn", E, 174, t("多头自注意力", "Self-attention"), "attn", { expand: "attn:enc" });
     put("enc_an1", E, 222, "Add & Norm", "norm", { expand: "addnorm:enc" });
-    put("enc_ffn", E, 270, "前馈网络 FFN", "ffn", { expand: "ffn:enc" });
+    put("enc_ffn", E, 270, t("前馈网络 FFN", "Feed-forward (FFN)"), "ffn", { expand: "ffn:enc" });
     put("enc_an2", E, 318, "Add & Norm", "norm", { expand: "addnorm:enc" });
     put("enc_norm", E, 386, "LayerNorm → memory", "norm");
-    put("tgt_ids", Dx, 14, "目标句子 tgt", "io", { tokens: "tgt" });
+    put("tgt_ids", Dx, 14, t("目标句子 tgt", "Target tgt"), "io", { tokens: "tgt" });
     put("tgt_emb", Dx, 64, "Embedding ×√d", "embed");
-    put("tgt_pe", Dx, 112, "+ 位置编码", "embed");
-    put("dec_attn", Dx, 174, "带 mask 的自注意力", "attn", { expand: "attn:dec" });
+    put("tgt_pe", Dx, 112, t("+ 位置编码", "+ Positional encoding"), "embed");
+    put("dec_attn", Dx, 174, t("带 mask 的自注意力", "Masked self-attention"), "attn", { expand: "attn:dec" });
     put("dec_an1", Dx, 222, "Add & Norm", "norm", { expand: "addnorm:dec" });
-    put("dec_cross", Dx, 270, "交叉注意力", "attn", { expand: "attn:cross" });
+    put("dec_cross", Dx, 270, t("交叉注意力", "Cross-attention"), "attn", { expand: "attn:cross" });
     put("dec_an2", Dx, 318, "Add & Norm", "norm", { expand: "addnorm:dec" });
-    put("dec_ffn", Dx, 366, "前馈网络 FFN", "ffn", { expand: "ffn:dec" });
+    put("dec_ffn", Dx, 366, t("前馈网络 FFN", "Feed-forward (FFN)"), "ffn", { expand: "ffn:dec" });
     put("dec_an3", Dx, 414, "Add & Norm", "norm", { expand: "addnorm:dec" });
     put("dec_norm", Dx, 482, "LayerNorm", "norm");
-    put("gen_proj", Dx, 530, "Linear → 词表", "gen");
+    put("gen_proj", Dx, 530, t("Linear → 词表", "Linear → vocabulary"), "gen");
     put("gen_softmax", Dx, 578, "log_softmax", "softmax");
-    n.out = node("out", Dx, 628, BW, 36, "预测下一个 token", "io", { tokens: "out" });
+    n.out = node("out", Dx, 628, BW, 36, t("预测下一个 token", "Next token"), "io", { tokens: "out" });
     const containers = [
-      node("enc_layer", E - 18, 152, BW + 36, 216, "Encoder 层", "container", { rep: "×L", side: "enc" }),
-      node("dec_layer", Dx - 18, 152, BW + 36, 312, "Decoder 层", "container", { rep: "×L", side: "dec" })
+      node("enc_layer", E - 18, 152, BW + 36, 216, t("Encoder 层", "Encoder layer"), "container", { rep: "×L", side: "enc" }),
+      node("dec_layer", Dx - 18, 152, BW + 36, 312, t("Decoder 层", "Decoder layer"), "container", { rep: "×L", side: "dec" })
     ];
     const S3 = ["B", "S", "d"];
     const T3 = ["B", "T", "d"];
@@ -607,26 +655,26 @@
     const cv = 370;
     const w = 120;
     if (ctx === "cross") {
-      n.in_x = node("in_x", 40, 24, 120, 34, "x（Decoder）", "io");
-      n.in_mem = node("in_mem", 175, 24, 255, 34, "memory（Encoder 输出）", "io");
+      n.in_x = node("in_x", 40, 24, 120, 34, t("x（Decoder）", "x (Decoder)"), "io");
+      n.in_mem = node("in_mem", 175, 24, 255, 34, t("memory（Encoder 输出）", "memory (Encoder output)"), "io");
     } else {
-      n.in_x = node("in_x", 135, 24, 200, 34, ctx === "enc" ? "X（Encoder 子层输入）" : "X（Decoder 子层输入）", "io");
+      n.in_x = node("in_x", 135, 24, 200, 34, ctx === "enc" ? t("X（Encoder 子层输入）", "X (Encoder sublayer input)") : t("X（Decoder 子层输入）", "X (Decoder sublayer input)"), "io");
     }
     n.q_proj = node("q_proj", cq - w / 2, 96, w, BH, "Linear → Q", "linear");
     n.k_proj = node("k_proj", ck - w / 2, 96, w, BH, "Linear → K", "linear");
     n.v_proj = node("v_proj", cv - w / 2, 96, w, BH, "Linear → V", "linear");
-    n.q_split = node("q_split", cq - w / 2, 156, w, BH, "分头", "op");
-    n.k_split = node("k_split", ck - w / 2, 156, w, BH, "分头", "op");
-    n.v_split = node("v_split", cv - w / 2, 156, w, BH, "分头", "op");
+    n.q_split = node("q_split", cq - w / 2, 156, w, BH, t("分头", "Split heads"), "op");
+    n.k_split = node("k_split", ck - w / 2, 156, w, BH, t("分头", "Split heads"), "op");
+    n.v_split = node("v_split", cv - w / 2, 156, w, BH, t("分头", "Split heads"), "op");
     n.qk = node("qk", 40, 224, 210, BH, "Q · Kᵀ", "attn");
     n.scale = node("scale", 40, 276, 210, BH, "÷ √dₕ", "attn");
     n.mask = node("mask", 40, 328, 210, BH, "Mask", "mask");
     n.mask_in = node("mask_in", 262, 328, 88, BH, ctx === "dec" ? "tgt_mask" : "src_mask", "mask", { small: true });
     n.softmax = node("softmax", 40, 380, 210, BH, "softmax", "softmax");
     n.av = node("av", 40, 442, 390, BH, "A · V", "attn");
-    n.concat = node("concat", 135, 518, 200, BH, "拼接 Concat", "op");
-    n.o_proj = node("o_proj", 135, 572, 200, BH, "输出投影 Linear", "linear");
-    n.a_out = node("a_out", 135, 628, 200, 34, "输出", "io");
+    n.concat = node("concat", 135, 518, 200, BH, t("拼接 Concat", "Concat"), "op");
+    n.o_proj = node("o_proj", 135, 572, 200, BH, t("输出投影 Linear", "Output projection"), "linear");
+    n.a_out = node("a_out", 135, 628, 200, 34, t("输出", "Output"), "io");
     const qShape = ["B", L, "d"];
     const kShape = ["B", Lk, "d"];
     const edges = [];
@@ -656,8 +704,10 @@
       `<rect class="tx-heads tx-heads-shadow" x="38" y="198" width="408" height="292" rx="12"/>` +
       `<rect class="tx-heads tx-heads-shadow" x="33" y="203" width="408" height="292" rx="12"/>` +
       `<rect class="tx-heads" x="28" y="208" width="408" height="292" rx="12"/>` +
-      `<text class="tx-heads-label" x="40" y="492">每个头单独计算，h 个头并行（×h）</text>`;
-    const title = { enc: "Encoder 的多头自注意力", dec: "Decoder 带 mask 的多头自注意力", cross: "Decoder 的交叉注意力" }[ctx];
+      `<text class="tx-heads-label" x="40" y="492">${t("每个头单独计算，h 个头并行（×h）", "Computed per head, h heads in parallel (×h)")}</text>`;
+    const title = EN
+      ? { enc: "Encoder multi-head self-attention", dec: "Decoder masked multi-head self-attention", cross: "Decoder cross-attention" }[ctx]
+      : { enc: "Encoder 的多头自注意力", dec: "Decoder 带 mask 的多头自注意力", cross: "Decoder 的交叉注意力" }[ctx];
     return { id: `attn:${ctx}`, ctx, nodes: n, containers: [], edges, deco, title };
   }
 
@@ -667,9 +717,9 @@
     const x = 60;
     const w = 210;
     n.f_in = node("f_in", x, 96, w, 34, "x", "io");
-    n.w1 = node("w1", x, 196, w, BH, "Linear W₁：升到 4d 维", "linear");
+    n.w1 = node("w1", x, 196, w, BH, t("Linear W₁：升到 4d 维", "Linear W₁: up to 4d"), "linear");
     n.relu = node("relu", x, 296, w, BH, "ReLU", "op");
-    n.w2 = node("w2", x, 396, w, BH, "Linear W₂：降回 d 维", "linear");
+    n.w2 = node("w2", x, 396, w, BH, t("Linear W₂：降回 d 维", "Linear W₂: back to d"), "linear");
     n.f_out = node("f_out", x, 496, w, 34, "FFN(x)", "io");
     const edges = [
       vEdge(n.f_in, n.w1, ["B", L, "d"], { glyph: { shape: ["B", L, "d"], kind: "act" } }),
@@ -677,21 +727,26 @@
       vEdge(n.relu, n.w2, ["B", L, "d_ff"], { glyph: { shape: ["B", L, "d_ff"], kind: "wide" } }),
       vEdge(n.w2, n.f_out, ["B", L, "d"], { glyph: { shape: ["B", L, "d"], kind: "act" } })
     ];
-    const deco =
-      `<text class="tx-note tx-note-strong" x="318" y="78">张量的形状</text>` +
-      `<text class="tx-note" x="318" y="96">行 = token，宽 ∝ √维数</text>` +
-      `<text class="tx-note" x="${VW / 2}" y="590" text-anchor="middle">每个位置（每一行）独立经过同一个 FFN，位置之间不交互</text>`;
-    return { id: `ffn:${ctx}`, ctx, nodes: n, containers: [], edges, deco, title: ctx === "enc" ? "Encoder 的前馈网络" : "Decoder 的前馈网络", glyphs: 318 };
+    const deco = EN
+      ? `<text class="tx-note tx-note-strong" x="318" y="62">Tensor shapes</text>` +
+        `<text class="tx-note" x="318" y="80">row = token</text>` +
+        `<text class="tx-note" x="318" y="96">width ∝ √dim</text>` +
+        `<text class="tx-note" x="${VW / 2}" y="590" text-anchor="middle">Each position (row) goes through the same FFN on its own</text>`
+      : `<text class="tx-note tx-note-strong" x="318" y="78">张量的形状</text>` +
+        `<text class="tx-note" x="318" y="96">行 = token，宽 ∝ √维数</text>` +
+        `<text class="tx-note" x="${VW / 2}" y="590" text-anchor="middle">每个位置（每一行）独立经过同一个 FFN，位置之间不交互</text>`;
+    const title = EN ? `${ctx === "enc" ? "Encoder" : "Decoder"} feed-forward network` : ctx === "enc" ? "Encoder 的前馈网络" : "Decoder 的前馈网络";
+    return { id: `ffn:${ctx}`, ctx, nodes: n, containers: [], edges, deco, title, glyphs: 318 };
   }
 
   function addnormView(ctx) {
     const L = seqOf(ctx);
     const n = {};
-    n.n_res = node("n_res", 40, 120, 160, 34, "X（残差）", "io");
+    n.n_res = node("n_res", 40, 120, 160, 34, t("X（残差）", "X (residual)"), "io");
     n.n_sub = node("n_sub", 270, 120, 160, 34, "Sublayer(X)", "io");
     n.add = node("add", 215, 236, 40, 40, "+", "op", { circle: true });
     n.ln = node("ln", 135, 330, 200, BH, "LayerNorm", "norm");
-    n.n_out = node("n_out", 135, 424, 200, 34, "输出", "io");
+    n.n_out = node("n_out", 135, 424, 200, 34, t("输出", "Output"), "io");
     const S = ["B", L, "d"];
     const edges = [
       { from: "n_res", to: "add", shape: S, path: `M120,154V256H215`, lx: 126, ly: 206 },
@@ -701,9 +756,9 @@
     ];
     const deco =
       `<rect class="tx-callout" x="40" y="500" width="390" height="112" rx="10"/>` +
-      `<text class="tx-note" x="56" y="526"><tspan class="tx-note-strong">图里是原论文的 Post-LN：</tspan></text>` +
+      `<text class="tx-note" x="56" y="526"><tspan class="tx-note-strong">${t("图里是原论文的 Post-LN：", "Diagram: Post-LN, as in the original paper")}</tspan></text>` +
       `<text class="tx-note tx-mono" x="56" y="546">X = LayerNorm(X + Sublayer(X))</text>` +
-      `<text class="tx-note" x="56" y="574"><tspan class="tx-note-strong">参考实现是 Pre-LN（训练更稳）：</tspan></text>` +
+      `<text class="tx-note" x="56" y="574"><tspan class="tx-note-strong">${t("参考实现是 Pre-LN（训练更稳）：", "Reference code: Pre-LN (more stable training)")}</tspan></text>` +
       `<text class="tx-note tx-mono" x="56" y="594">X = X + Dropout(Sublayer(LayerNorm(X)))</text>`;
     return { id: `addnorm:${ctx}`, ctx, nodes: n, containers: [], edges, deco, title: "Add & Norm" };
   }
@@ -726,54 +781,66 @@
   // ---------- 一次前向的步骤 ----------
   // [视图, 面板显示的节点, 高亮的节点（默认同前者）, 说明]
   const STEPS = [
-    ["top", "src_ids", null, "源句子切成 S = 7 个 token（最后一个是补齐用的 pad），每个 token 是词表里的一个整数 id。"],
-    ["top", "src_emb", null, "查表把每个 id 变成一个 d 维向量，再乘以 √d。"],
-    ["top", "src_pe", null, "加上位置编码，形状不变。这就是第 1 个 Encoder 层的输入 X。"],
-    ["top", "enc_attn", null, "Encoder 第 1 层的第一个子层：多头自注意力。下一步展开它的内部。"],
-    ["attn:enc", "q_proj", ["q_proj", "k_proj", "v_proj"], "X 分三路，分别经过 W<sup>Q</sup>、W<sup>K</sup>、W<sup>V</sup> 三个 d×d 的 Linear，得到 Q、K、V。"],
-    ["attn:enc", "q_split", ["q_split", "k_split", "v_split"], "把最后一维 d 拆成 h 个头、每个头 d<sub>h</sub> 维，再把头的维度换到前面：(B, S, d) → (B, h, S, d<sub>h</sub>)。"],
-    ["attn:enc", "qk", null, "每个头里 Q 乘 K<sup>⊤</sup>，得到 S×S 的分数：第 i 行是第 i 个 token 对所有 token 的打分。"],
-    ["attn:enc", "scale", null, "除以 √d<sub>h</sub>，把点积的方差拉回 1，避免 softmax 过尖。"],
-    ["attn:enc", "mask", ["mask", "mask_in"], "src_mask 屏蔽 pad 所在的列（最后一列），这些位置填成 −1e9。"],
-    ["attn:enc", "softmax", null, "对每一行做 softmax：每行和为 1，pad 列的权重变成 0。"],
-    ["attn:enc", "av", null, "注意力权重 A 乘 V：每个 token 的输出是所有 V 行的加权平均。"],
-    ["attn:enc", "concat", null, "把 h 个头的结果拼回来：(B, h, S, d<sub>h</sub>) → (B, S, d)。"],
-    ["attn:enc", "o_proj", null, "最后经过输出投影 W<sup>O</sup>，多头自注意力的输出和输入形状相同。"],
-    ["top", "enc_an1", null, "残差相加，再做 LayerNorm。"],
-    ["ffn:enc", "w1", null, "前馈网络的第一个 Linear 把每个 token 从 d 维升到 d<sub>ff</sub> = 4d 维。"],
-    ["ffn:enc", "relu", null, "ReLU 逐元素做非线性。"],
-    ["ffn:enc", "w2", null, "第二个 Linear 降回 d 维。每个位置独立计算，位置之间不交互。"],
-    ["top", "enc_an2", null, "再一次残差相加和 LayerNorm，第 1 个 Encoder 层结束，输出仍是 (B, S, d)。"],
-    ["top", "enc_layer", null, "同样结构的层再重复 L − 1 次（参数不共享），形状始终不变。"],
-    ["top", "enc_norm", null, "最后补一层 LayerNorm，输出就是 memory，交给 Decoder 的每一层。"],
-    ["top", "tgt_ids", null, "Decoder 的输入是右移一位的目标句子：以 &lt;bos&gt; 开头，T = 6。训练时整句一起送进去（teacher forcing）。"],
-    ["top", "tgt_emb", null, "目标语言的 Embedding，同样乘以 √d。"],
-    ["top", "tgt_pe", null, "加上位置编码，得到 Decoder 第 1 层的输入。"],
-    ["top", "dec_attn", null, "Decoder 第 1 层的第一个子层：带 mask 的多头自注意力，结构和 Encoder 的一样，区别在 mask。"],
-    ["attn:dec", "q_proj", ["q_proj", "k_proj", "v_proj", "q_split", "k_split", "v_split"], "投影和分头与 Encoder 相同，只是长度换成 T。"],
-    ["attn:dec", "qk", ["qk", "scale"], "打分并缩放，分数矩阵是 T×T。"],
-    ["attn:dec", "mask", ["mask", "mask_in"], "tgt_mask 屏蔽对角线以上的位置：第 i 个 token 只能看到自己和之前的 token（look-ahead mask）。"],
-    ["attn:dec", "softmax", null, "softmax 之后每一行只在自己和之前的位置上有权重，A 是下三角的。"],
-    ["attn:dec", "o_proj", ["av", "concat", "o_proj"], "乘 V、拼接、输出投影都和 Encoder 相同，输出 (B, T, d)。"],
-    ["top", "dec_an1", null, "残差相加和 LayerNorm。"],
-    ["top", "dec_cross", null, "第二个子层是交叉注意力：Q 来自 Decoder，K、V 来自 Encoder 的输出 memory。"],
-    ["attn:cross", "q_proj", ["in_x", "q_proj"], "Q 由 Decoder 一侧的 x 投影得到，长度是 T。"],
-    ["attn:cross", "k_proj", ["in_mem", "k_proj", "v_proj"], "K、V 由 memory 投影得到，长度是源句子的 S。每一层 Decoder 用的都是同一个 memory。"],
-    ["attn:cross", "qk", ["q_split", "k_split", "qk", "scale"], "分头、打分、缩放，分数矩阵是 T×S：每个目标位置对每个源 token 打分。"],
-    ["attn:cross", "mask", ["mask", "mask_in"], "交叉注意力用 src_mask，屏蔽源句子的 pad 列。"],
-    ["attn:cross", "softmax", null, "每个目标 token 在源句子上的注意力分布（示意数值：对角线附近较大，类似词对齐）。"],
-    ["attn:cross", "o_proj", ["av", "concat", "o_proj"], "乘 V、拼接、输出投影，输出回到 (B, T, d)。"],
-    ["top", "dec_an2", null, "残差相加和 LayerNorm。"],
-    ["top", "dec_ffn", null, "前馈网络，和 Encoder 中的结构相同。"],
-    ["top", "dec_an3", null, "残差相加和 LayerNorm，第 1 个 Decoder 层结束。"],
-    ["top", "dec_layer", null, "Decoder 层同样重复 L 次，每层的交叉注意力都读同一个 memory。"],
-    ["top", "dec_norm", null, "最后补一层 LayerNorm。"],
-    ["top", "gen_proj", null, "Generator 的 Linear 把 d 维投影到词表大小 |𝒱|。"],
-    ["top", "gen_softmax", null, "log_softmax 得到每个位置在整个词表上的 log 概率。"],
-    ["top", "out", null, "位置 i 的分布预测第 i + 1 个 token：训练时和 tgt[:, 1:] 比较算损失；推理时只取最后一个位置。前向走完了。"]
+    ["top", "src_ids", null, t("源句子切成 S = 7 个 token（最后一个是补齐用的 pad），每个 token 是词表里的一个整数 id。",
+      "The source sentence is split into S = 7 tokens (the last one is padding); each token is an integer id in the vocabulary.")],
+    ["top", "src_emb", null, t("查表把每个 id 变成一个 d 维向量，再乘以 √d。", "A table lookup turns each id into a d-dimensional vector, which is multiplied by √d.")],
+    ["top", "src_pe", null, t("加上位置编码，形状不变。这就是第 1 个 Encoder 层的输入 X。", "Add the positional encoding; the shape is unchanged. This is the input X to Encoder layer 1.")],
+    ["top", "enc_attn", null, t("Encoder 第 1 层的第一个子层：多头自注意力。下一步展开它的内部。", "The first sublayer of Encoder layer 1: multi-head self-attention. The next step opens it up.")],
+    ["attn:enc", "q_proj", ["q_proj", "k_proj", "v_proj"], t("X 分三路，分别经过 W<sup>Q</sup>、W<sup>K</sup>、W<sup>V</sup> 三个 d×d 的 Linear，得到 Q、K、V。",
+      "X splits into three paths through the d×d Linear layers W<sup>Q</sup>, W<sup>K</sup> and W<sup>V</sup>, giving Q, K and V.")],
+    ["attn:enc", "q_split", ["q_split", "k_split", "v_split"], t("把最后一维 d 拆成 h 个头、每个头 d<sub>h</sub> 维，再把头的维度换到前面：(B, S, d) → (B, h, S, d<sub>h</sub>)。",
+      "Split the last dimension d into h heads of d<sub>h</sub> dimensions, and move the head dimension forward: (B, S, d) → (B, h, S, d<sub>h</sub>).")],
+    ["attn:enc", "qk", null, t("每个头里 Q 乘 K<sup>⊤</sup>，得到 S×S 的分数：第 i 行是第 i 个 token 对所有 token 的打分。",
+      "In each head, Q times K<sup>⊤</sup> gives S×S scores: row i holds token i's scores for all tokens.")],
+    ["attn:enc", "scale", null, t("除以 √d<sub>h</sub>，把点积的方差拉回 1，避免 softmax 过尖。", "Divide by √d<sub>h</sub> to bring the variance of the dot products back to 1, so softmax is not too peaked.")],
+    ["attn:enc", "mask", ["mask", "mask_in"], t("src_mask 屏蔽 pad 所在的列（最后一列），这些位置填成 −1e9。", "src_mask masks the pad column (the last column); those positions are filled with −1e9.")],
+    ["attn:enc", "softmax", null, t("对每一行做 softmax：每行和为 1，pad 列的权重变成 0。", "Softmax over each row: every row sums to 1, and the pad column gets weight 0.")],
+    ["attn:enc", "av", null, t("注意力权重 A 乘 V：每个 token 的输出是所有 V 行的加权平均。", "The attention weights A times V: each token's output is a weighted average of all rows of V.")],
+    ["attn:enc", "concat", null, t("把 h 个头的结果拼回来：(B, h, S, d<sub>h</sub>) → (B, S, d)。", "Concatenate the h heads: (B, h, S, d<sub>h</sub>) → (B, S, d).")],
+    ["attn:enc", "o_proj", null, t("最后经过输出投影 W<sup>O</sup>，多头自注意力的输出和输入形状相同。", "Finally the output projection W<sup>O</sup>; the output of multi-head self-attention has the same shape as its input.")],
+    ["top", "enc_an1", null, t("残差相加，再做 LayerNorm。", "Residual addition, then LayerNorm.")],
+    ["ffn:enc", "w1", null, t("前馈网络的第一个 Linear 把每个 token 从 d 维升到 d<sub>ff</sub> = 4d 维。", "The first Linear of the feed-forward network expands each token from d to d<sub>ff</sub> = 4d dimensions.")],
+    ["ffn:enc", "relu", null, t("ReLU 逐元素做非线性。", "ReLU applies an element-wise nonlinearity.")],
+    ["ffn:enc", "w2", null, t("第二个 Linear 降回 d 维。每个位置独立计算，位置之间不交互。", "The second Linear projects back to d dimensions. Each position is computed independently; positions do not interact.")],
+    ["top", "enc_an2", null, t("再一次残差相加和 LayerNorm，第 1 个 Encoder 层结束，输出仍是 (B, S, d)。", "Another residual addition and LayerNorm end Encoder layer 1; the output is still (B, S, d).")],
+    ["top", "enc_layer", null, t("同样结构的层再重复 L − 1 次（参数不共享），形状始终不变。", "Layers with the same structure repeat L − 1 more times (parameters not shared); the shape never changes.")],
+    ["top", "enc_norm", null, t("最后补一层 LayerNorm，输出就是 memory，交给 Decoder 的每一层。", "A final LayerNorm; its output is memory, which goes to every Decoder layer.")],
+    ["top", "tgt_ids", null, t("Decoder 的输入是右移一位的目标句子：以 &lt;bos&gt; 开头，T = 6。训练时整句一起送进去（teacher forcing）。",
+      "The Decoder input is the target sentence shifted right by one: it starts with &lt;bos&gt;, T = 6. During training the whole sentence goes in at once (teacher forcing).")],
+    ["top", "tgt_emb", null, t("目标语言的 Embedding，同样乘以 √d。", "The target-language embedding, also multiplied by √d.")],
+    ["top", "tgt_pe", null, t("加上位置编码，得到 Decoder 第 1 层的输入。", "Add the positional encoding to get the input to Decoder layer 1.")],
+    ["top", "dec_attn", null, t("Decoder 第 1 层的第一个子层：带 mask 的多头自注意力，结构和 Encoder 的一样，区别在 mask。",
+      "The first sublayer of Decoder layer 1: masked multi-head self-attention. Same structure as in the Encoder; only the mask differs.")],
+    ["attn:dec", "q_proj", ["q_proj", "k_proj", "v_proj", "q_split", "k_split", "v_split"], t("投影和分头与 Encoder 相同，只是长度换成 T。", "Projection and head splitting are the same as in the Encoder, with length T instead.")],
+    ["attn:dec", "qk", ["qk", "scale"], t("打分并缩放，分数矩阵是 T×T。", "Score and scale; the score matrix is T×T.")],
+    ["attn:dec", "mask", ["mask", "mask_in"], t("tgt_mask 屏蔽对角线以上的位置：第 i 个 token 只能看到自己和之前的 token（look-ahead mask）。",
+      "tgt_mask masks the positions above the diagonal: token i can only see itself and earlier tokens (look-ahead mask).")],
+    ["attn:dec", "softmax", null, t("softmax 之后每一行只在自己和之前的位置上有权重，A 是下三角的。", "After softmax each row has weight only on its own and earlier positions, so A is lower triangular.")],
+    ["attn:dec", "o_proj", ["av", "concat", "o_proj"], t("乘 V、拼接、输出投影都和 Encoder 相同，输出 (B, T, d)。", "Multiplying by V, concatenation and the output projection are the same as in the Encoder; the output is (B, T, d).")],
+    ["top", "dec_an1", null, t("残差相加和 LayerNorm。", "Residual addition and LayerNorm.")],
+    ["top", "dec_cross", null, t("第二个子层是交叉注意力：Q 来自 Decoder，K、V 来自 Encoder 的输出 memory。", "The second sublayer is cross-attention: Q comes from the Decoder, K and V from the Encoder output memory.")],
+    ["attn:cross", "q_proj", ["in_x", "q_proj"], t("Q 由 Decoder 一侧的 x 投影得到，长度是 T。", "Q is projected from x on the Decoder side, with length T.")],
+    ["attn:cross", "k_proj", ["in_mem", "k_proj", "v_proj"], t("K、V 由 memory 投影得到，长度是源句子的 S。每一层 Decoder 用的都是同一个 memory。",
+      "K and V are projected from memory, with the source length S. Every Decoder layer uses the same memory.")],
+    ["attn:cross", "qk", ["q_split", "k_split", "qk", "scale"], t("分头、打分、缩放，分数矩阵是 T×S：每个目标位置对每个源 token 打分。",
+      "Split heads, score and scale; the score matrix is T×S: each target position scores every source token.")],
+    ["attn:cross", "mask", ["mask", "mask_in"], t("交叉注意力用 src_mask，屏蔽源句子的 pad 列。", "Cross-attention uses src_mask, which masks the pad column of the source sentence.")],
+    ["attn:cross", "softmax", null, t("每个目标 token 在源句子上的注意力分布（示意数值：对角线附近较大，类似词对齐）。",
+      "Each target token's attention distribution over the source sentence (illustrative values: larger near the diagonal, like a word alignment).")],
+    ["attn:cross", "o_proj", ["av", "concat", "o_proj"], t("乘 V、拼接、输出投影，输出回到 (B, T, d)。", "Multiply by V, concatenate and project; the output is back to (B, T, d).")],
+    ["top", "dec_an2", null, t("残差相加和 LayerNorm。", "Residual addition and LayerNorm.")],
+    ["top", "dec_ffn", null, t("前馈网络，和 Encoder 中的结构相同。", "The feed-forward network, with the same structure as in the Encoder.")],
+    ["top", "dec_an3", null, t("残差相加和 LayerNorm，第 1 个 Decoder 层结束。", "Residual addition and LayerNorm end Decoder layer 1.")],
+    ["top", "dec_layer", null, t("Decoder 层同样重复 L 次，每层的交叉注意力都读同一个 memory。", "Decoder layers also repeat L times, and the cross-attention in every layer reads the same memory.")],
+    ["top", "dec_norm", null, t("最后补一层 LayerNorm。", "A final LayerNorm.")],
+    ["top", "gen_proj", null, t("Generator 的 Linear 把 d 维投影到词表大小 |𝒱|。", "The Generator's Linear projects d dimensions to the vocabulary size |𝒱|.")],
+    ["top", "gen_softmax", null, t("log_softmax 得到每个位置在整个词表上的 log 概率。", "log_softmax gives each position's log probabilities over the whole vocabulary.")],
+    ["top", "out", null, t("位置 i 的分布预测第 i + 1 个 token：训练时和 tgt[:, 1:] 比较算损失；推理时只取最后一个位置。前向走完了。",
+      "The distribution at position i predicts token i + 1: training compares it with tgt[:, 1:] for the loss; inference uses only the last position. The forward pass is complete.")]
   ];
 
-  const INTRO = "点击任意模块查看输入输出的形状、公式和代码；带 <b>+</b> 的模块可以展开内部。也可以点「下一步」，按数据流动的顺序走完一次前向。";
+  const INTRO = t("点击任意模块查看输入输出的形状、公式和代码；带 <b>+</b> 的模块可以展开内部。也可以点「下一步」，按数据流动的顺序走完一次前向。",
+    "Click any module to see its input and output shapes, formula and code; modules marked <b>+</b> can be expanded. Or click “Next” to walk through one forward pass in the order the data flows.");
 
   // ---------- 组件 ----------
   let uid = 0;
@@ -789,16 +856,16 @@
     root.classList.add("tx");
     root.innerHTML = `
       <div class="tx-toolbar">
-        <div class="tx-steps" role="group" aria-label="逐步前向">
-          <button type="button" class="viz-btn" data-act="prev" aria-label="上一步">◀ 上一步</button>
-          <button type="button" class="viz-btn viz-btn--primary" data-act="next" aria-label="下一步">下一步 ▶</button>
-          <button type="button" class="viz-btn" data-act="play" aria-label="自动播放">自动播放</button>
-          <button type="button" class="viz-btn viz-btn--ghost" data-act="reset" aria-label="重置">重置</button>
+        <div class="tx-steps" role="group" aria-label="${t("逐步前向", "Step through the forward pass")}">
+          <button type="button" class="viz-btn" data-act="prev" aria-label="${t("上一步", "Previous step")}">${t("◀ 上一步", "◀ Previous")}</button>
+          <button type="button" class="viz-btn viz-btn--primary" data-act="next" aria-label="${t("下一步", "Next step")}">${t("下一步 ▶", "Next ▶")}</button>
+          <button type="button" class="viz-btn" data-act="play" aria-label="${t("自动播放", "Autoplay")}">${t("自动播放", "Autoplay")}</button>
+          <button type="button" class="viz-btn viz-btn--ghost" data-act="reset" aria-label="${t("重置", "Reset")}">${t("重置", "Reset")}</button>
         </div>
         <div class="tx-params">
           <label>d <select data-param="d"><option>256</option><option selected>512</option><option>1024</option></select></label>
           <label>h <select data-param="h"><option>4</option><option selected>8</option><option>16</option></select></label>
-          <label class="tx-check"><input type="checkbox" data-param="numeric"> 显示数字</label>
+          <label class="tx-check"><input type="checkbox" data-param="numeric"> ${t("显示数字", "Show numbers")}</label>
         </div>
       </div>
       <div class="tx-progress" aria-hidden="true"><span></span></div>
@@ -806,16 +873,16 @@
       <div class="tx-body">
         <div class="tx-diagram">
           <div class="tx-crumb"></div>
-          <svg class="tx-svg" viewBox="0 0 ${VW} ${VH}" role="group" aria-label="Transformer 结构图"></svg>
+          <svg class="tx-svg" viewBox="0 0 ${VW} ${VH}" role="group" aria-label="${t("Transformer 结构图", "Transformer architecture diagram")}"></svg>
         </div>
         <div class="tx-panel"></div>
       </div>
       <div class="tx-legend">
-        <span class="tx-k-embed"><i></i>Embedding / 位置编码</span>
-        <span class="tx-k-attn"><i></i>注意力</span>
-        <span class="tx-k-linear"><i></i>Linear（有参数）</span>
+        <span class="tx-k-embed"><i></i>${t("Embedding / 位置编码", "Embedding / positional encoding")}</span>
+        <span class="tx-k-attn"><i></i>${t("注意力", "Attention")}</span>
+        <span class="tx-k-linear"><i></i>${t("Linear（有参数）", "Linear (learned weights)")}</span>
         <span class="tx-k-norm"><i></i>Add &amp; Norm</span>
-        <span class="tx-k-op"><i></i>只改形状 / 逐元素</span>
+        <span class="tx-k-op"><i></i>${t("只改形状 / 逐元素", "Reshape / element-wise")}</span>
         <span class="tx-k-mask"><i></i>mask</span>
         <span class="tx-k-softmax"><i></i>softmax</span>
         <span class="tx-dims"></span>
@@ -845,7 +912,7 @@
         s += `<g class="${cls}" data-node="${c.id}" tabindex="0" role="button" aria-label="${esc(c.label)}">` +
           `<rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="14"/>` +
           `<text class="tx-container-label" x="${c.x + 12}" y="${c.y + 15}">${esc(c.label)}</text>` +
-          `<text class="tx-container-rep" x="${c.x + c.w - 12}" y="${c.y + c.h - 9}" text-anchor="end">×L（L = ${D.L}）</text></g>`;
+          `<text class="tx-container-rep" x="${c.x + c.w - 12}" y="${c.y + c.h - 9}" text-anchor="end">${t(`×L（L = ${D.L}）`, `×L (L = ${D.L})`)}</text></g>`;
       });
       s += view.deco || "";
       view.edges.forEach((e) => {
@@ -881,7 +948,7 @@
               const cw = 7;
               const x0 = n.x + n.w - 10 - toks.length * cw;
               toks.forEach((t, i) => {
-                s += `<rect class="g-cell ${n.tokens === "src" && i === toks.length - 1 ? "g-pad" : "g-id"}" x="${x0 + i * cw}" y="${n.y + n.h / 2 - 3.5}" width="${cw}" height="7"><title>${esc(t)}</title></rect>`;
+                s += `<rect class="g-cell ${n.tokens === "src" && i === toks.length - 1 ? "g-pad" : "g-id"}" x="${x0 + i * cw}" y="${n.y + n.h / 2 - 3.5}" width="${cw}" height="7"><title${EN && n.tokens === "tgt" ? ' lang="zh-CN"' : ""}>${esc(t)}</title></rect>`;
               });
             } else {
               const heights = [5, 14, 4, 7, 3, 10, 4];
@@ -896,14 +963,31 @@
           if (n.expand) {
             const ex = n.x + n.w - 15;
             const ey = n.y + n.h / 2;
-            s += `<g class="tx-expand" data-expand="${n.expand}" role="button" aria-label="展开${esc(n.label)}的内部"><circle cx="${ex}" cy="${ey}" r="8.5"/><path d="M${ex - 4},${ey}H${ex + 4}M${ex},${ey - 4}V${ey + 4}"/></g>`;
+            s += `<g class="tx-expand" data-expand="${n.expand}" role="button" aria-label="${t(`展开${esc(n.label)}的内部`, `Expand ${esc(n.label)}`)}"><circle cx="${ex}" cy="${ey}" r="8.5"/><path d="M${ex - 4},${ey}H${ex + 4}M${ex},${ey - 4}V${ey + 4}"/></g>`;
           }
         }
         s += `</g>`;
       });
       s += `<g class="tx-packet" aria-hidden="true"></g>`;
       svg.innerHTML = s;
+      if (EN) fitLabels();
       placePacket();
+    }
+
+    // 英文模块名比中文长：放不下框（手机上字号更大）时缩小这一个标签的字号
+    function fitLabels() {
+      Object.values(view.nodes).forEach((n) => {
+        if (n.circle) return;
+        const lab = svg.querySelector(`[data-node="${n.id}"] > .tx-label`);
+        if (!lab) return;
+        lab.style.fontSize = "";
+        const w = lab.getComputedTextLength();
+        if (!w) return;
+        let room = n.w - 16;
+        if (n.expand) room = n.w - 38;
+        if (n.tokens) room = n.w - (n.tokens === "out" ? 66 : 76);
+        if (w > room) lab.style.fontSize = `${(parseFloat(getComputedStyle(lab).fontSize) * room / w).toFixed(2)}px`;
+      });
     }
 
     // 数据流动：当前步骤的输入张量从上一个模块滑到当前模块的上方
@@ -950,15 +1034,17 @@
       lastPacket = { view: view.id, transform: at(x, y) };
     }
 
-    function tensorHtml(t) {
-      const shape = `<span class="tx-shape">${shapeHtml(t.shape)}</span><span class="tx-num">= ${shapeNum(t.shape, D)}</span>`;
+    function tensorHtml(ten) {
+      const shape = `<span class="tx-shape">${shapeHtml(ten.shape)}</span><span class="tx-num">= ${shapeNum(ten.shape, D)}</span>`;
       let pic;
-      if (t.kind === "ids") {
-        pic = `<span class="tx-tokens">${t.tokens.map((x, i) => `<span class="tx-tok${t.ctx === "src" && i === t.tokens.length - 1 ? " is-pad" : ""}">${esc(x)}</span>`).join("")}</span>`;
+      if (ten.kind === "ids") {
+        // 目标句子的 token 是中文，英文页上也照原样显示
+        const lang = EN && ten.ctx === "tgt" ? ' lang="zh-CN"' : "";
+        pic = `<span class="tx-tokens"${lang}>${ten.tokens.map((x, i) => `<span class="tx-tok${ten.ctx === "src" && i === ten.tokens.length - 1 ? " is-pad" : ""}">${esc(x)}</span>`).join("")}</span>`;
       } else {
-        pic = glyphSvg(t, D, false);
+        pic = glyphSvg(ten, D, false);
       }
-      return `<div class="tx-tensor"><div class="tx-tpic">${pic}</div><div class="tx-tmeta"><div class="tx-tname">${esc(t.name)}</div><div>${shape}</div></div></div>`;
+      return `<div class="tx-tensor"><div class="tx-tpic">${pic}</div><div class="tx-tmeta"><div class="tx-tname">${esc(ten.name)}</div><div>${shape}</div></div></div>`;
     }
 
     function renderPanel() {
@@ -969,20 +1055,26 @@
         MathJax.typesetClear([panel]);
       }
       if (!inf) {
-        panel.innerHTML = `<div class="tx-empty"><p>选中一个模块，这里会显示：</p><ul><li>输入、输出张量的形状（记号和具体数字）</li><li>对应的公式</li><li>参考实现里的类名或代码</li><li>参数量和文章里的小节</li></ul></div>`;
+        panel.innerHTML = t(
+          `<div class="tx-empty"><p>选中一个模块，这里会显示：</p><ul><li>输入、输出张量的形状（记号和具体数字）</li><li>对应的公式</li><li>参考实现里的类名或代码</li><li>参数量和文章里的小节</li></ul></div>`,
+          `<div class="tx-empty"><p>Select a module to see:</p><ul><li>the shapes of its input and output tensors (symbols and numbers)</li><li>its formula</li><li>the class or code in the reference implementation</li><li>its parameter count and the section in the post</li></ul></div>`
+        );
         return;
       }
       const sec = SEC[inf.sec];
-      let h = `<div class="tx-ptitle tx-k-${inf.kind}"><i></i><div><h4>${inf.title}</h4><div class="tx-en">${esc(inf.en)}</div></div></div>`;
+      const secHash = sec ? secId(inf.sec) : null;
+      // 英文页上，和标题只差大小写的英文名不再重复显示
+      const dup = EN && inf.en.toLowerCase() === inf.title.toLowerCase();
+      let h = `<div class="tx-ptitle tx-k-${inf.kind}"><i></i><div><h4>${inf.title}</h4>${dup ? "" : `<div class="tx-en">${esc(inf.en)}</div>`}</div></div>`;
       h += `<p class="tx-desc">${inf.desc}</p>`;
-      if (inf.ins.length) h += `<div class="tx-io"><div class="tx-io-label">输入</div>${inf.ins.map(tensorHtml).join("")}</div>`;
-      if (inf.outs.length) h += `<div class="tx-io"><div class="tx-io-label">输出</div>${inf.outs.map(tensorHtml).join("")}</div>`;
+      if (inf.ins.length) h += `<div class="tx-io"><div class="tx-io-label">${t("输入", "Input")}</div>${inf.ins.map(tensorHtml).join("")}</div>`;
+      if (inf.outs.length) h += `<div class="tx-io"><div class="tx-io-label">${t("输出", "Output")}</div>${inf.outs.map(tensorHtml).join("")}</div>`;
       h += `<div class="tx-formula">\\[${inf.tex}\\]</div>`;
-      h += `<dl class="tx-meta"><dt>代码</dt><dd><code>${esc(inf.code)}</code></dd>`;
-      if (inf.params) h += `<dt>参数</dt><dd>${inf.params}</dd>`;
+      h += `<dl class="tx-meta"><dt>${t("代码", "Code")}</dt><dd><code>${esc(inf.code)}</code></dd>`;
+      if (inf.params) h += `<dt>${t("参数", "Params")}</dt><dd>${inf.params}</dd>`;
       h += `</dl><div class="tx-actions">`;
-      if (inf.expand && view.id === "top") h += `<button type="button" class="viz-btn viz-btn--primary" data-expand="${inf.expand}">展开内部 →</button>`;
-      if (sec) h += `<a class="tx-link" href="#${sec[0]}">读${esc(sec[1])} ↓</a>`;
+      if (inf.expand && view.id === "top") h += `<button type="button" class="viz-btn viz-btn--primary" data-expand="${inf.expand}">${t("展开内部 →", "Show inside →")}</button>`;
+      if (secHash) h += `<a class="tx-link" href="#${esc(secHash)}">${t("读", "")}${esc(sec)} ↓</a>`;
       h += `</div>`;
       panel.innerHTML = h;
       typeset(panel);
@@ -1006,12 +1098,13 @@
         narr.innerHTML = INTRO;
       }
       if (view.id === "top") {
-        crumb.innerHTML = `<span class="tx-crumb-here">整体结构</span><span class="tx-crumb-hint">Encoder（左）· Decoder（右）</span>`;
+        crumb.innerHTML = `<span class="tx-crumb-here">${t("整体结构", "Overview")}</span><span class="tx-crumb-hint">${t("Encoder（左）· Decoder（右）", "Encoder (left) · Decoder (right)")}</span>`;
       } else {
-        crumb.innerHTML = `<button type="button" class="tx-back" data-view="top">← 整体结构</button><span class="tx-crumb-sep">›</span><span class="tx-crumb-here">${esc(view.title)}</span>`;
+        crumb.innerHTML = `<button type="button" class="tx-back" data-view="top">${t("← 整体结构", "← Overview")}</button><span class="tx-crumb-sep">›</span><span class="tx-crumb-here">${esc(view.title)}</span>`;
       }
-      dimsEl.innerHTML = `B = ${D.B}，S = ${D.S}，T = ${D.T}，d = ${D.d}，h = ${D.h}，d<sub>h</sub> = ${D.d_h}，d<sub>ff</sub> = ${D.d_ff}，|𝒱| = ${D.V}`;
-      playBtn.textContent = state.timer ? "暂停" : "自动播放";
+      const sep = t("，", ", ");
+      dimsEl.innerHTML = [`B = ${D.B}`, `S = ${D.S}`, `T = ${D.T}`, `d = ${D.d}`, `h = ${D.h}`, `d<sub>h</sub> = ${D.d_h}`, `d<sub>ff</sub> = ${D.d_ff}`, `|𝒱| = ${D.V}`].join(sep);
+      playBtn.textContent = state.timer ? t("暂停", "Pause") : t("自动播放", "Autoplay");
       playBtn.classList.toggle("is-on", !!state.timer);
     }
 
@@ -1140,6 +1233,11 @@
     });
 
     render();
+    // 跨过 viz.css 里放大标签字号的断点时重新适配
+    if (EN && window.matchMedia) {
+      const mq = window.matchMedia("(max-width: 560px)");
+      if (mq.addEventListener) mq.addEventListener("change", fitLabels);
+    }
   }
 
   window.NoteViz.define("transformer", init);
