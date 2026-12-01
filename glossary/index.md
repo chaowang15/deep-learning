@@ -98,8 +98,8 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **Rectified Flow** |  | 用直线路径的 Flow Matching，并用 Reflow 把生成轨迹拉直。 | [Flow Matching 与 Rectified Flow · 4. Rectified Flow：直线路径与 Reflow](/deep-learning/flow-matching/#4-rectified-flow直线路径与-reflow) |
 | **概率流 ODE** | probability flow ODE | 和扩散 SDE 有相同边缘分布的确定性 ODE。 | [Score-based 生成模型与 SDE · 5. 概率流 ODE](/deep-learning/score-sde/#5-概率流-ode) |
 | **NCSN** | noise conditional score network | 在多个噪声级别上学 score、用退火 Langevin 采样的模型。 | [Score-based 生成模型与 SDE · 3. NCSN：多个噪声级别](/deep-learning/score-sde/#3-ncsn多个噪声级别) |
-| **LDM** | latent diffusion model | 先用自编码器压缩图像，在 latent 空间里做扩散。 | [Latent Diffusion（LDM） · 3. 论文的整体结构](/deep-learning/latent-diffusion/#3-论文的整体结构) |
-| **交叉注意力** | cross-attention | Q 来自图像特征、K 和 V 来自条件（如文本）的注意力，把条件注入网络。 | [Latent Diffusion（LDM） · 7.1 cross-attention：通用的条件接口](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)<br>另见 [Stable Diffusion 拆解 · 5.5 Spatial cross-attention：把文本注入特征图](/deep-learning/stable-diffusion/#55-spatial-cross-attention把文本注入特征图)；[Transformer · 4.8 Decoder 全流程](/deep-learning/transformer-study/#48-decoder-全流程) |
+| **LDM** | latent diffusion model | 先用自编码器压缩图像，在 latent 空间里做扩散。 | [Latent Diffusion（LDM）· 3. 论文的整体结构](/deep-learning/latent-diffusion/#3-论文的整体结构) |
+| **交叉注意力** | cross-attention | Q 来自图像特征、K 和 V 来自条件（如文本）的注意力，把条件注入网络。 | [Latent Diffusion（LDM）· 7.1 cross-attention：通用的条件接口](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)<br>另见 [Stable Diffusion 拆解 · 5.5 Spatial cross-attention：把文本注入特征图](/deep-learning/stable-diffusion/#55-spatial-cross-attention把文本注入特征图)；[Transformer · 4.8 Decoder 全流程](/deep-learning/transformer-study/#48-decoder-全流程) |
 | **Stable Diffusion** |  | 开源的文本到图像 latent diffusion 模型。 | [Stable Diffusion 拆解 · 整体流程：训练和推理两条数据流](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流) |
 | **DiT** | Diffusion Transformer | 用 Transformer 代替 U-Net 做去噪网络的扩散模型。 | [DiT · 2. 整体结构和前向过程](/deep-learning/dit/#2-整体结构和前向过程) |
 | **adaLN-Zero** | adaLN with zero-initialized gates | adaLN 加上初始化为零的门控，让每个 block 从恒等映射开始。 | [DiT · 4.4 adaLN-Zero：每个 block 从恒等映射开始](/deep-learning/dit/#44-adaln-zero每个-block-从恒等映射开始) |
@@ -164,6 +164,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **思维链** | chain of thought | 回答之前先写出的中间推理步骤；推理模型的回答里通常很长。 | [推理模型的强化学习 · 推理模型和可验证的奖励](/deep-learning/grpo/#推理模型和可验证的奖励)<br>另见 [推理模型的强化学习 · 7. 实验二：学会分步推理](/deep-learning/grpo/#7-实验二学会分步推理) |
 | **权重共享** | weight tying | 输入 embedding 和输出层用同一个矩阵。 | [GPT-2 从零实现 · 5.1 Embedding、权重共享和前向](/deep-learning/gpt2-from-scratch/#51-embedding权重共享和前向) |
 | **pre-LN** | pre-layer normalization | 归一化放在子层之前、残差流本身不归一化的 block 结构。 | [GPT-2 从零实现 · 4.2 Block：pre-LN 和残差流](/deep-learning/gpt2-from-scratch/#42-blockpre-ln-和残差流) |
+| **位置编码** | positional encoding | 给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。 | [Transformer · 4.2.2 位置编码](/deep-learning/transformer-study/#422-位置编码)<br>另见 [ViT 与 CLIP · 2.4 位置编码](/deep-learning/vit-clip/#24-位置编码)；[DiT · 3.2 二维 sin-cos 位置编码](/deep-learning/dit/#32-二维-sin-cos-位置编码)；[NeRF · 4. 位置编码](/deep-learning/nerf/#4-位置编码)；[从 GPT-2 到 Llama · 4. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码) |
 | **RoPE** | rotary position embedding | 按位置旋转 Q 和 K，让注意力分数只依赖相对位置。 | [从 GPT-2 到 Llama · 4. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码) |
 | **GQA** | grouped-query attention | 几个查询头共用一组 K、V，缩小 KV Cache。 | [从 GPT-2 到 Llama · 6.2 MHA、MQA、GQA](/deep-learning/gpt2-to-llama/#62-mhamqagqa)<br>另见 [高效推理 · 2.3 KV Cache 的显存，以及 MQA、GQA、MLA](/deep-learning/efficient-inference/#23-kv-cache-的显存以及-mqagqamla) |
 

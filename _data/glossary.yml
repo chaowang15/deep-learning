@@ -154,6 +154,7 @@
     - {term: "思维链", en: "chain of thought", aka: ["chain of thought", "chain-of-thought"], gloss: "回答之前先写出的中间推理步骤；推理模型的回答里通常很长。", home: "/grpo/#推理模型和可验证的奖励", also: ["/grpo/#sec-7"]}
     - {term: "权重共享", en: "weight tying", aka: ["weight tying"], skip: ["nn-basics"], gloss: "输入 embedding 和输出层用同一个矩阵。", home: "/gpt2-from-scratch/#sec-5.1"}
     - {term: "pre-LN", en: "pre-layer normalization", aka: ["pre-norm"], gloss: "归一化放在子层之前、残差流本身不归一化的 block 结构。", home: "/gpt2-from-scratch/#sec-4.2"}
+    - {term: "位置编码", en: "positional encoding", aka: ["positional encoding", "position embedding"], gloss: "给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。", home: "/transformer-study/#sec-4.2.2", skip: ["fast-video-diffusion", "muse-realtime-avatar"], also: ["/vit-clip/#sec-2.4", "/dit/#sec-3.2", "/nerf/#sec-4", "/gpt2-to-llama/#sec-4"]}
     - {term: "RoPE", en: "rotary position embedding", gloss: "按位置旋转 Q 和 K，让注意力分数只依赖相对位置。", home: "/gpt2-to-llama/#sec-4"}
     - {term: "GQA", en: "grouped-query attention", aka: ["MQA"], gloss: "几个查询头共用一组 K、V，缩小 KV Cache。", home: "/gpt2-to-llama/#sec-6.2", also: ["/efficient-inference/#sec-2.3"], skip: ["llava"]}
 

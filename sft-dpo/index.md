@@ -921,7 +921,7 @@ dpo.train()     # 日志里的 rewards/accuracies、rewards/margins、logps/chos
 1. 预训练语料里没有 `<|user|>`、`<|assistant|>` 这些特殊 token，模型不知道看到它们之后该做什么，只会续写成它见过的原始事实。技能本身是会的，用 `Q: ... A:` 或 `a+b=` 的写法提问就能答对。SFT 教的是格式，不是技能。
 2. 前 13 个。第 14 个位置的输入是 `<|assistant|>`，它的标签是回答的第一个 token，必须保留。屏蔽了 14 个，模型永远学不到回答的第一个 token，推理时开头就可能出错。
 3. 推理时模型要自己生成 `<|end|>` 才会停。去掉之后每条样本少一个要预测的 token，损失可能还略低，但模型不会停，会一直写下去（第 4.4 节的反例）。
-4. 因果注意力里每个位置只看前面的 token，补在后面的 pad 不会被真实 token 看到；补在前面的 pad 会被看到，必须用 mask 屏蔽，位置编码也要从第一个真实 token 开始算。
+4. 因果注意力里每个位置只看前面的 token，补在后面的 pad 不会被真实 token 看到；补在前面的 pad 会被看到，必须用 mask 屏蔽，位置编码（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）也要从第一个真实 token 开始算。
 5. $$\pi^*(y) \propto \pi_{\text{ref}}(y)\exp(r(y)/\beta)$$。$$\beta \to 0$$ 时只剩奖励最高的回答（贪心地最大化奖励）；$$\beta \to \infty$$ 时 $$\pi^* = \pi_{\text{ref}}$$，完全不动。
 6. 两个回答对应同一个提示 $$x$$，Bradley–Terry 模型只用奖励之差，$$\beta\log Z(x)$$ 在相减时抵消。来自不同提示时 $$Z$$ 不同，消不掉，所以偏好对必须共享提示。
 7. $$\log 2 \approx 0.693$$。开始时 $$\pi_\theta = \pi_{\text{ref}}$$，两个隐式奖励都是 0，$$-\log\sigma(0) = \log 2$$。不是这个值，通常是参考模型和策略不是同一份权重，或者两者的模板、标签不一致，或者参考模型处在 train 模式。

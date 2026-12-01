@@ -1449,7 +1449,7 @@ v_normal = normalize(mat3(skin) * a_normal);      // 近似：不求逆转置
 - **神经网络 avatar**：以 SMPL（第 7.3 节）为骨架，在 T-pose 空间里用网络或三维高斯表示外观和衣服，用 LBS（权重常从 SMPL 的最近顶点继承，或者一起学）摆到任意姿态，再渲染；姿态相关的褶皱由一个以 $$\theta$$ 为条件的网络预测，相当于学出来的修正形变（第 7.2 节）。
 - **动作生成**：用扩散模型或 Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）生成关节旋转序列，例如 MDM [[17]](#ref-17) 从文本生成动作。生成的仍是本文的局部旋转（常用 6D 表示）和根轨迹，之后同样要做 FK、蒙皮、脚接触修正和 retargeting。
 
-本系列接下来讲三维场景的表示：NeRF、3D Gaussian Splatting 和 Triplane。把它们放进 SMPL 的 T-pose 空间、再用本文的 LBS 驱动，就是高斯 avatar 这类可驱动数字人的基本做法。
+本系列接下来讲三维场景的表示：[NeRF](/deep-learning/nerf/)、[3D Gaussian Splatting](/deep-learning/3dgs/) 和 [Triplane](/deep-learning/triplane/)。把它们放进 SMPL 的 T-pose 空间、再用本文的 LBS 驱动，就是高斯 avatar 这类可驱动数字人的基本做法。
 
 ## 13. 总结
 
