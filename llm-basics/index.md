@@ -22,7 +22,7 @@ description: "LLM fundamentals: next-token prediction, cross-entropy and perplex
 
 ChatGPT、Claude、Llama 这些 LLM（large language model，大语言模型）做的事情，归根到底只有一件：**给定前面的文字，预测下一个 token 的概率分布**。把这个分布采样出一个 token，接到输入后面，再预测下一个，如此循环，就生成了一段回答。
 
-这个目标看起来简单，但要预测得准，模型必须“懂”语法、事实、推理和对话的规律。GPT-2 [[1]](#ref-1) 和 GPT-3 [[2]](#ref-2) 发现，只要把这件事用足够大的 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）、足够多的文本做下去，模型就会出现翻译、问答、写代码等能力，而这些能力从来没有被单独训练过。
+这个目标看起来简单，但要预测得准，模型必须“懂”语法、事实、推理和对话的规律。GPT-2 [[1]](#ref-1) 和 GPT-3 [[2]](#ref-2) 发现，只要把这件事用足够大的 Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）、足够多的文本做下去，模型就会出现翻译、问答、写代码等能力，而这些能力从来没有被单独训练过。
 
 本文讲清楚这条路线的每一个环节：文本怎样变成 token、模型结构是什么、怎样训练和采样、模型和数据该多大，以及怎样把一个“续写文本”的模型变成一个“听指令”的助手。下一篇 [GPT-2 从零实现](/deep-learning/gpt2-from-scratch/) 会把这里的模型完整写出来并训练。
 
@@ -43,10 +43,10 @@ ChatGPT、Claude、Llama 这些 LLM（large language model，大语言模型）�
 
 ### 前置知识
 
-- **Transformer**：自注意力、多头注意力、编码器和解码器、训练时的掩码。见 [Transformer 篇第 3 节](/deep-learning/transformer-study/#3-transformer-框架和流程)。本文用到的是其中的**解码器**部分（[第 3.8 节](/deep-learning/transformer-study/#38-decoder-全流程)）。
-- **交叉熵与 softmax**：分类网络输出 logits，经过 softmax 得到概率，用交叉熵训练。见 [神经网络基础第 2 节](/deep-learning/nn-basics/#2-输出层与损失函数)。
-- **最大似然、熵与 KL 散度**：见 [数学基础第 5 节](/deep-learning/math-foundation/#5-信息论熵交叉熵与-kl-散度)、[第 6 节](/deep-learning/math-foundation/#6-最大似然估计)。
-- **残差连接、LayerNorm、AdamW**：见 [神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)、[第 9 节](/deep-learning/nn-basics/#9-归一化)、[第 5 节](/deep-learning/nn-basics/#5-优化器与学习率)。
+- **Transformer**：自注意力、多头注意力、编码器和解码器、训练时的掩码。见 [Transformer 篇第 4 节](/deep-learning/transformer-study/#4-transformer-框架和流程)。本文用到的是其中的**解码器**部分（[第 4.8 节](/deep-learning/transformer-study/#48-decoder-全流程)）。
+- **交叉熵与 softmax**：分类网络输出 logits，经过 softmax 得到概率，用交叉熵训练。见 [神经网络基础第 3 节](/deep-learning/nn-basics/#3-输出层与损失函数)。
+- **最大似然、熵与 KL 散度**：见 [数学基础第 6 节](/deep-learning/math-foundation/#6-信息论熵交叉熵与-kl-散度)、[第 7 节](/deep-learning/math-foundation/#7-最大似然估计)。
+- **残差连接、LayerNorm、AdamW**：见 [神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)、[第 10 节](/deep-learning/nn-basics/#10-归一化)、[第 6 节](/deep-learning/nn-basics/#6-优化器与学习率)。
 
 ### 什么是语言模型
 
@@ -60,6 +60,34 @@ $$
 
 1. **打分**：任意一段文本有多“像话”；
 2. **生成**：从 $$p(x_1)$$ 采样一个 token，再从 $$p(x_2 \mid x_1)$$ 采样一个，依次类推。
+
+<figure class="llm-fig">
+<svg viewBox="0 0 780 200" role="img" aria-label="自回归生成：前文送进语言模型，得到下一个 token 的分布，采样后接到前文后面">
+  <defs><marker id="bgar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#475467"/></marker></defs>
+  <g fill="#f3f5f7" stroke="#667085">
+    <rect x="20" y="70" width="52" height="30" rx="5"/><rect x="76" y="70" width="52" height="30" rx="5"/>
+  </g>
+  <text x="46" y="90" text-anchor="middle">the</text><text x="102" y="90" text-anchor="middle">cat</text>
+  <text x="74" y="60" text-anchor="middle" class="sm">前文 x_&lt;t</text>
+  <path d="M132 85 H180" stroke="#475467" marker-end="url(#bgar)"/>
+  <rect x="184" y="62" width="130" height="46" rx="8" fill="#e6eef6" stroke="#2f5d8a"/>
+  <text x="249" y="82" text-anchor="middle">语言模型</text><text x="249" y="99" text-anchor="middle" class="sm">输出 logits，softmax</text>
+  <path d="M318 85 H366" stroke="#475467" marker-end="url(#bgar)"/>
+  <g fill="#cfe0f7" stroke="#2f5d8a">
+    <rect x="380" y="38" width="34" height="72"/><rect x="420" y="74" width="34" height="36"/><rect x="460" y="92" width="34" height="18"/><rect x="500" y="102" width="34" height="8"/>
+  </g>
+  <line x1="374" y1="110" x2="544" y2="110" stroke="#98a2b3"/>
+  <g class="sm" text-anchor="middle"><text x="397" y="126">sat</text><text x="437" y="126">is</text><text x="477" y="126">ran</text><text x="517" y="126">…</text></g>
+  <text x="462" y="30" text-anchor="middle" class="sm">p(x_t | x_&lt;t)，V 个 token 的分布</text>
+  <path d="M548 85 H596" stroke="#475467" marker-end="url(#bgar)"/>
+  <rect x="600" y="62" width="70" height="46" rx="8" fill="#f8ece0" stroke="#b5651d"/><text x="635" y="90" text-anchor="middle">采样</text>
+  <path d="M674 85 H706" stroke="#475467" marker-end="url(#bgar)"/>
+  <rect x="710" y="70" width="52" height="30" rx="5" fill="#e5f1e7" stroke="#3f7a4f"/><text x="736" y="90" text-anchor="middle">sat</text>
+  <path d="M736 104 V170 H102 V104" stroke="#3f7a4f" fill="none" stroke-dasharray="5 4" marker-end="url(#bgar)"/>
+  <text x="420" y="188" text-anchor="middle" class="sm">把采到的 token 接到前文后面，再预测下一个，直到生成结束符</text>
+</svg>
+<figcaption>自回归生成。语言模型每一步只回答一个问题：给定前文，下一个 token 的概率分布是什么；采样一个 token 接到前文后面，再重复。</figcaption>
+</figure>
 
 这里的 token 是文本的基本单位，可以是一个字符、一个词，或者介于两者之间的“子词”（[第 3 节](#3-分词把文本变成-token)）。
 
@@ -110,7 +138,7 @@ print("".join(chars[i] for i in x))
 
 ## 0. 全文路线
 
-| 节 | 内容 | 关键结论 |
+| 节 | 内容 | 要点 |
 |---|---|---|
 | 1 | 符号约定 | |
 | 2 | 语言模型 | 训练目标就是每个位置预测下一个 token 的交叉熵；一次前向同时算 $$T$$ 个位置 |
@@ -124,24 +152,26 @@ print("".join(chars[i] for i in x))
 
 ## 1. 符号约定
 
-| 符号 | 含义 | 代码变量 | shape |
+| 公式符号 | 含义 | 代码变量 | shape |
 |---|---|---|---|
 | $$V$$ | 词表大小（GPT-2 为 50257） | `vocab_size` | |
 | $$x_1, \dots, x_T$$ | token 序列，$$x_t \in \{0, \dots, V-1\}$$ | `idx` | `[B, T]` |
 | $$x_{<t}$$ | 位置 $$t$$ 之前的所有 token | | |
 | $$T$$ | 序列长度，最大为上下文长度 $$T_{\max}$$ | `T`, `block_size` | |
 | $$B$$ | batch 大小 | `B` | |
-| $$d$$ | 隐藏维度（GPT-2 small 为 768） | `n_embd` | |
+| $$d$$ | 隐藏维度，即原论文的 $$d_{model}$$（GPT-2 small 为 768） | `n_embd` | |
 | $$L$$ | Transformer block 层数 | `n_layer` | |
 | $$h$$ | 注意力头数 | `n_head` | |
+| $$d_h = d/h$$ | 每个头的维度，即 Transformer 篇的 $$d_k$$ | | |
+| $$x$$（不带下标） | 残差流，即每个 block 的输入和输出 | `x` | `[B, T, d]` |
 | $$z_t \in \mathbb{R}^V$$ | 位置 $$t$$ 输出的 logits | `logits` | `[B, T, V]` |
 | $$p_\theta(x_t \mid x_{<t})$$ | 模型预测的下一个 token 分布，$$= \mathrm{softmax}(z_{t-1})$$ | | |
-| $$N$$ | 模型参数量（通常不含 embedding） | | |
+| $$N$$ | 模型参数量。Kaplan 的 scaling law 里不含 embedding；本文用 $$6ND$$ 估算时直接用总参数量 | | |
 | $$D$$ | 训练用的 token 总数 | | |
 | $$C$$ | 训练计算量（FLOPs） | | |
 | $$\tau$$ | 采样温度 | `temperature` | |
 
-**下标的约定。** 位置 $$t$$ 的输出 $$z_t$$ 用来预测**下一个** token $$x_{t+1}$$。这是实现语言模型时最容易错的地方（[第 2.3 节](#23-并行训练一次前向算-t-个损失)）。
+**下标的约定。** 位置 $$t$$ 的输出 $$z_t$$ 用来预测**下一个** token $$x_{t+1}$$。这是实现语言模型时最容易错的地方（[第 2.3 节](#23-并行训练一次前向算-t-个损失)）。$$x_1$$ 之前还有一个起始 token $$x_0$$（BOS；GPT-2 用 `<|endoftext|>`），所以 $$t = 1$$ 时用的是它的输出 $$z_0$$。
 
 ## 2. 语言模型：预测下一个 token
 
@@ -156,7 +186,7 @@ p_\theta(x_1, \dots, x_T) = \prod_{t=1}^{T} p_\theta(x_t \mid x_{<t})
 \tag{1}
 $$
 
-这一步没有任何近似，任何序列分布都可以这样分解。模型的设计只决定条件概率 $$p_\theta(x_t \mid x_{<t})$$ 怎样计算：n-gram 只看最近 $$n-1$$ 个 token，RNN（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-rnn)）把前文压成一个固定长度的向量，Transformer 直接对前文的所有 token 做注意力。
+这一步没有任何近似，任何序列分布都可以这样分解。模型的设计只决定条件概率 $$p_\theta(x_t \mid x_{<t})$$ 怎样计算：n-gram 只看最近 $$n-1$$ 个 token，RNN（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-rnn)）把前文压成一个固定长度的向量，Transformer 直接对前文的所有 token 做注意力。
 
 ### 2.2 训练目标：交叉熵和困惑度
 
@@ -304,22 +334,22 @@ print(re.findall(GPT2_PAT, "Hello world, it's 2024!"))
 
 ## 4. Decoder-only Transformer
 
-现在的 LLM 几乎都是 **decoder-only** 的 Transformer：只保留原始 Transformer 的解码器，去掉编码器和交叉注意力（见[LDM 篇第 6.1 节](/deep-learning/latent-diffusion/#61-cross-attention通用的条件接口)）。本节讲它的结构，以及参数量和计算量怎样估算。完整的代码实现见下一篇 [GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)。
+现在的 LLM 几乎都是 **decoder-only** 的 Transformer：只保留原始 Transformer 的解码器，去掉编码器和交叉注意力（见[Transformer 篇第 4.8.3 节](/deep-learning/transformer-study/#483-交叉注意力)）。本节讲它的结构，以及参数量和计算量怎样估算。完整的代码实现见下一篇 [GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)。
 
 ### 4.1 从编码器-解码器到只有解码器
 
-原始 Transformer（[Transformer 篇第 3 节](/deep-learning/transformer-study/#3-transformer-框架和流程)）为机器翻译设计：编码器读源语言句子，解码器一边看编码器的输出（交叉注意力），一边自回归地生成目标语言。
+原始 Transformer（[Transformer 篇第 4 节](/deep-learning/transformer-study/#4-transformer-框架和流程)）为机器翻译设计：编码器读源语言句子，解码器一边看编码器的输出（交叉注意力），一边自回归地生成目标语言。
 
 语言模型没有“源句子”，只有一条序列，所以只需要解码器，交叉注意力也随之去掉。GPT（2018）最早这样做。同年的 BERT（[Devlin et al., 2018](https://arxiv.org/abs/1810.04805)）走了另一条路：只保留编码器，不加因果掩码，训练任务是把句子里随机遮住的词猜出来（掩码语言模型，masked LM）。每个位置能同时看到左右两边的上下文，适合分类、抽取这类理解任务，但它不是按“下一个 token”建模的，不能直接用来生成文本。后来的经验是：decoder-only 结构最简单，任何任务都可以写成“给前文、续写后文”，扩展规模时最省心。
 
 ### 4.2 因果掩码
 
-自注意力里，位置 $$i$$ 对位置 $$j$$ 的注意力分数是 $$q_i^\top k_j / \sqrt{d_k}$$。因果掩码把 $$j > i$$ 的分数设成 $$-\infty$$，softmax 之后权重为零：
+自注意力里，位置 $$i$$ 对位置 $$j$$ 的注意力分数是 $$q_i^\top k_j / \sqrt{d_h}$$（$$d_h = d/h$$ 是每个头的维度）。因果掩码把 $$j > i$$ 的分数设成 $$-\infty$$，softmax 之后权重为零：
 
 <span id="eq-4"></span>
 
 $$
-\mathrm{Attn}(Q, K, V) = \mathrm{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}} + M\right)V,\qquad
+\mathrm{Attn}(Q, K, V) = \mathrm{softmax}\!\left(\frac{QK^\top}{\sqrt{d_h}} + M\right)V,\qquad
 M_{ij} = \begin{cases} 0, & j \le i \\ -\infty, & j > i \end{cases}
 \tag{4}
 $$
@@ -373,19 +403,21 @@ GPT-2 的 block 是 **pre-LN**（见[GPT-2 篇第 4.2 节](/deep-learning/gpt2-f
 <span id="eq-5"></span>
 
 $$
-h \leftarrow h + \mathrm{Attn}\big(\mathrm{LN}_1(h)\big),\qquad
-h \leftarrow h + \mathrm{MLP}\big(\mathrm{LN}_2(h)\big)
+x \leftarrow x + \mathrm{Attn}\big(\mathrm{LN}_1(x)\big),\qquad
+x \leftarrow x + \mathrm{MLP}\big(\mathrm{LN}_2(x)\big)
 \tag{5}
 $$
 
-- **注意力**：$$h$$ 个头，每头维度 $$d/h$$，带因果掩码；
-- **MLP**：$$d \to 4d \to d$$，激活函数是 GELU（见[神经网络基础第 1.3 节](/deep-learning/nn-basics/#13-常用激活函数)）；
-- 所有 block 之后再接一个 LayerNorm，然后是输出层（LM head）：$$z = \mathrm{LN}_f(h)\,W_E^\top$$，把隐藏向量映射成 $$V$$ 维的 logits。
+这里的 $$x$$ 是残差流，形状 $$[B, T, d]$$（不带下标，和 token $$x_t$$ 区分）。
 
-**为什么是 pre-LN 而不是 post-LN。** 原始 Transformer 是 post-LN：先相加再归一化，$$h \leftarrow \mathrm{LN}\big(h + \mathrm{Attn}(h)\big)$$。两者的区别在残差路径上有没有 LayerNorm：
+- **注意力**：$$h$$ 个头，每头维度 $$d_h = d/h$$，带因果掩码；
+- **MLP**：$$d \to 4d \to d$$，激活函数是 GELU（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-常用激活函数)）；
+- 所有 block 之后再接一个 LayerNorm，然后是输出层（LM head）：$$z = \mathrm{LN}_f(x)\,W_E^\top$$，把隐藏向量映射成 $$V$$ 维的 logits。
+
+**为什么是 pre-LN 而不是 post-LN。** 原始 Transformer 是 post-LN：先相加再归一化，$$x \leftarrow \mathrm{LN}\big(x + \mathrm{Attn}(x)\big)$$。两者的区别在残差路径上有没有 LayerNorm：
 
 - **post-LN**：每个 block 的输出都要再过一次 LayerNorm，从第 1 层到第 $$L$$ 层，信号和反向传播的梯度要连续穿过 $$L$$ 个 LayerNorm。层数一多，靠近输入的层梯度很小，训练初期很不稳定，必须用学习率预热（warmup）小心地起步，否则损失会发散。
-- **pre-LN**：LayerNorm 只作用在送进子层的那一支上，残差路径本身是 $$h_L = h_0 + \sum_\ell f_\ell(\cdot)$$ 这样的纯加法。对 $$h_0$$ 求导时恒有一项单位矩阵，梯度可以不衰减地直达底层（残差连接的这一性质见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)）。代价是残差流的数值会随层数逐渐变大，所以在所有 block 之后要补一个最终的 LayerNorm $$\mathrm{LN}_f$$。
+- **pre-LN**：LayerNorm 只作用在送进子层的那一支上，残差路径本身是 $$x^{(L)} = x^{(0)} + \sum_\ell f_\ell(\cdot)$$ 这样的纯加法。对 $$x^{(0)}$$ 求导时恒有一项单位矩阵，梯度可以不衰减地直达底层（残差连接的这一性质见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)）。代价是残差流的数值会随层数逐渐变大，所以在所有 block 之后要补一个最终的 LayerNorm $$\mathrm{LN}_f$$。
 
 GPT-2 起几乎所有 LLM 都用 pre-LN，因为它在几十上百层时依然好训练。
 
@@ -415,7 +447,7 @@ $$
 | 最终 LayerNorm | 1,536 |
 | **合计** | **124,439,808** |
 
-这就是“GPT-2 124M”的来历。用 100 亿个 token 训练它，计算量约 $$6 \times 1.24\times10^8 \times 10^{10} \approx 7.5 \times 10^{18}$$ FLOPs；一张 A100 的 BF16（见[大规模训练第 2.2 节](/deep-learning/large-scale-training/#22-混合精度)）峰值约 $$3\times10^{14}$$ FLOPs/s，按 40% 的利用率算约 17 小时。
+这就是“GPT-2 124M”的来历。用 100 亿个 token 训练它，$$N$$ 取含 embedding 的总参数量，计算量约 $$6 \times 1.24\times10^8 \times 10^{10} \approx 7.5 \times 10^{18}$$ FLOPs；一张 A100 的 BF16（见[大规模训练篇第 2.2 节](/deep-learning/large-scale-training/#22-混合精度)）峰值约 $$3\times10^{14}$$ FLOPs/s，按 40% 的利用率算约 17 小时。
 
 ### 4.5 GPT 系列的规模
 
@@ -423,10 +455,10 @@ $$
 |---|---|---|---|---|---|---|
 | GPT | 2018 | 1.17 亿 | 12 | 768 | 512 | BooksCorpus（约 7000 本书） |
 | GPT-2 small | 2019 | 1.24 亿 | 12 | 768 | 1024 | WebText 40GB |
-| GPT-2 XL | 2019 | 15 亿 | 48 | 1600 | 1024 | WebText 40GB |
+| GPT-2 XL | 2019 | 15.6 亿 | 48 | 1600 | 1024 | WebText 40GB |
 | GPT-3 | 2020 | 1750 亿 | 96 | 12288 | 2048 | 3000 亿 |
 
-GPT-2 的四个尺寸（124M、350M、774M、1.5B）结构完全相同，只改 $$L$$、$$d$$、$$h$$。从 GPT-2 到现代的 Llama 等模型，主体结构没有变，改动集中在几个组件：RoPE 位置编码、RMSNorm、SwiGLU 激活、分组查询注意力（GQA），以及更长的上下文。这几项在[从 GPT-2 到 Llama](/deep-learning/gpt2-to-llama/)里逐个讲解和实现。
+GPT-2 的四个尺寸（1.24 亿、3.55 亿、7.74 亿、15.6 亿参数，精确计数见 [GPT-2 篇的背景部分](/deep-learning/gpt2-from-scratch/#gpt-2-是什么)）结构完全相同，只改 $$L$$、$$d$$、$$h$$。从 GPT-2 到现代的 Llama 等模型，主体结构没有变，改动集中在几个组件：RoPE 位置编码、RMSNorm、SwiGLU 激活、分组查询注意力（GQA），以及更长的上下文。这几项在[从 GPT-2 到 Llama](/deep-learning/gpt2-to-llama/)里逐个讲解和实现。
 
 ## 5. 生成：解码策略
 
@@ -455,7 +487,7 @@ def generate(model, idx, max_new_tokens, temperature=1.0, top_k=None, top_p=None
     return idx
 ```
 
-每生成一个 token 都要把整段前文重新算一遍，大部分计算是重复的。实际系统用 **KV Cache** 把前文的 K、V 存下来，每步只算新 token，见 [高效推理第 2 节](/deep-learning/efficient-inference/#2-kv-cache)。
+每生成一个 token 都要把整段前文重新算一遍，大部分计算是重复的。实际系统用 **KV Cache** 把前文的 K、V 存下来，每步只算新 token，原理和实现见[从 GPT-2 到 Llama 第 6.1 节](/deep-learning/gpt2-to-llama/#61-kv-cache生成时不重复计算)，显存和系统层面的优化见[高效推理篇第 2 节](/deep-learning/efficient-inference/#2-kv-cache)。
 
 ### 5.2 贪心和 beam search
 
@@ -522,7 +554,7 @@ $$
 
 即参数量和数据量应该**同比例**增长，**每个参数约 20 个训练 token**。Kaplan 的结论偏向大模型，一个主要原因是他们对所有模型用了同样长度的学习率调度，小模型在数据较多时没有被训练到最好。按 Chinchilla 配比训练的 Chinchilla 模型（700 亿参数、1.4 万亿 token）用和 Gopher 相同的算力，效果全面超过后者。
 
-**例子。** GPT-2 small（1.24 亿参数）的算力最优数据量约 $$20 \times 1.24 \times 10^8 \approx 25$$ 亿 token。build-nanogpt 用 100 亿 token 训练它，超出了这个配比，但能得到更好的小模型。
+**例子。** GPT-2 small（总参数 1.24 亿）的算力最优数据量约 $$20 \times 1.24 \times 10^8 \approx 25$$ 亿 token。build-nanogpt 用 100 亿 token 训练它，超出了这个配比，但能得到更好的小模型。
 
 ### 6.3 推理成本改变了配比
 
@@ -562,32 +594,19 @@ SFT 之后，模型就学会了“看到用户的问题，就以助手的身份�
 
 ### 7.3 RLHF：用人的偏好继续优化
 
-**为什么 SFT 还不够。** SFT 只能模仿示范：示范写得多好，模型最多学到多好；而且很多质量差异很难用示范写出来，例如“语气更得体”“不编造事实”“拒绝危险请求但不过度拒绝”。另一方面，人很容易比较两个回答哪个更好。RLHF（reinforcement learning from human feedback，基于人类反馈的强化学习）利用的就是这种比较信号。
+SFT 只能模仿示范，而“语气更得体”“不编造事实”这类差异很难写成示范；人却很容易比较两个回答哪个更好。RLHF（reinforcement learning from human feedback，基于人类反馈的强化学习）利用的就是这种比较信号。用强化学习的语言说，语言模型就是**策略** $$\pi_\theta$$：状态是提示 $$x$$ 加已生成的前文，动作是下一个 token，一个完整的回答 $$y$$ 写完后得到一个奖励 $$r(x, y)$$。InstructGPT [[5]](#ref-5) 的 RLHF 分两步：
 
-**用强化学习的语言描述语言模型。** 强化学习（RL）研究的是一个**智能体**怎样在环境里选择**动作**，以获得尽量多的**奖励**；智能体选择动作的规则叫**策略**（policy），记作 $$\pi$$。放到语言模型上：
-
-| RL 概念 | 在语言模型里 |
-|---|---|
-| 状态 | 提示 $$x$$ 加上已经生成的前文 |
-| 动作 | 下一个 token |
-| 策略 $$\pi_\theta$$ | 语言模型本身：给定状态，输出下一个 token 的分布 |
-| 一条轨迹 | 一个完整的回答 $$y$$ |
-| 奖励 | 回答写完后，对整个回答的一个打分 $$r(x, y)$$ |
-
-所以“优化策略”就是更新语言模型的参数，让它写出的回答得到更高的奖励。剩下的问题是奖励从哪来：不可能每采样一个回答都请人打分，于是先训练一个模型来模拟人的评判。InstructGPT [[5]](#ref-5) 的 RLHF 分两步：
-
-**第一步：训练奖励模型。**对同一个提示采样两个回答，人标注更好的 $$y_w$$（w 表示 win）和更差的 $$y_l$$（l 表示 lose）。奖励模型 $$r_\phi$$（通常从 SFT 模型初始化，把输出 $$V$$ 维 logits 的输出层换成一个输出标量分数的线性层）用 Bradley–Terry 损失训练：
+| 步骤 | 做什么 | 公式 | 详细讲解 |
+|---|---|---|---|
+| 1. 奖励模型 | 人对同一提示的两个回答标出更好的 $$y_w$$ 和更差的 $$y_l$$；奖励模型 $$r_\phi$$ 从 SFT 模型初始化，输出层换成一个标量，用 Bradley–Terry 损失训练 | [式 (9)](#eq-9) | [SFT 和 DPO 篇第 6.1 节](/deep-learning/sft-dpo/#61-rlhf-的目标) |
+| 2. 强化学习 | 用 PPO 最大化奖励，同时用 KL 惩罚防止策略离 SFT 模型 $$\pi_{\text{ref}}$$ 太远 | [式 (10)](#eq-10) | [GRPO 篇第 2 节](/deep-learning/grpo/#2-策略梯度)、[第 3 节](/deep-learning/grpo/#3-ppo) |
 
 <span id="eq-9"></span>
 
 $$
-\mathcal{L}_{\text{RM}} = -\log\sigma\big(r_\phi(x, y_w) - r_\phi(x, y_l)\big)
+\mathcal{L}_{\text{RM}} = -\log\sigma\big(r_\phi(x, y_w) - r_\phi(x, y_l)\big),\qquad \sigma(z) = \frac{1}{1 + e^{-z}}
 \tag{9}
 $$
-
-这里 $$\sigma(z) = 1/(1 + e^{-z})$$ 是 sigmoid 函数，把任意实数压到 $$(0, 1)$$。Bradley–Terry 模型原本用来给体育比赛排名：每个选手有一个实力分数，“A 赢 B”的概率由两人分数之差决定。用在这里，就是假设人选 $$y_w$$ 的概率是 $$\sigma\big(r(x, y_w) - r(x, y_l)\big)$$，[式 (9)](#eq-9) 就是这个概率的负对数似然。只用分数之差有两个好处：人只需要做“哪个更好”的比较，不必给出绝对分数（不同标注者的绝对分数很难统一）；奖励整体加一个常数不影响结果。数值例子：若 $$r(x, y_w) = 1.5$$、$$r(x, y_l) = 0.5$$，模型认为 $$y_w$$ 更好的概率是 $$\sigma(1) = 0.73$$，损失 $$-\ln 0.73 = 0.31$$；分差越大，损失越接近 0。更完整的讨论见 [SFT 和 DPO 篇第 6.1 节](/deep-learning/sft-dpo/#61-rlhf-的目标)。
-
-**第二步：强化学习。** 用 PPO（见[GRPO 篇第 3 节](/deep-learning/grpo/#3-ppo)）优化策略 $$\pi_\theta$$（即语言模型），最大化奖励，同时用 KL 惩罚防止它偏离 SFT 模型 $$\pi_{\text{ref}}$$ 太远：
 
 <span id="eq-10"></span>
 
@@ -596,17 +615,15 @@ $$
 \tag{10}
 $$
 
-**PPO 在做什么。** 奖励只在整个回答写完后才给出，而且对参数不可导（回答是采样出来的离散 token），所以不能像监督学习那样直接对奖励求梯度。策略梯度方法（[GRPO 篇第 2 节](/deep-learning/grpo/#2-策略梯度)）的思路是：采样一批回答，提高得分高于平均水平的回答中每个 token 的概率，降低得分低的回答的概率。PPO 在此基础上加了两样东西：一个价值网络，估计“平均水平”应该是多少；一个裁剪（clip）机制，限制每次更新时策略变化的幅度，防止一步走得太远把模型训坏。
-
-**KL 项是做什么的。** $$\mathrm{KL}(\pi_\theta \Vert \pi_{\text{ref}})$$ 衡量当前策略和 SFT 模型的输出分布差多远（KL 散度见[数学基础第 5 节](/deep-learning/math-foundation/#5-信息论熵交叉熵与-kl-散度)），$$\beta$$ 控制约束的强弱。它很重要：奖励模型只是人类偏好的近似，只在训练数据附近可靠。没有约束时，策略会找到奖励模型的漏洞，生成得分很高但实际很差的文本，这叫 **reward hacking**（奖励投机）。常见的例子是回答越写越长、堆砌客套话，因为奖励模型从标注数据里学到了“长回答更常被选中”。KL 项把策略拴在 SFT 模型附近，让它只在奖励模型还可信的范围内改进。
+- **奖励模型**只学两个回答的分数之差：人只需比较、不必给绝对分数，奖励整体平移也不影响结果。
+- **PPO（见[GRPO 篇第 3 节](/deep-learning/grpo/#3-ppo)）**：奖励对参数不可导，所以用策略梯度**（见[GRPO 篇第 2 节](/deep-learning/grpo/#2-策略梯度)）**，提高得分高于基线的回答的概率、降低低于基线的。基线由一个价值网络估计（来自 actor-critic 方法）；PPO 自己的贡献是**裁剪**，限制每次更新时策略变化的幅度。
+- **KL 项**（KL 散度见[数学基础第 6 节](/deep-learning/math-foundation/#6-信息论熵交叉熵与-kl-散度)）：奖励模型只在训练数据附近可靠，没有约束时策略会钻它的漏洞（如回答越写越长），这叫 **reward hacking**（奖励投机）。
 
 InstructGPT 的结果是：13 亿参数的 RLHF 模型，人类评估更喜欢它的回答，而不是 1750 亿参数的 GPT-3。
 
 ### 7.4 DPO：不训练奖励模型
 
-完整推导、梯度的含义和从零实现见 [SFT 和 DPO 篇第 6 节](/deep-learning/sft-dpo/#6-dpo-的推导)。
-
-RLHF 的工程很复杂：要同时维护策略、参考模型（见[SFT 和 DPO 篇第 6.5 节](/deep-learning/sft-dpo/#65-β-和参考模型)）、奖励模型和价值网络，PPO 也不太稳定。DPO（[Rafailov et al., 2023](https://arxiv.org/abs/2305.18290)）证明了 [式 (10)](#eq-10) 的最优策略可以用闭式表示，代回之后得到一个直接在偏好数据（见[SFT 和 DPO 篇第 5.2 节](/deep-learning/sft-dpo/#52-偏好从哪来)）上训练的损失：
+RLHF 要同时维护策略、参考模型（见[SFT 和 DPO 篇第 6.5 节](/deep-learning/sft-dpo/#65-β-和参考模型)）、奖励模型和价值网络，PPO 也不太稳定。DPO（[Rafailov et al., 2023](https://arxiv.org/abs/2305.18290)）证明了 [式 (10)](#eq-10) 的最优策略有闭式解，于是奖励可以写成策略的函数；代回 [式 (9)](#eq-9) 后，奖励模型和强化学习都消失了，只剩一个直接在偏好对（见[SFT 和 DPO 篇第 5.2 节](/deep-learning/sft-dpo/#52-偏好从哪来)）上训练的损失：
 
 <span id="eq-11"></span>
 
@@ -615,7 +632,7 @@ $$
 \tag{11}
 $$
 
-形式上和 [式 (9)](#eq-9) 一样，只是“奖励”换成了策略和参考模型的对数概率比。训练只需要两个模型的前向，像普通的监督学习一样简单，因此被广泛使用。
+形式上和 [式 (9)](#eq-9) 一样，只是“奖励”换成了策略和参考模型的对数概率比；训练只需要两个模型的前向，像监督学习一样简单。推导、梯度的含义和从零实现见 [SFT 和 DPO 篇第 6 节](/deep-learning/sft-dpo/#6-dpo-的推导)。
 
 ### 7.5 小结
 
@@ -629,7 +646,7 @@ $$
 
 ## 8. 实验：Tiny Shakespeare 上的分词和 n-gram 语言模型
 
-数据是 Tiny Shakespeare（莎士比亚剧本，111.5 万个字符），前 90% 训练，后 10% 验证。分词器是本文第 3 节的字节级 BPE（GPT-2 的正则预切分），在训练集上学到 4096 个 token；更小的词表取合并列表的前缀。全部实验在 CPU 上约 1 分钟。
+数据是 Tiny Shakespeare（莎士比亚剧本，111.5 万个字符），前 90% 训练，后 10% 验证。分词器是本文第 3 节的字节级 BPE（GPT-2 的正则预切分），在训练集上学到 4096 个 token；更小的词表取合并列表的前缀。用 1024 的词表分词后，训练集是 411,158 个 token，验证集是 49,416 个 token（[GPT-2 篇第 11 节](/deep-learning/gpt2-from-scratch/#11-实验在-tiny-shakespeare-上训练小-gpt)用的就是这一份分词）。全部实验在 CPU 上约 1 分钟。
 
 ![BPE 词表大小与序列长度；n-gram 语言模型的训练和验证损失](/deep-learning/assets/llm-basics/bpe_ngram.png)
 
@@ -655,7 +672,7 @@ $$
 | BPE-1024，验证 | 3.65 | **2.63** | 2.84 | 3.44 | 3.85 | 4.07 |
 
 1. **上下文越长，训练损失越低，但验证损失先降后升。** 字节级在 $$n = 4$$（看前 3 个字符）时验证最好，BPE 在 $$n = 2$$（看前 1 个 token）时最好。再长的上下文组合在训练集里大多只出现过一两次，模型只是在背训练集，遇到新组合就只能靠平滑猜。这就是 n-gram 的根本限制：**它不能在相似的上下文之间共享统计**。
-2. **BPE 让同样的 $$n$$ 覆盖更长的文本**：一个 BPE token 平均约 2.3 个字符，所以 BPE 的 2-gram 已经和字节级的 4-gram 差不多好。但 BPE 的组合数也多得多，过拟合（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-欠拟合过拟合与泛化)）来得更早。
+2. **BPE 让同样的 $$n$$ 覆盖更长的文本**：一个 BPE token 平均约 2.3 个字符，所以 BPE 的 2-gram 已经和字节级的 4-gram 差不多好。但 BPE 的组合数也多得多，过拟合（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-欠拟合过拟合与泛化)）来得更早。
 3. **最好的 n-gram 是约 2.6 bpc。** [GPT-2 从零实现第 11 节](/deep-learning/gpt2-from-scratch/#11-实验在-tiny-shakespeare-上训练小-gpt)用一个 290 万参数的小 GPT 在同样的数据上训练，验证集降到 2.20 bpc：神经网络把“见过的上下文”推广到“相似的上下文”，这正是 n-gram 做不到的。
 
 ### 8.3 采样
@@ -689,17 +706,17 @@ $$
 2. 语言模型的训练损失和分类网络的交叉熵有什么关系？一个刚初始化的 GPT-2 损失应该是多少？
 3. 为什么比较不同分词器的模型时要用每字符比特数，而不是每 token 的损失？
 4. Transformer 为什么一次前向就能算出整条序列所有位置的损失？输入和目标是怎样对应的？
-5. BPE 训练的每一步做什么？编码新文本时，合并的顺序为什么重要？
-6. GPT-2 为什么用字节级 BPE？为什么要先用正则预切分？
-7. 举两个由分词造成的 LLM 行为问题。
-8. pre-LN 和 post-LN 有什么区别？现代 LLM 为什么都用 pre-LN？
-9. 推导一个 block 约 $$12d^2$$ 个参数，以及训练计算量约 $$6ND$$。
-10. 温度、top-k、top-p 分别怎样改变采样分布？top-p 比 top-k 好在哪里？
-11. Chinchilla 的结论是什么？为什么实际的模型经常用远多于“每参数 20 个 token”的数据？
-12. SFT 和预训练的损失有什么异同？RLHF 里的 KL 项起什么作用？DPO 省掉了什么？
-13. 什么是 teacher forcing？它带来的训练和生成之间的不一致是什么？
-14. 参数量翻一倍，Kaplan scaling law 预测损失大约下降多少？为什么说幂律的价值在于外推？
-15. 用强化学习的术语描述语言模型：状态、动作、策略、奖励分别是什么？奖励模型为什么用 Bradley–Terry 形式，只学两个回答的分数之差？
+5. 什么是 teacher forcing？它带来的训练和生成之间的不一致是什么？
+6. BPE 训练的每一步做什么？编码新文本时，合并的顺序为什么重要？
+7. GPT-2 为什么用字节级 BPE？为什么要先用正则预切分？
+8. 举两个由分词造成的 LLM 行为问题。
+9. pre-LN 和 post-LN 有什么区别？现代 LLM 为什么都用 pre-LN？
+10. 推导一个 block 约 $$12d^2$$ 个参数，以及训练计算量约 $$6ND$$。
+11. 温度、top-k、top-p 分别怎样改变采样分布？top-p 比 top-k 好在哪里？
+12. 参数量翻一倍，Kaplan scaling law 预测损失大约下降多少？为什么说幂律的价值在于外推？
+13. Chinchilla 的结论是什么？为什么实际的模型经常用远多于“每参数 20 个 token”的数据？
+14. SFT 和预训练的损失有什么异同？RLHF 里的 KL 项起什么作用？DPO 省掉了什么？
+15. RLHF 的两步分别训练什么？奖励模型为什么只学两个回答的分数之差？PPO 相对普通的策略梯度多了什么？
 
 <details markdown="1">
 <summary>参考答案</summary>
@@ -708,17 +725,17 @@ $$
 2. 每个位置是一个 $$V$$ 类分类，正确类别是真实的下一个 token，损失就是这些交叉熵的平均。初始化时输出接近均匀分布，损失约 $$\ln 50257 \approx 10.8$$。
 3. 不同分词器的 token 长度不同：token 越长，每个 token 包含的信息越多，每 token 的损失自然越大。按字符归一化之后衡量的是“压缩同一段文本需要多少比特”，可以直接比较。
 4. 因果掩码保证位置 $$t$$ 只依赖 $$x_{\le t}$$，所以每个位置的输出都是一个合法的“给定前文的预测”，彼此不泄露答案。输入是 `idx[:, :-1]`，目标是 `idx[:, 1:]`，位置 $$t$$ 的输出预测 $$x_{t+1}$$。
-5. 统计所有相邻对的出现次数，把最频繁的一对合并成新 token 并记下规则。编码时要按学到的顺序应用合并，否则得到的切分和训练时不一致，同一段文本会被编成模型没见过的 token 序列。
-6. 字节级保证任何文本都能表示，没有未登录词，基础词表只有 256。预切分让合并不跨越词、数字和标点的边界，避免学出 `dog.`、`dog!` 这样的冗余 token。
-7. 数单词中的字母（模型看到的是子词编号，不是字母）；算术（数字被切成长短不一的片段）；非英语的 token 数更多；提示末尾的空格改变切分。
-8. pre-LN 把 LayerNorm 放在子层之前，残差路径是纯粹的恒等映射；post-LN 在残差相加之后归一化。pre-LN 的梯度可以沿恒等路径直接传到底层，深层网络训练更稳定，对学习率预热（见[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-学习率调度)）的依赖更小。
-9. 注意力有 $$W_Q, W_K, W_V, W_O$$ 四个 $$d \times d$$ 矩阵，共 $$4d^2$$；MLP 有 $$d \times 4d$$ 和 $$4d \times d$$ 两个矩阵，共 $$8d^2$$。前向每个参数每 token 一次乘加，即 $$2N$$ FLOPs；反向对激活和权重各求一次梯度，约 $$4N$$；合计 $$6N$$ 每 token，乘以 $$D$$。
-10. 温度缩放 logits，控制分布的尖锐程度；top-k 只保留概率最大的 $$k$$ 个；top-p 保留累计概率达到 $$p$$ 的最小集合。top-p 的候选数随分布自适应：分布尖时只留很少几个，分布平时保留更多。
-11. 给定算力时，参数量和数据量应同比例增长，大约每参数 20 个 token。这只最小化了训练成本；模型上线后的推理成本和参数量成正比，所以训练一个更小但数据更多的模型，总成本更低。
-12. 损失形式相同，都是下一个 token 的交叉熵；SFT 用对话格式的示范数据，只在回答部分算损失。KL 项让策略不要离 SFT 模型太远，防止利用奖励模型的漏洞、生成退化的文本。DPO 省掉了单独的奖励模型和 PPO 的强化学习循环，直接在偏好对上做监督式训练。
-13. 训练时，预测每个位置所用的前文都是训练文本里的真实 token，而不是模型自己生成的 token。生成时前文来自模型自己，前面一步出错，后面面对的就是训练时没见过的前文，错误可能累积（exposure bias）。
-14. 损失乘以 $$2^{-0.076} \approx 0.95$$，约下降 5%。在对数坐标下幂律是一条直线，用一批小模型拟合出直线，就能在训练大模型之前预测它的损失，从而决定投入多大规模。
-15. 状态是提示加已生成的前文，动作是下一个 token，策略是语言模型本身，奖励是对完整回答的打分。人更擅长比较两个回答而不是给绝对分数，不同标注者的绝对分数也难以统一；只用分数之差，奖励整体平移不影响结果。
+5. 训练时，预测每个位置所用的前文都是训练文本里的真实 token，而不是模型自己生成的 token。生成时前文来自模型自己，前面一步出错，后面面对的就是训练时没见过的前文，错误可能累积（exposure bias）。
+6. 统计所有相邻对的出现次数，把最频繁的一对合并成新 token 并记下规则。编码时要按学到的顺序应用合并，否则得到的切分和训练时不一致，同一段文本会被编成模型没见过的 token 序列。
+7. 字节级保证任何文本都能表示，没有未登录词，基础词表只有 256。预切分让合并不跨越词、数字和标点的边界，避免学出 `dog.`、`dog!` 这样的冗余 token。
+8. 数单词中的字母（模型看到的是子词编号，不是字母）；算术（数字被切成长短不一的片段）；非英语的 token 数更多；提示末尾的空格改变切分。
+9. pre-LN 把 LayerNorm 放在子层之前，残差路径是纯粹的恒等映射；post-LN 在残差相加之后归一化。pre-LN 的梯度可以沿恒等路径直接传到底层，深层网络训练更稳定，对学习率预热（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-学习率调度)）的依赖更小。
+10. 注意力有 $$W_Q, W_K, W_V, W_O$$ 四个 $$d \times d$$ 矩阵，共 $$4d^2$$；MLP 有 $$d \times 4d$$ 和 $$4d \times d$$ 两个矩阵，共 $$8d^2$$。前向每个参数每 token 一次乘加，即 $$2N$$ FLOPs；反向对激活和权重各求一次梯度，约 $$4N$$；合计 $$6N$$ 每 token，乘以 $$D$$。
+11. 温度缩放 logits，控制分布的尖锐程度；top-k 只保留概率最大的 $$k$$ 个；top-p 保留累计概率达到 $$p$$ 的最小集合。top-p 的候选数随分布自适应：分布尖时只留很少几个，分布平时保留更多。
+12. 损失乘以 $$2^{-0.076} \approx 0.95$$，约下降 5%。在对数坐标下幂律是一条直线，用一批小模型拟合出直线，就能在训练大模型之前预测它的损失，从而决定投入多大规模。
+13. 给定算力时，参数量和数据量应同比例增长，大约每参数 20 个 token。这只最小化了训练成本；模型上线后的推理成本和参数量成正比，所以训练一个更小但数据更多的模型，总成本更低。
+14. 损失形式相同，都是下一个 token 的交叉熵；SFT 用对话格式的示范数据，只在回答部分算损失。KL 项让策略不要离 SFT 模型太远，防止利用奖励模型的漏洞、生成退化的文本。DPO 省掉了单独的奖励模型和 PPO 的强化学习循环，直接在偏好对上做监督式训练。
+15. 先用偏好对和 Bradley–Terry 损失训练奖励模型，再把语言模型当作策略，用 PPO 最大化奖励并加 KL 约束。人更擅长比较两个回答而不是给绝对分数，不同标注者的绝对分数也难统一；只用分数之差，奖励整体平移不影响结果。价值网络作为基线来自 actor-critic 方法，PPO 自己的贡献是裁剪：限制每次更新时策略变化的幅度。
 
 </details>
 

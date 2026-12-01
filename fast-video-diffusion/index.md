@@ -43,7 +43,7 @@ description: "Key techniques behind real-time video diffusion (e.g. Meta Muse re
 
 视频扩散模型的画质已经很好，但通常要几十步去噪，每一步还要为 CFG（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)）多跑一两次网络，并且一次生成整段视频，必须等全部生成完才能播放。实时视频（例如对话式数字人）要求**边生成边播放**，每一帧只能负担几次网络调用。
 
-Meta 的 Muse 实时数字人（见 [Muse Realtime Avatar 技术解析](/deep-learning/muse-realtime-avatar/)）是一个典型例子：它把一个 40 步、三路 CFG 的双向视频模型，蒸馏成 2 步、不用 CFG 的块因果模型，再加上 4-bit 量化（见[高效推理第 5 节](/deep-learning/efficient-inference/#5-量化)）和 CUDA Graph，在一张 GB200 上跑到 25 fps。它的博客点名了 self-forcing、distribution matching distillation（DMD）、CFG、Diffusion Transformer（DiT，见[DiT 篇第 2 节](/deep-learning/dit/#2-整体结构和前向过程)）、4-bit 量化感知训练和 CUDA Graph，但没有引用论文。本文把这些技术逐个讲清楚：每一项解决什么问题、核心公式是什么、代价是什么。
+Meta 的 Muse 实时数字人（见 [Muse Realtime Avatar 技术解析](/deep-learning/muse-realtime-avatar/)）是一个典型例子：它把一个 40 步、三路 CFG 的双向视频模型（教师，teacher），蒸馏成 2 步、不用 CFG 的块因果模型（学生，student），再加上 4-bit 量化（见[高效推理第 5 节](/deep-learning/efficient-inference/#5-量化)）和 CUDA Graph，在一张 GB200 上跑到 25 fps。它的博客点名了 self-forcing、distribution matching distillation（DMD）、CFG、Diffusion Transformer（DiT，见[DiT 篇第 2 节](/deep-learning/dit/#2-整体结构和前向过程)）、4-bit 量化感知训练和 CUDA Graph，但没有引用论文。本文把这些技术逐个讲清楚：每一项解决什么问题、核心公式是什么、代价是什么。
 
 ## 参考资料
 
@@ -53,7 +53,7 @@ Meta 的 Muse 实时数字人（见 [Muse Realtime Avatar 技术解析](/deep-le
 - <a id="ref-2"></a>**[2] DMD 的改进版（DMD2）**：Tianwei Yin, Michaël Gharbi, Taesung Park, Richard Zhang, Eli Shechtman, Frédo Durand, William T. Freeman. *Improved Distribution Matching Distillation for Fast Image Synthesis*. NeurIPS 2024. [arXiv:2405.14867](https://arxiv.org/abs/2405.14867)，[代码](https://github.com/tianweiy/DMD2)
 - <a id="ref-3"></a>**[3] 因果视频扩散的基础**：Boyuan Chen, Diego Martí Monsó, Yilun Du, Max Simchowitz, Russ Tedrake, Vincent Sitzmann. *Diffusion Forcing: Next-token Prediction Meets Full-Sequence Diffusion*. NeurIPS 2024. [arXiv:2407.01392](https://arxiv.org/abs/2407.01392)
 - <a id="ref-4"></a>**[4] 双向教师蒸馏成因果学生（CausVid）**：Tianwei Yin, Qiang Zhang, Richard Zhang, William T. Freeman, Frédo Durand, Eli Shechtman, Xun Huang. *From Slow Bidirectional to Fast Autoregressive Video Diffusion Models*. CVPR 2025. [arXiv:2412.07772](https://arxiv.org/abs/2412.07772)，[代码](https://github.com/tianweiy/CausVid)
-- <a id="ref-5"></a>**[5] 训练时就按推理方式生成（Self-Forcing）**：Xun Huang, Zhengqi Li, Guande He, Mingyuan Zhou, Eli Shechtman. *Self Forcing: Bridging the Train-Test Gap in Autoregressive Video Diffusion*. 2025. [arXiv:2506.08009](https://arxiv.org/abs/2506.08009)，[代码](https://github.com/guandeh17/Self-Forcing)（基于 Wan 1.3B，单卡可以跑推理，适合动手实验）
+- <a id="ref-5"></a>**[5] 训练时就按推理方式生成（Self-Forcing）**：Xun Huang, Zhengqi Li, Guande He, Mingyuan Zhou, Eli Shechtman. *Self Forcing: Bridging the Train-Test Gap in Autoregressive Video Diffusion*. NeurIPS 2025. [arXiv:2506.08009](https://arxiv.org/abs/2506.08009)，[代码](https://github.com/guandeh17/Self-Forcing)（基于 Wan 1.3B，单卡可以跑推理，适合动手实验）
 - <a id="ref-6"></a>**[6] CFG 蒸馏**：Chenlin Meng, Robin Rombach, Ruiqi Gao, Diederik Kingma, Stefano Ermon, Jonathan Ho, Tim Salimans. *On Distillation of Guided Diffusion Models*. CVPR 2023. [arXiv:2210.03142](https://arxiv.org/abs/2210.03142)
 
 ## 背景
@@ -63,10 +63,10 @@ Meta 的 Muse 实时数字人（见 [Muse Realtime Avatar 技术解析](/deep-le
 ### 前置知识
 
 - **CFG**：$$\hat v = v_u + w(v_c - v_u)$$，每步要做有条件、无条件两次网络调用。见 [Flow Matching 第 6.2 节](/deep-learning/flow-matching/#62-采样eulerheun-和-cfg)、[Stable Diffusion 第 8 节](/deep-learning/stable-diffusion/#8-推理全流程与-cfg)。
-- **Score 和 Tweedie 公式**：去噪网络预测的干净样本 $$\hat x_0$$ 可以换算成 score $$\nabla_x\log p_t(x)$$。DMD 的梯度就是两个 score 之差。见 [数学基础第 8.4 节](/deep-learning/math-foundation/#84-tweedie-公式预测噪声等价于估计-score)、[Score SDE 第 2.2 节](/deep-learning/score-sde/#22-去噪-score-matching)。
-- **反向 KL**：$$\mathrm{KL}(q\,\Vert\,p)$$ 偏向“锁定”部分模式，生成清晰但多样性偏低。见 [数学基础第 5.3 节](/deep-learning/math-foundation/#53-前向-kl-与反向-kl)。
+- **Score 和 Tweedie 公式**：去噪网络预测的干净样本 $$\hat x_0$$ 可以换算成 score $$\nabla_x\log p_t(x)$$。DMD 的梯度就是两个 score 之差。见 [数学基础第 9.4 节](/deep-learning/math-foundation/#94-tweedie-公式预测噪声等价于估计-score)、[Score SDE 第 2.2 节](/deep-learning/score-sde/#22-去噪-score-matching)。
+- **反向 KL**：$$\mathrm{KL}(q\,\Vert\,p)$$ 偏向“锁定”部分模式，生成清晰但多样性偏低。见 [数学基础第 6.3 节](/deep-learning/math-foundation/#63-前向-kl-与反向-kl)。
 - **沿轨迹的少步方法**：渐进式蒸馏、Reflow、一致性模型，见 [一致性模型](/deep-learning/consistency-models/)。DMD 走的是另一条路：不要求逐点对应，只匹配分布。
-- **主干网络**：视频模型普遍是“时空 VAE（见[VAE 篇第 3 节](/deep-learning/generative-models-1-vae/#3-vae-原理推导)）+ DiT + Flow Matching”，例如 Meta Movie Gen（[arXiv:2410.13720](https://arxiv.org/abs/2410.13720)）和 Wan（[arXiv:2503.20314](https://arxiv.org/abs/2503.20314)）。见 [DiT](/deep-learning/dit/)、[Flow Matching](/deep-learning/flow-matching/)。
+- **主干网络**：视频模型普遍是“时空 VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）+ DiT + Flow Matching”，例如 Meta Movie Gen（[arXiv:2410.13720](https://arxiv.org/abs/2410.13720)）和 Wan（[arXiv:2503.20314](https://arxiv.org/abs/2503.20314)）。见 [DiT](/deep-learning/dit/)、[Flow Matching](/deep-learning/flow-matching/)。
 - **KV Cache 和 FlashAttention**：见 [高效推理第 2 节](/deep-learning/efficient-inference/#2-kv-cache)、[第 3 节](/deep-learning/efficient-inference/#3-flashattention)。因果视频模型把 KV Cache 带回了扩散模型。
 
 ### 为什么实时视频难：一笔算力账
@@ -152,7 +152,7 @@ print(a.item(), b.item())                      # 约 2.0、0.5：学生分布和
 <figcaption><b>图 1　从 CFG 和 score distillation 到流式视频生成的技术谱系。</b> 方框下是 arXiv 编号。Muse 博客点名的是 DMD 和 Self-Forcing 两个节点，其余是理解它们需要的上下游。</figcaption>
 </figure>
 
-| 节 | 内容 | 关键结论 |
+| 节 | 内容 | 要点 |
 |---|---|---|
 | 1 | 符号约定 | $$x_t = \alpha_t x + \sigma_t\epsilon$$；real / fake 两个 score |
 | 2 | CFG 与 CFG 蒸馏 | 多条件 CFG 每步 3 次调用；蒸馏后推理不需要 CFG |
@@ -165,19 +165,22 @@ print(a.item(), b.item())                      # 约 2.0、0.5：学生分布和
 
 ## 1. 符号约定
 
-| 符号 | 含义 |
-|---|---|
-| $$z$$ | 学生的输入噪声 |
-| $$G_\theta$$ | 学生生成器（1–4 步），$$x = G_\theta(z)$$ |
-| $$x_t = \alpha_t x + \sigma_t\epsilon$$ | 把样本加噪到时刻 $$t$$。直线路径下 $$\alpha_t = 1 - t$$、$$\sigma_t = t$$（和 [Score SDE](/deep-learning/score-sde/) 篇的记号相同） |
-| $$p_{\text{real},t}$$、$$p_{\text{fake},t}$$ | 教师分布、学生分布加噪到 $$t$$ 之后的分布 |
-| $$s_{\text{real}}$$、$$s_{\text{fake}}$$ | 这两个分布的 score $$\nabla_x\log p_t(x)$$ |
-| $$\mu_{\text{real}}$$、$$\mu_{\text{fake}}$$ | 冻结的教师网络、在线训练的 fake 网络预测的干净样本 $$\hat x_0$$ |
-| $$\phi$$ | fake score 网络的参数 |
-| $$c$$；$$r$$、$$a$$ | 条件；数字人里的参考图和音频 |
-| $$w$$；$$s_r$$、$$s_a$$ | CFG 强度；多条件 CFG 里参考图和音频各自的强度 |
-| $$\varnothing$$ | 空条件 |
-| 块（chunk） | 自回归视频一次生成的若干帧（Muse 是 8 帧） |
+| 公式符号 | 含义 | 代码变量 | shape |
+|---|---|---|---|
+| $$z$$ | 学生的输入噪声 | `z` | `(B, C, H, W)` |
+| $$G_\theta$$ | 学生生成器（1–4 步），$$x = G_\theta(z)$$ | `G`、`x` | `x`：`(B, C, H, W)` |
+| $$x_t = \alpha_t x + \sigma_t\epsilon$$ | 把样本加噪到时刻 $$t$$。直线路径下 $$\alpha_t = 1 - t$$、$$\sigma_t = t$$（和 [Score SDE](/deep-learning/score-sde/) 篇的记号相同） | `x_t`、`alpha[t]`、`sigma[t]` | `(B, C, H, W)` |
+| $$p_{\text{real},t}$$、$$p_{\text{fake},t}$$ | 教师分布、学生分布加噪到 $$t$$ 之后的分布 | | |
+| $$s_{\text{real}}$$、$$s_{\text{fake}}$$ | 这两个分布的 score $$\nabla_x\log p_t(x)$$ | | |
+| $$\mu_{\text{real}}$$、$$\mu_{\text{fake}}$$ | 冻结的教师网络、在线训练的 fake 网络预测的干净样本 $$\hat x_0$$ | `mu_real`、`mu_fake` | `(B, C, H, W)` |
+| $$\psi$$ | fake score 网络的参数 | `fake` 的参数 | |
+| $$\lambda_t$$ | DMD 梯度里各噪声水平（各样本）的权重 | `weight` | `(B, 1, 1, 1)` |
+| $$c$$；$$r$$、$$a$$ | 条件；数字人里的参考图和音频 | `cond` | |
+| $$w$$；$$s_r$$、$$s_a$$ | CFG 强度；多条件 CFG 里参考图和音频各自的强度 | | 标量 |
+| $$\varnothing$$ | 空条件 | | |
+| 块（chunk） | 自回归视频一次生成的若干帧（Muse 是 8 帧） | | |
+
+代码里的形状按图像写成 `(B, C, H, W)`；视频多一个时间维，变成 `(B, C, T, H, W)`。
 
 ## 2. CFG 与 CFG 蒸馏
 
@@ -229,7 +232,7 @@ DMD（Distribution Matching Distillation）[[1]](#ref-1) 训练一个一步或�
 
 传统的蒸馏让学生逐点模仿教师：同一个噪声输入，学生的输出要和教师解完 ODE 的结果一样（渐进式蒸馏、一致性模型都是这类）。这要求学生一步学会一条弯曲轨迹的终点，很难，步数很少时画面容易糊。
 
-DMD 换了一个目标：**不要求每个样本和教师一样，只要求学生生成的所有样本，整体分布和教师的分布一样**。两个分布的差距用 KL 散度（见[数学基础第 5.2 节](/deep-learning/math-foundation/#52-kl-散度)）衡量，而 KL 散度对学生参数的梯度，恰好可以用两个扩散模型（score 函数）之差来算。
+DMD 换了一个目标：**不要求每个样本和教师一样，只要求学生生成的所有样本，整体分布和教师的分布一样**。两个分布的差距用 KL 散度（见[数学基础第 6.2 节](/deep-learning/math-foundation/#62-kl-散度)）衡量，而 KL 散度对学生参数的梯度，恰好可以用两个扩散模型（score 函数）之差来算。
 
 ### 3.2 公式
 
@@ -243,16 +246,16 @@ x_t = \alpha_t\,G_\theta(z) + \sigma_t\,\epsilon,\qquad
 \tag{3}
 $$
 
-注意这是**反向 KL**：期望在学生分布下取（[数学基础第 5.3 节](/deep-learning/math-foundation/#53-前向-kl-与反向-kl)）。对 $$\theta$$ 求导，KL 散度的梯度只依赖两个分布的 score 之差：
+注意这是**反向 KL**：期望在学生分布下取（[数学基础第 6.3 节](/deep-learning/math-foundation/#63-前向-kl-与反向-kl)）。对 $$\theta$$ 求导，KL 散度的梯度只依赖两个分布的 score 之差：
 
 <span id="eq-4"></span>
 
 $$
-\nabla_\theta\mathcal{L} = \mathbb{E}_{z,t,\epsilon}\Big[w_t\,\big(s_{\text{fake}}(x_t, t) - s_{\text{real}}(x_t, t)\big)^{\top}\,\frac{\partial x_t}{\partial\theta}\Big]
+\nabla_\theta\mathcal{L} = \mathbb{E}_{z,t,\epsilon}\Big[\lambda_t\,\big(s_{\text{fake}}(x_t, t) - s_{\text{real}}(x_t, t)\big)^{\top}\,\frac{\partial x_t}{\partial\theta}\Big]
 \tag{4}
 $$
 
-**推导要点。** $$\mathrm{KL}(p_\theta\Vert p) = \mathbb{E}_{x\sim p_\theta}[\log p_\theta(x) - \log p(x)]$$。把 $$x$$ 写成 $$x = g_\theta(\text{噪声})$$ 再对 $$\theta$$ 求导（重参数化），得到两项：一项是 $$\nabla_x(\log p_\theta - \log p)\cdot\partial x/\partial\theta$$，就是上式；另一项是 $$\mathbb{E}_{x\sim p_\theta}[\nabla_\theta\log p_\theta(x)]$$，它等于 $$\nabla_\theta\int p_\theta = 0$$。$$w_t$$ 是各噪声水平的权重。
+**推导要点。** $$\mathrm{KL}(p_\theta\Vert p) = \mathbb{E}_{x\sim p_\theta}[\log p_\theta(x) - \log p(x)]$$。把 $$x$$ 写成 $$x = g_\theta(\text{噪声})$$ 再对 $$\theta$$ 求导（重参数化），得到两项：一项是 $$\nabla_x(\log p_\theta - \log p)\cdot\partial x/\partial\theta$$，就是上式；另一项是 $$\mathbb{E}_{x\sim p_\theta}[\nabla_\theta\log p_\theta(x)]$$，它等于 $$\nabla_\theta\int p_\theta = 0$$。$$\lambda_t$$ 是各噪声水平的权重。DMD 论文写成对 $$\partial G_\theta/\partial\theta$$ 求导，因为 $$\partial x_t/\partial\theta = \alpha_t\,\partial G_\theta/\partial\theta$$，两种写法只差一个并入 $$\lambda_t$$ 的系数 $$\alpha_t$$。
 
 扩散模型本身就是 score 估计器。若去噪网络 $$\mu(x_t, t)$$ 预测干净样本，由 Tweedie 公式 $$s(x_t) = -\big(x_t - \alpha_t\,\mu(x_t, t)\big)/\sigma_t^2$$，所以
 
@@ -273,7 +276,7 @@ $$
 <span id="eq-6"></span>
 
 $$
-\min_\phi\ \mathbb{E}_{z,t,\epsilon}\,\big\Vert\mu_{\text{fake},\phi}(x_t, t) - \mathrm{sg}(x)\big\Vert^2,\qquad x = G_\theta(z)
+\min_\psi\ \mathbb{E}_{z,t,\epsilon}\,\big\Vert\mu_{\text{fake},\psi}(x_t, t) - \mathrm{sg}(x)\big\Vert^2,\qquad x = G_\theta(z)
 \tag{6}
 $$
 
@@ -282,11 +285,11 @@ $$\mathrm{sg}$$ 是停止梯度。学生在变，fake score 要一直跟着更�
 <figure class="fvd">
 <svg viewBox="0 0 1040 340" role="img" aria-label="DMD 训练示意">
  <rect class="io" x="20" y="120" width="90" height="50" rx="8"/><text class="lbl" x="65" y="150" text-anchor="middle">噪声 z</text>
- <rect class="green" x="140" y="110" width="150" height="70" rx="8" style="stroke-width:2.2"/><text class="lbl" x="215" y="138" text-anchor="middle">Student G_θ</text><text class="xs" x="215" y="158" text-anchor="middle">1–4 步生成</text>
+ <rect class="green" x="140" y="110" width="150" height="70" rx="8" style="stroke-width:2.2"/><text class="lbl" x="215" y="138" text-anchor="middle">学生 G_θ</text><text class="xs" x="215" y="158" text-anchor="middle">1–4 步生成</text>
  <rect class="blue" x="320" y="120" width="110" height="50" rx="8"/><text class="lbl" x="375" y="150" text-anchor="middle">样本 x</text>
  <rect class="box" x="460" y="115" width="130" height="60" rx="8"/><text class="lbl" x="525" y="140" text-anchor="middle">随机加噪到 t</text><text class="xs" x="525" y="160" text-anchor="middle">x_t = α_t x + σ_t ε</text>
- <rect class="blue" x="630" y="40" width="200" height="60" rx="8"/><text class="lbl" x="730" y="65" text-anchor="middle">Real score μ_real</text><text class="xs" x="730" y="85" text-anchor="middle">冻结 teacher（含 CFG）</text>
- <rect class="warm" x="630" y="190" width="200" height="60" rx="8"/><text class="lbl" x="730" y="215" text-anchor="middle">Fake score μ_fake</text><text class="xs" x="730" y="235" text-anchor="middle">在线训练，追踪 student 分布</text>
+ <rect class="blue" x="630" y="40" width="200" height="60" rx="8"/><text class="lbl" x="730" y="65" text-anchor="middle">Real score μ_real</text><text class="xs" x="730" y="85" text-anchor="middle">冻结的教师（含 CFG）</text>
+ <rect class="warm" x="630" y="190" width="200" height="60" rx="8"/><text class="lbl" x="730" y="215" text-anchor="middle">Fake score μ_fake</text><text class="xs" x="730" y="235" text-anchor="middle">在线训练，追踪学生分布</text>
  <rect class="violet" x="860" y="110" width="165" height="70" rx="8"/><text class="lbl" x="942" y="138" text-anchor="middle">μ_fake − μ_real</text><text class="xs" x="942" y="158" text-anchor="middle">= 梯度方向</text>
  <path class="arr" d="M110 145 H138" marker-end="url(#ah)"/>
  <path class="arr" d="M290 145 H318" marker-end="url(#ah)"/>
@@ -296,11 +299,11 @@ $$\mathrm{sg}$$ 是停止梯度。学生在变，fake score 要一直跟着更�
  <path class="arr a" d="M830 70 H900 V108" marker-end="url(#ah-a)"/>
  <path class="arr w" d="M830 220 H900 V182" marker-end="url(#ah-w)"/>
  <path class="arr g dash" d="M942 180 V300 H215 V182" marker-end="url(#ah-g)"/>
- <text class="sm" x="580" y="318" text-anchor="middle" style="fill:var(--green)">只更新 student（梯度经 x_t 回传到 G_θ）</text>
+ <text class="sm" x="580" y="318" text-anchor="middle" style="fill:#3f7a4f">只更新学生（梯度经 x_t 回传到 G_θ）</text>
  <path class="arr w dash" d="M375 170 V270 H730 V252" marker-end="url(#ah-w)"/>
- <text class="xs" x="520" y="264" text-anchor="middle">用 student 样本做去噪训练</text>
+ <text class="xs" x="520" y="264" text-anchor="middle">用学生样本做去噪训练</text>
 </svg>
-<figcaption><b>图 2　DMD 训练示意。</b> student 生成样本并加噪，冻结的 teacher 和在线训练的 fake 模型分别去噪，两者之差作为 student 的梯度。fake 模型另外用 student 的样本做普通去噪训练，始终跟踪 student 当前的分布。</figcaption>
+<figcaption><b>图 2　DMD 训练示意。</b> 学生生成样本并加噪，冻结的教师和在线训练的 fake 模型分别去噪，两者之差作为学生的梯度。fake 模型另外用学生的样本做普通去噪训练，始终跟踪学生当前的分布。</figcaption>
 </figure>
 
 ### 3.4 训练流程
@@ -315,8 +318,9 @@ for step in range(num_steps):
     with torch.no_grad():
         mu_real = teacher_cfg(x_t, t, cond)     # 冻结的教师，带 CFG
         mu_fake = fake(x_t, t, cond)            # 当前的 fake score
-        w = 1.0 / (x - mu_real).abs().mean(dim=(1, 2, 3), keepdim=True)   # 归一化权重
-        grad = w * (mu_fake - mu_real)          # 式 (5)，常数系数并入 w
+        # 归一化权重 λ_t
+        weight = 1.0 / (x - mu_real).abs().mean(dim=(1, 2, 3), keepdim=True)
+        grad = weight * (mu_fake - mu_real)     # 式 (5)，常数系数并入 weight
 
     # 伪目标：0.5·||x − sg(x − grad)||² 对 x 的梯度正好是 grad
     loss_G = 0.5 * ((x - (x - grad).detach()) ** 2).sum()
@@ -342,7 +346,7 @@ Muse 博客报告 2 步学生对 40 步教师的人类偏好是 55% : 45%，DMD2
 
 - 教师靠高 CFG 才清晰，但高 CFG 会过饱和、动作僵硬；DMD 匹配的是分布，不会把多步采样的误差逐点复制过来。
 - 反向 KL 偏向“锁定”高密度的模式，牺牲一些多样性换来每个样本更干净。对数字人来说，多样性不重要，稳定好看更重要。
-- 加了 GAN（见[GAN 篇第 2 节](/deep-learning/generative-models-2-gan/#2-gan-原理和推导)）损失后（[第 4.1 节](#41-dmd-的问题与-dmd2-的四个改进)），学生可以从真实数据学到教师没学好的细节。
+- 加了 GAN（见[GAN 篇第 3 节](/deep-learning/generative-models-2-gan/#3-gan-原理和推导)）损失后（[第 4.1 节](#41-dmd-的问题与-dmd2-的四个改进)），学生可以从真实数据学到教师没学好的细节。
 
 这些是论文和博客的观察与解释，不是保证：学生的上限仍然受教师 score 的质量限制。
 
@@ -379,7 +383,7 @@ DMD2 [[2]](#ref-2) 做了四个改进：
 
 主流视频扩散模型（Movie Gen、Wan 等）是**双向**的：一次生成整段视频，每一帧都能通过注意力看到所有其他帧，包括未来的帧。这样质量好，但必须等整段生成完才能播放，首帧延迟是几十秒到几分钟。
 
-流式生成需要**因果**模型：每一块只看过去，一块一块往下生成。已经生成的块的 K、V 可以缓存下来复用，和 LLM 逐 token 生成一样（[高效推理第 2 节](/deep-learning/efficient-inference/#2-kv-cache)）。Muse 的块因果注意力和滚动 KV Cache 见 [Muse 解析第 5 节](/deep-learning/muse-realtime-avatar/#kv)。
+流式生成需要**因果**模型：每一块只看过去，一块一块往下生成。已经生成的块的 K、V 可以缓存下来复用，和 LLM 逐 token 生成一样（[高效推理第 2 节](/deep-learning/efficient-inference/#2-kv-cache)）。Muse 的块因果注意力和滚动 KV Cache 见 [Muse 解析第 6 节](/deep-learning/muse-realtime-avatar/#6-因果分块kv-cache-与-memory-aware-位置编码)。
 
 ### 5.2 Diffusion Forcing
 
@@ -391,7 +395,7 @@ CausVid [[4]](#ref-4) 由 DMD 的作者提出，把 DMD 用到视频上：
 
 - **非对称蒸馏**：教师是双向的多步模型（质量好），学生是块因果的少步模型（速度快），用 DMD 把前者的分布蒸馏到后者。教师能看到未来，学生不能；但学生学的是**整体分布**，不要求逐帧对应，所以能间接继承教师对整段视频的把握。
 - **ODE 初始化**：先用教师生成一批 ODE 轨迹，让因果学生回归这些轨迹作为热启动，再进入 DMD 训练。直接从双向教师的权重开始做 DMD 不稳定。
-- 推理时用 KV Cache，首帧延迟降到秒级以内，在单卡上实现流式视频生成。
+- 推理时用 KV Cache，首帧延迟从双向教师的 219 秒降到约 1.3 秒，在单卡上以约 9.4 FPS 流式生成视频 [[4]](#ref-4)。
 
 Muse 的“双向教师 → 因果学生”和 CausVid 的框架一致。
 
@@ -428,7 +432,7 @@ CausVid 的学生训练时，上下文来自真实视频（或教师生成的视
   <rect class="violet" x="340" y="220" width="60" height="44" rx="6"/><text class="xs" x="370" y="246" text-anchor="middle">自生成 3</text>
   <rect class="blue" x="420" y="220" width="60" height="44" rx="6" style="stroke-width:2.2"/><text class="xs" x="450" y="246" text-anchor="middle">生成 4</text>
   <path class="arr v" d="M402 242 H418" marker-end="url(#ah-v)"/>
-  <text class="sm" x="510" y="238">训练时真的按推理方式逐块 rollout（带 KV cache）</text><text class="sm" x="510" y="256">→ 在整段生成视频上算 DMD / GAN 损失，训练 = 推理</text>
+  <text class="sm" x="510" y="238">训练时真的按推理方式逐块 rollout（带 KV Cache）</text><text class="sm" x="510" y="256">→ 在整段生成视频上算 DMD / GAN 损失，训练 = 推理</text>
  </g>
 </svg>
 <figcaption><b>图 3　三种自回归训练方式。</b> 都是在给定前 3 块的条件下生成第 4 块，区别在于训练时前 3 块从哪里来。Self Forcing 让模型在训练中就面对自己的误差，并学会纠正。</figcaption>
@@ -450,7 +454,7 @@ Muse 博客说学生是“通过 self-forcing 和 distribution matching distilla
 
 ### 6.3 后续：更长的视频
 
-Self-Forcing 训练时只 rollout 几秒，生成更长的视频还是会退化。[Self-Forcing++](https://arxiv.org/abs/2510.02283) 让学生先自己生成远超教师长度的视频，再从中截取片段让教师纠正，把稳定生成的长度推到分钟级。数字人对话可能持续几十分钟，Muse 的“参考图锚点 + 滚动窗口 + memory-aware 位置编码”也是在解决同一个问题。还有很多针对数字人的变体，比如 [AvatarForcing](https://arxiv.org/abs/2603.14331)、[LiveTalk](https://arxiv.org/abs/2512.23576)，对比见 [Muse 解析第 8 节](/deep-learning/muse-realtime-avatar/#rt-deep)。
+Self-Forcing 训练时只 rollout 几秒，生成更长的视频还是会退化。[Self-Forcing++](https://arxiv.org/abs/2510.02283) 让学生先自己生成远超教师长度的视频，再从中截取片段让教师纠正，把稳定生成的长度推到分钟级。数字人对话可能持续几十分钟，Muse 的“参考图锚点 + 滚动窗口 + memory-aware 位置编码”也是在解决同一个问题。还有很多针对数字人的变体，比如 [AvatarForcing](https://arxiv.org/abs/2603.14331)、[LiveTalk](https://arxiv.org/abs/2512.23576)，对比见 [Muse 解析第 9.6 节](/deep-learning/muse-realtime-avatar/#96-和公开的实时数字人系统对比)。
 
 ## 7. 推理加速：4-bit 量化、CUDA Graph 与融合 kernel
 
@@ -467,7 +471,7 @@ Self-Forcing 训练时只 rollout 几秒，生成更长的视频还是会退化�
 
 - **问题**：少步、小 batch 的推理里，一次前向由几千个小 kernel 组成，CPU 逐个下发 kernel 的开销（每个几微秒）会占到总时间的大头，GPU 反而在等待。
 - **CUDA Graph**：把整段前向录制成一张图，之后一次性提交，消除逐个 launch 的开销。它要求输入形状固定，正好和“每块固定 8 帧、固定长度 KV Cache”的设计吻合。入门见 NVIDIA 的 [Getting Started with CUDA Graphs](https://developer.nvidia.com/blog/cuda-graphs/)；PyTorch 的 `torch.compile(mode="reduce-overhead")` 会自动使用 CUDA Graph。
-- **融合 kernel**：把 LayerNorm（见[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)）、adaLN（见[DiT 篇第 4.3 节](/deep-learning/dit/#43-adaln让条件控制每一层的归一化)）调制、激活函数、量化/反量化等逐元素操作合并成一个 kernel，减少显存读写。注意力部分用 FlashAttention 这类融合实现（[高效推理第 3 节](/deep-learning/efficient-inference/#3-flashattention)）。
+- **融合 kernel**：把 LayerNorm（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）、adaLN（见[DiT 篇第 4.3 节](/deep-learning/dit/#43-adaln让条件控制每一层的归一化)）调制、激活函数、量化/反量化等逐元素操作合并成一个 kernel，减少显存读写。注意力部分用 FlashAttention 这类融合实现（[高效推理第 3 节](/deep-learning/efficient-inference/#3-flashattention)）。
 
 > **易错点**
 >
@@ -504,7 +508,7 @@ Self-Forcing 训练时只 rollout 几秒，生成更长的视频还是会退化�
 1. 步数和 CFG（DMD 蒸馏，CFG 只在教师一侧）；流式（Diffusion Forcing、CausVid，块因果 + KV Cache）；长时间稳定（Self-Forcing）。另外每次调用要足够快（量化、CUDA Graph）。
 2. 3 次：$$v(\varnothing, \varnothing)$$、$$v(r, \varnothing)$$、$$v(r, a)$$。训练时要以一定概率只丢掉音频、同时丢掉音频和参考图，让这三种条件组合都被训练到。
 3. 两个分布都集中在高维空间里很薄的一层上，几乎不重叠，KL 散度无意义、梯度不可用；加噪让两个分布铺开、互相重叠，并且加噪后的 score 正是扩散模型能估计的量。
-4. [式 (4)](#eq-4)：$$\nabla_\theta\mathcal{L} = \mathbb{E}[w_t(s_{\text{fake}} - s_{\text{real}})^\top\partial x_t/\partial\theta]$$。对反向 KL 用重参数化（见[数学基础第 3.3 节](/deep-learning/math-foundation/#33-重参数化)）求导，$$\log p_\theta$$ 对参数的直接导数的期望是 $$\nabla_\theta\int p_\theta = 0$$，只剩 $$\nabla_x(\log p_{\text{fake}} - \log p_{\text{real}})$$ 这一项。
+4. [式 (4)](#eq-4)：$$\nabla_\theta\mathcal{L} = \mathbb{E}[\lambda_t(s_{\text{fake}} - s_{\text{real}})^\top\partial x_t/\partial\theta]$$。对反向 KL 用重参数化（见[数学基础第 4.3 节](/deep-learning/math-foundation/#43-重参数化)）求导，$$\log p_\theta$$ 对参数的直接导数的期望是 $$\nabla_\theta\int p_\theta = 0$$，只剩 $$\nabla_x(\log p_{\text{fake}} - \log p_{\text{real}})$$ 这一项。
 5. 学生当前输出分布（加噪后）的 score。学生每一步都在变，fake score 必须跟着更新，否则给出的是过时分布的 score，梯度方向错误。
 6. 学生要改的是自己的样本，让它更像教师分布；梯度穿过 fake 网络，就变成学生在影响“对学生分布的估计”，优化目标被破坏。两个 score 在这一步都视为常数。
 7. TTUR（fake score 每步更新 5 次，始终准确跟上学生），以及 GAN 损失（用真实图片提供额外的监督）。

@@ -25,7 +25,7 @@ description: "Why DDIM can sample in a few dozen steps with an unchanged DDPM mo
 本文围绕三个问题展开：
 
 1. **为什么可以跳步？** 关键在于：DDPM 的训练只用到了边缘分布 $$q(x_t \mid x_0)$$。
-2. **为什么跳了步结果还准？** 确定性的 DDIM 等价于用 Euler 法（见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-euler-法和-heun-法)）求解一个平滑的 ODE，步长可以很大。
+2. **为什么跳了步结果还准？** 确定性的 DDIM 等价于用 Euler 法（见[数学基础第 10.2 节](/deep-learning/math-foundation/#102-euler-法和-heun-法)）求解一个平滑的 ODE，步长可以很大。
 3. **具体怎么实现？** 给出时间步选择、单步更新、完整采样循环和 DDIM 反演的代码，变量名和公式一一对应，并列出易错点。
 
 最后用上一篇在 FashionMNIST 上训练的同一个模型做实验，所有图都是真实运行结果。
@@ -38,9 +38,9 @@ description: "Why DDIM can sample in a few dozen steps with an unchanged DDPM mo
 - <a id="ref-2"></a>**[2] 官方代码**：ermongroup/ddim [github.com/ermongroup/ddim](https://github.com/ermongroup/ddim)。PyTorch 实现，采样部分可以和[第 6 节](#6-实现)对照。
 - <a id="ref-3"></a>**[3] DDPM**：Ho, Jain, Abbeel. *Denoising Diffusion Probabilistic Models*. NeurIPS 2020. [arxiv.org/abs/2006.11239](https://arxiv.org/abs/2006.11239)。训练目标和记号，见 [DDPM 篇](/deep-learning/ddpm-from-scratch/)。
 
-## 背景与预备知识
+## 背景
 
-本节介绍后文用到的基础知识：从上一篇带过来的三个公式，以及两个概念（马尔可夫链与边缘分布、ODE 与 Euler 法）。熟悉这些内容的读者可以直接阅读[第 1 节](#1-符号约定)。
+本节介绍后文用到的基础知识：从上一篇带过来的三个公式，以及两个概念（马尔可夫链与边缘分布、ODE 与 Euler 法）。熟悉这些内容的读者可以直接阅读[第 0 节](#0-全文路线)。
 
 ### 从 DDPM 带过来的三个公式
 
@@ -48,15 +48,15 @@ DDIM 完全复用 DDPM 训练好的网络 $$\epsilon_\theta(x_t, t)$$ 和同一�
 
 | 公式 | 含义 | DDPM 篇 |
 |---|---|---|
-| $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ | 从干净图像一步加噪到第 $$t$$ 步 | [第 4 节](#4-构造能跳步的反向过程) |
-| $$\hat x_0 = \big(x_t - \sqrt{1-\bar\alpha_t}\,\epsilon_\theta(x_t, t)\big) / \sqrt{\bar\alpha_t}$$ | 用网络预测的噪声反推干净图像 | [第 7 节](#7-ddim-反演从图像找回噪声) |
-| $$x_{t-1} = \mu_\theta(x_t, t) + \sigma_t z$$ | DDPM 的反向一步，每次只能退一步 | [第 7 节](#7-ddim-反演从图像找回噪声) |
+| $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ | 从干净图像一步加噪到第 $$t$$ 步 | [第 4 节](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process) |
+| $$\hat x_0 = \big(x_t - \sqrt{1-\bar\alpha_t}\,\epsilon_\theta(x_t, t)\big) / \sqrt{\bar\alpha_t}$$ | 用网络预测的噪声反推干净图像 | [第 7.1 节](/deep-learning/ddpm-from-scratch/#71-是什么为什么) |
+| $$x_{t-1} = \mu_\theta(x_t, t) + \sigma_t z$$ | DDPM 的反向一步，每次只能退一步 | [第 7 节](/deep-learning/ddpm-from-scratch/#7-采样反向过程) |
 
 第一行是理解 DDIM 的关键：$$x_t$$ 只由“一张干净图”和“一份噪声”按比例混合而成，比例只取决于 $$t$$。
 
 ### 马尔可夫链和边缘分布
 
-**马尔可夫链**（见[数学基础第 1.5 节](/deep-learning/math-foundation/#15-马尔可夫链)）：一串随机变量 $$x_0, x_1, \dots, x_T$$，每一个只依赖于前一个，即 $$x_t$$ 只由 $$x_{t-1}$$ 决定。DDPM 的前向加噪就是这样一条链：每步在上一步的结果上加一点噪声。
+**马尔可夫链**（见[数学基础第 2.5 节](/deep-learning/math-foundation/#25-马尔可夫链)）：一串随机变量 $$x_0, x_1, \dots, x_T$$，每一个只依赖于前一个，即 $$x_t$$ 只由 $$x_{t-1}$$ 决定。DDPM 的前向加噪就是这样一条链：每步在上一步的结果上加一点噪声。
 
 **边缘分布**：不管中间怎么走，只看“第 $$t$$ 步的 $$x_t$$ 长什么样”。DDPM 里它就是第一行公式 $$q(x_t \mid x_0) = \mathcal{N}(\sqrt{\bar\alpha_t}\,x_0, (1-\bar\alpha_t) I)$$。
 
@@ -95,11 +95,26 @@ print(euler(1), euler(10), euler(100))   # 0.0  0.3487  0.3660，步数越多越
 3. DDIM 直接跳到 $$t = 200$$（$$\sqrt{\bar\alpha_{200}} = 0.509$$、$$\sqrt{1-\bar\alpha_{200}} = 0.861$$）：用**同一个** $$\hat x_0$$ 和**同一个** $$\hat\epsilon$$ 按新比例重新混合，$$x_{200} = 0.509 \times 0.378 + 0.861 \times (-1.15) = -0.798$$。一次网络调用就跨过了 100 步，DDPM 要调用 100 次。
 4. 到了 $$t = 200$$ 噪声变小，网络会给出更准的 $$\hat\epsilon$$，$$\hat x_0$$ 的误差也被放大得更少，于是后面的步骤会逐步修正第 2 步的偏差。
 
+## 0. 全文路线
+
+| 节 | 内容 | 要点 |
+|---|---|---|
+| 1 | 符号约定 | $$s$$ 是要跳到的目标时间步；$$\eta$$ 控制随机性 |
+| 2 | DDPM 为什么慢 | 高斯近似只对小步成立；每步注入新噪声 |
+| 3 | 关键观察 | 训练目标只用到边缘分布 $$q(x_t \mid x_0)$$ |
+| 4 | 构造能跳步的反向过程 | 边缘分布不变；先估计 $$\hat x_0$$ 再重新加噪；$$\eta = 1$$、$$s = t-1$$ 时退化回 DDPM |
+| 5 | 为什么跳了步结果还准 | 确定性 DDIM 是一个 ODE 的 Euler 法 |
+| 6 | 实现 | 时间步选择、单步更新、采样循环 |
+| 7 | DDIM 反演 | 反着解 ODE，从图像找回噪声；全文的代码检查 |
+| 8 | 实验 | 步数、收敛速度、$$\eta$$、插值、反演 |
+| 9 | 和其他采样器的关系 | DDPM、DDIM、高阶 ODE 采样器 |
+| 10–12 | 总结、自检、要点回顾 | |
+
 ## 1. 符号约定
 
-沿用上一篇的记号，新增的只有“跳到哪一步”的 $$s$$ 和控制随机性的 $$\eta$$：
+沿用上一篇的记号，新增的只有“跳到哪一步”的 $$s$$ 和控制随机性的 $$\eta$$。注意 $$s$$ 在本篇是**目标时间步**（$$s < t$$）；[DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#101-三种预测目标)和 [Flow Matching 篇](/deep-learning/flow-matching/#1-符号约定)里带下标的 $$s_t$$ 是噪声系数 $$\sqrt{1-\bar\alpha_t}$$，两者无关。
 
-| 公式 | 含义 | 代码 | shape |
+| 公式符号 | 含义 | 代码变量 | shape |
 |---|---|---|---|
 | $$t$$ | 当前时间步（论文记号，$$1 \dots T$$） | `t_index = t - 1` | Python int |
 | $$s$$ | 要跳到的更早时间步，$$s < t$$；$$s = 0$$ 表示干净图像 | `prev_index = s - 1`（`-1` 表示干净图像） | Python int |
@@ -110,6 +125,7 @@ print(euler(1), euler(10), euler(100))   # 0.0  0.3487  0.3660，步数越多越
 | $$\sigma_{t \to s}$$ | 这一步注入的随机噪声的标准差 | `torch.sqrt(sigma2)` | 标量 |
 | $$\eta$$ | 随机性开关：0 为确定性，1 为 DDPM 式 | `eta` | float |
 | $$N$$ | 采样步数（网络调用次数） | `num_steps` | int |
+| $$\bar x,\ \lambda$$ | [第 5.2 节](#52-确定性-ddim-是一个-ode-的-euler-法)的 ODE 变量：$$\bar x = x / \sqrt{\bar\alpha}$$，$$\lambda = \sqrt{(1-\bar\alpha)/\bar\alpha}$$ | 无 | |
 
 ## 2. DDPM 为什么慢
 
@@ -128,7 +144,7 @@ $$
 
 ## 3. 关键观察：训练只用到了边缘分布
 
-回头看 DDPM 的训练目标 [[1]](#ref-1)：
+回头看 DDPM 的训练目标 [[3]](#ref-3)：
 
 $$
 \mathcal{L}_{\text{simple}} = \mathbb{E}_{x_0,\,t,\,\epsilon}\Big[\big\lVert \epsilon - \epsilon_\theta\big(\sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,\ t\big) \big\rVert^2\Big]
@@ -207,8 +223,8 @@ $$
 > **易错点**
 >
 > 1. **$$\sigma$$ 公式里是 $$\bar\alpha_t / \bar\alpha_s$$，不是 $$\beta_t$$。** 跳步时两步之间隔了很多个 $$\beta$$，这一跳的“等效 $$\beta$$”是 $$1 - \bar\alpha_t/\bar\alpha_s$$。直接套 DDPM 的 $$\beta_t$$ 会让随机项小一个数量级。
-> 2. **噪声方向用的是预测噪声 $$\epsilon_\theta$$，不是新采样的噪声。** 新噪声只出现在 $$\sigma z$$ 这一项。如果把方向项也换成 `randn`，$$\eta = 0$$ 时也不再是确定性的，结果会变成一团噪声。
-> 3. **$$\eta = 0$$ 的确定性只来自采样器本身。** 如果网络里有 dropout（见[神经网络基础第 6 节](/deep-learning/nn-basics/#6-正则化与-train--eval-模式)）却忘了 `model.eval()`，或者训练时随机丢标签的逻辑在采样时也被调用了，同一个 $$x_T$$ 的结果仍然会变。
+> 2. **噪声方向用的是预测噪声 $$\epsilon_\theta$$，不是新采样的噪声。** 新噪声只出现在 $$\sigma z$$ 这一项。如果把方向项也换成 `randn`，采样就不再是确定的：这相当于 $$\sigma$$ 取最大值 $$\sqrt{1-\bar\alpha_s}$$、方向项系数为 0，边缘分布仍然正确，所以还是一个能用的采样器，但每步丢掉了 $$x_t$$ 里已有的噪声信息，少步时质量明显变差。
+> 3. **$$\eta = 0$$ 的确定性只来自采样器本身。** 如果网络里有 dropout（见[神经网络基础第 7 节](/deep-learning/nn-basics/#7-正则化与-train--eval-模式)）却忘了 `model.eval()`，或者训练时随机丢标签的逻辑在采样时也被调用了，同一个 $$x_T$$ 的结果仍然会变。
 
 ## 5. 为什么跳了步结果还准
 
@@ -222,7 +238,7 @@ $$
 x_0^{\text{DDIM}} = \sqrt{1}\cdot\hat x_0 + \sqrt{1 - 1}\cdot\epsilon = x_0
 $$
 
-一步就精确还原。[第 10 节](#10-自检)的自检会用一个“知道答案”的假网络验证：步数取 1、5 还是 50，结果都和 $$x_0$$ 一致。
+一步就精确还原。[第 7.3 节](#73-代码检查)的代码检查会用一个“知道答案”的假网络验证：步数取 1、5 还是 50，结果都和 $$x_0$$ 一致。
 
 真实网络做不到这一点：在噪声很大的 $$x_T$$ 上，它最好也只能预测**所有可能的干净图的平均**（MSE 训练出来的就是条件期望），所以一步得到的 $$\hat x_0$$ 是一张模糊的平均图（[第 8.1 节](#81-步数从-1-步到-300-步)实验的第一列）。走到噪声小一些的时间步后，网络看到了更多信息，$$\hat x_0$$ 会越来越清楚。**多走几步，就是为了让网络在越来越清楚的输入上反复修正 $$\hat x_0$$。** 只要 $$\epsilon_\theta$$ 沿着轨迹变化得平滑，就不需要每个时间步都修正一次。
 
@@ -252,6 +268,8 @@ $$
 - **ODE 的轨迹是确定、平滑的。** 没有每步新注入的噪声，斜率 $$\epsilon_\theta$$ 沿轨迹缓慢变化，大步长也不会偏得太远。
 - **误差随步长线性下降。** Euler 法是一阶方法，步长缩小 10 倍，误差缩小约 10 倍，平方误差缩小约 100 倍。[第 8.2 节](#82-收敛速度)的收敛实验正好是这个斜率。
 - **更快的采样器就是更好的 ODE 解法。** DPM-Solver、Heun、UniPC 等用高阶方法解同一个 ODE，用更少的步数达到同样的误差（[第 9 节](#9-和其他采样器的关系)）。
+
+这里的 $$\lambda$$ 正好是 $$1/\sqrt{\operatorname{SNR}}$$（信噪比 $$\operatorname{SNR} = \bar\alpha/(1-\bar\alpha)$$，见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-信噪比snr和误差放大)）。DPM-Solver 等论文里的 $$\lambda$$ 是另一个量：$$\lambda_{\text{DPM}} = \log\big(\sqrt{\bar\alpha}/\sqrt{1-\bar\alpha}\big) = \tfrac12 \log \operatorname{SNR}$$，即半个 log-SNR，它随 $$t$$ 增大而减小。两者的关系是本文的 $$\lambda = e^{-\lambda_{\text{DPM}}}$$，读那些论文时不要混用。
 
 DDPM（$$\eta = 1$$）对应的是带随机项的 SDE（见[Score SDE 篇第 4 节](/deep-learning/score-sde/#4-连续时间sde)），随机项要靠小步长才能被准确模拟，所以它少步时退化得比 DDIM 快。
 
@@ -372,7 +390,7 @@ def sample_ddim(model, shape, sched, device, num_steps=50, eta=0.0, x_T=None, cl
 > 2. **最后要跳到 $$\bar\alpha = 1$$。** 常见的写法只在选中的时间步之间跳（`for i in range(len(steps) - 1)`），最后停在下标 0，也就是论文的 $$t = 1$$，返回的还是带一点噪声的 $$x_1$$。本例里 $$\bar\alpha_1 = 0.9999$$，看不出差别，但 $$\beta_1$$ 更大或步数更少时就会留下残余噪声。
 > 3. **第一步必须从 $$T-1$$ 开始。** 采样的起点 $$x_T \sim \mathcal{N}(0, I)$$ 只在 $$t = T$$ 时成立。有的实现（例如 `arange(0, T, T // N)` 再反转）第一步是 $$T - T/N$$，等于把纯噪声当成噪声较少的 $$x_t$$，图像会偏灰、对比度不足。
 > 4. **根号里的 `1 - abar_s - sigma2` 要先 `clamp`。** $$\eta \le 1$$ 时它理论上非负，但跳到 $$\bar\alpha_s = 1$$ 时恰好是 0，浮点误差可能让它变成极小的负数；有的实现还允许 $$\eta > 1$$，那时它真的会变负。`sqrt` 一旦得到 `nan`，会一路传到最后。`clamp(min=0)` 再开根号。
-> 5. **裁剪 $$\hat x_0$$ 后要重新计算 $$\epsilon$$。** 只裁 $$\hat x_0$$、仍然用原来的 $$\epsilon_\theta$$ 算方向项，两项就对不上同一个 $$x_t$$ 了。`clip_x0` 默认关闭；像素空间、步数很少时打开会更稳，latent diffusion（见[LDM 篇第 2 节](/deep-learning/latent-diffusion/#2-论文的整体结构)）一般不裁。
+> 5. **裁剪 $$\hat x_0$$ 后要重新计算 $$\epsilon$$。** 只裁 $$\hat x_0$$、仍然用原来的 $$\epsilon_\theta$$ 算方向项，两项就对不上同一个 $$x_t$$ 了。`clip_x0` 默认关闭；像素空间、步数很少时打开会更稳，latent diffusion（见[LDM 篇第 3 节](/deep-learning/latent-diffusion/#3-论文的整体结构)）一般不裁。
 > 6. **步数太少时，最后一个选中的时间步是浪费的。** 等间隔选法总会选中下标 0，而从 0 跳到干净图像几乎什么都不做。例如 $$N = 2$$ 时选中的是 `[299, 0]`，实际只有第一步有用，效果和 $$N = 1$$ 一样（见 8.2）。改用“末端对齐”的选法（例如 $$N=2$$ 取 `[299, 149]`）可以缓解，$$N \ge 20$$ 时两种选法几乎没有区别。
 
 ### 6.4 总结：DDIM 采样的完整流程
@@ -434,6 +452,49 @@ def ddim_invert(model, x0, sched, num_steps=50):
 > 3. **CFG 会破坏反演。** $$w > 1$$ 时 $$\epsilon_{\text{cfg}}$$ 不再是一个“一致”的噪声估计，误差在每一步被放大，重建会走样（8.5 的最后一行）。反演时用 $$w = 1$$（或者不加条件）更准；实际的编辑方法（如 null-text inversion）会专门处理这个问题。
 > 4. **反演得到的 $$x_T$$ 不像标准高斯噪声。** 它常常还看得出原图的轮廓，统计量也不完全是 $$\mathcal{N}(0, I)$$。在它上面做插值、编辑时要记住它是“非典型”的噪声。
 
+### 7.3 代码检查
+
+用一个“知道答案”的假网络（它对固定的 $$x_0$$ 返回精确的噪声）检查第 4–7 节的推导和代码，几秒内跑完。`make_beta_schedule` 来自 [DDPM 篇第 3 节](/deep-learning/ddpm-from-scratch/#3-噪声调度noise-schedule)：
+
+```python
+T = 300
+sched = make_beta_schedule(T)
+
+class OracleNoise(torch.nn.Module):
+    # 已知 x0，返回精确噪声 ε = (x_t − √ᾱ_t x0) / √(1−ᾱ_t)
+    def __init__(self, x0, alpha_bars):
+        super().__init__()
+        self.x0, self.alpha_bars = x0, alpha_bars
+    def forward(self, x_t, t):
+        abar = self.alpha_bars[t].view(-1, 1, 1, 1)
+        return (x_t - torch.sqrt(abar) * self.x0) / torch.sqrt(1 - abar)
+
+x0 = torch.rand(2, 1, 8, 8) * 2 - 1
+oracle = OracleNoise(x0, sched["alpha_bars"])
+
+# 1. 时间步：从 T-1 开始，没有重复
+for n in [1, 2, 10, 50, 300]:
+    steps = ddim_timesteps(T, n)
+    assert steps[0] == T - 1 and len(set(steps)) == n
+
+# 2. η = 1 且 s = t−1 时，σ² 就是 DDPM 的后验方差 β̃_t（4.4 节）
+ab = sched["alpha_bars"]
+for t in [1, 50, 299]:
+    sigma2 = (1 - ab[t - 1]) / (1 - ab[t]) * (1 - ab[t] / ab[t - 1])
+    assert torch.allclose(sigma2, sched["posterior_variance"][t], rtol=1e-4)
+
+# 3. 噪声预测完美时，1 步、5 步、50 步都精确还原 x0（5.1 节）
+for n in [1, 5, 50]:
+    assert torch.allclose(sample_ddim(oracle, x0.shape, sched, "cpu", num_steps=n), x0,
+                          atol=1e-4)
+
+# 4. η = 0 是确定性的，反演后再生成能还原 x0（第 7 节）
+x_T = ddim_invert(oracle, x0, sched, num_steps=20)
+a = sample_ddim(oracle, x0.shape, sched, "cpu", num_steps=20, x_T=x_T)
+b = sample_ddim(oracle, x0.shape, sched, "cpu", num_steps=20, x_T=x_T)
+assert torch.equal(a, b) and torch.allclose(a, x0, atol=1e-4)
+```
+
 ## 8. 实验
 
 下面所有结果都用上一篇训练好的同一个模型（FashionMNIST，$$T = 300$$，带类别条件的 Tiny U-Net），没有任何重新训练。除特别说明外，都用 CFG $$w = 3$$、$$\eta = 0$$，并且同一行用同一个初始噪声 $$x_T$$。
@@ -456,7 +517,7 @@ def ddim_invert(model, x0, sched, num_steps=50):
 
 ![DDIM 收敛](/deep-learning/assets/ddim/ddim_convergence.png)
 
-从 5 步开始，双对数坐标下大致是一条斜率约 $$-2$$ 的直线：步数增加 10 倍，平方误差下降约 100 倍（10 步 $$6.5 \times 10^{-3}$$，100 步 $$4.3 \times 10^{-5}$$）。这正是一阶 Euler 法的特征（误差和步长成正比，平方误差和步长的平方成正比），印证了 [5.2 节](#52-确定性-ddim-是一个-ode-的-euler-法)的 ODE 解释。
+从 5 步开始，双对数坐标下大致是一条斜率约 $$-2$$ 的直线：步数增加 10 倍，平方误差下降两个数量级左右（10 步 $$6.5 \times 10^{-3}$$，100 步 $$4.3 \times 10^{-5}$$，约 150 倍，比斜率 $$-2$$ 对应的 100 倍略多）。这正是一阶 Euler 法的特征（误差和步长成正比，平方误差和步长的平方成正比），印证了 [5.2 节](#52-确定性-ddim-是一个-ode-的-euler-法)的 ODE 解释。
 
 1 步和 2 步误差相同，就是易错点 6 说的浪费。把时间步换成末端对齐的选法，少步时明显更好，步数多了以后两者一样：
 
@@ -513,52 +574,54 @@ $$
 | 常用步数 | $$T$$（几百到 1000） | 20～100 | 10～25 |
 | 同一个 $$x_T$$ | 每次结果不同 | 结果固定，可反演 | 结果固定 |
 
-Stable Diffusion（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)）等库里的 `DDIMScheduler`、`EulerDiscreteScheduler`、`DPMSolverMultistepScheduler` 就是这张表里的不同列：U-Net（见[神经网络基础第 10.2 节](/deep-learning/nn-basics/#102-u-net)）是同一个，换的只是怎么从 $$\epsilon_\theta$$ 一步步走到 $$x_0$$。理解了 DDIM 的“预测 $$\hat x_0$$，再重新加噪”和它的 ODE 解释，其余采样器都是在此基础上提高精度。
+Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流)）等库里的 `DDIMScheduler`、`EulerDiscreteScheduler`、`DPMSolverMultistepScheduler` 就是这张表里的不同列：U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)）是同一个，换的只是怎么从 $$\epsilon_\theta$$ 一步步走到 $$x_0$$。理解了 DDIM 的“预测 $$\hat x_0$$，再重新加噪”和它的 ODE 解释，其余采样器都是在此基础上提高精度。
 
-## 10. 自检
+## 10. 总结
 
-用一个“知道答案”的假网络（它对固定的 $$x_0$$ 返回精确的噪声）检查上面的推导和代码，几秒内跑完：
+| 问题 | 结论 | 见 |
+|---|---|---|
+| 为什么不用重新训练 | DDPM 的训练目标只依赖边缘分布 $$q(x_t \mid x_0)$$；DDIM 的反向过程边缘分布相同 | 第 3 节、4.2 节 |
+| 一步在做什么 | 由 $$\epsilon_\theta$$ 反推 $$\hat x_0$$，再按目标时间步 $$s$$ 的比例把 $$\hat x_0$$ 和同一份预测噪声重新组合 | 4.3 节 |
+| $$\eta$$ 的作用 | $$\eta = 0$$ 确定性；$$\eta = 1$$、$$s = t-1$$ 时就是 DDPM | 4.4 节、8.3 节 |
+| 为什么跳步还准 | $$\eta = 0$$ 时是 ODE $$d\bar x / d\lambda = \epsilon_\theta$$ 的 Euler 法，轨迹平滑；平方误差随步数大致按 $$N^{-2}$$ 下降 | 第 5 节、8.2 节 |
+| 实现的关键 | 时间步四舍五入、从 $$T-1$$ 开始；最后跳到 $$\bar\alpha = 1$$；根号里先 `clamp`；裁剪 $$\hat x_0$$ 后重算 $$\epsilon$$ | 第 6 节 |
+| 反演 | 确定性 ODE 可以反着解；要用同一组时间步和条件，$$w > 1$$ 的 CFG 会让重建变差 | 第 7 节、8.5 节 |
+| 实验结论 | 同一个模型，10 步已经和 300 步几乎一样；50 步比 300 步 DDPM 快约 6 倍 | 8.1 节 |
 
-```python
-T = 300
-sched = make_beta_schedule(T)
+DDPM、DDIM 和更快的 ODE 采样器共用同一个网络，区别只在“怎么用 $$\epsilon_\theta$$ 从 $$x_T$$ 走到 $$x_0$$”：DDPM 是小步模拟 SDE，DDIM 是一阶 ODE 解法，DPM-Solver 等是高阶 ODE 解法。
 
-class OracleNoise(torch.nn.Module):
-    # 已知 x0，返回精确噪声 ε = (x_t − √ᾱ_t x0) / √(1−ᾱ_t)
-    def __init__(self, x0, alpha_bars):
-        super().__init__()
-        self.x0, self.alpha_bars = x0, alpha_bars
-    def forward(self, x_t, t):
-        abar = self.alpha_bars[t].view(-1, 1, 1, 1)
-        return (x_t - torch.sqrt(abar) * self.x0) / torch.sqrt(1 - abar)
+## 11. 自检
 
-x0 = torch.rand(2, 1, 8, 8) * 2 - 1
-oracle = OracleNoise(x0, sched["alpha_bars"])
+1. DDPM 的训练目标里用到了相邻两步 $$x_{t-1}$$ 和 $$x_t$$ 的关系吗？这对 DDIM 意味着什么？
+2. 验证 DDIM 的 $$q_\sigma(x_s \mid x_t, x_0)$$ 给出的 $$q(x_s \mid x_0)$$ 和 DDPM 相同：均值和方差各是多少？
+3. $$\eta = 1$$、$$s = t-1$$ 时，$$\sigma_{t\to s}^2$$ 等于什么？
+4. 背景里的数值例子：$$x_{300} = -1.039$$，网络预测 $$\hat\epsilon = -1.15$$，$$\hat x_0 = 0.378$$。$$\eta = 0$$ 时跳到 $$t = 200$$（$$\sqrt{\bar\alpha_{200}} = 0.509$$，$$\sqrt{1-\bar\alpha_{200}} = 0.861$$），$$x_{200}$$ 是多少？
+5. 如果网络的噪声预测完全准确，$$\eta = 0$$ 的 DDIM 需要几步？真实网络一步得到的为什么是一张模糊的图？
+6. 把方向项里的 $$\epsilon_\theta$$ 换成新采样的 `randn`，采样器还能用吗？会有什么变化？
+7. 本文的 $$\lambda$$ 和 DPM-Solver 里的 $$\lambda$$ 有什么区别？
+8. 选时间步时，为什么要先 `round()` 再 `long()`？为什么第一步必须是 $$T-1$$？
+9. 用等间隔选法时，为什么 $$N = 2$$ 和 $$N = 1$$ 的误差一样？怎么改进？
+10. DDIM 反演为什么只能在 $$\eta = 0$$ 时做？反演里用的是哪个近似？
+11. 噪声空间插值为什么要用 slerp 而不是线性插值？
 
-# 1. 时间步：从 T-1 开始，没有重复
-for n in [1, 2, 10, 50, 300]:
-    steps = ddim_timesteps(T, n)
-    assert steps[0] == T - 1 and len(set(steps)) == n
+<details markdown="1">
+<summary>参考答案</summary>
 
-# 2. η = 1 且 s = t−1 时，σ² 就是 DDPM 的后验方差 β̃_t（4.4 节）
-ab = sched["alpha_bars"]
-for t in [1, 50, 299]:
-    sigma2 = (1 - ab[t - 1]) / (1 - ab[t]) * (1 - ab[t] / ab[t - 1])
-    assert torch.allclose(sigma2, sched["posterior_variance"][t], rtol=1e-4)
+1. 没有。$$L_\text{simple}$$ 只用到单个时间步的边缘分布 $$q(x_t \mid x_0)$$。所以任何边缘分布相同的过程，训练出来的都是同一个 $$\epsilon_\theta$$，DDIM 可以换一个能跳步的反向过程而不重新训练。
+2. 给定 $$x_0$$ 时 $$x_s = \sqrt{\bar\alpha_s}\,x_0 + \sqrt{1-\bar\alpha_s-\sigma^2}\,\epsilon + \sigma z$$，$$\epsilon$$、$$z$$ 独立，所以均值是 $$\sqrt{\bar\alpha_s}\,x_0$$，方差是 $$(1-\bar\alpha_s-\sigma^2) + \sigma^2 = 1-\bar\alpha_s$$，和 DDPM 相同。
+3. 因为 $$\bar\alpha_t / \bar\alpha_{t-1} = \alpha_t$$，$$\sigma^2 = \frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\beta_t = \tilde\beta_t$$，正是 DDPM 的后验方差。
+4. $$x_{200} = 0.509 \times 0.378 + 0.861 \times (-1.15) = 0.192 - 0.990 = -0.798$$。
+5. 一步。$$\hat x_0 = x_0$$，从 $$t = T$$ 直接跳到 $$\bar\alpha = 1$$ 就得到 $$x_0$$。真实网络在 $$x_T$$ 上只能预测所有可能的干净图的平均（MSE 的最优解是条件期望），所以一步得到的是平均图。
+6. 能用。这相当于 $$\sigma$$ 取最大值 $$\sqrt{1-\bar\alpha_s}$$，边缘分布仍然正确；但采样不再确定，每步丢掉了 $$x_t$$ 里已有的噪声信息，少步时质量明显变差。
+7. 本文的 $$\lambda = \sqrt{(1-\bar\alpha)/\bar\alpha} = 1/\sqrt{\operatorname{SNR}}$$，随 $$t$$ 增大；DPM-Solver 的 $$\lambda = \tfrac12 \log \operatorname{SNR}$$，随 $$t$$ 增大而减小。本文的 $$\lambda = e^{-\lambda_{\text{DPM}}}$$。
+8. `.long()` 是截断，会让中间的时间步系统性地偏小、间隔不均匀。采样起点 $$x_T \sim \mathcal{N}(0, I)$$ 只在 $$t = T$$（下标 $$T-1$$）成立；从更小的时间步开始，等于把纯噪声当成噪声较少的 $$x_t$$，图像会偏灰。
+9. $$N = 2$$ 时选中的是 `[299, 0]`，从下标 0 跳到干净图像几乎什么都不做，实际只有第一步有用。改用末端对齐的选法（例如 `[299, 149]`）。
+10. $$\eta > 0$$ 时每步都有新的随机噪声，$$x_T \mapsto x_0$$ 不是确定的映射，反演没有意义。反演时精确的更新需要终点处的 $$\epsilon_\theta(x_t, t)$$，但 $$x_t$$ 正是要求的东西，所以用起点的 $$\epsilon_\theta(x_s, s)$$ 代替，步长越小越准。
+11. 高维标准高斯向量的长度几乎都在 $$\sqrt{d}$$ 附近，两个独立噪声几乎正交，线性插值的中点长度只有约 $$\sqrt{d/2}$$，不像 $$\mathcal{N}(0, I)$$ 的样本，生成的图会变灰、变糊。slerp 沿球面走，长度保持不变。
 
-# 3. 噪声预测完美时，1 步、5 步、50 步都精确还原 x0（5.1 节）
-for n in [1, 5, 50]:
-    assert torch.allclose(sample_ddim(oracle, x0.shape, sched, "cpu", num_steps=n), x0,
-                          atol=1e-4)
+</details>
 
-# 4. η = 0 是确定性的，反演后再生成能还原 x0（第 7 节）
-x_T = ddim_invert(oracle, x0, sched, num_steps=20)
-a = sample_ddim(oracle, x0.shape, sched, "cpu", num_steps=20, x_T=x_T)
-b = sample_ddim(oracle, x0.shape, sched, "cpu", num_steps=20, x_T=x_T)
-assert torch.equal(a, b) and torch.allclose(a, x0, atol=1e-4)
-```
-
-## 11. 要点回顾
+## 12. 要点回顾
 
 - **DDIM 为什么不用重新训练？** DDPM 的训练目标只依赖每个 $$t$$ 的边缘分布 $$q(x_t \mid x_0)$$。DDIM 构造了一个边缘分布相同、但能在任意两个时间步之间跳的过程，所以训练目标、网络都不变，只换采样器。
 - **DDIM 的一步在做什么？** 先由 $$\epsilon_\theta$$ 反推 $$\hat x_0$$，再按时间步 $$s$$ 的比例把 $$\hat x_0$$ 和同一份预测噪声重新组合：$$x_s = \sqrt{\bar\alpha_s}\,\hat x_0 + \sqrt{1-\bar\alpha_s-\sigma^2}\,\epsilon_\theta + \sigma z$$。
@@ -566,4 +629,4 @@ assert torch.equal(a, b) and torch.allclose(a, x0, atol=1e-4)
 - **$$\eta$$ 控制什么？** 每步注入多少新噪声。$$\eta = 0$$ 确定性，同一个 $$x_T$$ 得到同一张图；$$\eta = 1$$、不跳步时就是 DDPM。
 - **DDPM 和 DDIM 是什么关系？** DDPM 是 DDIM 在 $$\eta = 1$$、$$s = t-1$$ 时的特例。
 - **DDIM 反演靠什么？** 确定性 ODE 可以反着积分。反演和生成要用同一组时间步和条件，$$w > 1$$ 的 CFG 会让反演变差。
-- **实现时最容易错的地方：** 时间步要 `round` 而且从 $$T-1$$ 开始；最后要跳到 $$\bar\alpha = 1$$；$$\sigma$$ 用 $$\bar\alpha_t/\bar\alpha_s$$；方向项用预测噪声而不是新噪声；根号里先 `clamp`；裁剪 $$\hat x_0$$ 后重新计算 $$\epsilon$$。
+- **易错点**：时间步要 `round` 而且从 $$T-1$$ 开始；最后要跳到 $$\bar\alpha = 1$$；$$\sigma$$ 用 $$\bar\alpha_t/\bar\alpha_s$$；方向项用预测噪声而不是新噪声；根号里先 `clamp`；裁剪 $$\hat x_0$$ 后重新计算 $$\epsilon$$。

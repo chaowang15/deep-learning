@@ -45,6 +45,7 @@ Mixtral 的参数是 Llama 3 8B 的近 6 倍，每个 token 的计算量却只�
 - <a id="ref-6"></a>**[6] 无辅助损失的负载均衡**：Lean Wang et al. *Auxiliary-Loss-Free Load Balancing Strategy for Mixture-of-Experts*. 2024. [arXiv:2408.15664](https://arxiv.org/abs/2408.15664)。
 - <a id="ref-7"></a>**[7] 大规模应用**：DeepSeek-AI. *DeepSeek-V3 Technical Report*. 2024. [arXiv:2412.19437](https://arxiv.org/abs/2412.19437)。第 2.1.2 节是 MoE 部分：sigmoid 打分、无辅助损失的偏置、序列级的辅助损失。
 - <a id="ref-8"></a>**[8] 写得很清楚的博客**：Hugging Face. *Mixture of Experts Explained*. 2023. [huggingface.co/blog/moe](https://huggingface.co/blog/moe)。
+- <a id="ref-9"></a>**[9] dropless 的实现**：Trevor Gale et al. *MegaBlocks: Efficient Sparse Training with Mixture-of-Experts*. MLSys 2023. [arXiv:2211.15841](https://arxiv.org/abs/2211.15841)。把专家计算写成块稀疏矩阵乘法，每个专家处理不定数量的 token，不需要容量和丢弃。
 
 ## 背景
 
@@ -54,15 +55,15 @@ Mixtral 的参数是 Llama 3 8B 的近 6 倍，每个 token 的计算量却只�
 
 - **Llama 的整体结构**：每层是“注意力 + FFN”，都带残差和 RMSNorm，见[从 GPT-2 到 Llama 第 2 节](/deep-learning/gpt2-to-llama/#2-整体结构)。MoE 只替换其中的 FFN，注意力不变。
 - **SwiGLU**：Llama 的 FFN，$$W_{\text{down}}\big(\operatorname{silu}(W_{\text{gate}} x) \odot W_{\text{up}} x\big)$$，见[从 GPT-2 到 Llama 第 5 节](/deep-learning/gpt2-to-llama/#5-swiglu)。本文的每个专家就是一个 SwiGLU。
-- **softmax 和 logits**：见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)。路由网络给每个专家打的分就是 logits。
+- **softmax 和 logits**：见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)。路由网络给每个专家打的分就是 logits。
 - **scaling law**：损失随参数量和数据量按幂律下降，见[LLM 基础第 6 节](/deep-learning/llm-basics/#6-scaling-law模型和数据该多大)。
 - **all-to-all 通信和专家并行**：多卡训练时把专家放在不同卡上，见[大规模训练第 3.1 节](/deep-learning/large-scale-training/#31-集合通信)和[第 7.4 节](/deep-learning/large-scale-training/#74-序列并行和上下文并行)。本文只在第 7 节用到。
 
 ### 参数多和计算少可以兼得
 
-稠密模型里，每个 token 都用到全部参数，所以“每个 token 的计算量”和“参数量”成正比：一次前向大约 $$2 \times$$ 参数量次乘加。想要更多参数（更多“知识”），就得付出成比例的算力。
+稠密模型里，每个 token 都用到全部参数，所以“每个 token 的计算量”和“参数量”成正比：一次前向里每个参数大约做一次乘加，即每个 token 约 $$2 \times$$ 参数量次浮点运算（见 [LLM 基础第 4.4 节](/deep-learning/llm-basics/#44-参数量和计算量)）。想要更多参数（更多“知识”），就得付出成比例的算力。
 
-一个 FFN 层的参数占了 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）的大约三分之二。MoE 的想法是**条件计算**（conditional computation）：把一个 FFN 换成 $$E$$ 个同样结构的 FFN，每个 token 只用其中 $$k$$ 个（通常 $$k = 1$$、2 或 8）。FFN 的参数变成原来的 $$E$$ 倍，每个 token 的 FFN 计算量只变成 $$k$$ 倍（把专家做小时甚至不变）。用哪 $$k$$ 个，由一个线性层组成的路由网络根据当前 token 的隐状态决定，不同 token 走不同的专家。
+一个 FFN 层的参数占了 Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）的大约三分之二。MoE 的想法是**条件计算**（conditional computation）：把一个 FFN 换成 $$E$$ 个同样结构的 FFN，每个 token 只用其中 $$k$$ 个（通常 $$k = 1$$、2 或 8）。FFN 的参数变成原来的 $$E$$ 倍，每个 token 的 FFN 计算量只变成 $$k$$ 倍（把专家做小时甚至不变）。用哪 $$k$$ 个，由一个线性层组成的路由网络根据当前 token 的隐状态决定，不同 token 走不同的专家。
 
 <figure class="lm-fig">
 <svg viewBox="0 0 760 300" role="img" aria-label="稠密 FFN 和 MoE 层的对比：MoE 层里路由为每个 token 选出 2 个专家，输出是它们的加权和">
@@ -153,22 +154,22 @@ print(torch.bincount(top_idx.flatten(), minlength=E).tolist())
 
 ## 0. 全文路线
 
-| 节 | 内容 |
-|---|---|
-| 1 | 符号约定 |
-| 2 | MoE 层：路由、top-k 门控、总参数和激活参数 |
-| 3 | 负载均衡：辅助损失、容量因子、z-loss、无辅助损失的偏置 |
-| 4 | DeepSeekMoE：细粒度专家和共享专家 |
-| 5 | 实现：按专家分组计算，放进小 Llama |
-| 6 | 实验：稠密 vs MoE、负载均衡消融、细粒度 + 共享专家 |
-| 7 | 训练和部署中的实际问题，真实模型的配置 |
-| 8–10 | 总结、自检、要点回顾 |
+| 节 | 内容 | 要点 |
+|---|---|---|
+| 1 | 符号约定 | 公式符号和代码变量对照 |
+| 2 | MoE 层 | 专家、路由和 top-k 门控；总参数和激活参数 |
+| 3 | 负载均衡 | 路由坍塌；辅助损失、容量因子、z-loss、无辅助损失的偏置 |
+| 4 | 细粒度专家和共享专家 | DeepSeekMoE 的两处改动：组合更多，公共知识不重复学 |
+| 5 | 实现 | 按专家排序、分组计算、`index_add_` 合并；放进小 Llama |
+| 6 | 实验 | 同计算量下稠密 vs MoE；负载均衡的消融；细粒度 + 共享专家 |
+| 7 | 训练和部署中的实际问题 | 专家并行和 all-to-all、显存和推理、稳定性和微调、真实模型的配置 |
+| 8–10 | 总结、自检、要点回顾 | |
 
 ## 1. 符号约定
 
-| 符号 | 含义 | 代码 | 形状 |
+| 公式符号 | 含义 | 代码变量 | shape |
 |---|---|---|---|
-| $$N$$ | 一个 batch 里的 token 数（$$B \times T$$） | `N` | |
+| $$N$$ | 一个 batch 里的 token 数（$$B \times T$$）。全站记号里 $$N$$ 是参数量，本文沿用 MoE 论文的写法，$$N$$ 只表示 token 数 | `N` | |
 | $$d$$ | 隐状态维度 | `d` / `n_embd` | |
 | $$E$$ | 每层的路由专家数 | `n_experts` / `self.E` | |
 | $$k$$ | 每个 token 选几个专家 | `top_k` / `self.k` | |
@@ -180,8 +181,13 @@ print(torch.bincount(top_idx.flatten(), minlength=E).tolist())
 | $$E_i(\cdot)$$ | 第 $$i$$ 个专家（一个 SwiGLU） | `experts[i]` | |
 | $$f_i$$ | 专家 $$i$$ 实际分到的分配比例 | `frac` | $$[E]$$ |
 | $$P_i$$ | 路由给专家 $$i$$ 的平均概率 | `P` | $$[E]$$ |
+| $$\alpha$$ | 辅助损失（[式 (3)](#eq-3)）的权重 | `aux_alpha` | 0.01 |
+| $$c_z$$ | router z-loss 的系数（ST-MoE 的记号） | `z_beta` | 本文实验为 0 |
 | $$b_i$$ | 无辅助损失均衡用的偏置 | `bias` | $$[E]$$ |
+| $$\gamma$$ | 偏置的更新步长 | `bias_gamma` / `self.gamma` | 0.001 |
+| $$c_i$$ | 专家 $$i$$ 这一步分到的分配数 | `counts` | $$[E]$$ |
 | $$C$$ | 每个专家的容量（最多处理多少个分配） | `cap` | |
+| $$K_s$$ | 共享专家的个数 | `n_shared` | |
 
 “分配”（assignment）指一个 (token, 专家) 对。每个 token 有 $$k$$ 个分配，一个 batch 共 $$Nk$$ 个。
 
@@ -223,13 +229,13 @@ $$
 
 | 写法 | 门控值 | 用在 |
 |---|---|---|
-| 先 top-k 再 softmax | 在选中的 $$k$$ 个分数上 softmax，和为 1 | Mixtral [[4]](#ref-4)，本文的实现 |
-| 先 softmax 再 top-k | 在全部 $$E$$ 个分数上 softmax，取选中的那几个，和小于 1 | Switch [[2]](#ref-2)（$$k = 1$$）、GShard、DeepSeekMoE [[5]](#ref-5) |
+| 先 top-k 再 softmax | 在选中的 $$k$$ 个分数上 softmax，和为 1 | Mixtral [[4]](#ref-4)，本文的实现；GShard（见下） |
+| 先 softmax 再 top-k | 在全部 $$E$$ 个分数上 softmax，取选中的那几个，和小于 1 | Switch [[2]](#ref-2)（$$k = 1$$）、DeepSeekMoE [[5]](#ref-5) |
 | sigmoid 再归一化 | 每个分数单独过 sigmoid，再在选中的 $$k$$ 个里除以它们的和 | DeepSeek-V3 [[7]](#ref-7) |
 
 选专家这一步（排序取前 $$k$$）没有梯度，但**门控值有**：$$g_i$$ 是分数 $$s$$ 的可微函数，损失通过 $$y = \sum g_i E_i(x)$$ 传到 $$g_i$$，再传到路由的权重 $$W_r$$。如果某个专家的输出让损失下降，它的门控值就被调大，下次更可能被选中。
 
-$$k = 1$$ 时，“先 top-k 再 softmax”的门控值恒为 1，对分数没有梯度，路由就学不到东西。所以 Switch Transformer 用的是“先 softmax 再 top-k”：门控值是这个专家在全部专家上的 softmax 概率，小于 1，可以求导。这也是表中两种写法并存的原因之一。
+$$k = 1$$ 时，“先 top-k 再 softmax”的门控值恒为 1，对分数没有梯度，路由就学不到东西。所以 Switch Transformer 用的是“先 softmax 再 top-k”：门控值是这个专家在全部专家上的 softmax 概率，小于 1，可以求导。这也是表中两种写法并存的原因之一。GShard 的 top-2 门控先在全部专家上 softmax，取前两名 $$g_1, g_2$$ 后再各自除以 $$g_1 + g_2$$，和又变回 1；这在数学上等于只在两个选中的分数上做 softmax，所以归在第一种写法里。
 
 Shazeer 等人 [[1]](#ref-1) 还在分数上加了可学习幅度的高斯噪声（noisy top-k），让路由在训练早期多探索。后来的 Switch、Mixtral 都不再加噪声，靠下一节的负载均衡损失让专家都被用到。
 
@@ -299,17 +305,17 @@ $$
 
 $$\tfrac{Nk}{E}$$ 是完全均匀时每个专家分到的分配数。容量因子取 1.0 到 1.25 时，超出容量的分配被**丢弃**（token dropping）：这个 token 在这个专家上不计算，只走残差连接，相当于这一层对它的这一部分输出是 0。容量因子越大，丢得越少，但空着的 buffer 越多，算力浪费越多。
 
-Mixtral、DeepSeek-V3 这类新模型训练时都不再丢弃 token（dropless），代价是实现要支持每个专家处理不定数量的 token（第 5.2 节的“按专家排序”就是这样做的）。
+现在的实现常常不设容量、不丢弃 token（dropless），代价是要支持每个专家处理不定数量的 token（第 5.2 节的“按专家排序”就是这样做的）。例如 Mixtral 论文 [[4]](#ref-4) 提到用 MegaBlocks [[9]](#ref-9) 的块稀疏矩阵乘法实现专家计算，MegaBlocks 本身就是按 dropless 设计的；DeepSeek-V3 报告训练时靠负载均衡做到不丢 token [[7]](#ref-7)。Mixtral 论文没有说明训练时是否丢弃 token。
 
 ### 3.4 router z-loss
 
 ST-MoE [[3]](#ref-3) 发现，大规模 MoE 的训练不稳定常常来自路由的 logits 越来越大：数值大时 softmax 和 bf16（见[大规模训练第 2.2 节](/deep-learning/large-scale-training/#22-混合精度)）的舍入误差都被放大。它加了一个惩罚 logits 大小的项：
 
 $$
-\mathcal L_z = \beta \cdot \frac{1}{N} \sum_{n=1}^{N} \Big(\log \sum_{i=1}^{E} e^{s^{(n)}_i}\Big)^2, \qquad \beta \approx 10^{-3}.
+\mathcal L_z = c_z \cdot \frac{1}{N} \sum_{n=1}^{N} \Big(\log \sum_{i=1}^{E} e^{s^{(n)}_i}\Big)^2, \qquad c_z \approx 10^{-3}.
 $$
 
-括号里的 $$\log\sum_i e^{s_i}$$ 叫 log-sum-exp，是 softmax 的分母取对数，可以看作“所有分数里最大值”的平滑版本：分数整体越大，它越大。对它的平方做惩罚，就是把路由的 logits 往 0 附近拉。它不直接管负载，只让分数保持在小的范围里。实现里是 `z_beta` 参数，本文的实验没有开。
+括号里的 $$\log\sum_i e^{s_i}$$ 叫 log-sum-exp，是 softmax 的分母取对数，可以看作“所有分数里最大值”的平滑版本：分数整体越大，它越大。对它的平方做惩罚，就是把路由的 logits 往 0 附近拉。它不直接管负载，只让分数保持在小的范围里。实现里的系数 $$c_z$$ 是 `z_beta` 参数，本文的实验没有开。
 
 ### 3.5 无辅助损失的偏置
 
@@ -329,7 +335,7 @@ $$
 
 $$c_i$$ 是专家 $$i$$ 这一步分到的分配数，$$\bar c$$ 是平均值，$$\gamma$$ 是更新速度（DeepSeek-V3 用 0.001）。$$\operatorname{sign}$$ 是符号函数，正数取 $$+1$$、负数取 $$-1$$，所以每步偏置只按固定步长 $$\gamma$$ 加或减，不看负载差了多少。
 
-偏置不是参数，不参与反向传播（见[神经网络基础第 3 节](/deep-learning/nn-basics/#3-反向传播与-autograd)），所以它不会给语言模型的损失加任何额外的梯度，只改变“谁被选中”。这避免了辅助损失和主损失互相拉扯。DeepSeek-V3 另外保留了一个权重很小的序列级辅助损失，防止单条序列内部极端不均衡。
+偏置不是参数，不参与反向传播（见[神经网络基础第 4 节](/deep-learning/nn-basics/#4-反向传播与-autograd)），所以它不会给语言模型的损失加任何额外的梯度，只改变“谁被选中”。这避免了辅助损失和主损失互相拉扯。DeepSeek-V3 另外保留了一个权重很小的序列级辅助损失，防止单条序列内部极端不均衡。
 
 | 方法 | 怎么起作用 | 对主损失的干扰 | 额外的超参数 |
 |---|---|---|---|
@@ -559,7 +565,7 @@ loss = loss + model.aux_loss()          # 所有层的辅助损失之和；balan
 
 ### 6.1 设置
 
-沿用[从 GPT-2 到 Llama 第 8 节](/deep-learning/gpt2-to-llama/#8-实验在-tiny-shakespeare-上从-gpt-2-逐项换成-llama)的设置：Tiny Shakespeare，词表 1024 的 BPE 分词（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-bpe-的训练)），6 层、$$d = 192$$、6 个头的 Llama（RMSNorm、RoPE、SwiGLU、无偏置），batch $$32 \times 128$$，AdamW（见[神经网络基础第 5.1 节](/deep-learning/nn-basics/#51-从-sgd-到-adamw)），学习率 $$10^{-3}$$，warmup（见[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-学习率调度)）50 步后余弦下降，训练 600 步，dropout（见[神经网络基础第 6.3 节](/deep-learning/nn-basics/#63-dropout)）0.2。每 100 步在整个验证集上算一次损失，并统计每层每个专家分到的分配比例。
+沿用[从 GPT-2 到 Llama 第 8 节](/deep-learning/gpt2-to-llama/#8-实验在-tiny-shakespeare-上从-gpt-2-逐项换成-llama)的设置：Tiny Shakespeare，词表 1024 的 BPE 分词（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-bpe-的训练)），6 层、$$d = 192$$、6 个头的 Llama（RMSNorm、RoPE、SwiGLU、无偏置），batch $$32 \times 128$$，AdamW（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-从-sgd-到-adamw)），学习率 $$10^{-3}$$，warmup（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-学习率调度)）50 步后余弦下降，训练 600 步，dropout（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-dropout)）0.2。每 100 步在整个验证集上算一次损失，并统计每层每个专家分到的分配比例。
 
 | 模型 | FFN | 总参数 | 激活参数 |
 |---|---|---|---|
@@ -568,13 +574,15 @@ loss = loss + model.aux_loss()          # 所有层的辅助损失之和；balan
 | MoE 8×256 top-2 | 8 个专家，每个隐藏层 256，选 2 个 | 837 万 | 306 万 |
 | MoE 15×128 top-3 + 1 共享 | 15 个路由专家 + 1 个共享专家，每个隐藏层 128，选 3 个 | 838 万 | 307 万 |
 
+“稠密 512”就是 [Llama 篇第 8.1 节](/deep-learning/gpt2-to-llama/#81-逐项替换)的 Llama 去掉 GQA（6 个头各有自己的 K、V）：那里的最终模型用 GQA，276 万参数、验证损失 3.480；这里不用 GQA，K、V 投影每层多出约 5 万参数，共 305 万，验证损失 3.473，两者在换种子的波动范围内。本文的 MoE 模型同样不用 GQA，和“稠密 512”只差在 FFN 上。
+
 两个 MoE 每个 token 激活的 FFN 隐藏层都是 512，和“稠密 512”计算量相同；总参数和“稠密 2048”相同。辅助损失的权重 $$\alpha = 0.01$$，偏置的更新速度 $$\gamma = 0.001$$（和 DeepSeek-V3 相同）。每个设置只跑一个种子；在 [Llama 篇](/deep-learning/gpt2-to-llama/#81-逐项替换)的同一套设置下，换种子带来的差别约 0.003。
 
 ### 6.2 稠密 vs MoE
 
 <figure class="lm-fig">
 <img src="/deep-learning/assets/moe/val_loss.png" alt="稠密和 MoE 模型的验证损失曲线">
-<figcaption>验证损失（括号里是 600 步时的值）。五个 MoE 的曲线几乎重合，都在两个稠密模型下面。</figcaption>
+<figcaption>验证损失（括号里是 600 步时的值）。图里有五条 MoE 曲线：除了下表的两个，另外三条是第 6.3 节的负载均衡消融（不处理、两种偏置）。五条几乎重合，都在两个稠密模型下面。</figcaption>
 </figure>
 
 | 模型 | 激活参数 | 验证损失（600 步） | 训练时间（CPU） |
@@ -631,16 +639,16 @@ MoE 15×128 top-3 + 1 共享和 MoE 8×256 top-2 的总参数、激活参数都�
 
 ### 7.2 显存和推理
 
-MoE 省的是计算，不是显存：推理时所有专家都要装在显存里，因为下一个 token 可能用到任何一个。Mixtral 8x7B 的计算量和一个 13B 的稠密模型差不多，显存却要按 47B 准备（bf16 约 94 GB）。
+MoE 省的是计算，不是显存：推理时所有专家都要装在显存里，因为下一个 token 可能用到任何一个。Mixtral 8x7B 的计算量和一个 13B 的稠密模型差不多，显存却要按 47B 准备（bf16 约 94 GB，即 87 GiB）。
 
-批量大小也会改变 MoE 的速度优势。生成时每步只有少数几个 token，几乎每个专家都至少被一个 token 选中，所有专家的权重都要从显存读一遍。这时速度受显存带宽限制（见[推理加速篇](/deep-learning/efficient-inference/)），读的字节数接近总参数，而不是激活参数。只有 batch 足够大、每个专家分到很多 token 时，“只算激活参数”的优势才完全体现出来。
+批量大小也会改变 MoE 的速度优势。生成时每步只有少数几个 token，几乎每个专家都至少被一个 token 选中，所有专家的权重都要从显存读一遍。这时速度受显存带宽限制（见[高效推理篇](/deep-learning/efficient-inference/#为什么-decode-卡在显存带宽上)），读的字节数接近总参数，而不是激活参数。只有 batch 足够大、每个专家分到很多 token 时，“只算激活参数”的优势才完全体现出来。
 
 ### 7.3 训练稳定性和微调
 
 ST-MoE [[3]](#ref-3) 总结了大规模 MoE 的几个常见问题：
 
 - **训练发散**：路由的 logits 变大后，bf16 下的 softmax 误差被放大，损失突然变大。对策是 router z-loss（第 3.4 节），以及路由的计算用 fp32。
-- **微调过拟合**（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-欠拟合过拟合与泛化)）：MoE 的参数多，而单个专家在微调数据上分到的 token 少，比同样激活参数的稠密模型更容易过拟合。常用的做法是微调时冻结专家、只训练其他部分，或者用更大的 dropout。
+- **微调过拟合**（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-欠拟合过拟合与泛化)）：MoE 的参数多，而单个专家在微调数据上分到的 token 少，比同样激活参数的稠密模型更容易过拟合。常用的做法是微调时冻结专家、只训练其他部分，或者用更大的 dropout。
 - **专家并不按“主题”分工**：Mixtral 的论文 [[4]](#ref-4) 分析了路由，发现专家的分工主要和语法、token 的类型有关（比如缩进、某些标点总是去同一个专家），而不是“数学专家”“生物专家”这样的领域划分。
 
 ### 7.4 真实模型的配置
@@ -653,7 +661,7 @@ ST-MoE [[3]](#ref-3) 总结了大规模 MoE 的几个常见问题：
 | Qwen3-235B-A22B | 2025 | 2350 亿 / 220 亿 | 128 | 8 | 辅助损失 |
 | Llama 4 Maverick | 2025 | 4000 亿 / 170 亿 | 128 + 1 共享 | 1 + 1 | — |
 
-趋势很清楚：专家越来越多、越来越小，激活参数只占总参数的 5% 到 10%。DeepSeek-V3 的前 3 层、Llama 4 Maverick 的一半层仍然是稠密 FFN，不是每一层都换成 MoE。
+趋势很清楚：专家越来越多、越来越小，激活参数在总参数里的占比越来越低：Mixtral 约 28%，Qwen3-235B-A22B 约 9%，DeepSeek-V3 约 5.5%，Llama 4 Maverick 约 4.3%。DeepSeek-V3 的前 3 层、Llama 4 Maverick 的一半层仍然是稠密 FFN，不是每一层都换成 MoE。
 
 ## 8. 总结
 
@@ -712,3 +720,4 @@ ST-MoE [[3]](#ref-3) 总结了大规模 MoE 的几个常见问题：
 - **DeepSeekMoE 改了什么？** 专家切小、多选几个（组合更多），再加每个 token 都用的共享专家（公共知识不重复学）。
 - **怎样实现？** 按专家排序，每个专家对自己那一段一次算完，`index_add_` 合并；GPU 上是分组矩阵乘法，多卡上前后各一次 all-to-all。
 - **代价是什么？** 显存按总参数算；小 batch 推理时受带宽限制；通信、训练稳定性和微调都比稠密模型难。
+- **易错点**：$$k = 1$$ 时不能先 top-k 再 softmax；合并专家输出要用 `index_add_` 累加；门控值乘在专家的输出上；偏置不参与反向传播；激活参数少不等于显存少。

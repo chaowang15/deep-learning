@@ -20,7 +20,7 @@ description: "Flow matching and rectified flow from scratch: velocity fields, th
 
 # Flow Matching 与 Rectified Flow：从速度场到 SD3
 
-[DDPM](/deep-learning/ddpm-from-scratch/) 把生成拆成几百个“去掉一点噪声”的小步；[DDIM](/deep-learning/ddim/) 发现确定性的采样其实是在解一个 ODE，于是可以用几十步走完。**Flow Matching** 把这个观察推到底：既然最终用的是 ODE，那就**直接学这个 ODE 的速度场**，不再经过“加噪的马尔可夫链（见[数学基础第 1.5 节](/deep-learning/math-foundation/#15-马尔可夫链)）”和“预测噪声”这层包装。
+[DDPM](/deep-learning/ddpm-from-scratch/) 把生成拆成几百个“去掉一点噪声”的小步；[DDIM](/deep-learning/ddim/) 发现确定性的采样其实是在解一个 ODE，于是可以用几十步走完。**Flow Matching** 把这个观察推到底：既然最终用的是 ODE，那就**直接学这个 ODE 的速度场**，不再经过“加噪的马尔可夫链”（见[数学基础第 2.5 节](/deep-learning/math-foundation/#25-马尔可夫链)）和“预测噪声”这层包装。
 
 它最常用的形式（Rectified Flow）只有两行：
 
@@ -28,7 +28,7 @@ $$
 x_t = (1-t)\,x_0 + t\,\epsilon,\qquad \mathcal{L} = \mathbb{E}\,\big\lVert v_\theta(x_t, t) - (\epsilon - x_0)\big\rVert^2
 $$
 
-即在数据和噪声之间连一条直线，让网络预测沿直线运动的速度。Stable Diffusion 3（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)）、FLUX，以及 Movie Gen、Wan、HunyuanVideo 等视频模型都用这个目标训练。
+即在数据和噪声之间连一条直线，让网络预测沿直线运动的速度。Stable Diffusion 3（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流)）、FLUX，以及 Movie Gen、Wan、HunyuanVideo 等视频模型都用这个目标训练。
 
 本文的记号和前面的扩散系列一致：**$$t = 0$$ 是数据，$$t = 1$$ 是噪声**，生成时从 $$t = 1$$ 走到 $$t = 0$$。这和 SD3 论文相同，但和 Flow Matching、Rectified Flow 两篇原论文的方向相反，[第 1 节](#1-符号约定)给出对照表。
 
@@ -50,7 +50,7 @@ $$
 ### 前置知识
 
 - **DDPM 的前向加噪** $$x_t = a_t x_0 + s_t \epsilon$$（$$a_t = \sqrt{\bar\alpha_t}$$，$$s_t = \sqrt{1-\bar\alpha_t}$$），以及 ε / x₀ / v 三种预测目标：见 [DDPM 从零实现第 4 节](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process)、[第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v)。
-- **ODE 和 Euler 法**（见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-euler-法和-heun-法)），以及“确定性 DDIM 是一个 ODE 的 Euler 法”：见 [DDIM](/deep-learning/ddim/) 背景和[第 5 节](#5-和-ddpmddim-的关系)。
+- **ODE 和 Euler 法**（见[数学基础第 10.2 节](/deep-learning/math-foundation/#102-euler-法和-heun-法)），以及“确定性 DDIM 是一个 ODE 的 Euler 法”：见 [DDIM](/deep-learning/ddim/) 的背景一节，以及本文[第 5 节](#5-和-ddpmddim-的关系)。
 - **生成模型要解决的问题**（从一个简单分布采样，变成从数据分布采样）：见 [VAE](/deep-learning/generative-models-1-vae/)、[GAN](/deep-learning/generative-models-2-gan/)。本文的二维实验和 GAN 篇用的是同一个“8 个高斯”的数据，可以对照着看。
 
 ### 速度场和流
@@ -135,17 +135,17 @@ print(x.mean(), x.std())                 # 约 2.00、0.48：噪声被搬成了�
 
 ## 0. 全文路线
 
-| 节 | 内容 | 关键结论 |
+| 节 | 内容 | 要点 |
 |---|---|---|
 | 1 | 符号约定 | $$t=0$$ 数据、$$t=1$$ 噪声；和原论文方向相反 |
 | 2 | 用 ODE 生成数据 | 速度场、概率路径、连续性方程 |
 | 3 | Flow Matching | 边缘速度场写不出来，但可以回归条件速度场，梯度相同 |
 | 4 | Rectified Flow | 直线路径；边缘轨迹仍是弯的；Reflow 把它拉直 |
 | 5 | 和 DDPM / DDIM 的关系 | 同属高斯路径；预测目标、损失加权可以互换；Euler 一步就是 DDIM 一步 |
-| 6 | 实现 | 训练损失、时间采样、Euler / Heun 采样、CFG |
+| 6 | 实现 | 训练损失、时间采样、Euler / Heun 采样、CFG、代码检查 |
 | 7 | FashionMNIST 实验 | 步数、采样器阶数 |
 | 8 | SD3 / FLUX 的做法 | logit-normal 时间采样、分辨率相关的时间偏移、引导蒸馏 |
-| 9–10 | 自检、要点回顾 | |
+| 9–11 | 总结、自检、要点回顾 | |
 
 ## 1. 符号约定
 
@@ -160,9 +160,11 @@ print(x.mean(), x.std())                 # 约 2.00、0.48：噪声被搬成了�
 | $$u_t(x \mid x_0, \epsilon)$$ | 条件速度：单条路径 $$x_t$$ 对 $$t$$ 的导数 | `u` | `[B, C, H, W]` |
 | $$u_t(x)$$ | 边缘速度场：所有经过 $$x$$ 的路径速度的平均 | 无（写不出来） | |
 | $$v_\theta(x_t, t)$$ | 网络预测的速度 | `model(x_t, t)`、`v` | `[B, C, H, W]` |
+| $$\hat v$$ | $$v_\theta(x_t, t)$$ 的简写：对直线路径速度 $$\epsilon - x_0$$ 的估计 | `v`、`v_hat` | `[B, C, H, W]` |
+| $$\hat x_0,\ \hat\epsilon$$ | 由 $$\hat v$$ 换算出的数据和噪声估计（式 8） | 无 | `[B, C, H, W]` |
 | $$N$$ | 采样步数 | `num_steps` | int |
 
-**两个“速度”不要混淆。** [DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v)的 v-prediction 目标是 $$a_t\epsilon - s_t x_0$$，它是对“角度” $$\phi$$ 求导得到的；本文的 $$u_t$$ 是对时间 $$t$$ 求导得到的。在直线路径上 $$u = \epsilon - x_0$$，两者不是同一个量，[第 5.2 节](#52-预测目标可以互相换算)给出换算。
+**两个“速度”不要混淆。** 本文的 $$v$$、$$\hat v$$ 都指直线路径上对时间 $$t$$ 求导的速度 $$\epsilon - x_0$$。[DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v)的 $$v$$ 是 v-prediction 的目标 $$a_t\epsilon - s_t x_0$$（方差保持路径，对“角度” $$\phi$$ 求导）。两者不是同一个量，方向也不同，[第 5.2 节](#52-预测目标可以互相换算)给出换算。
 
 **和原论文的记号对照。** 不同论文对时间方向和变量名的约定不同，本文统一成和扩散系列、SD3 一致的写法：
 
@@ -195,7 +197,7 @@ $$
 
 ### 2.3 难点在哪里
 
-用 ODE 做生成模型的想法比 Flow Matching 更早，叫 Continuous Normalizing Flow（CNF）。CNF 用最大似然（见[数学基础第 6 节](/deep-learning/math-foundation/#6-最大似然估计)）训练：要算 $$\log p_0(x)$$，必须把 ODE 从头到尾解一遍，还要沿途积分速度场的散度。每个训练样本都要跑一次 ODE 求解器，训练极慢，很难扩展到图像。
+用 ODE 做生成模型的想法比 Flow Matching 更早，叫 Continuous Normalizing Flow（CNF）。CNF 用最大似然（见[数学基础第 7 节](/deep-learning/math-foundation/#7-最大似然估计)）训练：要算 $$\log p_0(x)$$，必须把 ODE 从头到尾解一遍，还要沿途积分速度场的散度。每个训练样本都要跑一次 ODE 求解器，训练极慢，很难扩展到图像。
 
 Flow Matching 换了一个思路：**先人为指定概率路径 $$p_t$$，再直接回归产生它的速度场**，训练时完全不需要解 ODE。困难在于：路径上的边缘速度场 $$u_t(x)$$ 写不出来。[第 3 节](#3-flow-matching)解决这个问题。
 
@@ -305,7 +307,7 @@ Flow Matching 论文 [[1]](#ref-1) 里的 $$\sigma_{\min}$$ 让 $$t = 0$$ 时保
 >
 > 1. **网络学到的是边缘速度，不是条件速度。** 训练目标是 $$\epsilon - x_0$$，但网络在 $$x_t$$ 处看不到 $$x_0$$ 和 $$\epsilon$$，只能输出所有可能目标的平均。生成时顺着这个平均速度走出来的轨迹，和训练用的直线不是一回事（[第 4.2 节](#42-条件路径是直线生成轨迹却是弯的)）。
 > 2. **CFM 损失有一个降不下去的下限。** 它等于条件速度在给定 $$x_t$$ 下的方差。比较不同路径、不同数据集的损失绝对值没有意义。
-> 3. **时间是连续的。** 训练时 $$t \sim U(0, 1)$$（或[第 8 节](#8-sd3-和-flux-里的-flow-matching)的 logit-normal），不是从 $$\{1, \dots, T\}$$ 里抽整数。网络的时间编码要能接收小数；本文沿用 DDPM 的正弦编码，输入前把 $$t$$ 乘以 1000，让它的数值范围和整数时间步相同。
+> 3. **时间是连续的。** 训练时 $$t \sim U(0, 1)$$（或[第 8 节](#8-sd3-和-flux-里的-flow-matching)的 logit-normal），不是从 $$\{1, \dots, T\}$$ 里抽整数。网络的时间编码要能接收小数；本文沿用 DDPM 的正弦编码，输入前把 $$t$$ 乘以 1000，放大到 0–1000，和整数时间步处于同一量级（DDPM 原论文 $$T = 1000$$；DDPM 篇用 $$T = 300$$，范围是 0–299）。
 
 ## 4. Rectified Flow：直线路径与 Reflow
 
@@ -401,9 +403,23 @@ $$
 \tag{8}
 $$
 
-验证：$$x_t - t(\epsilon - x_0) = (1-t)x_0 + t\epsilon - t\epsilon + tx_0 = x_0$$。所以一个预测速度的网络，同时也就给出了 $$\hat x_0$$ 和 $$\hat\epsilon$$，[DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v)的所有换算在这里同样成立。
+验证：$$x_t - t(\epsilon - x_0) = (1-t)x_0 + t\epsilon - t\epsilon + tx_0 = x_0$$。所以一个预测速度的网络，同时也就给出了 $$\hat x_0$$ 和 $$\hat\epsilon$$，[DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v)里 $$\hat\epsilon$$ 和 $$\hat x_0$$ 之间的换算在这里同样成立（v-prediction 的 $$v$$ 是另一个量，见下文）。
 
-和 DDPM 篇 v-prediction 的关系：方差保持路径可以写成 $$a_t = \cos\phi_t$$、$$s_t = \sin\phi_t$$，那里的 $$v = a_t\epsilon - s_t x_0 = dx_t/d\phi$$ 是对角度求导；本文的速度是对时间求导，$$u = dx_t/dt = (d\phi/dt)\,v$$。两者方向相同，只差一个随时间变化的倍数。
+**和 DDPM 篇 v-prediction 的关系。** 方差保持（VP）路径 $$x^{\text{VP}} = a\,x_0 + s\,\epsilon$$ 满足 $$a^2 + s^2 = 1$$，可以写成 $$a = \cos\phi$$、$$s = \sin\phi$$。v-prediction 的目标 $$v^{\text{VP}} = a\epsilon - s x_0 = dx^{\text{VP}}/d\phi$$ 是 VP 路径自身对角度的导数。如果把 VP 路径按某个调度 $$\phi(t)$$ 看成时间的函数，它对时间的导数 $$(d\phi/dt)\,v^{\text{VP}}$$ 和 $$v^{\text{VP}}$$ 方向相同、只差倍数；但这是 VP 路径的速度，不是直线路径的速度 $$\epsilon - x_0$$。
+
+两条路径之间的关系是**缩放加时间重参数化**。把 $$x^{\text{VP}}$$ 除以 $$a + s$$：
+
+$$
+\frac{x^{\text{VP}}}{a+s} = \frac{a}{a+s}\,x_0 + \frac{s}{a+s}\,\epsilon = x_t,\qquad t = \frac{s}{a+s} = \frac{\sin\phi}{\cos\phi + \sin\phi}
+$$
+
+也就是说，同一对 $$(x_0, \epsilon)$$ 在 VP 路径角度 $$\phi$$ 处的点，缩小 $$a + s$$ 倍后正好是直线路径在时刻 $$t$$ 的点；反过来，给定直线路径的 $$t$$，$$a = (1-t)\,c$$、$$s = t\,c$$，$$c = 1/\sqrt{(1-t)^2 + t^2}$$。速度之间的换算由 $$\epsilon = a\,v^{\text{VP}} + s\,x^{\text{VP}}$$、$$x_0 = a\,x^{\text{VP}} - s\,v^{\text{VP}}$$ 得到：
+
+$$
+u = \epsilon - x_0 = (a + s)\,v^{\text{VP}} + (s - a)\,x^{\text{VP}}
+$$
+
+多出的 $$(s-a)\,x^{\text{VP}}$$ 项和当前位置有关，只在 $$a = s$$（$$\phi = \pi/4$$，$$t = 1/2$$）时为 0，所以两种“速度”一般方向不同。要用一个 v-prediction 网络当直线路径的速度网络：在直线路径的 $$(x_t, t)$$ 处算出 $$a, s$$，把 $$x^{\text{VP}} = (a+s)\,x_t$$ 和对应的时间输入网络得到 $$v^{\text{VP}}$$，再代入上式。
 
 ### 5.3 损失权重可以互相换算
 
@@ -460,7 +476,7 @@ $$
 
 ### 6.1 训练
 
-把式 (7) 直接写成代码。网络沿用 DDPM 篇的类别条件 Tiny U-Net（见[神经网络基础第 10.2 节](/deep-learning/nn-basics/#102-u-net)），只把时间输入从整数步换成 $$[0, 1]$$ 里的小数：
+把式 (7) 直接写成代码。网络沿用 DDPM 篇的类别条件 Tiny U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)），只把时间输入从整数步换成 $$[0, 1]$$ 里的小数：
 
 ```python
 import torch
@@ -488,7 +504,7 @@ def fm_loss(model, x0, labels, p_drop=0.1):
     return F.mse_loss(model(x_t, t, labels), u)        # ‖v_θ(x_t, t, y) − u‖²
 ```
 
-和 DDPM 的训练循环相比，变化只有三处：时间是连续的；$$x_t$$ 用直线插值，没有噪声调度（见[DDPM 篇第 3 节](/deep-learning/ddpm-from-scratch/#3-噪声调度noise-schedule)）表；目标从 `noise` 换成 `eps - x0`。
+和 DDPM 的训练循环相比，变化只有三处：时间是连续的；$$x_t$$ 用直线插值，没有噪声调度表（见[DDPM 篇第 3 节](/deep-learning/ddpm-from-scratch/#3-噪声调度noise-schedule)）；目标从 `noise` 换成 `eps - x0`。
 
 时间 $$t$$ 也可以不均匀采样。SD3 用 logit-normal 分布（[第 8.1 节](#81-logit-normal-时间采样)），代码只差一行：
 
@@ -546,7 +562,7 @@ def sample(model, eps, labels, num_steps, w=3.0, solver="euler"):
     return x                                           # 约在 [-1, 1]，显示前 (x+1)/2
 ```
 
-### 6.3 总结：训练和采样的完整流程
+### 6.3 训练和采样的完整流程
 
 | 步骤 | 训练（每个 batch） | 采样 |
 |---|---|---|
@@ -565,9 +581,57 @@ def sample(model, eps, labels, num_steps, w=3.0, solver="euler"):
 > 5. **端点处的数值问题。** 用式 (8) 由 $$\hat v$$ 反推 $$\hat x_0$$ 时没有除法，不会像 DDPM 那样在高噪声端放大误差；但如果自己写的换算里出现 $$1/t$$ 或 $$1/(1-t)$$（例如由 $$\hat\epsilon$$ 反推速度），在端点附近要截断 $$t$$，如限制在 $$[10^{-5}, 1 - 10^{-5}]$$。
 > 6. **CFG 时两路共用同一个 $$t$$ 和 $$x$$。** 把有条件和无条件拼成一个 2B 的 batch 时，时间和输入都要复制两份，标签一半是真实类别、一半是空类别。
 
+### 6.4 代码检查
+
+下面的检查不需要训练好的模型，可以在改动代码后快速确认公式没有写错：
+
+```python
+import torch
+
+x0, eps = torch.randn(4, 1, 28, 28), torch.randn(4, 1, 28, 28)
+t = torch.rand(4).view(4, 1, 1, 1)
+x_t = (1 - t) * x0 + t * eps
+u = eps - x0
+
+# 1. 端点：t=0 是数据，t=1 是噪声
+assert torch.allclose((1 - 0) * x0 + 0 * eps, x0) and torch.allclose(0 * x0 + 1 * eps, eps)
+
+# 2. 速度和 x_t 关于 t 的数值导数一致
+h = 1e-3
+x_th = (1 - (t + h)) * x0 + (t + h) * eps
+assert torch.allclose((x_th - x_t) / h, u, atol=1e-3)
+
+# 3. 式 (8)：由真实速度精确还原 x0 和 ε
+assert torch.allclose(x_t - t * u, x0, atol=1e-5)
+assert torch.allclose(x_t + (1 - t) * u, eps, atol=1e-5)
+
+# 4. 速度完美时，Euler 一步从 t=1 走到 t=0 就精确还原 x0（路径是直线）
+assert torch.allclose(eps + (0 - 1) * u, x0, atol=1e-5)
+
+# 5. 式 (9)：速度误差和噪声误差的换算
+dv = torch.randn_like(u)
+eps_hat = x_t + (1 - t) * (u + dv)
+assert torch.allclose(eps_hat - eps, (1 - t) * dv, atol=1e-5)
+
+# 6. 第 5.4 节：任意速度下，Euler 一步等于 DDIM 一步
+v_hat, t_prev = torch.randn_like(u), 0.3
+t1 = torch.full_like(t, 0.8); x1 = (1 - t1) * x0 + t1 * eps
+euler = x1 + (t_prev - t1) * v_hat
+ddim = (1 - t_prev) * (x1 - t1 * v_hat) + t_prev * (x1 + (1 - t1) * v_hat)
+assert torch.allclose(euler, ddim, atol=1e-5)
+
+# 7. 第 5.2 节：直线路径速度和 v-prediction 目标的换算
+c = 1 / torch.sqrt((1 - t) ** 2 + t ** 2)
+a, s = (1 - t) * c, t * c                              # 对应的 VP 系数，a² + s² = 1
+x_vp, v_vp = a * x0 + s * eps, a * eps - s * x0
+assert torch.allclose(x_vp, (a + s) * x_t, atol=1e-5)
+assert torch.allclose(u, (a + s) * v_vp + (s - a) * x_vp, atol=1e-4)
+print("all checks passed")
+```
+
 ## 7. 实验：FashionMNIST
 
-网络与 DDPM 篇相同（类别条件 Tiny U-Net，`base_channels = 48`，46 万参数），用[第 6.1 节](#61-训练)的损失训练 2500 步（batch 128，Adam，峰值学习率 $$10^{-3}$$，EMA 0.999），在 4 核 CPU 上约 19 分钟。下面所有采样都用 EMA（见[神经网络基础第 5.3 节](/deep-learning/nn-basics/#53-ema参数的滑动平均)）权重、CFG $$w = 3$$。
+网络与 DDPM 篇相同（类别条件 Tiny U-Net，`base_channels = 48`，46 万参数），用[第 6.1 节](#61-训练)的损失训练 2500 步（batch 128，Adam，峰值学习率 $$10^{-3}$$，EMA 0.999），在 4 核 CPU 上约 19 分钟。训练设置和 [DDPM 篇第 6.3 节](/deep-learning/ddpm-from-scratch/#63-结果)的实验不同（那里是 AdamW、不用 EMA、4000 步），所以下面和 DDPM 模型的比较只是定性的。下面所有采样都用 EMA（见[神经网络基础第 6.3 节](/deep-learning/nn-basics/#63-ema参数的滑动平均)）权重、CFG $$w = 3$$。
 
 ![Flow Matching 训练损失](/deep-learning/assets/flow-matching/fmnist_curve.png)
 
@@ -581,7 +645,7 @@ def sample(model, eps, labels, num_steps, w=3.0, solver="euler"):
 
 - **1 步**：一步从 $$t = 1$$ 走到 $$t = 0$$，得到的是 $$\hat x_0 = \epsilon - \hat v$$，也就是网络在纯噪声上对 $$x_0$$ 的平均猜测：轮廓和类别对，但模糊，和二维实验的 1 步、DDIM 篇的 1 步是同一个现象。
 - **2 步**已经能看出具体形状，**5 步**基本成形，**10 步以后**和 50 步几乎看不出区别。同一行的图形状一致，说明它们是同一条 ODE 轨迹在不同精度下的近似。
-- 这个模型没有做 Reflow，少步的表现和 DDIM 篇里 DDPM 模型用 DDIM 采样时相近，符合[第 5.4 节](#54-线性路径上euler-一步就是-ddim-一步)的结论：在线性路径上 Euler 就是 DDIM。
+- 这个模型没有做 Reflow，少步的表现和 DDIM 篇里 DDPM 模型用 DDIM 采样时相近（两边的训练设置不同，只能定性比较），符合[第 5.4 节](#54-线性路径上euler-一步就是-ddim-一步)的结论：在线性路径上 Euler 就是 DDIM。
 
 在这个训练好的网络上，取 $$t = 0.7$$、$$t' = 0.4$$，分别用 Euler 一步和“先由式 (8) 换算 $$\hat x_0, \hat\epsilon$$ 再做 DDIM 一步”，两者最大差值为 $$3.6 \times 10^{-7}$$，即 float32 的舍入误差。
 
@@ -636,53 +700,64 @@ FLUX 用的是同一个函数，写法是 $$t' = e^{\mu}/(e^{\mu} + (1/t - 1))$$
 
 ### 8.3 其他
 
-- **主干网络。** SD3 和 FLUX 都把 U-Net 换成了 Transformer（MM-DiT，见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)），文本 token 和图像 token 在同一个注意力里交互。Flow Matching 只决定训练目标和采样方式，和网络结构无关；本文的 Tiny U-Net 换成任意“输入 $$x_t, t$$、输出同形状速度”的网络都可以。
-- **latent 空间。** 和 [LDM](/deep-learning/latent-diffusion/) 一样，$$x_0$$ 是自编码器（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-autoencoder)）的 latent，不是像素。SD3 的 latent 有 16 个通道（SD 1.5 是 4 个）。
+- **主干网络。** SD3 和 FLUX 都把 U-Net 换成了 Transformer（MM-DiT，见[DiT 篇第 8 节](/deep-learning/dit/#8-后续发展)，见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)），文本 token 和图像 token 在同一个注意力里交互。Flow Matching 只决定训练目标和采样方式，和网络结构无关；本文的 Tiny U-Net 换成任意“输入 $$x_t, t$$、输出同形状速度”的网络都可以。
+- **latent 空间。** 和 [LDM](/deep-learning/latent-diffusion/) 一样，$$x_0$$ 是自编码器（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder)）的 latent，不是像素。SD3 的 latent 有 16 个通道（SD 1.5 是 4 个）。
 - **采样步数。** SD3 默认用 28 步 Euler；在线性路径上这就是 28 步 DDIM（[第 5.4 节](#54-线性路径上euler-一步就是-ddim-一步)）。
 - **引导蒸馏。** FLUX.1-dev 把 CFG 的 $$w$$ 当成一个输入（类似时间 $$t$$）蒸馏进网络，每步只需调用一次网络，不再需要两路；FLUX.1-schnell 进一步蒸馏到 1–4 步。
 
-## 9. 自检
+## 9. 总结
 
-下面的检查不需要训练好的模型，可以在改动代码后快速确认公式没有写错：
+扩散模型和 Flow Matching 都在数据和噪声之间指定一族高斯路径 $$x_t = a_t x_0 + s_t\epsilon$$，再训练网络去逼近“沿路径往回走”所需的量。各种做法的差别可以归到下面几项：
 
-```python
-import torch
+| | DDPM / DDIM | Flow Matching（直线路径，Rectified Flow） | Reflow 之后 |
+|---|---|---|---|
+| 路径 | 方差保持，圆弧 | $$(1-t)x_0 + t\epsilon$$，直线 | 同左，但配对由 ODE 给出 |
+| 网络预测 | $$\epsilon$$（或 $$x_0$$、v-prediction） | 速度 $$\epsilon - x_0$$ | 速度 |
+| 损失和 $$\epsilon$$ 损失的关系 | 本身就是 $$\epsilon$$ 损失 | $$\epsilon$$ 损失乘 $$1/(1-t)^2$$（式 9） | 同左 |
+| 采样 | DDPM（随机）或 DDIM（ODE） | Euler / Heun 解 ODE；Euler 一步等于 DDIM 一步 | Euler，1–4 步即可 |
+| 生成轨迹 | 弯曲 | 仍然弯曲（边缘速度是平均） | 几乎是直线 |
+| 少步表现 | 20–50 步 | 20–50 步（二维实验 1 步落在均值上） | 1 步已覆盖全部模式，多步质量略降 |
 
-x0, eps = torch.randn(4, 1, 28, 28), torch.randn(4, 1, 28, 28)
-t = torch.rand(4).view(4, 1, 1, 1)
-x_t = (1 - t) * x0 + t * eps
-u = eps - x0
+三条主线：
 
-# 1. 端点：t=0 是数据，t=1 是噪声
-assert torch.allclose((1 - 0) * x0 + 0 * eps, x0) and torch.allclose(0 * x0 + 1 * eps, eps)
+1. **训练为什么可行。** 边缘速度场等于条件速度的条件期望（式 4），所以对条件速度做 MSE 回归（式 5）和对边缘速度回归梯度相同；代价是损失有一个降不下去的下限。
+2. **和扩散模型的关系。** 预测目标通过式 (8) 互相换算，损失权重通过式 (9) 互相换算；直线路径的速度和 v-prediction 的目标方向不同，但两条路径只差一个缩放和时间重参数化（第 5.2 节）。
+3. **少步生成靠拉直轨迹。** 直线条件路径本身不保证生成轨迹是直的；Reflow 换成不交叉的配对把轨迹拉直，再接蒸馏才能一步生成。SD3 / FLUX 在这个框架上再加 logit-normal 时间采样和分辨率相关的时间偏移。
 
-# 2. 速度和 x_t 关于 t 的数值导数一致
-h = 1e-3
-x_th = (1 - (t + h)) * x0 + (t + h) * eps
-assert torch.allclose((x_th - x_t) / h, u, atol=1e-3)
+## 10. 自检
 
-# 3. 式 (8)：由真实速度精确还原 x0 和 ε
-assert torch.allclose(x_t - t * u, x0, atol=1e-5)
-assert torch.allclose(x_t + (1 - t) * u, eps, atol=1e-5)
+1. 本文的时间方向和 Flow Matching 原论文有什么不同？照着原论文写代码时要改哪几处？
+2. 为什么用条件速度 $$\epsilon - x_0$$ 做回归，能学到边缘速度场 $$u_t(x)$$？
+3. CFM 损失训练到最后停在 0.25 左右不再下降，说明模型没训好吗？
+4. 条件路径都是直线，为什么训练好的 Rectified Flow 生成轨迹是弯的？
+5. 1-RF 用 1 步 Euler 采样时，所有点为什么落在原点附近？
+6. Reflow 的三个步骤是什么？为什么配对必须用确定性 ODE 生成，并且训练时不能重新抽噪声？
+7. 网络预测了速度 $$\hat v$$，怎样得到 $$\hat x_0$$ 和 $$\hat\epsilon$$？
+8. 直线路径的速度 $$\epsilon - x_0$$ 和 DDPM 篇 v-prediction 的目标 $$a_t\epsilon - s_t x_0$$ 是同一个量吗？怎样换算？
+9. 为什么在直线路径上 Euler 一步就是 DDIM 一步？
+10. 把 Flow Matching 的速度损失写成 $$\epsilon$$ 损失，权重是多少？它更重视哪一端？
+11. SD3 为什么用 logit-normal 采样 $$t$$？为什么高分辨率要把时间往高噪声端偏移？
+12. 时间 $$t \in [0, 1]$$ 直接送进 DDPM 的正弦时间编码会有什么问题？
 
-# 4. 速度完美时，Euler 一步从 t=1 走到 t=0 就精确还原 x0（路径是直线）
-assert torch.allclose(eps + (0 - 1) * u, x0, atol=1e-5)
+<details markdown="1">
+<summary>参考答案</summary>
 
-# 5. 式 (9)：速度误差和噪声误差的换算
-dv = torch.randn_like(u)
-eps_hat = x_t + (1 - t) * (u + dv)
-assert torch.allclose(eps_hat - eps, (1 - t) * dv, atol=1e-5)
+1. 本文 $$t = 0$$ 是数据、$$t = 1$$ 是噪声，原论文相反。按原论文写时，速度目标是 $$x_{\text{data}} - x_{\text{noise}}$$（和本文差一个负号），采样时 $$t$$ 从 0 递增到 1；时间要换成 $$1 - t$$。
+2. 网络在 $$x_t$$ 处看不到 $$x_0$$、$$\epsilon$$，MSE 的最优解是目标的条件期望 $$\mathbb{E}[\epsilon - x_0 \mid x_t]$$，这正是边缘速度场（式 4）。CFM 损失和 FM 损失只差一个与 $$\theta$$ 无关的常数，梯度相同。
+3. 不说明。同一个 $$x_t$$ 对应许多不同的条件速度，网络只能输出它们的平均，剩下的方差就是损失的下限；损失的绝对值不能直接反映生成质量。
+4. 训练时 $$x_0$$ 和 $$\epsilon$$ 随机配对，直线大量交叉；在交叉点网络学到的是多个方向的平均。顺着平均速度走出的轨迹不交叉，但会弯曲：先朝数据均值走，接近终点才分向各个模式。
+5. $$t = 1$$ 时 $$x_1 = \epsilon$$ 与 $$x_0$$ 独立，最优速度是 $$\epsilon - \mathbb{E}[x_0]$$；走一整步得到 $$\epsilon - (\epsilon - \mathbb{E}[x_0]) = \mathbb{E}[x_0]$$，而 8 个高斯的均值是原点。
+6. 训练 1-RF；抽噪声 $$\epsilon$$，用 1-RF 的 ODE 得到 $$\hat x_0$$；在固定的 $$(\hat x_0, \epsilon)$$ 配对上用同样的损失训练 2-RF。随机采样器给出的 $$\hat x_0$$ 和 $$\epsilon$$ 没有确定的对应关系；训练时重新抽噪声又退回了独立配对，直线照样交叉。
+7. 由 $$x_t = (1-t)x_0 + t\epsilon$$ 和 $$\hat v = \hat\epsilon - \hat x_0$$ 解出 $$\hat x_0 = x_t - t\hat v$$、$$\hat\epsilon = x_t + (1-t)\hat v$$（式 8）。
+8. 不是，方向一般也不同。VP 路径的点除以 $$a + s$$ 就是直线路径在 $$t = s/(a+s)$$ 处的点；速度满足 $$\epsilon - x_0 = (a+s)\,v^{\text{VP}} + (s-a)\,x^{\text{VP}}$$，多出的一项和当前位置有关，只在 $$a = s$$ 时为 0。
+9. DDIM 一步保持 $$\hat x_0$$、$$\hat\epsilon$$ 不变，沿它们确定的条件路径走到 $$t'$$；直线路径上这条条件路径是直线，沿直线走就是当前速度乘步长。代入式 (8) 可以直接验证两者相等。
+10. $$\lVert\hat v - u\rVert^2 = \lVert\hat\epsilon - \epsilon\rVert^2/(1-t)^2$$，权重 $$1/(1-t)^2$$ 在 $$t \to 1$$ 时变大，更重视高噪声端。
+11. $$t$$ 接近 0 或 1 时任务简单、可学的东西少，决定图像结构的是中间段，logit-normal 把训练量集中到中间。高分辨率图像相邻像素相关性强，同样的噪声更容易被平均掉，粗结构在较大的 $$t$$ 仍然可见，所以用 $$t' = \alpha t/(1 + (\alpha-1)t)$$ 往高噪声端推。
+12. 正弦编码的频率是为 0 到几百的整数设计的，输入 $$[0, 1]$$ 时大部分频率分量几乎不变，网络很难分辨不同时刻；要先乘以 1000 或改编码的频率范围。
 
-# 6. 第 5.4 节：任意速度下，Euler 一步等于 DDIM 一步
-v_hat, t_prev = torch.randn_like(u), 0.3
-t1 = torch.full_like(t, 0.8); x1 = (1 - t1) * x0 + t1 * eps
-euler = x1 + (t_prev - t1) * v_hat
-ddim = (1 - t_prev) * (x1 - t1 * v_hat) + t_prev * (x1 + (1 - t1) * v_hat)
-assert torch.allclose(euler, ddim, atol=1e-5)
-print("all checks passed")
-```
+</details>
 
-## 10. 要点回顾
+## 11. 要点回顾
 
 - **Flow Matching 学的是速度场。** 生成就是从标准高斯出发解 ODE $$dx/dt = v_\theta(x, t)$$，从 $$t = 1$$ 积分到 $$t = 0$$。
 - **为什么能训练。** 边缘速度场写不出来，但它等于条件速度的条件期望（式 4）；用条件速度做 MSE 回归（式 5），梯度和直接回归边缘速度场完全相同。
@@ -690,3 +765,4 @@ print("all checks passed")
 - **生成轨迹仍然是弯的。** 随机配对的直线会交叉，网络在交叉处学到的是平均速度；1 步采样落在数据均值上。Reflow 用模型自己的配对重新训练，把轨迹拉直，换来少步生成，代价是多步质量可能略降。
 - **和扩散模型是一回事的不同写法。** 都是高斯路径；预测 $$\epsilon$$、$$x_0$$、速度可以互相换算（式 8）；速度损失等于加权的噪声损失（式 9）；在直线路径上 Euler 一步就是 DDIM 一步。
 - **SD3 / FLUX 的实际配方。** Rectified Flow + logit-normal 时间采样 + 随分辨率偏移的时间 + Transformer 主干 + Euler 采样。
+- **易错点。** 时间方向和速度符号要和权重的约定一致；目标是 $$\epsilon - x_0$$ 而不是 $$\epsilon$$；直线路径的速度不是 v-prediction 的 $$v$$；CFM 损失降不到 0；Reflow 的配对必须固定。

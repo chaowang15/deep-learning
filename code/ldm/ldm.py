@@ -2,7 +2,7 @@
 
 博客：https://chaowang15.github.io/deep-learning/latent-diffusion/
 
-两阶段（第 2.2 节）：
+两阶段（第 3.2 节）：
     第一阶段  自编码器  x [1,32,32] -> E -> z [4, 32/f, 32/f] -> D -> x̃，损失 ‖x − x̃‖₁ + 1e-6·KL
     第二阶段  冻结自编码器，在 z0 = s·E(x) 上训练 DDPM：‖ε − ε_θ(z_t, t, y)‖²，s = 1 / std(z)
     生成      z_T ~ N(0, I) -> DDIM + CFG 去噪 -> D(z0 / s)，解码只做一次
@@ -12,11 +12,11 @@
 
 用法（4 核 CPU）：
     python ldm.py ae 4            # 第一阶段，f = 4，2000 步
-    python ldm.py ae 2            # 第 4 节的 f 对比（可选）
+    python ldm.py ae 2            # 第 5 节的 f 对比（可选）
     python ldm.py ae 8            #                    （可选）
     python ldm.py latent          # 第二阶段：latent 空间扩散，3000 步
     python ldm.py pixel           # 对照组：同一个 U-Net 直接在像素上训练 3000 步（最慢）
-    python ldm.py figs            # 画 7.1–7.3 和第 4 节的图
+    python ldm.py figs            # 画 8.1–8.3 和第 5 节的图
 每一步都可以在命令行末尾加步数，例如 `python ldm.py pixel 1000`。结果都写到 outputs/，不进 git。
 """
 import json
@@ -273,7 +273,7 @@ def figs():
         return imgs.view(n // nrow, nrow, h, w).permute(0, 2, 1, 3).reshape(n // nrow * h, nrow * w).numpy()
 
     x_test, _ = load_fmnist32("test")
-    # 第 4 节：不同 f 的重建
+    # 第 5 节：不同 f 的重建
     fs = [f for f in (2, 4, 8) if ae_path(f).exists()]
     rows = [x_test[:8]]
     with torch.no_grad():

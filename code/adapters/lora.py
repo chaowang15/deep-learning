@@ -1,13 +1,13 @@
-"""LoRA 篇第 3、4 节的完整实验：给冻结的 Tiny U-Net 训练一个"线稿风格" LoRA，并和全量微调比较（CPU 每组 3–4 分钟）。
+"""LoRA 篇第 4、5 节的完整实验：给冻结的 Tiny U-Net 训练一个"线稿风格" LoRA，并和全量微调比较（CPU 每组 3–4 分钟）。
 
 博客：https://chaowang15.github.io/deep-learning/lora/
 
-公式（第 2 节）：
+公式（第 3 节）：
     h = W0 x + s · (α/r) · B A x，W0 冻结；A: [r, k] 随机初始化，B: [d, r] 初始为 0，所以初始 ΔW = 0。
     卷积层（LoCon）：A 是 r 个输出通道的 k×k 卷积，B 是 1×1 卷积。
     合并：W ← W0 + s · (α/r) · B A，合并后推理零额外开销。
 
-实验（第 4 节）：
+实验（第 5 节）：
     底模：DDPM 篇的类别条件 Tiny U-Net；新风格：训练图的 Canny 线稿（×2−1 到 [-1, 1]），类别不变。
     四组：全量微调（AdamW 1e-4）、LoRA r = 1 / 4 / 16（所有 Conv2d + Linear，α = r，AdamW 1e-3）。
     每组 1000 步，batch 64，10% 丢类别；验证：512 张测试线稿，固定的 t 和噪声，算去噪损失。
@@ -195,7 +195,7 @@ def run(name, data, val, x_T, steps=1000):
             merged = merge_lora(copy.deepcopy(model))       # 合并后没有 LoRA 层了
             result["merge_max_diff"] = (sample_per_class(merged, x_T, sched) - out_lora).abs().max().item()
             result["lora_layers_after_merge"] = len(lora_modules(merged))
-            # 多个 LoRA 线性相加（第 8 节）：先以 0.5 合并一次，再把 0.5·ΔW 加一次，应等于以 1.0 合并
+            # 多个 LoRA 线性相加（第 9 节）：先以 0.5 合并一次，再把 0.5·ΔW 加一次，应等于以 1.0 合并
             half = copy.deepcopy(model)
             set_lora_scale(half, 0.5)
             twice = merge_lora(copy.deepcopy(half))                      # W0 + 0.5 ΔW

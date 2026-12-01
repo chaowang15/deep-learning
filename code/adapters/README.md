@@ -2,9 +2,9 @@
 
 三篇文章的完整实验代码，都在同一个冻结的小扩散模型上做：
 
-- [ControlNet：给扩散模型加上结构控制](https://chaowang15.github.io/deep-learning/controlnet/)（第 3、4 节）
-- [T2I-Adapter](https://chaowang15.github.io/deep-learning/t2i-adapter/)（第 5 节）
-- [LoRA](https://chaowang15.github.io/deep-learning/lora/)（第 3、4 节）
+- [ControlNet：给扩散模型加上结构控制](https://chaowang15.github.io/deep-learning/controlnet/)（第 4、5 节）
+- [T2I-Adapter](https://chaowang15.github.io/deep-learning/t2i-adapter/)（第 6 节）
+- [LoRA](https://chaowang15.github.io/deep-learning/lora/)（第 4、5 节）
 
 底模是 [DDPM 篇](https://chaowang15.github.io/deep-learning/ddpm-from-scratch/)第 9 节的类别条件 Tiny U-Net（FashionMNIST，$T=300$，基础通道 48，461,633 个参数），网络和调度表直接复用 `code/diffusion/src/`。模型代码和页面上的代码块一致，这里补上了页面没有展开的部分：数据、训练循环、评估、画图。
 
@@ -34,9 +34,9 @@ python lora.py --figs
 |---|---|---|
 | `shared.py` | 三篇共用 | 数据读取、Canny 条件图、η=0 的 DDIM、边缘 F1、固定的评估集、拼图 |
 | `train_base.py` | DDPM 篇第 6、9 节 | 训练底模：batch 128，AdamW 1e-3，10% 丢类别 |
-| `controlnet.py` | ControlNet 篇第 3、4 节 | 零卷积、`TinyControlBranch`、`TinyControlNet`、自检、训练、control scale 扫描 |
-| `t2i_adapter.py` | T2I-Adapter 篇第 5 节 | `TinyT2IAdapter`、接进 U-Net 的前向、训练、ω 扫描、推理测速 |
-| `lora.py` | LoRA 篇第 3、4 节 | `LoRALinear`、`LoRAConv2d`、注入 / 保存 / 合并、全量微调对比、强度扫描 |
+| `controlnet.py` | ControlNet 篇第 4、5 节 | 零卷积、`TinyControlBranch`、`TinyControlNet`、自检、训练、control scale 扫描 |
+| `t2i_adapter.py` | T2I-Adapter 篇第 6 节 | `TinyT2IAdapter`、接进 U-Net 的前向、训练、ω 扫描、推理测速 |
+| `lora.py` | LoRA 篇第 4、5 节 | `LoRALinear`、`LoRAConv2d`、注入 / 保存 / 合并、全量微调对比、强度扫描 |
 
 ## 实验设置
 

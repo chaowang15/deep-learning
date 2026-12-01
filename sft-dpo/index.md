@@ -48,10 +48,10 @@ description: "Post-training from scratch: supervised fine-tuning (chat templates
 
 ### 前置知识
 
-- **语言模型的训练目标**：预测下一个 token，损失是交叉熵（见[神经网络基础第 2.2 节](/deep-learning/nn-basics/#22-交叉熵与-one-hot)），生成时逐个 token 采样（见 [LLM 基础第 5 节](/deep-learning/llm-basics/#5-生成解码策略)）。
+- **语言模型的训练目标**：预测下一个 token，损失是交叉熵（见[神经网络基础第 3.2 节](/deep-learning/nn-basics/#32-交叉熵与-one-hot)），生成时逐个 token 采样（见 [LLM 基础第 5 节](/deep-learning/llm-basics/#5-生成解码策略)）。
 - **模型代码**：本文直接用[从 GPT-2 到 Llama 第 7 节](/deep-learning/gpt2-to-llama/#7-完整模型和真实权重)写好的 `Llama` 类，以及它的 KV Cache 生成。
 - **sigmoid 和 log-sigmoid**：$$\sigma(z) = 1/(1+e^{-z})$$ 把任意实数压到 (0, 1)。$$-\log\sigma(z)$$ 在 $$z$$ 很大时接近 0，在 $$z$$ 很负时接近 $$-z$$；PyTorch 里写 `-F.logsigmoid(z)`，比先算 sigmoid 再取对数数值更稳定。
-- **KL 散度**：衡量两个分布的差异（见[数学基础第 5.2 节](/deep-learning/math-foundation/#52-kl-散度)）。
+- **KL 散度**：衡量两个分布的差异（见[数学基础第 6.2 节](/deep-learning/math-foundation/#62-kl-散度)）。
 
 ### base model 为什么不会对话
 
@@ -102,7 +102,7 @@ DPO 训练时，对每个提示 $$x$$ 有一个好回答 $$y_w$$（chosen）和�
 
 ### 一个可以运行的最小例子：三选一的 DPO
 
-把“模型”简化成一个提示下只有三个可能的回答 A、B、C，用三个 logits（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)）表示。参考模型偏向 B；偏好数据只有一对：A 好于 B。C 从来没有出现在任何偏好对里。
+把“模型”简化成一个提示下只有三个可能的回答 A、B、C，用三个 logits（见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)）表示。参考模型偏向 B；偏好数据只有一对：A 好于 B。C 从来没有出现在任何偏好对里。
 
 ```python
 import torch, torch.nn.functional as F
@@ -161,8 +161,11 @@ step 300 loss 0.172  p(A)=1.000 p(B)=0.000 p(C)=0.000  logits [8.37, -7.37, 0.5]
 | $$y_w,\ y_l$$ | 好回答（chosen）、差回答（rejected） | `p["chosen"]`, `p["rejected"]` | |
 | $$r(x, y)$$ | 奖励：回答有多好 | 实验里由 `toy.is_correct` 给出 0/1 | |
 | $$\hat r(x, y) = \beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\text{ref}}(y\mid x)}$$ | DPO 的隐式奖励 | `r_w`, `r_l` | `[B]` |
-| $$\beta$$ | KL 约束的强度 | `beta` | 0.1 |
+| $$\beta$$ | KL 约束的强度，作用在整个回答的对数概率比上 | `beta` | 0.1 |
+| $$\alpha$$ | [式 (9)](#eq-9) 里 chosen 的 SFT 项的权重 | `alpha` | 0 或 1 |
 | $$\sigma(z)$$ | sigmoid | `F.logsigmoid` 里 | |
+
+$$\beta$$ 和 [GRPO 篇](/deep-learning/grpo/#1-符号约定)的 $$\beta$$ 都是 KL 项的系数，但作用的层级不同：这里乘在序列级的对数概率比 $$\log\frac{\pi_\theta(y\mid x)}{\pi_{\text{ref}}(y\mid x)}$$ 上，典型值 0.1；GRPO 乘在逐 token 的 KL 估计量上，再对 token 求平均，典型值 0.04。两者的数值不能直接比较。
 
 ## 2. 实验世界和 base model
 
@@ -444,7 +447,7 @@ SFT 之后的模型已经会按格式回答，但还会算错。继续用 SFT �
 
 第一，SFT 只告诉模型“该说什么”，没有告诉它“不该说什么”。模型犯的错误集中在某些地方（实验里主要是加法的进位），而示范数据是事先写好的，并不针对这些错误。
 
-第二，示范数据和模型自己的输出分布不同。训练时模型看到的永远是标准答案的前缀，推理时却是自己生成的前缀，一旦前面错了一步，后面的状态在训练里从未出现过。这和[快速视频扩散第 6.1 节](/deep-learning/fast-video-diffusion/#61-问题exposure-bias)讲的 exposure bias 是同一个问题。
+第二，示范数据和模型自己的输出分布不同。训练时模型看到的永远是标准答案的前缀，推理时却是自己生成的前缀，一旦前面错了一步，后面的状态在训练里从未出现过。这就是 teacher forcing 带来的 exposure bias（见 [LLM 基础第 2.3 节](/deep-learning/llm-basics/#23-并行训练一次前向算-t-个损失)，见[快速视频扩散篇第 6.1 节](/deep-learning/fast-video-diffusion/#61-问题exposure-bias)）。
 
 偏好数据的做法是让模型**自己**对同一个提示生成多个回答，再判断哪个更好。这样得到的差回答，恰好就是模型实际会犯的错误。
 
@@ -523,7 +526,7 @@ $$
 \tag{2}
 $$
 
-第一项让回答的奖励高，第二项让策略不要离参考模型（SFT 模型）太远。没有第二项，策略会找到奖励模型的漏洞，生成奖励很高但实际很差的文本（reward hacking），也会失去多样性，只输出一个回答。$$\beta$$ 越大，约束越强。
+第一项让回答的奖励高，第二项让策略不要离参考模型（SFT 模型）太远。RLHF 用 PPO 这类策略梯度方法直接优化这个目标，KL 项在实现里怎样逐 token 地估计和加进损失，见 [GRPO 篇第 3、4 节](/deep-learning/grpo/#3-ppo)；本文只用它的形式推出 DPO。没有第二项，策略会找到奖励模型的漏洞，生成奖励很高但实际很差的文本（reward hacking），也会失去多样性，只输出一个回答。$$\beta$$ 越大，约束越强。
 
 奖励模型用 **Bradley–Terry 模型**训练：假设“$$y_w$$ 比 $$y_l$$ 好”的概率是两者奖励之差的 sigmoid，
 
@@ -534,7 +537,7 @@ P(y_w \succ y_l \mid x) = \sigma\big(r(x, y_w) - r(x, y_l)\big)
 \tag{3}
 $$
 
-再对偏好数据做最大似然（见[数学基础第 6 节](/deep-learning/math-foundation/#6-最大似然估计)），即最小化 $$-\log\sigma(r(x,y_w) - r(x,y_l))$$。
+再对偏好数据做最大似然（见[数学基础第 7 节](/deep-learning/math-foundation/#7-最大似然估计)），即最小化 $$-\log\sigma(r(x,y_w) - r(x,y_l))$$。
 
 ### 6.2 最优策略有闭式解
 
@@ -726,9 +729,9 @@ def train_dpo(model, enc, ref_w, ref_l, beta=0.1, steps=120, B=32, lr=5e-5, seed
 > **易错点**
 >
 > 1. **参考模型必须是 DPO 开始时的模型本身。** $$\pi_\theta$$ 和 $$\pi_{\text{ref}}$$ 从同一份权重开始，第一步的损失应当恰好是 0.693、两个奖励都是 0。如果第一步不是，说明参考模型加载错了，或者两者的模板、分词不一致。
-> 2. **参考模型要处于 eval 模式、不求梯度。** 模型里有 dropout（见[神经网络基础第 6 节](/deep-learning/nn-basics/#6-正则化与-train--eval-模式)）时，train 模式下的参考对数概率每次都不同，隐式奖励全是噪声。预先算好、存下来是最简单的保证。
+> 2. **参考模型要处于 eval 模式、不求梯度。** 模型里有 dropout（见[神经网络基础第 7 节](/deep-learning/nn-basics/#7-正则化与-train--eval-模式)）时，train 模式下的参考对数概率每次都不同，隐式奖励全是噪声。预先算好、存下来是最简单的保证。
 > 3. **序列对数概率是求和，不是平均。** DPO 的推导针对整个回答的概率 $$\pi(y \mid x)$$，所以是对 token 求和。求平均是另一种方法（SimPO [[6]](#ref-6) 的长度归一化），换了它就不再是 DPO。
-> 4. **学习率要比 SFT 小，训练要短。** DPO 很容易把策略推得太远（背景里的最小例子），常用学习率是 SFT 的十分之一左右（7B 模型约 $$5\times10^{-7}$$ [[4]](#ref-4)），训练 1–3 个 epoch。这里是 $$5\times10^{-5}$$，SFT 的六分之一；[第 8 节](#8-实验)会看到，即使这样，训练超过半个 epoch 就开始变差。
+> 4. **学习率要比 SFT 小，训练要短。** DPO 很容易把策略推得太远（背景里的最小例子），常用学习率比 SFT 小一到两个数量级（7B 模型上 SFT 约 $$10^{-5}$$–$$2\times10^{-5}$$，DPO 约 $$5\times10^{-7}$$ [[4]](#ref-4)），训练 1–3 个 epoch。这里是 $$5\times10^{-5}$$，SFT 的六分之一；[第 8 节](#8-实验)会看到，即使这样，训练超过半个 epoch 就开始变差。
 > 5. **chosen 和 rejected 分两次前向时，dropout 掩码不同。** 小模型影响不大，但放进一个 batch 一次算完更省事，也是 TRL 的默认做法。
 
 ## 8. 实验
@@ -778,7 +781,7 @@ DPO 和 RFT 都没有带来改进。原因在于剩下的错误是什么：几�
 这个实验说明了几件事：
 
 1. **DPO 确实能纠正 SFT 学来的错误。** 半个 epoch 内，温度 1 的答对率从 70% 升到 85%，三种技能都有改善。偏好对里的 rejected 正是模型从示范中学来的笔误，DPO 把这部分概率挪回正确答案。
-2. **DPO 很快就会过拟合（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-欠拟合过拟合与泛化)）。** $$\beta = 0.1$$ 时，最好的点出现在约半个 epoch，之后测试答对率一路下降，两个 epoch 后贪心答对率反而比 SFT 低 8.6 个百分点，排序从 100% 掉到 73%。只有 1898 个偏好对，每对只差一个字符，模型很快就能把训练集上的每一对排对，之后继续拉大差距，副作用就落到了其他提示上。
+2. **DPO 很快就会过拟合**（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-欠拟合过拟合与泛化)）**。** $$\beta = 0.1$$ 时，最好的点出现在约半个 epoch，之后测试答对率一路下降，两个 epoch 后贪心答对率反而比 SFT 低 8.6 个百分点，其中排序的贪心答对率从 100% 掉到 73%（表里温度 1 下是 79% → 61%）。只有 1898 个偏好对，每对只差一个字符，模型很快就能把训练集上的每一对排对，之后继续拉大差距，副作用就落到了其他提示上。
 3. **$$\beta$$ 越大越稳。** $$\beta = 0.5$$ 时隐式奖励的差更快达到“满意”的程度（[第 6.5 节](#65-β-和参考模型)），梯度权重 $$\sigma(\hat r_l - \hat r_w)$$ 更早变小，策略离参考模型更近，于是停在 85% 附近不再下降。
 4. **加 SFT 项有帮助，但在这里不如调大 β。** 它让 chosen 的概率不下降，减缓了后期的退化（81% 对 72.7%）。
 5. **在这个任务上，RFT 和最好的 DPO 一样好，甚至略好。** 每个提示都有唯一的正确答案，而且可以自动检查，这时“只在对的回答上继续 SFT”已经足够，错误回答带来的额外信息有限，还增加了过拟合的风险。DPO 的优势在于偏好不能简化成对错的场景：两个回答都不算错，只是一个更有帮助、更礼貌、更简洁，这时没有“正确答案”可以直接 SFT，只能用比较。
@@ -880,7 +883,7 @@ dpo.train()     # 日志里的 rewards/accuracies、rewards/margins、logps/chos
 - `assistant_only_loss=True` 对应 `build_example` 里的 `mask_prompt`。它靠模板里的 {% raw %}`{% generation %}`{% endraw %} 标记找出助手的部分，模板没有这个标记时，TRL 会为常见的模型换上带标记的训练模板；数据是 `prompt` / `completion` 两列的格式时，TRL 默认就只在 completion 上算损失（`completion_only_loss`）。
 - 分词器的模板决定了结束符（SmolLM2 是 `<|im_end|>`）；SFT 时要确认它出现在标签里，第 4.4 节的反例在真实模型上同样会发生。
 - `DPOConfig` 的 `beta` 默认 0.1，学习率默认 $$10^{-6}$$，比 SFT 小一个量级以上；`precompute_ref_log_probs=True` 对应本文的 `ref_logprobs`，事先算好参考模型的对数概率，训练时就不用把参考模型放在显存里。
-- 显存不够时，常和 [LoRA](/deep-learning/lora/#2-lora-的公式) 一起用：只训练低秩增量，参考模型就是去掉 LoRA 的原模型，不需要第二份权重。
+- 显存不够时，常和 [LoRA](/deep-learning/lora/#3-lora-的公式) 一起用：只训练低秩增量，参考模型就是去掉 LoRA 的原模型，不需要第二份权重。
 
 ## 11. 总结
 
@@ -941,3 +944,4 @@ dpo.train()     # 日志里的 rewards/accuracies、rewards/margins、logps/chos
 - 实现的关键：序列对数概率对回答 token 求和；参考模型冻结、事先算好；第一步损失应当是 0.693。
 - 训练时看 reward_acc、margin 和 chosen 的对数概率，但 reward_acc 很快饱和，判断何时停止要靠验证集上的生成质量；chosen 的概率下降、回答变长、过拟合是 DPO 的常见问题，IPO、SimPO、加 SFT 项等变体分别针对它们。
 - 实验的结论：SFT 教会格式，结束符必须在标签里；DPO 能纠正 SFT 从示范中学来的错误（温度 1 答对率 70% → 85%），但补不了模型本来不会的能力，训练超过半个 epoch 就开始变差，β 大一些更稳；在答案可验证的任务上，只用正确回答的 RFT 同样有效。
+- **易错点**：屏蔽提示时差一位；标签里漏掉结束符（损失照样很低，模型却停不下来）；序列对数概率要求和而不是平均；参考模型必须是 DPO 起点的冻结拷贝，第一步损失不是 0.693 就说明有错；DPO 的 $$\beta$$ 作用在序列级，和 GRPO 的 $$\beta$$ 不能直接比较。

@@ -92,8 +92,13 @@ def para_span(src, pos):
 
 
 def insertion(src, pos_end, home):
-    slug, sec = re.match(r"^/([a-z0-9-]+)/#sec-([\d.]+)$", home).groups()
-    link = f"[{SHORT[slug]}第 {sec} 节](/deep-learning/{slug}/#sec-{sec})"
+    m = re.match(r"^/([a-z0-9-]+)/#sec-([\d.]+)$", home)
+    if m:
+        slug, sec = m.groups()
+        link = f"[{SHORT[slug]}第 {sec} 节](/deep-learning/{slug}/#sec-{sec})"
+    else:
+        slug = slug_of(home)
+        link = f"[{SHORT[slug]}](/deep-learning{home})"
     i = pos_end
     while src.startswith("**", i) or src.startswith("*", i):
         i += 1 if not src.startswith("**", i) else 2

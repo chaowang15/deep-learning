@@ -1,8 +1,8 @@
-"""T2I-Adapter 篇第 5 节的完整实验：和 ControlNet 实验完全相同的设置，只把控制模块换成 T2I-Adapter（CPU 约 10 分钟）。
+"""T2I-Adapter 篇第 6 节的完整实验：和 ControlNet 实验完全相同的设置，只把控制模块换成 T2I-Adapter（CPU 约 10 分钟）。
 
 博客：https://chaowang15.github.io/deep-learning/t2i-adapter/
 
-结构（第 2、5.1 节）：
+结构（第 3、6.1 节）：
     adapter 只看条件图 c，不看 x_t 和 t：F_c = [f0, f1] = Adapter(c)，整个采样只算一次。
     F_enc^i ← F_enc^i + ω · F_c^i，加在 Tiny U-Net 的两个分辨率上（28×28 和 14×14）。
     没有零初始化，所以第 0 步的输出已经被扰动（和 ControlNet 的关键区别）。

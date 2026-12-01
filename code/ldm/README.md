@@ -12,7 +12,7 @@ cd code/ldm
 python ldm.py ae 4       # 第一阶段：f=4 自编码器，2000 步（约 13 分钟）
 python ldm.py latent     # 第二阶段：latent 空间扩散，3000 步（约 2 分钟）
 python ldm.py pixel      # 对照组：同一个 U-Net 在像素空间训练 3000 步（约 21 分钟）
-python ldm.py ae 2       # 可选：第 4 节的 f 对比（各约 13 分钟）
+python ldm.py ae 2       # 可选：第 5 节的 f 对比（各约 13 分钟）
 python ldm.py ae 8
 python ldm.py figs       # recon_by_f / latent_channels / samples_{pixel,latent} / decode_noise_vs_sample
 ```

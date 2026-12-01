@@ -20,7 +20,7 @@
     - /generative-models-2-gan/
 
 - name: "扩散模型核心"
-  desc: "从原理、从零实现到少步采样和统一视角：DDPM、DDIM、Flow Matching、Score SDE；以及怎样评测生成模型（FID 等指标）。"
+  desc: "从原理、从零实现到跳步采样和统一视角：DDPM、DDIM、Flow Matching、Score SDE；以及怎样评测生成模型（FID 等指标）。"
   posts:
     - /diffusion-study/
     - /ddpm-from-scratch/

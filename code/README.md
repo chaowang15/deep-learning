@@ -23,6 +23,7 @@
 | [`mllm/`](mllm/) | 多模态 LLM：迷你 CLIP + 小 Llama 的迷你 LLaVA，两阶段训练和投影层、token 数量的对比 |
 | [`geom3d/`](geom3d/) | 三维基础：旋转的各种表示和互相转换、针孔相机与射线、旋转表示回归实验 |
 | [`systems/`](systems/) | 大规模训练与高效推理的示例代码 |
+| [`tools/`](tools/) | 站点维护脚本：章节链接、术语表、术语首次出现检查 |
 | [`_template/`](_template/) | 新论文 / 新主题学习项目的骨架，复制后改名即可 |
 
 ## 文章 → 代码
@@ -47,6 +48,7 @@
 | T2I-Adapter | [`adapters/`](adapters/) | `train_base.py` → `t2i_adapter.py` | 约 10 分钟（共用底模） |
 | LoRA | [`adapters/`](adapters/) | `train_base.py` → `lora.py` | 约 15 分钟（共用底模） |
 | 大规模训练、高效推理 | [`systems/`](systems/) | 见目录 README | 几秒到几分钟 |
+| 三维基础 | [`geom3d/`](geom3d/) | `geom3d_checks.py`、`rot_regress.py`、`figs.py` | 检查几秒；实验每种表示约 40 秒 |
 | LLM 基础 | [`llm/`](llm/) | `basics_exp.py` | 约 1 分钟 |
 | GPT-2 从零实现 | [`llm/`](llm/) | `gpt2.py`、`train_shakespeare.py`、`verify_pretrained.py`；数据和完整训练脚本 `prepare_data.py` → `train_gpt2.py`、`train_checks.py`；手写反向传播 `gpt2_numpy.py check`、`gpt2_numpy.py train`（约 2 分钟） | 约 18 分钟（`train_gpt2.py --preset tiny` 约 20 分钟） |
 | 从 GPT-2 到 Llama | [`llm/`](llm/) | `llama.py`、`llama_checks.py`、`llama_exp.py ladder / extrap / kvcache` | 约 40 分钟 |

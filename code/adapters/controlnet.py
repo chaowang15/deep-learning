@@ -1,21 +1,21 @@
-"""ControlNet 篇第 3、4 节的完整实验：在冻结的 Tiny U-Net 上训练一个 Canny ControlNet（CPU 约 12 分钟）。
+"""ControlNet 篇第 4、5 节的完整实验：在冻结的 Tiny U-Net 上训练一个 Canny ControlNet（CPU 约 12 分钟）。
 
 博客：https://chaowang15.github.io/deep-learning/controlnet/
 
-结构（第 3 节）：
+结构（第 4 节）：
     控制分支 = 复制 base 的前半段（time_mlp、class_embedding、encoder、down、bottleneck）
              + 条件编码器 + 三个零卷积。
     h_skip ← h_skip + s · Z(F_copy(x_t + Z(E(c))))_skip
     h_mid  ← h_mid  + s · Z(F_copy(x_t + Z(E(c))))_mid
     零卷积的 weight、bias 都是 0，所以第 0 步的输出和 base 逐位相同。
 
-实验（第 4 节）：
+实验（第 5 节）：
     batch 64，AdamW 1e-4，3000 步，50% 丢类别（对应论文 50% 置空 prompt）；
     评估：测试集前 64 张的边缘图作条件，不给类别，DDIM 20 步，固定 x_T（seed 123），算边缘 F1。
 
 用法：
     python controlnet.py                       # 零初始化，3000 步，结果 outputs/controlnet_zero.*
-    python controlnet.py --init random --steps 1500   # 第 4.2 节：输出零卷积换成随机初始化
+    python controlnet.py --init random --steps 1500   # 第 5.2 节：输出零卷积换成随机初始化
     python controlnet.py --figs                # 读两次运行的结果，画 4.1–4.3 的图
 """
 import argparse

@@ -1,4 +1,4 @@
-"""PixelCNN：masked convolution、训练用的 NLL、逐像素采样。见博客 /generative-models/ 第 3 节。"""
+"""PixelCNN：masked convolution、训练用的 NLL、逐像素采样。见博客 /generative-models/ 第 4 节。"""
 import torch, torch.nn as nn, torch.nn.functional as F
 
 class MaskedConv2d(nn.Conv2d):

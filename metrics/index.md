@@ -56,10 +56,10 @@ description: "How generative models are evaluated: Inception Score, FID, KID, im
 
 ### 前置知识
 
-- **期望、协方差和高斯分布**：见[数学基础第 2 节](/deep-learning/math-foundation/#2-期望方差与协方差)和[第 3 节](/deep-learning/math-foundation/#3-高斯分布)。
-- **KL 散度**：见[数学基础第 5.2 节](/deep-learning/math-foundation/#52-kl-散度)。
-- **softmax 和分类器**：见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)。
-- **Wasserstein 距离**：把一个分布“搬”成另一个分布的最小代价，见 [GAN 篇第 4.2 节](/deep-learning/generative-models-2-gan/#42-wgan-和-wgan-gp)。
+- **期望、协方差和高斯分布**：见[数学基础第 3 节](/deep-learning/math-foundation/#3-期望方差与协方差)和[第 4 节](/deep-learning/math-foundation/#4-高斯分布)。
+- **KL 散度**：见[数学基础第 6.2 节](/deep-learning/math-foundation/#62-kl-散度)。
+- **softmax 和分类器**：见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)。
+- **Wasserstein 距离**：把一个分布“搬”成另一个分布的最小代价，见 [GAN 篇第 5.2 节](/deep-learning/generative-models-2-gan/#52-wgan-和-wgan-gp)。
 - **CLIP**：把图像和文本映射到同一个向量空间的双编码器，见 [ViT 与 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)。
 
 ### 为什么评测生成模型难
@@ -69,7 +69,7 @@ description: "How generative models are evaluated: Inception Score, FID, KID, im
 - **质量（保真度，fidelity）**：每一张生成图都像真的；
 - **多样性（diversity）**：生成图合起来覆盖真实数据的各种变化，而不是只会生成几种。
 
-还有一条路是算模型给测试集的似然（见[数学基础第 6 节](/deep-learning/math-foundation/#6-最大似然估计)），VAE（见[VAE 篇第 3 节](/deep-learning/generative-models-1-vae/#3-vae-原理推导)）的 ELBO 就是这样比较的。但 GAN 没有似然；扩散模型的似然可以算（见 [Score SDE 篇](/deep-learning/score-sde/)），但似然高不等于样本好看：似然主要由人眼不在乎的像素级细节决定。所以实际中都是直接比较样本。
+还有一条路是算模型给测试集的似然（见[数学基础第 7 节](/deep-learning/math-foundation/#7-最大似然估计)），VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）的 ELBO 就是这样比较的。但 GAN 没有似然；扩散模型的似然可以算（见 [Score SDE 篇](/deep-learning/score-sde/)），但似然高不等于样本好看：似然主要由人眼不在乎的像素级细节决定。所以实际中都是直接比较样本。
 
 <figure class="lm-fig">
 <svg viewBox="0 0 780 235" xmlns="http://www.w3.org/2000/svg">
@@ -305,7 +305,7 @@ description: "How generative models are evaluated: Inception Score, FID, KID, im
 <figcaption>图 1：灰点是真实数据，橙圈是生成样本。② 每个样本都不像真的；③ 样本都像真的，但只集中在几处；④ 样本都像真的，但少了一类。一个数（如 FID）只能说“差了多少”，精确率 P 和召回率 R 能说出差在哪里。</figcaption>
 </figure>
 
-图 1 是三种典型的失败。第 6 节的精确率与召回率就是为了区分它们设计的：精确率低说明样本不像真的（②），召回率低说明多样性不够或缺了模式（③、④）。GAN 的模式坍缩（见 [GAN 篇第 2.7 节](/deep-learning/generative-models-2-gan/#27-训练中的难点)）就是 ③、④ 这一类。
+图 1 是三种典型的失败。第 6 节的精确率与召回率就是为了区分它们设计的：精确率低说明样本不像真的（②），召回率低说明多样性不够或缺了模式（③、④）。GAN 的模式坍缩（见 [GAN 篇第 3.7 节](/deep-learning/generative-models-2-gan/#37-训练中的难点)）就是 ③、④ 这一类。
 
 ### 数值示例：一维的 FID
 
@@ -382,7 +382,7 @@ IS 的最大值是类别数（这里是 3），只有“每张图类别明确”
 
 > **易错点**：不同实现里的 “Inception-v3” 权重不一样。原始 FID 用的是 TensorFlow 版的权重，PyTorch 的 `pytorch-fid` 移植了这套权重；直接用 torchvision 自带的 Inception-v3 算出的 FID 和论文里的数不能比。
 
-本文的实验没法下载 Inception 权重，而且 FashionMNIST 是 28×28 的灰度图，不适合 ImageNet 网络。我们在 FashionMNIST 上训练一个小 CNN 分类器（两层卷积 + 128 维全连接，测试集准确率 88.9%），用它的 128 维特征代替 pool3，10 类 softmax 代替 IS 的 1000 类。[Score SDE 篇](/deep-learning/score-sde/)和 [DiT 篇](/deep-learning/dit/)里的“特征 FD”也是这么算的。公式完全一样，只是数值不能和论文里的 FID 比。
+本文的实验没法下载 Inception 权重，而且 FashionMNIST 是 28×28 的灰度图，不适合 ImageNet 网络。我们在 FashionMNIST 上训练一个小 CNN 分类器（两层卷积 + 128 维全连接，测试集准确率 88.9%），用它的 128 维特征代替 pool3，10 类 softmax 代替 IS 的 1000 类。公式和论文完全一样，只是数值不能和论文里的 FID 比。[Score SDE 篇](/deep-learning/score-sde/)和 [DiT 篇](/deep-learning/dit/)里的“特征 FD”用的也是这种做法，但特征来自另一个单独训练的小分类器（测试集准确率 89.3%），特征空间不同，那两篇的特征 FD 和本文的 FID 数值也不能互相比较。
 
 ## 3. Inception Score
 
@@ -440,7 +440,7 @@ $$
 \tag{2}
 $$
 
-两个高斯之间的 Fréchet 距离就是它们的 2-Wasserstein 距离：把一个高斯“搬”成另一个的最小均方代价。第一项是均值之差（整体偏了多少），第二项比较协方差（变化的方向和幅度对不对）。一维时第二项是 $$\sigma_g^2 + \sigma_r^2 - 2\sigma_g\sigma_r = (\sigma_g - \sigma_r)^2$$，就是背景里的公式。两个分布完全相同时 FID = 0。
+两个高斯之间的 Fréchet 距离就是它们的 2-Wasserstein 距离，FID 是它的平方：把一个高斯“搬”成另一个的最小均方代价。第一项是均值之差（整体偏了多少），第二项比较协方差（变化的方向和幅度对不对）。一维时第二项是 $$\sigma_g^2 + \sigma_r^2 - 2\sigma_g\sigma_r = (\sigma_g - \sigma_r)^2$$，就是背景里的公式。两个分布完全相同时 FID = 0。
 
 FID 同时受质量和多样性影响：样本质量差，均值和协方差都会偏；多样性不够，$$\Sigma_g$$ 会变“小”。代价是它只给一个数，分不出是哪种问题。
 
@@ -480,13 +480,13 @@ def fid(feats_a, feats_b):
 
 ### 4.3 样本数带来的偏差
 
-[式 (2)](#eq-2) 里的 $$\mu$$、$$\Sigma$$ 是用有限样本估计的。即使生成样本和真实样本来自同一个分布，样本数 $$N$$ 有限时 FID 也大于 0，而且 $$N$$ 越小越大 [[3]](#ref-3)：协方差的估计误差会让矩阵平方根那一项系统性地偏小。Chong 和 Forsyth [[6]](#ref-6) 发现 FID 大约是 $$N$$ 的线性函数：
+[式 (2)](#eq-2) 里的 $$\mu$$、$$\Sigma$$ 是用有限样本估计的。即使生成样本和真实样本来自同一个分布，样本数 $$N$$ 有限时 FID 也大于 0，而且 $$N$$ 越小越大 [[3]](#ref-3)：协方差的估计误差会让矩阵平方根那一项系统性地偏小。Chong 和 Forsyth [[6]](#ref-6) 发现 FID 大约是 $$1/N$$ 的线性函数：
 
 $$
 \text{FID}_N \approx \text{FID}_\infty + \frac{c}{N}
 $$
 
-其中 $$c$$ 和生成器有关。后果是：**不同 $$N$$ 下算出的 FID 不能比较**，甚至同一个 $$N$$ 下，$$c$$ 不同的两个模型的排序也可能随 $$N$$ 改变。所以论文都约定用 5 万张生成样本（写作 FID-50k），参考统计量用整个训练集。第 8.3 节的实验里，$$N = 250$$ 时“完美生成器”的 FID 比 $$N = 5000$$ 时“加了轻微噪声”的生成器还差。
+其中 $$c$$ 和生成器有关。参考集的统计量也是用有限样本估计的，参考集大小 $$M$$ 固定时，它的估计误差给 FID 留下一个不随 $$N$$ 减小的下限（同样约按 $$1/M$$ 变化），这时 $$\text{FID}_\infty$$ 应理解为“$$N \to \infty$$、参考集不变时”的值。后果是：**不同 $$N$$ 下算出的 FID 不能比较**，甚至同一个 $$N$$ 下，$$c$$ 不同的两个模型的排序也可能随 $$N$$ 改变。所以论文都约定用 5 万张生成样本（写作 FID-50k），参考统计量用整个训练集。第 8.3 节的实验里，$$N = 250$$ 时“完美生成器”的 FID 比 $$N = 5000$$ 时“加了轻微噪声”的生成器还差。
 
 ### 4.4 其他易错点
 
@@ -535,7 +535,7 @@ def kid(feats_a, feats_b, subsets=50, subset_size=1000, seed=0):
     return float(np.mean(vals)), float(np.std(vals))
 ```
 
-和 FID 比，KID 的好处是无偏，样本少时（比如只有几千张图的小数据集）也能比较；缺点是方差较大，所以要在多个子集上平均，并报告标准差。KID 的数值通常很小，论文里常乘以 $$10^3$$ 报告。
+和 FID 比，KID 的好处是无偏，样本少时（比如只有几千张图的小数据集）也能比较；缺点是方差较大，所以要在多个子集上平均，并报告标准差。KID 的数值通常很小，论文里常乘以 $$10^3$$ 报告；本文第 8 节的表格给的是没有乘 $$10^3$$ 的原始值。
 
 ## 6. 精确率与召回率
 
@@ -693,11 +693,11 @@ score = metric(images, prompts)        # 返回 100 * cos 的平均
 | 5 of 10 classes | 只从前 5 个类别（T 恤、裤子、套头衫、连衣裙、外套）取 5000 张 | 缺模式 |
 | 50 distinct images | 50 张训练图各重复 100 次，加 0.01 的噪声 | 多样性（模式坍缩） |
 
-<img src="/deep-learning/assets/metrics/sets.png" alt="每种生成集的示例图像" style="max-width:640px;width:100%">
+<figure><img src="/deep-learning/assets/metrics/sets.png" alt="每种生成集的示例图像" style="max-width:640px;width:100%"><figcaption>每种“假生成器”的示例图像，每行一种，名称见左侧。</figcaption></figure>
 
 ### 8.2 结果
 
-| 生成集 | FID ↓ | KID ↓ | IS ↑ | 精确率 ↑ | 召回率 ↑ |
+| 生成集 | FID ↓ | KID ↓（原始值，未乘 $$10^3$$） | IS ↑ | 精确率 ↑ | 召回率 ↑ |
 |---|---|---|---|---|---|
 | real (train images) | **0.28** | −0.07 | 7.23 | 0.879 | 0.879 |
 | noise 0.05 | 3.84 | 2.61 | 6.93 | 0.870 | 0.779 |
@@ -713,7 +713,7 @@ score = metric(images, prompts)        # 返回 100 * cos 的平均
 
 测试集本身的 IS 是 7.17（10 类的上限是 10）。KID 的数值比论文里大得多，是因为这里的特征没有像 Inception 特征那样的尺度，只看相对大小。
 
-<img src="/deep-learning/assets/metrics/precision_recall.png" alt="各生成集的精确率和召回率" style="max-width:600px;width:100%">
+<figure><img src="/deep-learning/assets/metrics/precision_recall.png" alt="各生成集的精确率和召回率" style="max-width:600px;width:100%"><figcaption>各生成集的召回率（横轴）和精确率（纵轴），数值同上表。</figcaption></figure>
 
 几点观察：
 
@@ -727,14 +727,14 @@ score = metric(images, prompts)        # 返回 100 * cos 的平均
 
 用同一个“完美生成器”（训练集图像），改变样本数 $$N$$：
 
-<img src="/deep-learning/assets/metrics/sample_size.png" alt="FID 和 KID 随样本数的变化" style="max-width:760px;width:100%">
+<figure><img src="/deep-learning/assets/metrics/sample_size.png" alt="FID 和 KID 随样本数的变化" style="max-width:760px;width:100%"><figcaption>同一个“完美生成器”（训练集图像）在不同样本数 N 下的 FID（左）和 KID（右，误差棒是 20 个子集的标准差）。横轴是对数坐标。</figcaption></figure>
 
 | $$N$$ | 250 | 500 | 1000 | 2000 | 5000 | 10000 | 20000 |
 |---|---|---|---|---|---|---|---|
 | FID | 7.01 | 2.68 | 1.22 | 0.84 | 0.38 | 0.18 | 0.14 |
-| KID | −0.43 | −0.64 | −0.31 | −0.02 | −0.05 | −0.05 | −0.08 |
+| KID（原始值） | −0.43 | −0.64 | −0.31 | −0.02 | −0.05 | −0.05 | −0.08 |
 
-- FID 随 $$N$$ 大约按 $$1/N$$ 下降（$$N \cdot \text{FID}$$ 大致在 1200–1900 之间），和 4.3 节一致。$$N = 250$$ 时完美生成器的 FID（7.01）比 $$N = 5000$$ 时 noise 0.05 的 FID（3.84）还高：样本数不同时，FID 不能比较。
+- FID 随 $$N$$ 大约按 $$1/N$$ 下降，和 4.3 节一致：$$N \le 10000$$ 时 $$N \cdot \text{FID}$$ 大致在 1200–1900 之间。$$N = 20000$$ 时 $$N \cdot \text{FID}$$ 升到 2800，FID 只从 0.18 降到 0.14：参考集固定为 1 万张测试图，它自己的估计误差给 FID 留了一个不随 $$N$$ 下降的下限，$$N$$ 大到和参考集相当之后，这个下限开始占主导。$$N = 250$$ 时完美生成器的 FID（7.01）比 $$N = 5000$$ 时 noise 0.05 的 FID（3.84）还高：样本数不同时，FID 不能比较。
 - KID 在所有 $$N$$ 下都在 0 附近，误差棒（20 个子集的标准差，约 0.5）都包含 0。$$N \ge 1000$$ 时子集大小固定为 1000，所以误差棒不再缩小。这里的特征维数只有 128；Inception 的 2048 维特征需要更多样本才能估准协方差，这也是 FID-50k 的由来。
 
 ## 9. 实际报告指标时
@@ -759,7 +759,7 @@ score = metric(images, prompts)        # 返回 100 * cos 的平均
 | 指标 | 量什么 | 优点 | 主要问题 |
 |---|---|---|---|
 | IS | 单张图类别明确 + 整体类别均匀 | 不需要真实数据 | 不看真实数据；看不到类内多样性；只适合有类别的数据 |
-| FID | 两个高斯的 2-Wasserstein 距离 | 同时反映质量和多样性；最通用 | 有偏，随 $$N$$ 变；对预处理敏感；一个数分不出问题在哪 |
+| FID | 两个高斯的 2-Wasserstein 距离的平方 | 同时反映质量和多样性；最通用 | 有偏，随 $$N$$ 变；对预处理敏感；一个数分不出问题在哪 |
 | KID | 多项式核上的 MMD²（无偏） | 样本少时也能比 | 方差大，要多子集平均 |
 | 精确率 / 召回率 | 生成落在真实流形 / 真实落在生成流形的比例 | 把质量和多样性分开 | k 近邻对离群点敏感；要存距离矩阵 |
 | CLIP score | 图和 prompt 的 CLIP 余弦相似度 | 衡量条件是否被遵守 | 受 CLIP 本身能力限制（计数、空间关系） |
@@ -804,7 +804,7 @@ score = metric(images, prompts)        # 返回 100 * cos 的平均
 - 生成模型没有标准答案，只能比较两堆样本；质量和多样性是两个不同的维度。
 - 所有常用指标都在预训练网络（通常是 Inception-v3）的特征空间里比较，指标的能力受这个网络限制。
 - IS 只看生成样本：每张图类别明确、整体类别均匀；看不到类内多样性，也不看真实数据。
-- FID 把两堆特征各看成高斯，算 2-Wasserstein 距离；它是有偏的，随样本数约按 $$1/N$$ 变化，必须固定 $$N$$（通常 5 万）、预处理和权重才能比较。
+- FID 把两堆特征各看成高斯，算 2-Wasserstein 距离的平方；它是有偏的，随样本数约按 $$1/N$$ 变化，必须固定 $$N$$（通常 5 万）、预处理和权重才能比较。
 - KID 用多项式核上的 MMD²，无偏，适合样本少的情况。
 - 精确率与召回率用 k 近邻球把质量和多样性分开；它们能区分 FID 分不出的问题（缺模式、模式坍缩、质量差）。
 - 文生图再加 CLIP score 衡量图文一致性；引导强度、截断、温度都在质量和多样性之间权衡。

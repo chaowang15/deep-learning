@@ -4,7 +4,7 @@ tags: [Math, Neural Networks]
 keywords: >-
   glossary, terminology, index, definitions, KL divergence, ELBO, LayerNorm, RMSNorm, RoPE, SwiGLU, GQA, KV Cache, DDPM, DDIM, classifier-free guidance, Flow Matching, LoRA, ControlNet, FlashAttention, quantization, FSDP.
 summary: >-
-  全站术语索引：数学、神经网络基础、生成模型、Transformer 和 LLM、训练与推理工程五组，每个术语一句话说明它是什么，并链接到详细讲解它的那一节。
+  全站术语索引：数学、神经网络基础、生成模型、Transformer 和 LLM、三维视觉、训练与推理工程六组，每个术语一句话说明它是什么，并链接到详细讲解它的那一节。
 layout: note
 title: "术语表：全站术语索引"
 description: "Site-wide glossary: every term used across the blog with a one-line definition and a link to the exact section that explains it in detail."
@@ -12,7 +12,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 
 本页收录全站文章中反复出现的术语。每个术语给出一句话说明，右栏链接到详细讲解它的那一节（通常包括背景、动机、公式和代码）；“另见”指向从另一个角度讲解同一概念的章节。各篇文章中术语第一次出现时，也会链接到这里列出的章节。
 
-术语按主题分为五组，组内大致按阅读顺序排列。“英文”一栏：中文术语给出英文原名，缩写给出全称；本身就是英文、没有缩写的术语留空。
+术语按主题分为六组，组内大致按阅读顺序排列。“英文”一栏：中文术语给出英文原名，缩写给出全称；本身就是英文、没有缩写的术语留空。
 
 <!-- glossary:start -->
 
@@ -20,74 +20,74 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 
 | 术语 | 英文 | 是什么 | 详细讲解 |
 |---|---|---|---|
-| **马尔可夫链** | Markov chain | 下一个状态只依赖当前状态的随机过程。 | [深度学习中的数学基础 · 1.5 马尔可夫链](/deep-learning/math-foundation/#15-马尔可夫链) |
-| **蒙特卡洛估计** | Monte Carlo estimation | 用样本平均近似期望。 | [深度学习中的数学基础 · 2.4 蒙特卡洛估计](/deep-learning/math-foundation/#24-蒙特卡洛估计) |
-| **重参数化** | reparameterization | 把随机采样写成确定函数加独立噪声，让梯度能穿过采样。 | [深度学习中的数学基础 · 3.3 重参数化](/deep-learning/math-foundation/#33-重参数化)<br>另见 [VAE 与 VQ-VAE · 3.4 Reparameterization Trick 重参数化](/deep-learning/generative-models-1-vae/#34-reparameterization-trick-重参数化) |
-| **Jacobian** | Jacobian matrix | 多元函数的一阶偏导矩阵；变量替换时概率密度要乘以它的行列式。 | [深度学习中的数学基础 · 4. 变量替换与 Jacobian](/deep-learning/math-foundation/#4-变量替换与-jacobian) |
-| **KL 散度** | Kullback–Leibler divergence | 衡量两个分布差异的非对称量，非负，相等时为 0。 | [深度学习中的数学基础 · 5.2 KL 散度](/deep-learning/math-foundation/#52-kl-散度) |
-| **JS 散度** | Jensen–Shannon divergence | KL 散度的对称、有界版本；原始 GAN 的目标等价于最小化它。 | [深度学习中的数学基础 · 5.5 JS 散度](/deep-learning/math-foundation/#55-js-散度) |
-| **最大似然估计** | maximum likelihood estimation | 选让观测数据概率最大的参数。 | [深度学习中的数学基础 · 6. 最大似然估计](/deep-learning/math-foundation/#6-最大似然估计) |
-| **ELBO** | evidence lower bound | 对数似然的下界，VAE 和扩散模型都通过最大化它来训练。 | [深度学习中的数学基础 · 7.2 证据下界 ELBO](/deep-learning/math-foundation/#72-证据下界-elbo)<br>另见 [扩散模型原理 · 3.2 证据下界 ELBO](/deep-learning/diffusion-study/#32-证据下界-elbo) |
-| **score 函数** | score function | 对数概率密度对输入的梯度，指向概率增大的方向。 | [深度学习中的数学基础 · 8.1 定义](/deep-learning/math-foundation/#81-定义)<br>另见 [Score-based 生成模型与 SDE · 什么是 score](/deep-learning/score-sde/#什么是-score) |
-| **Langevin 动力学** | Langevin dynamics | 只用 score 就能从分布中采样的随机迭代。 | [深度学习中的数学基础 · 8.2 Langevin 采样：只用 score 就能采样](/deep-learning/math-foundation/#82-langevin-采样只用-score-就能采样)<br>另见 [Score-based 生成模型与 SDE · 2.1 Langevin 动力学](/deep-learning/score-sde/#21-langevin-动力学) |
-| **Tweedie 公式** | Tweedie's formula | 加噪样本的去噪期望可以用 score 表示，预测噪声因此等价于估计 score。 | [深度学习中的数学基础 · 8.4 Tweedie 公式：预测噪声等价于估计 score](/deep-learning/math-foundation/#84-tweedie-公式预测噪声等价于估计-score) |
-| **Euler 法** | Euler method | 解 ODE 最简单的一阶方法：沿当前导数走一小步。 | [深度学习中的数学基础 · 9.2 Euler 法和 Heun 法](/deep-learning/math-foundation/#92-euler-法和-heun-法) |
+| **马尔可夫链** | Markov chain | 下一个状态只依赖当前状态的随机过程。 | [深度学习中的数学基础 · 2.5 马尔可夫链](/deep-learning/math-foundation/#25-马尔可夫链) |
+| **蒙特卡洛估计** | Monte Carlo estimation | 用样本平均近似期望。 | [深度学习中的数学基础 · 3.4 蒙特卡洛估计](/deep-learning/math-foundation/#34-蒙特卡洛估计) |
+| **重参数化** | reparameterization | 把随机采样写成确定函数加独立噪声，让梯度能穿过采样。 | [深度学习中的数学基础 · 4.3 重参数化](/deep-learning/math-foundation/#43-重参数化)<br>另见 [VAE 与 VQ-VAE · 4.4 重参数化](/deep-learning/generative-models-1-vae/#44-重参数化) |
+| **Jacobian** | Jacobian matrix | 多元函数的一阶偏导矩阵；变量替换时，概率密度要除以正向变换 Jacobian 行列式的绝对值。 | [深度学习中的数学基础 · 5. 变量替换与 Jacobian](/deep-learning/math-foundation/#5-变量替换与-jacobian) |
+| **KL 散度** | Kullback–Leibler divergence | 衡量两个分布差异的非对称量，非负，相等时为 0。 | [深度学习中的数学基础 · 6.2 KL 散度](/deep-learning/math-foundation/#62-kl-散度) |
+| **JS 散度** | Jensen–Shannon divergence | KL 散度的对称、有界版本；原始 GAN 的目标等价于最小化它。 | [深度学习中的数学基础 · 6.5 JS 散度](/deep-learning/math-foundation/#65-js-散度) |
+| **最大似然估计** | maximum likelihood estimation | 选让观测数据概率最大的参数。 | [深度学习中的数学基础 · 7. 最大似然估计](/deep-learning/math-foundation/#7-最大似然估计) |
+| **ELBO** | evidence lower bound | 对数似然的下界，VAE 和扩散模型都通过最大化它来训练。 | [深度学习中的数学基础 · 8.2 证据下界 ELBO](/deep-learning/math-foundation/#82-证据下界-elbo)<br>另见 [扩散模型原理 · 3.2 证据下界 ELBO](/deep-learning/diffusion-study/#32-证据下界-elbo) |
+| **score 函数** | score function | 对数概率密度对输入的梯度，指向概率增大的方向。 | [深度学习中的数学基础 · 9.1 定义](/deep-learning/math-foundation/#91-定义)<br>另见 [Score-based 生成模型与 SDE · 什么是 score](/deep-learning/score-sde/#什么是-score) |
+| **Langevin 动力学** | Langevin dynamics | 只用 score 就能从分布中采样的随机迭代。 | [深度学习中的数学基础 · 9.2 Langevin 采样：只用 score 就能采样](/deep-learning/math-foundation/#92-langevin-采样只用-score-就能采样)<br>另见 [Score-based 生成模型与 SDE · 2.1 Langevin 动力学](/deep-learning/score-sde/#21-langevin-动力学) |
+| **Tweedie 公式** | Tweedie's formula | 加噪样本的去噪期望可以用 score 表示，预测噪声因此等价于估计 score。 | [深度学习中的数学基础 · 9.4 Tweedie 公式：预测噪声等价于估计 score](/deep-learning/math-foundation/#94-tweedie-公式预测噪声等价于估计-score) |
+| **Euler 法** | Euler method | 解 ODE 最简单的一阶方法：沿当前导数走一小步。 | [深度学习中的数学基础 · 10.2 Euler 法和 Heun 法](/deep-learning/math-foundation/#102-euler-法和-heun-法) |
 | **SDE** | stochastic differential equation | 带随机噪声项的微分方程，扩散模型的连续时间写法。 | [Score-based 生成模型与 SDE · 4. 连续时间：SDE](/deep-learning/score-sde/#4-连续时间sde)<br>另见 [Score-based 生成模型与 SDE · 随机微分方程入门](/deep-learning/score-sde/#随机微分方程入门) |
-| **SVD** | singular value decomposition | 把矩阵分解成旋转、缩放、旋转；截断它得到最佳低秩近似。 | [深度学习中的数学基础 · 10.4 SVD 与低秩近似](/deep-learning/math-foundation/#104-svd-与低秩近似) |
+| **SVD** | singular value decomposition | 把矩阵分解成旋转、缩放、旋转；截断它得到最佳低秩近似。 | [深度学习中的数学基础 · 11.4 SVD 与低秩近似](/deep-learning/math-foundation/#114-svd-与低秩近似) |
 
 ## 神经网络基础
 
 | 术语 | 英文 | 是什么 | 详细讲解 |
 |---|---|---|---|
-| **GELU** | Gaussian Error Linear Unit | ReLU 的平滑版本，Transformer 里最常用的激活函数。 | [神经网络基础 · 1.3 常用激活函数](/deep-learning/nn-basics/#13-常用激活函数) |
-| **SiLU** | Sigmoid Linear Unit (Swish) | z·sigmoid(z)，平滑的激活函数，扩散模型的 U-Net 和 Llama 的 MLP 都用它。 | [神经网络基础 · 1.3 常用激活函数](/deep-learning/nn-basics/#13-常用激活函数) |
-| **GEGLU** | GELU-gated linear unit | 用 GELU 做门的门控 MLP，Stable Diffusion 的前馈层用它。 | [Stable Diffusion 拆解 · 6.3 前馈网络（GEGLU）和 BasicTransformerBlock](/deep-learning/stable-diffusion/#63-前馈网络geglu和-basictransformerblock)<br>另见 [神经网络基础 · 1.3 常用激活函数](/deep-learning/nn-basics/#13-常用激活函数) |
-| **SwiGLU** | Swish-gated linear unit | 用 SiLU 做门的门控 MLP，Llama 等现代 LLM 的标准 MLP。 | [从 GPT-2 到 Llama · 5. SwiGLU](/deep-learning/gpt2-to-llama/#5-swiglu)<br>另见 [神经网络基础 · 1.3 常用激活函数](/deep-learning/nn-basics/#13-常用激活函数) |
-| **softmax** |  | 把一组实数变成和为 1 的概率。 | [神经网络基础 · 2.1 logits 与 softmax](/deep-learning/nn-basics/#21-logits-与-softmax) |
-| **logits** |  | softmax 之前的原始分数。 | [神经网络基础 · 2.1 logits 与 softmax](/deep-learning/nn-basics/#21-logits-与-softmax) |
-| **autograd** | automatic differentiation | 按链式法则自动计算梯度。 | [神经网络基础 · 3. 反向传播与 autograd](/deep-learning/nn-basics/#3-反向传播与-autograd)<br>另见 [GPT-2 从零实现 · 12. 手写反向传播：不用 autograd 训练 GPT](/deep-learning/gpt2-from-scratch/#12-手写反向传播不用-autograd-训练-gpt) |
-| **梯度检查** | gradient check | 用有限差分或另一套实现核对手写梯度是否正确。 | [神经网络基础 · 3.1 计算图和链式法则](/deep-learning/nn-basics/#31-计算图和链式法则)<br>另见 [GPT-2 从零实现 · 12.8 拼成整个 GPT，和 autograd 对照](/deep-learning/gpt2-from-scratch/#128-拼成整个-gpt和-autograd-对照) |
+| **GELU** | Gaussian Error Linear Unit | ReLU 的平滑版本，Transformer 里最常用的激活函数。 | [神经网络基础 · 2.3 常用激活函数](/deep-learning/nn-basics/#23-常用激活函数) |
+| **SiLU** | Sigmoid Linear Unit (Swish) | z·sigmoid(z)，平滑的激活函数，扩散模型的 U-Net 和 Llama 的 MLP 都用它。 | [神经网络基础 · 2.3 常用激活函数](/deep-learning/nn-basics/#23-常用激活函数) |
+| **GEGLU** | GELU-gated linear unit | 用 GELU 做门的门控 MLP，Stable Diffusion 的前馈层用它。 | [Stable Diffusion 拆解 · 6.3 前馈网络（GEGLU）和 BasicTransformerBlock](/deep-learning/stable-diffusion/#63-前馈网络geglu和-basictransformerblock)<br>另见 [神经网络基础 · 2.3 常用激活函数](/deep-learning/nn-basics/#23-常用激活函数) |
+| **SwiGLU** | Swish-gated linear unit | 用 SiLU 做门的门控 MLP，Llama 等现代 LLM 的标准 MLP。 | [从 GPT-2 到 Llama · 5. SwiGLU](/deep-learning/gpt2-to-llama/#5-swiglu)<br>另见 [神经网络基础 · 2.3 常用激活函数](/deep-learning/nn-basics/#23-常用激活函数) |
+| **softmax** |  | 把一组实数变成和为 1 的概率。 | [神经网络基础 · 3.1 logits 与 softmax](/deep-learning/nn-basics/#31-logits-与-softmax) |
+| **logits** |  | softmax 之前的原始分数。 | [神经网络基础 · 3.1 logits 与 softmax](/deep-learning/nn-basics/#31-logits-与-softmax) |
+| **autograd** | automatic differentiation | 按链式法则自动计算梯度。 | [神经网络基础 · 4. 反向传播与 autograd](/deep-learning/nn-basics/#4-反向传播与-autograd)<br>另见 [GPT-2 从零实现 · 12. 手写反向传播：不用 autograd 训练 GPT](/deep-learning/gpt2-from-scratch/#12-手写反向传播不用-autograd-训练-gpt) |
+| **梯度检查** | gradient check | 用有限差分或另一套实现核对手写梯度是否正确。 | [神经网络基础 · 4.1 计算图和链式法则](/deep-learning/nn-basics/#41-计算图和链式法则)<br>另见 [GPT-2 从零实现 · 12.8 拼成整个 GPT，和 autograd 对照](/deep-learning/gpt2-from-scratch/#128-拼成整个-gpt和-autograd-对照) |
 | **向量-雅可比积** | vector-Jacobian product | 上游梯度乘以雅可比矩阵；反向传播每一层只算这个乘积，不构造雅可比本身。 | [GPT-2 从零实现 · 12.2 每一层的接口：前向存缓存，反向收梯度](/deep-learning/gpt2-from-scratch/#122-每一层的接口前向存缓存反向收梯度) |
-| **零初始化** | zero initialization | 把新加模块的最后一层初始化为 0，让它一开始什么都不做。 | [神经网络基础 · 4.2 零初始化：让新模块从”什么都不做”开始](/deep-learning/nn-basics/#42-零初始化让新模块从什么都不做开始)<br>另见 [ControlNet · 2.3 为什么要零初始化](/deep-learning/controlnet/#23-为什么要零初始化)；[DiT · 4.4 adaLN-Zero：每个 block 从恒等映射开始](/deep-learning/dit/#44-adaln-zero每个-block-从恒等映射开始) |
-| **交叉熵** | cross-entropy | 真实类别的负对数概率，分类和语言模型的标准损失。 | [神经网络基础 · 2.2 交叉熵与 one-hot](/deep-learning/nn-basics/#22-交叉熵与-one-hot) |
-| **梯度消失** | vanishing gradients | 梯度在深层网络里逐层连乘后变得极小或极大，导致训练失败。 | [神经网络基础 · 3.3 梯度消失与爆炸](/deep-learning/nn-basics/#33-梯度消失与爆炸) |
-| **Kaiming 初始化** | Kaiming (He) initialization | 按输入维度设定权重方差，让每层输出的方差保持不变。 | [神经网络基础 · 4.1 为什么方差很重要](/deep-learning/nn-basics/#41-为什么方差很重要) |
-| **AdamW** | Adam with decoupled weight decay | 带解耦权重衰减的 Adam 优化器，现在训练大模型的默认选择。 | [神经网络基础 · 5.1 从 SGD 到 AdamW](/deep-learning/nn-basics/#51-从-sgd-到-adamw) |
-| **warmup** | learning-rate warmup | 训练开始时让学习率从很小线性增大，避免初期不稳定。 | [神经网络基础 · 5.2 学习率调度](/deep-learning/nn-basics/#52-学习率调度) |
-| **余弦调度** | cosine schedule | 学习率按余弦曲线从峰值平滑降到最小值。 | [神经网络基础 · 5.2 学习率调度](/deep-learning/nn-basics/#52-学习率调度) |
-| **EMA** | exponential moving average | 参数的指数滑动平均，扩散模型用 EMA 权重采样。 | [神经网络基础 · 5.3 EMA：参数的滑动平均](/deep-learning/nn-basics/#53-ema参数的滑动平均) |
-| **过拟合** | overfitting | 训练误差很低、在新数据上误差明显更高：模型记住了训练数据的噪声。 | [神经网络基础 · 6.1 欠拟合、过拟合与泛化](/deep-learning/nn-basics/#61-欠拟合过拟合与泛化) |
-| **正则化** | regularization | 防止过拟合的各种方法（L2 / L1 惩罚、dropout、数据增强等），不是归一化。 | [神经网络基础 · 6.2 正则化：L2 与 L1](/deep-learning/nn-basics/#62-正则化l2-与-l1) |
-| **dropout** |  | 训练时随机把一部分激活置零的正则化方法。 | [神经网络基础 · 6.3 Dropout](/deep-learning/nn-basics/#63-dropout) |
-| **感受野** | receptive field | 输出的一个位置能看到的输入区域大小。 | [神经网络基础 · 7.2 下采样与感受野](/deep-learning/nn-basics/#72-下采样与感受野) |
-| **转置卷积** | transposed convolution | 把特征图放大的可学习上采样层。 | [神经网络基础 · 7.3 转置卷积](/deep-learning/nn-basics/#73-转置卷积) |
-| **残差连接** | residual connection | 输出等于输入加上一个分支，让深层网络容易训练。 | [神经网络基础 · 8. 残差连接](/deep-learning/nn-basics/#8-残差连接) |
-| **BatchNorm** | batch normalization | 在 batch 维上做归一化。 | [神经网络基础 · 9.1 四种归一化](/deep-learning/nn-basics/#91-四种归一化) |
-| **LayerNorm** | layer normalization | 对每个样本的特征维减均值、除以标准差，Transformer 的标准归一化。 | [神经网络基础 · 9.1 四种归一化](/deep-learning/nn-basics/#91-四种归一化) |
-| **GroupNorm** | group normalization | 把通道分组后在组内归一化，U-Net 常用。 | [神经网络基础 · 9.1 四种归一化](/deep-learning/nn-basics/#91-四种归一化) |
-| **RMSNorm** | root mean square normalization | LayerNorm 去掉减均值和偏置，只除以均方根。 | [从 GPT-2 到 Llama · 3. RMSNorm](/deep-learning/gpt2-to-llama/#3-rmsnorm)<br>另见 [神经网络基础 · 9.1 四种归一化](/deep-learning/nn-basics/#91-四种归一化) |
-| **adaLN** | adaptive layer normalization | 用条件（时间步、类别）预测归一化后的缩放和平移。 | [DiT · 4.3 adaLN：让条件控制每一层的归一化](/deep-learning/dit/#43-adaln让条件控制每一层的归一化)<br>另见 [神经网络基础 · 9.2 条件归一化](/deep-learning/nn-basics/#92-条件归一化) |
-| **自编码器** | autoencoder | 把输入压缩成低维编码再重建的网络。 | [神经网络基础 · 10.1 AutoEncoder](/deep-learning/nn-basics/#101-autoencoder) |
-| **U-Net** |  | 带跳跃连接的编码器-解码器卷积网络，扩散模型的经典去噪网络。 | [神经网络基础 · 10.2 U-Net](/deep-learning/nn-basics/#102-u-net)<br>另见 [DDPM 从零实现 · 5. 噪声预测网络](/deep-learning/ddpm-from-scratch/#5-噪声预测网络)；[Stable Diffusion 拆解 · 5. U-Net：带时间和文本条件的去噪网络](/deep-learning/stable-diffusion/#5-u-net带时间和文本条件的去噪网络) |
-| **Embedding** | embedding layer | 把离散的 id 映射成可学习的向量。 | [神经网络基础 · 11.1 Embedding](/deep-learning/nn-basics/#111-embedding) |
-| **RNN** | recurrent neural network | 按时间步循环处理序列的网络。 | [神经网络基础 · 11.2 RNN](/deep-learning/nn-basics/#112-rnn)<br>另见 [Transformer · 1.2 RNN为代表的 seq2seq model 原理](/deep-learning/transformer-study/#12-rnn为代表的-seq2seq-model-原理) |
+| **零初始化** | zero initialization | 把新加模块的最后一层初始化为 0，让它一开始什么都不做。 | [神经网络基础 · 5.2 零初始化：让新模块从“什么都不做”开始](/deep-learning/nn-basics/#52-零初始化让新模块从什么都不做开始)<br>另见 [ControlNet · 3.3 为什么要零初始化](/deep-learning/controlnet/#33-为什么要零初始化)；[DiT · 4.4 adaLN-Zero：每个 block 从恒等映射开始](/deep-learning/dit/#44-adaln-zero每个-block-从恒等映射开始) |
+| **交叉熵** | cross-entropy | 真实类别的负对数概率，分类和语言模型的标准损失。 | [神经网络基础 · 3.2 交叉熵与 one-hot](/deep-learning/nn-basics/#32-交叉熵与-one-hot) |
+| **梯度消失** | vanishing gradients | 梯度在深层网络里逐层连乘后变得极小，前面的层几乎学不动；反过来变得极大叫梯度爆炸。 | [神经网络基础 · 4.3 梯度消失与爆炸](/deep-learning/nn-basics/#43-梯度消失与爆炸) |
+| **Kaiming 初始化** | Kaiming (He) initialization | 按输入维度设定权重方差，让每层输出的方差保持不变。 | [神经网络基础 · 5.1 为什么方差很重要](/deep-learning/nn-basics/#51-为什么方差很重要) |
+| **AdamW** | Adam with decoupled weight decay | 带解耦权重衰减的 Adam 优化器，现在训练大模型的默认选择。 | [神经网络基础 · 6.1 从 SGD 到 AdamW](/deep-learning/nn-basics/#61-从-sgd-到-adamw) |
+| **warmup** | learning-rate warmup | 训练开始时让学习率从很小线性增大，避免初期不稳定。 | [神经网络基础 · 6.2 学习率调度](/deep-learning/nn-basics/#62-学习率调度) |
+| **余弦调度** | cosine schedule | 学习率按余弦曲线从峰值平滑降到最小值。 | [神经网络基础 · 6.2 学习率调度](/deep-learning/nn-basics/#62-学习率调度) |
+| **EMA** | exponential moving average | 参数的指数滑动平均，扩散模型用 EMA 权重采样。 | [神经网络基础 · 6.3 EMA：参数的滑动平均](/deep-learning/nn-basics/#63-ema参数的滑动平均) |
+| **过拟合** | overfitting | 训练误差很低、在新数据上误差明显更高：模型记住了训练数据的噪声。 | [神经网络基础 · 7.1 欠拟合、过拟合与泛化](/deep-learning/nn-basics/#71-欠拟合过拟合与泛化) |
+| **正则化** | regularization | 防止过拟合的各种方法（L2 / L1 惩罚、dropout、数据增强等），不是归一化。 | [神经网络基础 · 7.2 正则化：L2 与 L1](/deep-learning/nn-basics/#72-正则化l2-与-l1) |
+| **dropout** |  | 训练时随机把一部分激活置零的正则化方法。 | [神经网络基础 · 7.3 Dropout](/deep-learning/nn-basics/#73-dropout) |
+| **感受野** | receptive field | 输出的一个位置能看到的输入区域大小。 | [神经网络基础 · 8.2 下采样与感受野](/deep-learning/nn-basics/#82-下采样与感受野) |
+| **转置卷积** | transposed convolution | 把特征图放大的可学习上采样层。 | [神经网络基础 · 8.3 转置卷积](/deep-learning/nn-basics/#83-转置卷积) |
+| **残差连接** | residual connection | 输出等于输入加上一个分支，让深层网络容易训练。 | [神经网络基础 · 9. 残差连接](/deep-learning/nn-basics/#9-残差连接) |
+| **BatchNorm** | batch normalization | 在 batch 维上做归一化。 | [神经网络基础 · 10.1 四种归一化](/deep-learning/nn-basics/#101-四种归一化) |
+| **LayerNorm** | layer normalization | 对每个样本的特征维减均值、除以标准差，Transformer 的标准归一化。 | [神经网络基础 · 10.1 四种归一化](/deep-learning/nn-basics/#101-四种归一化) |
+| **GroupNorm** | group normalization | 把通道分组后在组内归一化，U-Net 常用。 | [神经网络基础 · 10.1 四种归一化](/deep-learning/nn-basics/#101-四种归一化) |
+| **RMSNorm** | root mean square normalization | LayerNorm 去掉减均值和偏置，只除以均方根。 | [从 GPT-2 到 Llama · 3. RMSNorm](/deep-learning/gpt2-to-llama/#3-rmsnorm)<br>另见 [神经网络基础 · 10.1 四种归一化](/deep-learning/nn-basics/#101-四种归一化) |
+| **adaLN** | adaptive layer normalization | 用条件（时间步、类别）预测归一化后的缩放和平移。 | [DiT · 4.3 adaLN：让条件控制每一层的归一化](/deep-learning/dit/#43-adaln让条件控制每一层的归一化)<br>另见 [神经网络基础 · 10.2 条件归一化](/deep-learning/nn-basics/#102-条件归一化) |
+| **自编码器** | autoencoder | 把输入压缩成低维编码再重建的网络。 | [神经网络基础 · 11.1 AutoEncoder](/deep-learning/nn-basics/#111-autoencoder) |
+| **U-Net** |  | 带跳跃连接的编码器-解码器卷积网络，扩散模型的经典去噪网络。 | [神经网络基础 · 11.2 U-Net](/deep-learning/nn-basics/#112-u-net)<br>另见 [DDPM 从零实现 · 5. 噪声预测网络](/deep-learning/ddpm-from-scratch/#5-噪声预测网络)；[Stable Diffusion 拆解 · 5. U-Net：带时间和文本条件的去噪网络](/deep-learning/stable-diffusion/#5-u-net带时间和文本条件的去噪网络) |
+| **Embedding** | embedding layer | 把离散的 id 映射成可学习的向量。 | [神经网络基础 · 12.1 Embedding](/deep-learning/nn-basics/#121-embedding) |
+| **RNN** | recurrent neural network | 按时间步循环处理序列的网络。 | [神经网络基础 · 12.2 RNN](/deep-learning/nn-basics/#122-rnn)<br>另见 [Transformer · 2.2 以 RNN 为代表的 seq2seq 模型原理](/deep-learning/transformer-study/#22-以-rnn-为代表的-seq2seq-模型原理) |
 
 ## 生成模型
 
 | 术语 | 英文 | 是什么 | 详细讲解 |
 |---|---|---|---|
-| **VAE** | variational autoencoder | 把数据编码成高斯 latent 再解码，用 ELBO 训练的生成模型。 | [VAE 与 VQ-VAE · 3. VAE 原理推导](/deep-learning/generative-models-1-vae/#3-vae-原理推导) |
-| **VQ-VAE** | vector-quantized variational autoencoder | latent 是离散码本索引的 VAE。 | [VAE 与 VQ-VAE · 6. VQ-VAE：离散的 latent](/deep-learning/generative-models-1-vae/#6-vq-vae离散的-latent) |
-| **GAN** | generative adversarial network | 生成器和判别器对抗训练的生成模型。 | [GAN · 2. GAN 原理和推导](/deep-learning/generative-models-2-gan/#2-gan-原理和推导) |
-| **WGAN** | Wasserstein GAN | 用 Wasserstein 距离代替 JS 散度的 GAN，训练更稳定。 | [GAN · 4.2 WGAN 和 WGAN-GP](/deep-learning/generative-models-2-gan/#42-wgan-和-wgan-gp) |
+| **VAE** | variational autoencoder | 把数据编码成高斯 latent 再解码，用 ELBO 训练的生成模型。 | [VAE 与 VQ-VAE · 4. VAE 原理推导](/deep-learning/generative-models-1-vae/#4-vae-原理推导) |
+| **VQ-VAE** | vector-quantized variational autoencoder | latent 是离散码本索引的 VAE。 | [VAE 与 VQ-VAE · 7. VQ-VAE：离散的 latent](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent) |
+| **GAN** | generative adversarial network | 生成器和判别器对抗训练的生成模型。 | [GAN · 3. GAN 原理和推导](/deep-learning/generative-models-2-gan/#3-gan-原理和推导) |
+| **WGAN** | Wasserstein GAN | 用 Wasserstein 距离代替 JS 散度的 GAN，训练更稳定。 | [GAN · 5.2 WGAN 和 WGAN-GP](/deep-learning/generative-models-2-gan/#52-wgan-和-wgan-gp) |
 | **FID** | Fréchet Inception Distance | 生成图和真实图的 Inception 特征各拟合一个高斯，两者的 Fréchet 距离；越小越好。 | [生成模型的评测 · 4. FID](/deep-learning/metrics/#4-fid) |
 | **Inception Score** | IS | 生成图的类别预测是否明确、整体类别是否均匀；不看真实数据。 | [生成模型的评测 · 3. Inception Score](/deep-learning/metrics/#3-inception-score) |
 | **KID** | Kernel Inception Distance | 在特征上用多项式核算 MMD²，是 FID 的无偏替代。 | [生成模型的评测 · 5. KID](/deep-learning/metrics/#5-kid) |
 | **精确率与召回率** | precision and recall | 生成样本落在真实数据流形上的比例（质量）和真实样本被生成数据覆盖的比例（多样性）。 | [生成模型的评测 · 6. 精确率与召回率](/deep-learning/metrics/#6-精确率与召回率) |
 | **CLIP score** |  | 生成图和 prompt 的 CLIP 向量的余弦相似度，衡量图文一致性。 | [生成模型的评测 · 7. 条件生成：CLIP score](/deep-learning/metrics/#7-条件生成clip-score) |
-| **PatchGAN** |  | 对图像的每个局部块分别判真假的判别器。 | [GAN · 4.4 图像翻译：Pix2Pix、PatchGAN 和 CycleGAN](/deep-learning/generative-models-2-gan/#44-图像翻译pix2pixpatchgan-和-cyclegan) |
-| **VQGAN** | vector-quantized GAN | 加了感知损失和 PatchGAN 判别器的 VQ-VAE，重建更清晰。 | [GAN · 4.6 VQGAN](/deep-learning/generative-models-2-gan/#46-vqgan) |
-| **DDPM** | denoising diffusion probabilistic model | 逐步加噪、训练网络预测噪声、再逐步去噪的扩散模型。 | [扩散模型原理 · 1. 整体结构：前向过程与反向过程](/deep-learning/diffusion-study/#1-整体结构前向过程与反向过程)<br>另见 [DDPM 从零实现 · 0. 全文路线](/deep-learning/ddpm-from-scratch/#0-全文路线) |
+| **PatchGAN** |  | 对图像的每个局部块分别判真假的判别器。 | [GAN · 5.4 图像翻译：Pix2Pix、PatchGAN 和 CycleGAN](/deep-learning/generative-models-2-gan/#54-图像翻译pix2pixpatchgan-和-cyclegan) |
+| **VQGAN** | vector-quantized GAN | 加了感知损失和 PatchGAN 判别器的 VQ-VAE，重建更清晰。 | [GAN · 5.6 VQGAN](/deep-learning/generative-models-2-gan/#56-vqgan) |
+| **DDPM** | denoising diffusion probabilistic model | 逐步加噪、训练网络预测噪声、再逐步去噪的扩散模型。 | [扩散模型原理 · 整体结构：前向过程与反向过程](/deep-learning/diffusion-study/#整体结构前向过程与反向过程)<br>另见 [DDPM 从零实现 · 0. 全文路线](/deep-learning/ddpm-from-scratch/#0-全文路线) |
 | **噪声调度** | noise schedule | 每个时间步加多少噪声的设定。 | [DDPM 从零实现 · 3. 噪声调度（noise schedule）](/deep-learning/ddpm-from-scratch/#3-噪声调度noise-schedule)<br>另见 [扩散模型原理 · 2.4 noise schedule 的选择](/deep-learning/diffusion-study/#24-noise-schedule-的选择) |
 | **DDIM** | denoising diffusion implicit model | 和 DDPM 共用训练好的网络、但能跳步的确定性采样器。 | [DDIM · 4. 构造能跳步的反向过程](/deep-learning/ddim/#4-构造能跳步的反向过程) |
 | **DDIM 反演** | DDIM inversion | 把 DDIM 反过来跑，从图像找回对应的初始噪声。 | [DDIM · 7. DDIM 反演：从图像找回噪声](/deep-learning/ddim/#7-ddim-反演从图像找回噪声) |
@@ -98,17 +98,17 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **Rectified Flow** |  | 用直线路径的 Flow Matching，并用 Reflow 把生成轨迹拉直。 | [Flow Matching 与 Rectified Flow · 4. Rectified Flow：直线路径与 Reflow](/deep-learning/flow-matching/#4-rectified-flow直线路径与-reflow) |
 | **概率流 ODE** | probability flow ODE | 和扩散 SDE 有相同边缘分布的确定性 ODE。 | [Score-based 生成模型与 SDE · 5. 概率流 ODE](/deep-learning/score-sde/#5-概率流-ode) |
 | **NCSN** | noise conditional score network | 在多个噪声级别上学 score、用退火 Langevin 采样的模型。 | [Score-based 生成模型与 SDE · 3. NCSN：多个噪声级别](/deep-learning/score-sde/#3-ncsn多个噪声级别) |
-| **LDM** | latent diffusion model | 先用自编码器压缩图像，在 latent 空间里做扩散。 | [Latent Diffusion（LDM）· 2. 论文的整体结构](/deep-learning/latent-diffusion/#2-论文的整体结构) |
-| **交叉注意力** | cross-attention | Q 来自图像特征、K 和 V 来自条件（如文本）的注意力，把条件注入网络。 | [Latent Diffusion（LDM）· 6.1 cross-attention：通用的条件接口](/deep-learning/latent-diffusion/#61-cross-attention通用的条件接口)<br>另见 [Stable Diffusion 拆解 · 5.5 Spatial cross-attention：把文本注入特征图](/deep-learning/stable-diffusion/#55-spatial-cross-attention把文本注入特征图)；[Transformer · 3.8 Decoder 全流程](/deep-learning/transformer-study/#38-decoder-全流程) |
-| **Stable Diffusion** |  | 开源的文本到图像 latent diffusion 模型。 | [Stable Diffusion 拆解 · 1. 总览：训练和推理两条数据流](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流) |
+| **LDM** | latent diffusion model | 先用自编码器压缩图像，在 latent 空间里做扩散。 | [Latent Diffusion（LDM） · 3. 论文的整体结构](/deep-learning/latent-diffusion/#3-论文的整体结构) |
+| **交叉注意力** | cross-attention | Q 来自图像特征、K 和 V 来自条件（如文本）的注意力，把条件注入网络。 | [Latent Diffusion（LDM） · 7.1 cross-attention：通用的条件接口](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)<br>另见 [Stable Diffusion 拆解 · 5.5 Spatial cross-attention：把文本注入特征图](/deep-learning/stable-diffusion/#55-spatial-cross-attention把文本注入特征图)；[Transformer · 4.8 Decoder 全流程](/deep-learning/transformer-study/#48-decoder-全流程) |
+| **Stable Diffusion** |  | 开源的文本到图像 latent diffusion 模型。 | [Stable Diffusion 拆解 · 整体流程：训练和推理两条数据流](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流) |
 | **DiT** | Diffusion Transformer | 用 Transformer 代替 U-Net 做去噪网络的扩散模型。 | [DiT · 2. 整体结构和前向过程](/deep-learning/dit/#2-整体结构和前向过程) |
 | **adaLN-Zero** | adaLN with zero-initialized gates | adaLN 加上初始化为零的门控，让每个 block 从恒等映射开始。 | [DiT · 4.4 adaLN-Zero：每个 block 从恒等映射开始](/deep-learning/dit/#44-adaln-zero每个-block-从恒等映射开始) |
-| **LoRA** | low-rank adaptation | 冻结原权重，只训练一个低秩增量 BA 的微调方法。 | [LoRA · 2. LoRA 的公式](/deep-learning/lora/#2-lora-的公式) |
-| **DreamBooth** |  | 用几张图把特定人物或物体绑定到一个稀有词上的微调方法。 | [LoRA · 6.1 DreamBooth 的做法](/deep-learning/lora/#61-dreambooth-的做法) |
-| **ControlNet** |  | 复制编码器、用零卷积接回 U-Net，用边缘、姿态等图控制生成。 | [ControlNet · 2. 结构和公式](/deep-learning/controlnet/#2-结构和公式) |
-| **零卷积** | zero convolution | 权重和偏置都初始化为 0 的 1×1 卷积。 | [ControlNet · 3.1 零卷积](/deep-learning/controlnet/#31-零卷积) |
-| **T2I-Adapter** | text-to-image adapter | 用一个小网络把控制图变成多尺度特征，加到 U-Net 编码器上。 | [T2I-Adapter · 2. 结构和公式](/deep-learning/t2i-adapter/#2-结构和公式) |
-| **IP-Adapter** | image prompt adapter | 用解耦的 cross-attention 把参考图像的 CLIP 特征注入 U-Net。 | [IP-Adapter · 2. 结构和公式](/deep-learning/ip-adapter/#2-结构和公式) |
+| **LoRA** | low-rank adaptation | 冻结原权重，只训练一个低秩增量 BA 的微调方法。 | [LoRA · 3. LoRA 的公式](/deep-learning/lora/#3-lora-的公式) |
+| **DreamBooth** |  | 用几张图把特定人物或物体绑定到一个稀有词上的微调方法。 | [LoRA · 7.1 DreamBooth 的做法](/deep-learning/lora/#71-dreambooth-的做法) |
+| **ControlNet** |  | 复制编码器、用零卷积接回 U-Net，用边缘、姿态等图控制生成。 | [ControlNet · 3. 结构和公式](/deep-learning/controlnet/#3-结构和公式) |
+| **零卷积** | zero convolution | 权重和偏置都初始化为 0 的 1×1 卷积。 | [ControlNet · 4.1 零卷积](/deep-learning/controlnet/#41-零卷积) |
+| **T2I-Adapter** | text-to-image adapter | 用一个小网络把控制图变成多尺度特征，加到 U-Net 编码器上。 | [T2I-Adapter · 3. 结构和公式](/deep-learning/t2i-adapter/#3-结构和公式) |
+| **IP-Adapter** | image prompt adapter | 用解耦的 cross-attention 把参考图像的 CLIP 特征注入 U-Net。 | [IP-Adapter · 3. 结构和公式](/deep-learning/ip-adapter/#3-结构和公式) |
 | **一致性模型** | consistency model | 学习把轨迹上任意一点直接映射到终点，一步或几步生成。 | [一致性模型 · 2. 一致性模型](/deep-learning/consistency-models/#2-一致性模型) |
 | **LCM** | latent consistency model | 把一致性蒸馏用到 Stable Diffusion 的 latent 空间，4 步左右出图。 | [一致性模型 · 5. LCM：把一致性蒸馏用到 Stable Diffusion](/deep-learning/consistency-models/#5-lcm把一致性蒸馏用到-stable-diffusion) |
 | **DMD** | distribution matching distillation | 分布匹配蒸馏：用真假两个 score 的差训练一步生成器。 | [实时视频扩散的关键技术 · 3. DMD：分布匹配蒸馏](/deep-learning/fast-video-diffusion/#3-dmd分布匹配蒸馏) |
@@ -120,9 +120,9 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 
 | 术语 | 英文 | 是什么 | 详细讲解 |
 |---|---|---|---|
-| **Transformer** |  | 完全基于注意力的序列模型，由注意力、MLP、残差和归一化堆叠而成。 | [Transformer · 3.1 Transformer 流程图](/deep-learning/transformer-study/#31-transformer-流程图) |
-| **自注意力** | self-attention | 序列中每个位置用 Q、K 内积对所有位置加权求和 V。 | [Transformer · 3.4 Self Attention 单头注意力机制](/deep-learning/transformer-study/#34-self-attention-单头注意力机制) |
-| **多头注意力** | multi-head attention | 把注意力拆成几个头并行计算再拼接。 | [Transformer · 3.5 Multi-Headed Attention 多头注意力机制](/deep-learning/transformer-study/#35-multi-headed-attention-多头注意力机制) |
+| **Transformer** |  | 完全基于注意力的序列模型，由注意力、MLP、残差和归一化堆叠而成。 | [Transformer · 4.1 Transformer 流程图](/deep-learning/transformer-study/#41-transformer-流程图) |
+| **自注意力** | self-attention | 序列中每个位置用 Q、K 内积对所有位置加权求和 V。 | [Transformer · 4.4 缩放点积注意力（单头）](/deep-learning/transformer-study/#44-缩放点积注意力单头) |
+| **多头注意力** | multi-head attention | 把注意力拆成几个头并行计算再拼接。 | [Transformer · 4.5 多头注意力](/deep-learning/transformer-study/#45-多头注意力) |
 | **ViT** | Vision Transformer | 把图像切成 patch 当作 token 的 Transformer。 | [ViT 与 CLIP · 2. ViT](/deep-learning/vit-clip/#2-vit) |
 | **CLIP** | Contrastive Language–Image Pre-training | 用对比学习对齐图像和文本的双编码器模型。 | [ViT 与 CLIP · 3. CLIP](/deep-learning/vit-clip/#3-clip) |
 | **patch embedding** |  | 把图像切成小块并线性投影成 token。 | [ViT 与 CLIP · 2.2 Patch embedding](/deep-learning/vit-clip/#22-patch-embedding)<br>另见 [DiT · 3.1 Patchify](/deep-learning/dit/#31-patchify) |

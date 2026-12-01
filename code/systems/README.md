@@ -1,4 +1,4 @@
-# Systems: large-scale training (and, later, efficient inference)
+# Systems: large-scale training and efficient inference
 
 Code for the posts [大规模训练](https://chaowang15.github.io/deep-learning/large-scale-training/) and [高效推理](https://chaowang15.github.io/deep-learning/efficient-inference/). Everything runs on CPU.
 

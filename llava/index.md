@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 23:50:00 -0800
-tags: [Multimodal, LLaVA, CLIP, LLM]
+tags: [Multimodal, LLaVA, CLIP, Transformer, LLM]
 keywords: >-
   multimodal LLM, MLLM, vision-language model, VLM, LLaVA, LLaVA-1.5, LLaVA-NeXT, AnyRes, visual instruction tuning, vision encoder, CLIP ViT-L/14, penultimate layer, patch features, visual tokens, projector, linear projection, MLP projector, feature alignment, two-stage training, instruction data generation, GPT-4, image token count, Flamingo, Perceiver Resampler, gated cross-attention, BLIP-2, Q-Former, learned queries, Vicuna, Llama, PyTorch.
 summary: >-
@@ -25,13 +25,13 @@ description: "Multimodal LLMs through LLaVA: why connect a vision encoder to an 
 
 2023 年的 **LLaVA**（Large Language and Vision Assistant）[[1]](#ref-1) 给出了一个出乎意料地简单的做法：
 
-1. 用一个现成的、已经训练好的图像编码器（CLIP 的 ViT，见 [ViT 与 CLIP](/deep-learning/vit-clip/)）把图片变成一串特征向量，每个向量对应图片的一小块；
+1. 用一个现成的、已经训练好的图像编码器（CLIP 的 ViT，见 [ViT 与 CLIP 篇](/deep-learning/vit-clip/)）把图片变成一串特征向量，每个向量对应图片的一小块；
 2. 用一个**投影层**（一个线性层，后来是两层 MLP）把这些向量变换到 LLM 的词向量空间，得到一串“视觉 token”；
 3. 把视觉 token 和问题的文字 token 拼成一条序列，直接送进一个现成的 LLM。
 
 整个模型里，新加的只有那个投影层。训练分两步：先只训练投影层，让视觉 token 和词向量“对齐”；再用一批由 GPT-4 生成的“看图问答”数据微调 LLM。这个方案的结构几乎没法更简单，效果却很好，后来的大量开源多模态模型（LLaVA-1.5、LLaVA-NeXT、Qwen-VL 系列、InternVL 等）都沿用了“视觉编码器 + 投影层 + LLM”这个骨架。
 
-本文先从背景讲起：为什么要把视觉编码器和 LLM 接起来、早期的做法是什么；然后逐个讲 LLaVA 的组成部分：视觉编码器取哪一层的什么特征、投影层、两阶段训练、视觉指令数据怎样生成、一张图变成多少个 token；再和更早的 Flamingo、BLIP-2（Q-Former）对比，说明三种“接法”的区别。最后在一个合成的“形状世界”里，用迷你 CLIP（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)）和小 Llama 从零搭出一个迷你 LLaVA，在 CPU 上做两阶段训练，并比较投影层的形式、视觉 token 的数量、跳过第一阶段、冻结 LLM 等设置。
+本文先从背景讲起：为什么要把视觉编码器和 LLM 接起来、早期的做法是什么；然后逐个讲 LLaVA 的组成部分：视觉编码器取哪一层的什么特征、投影层、两阶段训练、视觉指令数据怎样生成、一张图变成多少个 token；再和更早的 Flamingo、BLIP-2（Q-Former）对比，说明三种“接法”的区别。最后在一个合成的“形状世界”里，用迷你 CLIP（见[ViT 与 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)）和小 Llama 从零搭出一个迷你 LLaVA，在 CPU 上做两阶段训练，并比较投影层的形式、视觉 token 的数量、跳过第一阶段、冻结 LLM 等设置。
 
 ## 参考资料
 
@@ -50,10 +50,10 @@ description: "Multimodal LLMs through LLaVA: why connect a vision encoder to an 
 
 ### 前置知识
 
-- **ViT 和 CLIP**：ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）；CLIP 用对比学习训练一个图像编码器和一个文本编码器，让配对的图和文的向量靠近。见 [ViT 与 CLIP](/deep-learning/vit-clip/)，特别是[第 2.2 节](/deep-learning/vit-clip/#22-patch-embedding)（patch embedding）和[第 3.4 节](/deep-learning/vit-clip/#34-对称对比损失和可学习温度)（对比损失）。
+- **ViT 和 CLIP**：ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）；CLIP 用对比学习训练一个图像编码器和一个文本编码器，让配对的图和文的向量靠近。见 [ViT 与 CLIP 篇](/deep-learning/vit-clip/)，特别是[第 2.2 节](/deep-learning/vit-clip/#22-patch-embedding)（patch embedding）和[第 3.4 节](/deep-learning/vit-clip/#34-对称对比损失和可学习温度)（对比损失）。
 - **decoder-only LLM**：输入一串 token 的向量，逐个预测下一个 token。见 [LLM 基础第 4 节](/deep-learning/llm-basics/#4-decoder-only-transformer)和[从 GPT-2 到 Llama 第 2 节](/deep-learning/gpt2-to-llama/#2-整体结构)。本文实验里的 LLM 就是那篇的小 Llama。
 - **词向量（embedding）**：LLM 的第一步是查表，把每个 token id 换成一个 $$d$$ 维向量，见[GPT-2 从零实现第 5.1 节](/deep-learning/gpt2-from-scratch/#51-embedding权重共享和前向)。LLM 后面的所有层只看这些向量，不看 id。这一点是 LLaVA 能成立的关键。
-- **SFT 和“只在回答上算损失”**：把对话格式的数据拿来继续训练，损失只算在回答部分，见 [SFT 与 DPO 第 4.1 节](/deep-learning/sft-dpo/#41-只在回答上算损失)。LLaVA 的第二阶段就是带图片的 SFT。
+- **SFT 和“只在回答上算损失”**：把对话格式的数据拿来继续训练，损失只算在回答部分，见 [SFT 和 DPO 篇第 4.1 节](/deep-learning/sft-dpo/#41-只在回答上算损失)。LLaVA 的第二阶段就是带图片的 SFT。
 
 ### 多模态 LLM 要解决什么问题
 
@@ -75,13 +75,13 @@ description: "Multimodal LLMs through LLaVA: why connect a vision encoder to an 
 
 ### 接口的三种设计
 
-**Flamingo（2022）[[3]](#ref-3)：在 LLM 内部插入新层。** DeepMind 的 Flamingo 不改变 LLM 的输入，而是在冻结的 LLM 的层与层之间插入新的**交叉注意力层**：文字 token 在每一层都可以通过交叉注意力（见 [Transformer 篇](/deep-learning/transformer-study/)中编码器-解码器的交叉注意力）去“查看”图像特征。为了不破坏 LLM 原有的能力，新层的输出乘以一个初始为 0 的门控系数，训练开始时整个模型和原来的 LLM 完全一样。它在大量图文交错的网页上训练，擅长少样本（few-shot）学习，但需要改动 LLM 的结构，训练也很贵（最大的模型 800 亿参数）。
+| 模型 | 视觉信息怎样进入 LLM | LLM |
+|---|---|---|
+| Flamingo（2022）[[3]](#ref-3) | 在 LLM 的层之间插入新的交叉注意力层 | 冻结，结构被修改 |
+| BLIP-2（2023）[[4]](#ref-4) | Q-Former 把图像压缩成 32 个 token，放在文字前面 | 冻结，结构不变 |
+| LLaVA（2023）[[1]](#ref-1) | 每个 patch 特征经线性层直接变成一个 token，放在文字前面 | 结构不变，第二阶段训练 |
 
-**BLIP-2（2023）[[4]](#ref-4)：先压缩，再作为输入前缀。** Salesforce 的 BLIP-2 训练了一个小的 Transformer，叫 **Q-Former**（Querying Transformer），它有 32 个可学习的“查询”向量，通过交叉注意力从图像特征里提取信息，输出 32 个向量，再经过一个线性层变成 32 个 LLM 输入 token，放在文字前面。LLM 本身完全冻结、不改结构。Q-Former 需要一个专门的、包含三种损失的预训练阶段。
-
-**LLaVA（2023）[[1]](#ref-1)：直接投影，作为输入。** LLaVA 走得更远：连 Q-Former 都不要，把 CLIP 输出的**每一个** patch 特征用一个线性层直接投影成一个 token，256 个 patch 就是 256 个视觉 token。它的核心贡献其实不在结构，而在**数据**：作者用纯文字的 GPT-4 生成了 15.8 万条“看图对话”数据，用来做视觉指令微调（visual instruction tuning），这是第一次把 LLM 领域的指令微调搬到多模态上。
-
-三者的详细对比见[第 8 节](#8-和-flamingoblip-2-对比)。LLaVA 之所以成为后来的主流骨架，是因为它最简单：没有新的注意力层，没有额外的预训练目标，LLM 的结构和训练代码几乎不用改，只是输入序列里多了一段向量。
+LLaVA 最简单：没有新的注意力层，没有额外的预训练目标，LLM 的结构和训练代码几乎不用改。它的核心贡献其实在**数据**：用纯文字的 GPT-4 生成了 15.8 万条“看图对话”，第一次把 LLM 的指令微调搬到多模态上。三者的详细对比见[第 8 节](#8-和-flamingoblip-2-对比)。
 
 ### 核心想法：把图像变成“外语单词”
 
@@ -91,7 +91,7 @@ LLM 的第一层只看到一串 $$d$$ 维向量。正常情况下这些向量来
 
 这个想法能成立，有两个前提：
 
-1. **图像特征本身已经有语义。** CLIP 的图像编码器是和文字对齐训练出来的，它的特征已经编码了“这里有一只狗”“这是红色”之类的信息（见 [ViT 与 CLIP 第 3 节](/deep-learning/vit-clip/#3-clip)）。投影层只需要做一个“换坐标系”式的变换，不需要从像素里重新学视觉。
+1. **图像特征本身已经有语义。** CLIP 的图像编码器是和文字对齐训练出来的，它的特征已经编码了“这里有一只狗”“这是红色”之类的信息（见 [ViT 与 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)）。投影层只需要做一个“换坐标系”式的变换，不需要从像素里重新学视觉。
 2. **LLM 的输入空间足够“宽容”。** LLM 处理的是连续向量，不是离散符号；落在词向量附近、但不完全等于某个词向量的输入，它也能利用。
 
 ### 数值示例：LLaVA-1.5 一次前向的张量形状
@@ -135,7 +135,7 @@ LLM 的各层只看到一个 $$20 \times 128$$ 的矩阵，不知道前 16 行�
 
 ## 0. 全文路线
 
-| 节 | 内容 | 关键结论 |
+| 节 | 内容 | 要点 |
 |---|---|---|
 | 1 | 符号约定 | 公式符号、代码变量、形状对照 |
 | 2 | 整体结构 | 视觉编码器 + 投影层 + LLM；视觉 token 放在文字前面 |
@@ -154,15 +154,17 @@ LLM 的各层只看到一个 $$20 \times 128$$ 的矩阵，不知道前 16 行�
 | 公式符号 | 含义 | 代码变量 | shape（实验中的取值） |
 |---|---|---|---|
 | $$X_v$$ | 输入图片 | `img` | `[B, 3, 32, 32]` |
-| $$g$$ | 视觉编码器（CLIP 的 ViT，冻结） | `vision` | |
+| $$g$$ | 视觉编码器（CLIP 的 ViT，冻结）；$$g$$ 在全站没有固定含义，本文沿用 LLaVA 论文的写法 | `vision` | |
 | $$Z_v = g(X_v)$$ | patch 特征（倒数第二层，去掉 [CLS]） | `f` | `[B, N, d_v]` = `[B, 16, 96]` |
 | $$N$$ | patch 数 = 视觉 token 数（LLaVA 的做法下） | `n_img` | 16 |
 | $$d_v$$, $$d$$ | 视觉特征维度、LLM 词向量维度 | `V_DIM`, `D` | 96, 128 |
 | $$W$$ 或 $$\mathrm{MLP}$$ | 投影层 | `projector` | |
 | $$H_v$$ | 视觉 token | `v` | `[B, N, d]` |
 | $$X_q$$, $$X_a$$ | 文字指令（问题）、回答 | `q`, `a` | |
+| $$T_a$$ | 回答的长度（token 数）；不用 $$L$$，$$L$$ 在全站表示层数 | | |
+| $$f_\theta$$ | LLM | `llm` | |
 | $$H_q$$ | 问题的词向量 | | `[B, T_q, d]` |
-| $$\theta$$ | LLM 的参数 | `llm` | |
+| $$\theta$$ | LLM 的参数 | `llm.parameters()` | |
 
 ## 2. 整体结构
 
@@ -220,11 +222,11 @@ $$
 <span id="eq-2"></span>
 
 $$
-\mathcal{L} = -\sum_{i=1}^{L} \log p_\theta\big(x_{a,i} \,\big|\, H_v,\ H_q,\ x_{a,<i}\big)
+\mathcal{L} = -\sum_{i=1}^{T_a} \log p_\theta\big(x_{a,i} \,\big|\, H_v,\ H_q,\ x_{a,<i}\big)
 \tag{2}
 $$
 
-其中 $$x_{a,i}$$ 是回答的第 $$i$$ 个 token，$$L$$ 是回答长度，$$x_{a,<i}$$ 是它之前已经生成的回答 token。视觉 token 和问题只作为条件，模型不需要“预测”它们（视觉 token 也没有对应的词表 id 可以预测）。多轮对话时，每一轮的回答都算损失，问题都不算 [[1]](#ref-1)。
+其中 $$x_{a,i}$$ 是回答的第 $$i$$ 个 token，$$T_a$$ 是回答的长度（token 数），$$x_{a,<i}$$ 是它之前已经生成的回答 token。视觉 token 和问题只作为条件，模型不需要“预测”它们（视觉 token 也没有对应的词表 id 可以预测）。多轮对话时，每一轮的回答都算损失，问题都不算 [[1]](#ref-1)。
 
 ## 3. 视觉编码器
 
@@ -232,20 +234,20 @@ $$
 
 视觉编码器把图片变成特征向量。可选的编码器很多：ImageNet 上训练的分类网络、自监督的 DINOv2、CLIP 等。LLaVA 选择 CLIP 的 ViT-L/14 [[1]](#ref-1)，原因是：
 
-1. **CLIP 的特征和语言对齐。** CLIP 训练时的目标就是让图像向量和描述它的文字向量靠近（见 [ViT 与 CLIP 第 3.4 节](/deep-learning/vit-clip/#34-对称对比损失和可学习温度)）。它的特征天然编码了“能用语言说出来”的概念：物体、属性、场景、甚至图中的文字。分类网络只学了 1000 个类别，特征偏向区分这些类别，丢掉了很多语言里会提到的信息。
+1. **CLIP 的特征和语言对齐。** CLIP 训练时的目标就是让图像向量和描述它的文字向量靠近（见 [ViT 与 CLIP 篇第 3.4 节](/deep-learning/vit-clip/#34-对称对比损失和可学习温度)）。它的特征天然编码了“能用语言说出来”的概念：物体、属性、场景、甚至图中的文字。分类网络只学了 1000 个类别，特征偏向区分这些类别，丢掉了很多语言里会提到的信息。
 2. **它见过的东西多。** 4 亿对网络图文覆盖了大量概念，远超任何人工标注的数据集。
-3. **它是 ViT，输出本来就是 token 序列。** 每个 patch 一个向量，和 LLM 的输入格式天然契合（见 [ViT 与 CLIP 第 1 节背景](/deep-learning/vit-clip/#背景)中 ViT 在多模态上的优势）。
+3. **它是 ViT，输出本来就是 token 序列。** 每个 patch 一个向量，和 LLM 的输入格式天然契合（见 [ViT 与 CLIP 篇的背景部分](/deep-learning/vit-clip/#背景)中 ViT 在多模态上的优势）。
 
 视觉编码器在整个训练过程中**冻结**，不更新参数。一是它已经很好了，二是用少量多模态数据微调它容易破坏它从 4 亿对图文中学到的泛化能力，三是省显存和计算。（后来的一些模型，如 LLaVA-NeXT 的部分版本和 Qwen2-VL，会在后期解冻视觉编码器以提升 OCR 等细粒度能力。）
 
 ### 3.2 取哪些特征：倒数第二层的全部 patch
 
-CLIP 做对比学习时只用 [CLS] token 的输出（经过 `ln_post` 和投影）作为整张图的一个向量（见 [ViT 与 CLIP 第 3.2 节](/deep-learning/vit-clip/#32-图像编码器)）。LLaVA 不用它，而是取**所有 patch token** 的特征：
+CLIP 做对比学习时只用 [CLS] token 的输出（经过 `ln_post` 和投影）作为整张图的一个向量（见 [ViT 与 CLIP 篇第 3.2 节](/deep-learning/vit-clip/#32-图像编码器)）。LLaVA 不用它，而是取**所有 patch token** 的特征：
 
 - **为什么不用 [CLS] 这一个向量？** 一个向量要概括整张图，空间信息和细节都被压缩掉了。“左上角的物体是什么颜色”这种问题，需要知道每个位置有什么。$$N$$ 个 patch 特征保留了一张“特征地图”：第 $$j$$ 个向量主要描述第 $$j$$ 块区域（同时通过自注意力融合了全图的上下文）。
 - **为什么是倒数第二层？** CLIP 的最后一层是为对比损失服务的：它要把信息汇总到 [CLS] 上，和文字向量做比较，因此最后一层的 patch 特征反而更“抽象”、更偏全局。倒数第二层保留了更多局部细节。LLaVA 的论文对比过，用倒数第二层效果略好 [[1]](#ref-1)。
 
-用 [ViT 与 CLIP](/deep-learning/vit-clip/) 中 ViT 的写法，取特征只需要少跑最后一个 block、去掉 [CLS]：
+用 [ViT 与 CLIP 篇](/deep-learning/vit-clip/) 中 ViT 的写法，取特征只需要少跑最后一个 block、去掉 [CLS]：
 
 ```python
 def patch_features(enc, img, layer=-2):
@@ -279,11 +281,11 @@ $$
 
 每个 patch 独立变换，用的是同一个 $$W$$，不改变 token 的数量和顺序。论文里 $$d_v = 1024$$（CLIP ViT-L），$$d = 5120$$（Vicuna-13B），$$W$$ 只有约 500 万个参数。
 
-**为什么一个线性层就够了？** 回到“翻译”的比喻：CLIP 的特征空间和 LLM 的词向量空间都编码了语义，只是坐标系不同。如果两个空间的结构大致相似（比如“红色”和“蓝色”在两边都是相近的方向），一个线性变换就能把一边映射到另一边，就像旋转加缩放把一张地图对齐到另一张。线性层的另一个好处是参数少，用不多的数据就能训练好，不容易过拟合（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-欠拟合过拟合与泛化)）。
+**为什么一个线性层就够了？** 回到“翻译”的比喻：CLIP 的特征空间和 LLM 的词向量空间都编码了语义，只是坐标系不同。如果两个空间的结构大致相似（比如“红色”和“蓝色”在两边都是相近的方向），一个线性变换就能把一边映射到另一边，就像旋转加缩放把一张地图对齐到另一张。线性层的另一个好处是参数少，用不多的数据就能训练好，不容易过拟合（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-欠拟合过拟合与泛化)）。
 
 ### 4.2 LLaVA-1.5：两层 MLP
 
-LLaVA-1.5 [[2]](#ref-2) 把线性层换成两层 MLP，中间用 GELU（见[神经网络基础第 1.3 节](/deep-learning/nn-basics/#13-常用激活函数)）：
+LLaVA-1.5 [[2]](#ref-2) 把线性层换成两层 MLP，中间用 GELU（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-常用激活函数)）：
 
 <span id="eq-4"></span>
 
@@ -330,7 +332,7 @@ LLaVA 的训练分两个阶段 [[1]](#ref-1)。两个阶段的数据形式相同
 
 ### 5.2 第二阶段：视觉指令微调
 
-**目的。** 第一阶段之后，LLM 能“看到”图片，但它只学会了一件事：描述图片。第二阶段教它按照各种各样的指令使用视觉信息：回答具体问题、详细描述、推理。这和纯文字 LLM 的 SFT（见 [SFT 与 DPO 第 4 节](/deep-learning/sft-dpo/#4-sft)）是同一回事，只是输入里多了图片。
+**目的。** 第一阶段之后，LLM 能“看到”图片，但它只学会了一件事：描述图片。第二阶段教它按照各种各样的指令使用视觉信息：回答具体问题、详细描述、推理。这和纯文字 LLM 的 SFT（见 [SFT 和 DPO 篇第 4 节](/deep-learning/sft-dpo/#4-sft)）是同一回事，只是输入里多了图片。
 
 **做法。** 解冻 LLM，和投影层一起在高质量的多轮看图对话上训练，学习率比第一阶段小得多（LLaVA 是 $$2\times10^{-5}$$，第一阶段是 $$2\times10^{-3}$$）。损失按[式 (2)](#eq-2) 只算在助手的回答上。
 
@@ -338,7 +340,7 @@ LLaVA 的训练分两个阶段 [[1]](#ref-1)。两个阶段的数据形式相同
 
 ### 5.3 对话模板
 
-和纯文字的对话模型一样，每条样本按固定模板拼成一条序列（见 [SFT 与 DPO 第 3 节](/deep-learning/sft-dpo/#3-对话格式)）。LLaVA-1.5 使用 Vicuna 的模板，图片用一个占位符 `<image>` 表示：
+和纯文字的对话模型一样，每条样本按固定模板拼成一条序列（见 [SFT 和 DPO 篇第 3 节](/deep-learning/sft-dpo/#3-对话格式)）。LLaVA-1.5 使用 Vicuna 的模板，图片用一个占位符 `<image>` 表示：
 
 ```text
 A chat between a curious human and an artificial intelligence assistant. ...
@@ -399,7 +401,7 @@ CLIP 的 ViT 只能处理固定尺寸（如 336 × 336）。LLaVA-NeXT [[5]](#re
 另一个方向是把 $$N$$ 个 patch 特征压缩成更少的 token：
 
 - **池化或合并相邻 patch。** 把 $$2 \times 2$$ 的相邻 patch 拼接或平均成一个（一些模型叫 pixel shuffle 或 token merging），token 数变成 1/4。
-- **可学习的查询。** 用 $$K$$ 个可学习的查询向量，通过交叉注意力从全部 patch 特征里“提取”信息，输出固定的 $$K$$ 个 token（$$K$$ 通常是 32 或 64）。BLIP-2 的 Q-Former、Flamingo 的 Perceiver Resampler 都是这种做法（[第 8 节](#8-和-flamingoblip-2-对比)）。不管输入多少个 patch，输出的 token 数都固定。
+- **可学习的查询。** 用 $$K$$ 个可学习的查询向量，通过交叉注意力（见[LDM 篇第 7.1 节](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)）从全部 patch 特征里“提取”信息，输出固定的 $$K$$ 个 token（$$K$$ 通常是 32 或 64）。BLIP-2 的 Q-Former、Flamingo 的 Perceiver Resampler 都是这种做法（[第 8 节](#8-和-flamingoblip-2-对比)）。不管输入多少个 patch，输出的 token 数都固定。
 
 本文的实验（[第 10.3 节](#103-投影层和视觉-token-的数量)）比较了 16 个 token、4 个查询 token 和 1 个平均 token 在需要空间信息的问题上的差别。
 
@@ -407,7 +409,7 @@ CLIP 的 ViT 只能处理固定尺寸（如 336 × 336）。LLaVA-NeXT [[5]](#re
 
 ### 8.1 Flamingo：交叉注意力插在 LLM 内部
 
-Flamingo [[3]](#ref-3) 由两个新组件组成：
+DeepMind 的 Flamingo [[3]](#ref-3) 不改变 LLM 的输入，而是让文字 token 在 LLM 内部通过交叉注意力（见[Transformer 篇第 4.8.3 节](/deep-learning/transformer-study/#483-交叉注意力)）去“查看”图像特征。它由两个新组件组成：
 
 1. **Perceiver Resampler。** 视觉编码器（Flamingo 用自己对比学习训练的 NFNet）输出的特征数量随图片（或视频帧数）变化，Perceiver Resampler 用 64 个可学习的潜在向量（latent queries）通过几层交叉注意力从中提取信息，固定输出 64 个视觉向量。
 2. **门控交叉注意力层（gated cross-attention）。** 在冻结的 LLM（Chinchilla，700 亿参数）的每几层之间插入一个新层：文字 token 作为查询，对 64 个视觉向量做交叉注意力，再接一个 FFN。新层的输出乘以 $$\tanh(\alpha)$$，$$\alpha$$ 初始化为 0：
@@ -416,13 +418,13 @@ $$
 y = x + \tanh(\alpha)\cdot\operatorname{CrossAttn}(x,\ \text{视觉向量})
 $$
 
-$$\alpha = 0$$ 时新层什么都不做，模型在训练开始时就和原来的 LLM 完全一样，训练过程中逐渐“打开”视觉通路。这和本站[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-零初始化让新模块从什么都不做开始)的零初始化、ControlNet 的零卷积（见[ControlNet 篇第 3.1 节](/deep-learning/controlnet/#31-零卷积)）是同一个思路。
+$$\alpha = 0$$ 时新层什么都不做，模型在训练开始时就和原来的 LLM 完全一样，训练过程中逐渐“打开”视觉通路。这和本站[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-零初始化让新模块从什么都不做开始)的零初始化、ControlNet 的零卷积（见[ControlNet 篇第 4.1 节](/deep-learning/controlnet/#41-零卷积)）是同一个思路。
 
-图像不占用 LLM 的输入序列，所以对多张图片、视频很高效；它在大规模的图文交错网页数据上训练，能在提示里给几个示例就学会新任务（few-shot）。缺点是要修改 LLM 的结构，训练成本高。
+图像不占用 LLM 的输入序列，所以对多张图片、视频很高效；它在大规模的图文交错网页数据上训练，能在提示里给几个示例就学会新任务（few-shot）。缺点是要修改 LLM 的结构，训练成本高（最大的模型共 800 亿参数）。
 
 ### 8.2 BLIP-2：Q-Former 压缩，作为输入前缀
 
-BLIP-2 [[4]](#ref-4) 的 **Q-Former** 是一个约 1.9 亿参数的小 Transformer（用 BERT-base 初始化），带有 32 个可学习的查询向量。查询之间做自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-self-attention-单头注意力机制)），并通过交叉注意力读取冻结的图像编码器的特征；输出的 32 个向量经过一个线性层，作为 32 个“软提示”放在 LLM 的文字输入之前。图像编码器和 LLM 都冻结。
+Salesforce 的 BLIP-2 [[4]](#ref-4) 的 **Q-Former** 是一个约 1.9 亿参数的小 Transformer（用 BERT-base 初始化），带有 32 个可学习的查询向量。查询之间做自注意力（见[Transformer 篇第 4.4 节](/deep-learning/transformer-study/#44-缩放点积注意力单头)），并通过交叉注意力读取冻结的图像编码器的特征；输出的 32 个向量经过一个线性层，作为 32 个“软提示”放在 LLM 的文字输入之前。图像编码器和 LLM 都冻结。
 
 Q-Former 需要两阶段预训练：
 
@@ -453,7 +455,7 @@ BLIP-2 的训练参数远少于 Flamingo（论文报告零样本 VQAv2 比 Flami
 
 ## 9. 实现：一个迷你 LLaVA
 
-真实的 LLaVA 需要 130 亿参数的 LLM 和几十万张图片，无法在 CPU 上训练。下面在一个合成的小世界里，把 LLaVA 的每一个环节都从零搭出来：先预训练一个迷你 CLIP 和一个小 LLM（对应“现成的视觉编码器和 LLM”），再做 LLaVA 的两阶段训练。代码在仓库的 [`code/mllm/`](https://github.com/chaowang15/deep-learning/tree/main/code/mllm)，视觉编码器复用 [ViT 与 CLIP](/deep-learning/vit-clip/) 的 CLIP，LLM 复用[从 GPT-2 到 Llama](/deep-learning/gpt2-to-llama/) 的 Llama。
+真实的 LLaVA 需要 130 亿参数的 LLM 和几十万张图片，无法在 CPU 上训练。下面在一个合成的小世界里，把 LLaVA 的每一个环节都从零搭出来：先预训练一个迷你 CLIP 和一个小 LLM（对应“现成的视觉编码器和 LLM”），再做 LLaVA 的两阶段训练。代码在仓库的 [`code/mllm/`](https://github.com/chaowang15/deep-learning/tree/main/code/mllm)，视觉编码器复用 [ViT 与 CLIP 篇](/deep-learning/vit-clip/) 的 CLIP，LLM 复用[从 GPT-2 到 Llama](/deep-learning/gpt2-to-llama/) 的 Llama。
 
 ### 9.1 形状世界
 
@@ -551,7 +553,7 @@ train(model, list(projector.parameters()) + list(llm.parameters()),
       steps=1000, lr=3e-4, qtypes=QTYPES)
 ```
 
-`train` 是普通的训练循环：每步生成 64 张新图片和问题、前向、反向、AdamW（见[神经网络基础第 5.1 节](/deep-learning/nn-basics/#51-从-sgd-到-adamw)）更新，带 50 步预热（见[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-学习率调度)）和梯度裁剪 1.0。评估时在每种问题各 100 张没见过的图片上贪心生成回答，和标准答案完全一致才算对。
+`train` 是普通的训练循环：每步生成 64 张新图片和问题、前向、反向、AdamW（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-从-sgd-到-adamw)）更新，带 50 步预热（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-学习率调度)）和梯度裁剪 1.0。评估时在每种问题各 100 张没见过的图片上贪心生成回答，和标准答案完全一致才算对。
 
 > **易错点**
 >
