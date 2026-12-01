@@ -263,3 +263,37 @@ $J build -q -d /tmp/site_en                              # 能构建、没有报
   - 无编号标题的锚点：transformer-study 中指向“一个手算的数值例子”的链接（正文第 4.4 节第 5 步），按 nn-basics 的做法改成英文标题的 kramdown 锚点 `#a-worked-numerical-example`；它依赖英文标题 “A worked numerical example” 不被改动。
   - 代码里原有注释较长的行（超过 95 字符）已改成上一行注释或缩短，代码本身不变。
   - 我没有运行任何 Python 脚本或实验代码；只运行了 `check_translation.py` 和 `jekyll build`。
+
+### 批次 2（2026-12-01，分支 translate-batch-2）
+
+- 完成：generative-models, generative-models-1-vae, generative-models-2-gan（各一个提交，`check_translation.py` 全部 ok，`jekyll build` 无错误）；另有两个 `figs: FIG_LANG=en` 提交（vae、gan 各一个）。
+- 术语：
+  - 沿用 `_data/glossary.yml` 的 `en` 字段；表里没有的：后验坍缩 posterior collapse、码本 codebook、码字 codeword、死码字 dead codewords（VAE 篇 7.3 节易错点原文写 “dead code”，译成 dead codes）、梯度直通 straight-through estimator、码本 loss / commitment loss 保留 codebook loss / commitment loss、模式坍缩 mode collapse、评论家 critic、推土机距离 Earth Mover's distance、感知损失 perceptual loss、分数步长卷积 fractionally-strided convolution、投影判别器 projection discriminator、循环一致性 cycle consistency。
+  - “易错点”译 Pitfalls，“参考答案”译 Answers，其余栏目名同第 1 批。
+  - 中文教程类参考文献加 “(in Chinese)”：VAE 篇 [6]、[12]，GAN 篇 [4] 的中文版链接（链接文字译成英文并注明 in Chinese，否则检查脚本会报残留中文）。
+- SVG：
+  - generative-models：几张分类图里的长标签缩短了（如 “Implicit density”“Approx.: bound”“Independent pixels”），含义没变。
+  - generative-models-1-vae：VQ-VAE 结构图（7.2 节）右侧 “重建 loss” 译成 “Recon. loss”（写全会超出 760 的 viewBox）；顶部码本框内的 “Codebook e ∈ ℝ^(K×D)” 在 160 宽的框里很紧，可能贴边，请在浏览器里看一眼。背景里的 SVG（含 7 条很长的 path）用脚本从原文逐字拷贝，没有改动。
+  - generative-models-2-gan：背景的 D\* 示意图底部那行说明缩短为 “Densities cross at x = 1, where D* = 0.5; the generator pushes the orange curve right until D* = 0.5 everywhere”；3.5 节两条 loss 曲线图底部的提示行较长（约 100 个字符，约 570px），在 760 宽里放得下。三条很长的 path 同样是脚本拷贝。
+- 含中文的图片文件（都是 matplotlib 图；已给脚本加 `FIG_LANG=en` 开关，没有运行；英文文章里的图片引用仍是原来的 `xxx.png`，英文图生成后要改成 `xxx-en.png`）：
+
+  | 图片 | 脚本 | 类型 |
+  |---|---|---|
+  | assets/generative-models-1-vae/vae_recon_samples.png | code/vae/vae_figs.py | 需要训练：脚本读 `/tmp/vae_bce_sum.pt`、`/tmp/vae_mse_mean.pt`（`vae_exp.py` 训练，CPU 不到 1 分钟/个），仓库里没有这些权重 |
+  | assets/generative-models-1-vae/vae_latent2d.png | code/vae/vae_figs.py | 需要训练：读 `/tmp/vae_z2.pt`（`vae_exp.py`，d = 2） |
+  | assets/generative-models-1-vae/vq_recon.png | code/vae/vq_figs.py | 需要训练：读 `/tmp/vqvae.pt`、`/tmp/vq_prior.pt`、`/tmp/vae_bce_sum.pt`（`vqvae_exp.py`，CPU 约 16 分钟） |
+  | assets/generative-models-1-vae/vq_samples.png | code/vae/vq_figs.py | 同上 |
+  | assets/generative-models-2-gan/fmnist_samples.png | code/gan/gan_figs.py | 需要训练：读 `/tmp/gan_mlp.pt`、`/tmp/gan_dcgan.pt`（`mnist_gan.py`，CPU 约 9 分钟） |
+  | assets/generative-models-2-gan/fmnist_curves.png | code/gan/gan_figs.py | 同上 |
+  | assets/generative-models-2-gan/toy_8gaussians.png | code/gan/toy_exp.py | 需要训练：图在训练脚本末尾顺带画出（6000 步 × 3 种 loss）；注意这个脚本末尾还会重写 `toy_results.json`，英文模式下重跑会覆盖它 |
+
+  - 没有中文的图：generative-models 的 pixelcnn_samples.png（`pixelcnn_exp.py` 用 PIL 直接存像素，图里没有文字，不用改脚本）。其余 `assets/generative-models/*.png` 都是外部图片（CS231n 课件、Doersch 教程、博客截图等，不是 `code/` 生成的）；我打开看过 ae-latent-histogram、autoencoder-vs-pca-mnist、latent-good-vs-bad、autoencoder-diagram、mlp-autoencoder-784-2、encoder-pretraining、vae-full-picture、doersch-gaussian-to-ring、vae-attributes-point，都是英文。其余（cs231n-*、conv-autoencoder、pixelrnn-dependency、pixelcnn-context-region、dcgan-generator、gan-*、vae-attributes-distribution、vae-attributes-sample-decode、vae-smile-point-vs-distribution）没有逐张打开。
+- 原文疑似有误：
+  - generative-models-1-vae 背景里的 VAE 结构图（vae-full-picture.png）原图把 “Probabilistic” 拼成 “Probilistic”，原文图注已经说明，英文照译。
+  - generative-models-2-gan 4.3 节训练循环代码里的注释 “见 3.4 节”（指 `DCGenerator` / `DCDiscriminator`）应该是 4.4 节，英文译成了 “see Section 4.4”。
+- 其他：
+  - 指向无编号标题的链接：VAE 篇第 6 节、GAN 篇 5.4 节和第 6 节里的 “SD 篇的整体流程” 原来链到 `/stable-diffusion/#整体流程训练和推理两条数据流`，英文版链到页面 `/deep-learning/en/stable-diffusion/`（没有锚点），翻到 stable-diffusion 时可以改成英文标题的锚点。
+  - 英文页面里指向还没翻译的文章（llm-basics、metrics、latent-diffusion、stable-diffusion）的链接，目前会 404，要等对应批次完成后才有效：llm-basics 的 `#sec-2.2`、`#sec-4.2`，metrics 的 `#sec-4`、`#sec-6`。
+  - 代码里原有注释较长的行（超过 95 字符）已改成上一行注释或缩短；VAE 篇 `TinyGPT` 和 GAN 篇 `PatchDiscriminator`、`adaptive_weight` 的 docstring 拆成两行或缩短，代码本身没有改。
+  - 检查脚本：没有遇到误报。`$$` 数量不一致、残留中文等提示都是我自己的疏漏，已改正。
+  - 我没有运行任何 Python 脚本或实验代码；只运行了 `check_translation.py`、`jekyll build`，以及对改过的画图脚本做 `ast.parse` 语法检查。
