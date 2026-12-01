@@ -299,6 +299,13 @@ def matrix_to_euler(R):
     return torch.stack([yaw, pitch, roll], -1)
 ```
 
+下面的交互图用三个嵌套的环演示[式 (4)](#eq-4)的内旋读法：外环绕世界 z 轴转 yaw，中环挂在外环上、绕外环的 y 轴转 pitch，内环挂在中环上、绕中环的 x 轴转 roll，飞机固定在内环上，所以飞机的姿态正好是 $$R_z(\psi)R_y(\vartheta)R_x(\phi)$$。把 pitch 拖到 ±90°，可以看到中环和外环转到同一个平面，内环和外环的转轴重合。
+
+<figure class="viz-figure">
+<div class="viz" data-viz="rotation" data-mode="gimbal"><p class="viz-fallback">这里是一个演示欧拉角和万向节锁的三维交互图，需要启用 JavaScript 和 WebGL 才能显示。</p></div>
+<figcaption>万向节和欧拉角：三个滑块分别控制 yaw ψ（蓝色外环）、pitch θ（绿色中环）、roll φ（红色内环），虚线是各个环的转轴；拖动画面可以旋转视角。「演示万向节锁」把 θ 转到 90°，再分别转 ψ 和 φ：两者让飞机绕同一根轴转动。下方实时显示对应的旋转矩阵和四元数。</figcaption>
+</figure>
+
 ### 3.2 轴角与旋转向量
 
 **定义。** 任何一个三维旋转都可以看成“绕某一根固定轴 $$n$$ 转了某个角度 $$\theta$$”（欧拉旋转定理）。所以旋转可以用一根单位轴 $$n$$ 和一个角 $$\theta$$ 表示，称为**轴角**（axis-angle）。把两者乘在一起得到一个三维向量 $$r = \theta n$$，称为**旋转向量**：方向是旋转轴，长度是旋转角。旋转向量正好 3 个数，没有约束，零向量表示不转。
@@ -537,6 +544,13 @@ def slerp(q0, q1, t):
 ```
 
 **刚体变换的插值**一般把旋转和平移分开：旋转用 slerp，平移用线性插值。NeRF 渲染环绕视频时生成的相机路径就是这样做的。
+
+下面的交互图对比两种插值：左边对三个欧拉角分别做线性插值，右边用 slerp。彩色曲线是机头（x 轴）和机顶（z 轴）的端点在单位球面上走过的轨迹。可以试试“跨过 ±180°”：两个姿态只差 40°，欧拉角插值却绕了一大圈。
+
+<figure class="viz-figure">
+<div class="viz" data-viz="rotation" data-mode="slerp"><p class="viz-fallback">这里是一个对比欧拉角插值和 slerp 的三维交互图，需要启用 JavaScript 和 WebGL 才能显示。</p></div>
+<figcaption>欧拉角线性插值和四元数 slerp：选一组起点 A 和终点 B（半透明的飞机），点「播放」或拖动 t。下方的曲线是相对 A 转过的角度：slerp 是一条直线（匀速、走最短的路），欧拉角插值一般不是。拖动画面可以旋转视角。</figcaption>
+</figure>
 
 ## 5. 相机模型
 
