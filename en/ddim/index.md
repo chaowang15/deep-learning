@@ -415,7 +415,7 @@ Compared with DDPM sampling, there are only two differences: the time steps are 
 
 ### 7.1 Why inversion is possible
 
-At $$\eta = 0$$, DDIM is a deterministic map $$x_T \mapsto x_0$$, and it solves an ODE ([Section 5.2](#sec-5.2)). An ODE can be integrated backwards, so given a **real image** $$x_0$$ we can also find an $$x_T$$ from this $$x_T$$ DDIM generates exactly $$x_0$$. This is called **DDIM inversion**, and it is the basis of many image editing methods: first invert a real image into noise, change the condition a little (for example swap the text prompt), and then generate back with DDIM. [[1]](#ref-1)
+At $$\eta = 0$$, DDIM is a deterministic map $$x_T \mapsto x_0$$, and it solves an ODE ([Section 5.2](#sec-5.2)). An ODE can be integrated backwards, so given a **real image** $$x_0$$ we can also find an $$x_T$$ such that DDIM, starting from this $$x_T$$, generates exactly $$x_0$$. This is called **DDIM inversion**, and it is the basis of many image editing methods: first invert a real image into noise, change the condition a little (for example swap the text prompt), and then generate back with DDIM. [[1]](#ref-1)
 
 The update formula is exactly the same as in sampling, only with the direction reversed, going from a small time step $$s$$ to a large time step $$t$$:
 
