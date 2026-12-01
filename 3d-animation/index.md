@@ -1,5 +1,5 @@
 ---
-date: 2026-12-01 02:30:00 -0800
+date: 2026-12-01 01:05:00 -0800
 tags: [Skinning, IK, Retargeting, Animation, 3D]
 keywords: >-
   3D character animation, skeletal animation, skeleton, rig, joint, bone, joint hierarchy, local transform, global transform, forward kinematics, rest pose, bind pose, T-pose, A-pose, inverse bind matrix, skinning, linear blend skinning, LBS, skin weights, partition of unity, four influences per vertex, weight painting, heat diffusion, Pinocchio, bounded biharmonic weights, skinning decomposition, SSDR, candy-wrapper artifact, volume loss, dual quaternion skinning, DQS, dual quaternion, bulging, center of rotation skinning, normal transformation, inverse transpose, blend shapes, morph targets, pose space deformation, corrective shapes, SMPL, pose blend shapes, shape blend shapes, joint regressor, keyframe animation, animation curves, Hermite, Bezier, ease in ease out, slerp, animation blending, additive animation, root motion, inverse kinematics, two-bone IK, pole vector, law of cosines, CCD, FABRIK, Jacobian transpose, pseudoinverse, damped least squares, joint limits, motion retargeting, bone mapping, foot sliding, foot IK, BVH, motion capture, glTF skin, inverseBindMatrices, JOINTS_0, WEIGHTS_0, FBX, GPU skinning, vertex shader, secondary motion, neural avatar, NumPy.
