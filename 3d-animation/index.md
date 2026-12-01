@@ -270,7 +270,7 @@ LBS: [1.75 0.25] 到肘部的距离 0.354
   <text x="392" y="190">14 右髋 → 15 右膝 → 16 右踝</text>
   <text x="370" y="226" class="sm">存储：每个关节记它的父关节，父关节排在前面</text>
   <text x="370" y="246" class="mono">parents = [-1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9,</text>
-  <text x="370" y="264" class="mono">           0, 11, 12, 0, 14, 15]</text>
+  <text x="447" y="264" class="mono">0, 11, 12, 0, 14, 15]</text>
   <text x="370" y="296" class="sm">每个关节存一个局部变换 L_j（相对父关节）：</text>
   <text x="370" y="316" class="sm">平移 = 绑定姿态下关节在父坐标系里的位置（骨长和方向），</text>
   <text x="370" y="336" class="sm">旋转 = 动画要改的部分。按 parents 的顺序从根往下累乘，</text>
@@ -638,6 +638,7 @@ $$
 <figure class="an-fig">
 <svg viewBox="0 0 780 290" role="img" aria-label="LBS 取弦的中点，离关节变近；DQS 取弧的中点，距离不变。扭转 180 度时 LBS 的中点就是圆心">
   <text x="20" y="24" class="ttl">弯曲 φ = 120°：截面在弯曲平面内被压扁</text>
+  <g transform="translate(40,0)">
   <circle cx="170" cy="180" r="110" fill="none" stroke="#d0d5dd" stroke-dasharray="4 3"/>
   <path d="M170 70 A110 110 0 0 0 74.74 235" fill="none" stroke="#00798c" stroke-width="2"/>
   <line x1="170" y1="70" x2="74.74" y2="235" stroke="#d1495b" stroke-width="1.6"/>
@@ -651,8 +652,9 @@ $$
   <text x="210" y="140" class="sm" fill="#d1495b">LBS：弦的中点</text>
   <text x="210" y="156" class="sm" fill="#d1495b">到关节 r·cos(φ/2) = 0.5 r</text>
   <circle cx="74.74" cy="125" r="5.5" fill="#00798c"/>
-  <text x="20" y="96" class="sm" fill="#00798c">DQS：弧的中点</text>
-  <text x="20" y="110" class="sm" fill="#00798c">到关节仍是 r</text>
+  <text x="-30" y="118" class="sm" fill="#00798c">DQS：弧的中点</text>
+  <text x="-30" y="132" class="sm" fill="#00798c">到关节仍是 r</text>
+  </g>
   <line x1="400" y1="20" x2="400" y2="280" stroke="#e4e7ec"/>
   <text x="420" y="24" class="ttl">扭转 φ = 180°：沿骨头看过去的截面</text>
   <circle cx="560" cy="170" r="90" fill="none" stroke="#d0d5dd" stroke-dasharray="4 3"/>
