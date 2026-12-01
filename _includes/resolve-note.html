@@ -1,0 +1,13 @@
+{%- comment -%}
+  Map a reading-order URL from _data/series.yml (always the Chinese URL, e.g. /ddim/) to the page shown
+  in the current language. Needs lang.html first. Sets: rn (the page, or nil), rn_fallback (true when an
+  English page was wanted but only the Chinese one exists).
+{%- endcomment -%}
+{%- assign rn_fallback = false -%}
+{%- if L == "en" -%}
+  {%- assign rn_en_url = "/en" | append: include.url -%}
+  {%- assign rn = site.pages | where: "url", rn_en_url | first -%}
+  {%- unless rn -%}{%- assign rn = site.pages | where: "url", include.url | first -%}{%- if rn -%}{%- assign rn_fallback = true -%}{%- endif -%}{%- endunless -%}
+{%- else -%}
+  {%- assign rn = site.pages | where: "url", include.url | first -%}
+{%- endif -%}

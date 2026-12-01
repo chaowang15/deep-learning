@@ -8,6 +8,22 @@
  */
 (function () {
   "use strict";
+  var EN = (document.documentElement.lang || "").indexOf("en") === 0;
+  var S = EN ? {
+    hint: 'Search titles, tags and text of all posts. Separate words with spaces to require all of them.<br>Shortcuts: <kbd>/</kbd> or <kbd>Ctrl</kbd> <kbd>K</kbd> to open, <kbd>↑</kbd> <kbd>↓</kbd> to select, <kbd>Enter</kbd> to open, <kbd>Esc</kbd> to close.',
+    loading: "Loading the index…", loadFail: "Failed to load the index; please reload and try again.",
+    none: function (q) { return "No posts contain “" + q + "”."; },
+    found: function (n, m) { return "<b>" + n + "</b> posts · <b>" + m + "</b> matches"; },
+    intro: "Introduction", more: function (k) { return k + " more sections also match"; }, hits: function (k) { return k + " hits"; },
+    dialog: "Search all posts", placeholder: "Search all posts…", inputLabel: "Search terms", close: "Close search"
+  } : {
+    hint: '输入关键词搜索全部文章的标题、标签和正文。中英文都可以；多个词用空格分开，表示同时包含。<br>快捷键：<kbd>/</kbd> 或 <kbd>Ctrl</kbd> <kbd>K</kbd> 打开，<kbd>↑</kbd> <kbd>↓</kbd> 选择，<kbd>Enter</kbd> 打开，<kbd>Esc</kbd> 关闭。',
+    loading: "正在加载索引…", loadFail: "索引加载失败，请刷新后重试。",
+    none: function (q) { return "没有找到包含“" + q + "”的文章。"; },
+    found: function (n, m) { return "找到 <b>" + n + "</b> 篇文章 · 共 <b>" + m + "</b> 处匹配"; },
+    intro: "引言", more: function (k) { return "另有 " + k + " 个章节也有匹配"; }, hits: function (k) { return k + " 处"; },
+    dialog: "全站搜索", placeholder: "搜索全部文章…", inputLabel: "搜索关键词", close: "关闭搜索"
+  };
 
   var root = document.documentElement;
   var INDEX_URL = (document.body.getAttribute("data-search-index") || "/deep-learning/search.json");
@@ -130,24 +146,24 @@
     lastQuery = q;
     if (!q.trim()) {
       statusEl.textContent = "";
-      resultsEl.innerHTML = '<p class="search-hint">输入关键词搜索全部文章的标题、标签和正文。中英文都可以；多个词用空格分开，表示同时包含。<br>快捷键：<kbd>/</kbd> 或 <kbd>Ctrl</kbd> <kbd>K</kbd> 打开，<kbd>↑</kbd> <kbd>↓</kbd> 选择，<kbd>Enter</kbd> 打开，<kbd>Esc</kbd> 关闭。</p>';
+      resultsEl.innerHTML = '<p class="search-hint">' + S.hint + '</p>';
       return;
     }
     if (!index) {
-      statusEl.textContent = "正在加载索引…";
+      statusEl.textContent = S.loading;
       loadIndex().then(function () { if (lastQuery === q) render(q); }, function () {
-        statusEl.textContent = "索引加载失败，请刷新后重试。";
+        statusEl.textContent = S.loadFail;
       });
       return;
     }
     var r = search(q);
     if (!r || !r.results.length) {
       statusEl.textContent = "";
-      resultsEl.innerHTML = '<p class="search-empty">没有找到包含「' + escapeHtml(q.trim()) + '」的文章。</p>';
+      resultsEl.innerHTML = '<p class="search-empty">' + S.none(escapeHtml(q.trim())) + '</p>';
       return;
     }
     var total = r.results.reduce(function (a, x) { return a + x.hits; }, 0);
-    statusEl.innerHTML = "找到 <b>" + r.results.length + "</b> 篇文章 · 共 <b>" + total + "</b> 处匹配";
+    statusEl.innerHTML = S.found(r.results.length, total);
     var termsAttr = escapeHtml(r.terms.join(" "));
     resultsEl.innerHTML = r.results.map(function (x) {
       var p = x.p;
@@ -156,16 +172,16 @@
       p.tags.slice(0, 4).forEach(function (t) { meta.push('<span class="search-tag">' + highlight(t, r.re) + "</span>"); });
       var snips = x.snippets.map(function (sn) {
         var href = p.url + (sn.s.id ? "#" + encodeURIComponent(sn.s.id) : "");
-        var head = sn.s.head ? highlight(sn.s.head, r.re) : "引言";
+        var head = sn.s.head ? highlight(sn.s.head, r.re) : S.intro;
         return '<a class="search-snippet" href="' + escapeHtml(href) + '" data-search-jump data-head="' + escapeHtml(sn.s.head) + '" data-terms="' + termsAttr + '">' +
           '<span class="search-snippet-head">' + head + "</span>" +
           '<span class="search-snippet-text">' + highlight(sn.text, r.re) + "</span></a>";
       }).join("");
-      var more = x.secCount > x.snippets.length ? '<span class="search-more">另有 ' + (x.secCount - x.snippets.length) + " 个章节也有匹配</span>" : "";
+      var more = x.secCount > x.snippets.length ? '<span class="search-more">' + S.more(x.secCount - x.snippets.length) + "</span>" : "";
       return '<article class="search-result">' +
         '<a class="search-result-head" href="' + escapeHtml(p.url) + '">' +
         '<span class="search-result-title">' + highlight(p.title, r.re) + "</span>" +
-        '<span class="search-count">' + x.hits + " 处</span></a>" +
+        '<span class="search-count">' + S.hits(x.hits) + "</span></a>" +
         '<div class="search-result-meta">' + meta.join("") + "</div>" +
         snips + more + "</article>";
     }).join("");
@@ -176,11 +192,11 @@
     overlay.className = "search-overlay";
     overlay.hidden = true;
     overlay.innerHTML =
-      '<div class="search-panel" role="dialog" aria-modal="true" aria-label="全站搜索">' +
+      '<div class="search-panel" role="dialog" aria-modal="true" aria-label="' + S.dialog + '">' +
       '<div class="search-bar">' +
       '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>' +
-      '<input type="search" placeholder="搜索全部文章…" autocomplete="off" spellcheck="false" aria-label="搜索关键词" data-search-input>' +
-      '<button type="button" class="search-close" aria-label="关闭搜索" data-search-close><kbd>Esc</kbd></button>' +
+      '<input type="search" placeholder="' + S.placeholder + '" autocomplete="off" spellcheck="false" aria-label="' + S.inputLabel + '" data-search-input>' +
+      '<button type="button" class="search-close" aria-label="' + S.close + '" data-search-close><kbd>Esc</kbd></button>' +
       "</div>" +
       '<div class="search-status" data-search-status aria-live="polite"></div>' +
       '<div class="search-results" data-search-results></div>' +

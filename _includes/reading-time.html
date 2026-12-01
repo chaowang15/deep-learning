@@ -1,7 +1,15 @@
 {%- comment -%}
-  Rough reading time in minutes: visible prose characters (code blocks and math excluded) / 500, at least 1.
+  Rough reading time in minutes, code blocks and math excluded, at least 1:
+  Chinese pages count visible characters / 500; English pages (include.lang == "en") count words / 220.
 {%- endcomment -%}
-{%- assign rt_parts = include.content | split: "<pre" -%}
+{%- comment -%} The content may be rendered HTML or still raw Markdown (depends on render order), so drop ``` fences and $$ math too. {%- endcomment -%}
+{%- assign rt_parts = include.content | split: "```" -%}
+{%- assign rt_src = "" -%}
+{%- for part in rt_parts -%}{%- assign rt_m = forloop.index0 | modulo: 2 -%}{%- if rt_m == 0 -%}{%- assign rt_src = rt_src | append: part -%}{%- endif -%}{%- endfor -%}
+{%- assign rt_parts = rt_src | split: "$$" -%}
+{%- assign rt_src = "" -%}
+{%- for part in rt_parts -%}{%- assign rt_m = forloop.index0 | modulo: 2 -%}{%- if rt_m == 0 -%}{%- assign rt_src = rt_src | append: part -%}{%- endif -%}{%- endfor -%}
+{%- assign rt_parts = rt_src | split: "<pre" -%}
 {%- assign rt_text = "" -%}
 {%- for part in rt_parts -%}
   {%- if forloop.first -%}{%- assign rt_text = rt_text | append: part -%}
@@ -14,7 +22,11 @@
   {%- if forloop.first -%}{%- assign rt_text = rt_text | append: part -%}
   {%- else -%}{%- assign rt_tail = part | split: "\]" | last -%}{%- assign rt_text = rt_text | append: rt_tail -%}{%- endif -%}
 {%- endfor -%}
-{%- assign rt_chars = rt_text | strip_html | strip_newlines | replace: " ", "" | size -%}
-{%- assign rt_min = rt_chars | divided_by: 500 -%}
+{%- if include.lang == "en" -%}
+  {%- assign rt_min = rt_text | strip_html | number_of_words | divided_by: 220 -%}
+{%- else -%}
+  {%- assign rt_chars = rt_text | strip_html | strip_newlines | replace: " ", "" | size -%}
+  {%- assign rt_min = rt_chars | divided_by: 500 -%}
+{%- endif -%}
 {%- if rt_min < 1 %}{% assign rt_min = 1 %}{% endif -%}
 {{- rt_min -}}

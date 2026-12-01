@@ -1,0 +1,20 @@
+{%- comment -%}
+  The posts listed on the current language's homepage, in reading order (_data/series.yml), each resolved
+  to the current language (English pages fall back to the Chinese original). Needs lang.html.
+  Sets: hn_notes (pages), hn_others (posts with a summary in this language that are not in series.yml).
+{%- endcomment -%}
+{%- assign hn_notes = "" | split: "" -%}
+{%- assign hn_listed = "" | split: "" -%}
+{%- for s in site.data.series -%}
+  {%- for u in s.posts -%}
+    {%- if L == "en" -%}{%- assign rn_en_url = "/en" | append: u -%}{%- assign rn = site.pages | where: "url", rn_en_url | first -%}{%- assign rn_fallback = false -%}{%- unless rn -%}{%- assign rn = site.pages | where: "url", u | first -%}{%- assign rn_fallback = true -%}{%- endunless -%}{%- else -%}{%- assign rn = site.pages | where: "url", u | first -%}{%- assign rn_fallback = false -%}{%- endif -%}
+    {%- if rn -%}{%- assign hn_notes = hn_notes | push: rn -%}{%- assign hn_listed = hn_listed | push: rn.url -%}{%- endif -%}
+  {%- endfor -%}
+{%- endfor -%}
+{%- if L == "en" -%}
+  {%- assign hn_pool = site.pages | where_exp: "p", "p.summary" | where: "lang", "en" | sort: "date" -%}
+{%- else -%}
+  {%- assign hn_pool = site.pages | where_exp: "p", "p.summary" | where_exp: "p", "p.lang != 'en'" | sort: "date" -%}
+{%- endif -%}
+{%- assign hn_others = "" | split: "" -%}
+{%- for n in hn_pool -%}{%- unless hn_listed contains n.url -%}{%- assign hn_others = hn_others | push: n -%}{%- endunless -%}{%- endfor -%}

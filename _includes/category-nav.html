@@ -1,6 +1,7 @@
 {%- comment -%} Links to the homepage category sections (_data/series.yml). {%- endcomment -%}
-<nav class="category-nav{% if include.row %} category-nav--row{% endif %}" aria-label="分类">
+{%- include lang.html -%}
+<nav class="category-nav{% if include.row %} category-nav--row{% endif %}" aria-label="{{ T.categories }}">
   {%- for s in site.data.series %}
-  <a href="#stage-{{ forloop.index }}" data-stage-link="stage-{{ forloop.index }}"><span>{{ s.name }}</span><span class="category-nav-count">{{ s.posts | size }}</span></a>
+  <a href="#stage-{{ forloop.index }}" data-stage-link="stage-{{ forloop.index }}"><span>{% if L == "en" %}{{ s.name_en | default: s.name }}{% else %}{{ s.name }}{% endif %}</span><span class="category-nav-count">{{ s.posts | size }}</span></a>
   {%- endfor %}
 </nav>

@@ -19,14 +19,19 @@
 groups:
   - id: basics
     label: "基础"
+    label_en: "Basics"
   - id: models
     label: "模型类别"
+    label_en: "Model families"
   - id: named
     label: "具体模型与算法"
+    label_en: "Named models and algorithms"
   - id: methods
     label: "方法与技巧"
+    label_en: "Methods"
   - id: apps
     label: "系统与应用"
+    label_en: "Systems and applications"
 
 tags:
   - name: Math

@@ -1,4 +1,17 @@
 (function () {
+  // Interface strings: English pages have <html lang="en">.
+  const EN = (document.documentElement.lang || "").startsWith("en");
+  const S = EN ? {
+    vizFail: "The interactive figure failed to load. Check your connection and reload the page.",
+    vizLoading: "Loading the interactive figure…",
+    copy: "Copy", copyLabel: "Copy code", copied: "Copied", copyFail: "Copy failed; please select the text manually",
+    anchor: "Copy link to this section", anchorCopied: "Link to this section copied", anchorShown: "The link is in the address bar"
+  } : {
+    vizFail: "交互式图加载失败，请检查网络后刷新页面。",
+    vizLoading: "正在加载交互式图…",
+    copy: "复制", copyLabel: "复制代码", copied: "已复制", copyFail: "复制失败，请手动选择",
+    anchor: "复制本节链接", anchorCopied: "已复制本节链接", anchorShown: "链接已显示在地址栏"
+  };
   const picker = document.querySelector("[data-theme-picker]");
   if (picker) {
     const toggle = picker.querySelector("[data-theme-toggle]");
@@ -89,7 +102,7 @@
       el.classList.add("is-failed");
       const note = el.querySelector(".viz-fallback");
       if (note) {
-        note.textContent = "交互式图加载失败，请检查网络后刷新页面。";
+        note.textContent = S.vizFail;
       }
       if (error) {
         console.error(error);
@@ -155,7 +168,7 @@
           el.classList.add("is-loading");
           const note = el.querySelector(".viz-fallback");
           if (note) {
-            note.textContent = "正在加载交互式图…";
+            note.textContent = S.vizLoading;
           }
           if (inits[name]) {
             vizStart(el);
@@ -243,20 +256,20 @@
     const button = document.createElement("button");
     button.type = "button";
     button.className = "note-copy-btn";
-    button.textContent = "复制";
-    button.setAttribute("aria-label", "复制代码");
+    button.textContent = S.copy;
+    button.setAttribute("aria-label", S.copyLabel);
     button.addEventListener("click", () => {
       const code = pre.querySelector("code") || pre;
       copyText(code.innerText.replace(/\n$/, "")).then(
         () => {
-          button.textContent = "已复制";
+          button.textContent = S.copied;
           button.classList.add("is-done");
           setTimeout(() => {
-            button.textContent = "复制";
+            button.textContent = S.copy;
             button.classList.remove("is-done");
           }, 1500);
         },
-        () => showToast("复制失败，请手动选择")
+        () => showToast(S.copyFail)
       );
     });
     host.appendChild(button);
@@ -401,16 +414,16 @@
     anchorLink.className = "note-heading-anchor";
     anchorLink.href = `#${heading.id}`;
     anchorLink.textContent = "#";
-    anchorLink.setAttribute("aria-label", "复制本节链接");
-    anchorLink.title = "复制本节链接";
+    anchorLink.setAttribute("aria-label", S.anchor);
+    anchorLink.title = S.anchor;
     anchorLink.addEventListener("click", (event) => {
       event.preventDefault();
       const url = `${location.origin}${location.pathname}#${encodeURIComponent(heading.id)}`;
       history.replaceState(null, "", `#${encodeURIComponent(heading.id)}`);
       heading.scrollIntoView({ behavior: "smooth", block: "start" });
       copyText(url).then(
-        () => showToast("已复制本节链接"),
-        () => showToast("链接已显示在地址栏")
+        () => showToast(S.anchorCopied),
+        () => showToast(S.anchorShown)
       );
     });
     heading.appendChild(anchorLink);

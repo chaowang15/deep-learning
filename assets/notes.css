@@ -805,6 +805,56 @@ a.viz-badge:hover {
   color: var(--note-accent);
 }
 
+/* Language switch (EN / 中文) next to Home. --missing: this post has no English version yet. */
+.note-nav a.note-lang-btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--note-border);
+  border-radius: 999px;
+  background: var(--note-paper);
+  color: var(--note-text);
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.note-nav a.note-lang-btn:hover,
+.note-nav a.note-lang-btn:focus-visible {
+  outline: none;
+  border-color: var(--note-accent);
+  color: var(--note-accent);
+}
+
+.note-nav a.note-lang-btn--missing {
+  border-style: dashed;
+  color: var(--note-muted);
+}
+
+/* "Chinese" marker on English pages for posts that are not translated yet. */
+.note-lang-chip {
+  display: inline-block;
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 0 6px;
+  border: 1px solid var(--note-border);
+  border-radius: 999px;
+  color: var(--note-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.6;
+  vertical-align: 2px;
+}
+
+.note-index-card--fallback .note-index-card-title strong {
+  font-weight: 600;
+}
+
 .note-home-btn svg {
   width: 16px;
   height: 16px;

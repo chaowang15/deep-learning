@@ -1,0 +1,44 @@
+{%- comment -%} Homepage body for the current language (index.md and en/index.md). {%- endcomment -%}
+{%- include lang.html -%}
+{%- include home-notes.html -%}
+<h1 id="top">{{ T.home_heading }}</h1>
+
+<p class="note-index-intro">{{ T.home_intro }}</p>
+
+<div class="search-trigger-wrap">
+  <button type="button" class="search-trigger search-trigger--inline" data-search-open><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>{{ T.search_placeholder }}</span><kbd>/</kbd></button>
+</div>
+
+<div class="tag-bar">
+  {% include recent-posts.html compact=true limit=4 %}
+  {% include category-nav.html row=true %}
+  {% include tag-filters.html %}
+</div>
+
+<div class="tag-status" data-tag-status hidden>
+  <span><span data-tag-status-kind>{{ T.status_tag }}</span> <b class="tag-status-name" data-tag-status-name></b>{{ T.status_posts_before }}<span data-tag-status-count></span>{{ T.status_posts_after }}</span>
+  <button type="button" class="tag-status-clear" data-filter="" data-filter-clear>{{ T.clear_filter }}</button>
+</div>
+
+<div class="note-index-list" data-note-list>
+  {%- for s in site.data.series %}
+  <section class="note-stage" data-note-stage id="stage-{{ forloop.index }}">
+    <header class="note-stage-head">
+      <div class="note-stage-name" role="heading" aria-level="2">{% if L == "en" %}{{ s.name_en | default: s.name }}{% else %}{{ s.name }}{% endif %}</div>
+      <p class="note-stage-desc">{% if L == "en" %}{{ s.desc_en | default: s.desc }}{% else %}{{ s.desc }}{% endif %}</p>
+    </header>
+    {%- for u in s.posts %}
+    {%- if L == "en" -%}{%- assign rn_en_url = "/en" | append: u -%}{%- assign rn = site.pages | where: "url", rn_en_url | first -%}{%- assign rn_fallback = false -%}{%- unless rn -%}{%- assign rn = site.pages | where: "url", u | first -%}{%- assign rn_fallback = true -%}{%- endunless -%}{%- else -%}{%- assign rn = site.pages | where: "url", u | first -%}{%- assign rn_fallback = false -%}{%- endif -%}
+    {%- if rn %}{% include note-card.html note=rn %}{% endif %}
+    {%- endfor %}
+  </section>
+  {%- endfor %}
+  {%- if hn_others.size > 0 %}
+  <section class="note-stage" data-note-stage id="stage-other">
+    <header class="note-stage-head"><div class="note-stage-name" role="heading" aria-level="2">{{ T.other }}</div></header>
+    {%- for note in hn_others %}{% include note-card.html note=note %}{% endfor %}
+  </section>
+  {%- endif %}
+</div>
+
+<p class="tag-empty" data-tag-empty hidden>{{ T.empty_tag }}</p>

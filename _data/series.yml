@@ -1,26 +1,34 @@
 # The site-wide reading order, from basics to recent work.
 # Each entry is a category (shown as a homepage section); `posts` lists page URLs in reading order.
+# `name_en` / `desc_en` are shown on the English pages. URLs are always the Chinese ones (/ddim/);
+# English pages live at /en/<slug>/ and are matched automatically.
 # The homepage groups cards by category in this order, and each post's
 # "上一篇 / 下一篇" follows the global order. No post numbers are shown.
 # New post: insert its URL into the category where it fits; URLs never change.
 # A post with a `summary` that is not listed here shows up under "其他" on the homepage.
 
 - name: "基础"
+  name_en: "Foundations"
   desc: "后面所有文章默认读者已经掌握的数学和神经网络知识。"
+  desc_en: "The math and neural network background that all later posts assume."
   posts:
     - /math-foundation/
     - /nn-basics/
     - /glossary/
 
 - name: "经典生成模型"
+  name_en: "Classic generative models"
   desc: "生成模型的分类和自回归模型，以及扩散模型之前的两类生成模型 VAE 和 GAN。ELBO、latent、对抗训练等概念在后面反复出现。"
+  desc_en: "A taxonomy of generative models and autoregressive models, then the two families that came before diffusion: VAEs and GANs. ELBO, latents and adversarial training come up again and again later."
   posts:
     - /generative-models/
     - /generative-models-1-vae/
     - /generative-models-2-gan/
 
 - name: "扩散模型核心"
+  name_en: "Diffusion models"
   desc: "从原理、从零实现到跳步采样和统一视角：DDPM、DDIM、Flow Matching、Score SDE；以及怎样评测生成模型（FID 等指标）。"
+  desc_en: "From first principles and a from-scratch implementation to skipping steps and a unified view: DDPM, DDIM, Flow Matching, Score SDE; plus how generative models are evaluated (FID and friends)."
   posts:
     - /diffusion-study/
     - /ddpm-from-scratch/
@@ -30,20 +38,26 @@
     - /metrics/
 
 - name: "Transformer"
+  name_en: "Transformer"
   desc: "注意力机制、ViT 和 CLIP。Stable Diffusion 的文本编码器和 DiT 的主干都建立在这里。"
+  desc_en: "Attention, ViT and CLIP. The text encoder of Stable Diffusion and the backbone of DiT build on these."
   posts:
     - /transformer-study/
     - /vit-clip/
 
 - name: "Latent 扩散与主干网络"
+  name_en: "Latent diffusion and backbones"
   desc: "把扩散搬进 latent 空间，拆解 Stable Diffusion，再用 Transformer 替换 U-Net。"
+  desc_en: "Moving diffusion into a latent space, Stable Diffusion module by module, and replacing the U-Net with a Transformer."
   posts:
     - /latent-diffusion/
     - /stable-diffusion/
     - /dit/
 
 - name: "微调与控制"
+  name_en: "Fine-tuning and control"
   desc: "在预训练的 Stable Diffusion 上做低成本微调，并加入空间和图像条件。"
+  desc_en: "Cheap fine-tuning of a pretrained Stable Diffusion, and adding spatial and image conditions."
   posts:
     - /lora/
     - /controlnet/
@@ -51,18 +65,24 @@
     - /ip-adapter/
 
 - name: "快速生成"
+  name_en: "Fast generation"
   desc: "让扩散模型只用一到几步采样（少步生成）：一致性模型，以及把多步模型蒸馏成少步模型的方法。实时视频和数字人都依赖这一步。"
+  desc_en: "Sampling a diffusion model in one to a few steps: consistency models, and distilling a many-step model into a few-step one. Real-time video and avatars depend on this."
   posts:
     - /consistency-models/
 
 - name: "视频与数字人"
+  name_en: "Video and avatars"
   desc: "实时视频扩散的整体技术路线，以及一个完整的实时数字人系统。"
+  desc_en: "The overall recipe for real-time video diffusion, and a complete real-time avatar system."
   posts:
     - /fast-video-diffusion/
     - /muse-realtime-avatar/
 
 - name: "LLM"
+  name_en: "LLM"
   desc: "从预测下一个 token 讲起：分词、decoder-only Transformer、解码策略和 scaling law；从零实现 GPT-2 并逐项改成 Llama 的现代结构；再做后训练：SFT、DPO，以及推理模型用的强化学习 GRPO；混合专家模型 MoE；最后用 LLaVA 让 LLM 看懂图片。前置是 Transformer 一类。"
+  desc_en: "Starting from next-token prediction: tokenization, decoder-only Transformers, decoding and scaling laws; GPT-2 from scratch, upgraded step by step to the modern Llama architecture; post-training with SFT, DPO and GRPO for reasoning models; mixture of experts; and LLaVA, which lets an LLM see images. Builds on the Transformer category."
   posts:
     - /llm-basics/
     - /gpt2-from-scratch/
@@ -73,7 +93,9 @@
     - /llava/
 
 - name: "三维视觉"
+  name_en: "3D vision"
   desc: "三维视觉的几何基础：旋转的各种表示、坐标变换和相机模型；角色动画的基础：骨骼、蒙皮（LBS、DQS）、IK 和 retargeting；在此基础上讲 NeRF、3D Gaussian Splatting 和 Triplane 等三维场景表示。前置是基础一类。"
+  desc_en: "The geometry behind 3D vision: rotation representations, coordinate transforms and the camera model; the basics of character animation: skeletons, skinning (LBS, DQS), IK and retargeting; and scene representations built on them: NeRF, 3D Gaussian Splatting and triplanes. Builds on Foundations."
   posts:
     - /3d-basics/
     - /3d-animation/
@@ -82,7 +104,9 @@
     - /triplane/
 
 - name: "工程专题"
+  name_en: "Engineering"
   desc: "多卡训练和推理加速，不依赖前面的内容，可以随时阅读。"
+  desc_en: "Multi-GPU training and fast inference. Independent of the other posts; read them any time."
   posts:
     - /large-scale-training/
     - /efficient-inference/

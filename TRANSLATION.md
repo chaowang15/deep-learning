@@ -1,0 +1,200 @@
+# 英文版翻译规范
+
+不发布到网站（`_config.yml` 里 exclude）。翻译 agent 每次开工前先读完本文件。
+
+## 分工
+
+- **翻译 agent**（轻量模型）：按批次把中文文章翻成英文，只新建 `en/<slug>/index.md`，按本文件的规则处理格式、链接和图里的文字，做完一篇提交一篇，每批结束在本文件末尾的“批次记录”里写问题清单。
+- **主 agent**（校对）：审校译文、统一术语和风格、解析链接（`#sec-N`）、修 SVG 排版、生成英文版的 matplotlib 图、做全站检查、合并上线。
+
+中文是唯一的源稿。翻译时发现中文原文有错误，不要在译文里自行改正，照原意翻译，并写进问题清单。
+
+## 网站结构（已经做好，不用改）
+
+- 英文页放在 `en/<slug>/index.md`，网址是 `/deep-learning/en/<slug>/`，`<slug>` 和中文页相同。
+- 右上角的 EN / 中文按钮自动在两种语言之间切换。英文首页 `/en/` 按 `_data/series.yml` 的顺序排列；还没翻译的文章会链接到中文原文，并标上“Chinese”。
+- 界面文字在 `_data/i18n.yml`，分类名在 `_data/series.yml` 的 `name_en` / `desc_en`。这些都已经翻好。
+- 翻译 agent **只能新建或修改 `en/` 下的文件和本文件**，不要改中文文章、`_data/`、`_includes/`、`_layouts/`、`assets/`、`code/`。
+
+## Front matter
+
+复制中文页的 front matter，按下面逐项处理：
+
+| 字段 | 处理 |
+|---|---|
+| `layout` | 不变（`note`） |
+| `lang` | 新增一行 `lang: en`（必须有） |
+| `title` | 用下面“文章标题和简称”表里的英文标题 |
+| `description`、`keywords` | 已经是英文的保持不变；是中文的翻成英文 |
+| `summary` | 翻成英文（首页卡片上显示），一两句话，不超过 60 个英文词左右 |
+| `date`、`tags` | 不变 |
+| 其他字段 | 不变 |
+
+## 翻译原则
+
+- **完整、忠实**：逐段翻译，不删减、不概括、不增加内容。可以调整语序，让英文读起来自然，但每一个论点、数字、例子、限制条件都要保留。
+- **风格**：技术博客，面向初学者，清楚、直接、句子不要太长。美式拼写。可以用 “we” 带读者推导（“we can rewrite…”），不要用口语和夸张的词。标题用 sentence case（只有第一个词和专有名词大写）。
+- **术语**：以 `_data/glossary.yml` 里每个术语的 `en` 字段为准（例如“透射率”→ transmittance，“蒙皮权重”→ skin weights）。中文原文里本来就是英文的词（latent、token、prompt、batch 等）原样保留。下面的“常用说法”表优先。
+- **中文特有的内容**：中文里给英文术语加的中文注释（如“latent（隐变量）”）直接写英文术语；专门解释中文译名的句子按意思改写或省略，并在问题清单里记一笔。
+- **排版**：英文用直引号 `"…"`（kramdown 会自动转成弯引号）；不要保留中文标点；中文的“、”按英文习惯改成逗号或 and；全角括号改成半角括号并加空格。
+
+## 结构必须和中文完全一致
+
+用 `code/tools/check_translation.py` 检查（见下面“检查”）。具体是：
+
+- **标题**：层级和编号完全一样（`## 3. …`、`### 3.2 …`），只翻文字。没有编号的标题（如“背景”下的小标题）也一一对应。
+- **公式**：`$$…$$` 里的内容原样复制，不改一个字符。唯一的例外是公式里 `\text{中文}` 的中文要翻译。
+- **代码块**：代码原样复制，只翻译注释和字符串里的中文（如 `print("误差", err)` → `print("error", err)`）。翻译后每行不超过约 95 个字符，太长就把注释挪到上一行。
+- **图、表、折叠块**：`<figure>`、表格、`<details>` 的数量和顺序不变。表格里的文字要翻。
+- **锚点**：`<span id="eq-n">`、`<a id="ref-n">` 原样保留。
+
+## 链接
+
+- **本文内部的章节链接**：写成 `[Section 4.2](#sec-4.2)`，用中文链接文字里的节号（中文写“第 4.2 节”就是 `sec-4.2`），不要自己拼英文锚点。主 agent 构建后用 `code/tools/resolve_section_links.py` 统一换成真实锚点。
+- **指向其他文章的链接**：一律写成英文页地址加节号占位，例如中文的 `[DDPM 篇第 7 节](/deep-learning/ddpm-from-scratch/#7-采样反向过程)` 写成 `[the DDPM post, Section 7](/deep-learning/en/ddpm-from-scratch/#sec-7)`。不带节号的写成 `/deep-learning/en/<slug>/`。目标文章还没有英文版也照样这么写，主 agent 会处理（暂时指回中文版）。
+- **公式和参考文献**：`[式 (3)](#eq-3)` → `[Eq. (3)](#eq-3)`；`[[2]](#ref-2)` 不变。
+- **链接文字**：文章用下表的简称，例如 “the DDPM post”“the NeRF post, Section 3.2”。句首大写 “The DDPM post…”。“（见[…]）”这类插入语写成 “(see [the DDPM post, Section 7](…))”。
+- **外部链接、图片地址**：不变。术语表链接 `/deep-learning/glossary/` 改成 `/deep-learning/en/glossary/`。
+
+## 图
+
+- **内联 SVG**：把 `<text>`、`<tspan>`、`aria-label`、`<title>` 里的中文全部翻成英文，图形坐标不要动。英文通常更长，按这个顺序处理放不下的文字：先换更短的说法（缩写、去掉冗词），再把一行拆成两个 `<tspan>`（`x` 相同，`dy="1.2em"`），最后才适当调小这一处的 `font-size`（不小于原来的 85%）。还是放不下的，保留你的最佳版本，并在问题清单里写明“SVG 第几张、哪段文字放不下”。
+- **`<figcaption>`、`alt`**：翻译。
+- **图片文件（PNG/GIF）**：`src` 不变。如果你从上下文判断图里有中文（例如 matplotlib 生成的实验图，文件在 `assets/<slug>/` 下且有对应的画图脚本），在问题清单里列出文件名，主 agent 会生成英文版并替换。
+- **交互组件** `<div class="viz" data-viz="…">`：标记和属性原样保留，只翻译里面 `<p class="viz-fallback">` 的文字和外面的 `figcaption`。组件本身暂时还是中文，不用管。
+
+## 骨架和常用说法
+
+| 中文 | English |
+|---|---|
+| 参考资料 | References |
+| 背景 | Background |
+| 前置知识 | Prerequisites |
+| 数值示例 / 手算例子 | Worked example |
+| 一个可以运行的最小例子 | A minimal runnable example |
+| 0. 全文路线 | 0. Roadmap |
+| 1. 符号约定 | 1. Notation |
+| 总结 | Summary |
+| 自检 | Self-check |
+| 参考答案（`<summary>`） | Answers |
+| 要点回顾 | Key takeaways |
+| 易错点 | Pitfalls |
+| 代码检查 | Code checks |
+| 实验 | Experiments |
+| 后续发展 / 之后的发展 | Further developments |
+| 表头“节 / 内容 / 要点” | Section / Content / Key points |
+| 表头“公式符号 / 含义 / 代码变量 / shape” | Symbol / Meaning / Code variable / Shape |
+| 主论文 | Main paper |
+| 本文 | this post |
+| 本系列 | this series |
+| 第 N 节 | Section N |
+| 式 (n) | Eq. (n) |
+| 图源 | Source |
+| 实验结果待补 | Results pending |
+| 正文中用 [n] 标注具体出处 | Specific sources are cited in the text as [n] |
+
+## 文章标题和简称
+
+`title` 用“英文标题”；链接文字里提到别的文章时用“简称”。
+
+| slug | 英文标题 | 简称 |
+|---|---|---|
+| math-foundation | Math foundations for deep learning | the math foundations post |
+| nn-basics | Neural network basics: from MLPs to U-Net | the neural network basics post |
+| glossary | Glossary: terms used across this site | the glossary |
+| generative-models | Generative models: a taxonomy, autoregressive models and autoencoders | the generative models overview |
+| generative-models-1-vae | VAE and VQ-VAE: from derivation to implementation | the VAE post |
+| generative-models-2-gan | GAN: theory, derivation and implementation | the GAN post |
+| diffusion-study | Diffusion models from first principles: forward noising, reverse denoising and the ELBO | the diffusion principles post |
+| ddpm-from-scratch | DDPM from scratch: from equations to code | the DDPM post |
+| ddim | DDIM: why it can skip steps, and how to implement it | the DDIM post |
+| flow-matching | Flow matching and rectified flow: from velocity fields to SD3 | the flow matching post |
+| score-sde | Score-based generative models and SDEs: one framework for DDPM, DDIM and flow matching | the score SDE post |
+| metrics | Evaluating generative models: FID, IS, precision and recall | the evaluation metrics post |
+| transformer-study | Transformer: from seq2seq and attention to the full architecture | the Transformer post |
+| vit-clip | ViT and CLIP: images as tokens, and vision supervised by text | the ViT and CLIP post |
+| latent-diffusion | Latent diffusion (LDM): moving diffusion into a latent space | the LDM post |
+| stable-diffusion | Stable Diffusion, module by module: from prompt to image | the Stable Diffusion post |
+| dit | DiT: Transformers as the backbone of diffusion models | the DiT post |
+| lora | LoRA: fine-tuning large models with low-rank updates | the LoRA post |
+| controlnet | ControlNet: adding spatial control to diffusion models | the ControlNet post |
+| t2i-adapter | T2I-Adapter: controlling diffusion models with a small adapter | the T2I-Adapter post |
+| ip-adapter | IP-Adapter: images as prompts for diffusion models | the IP-Adapter post |
+| consistency-models | Consistency models: from the probability flow ODE to one- and two-step generation | the consistency models post |
+| fast-video-diffusion | Real-time video diffusion: DMD, Self-Forcing and inference acceleration | the real-time video diffusion post |
+| muse-realtime-avatar | Meta Muse Realtime Avatar, explained | the Muse post |
+| llm-basics | LLM basics: from next-token prediction to a chat assistant | the LLM basics post |
+| gpt2-from-scratch | GPT-2 from scratch: building and training the 124M model module by module | the GPT-2 post |
+| gpt2-to-llama | From GPT-2 to Llama: five architectural changes in modern LLMs | the Llama post |
+| sft-dpo | Post-training in practice: SFT and DPO | the SFT and DPO post |
+| grpo | Reinforcement learning for reasoning models: GRPO | the GRPO post |
+| moe | Mixture of experts (MoE) | the MoE post |
+| llava | Multimodal LLMs: LLaVA | the LLaVA post |
+| 3d-basics | 3D basics: rotations, coordinate transforms and cameras | the 3D basics post |
+| 3d-animation | 3D animation basics: skeletons, skinning, IK and retargeting | the 3D animation post |
+| nerf | NeRF: neural radiance fields and volume rendering | the NeRF post |
+| 3dgs | 3D Gaussian Splatting: real-time rendering of radiance fields with 3D Gaussians | the 3DGS post |
+| triplane | Explicit and hybrid representations: voxels, hash grids and triplanes | the triplane post |
+| large-scale-training | Large-scale training: from one GPU to many nodes | the large-scale training post |
+| efficient-inference | Efficient inference: KV cache, FlashAttention and LLM serving | the efficient inference post |
+
+## 计算和工具
+
+- 本机是日常用的 MacBook：**不要运行任何 Python 脚本、训练或实验代码**（`code/` 下的东西都不要跑）。可以运行的只有下面“检查”里的两条命令，都是几秒钟的轻量检查。
+- 很长的文章（上千行）分几次写：先写 front matter 到某个 `##` 节为止，再用编辑工具分段追加，不要试图一次输出整篇。
+- 先完整读一遍中文原文再动手，翻译时逐节对照。
+
+## 检查（每篇翻完都要做）
+
+```bash
+cd <你的 worktree>
+python3 code/tools/check_translation.py <slug>          # 结构对照，应输出 ok
+J=$(ls -d /opt/homebrew/lib/ruby/gems/*/bin | head -1)/jekyll
+$J build -q -d /tmp/site_en                              # 能构建、没有报错即可
+```
+
+`check_translation.py` 报的问题都要处理（标题编号、公式数、代码块、图、锚点、残留的中文、过长的代码行）。确实无法一致的（例如中文原文里有一个英文版不需要的结构），在问题清单里说明原因。
+
+## 工作流程
+
+1. 在仓库根目录建一个 worktree 和分支（每批一个），只在那里工作：
+
+   ```bash
+   cd /Users/chaowang/Develop/deep-learning
+   git worktree add -b translate-batch-<N> /Users/chaowang/Develop/dl-wt-en-<N> main
+   ```
+
+2. 按批次表里的顺序逐篇翻译，每篇翻完、检查通过后提交一次：`git add en/<slug>/ && git commit -m "en: translate <slug>"`。不要 `git add -A`，不要 push，不要合并到 main。
+3. 整批做完，在本文件末尾“批次记录”里追加这一批的记录（格式见下），单独提交一次。
+4. 最后的回复里给出：翻译了哪些文章、commit 列表、问题清单。
+
+## 批次
+
+| 批次 | 文章 |
+|---|---|
+| 1（试点） | math-foundation, nn-basics, transformer-study |
+| 2 | generative-models, generative-models-1-vae, generative-models-2-gan, diffusion-study |
+| 3 | ddpm-from-scratch, ddim, flow-matching, score-sde, metrics |
+| 4 | vit-clip, latent-diffusion, stable-diffusion, dit |
+| 5 | lora, controlnet, t2i-adapter, ip-adapter, consistency-models |
+| 6 | fast-video-diffusion, muse-realtime-avatar, llm-basics, gpt2-from-scratch |
+| 7 | gpt2-to-llama, sft-dpo, grpo, moe, llava |
+| 8 | 3d-basics, 3d-animation, nerf, 3dgs, triplane |
+| 9 | large-scale-training, efficient-inference |
+
+术语表页面（glossary）由主 agent 生成，不在批次里。`muse-realtime-avatar` 是 HTML 文件（`index.html`），英文版也写成 `en/muse-realtime-avatar/index.html`，保留它的 `<style>` 和结构，只翻文字。
+
+## 批次记录
+
+每批一节，格式：
+
+```markdown
+### 批次 N（日期，分支 translate-batch-N）
+
+- 完成：slug1, slug2, …
+- 术语：拿不准的译法，以及最后用的译法
+- SVG：哪篇第几张、哪段文字放不下
+- 含中文的图片文件：assets/…/xxx.png（推测是 matplotlib 图）
+- 原文疑似有误：哪篇哪节，什么问题
+- 其他
+```

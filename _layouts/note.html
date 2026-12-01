@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="{{ page.lang | default: site.lang | default: 'en-US' }}">
+{%- include lang.html %}
+<html lang="{{ T.html_lang }}">
 
 <head>
   <meta charset="utf-8">
@@ -40,26 +41,37 @@
   <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
 </head>
 
-<body data-search-index="{{ site.baseurl }}/search.json?v={{ asset_v }}">
+<body data-search-index="{{ site.baseurl }}{{ lp }}/search.json?v={{ asset_v }}">
   <header class="note-topbar">
     <a class="note-brand" href="/">Chao Wang</a>
     <div class="note-current-title" aria-current="page">{{ page.title }}</div>
     <nav class="note-nav" aria-label="Section navigation">
-      {% unless page.url == "/" %}
-      <a class="note-home-btn" href="{{ site.baseurl }}/" aria-label="Home：全部文章" title="回到首页">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v10.5h4.5v-6h4v6h4.5V9"/></svg><span>Home</span>
+      {%- assign home_url = lp | append: "/" %}
+      {% unless page.url == home_url %}
+      <a class="note-home-btn" href="{{ site.baseurl }}{{ home_url }}" aria-label="{{ T.home_label }}" title="{{ T.home_title }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v10.5h4.5v-6h4v6h4.5V9"/></svg><span>{{ T.home }}</span>
       </a>
       {% endunless %}
-      <button class="note-search-btn" type="button" data-search-open aria-label="搜索全站（快捷键 /）" title="搜索（/ 或 Ctrl K）">
+      {%- if L == "en" %}
+      <a class="note-lang-btn" href="{{ site.baseurl }}{{ zh_url }}" hreflang="zh-CN" lang="zh-CN" aria-label="{{ T.lang_switch_label }}" title="{{ T.lang_switch_label }}">{{ T.lang_switch }}</a>
+      {%- else %}
+      {%- assign en_url = "/en" | append: page.url %}
+      {%- assign en_page = site.pages | where: "url", en_url | first %}
+      {%- assign en_posts = site.pages | where: "lang", "en" | where_exp: "p", "p.summary" %}
+      {%- if en_page and en_posts.size > 0 %}
+      <a class="note-lang-btn" href="{{ site.baseurl }}{{ en_url }}" hreflang="en" lang="en" aria-label="{{ T.lang_switch_label }}" title="{{ T.lang_switch_label }}">{{ T.lang_switch }}</a>
+      {%- endif %}
+      {%- endif %}
+      <button class="note-search-btn" type="button" data-search-open aria-label="{{ T.search_label }}" title="{{ T.search_title }}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
       </button>
       <div class="note-theme-picker" data-theme-picker>
-        <button class="note-theme-toggle" type="button" data-theme-toggle aria-haspopup="true" aria-expanded="false" aria-label="切换主题" title="切换主题">
+        <button class="note-theme-toggle" type="button" data-theme-toggle aria-haspopup="true" aria-expanded="false" aria-label="{{ T.theme_toggle }}" title="{{ T.theme_toggle }}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7.2" r="1.2"/><circle cx="15" cy="7.4" r="1.2"/></svg>
         </button>
-        <div class="note-theme-menu" role="menu" aria-label="主题" data-theme-menu hidden>
-          <div class="note-theme-menu-title">主题</div>
-          {%- assign themes = "light:浅色,dark:深色,sky:天蓝,rose:樱粉,lavender:薰衣草,sepia:护眼米黄" | split: "," %}
+        <div class="note-theme-menu" role="menu" aria-label="{{ T.theme }}" data-theme-menu hidden>
+          <div class="note-theme-menu-title">{{ T.theme }}</div>
+          {%- assign themes = T.themes | split: "," %}
           {%- for th in themes %}
           {%- assign kv = th | split: ":" %}
           <button type="button" role="menuitemradio" aria-checked="false" class="note-theme-option" data-theme-option="{{ kv[0] }}">
@@ -91,30 +103,30 @@
     <aside class="note-toc note-tag-panel" aria-label="Topics">
       <button type="button" class="search-trigger" data-search-open>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-        <span>搜索全部文章…</span><kbd>/</kbd>
+        <span>{{ T.search_placeholder }}</span><kbd>/</kbd>
       </button>
       {% include recent-posts.html %}
-      <div class="note-toc-title">分类</div>
+      <div class="note-toc-title">{{ T.categories }}</div>
       {% include category-nav.html %}
       <div class="note-toc-title note-topics-title">Topics</div>
-      <p class="note-tag-panel-hint">点击标签筛选文章</p>
+      <p class="note-tag-panel-hint">{{ T.topics_hint }}</p>
       {% include tag-filters.html grouped=true %}
     </aside>
     {%- else %}
     <aside class="note-toc" aria-label="Table of contents">
-      <div class="note-toc-title">Outline</div>
+      <div class="note-toc-title">{{ T.outline }}</div>
       <nav data-note-toc></nav>
     </aside>
     {%- endif %}
   </div>
 
   {%- unless page.tag_panel %}
-  <button class="note-toc-fab" type="button" aria-label="打开目录" title="目录" aria-expanded="false" data-toc-open hidden>
+  <button class="note-toc-fab" type="button" aria-label="{{ T.toc_open }}" title="{{ T.toc }}" aria-expanded="false" data-toc-open hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
   </button>
   <div class="note-toc-drawer" data-toc-drawer hidden>
-    <div class="note-toc-drawer-panel" role="dialog" aria-modal="true" aria-label="目录">
-      <div class="note-toc-drawer-head"><span>目录</span><button type="button" aria-label="关闭目录" data-toc-close>×</button></div>
+    <div class="note-toc-drawer-panel" role="dialog" aria-modal="true" aria-label="{{ T.toc }}">
+      <div class="note-toc-drawer-head"><span>{{ T.toc }}</span><button type="button" aria-label="{{ T.toc_close }}" data-toc-close>×</button></div>
       <nav data-note-toc-mobile></nav>
     </div>
   </div>

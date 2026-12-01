@@ -1,11 +1,16 @@
+{%- comment -%} A homepage card. On the English homepage, a card whose post is not translated yet links to the Chinese original and is marked. Needs lang.html. {%- endcomment -%}
 {%- assign note = include.note -%}
 {%- assign note_viz = false %}{% if note.content contains 'data-viz=' %}{% assign note_viz = true %}{% endif -%}
-<article class="note-index-card" data-note-card data-tags="{% for t in note.tags %}{{ t | slugify }} {% endfor %}{% if note_viz %}interactive{% endif %}">
-  <a class="note-index-card-head" href="{{ note.url | relative_url }}">
-    <span class="note-index-card-title">{%- if include.num %}<span class="note-index-num">{% if include.num < 10 %}0{% endif %}{{ include.num }}</span>{% endif %}<strong>{{ note.title }}</strong>{% if note_viz %}{% include viz-badge.html %}{% endif %}</span>
-    <span class="note-index-card-meta"><time datetime="{{ note.date | date: '%Y-%m-%d' }}">{{ note.date | date: '%Y.%m.%d' }}</time><span class="note-index-card-rt">约 {% include reading-time.html content=note.content %} 分钟</span></span>
+{%- if note.lang == "en" %}{% assign note_l = "en" %}{% else %}{% assign note_l = "zh" %}{% endif -%}
+{%- comment -%} note.content may still be raw Markdown when this page renders first; render it so the reading time matches the post page. {%- endcomment -%}
+{%- if note.content contains '<h2 id="' %}{% assign note_html = note.content %}{% else %}{% assign note_html = note.content | markdownify %}{% endif -%}
+{%- assign note_fb = false %}{% if L == "en" and note_l == "zh" %}{% assign note_fb = true %}{% endif -%}
+<article class="note-index-card{% if note_fb %} note-index-card--fallback{% endif %}" data-note-card data-tags="{% for t in note.tags %}{{ t | slugify }} {% endfor %}{% if note_viz %}interactive{% endif %}">
+  <a class="note-index-card-head" href="{{ note.url | relative_url }}"{% if note_fb %} hreflang="zh-CN"{% endif %}>
+    <span class="note-index-card-title">{%- if include.num %}<span class="note-index-num">{% if include.num < 10 %}0{% endif %}{{ include.num }}</span>{% endif %}<strong{% if note_fb %} lang="zh-CN"{% endif %}>{{ note.title }}</strong>{% if note_viz %}{% include viz-badge.html %}{% endif %}{% if note_fb %}<span class="note-lang-chip" title="{{ T.chinese_only_title }}">{{ T.chinese_only }}</span>{% endif %}</span>
+    <span class="note-index-card-meta"><time datetime="{{ note.date | date: '%Y-%m-%d' }}">{{ note.date | date: '%Y.%m.%d' }}</time><span class="note-index-card-rt">{{ T.minutes_before }}{% include reading-time.html content=note_html lang=note_l %}{{ T.minutes_after }}</span></span>
   </a>
-  <span class="note-index-summary">{{ note.summary }}</span>
+  <span class="note-index-summary"{% if note_fb %} lang="zh-CN"{% endif %}>{{ note.summary }}</span>
   {%- if note.tags %}
   <span class="note-index-tags">
     {%- for t in note.tags %}

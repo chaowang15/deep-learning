@@ -37,7 +37,7 @@ def anchors(slug):
 
 bad = 0
 for post in posts:
-    own = os.path.basename(os.path.dirname(os.path.abspath(post)))
+    own = os.path.relpath(os.path.dirname(os.path.abspath(post)))
     s = open(post, encoding="utf-8").read()
 
     def repl(m):
@@ -50,7 +50,7 @@ for post in posts:
             return m.group(0)
         return f"{prefix}#{hid})"
 
-    s2 = re.sub(r"(\]\((?:/deep-learning/([a-z0-9-]+)/)?)#sec-(\d+(?:\.\d+)*)\)", repl, s)
+    s2 = re.sub(r"(\]\((?:/deep-learning/((?:en/)?[a-z0-9-]+)/)?)#sec-(\d+(?:\.\d+)*)\)", repl, s)
     if s2 != s:
         open(post, "w", encoding="utf-8").write(s2)
         print(f"{post}: updated")

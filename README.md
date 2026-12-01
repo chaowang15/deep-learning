@@ -171,6 +171,15 @@ summary: >-
 
 **公式。** 组件里的公式可以直接写 Unicode（ψ、θ、dₕ），或者写成 `\(…\)` / `\[…\]` 后调用页面已有的 MathJax：`MathJax.startup.promise.then(() => MathJax.typesetPromise([el]))`，替换内容之前先 `MathJax.typesetClear([el])`。
 
+## 英文版
+
+英文页放在 `en/<slug>/index.md`（front matter 有 `lang: en`），网址 `/deep-learning/en/<slug>/`，`<slug>` 和中文页相同。英文首页是 `en/index.md`，搜索索引是 `en/search.json`。
+
+- 界面文字在 [`_data/i18n.yml`](_data/i18n.yml)（`zh` / `en` 两套），模板通过 `_includes/lang.html` 取当前语言；分类名和描述在 `series.yml` 的 `name_en` / `desc_en`，标签分组在 `tags.yml` 的 `label_en`。
+- `series.yml` 里只写中文网址；英文页面按 `/en` + 网址自动对应。还没翻译的文章在英文首页和阅读顺序里链接到中文原文，并标上“Chinese”。
+- 右上角的 EN / 中文按钮只在对应语言的页面存在时显示。
+- 翻译的规则、术语、文章英文标题和批次安排见 [`TRANSLATION.md`](TRANSLATION.md)；`code/tools/check_translation.py <slug>` 对照中英文的结构。
+
 ## 其他自动生成的内容
 
 - 首页卡片和文章标题下方的日期显示到「日」（`date` 字段），阅读时长按正文字数估算（去掉代码块和公式，约 500 字/分钟），不需要手写。

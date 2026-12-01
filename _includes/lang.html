@@ -1,0 +1,7 @@
+{%- comment -%}
+  Current language. Sets: L ("zh" or "en"), T (site.data.i18n[L]), lp (URL prefix: "" or "/en"),
+  zh_url (the Chinese page's URL for the current page).
+{%- endcomment -%}
+{%- if page.lang == "en" -%}{%- assign L = "en" -%}{%- assign lp = "/en" -%}{%- else -%}{%- assign L = "zh" -%}{%- assign lp = "" -%}{%- endif -%}
+{%- assign T = site.data.i18n[L] -%}
+{%- if L == "en" -%}{%- assign zh_url = page.url | remove_first: "/en" -%}{%- else -%}{%- assign zh_url = page.url -%}{%- endif -%}
