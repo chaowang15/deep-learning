@@ -1,0 +1,832 @@
+/* Interactive visualizations (assets/viz/*.js). Loaded by assets/notes.js only on pages that
+   have a <div class="viz" data-viz="…"> placeholder. Colors come from the page theme variables
+   (assets/notes.css) plus a few hues that are redefined for the dark theme below. */
+
+/* ---------- Shared ---------- */
+
+.viz {
+  --viz-bg: var(--note-paper);
+  --viz-panel: var(--note-soft);
+  --viz-line: var(--note-border);
+  --viz-text: var(--note-text);
+  --viz-muted: var(--note-muted);
+  --viz-accent: var(--note-accent);
+  --viz-blue: #1c6fd1;
+  --viz-orange: #e8590c;
+  --viz-amber: #d29a00;
+  --viz-green: #2b8a3e;
+  --viz-red: #e03131;
+  --viz-pink: #d6336c;
+  --viz-violet: #7048e8;
+  --viz-teal: #0c8599;
+  --viz-gray: #7b8794;
+  --viz-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 6px 18px rgba(16, 24, 40, 0.06);
+  --viz-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  color: var(--viz-text);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+[data-theme="dark"] .viz {
+  --viz-blue: #6aa8ff;
+  --viz-orange: #ff9a4d;
+  --viz-amber: #f2c94c;
+  --viz-green: #5fd07a;
+  --viz-red: #ff6b6b;
+  --viz-pink: #f783ac;
+  --viz-violet: #a48bff;
+  --viz-teal: #3bc9db;
+  --viz-gray: #9aa5b1;
+  --viz-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.viz.is-ready {
+  border: 1px solid var(--viz-line);
+  border-radius: 14px;
+  background: var(--viz-bg);
+  box-shadow: var(--viz-shadow);
+  overflow: hidden;
+}
+
+.viz svg text {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+}
+
+.viz-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--viz-line);
+  border-radius: 8px;
+  background: var(--viz-bg);
+  color: var(--viz-text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 560;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.viz-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--viz-accent) 45%, var(--viz-line));
+}
+
+.viz-btn:focus-visible,
+.viz [tabindex]:focus-visible {
+  outline: 2px solid var(--viz-accent);
+  outline-offset: 2px;
+}
+
+.viz-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.viz-btn--primary,
+.viz-btn.is-on {
+  border-color: var(--viz-accent);
+  background: var(--viz-accent);
+  color: var(--viz-bg);
+}
+
+.viz-btn--primary:hover:not(:disabled) {
+  border-color: var(--viz-accent);
+  background: color-mix(in srgb, var(--viz-accent) 88%, var(--viz-text));
+}
+
+.viz-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--viz-muted);
+}
+
+.viz-seg {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--viz-line);
+  border-radius: 10px;
+  background: var(--viz-panel);
+}
+
+.viz-seg button {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--viz-muted);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.viz-seg button.is-on {
+  background: var(--viz-bg);
+  color: var(--viz-text);
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12);
+}
+
+.viz select {
+  min-height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--viz-line);
+  border-radius: 7px;
+  background: var(--viz-bg);
+  color: var(--viz-text);
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.viz input[type="range"] {
+  accent-color: var(--viz-accent);
+}
+
+.viz input[type="checkbox"] {
+  accent-color: var(--viz-accent);
+}
+
+/* ---------- Transformer explorer (transformer.js) ---------- */
+
+.tx .tx-k-io { --k: var(--viz-gray); }
+.tx .tx-k-embed { --k: var(--viz-pink); }
+.tx .tx-k-attn { --k: var(--viz-orange); }
+.tx .tx-k-linear,
+.tx .tx-k-ffn { --k: var(--viz-blue); }
+.tx .tx-k-norm { --k: var(--viz-amber); }
+.tx .tx-k-op { --k: var(--viz-gray); }
+.tx .tx-k-mask { --k: var(--viz-red); }
+.tx .tx-k-softmax { --k: var(--viz-green); }
+.tx .tx-k-gen { --k: var(--viz-teal); }
+.tx .tx-k-container { --k: var(--viz-violet); }
+
+.tx-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--viz-line);
+  background: var(--viz-panel);
+}
+
+.tx-steps,
+.tx-params {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tx-params {
+  gap: 12px;
+  color: var(--viz-muted);
+  font-family: var(--viz-mono);
+  font-size: 13px;
+}
+
+.tx-params label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.tx-check {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+
+.tx-progress {
+  height: 3px;
+  background: var(--viz-line);
+}
+
+.tx-progress span {
+  display: block;
+  height: 100%;
+  background: var(--viz-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.35s ease;
+}
+
+.tx-narr {
+  min-height: 3.4em;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--viz-line);
+  font-size: 14.5px;
+}
+
+.tx-stepno {
+  display: inline-block;
+  margin-right: 10px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--viz-accent) 14%, var(--viz-bg));
+  color: var(--viz-accent);
+  font-family: var(--viz-mono);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 22px;
+}
+
+.tx-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(290px, 360px);
+}
+
+.tx-diagram {
+  min-width: 0;
+  padding: 8px 10px 12px;
+  border-right: 1px solid var(--viz-line);
+}
+
+.tx-crumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 4px 4px;
+  color: var(--viz-muted);
+  font-size: 13px;
+}
+
+.tx-crumb-here {
+  color: var(--viz-text);
+  font-weight: 650;
+}
+
+.tx-crumb-hint {
+  margin-left: auto;
+}
+
+.tx-back {
+  padding: 3px 8px;
+  border: 1px solid var(--viz-line);
+  border-radius: 7px;
+  background: var(--viz-bg);
+  color: var(--viz-link, var(--note-link));
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tx-svg {
+  display: block;
+  width: 100%;
+  max-width: 470px;
+  height: auto;
+  margin: 0 auto;
+  overflow: visible;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tx-svg.is-enter {
+  animation: tx-enter 0.32s ease;
+}
+
+@keyframes tx-enter {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+.tx-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.tx-box {
+  fill: color-mix(in srgb, var(--k) 13%, var(--viz-bg));
+  stroke: color-mix(in srgb, var(--k) 55%, var(--viz-bg));
+  stroke-width: 1.2;
+  transition: fill 0.2s, stroke 0.2s, stroke-width 0.2s;
+}
+
+.tx-k-io .tx-box {
+  fill: var(--viz-panel);
+  stroke: var(--viz-line);
+  stroke-dasharray: 4 3;
+}
+
+.tx-node:hover .tx-box,
+.tx-node:focus-visible .tx-box {
+  fill: color-mix(in srgb, var(--k) 22%, var(--viz-bg));
+  stroke: var(--k);
+}
+
+.tx-node.is-sel .tx-box {
+  fill: color-mix(in srgb, var(--k) 26%, var(--viz-bg));
+  stroke: var(--k);
+  stroke-width: 2.2;
+}
+
+.tx-node.is-step .tx-box {
+  fill: color-mix(in srgb, var(--k) 30%, var(--viz-bg));
+  stroke: var(--k);
+  stroke-width: 2.4;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--k) 55%, transparent));
+}
+
+.tx-label {
+  fill: var(--viz-text);
+  font-size: 13px;
+  font-weight: 560;
+  pointer-events: none;
+}
+
+.tx-node.is-small .tx-label {
+  font-family: var(--viz-mono);
+  font-size: 11.5px;
+}
+
+.tx-plus {
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.tx-expand {
+  cursor: pointer;
+}
+
+.tx-expand circle {
+  fill: var(--viz-bg);
+  stroke: color-mix(in srgb, var(--k) 70%, var(--viz-bg));
+  stroke-width: 1.2;
+}
+
+.tx-expand path {
+  stroke: var(--k);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.tx-expand:hover circle {
+  fill: var(--k);
+}
+
+.tx-expand:hover path {
+  stroke: var(--viz-bg);
+}
+
+.tx-container rect {
+  fill: color-mix(in srgb, var(--viz-violet) 4%, var(--viz-bg));
+  stroke: color-mix(in srgb, var(--viz-violet) 35%, var(--viz-line));
+  stroke-width: 1.2;
+  stroke-dasharray: 6 4;
+}
+
+.tx-container.is-sel rect,
+.tx-container.is-step rect,
+.tx-container:hover rect {
+  fill: color-mix(in srgb, var(--viz-violet) 9%, var(--viz-bg));
+  stroke: var(--viz-violet);
+  stroke-dasharray: none;
+}
+
+.tx-container-label {
+  fill: var(--viz-violet);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tx-container-rep {
+  fill: var(--viz-violet);
+  font-family: var(--viz-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.tx-edge {
+  fill: none;
+  stroke: color-mix(in srgb, var(--viz-muted) 70%, var(--viz-bg));
+  stroke-width: 1.3;
+}
+
+.tx-arrowhead {
+  fill: color-mix(in srgb, var(--viz-muted) 70%, var(--viz-bg));
+}
+
+.tx-arrowhead.is-hot {
+  fill: var(--viz-accent);
+}
+
+.tx-edge--res {
+  stroke-dasharray: 3 3;
+  stroke-width: 1.1;
+}
+
+.tx-edge--mem {
+  stroke: var(--viz-violet);
+  stroke-width: 1.6;
+}
+
+.tx-edge.is-hot {
+  stroke: var(--viz-accent);
+  stroke-width: 2.2;
+  stroke-dasharray: 6 5;
+  animation: tx-flow 0.7s linear infinite;
+}
+
+@keyframes tx-flow {
+  to { stroke-dashoffset: -11; }
+}
+
+.tx-dot {
+  fill: color-mix(in srgb, var(--viz-muted) 70%, var(--viz-bg));
+}
+
+.tx-elabel {
+  fill: var(--viz-muted);
+  font-family: var(--viz-mono) !important;
+  font-size: 10px;
+  pointer-events: none;
+}
+
+.tx-elabel .sub,
+.tx-shape sub {
+  font-size: 0.78em;
+}
+
+.tx-memlabel {
+  fill: var(--viz-violet);
+  font-family: var(--viz-mono) !important;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.tx-heads {
+  fill: color-mix(in srgb, var(--viz-orange) 4%, var(--viz-bg));
+  stroke: color-mix(in srgb, var(--viz-orange) 40%, var(--viz-line));
+  stroke-dasharray: 5 4;
+}
+
+.tx-heads-shadow {
+  fill: var(--viz-bg);
+  opacity: 0.8;
+}
+
+.tx-heads-label {
+  fill: var(--viz-orange);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.tx-note {
+  fill: var(--viz-muted);
+  font-size: 12.5px;
+}
+
+.tx-note-strong {
+  fill: var(--viz-text);
+  font-weight: 650;
+}
+
+.tx-mono {
+  font-family: var(--viz-mono) !important;
+  font-size: 12px;
+  fill: var(--viz-text);
+}
+
+.tx-callout {
+  fill: var(--viz-panel);
+  stroke: var(--viz-line);
+}
+
+.tx-bar {
+  fill: var(--viz-green);
+  opacity: 0.75;
+}
+
+.tx-packet {
+  pointer-events: none;
+  transition: transform 0.55s cubic-bezier(0.3, 0.7, 0.3, 1), opacity 0.3s;
+}
+
+.tx-packet-bg {
+  fill: var(--viz-bg);
+  stroke: var(--viz-accent);
+  stroke-width: 1.2;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.18));
+}
+
+/* tensor glyphs */
+.g-face,
+.g-back {
+  stroke-width: 0.8;
+}
+
+.g-act { fill: color-mix(in srgb, var(--viz-blue) 22%, var(--viz-bg)); stroke: color-mix(in srgb, var(--viz-blue) 70%, var(--viz-bg)); }
+.g-wide { fill: color-mix(in srgb, var(--viz-teal) 22%, var(--viz-bg)); stroke: color-mix(in srgb, var(--viz-teal) 70%, var(--viz-bg)); }
+.g-heads { fill: color-mix(in srgb, var(--viz-orange) 20%, var(--viz-bg)); stroke: color-mix(in srgb, var(--viz-orange) 70%, var(--viz-bg)); }
+.g-probs { fill: color-mix(in srgb, var(--viz-green) 20%, var(--viz-bg)); stroke: color-mix(in srgb, var(--viz-green) 70%, var(--viz-bg)); }
+.g-back.g-scores,
+.g-back.g-masked,
+.g-back.g-attn,
+.g-back.g-mask,
+.g-back.g-ids { fill: var(--viz-panel); stroke: color-mix(in srgb, var(--viz-muted) 50%, var(--viz-bg)); }
+
+.g-grid {
+  stroke: color-mix(in srgb, var(--viz-text) 14%, transparent);
+  stroke-width: 0.6;
+}
+
+.g-vgrid {
+  stroke: color-mix(in srgb, var(--viz-text) 7%, transparent);
+}
+
+.g-cell {
+  stroke: var(--viz-bg);
+  stroke-width: 0.6;
+}
+
+.g-heat { fill: var(--viz-orange); }
+.g-prob { fill: var(--viz-green); }
+.g-id { fill: color-mix(in srgb, var(--viz-gray) 45%, var(--viz-bg)); }
+.g-pad { fill: var(--viz-bg); stroke: color-mix(in srgb, var(--viz-gray) 60%, var(--viz-bg)); stroke-dasharray: 1.5 1; }
+.g-neg { fill: color-mix(in srgb, var(--viz-red) 70%, var(--viz-bg)); }
+.g-ok { fill: color-mix(in srgb, var(--viz-green) 30%, var(--viz-bg)); }
+.g-zero { fill: var(--viz-panel); }
+
+.g-break {
+  fill: none;
+  stroke: var(--viz-bg);
+  stroke-width: 2.4;
+}
+
+.g-frame {
+  fill: none;
+  stroke: color-mix(in srgb, var(--viz-muted) 55%, var(--viz-bg));
+  stroke-width: 0.8;
+}
+
+/* panel */
+.tx-panel {
+  min-width: 0;
+  padding: 16px 18px 18px;
+}
+
+.tx-empty {
+  color: var(--viz-muted);
+}
+
+.tx-empty ul {
+  padding-left: 1.2em;
+}
+
+.tx-ptitle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.tx-ptitle > i,
+.tx-legend i {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 5px;
+  border: 1.5px solid var(--k);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--k) 25%, var(--viz-bg));
+}
+
+.tx-ptitle h4 {
+  margin: 0;
+  color: var(--viz-text);
+  font-size: 16.5px;
+  line-height: 1.35;
+}
+
+.tx-en {
+  color: var(--viz-muted);
+  font-family: var(--viz-mono);
+  font-size: 12px;
+}
+
+.tx-desc {
+  margin: 10px 0 12px;
+  font-size: 14px;
+}
+
+.tx-io {
+  margin: 0 0 10px;
+}
+
+.tx-io-label,
+.tx-meta dt {
+  margin-bottom: 4px;
+  color: var(--viz-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.tx-tensor {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--viz-line);
+  border-radius: 9px;
+  background: var(--viz-panel);
+}
+
+.tx-tpic {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 56px;
+  max-width: 55%;
+}
+
+.tx-glyph {
+  display: block;
+  overflow: visible;
+}
+
+.tx-tmeta {
+  min-width: 0;
+  font-size: 13px;
+}
+
+.tx-tname {
+  color: var(--viz-text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tx-shape {
+  display: inline-block;
+  margin-right: 6px;
+  font-family: var(--viz-mono);
+  white-space: nowrap;
+}
+
+.tx-num {
+  color: var(--viz-muted);
+  font-family: var(--viz-mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.tx-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.tx-tok {
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--viz-gray) 50%, var(--viz-bg));
+  border-radius: 5px;
+  background: var(--viz-bg);
+  font-family: var(--viz-mono);
+  font-size: 11.5px;
+  line-height: 18px;
+}
+
+.tx-tok.is-pad {
+  border-style: dashed;
+  color: var(--viz-muted);
+}
+
+.tx-formula {
+  margin: 12px 0 10px;
+  padding: 2px 8px;
+  border-left: 3px solid color-mix(in srgb, var(--viz-accent) 50%, var(--viz-bg));
+  overflow-x: auto;
+  overflow-y: hidden;
+  font-size: 12.5px;
+}
+
+.tx-formula mjx-container[display="true"] {
+  margin: 0.5em 0 !important;
+}
+
+.tx-meta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 10px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.tx-meta dt {
+  margin: 2px 0 0;
+}
+
+.tx-meta dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.tx-meta code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--note-code-bg);
+  font-family: var(--viz-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.tx-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.tx-link {
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tx-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--viz-line);
+  background: var(--viz-panel);
+  color: var(--viz-muted);
+  font-size: 12px;
+}
+
+.tx-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tx-legend i {
+  margin-top: 0;
+}
+
+.tx-dims {
+  flex-basis: 100%;
+  font-family: var(--viz-mono);
+  font-size: 11.5px;
+}
+
+@media (max-width: 760px) {
+  .tx-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tx-diagram {
+    border-right: 0;
+    border-bottom: 1px solid var(--viz-line);
+    padding: 6px 4px 10px;
+  }
+
+  .tx-crumb-hint {
+    display: none;
+  }
+
+  .tx-toolbar {
+    padding: 10px;
+  }
+
+  .tx-steps .viz-btn {
+    padding: 0 9px;
+  }
+
+  .tx-panel {
+    padding: 14px;
+  }
+}
+
+/* The diagram scales down to ~0.75 on phones: enlarge its text so it stays readable. */
+@media (max-width: 560px) {
+  .tx-label { font-size: 15px; }
+  .tx-node.is-small .tx-label { font-size: 13px; }
+  .tx-elabel { font-size: 12px; }
+  .tx-container-label,
+  .tx-container-rep,
+  .tx-heads-label { font-size: 13.5px; }
+  .tx-memlabel { font-size: 12px; }
+  .tx-note,
+  .tx-mono { font-size: 13.5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tx-edge.is-hot,
+  .tx-svg.is-enter {
+    animation: none;
+  }
+
+  .tx-packet {
+    transition: none;
+  }
+}

@@ -71,6 +71,105 @@
     return;
   }
 
+  // Interactive visualizations: <div class="viz" data-viz="name"> loads assets/viz/name.js
+  // (and assets/viz/viz.css) the first time it comes near the viewport. The script calls
+  // NoteViz.define(name, init); init(el) may return a promise. See README「交互式可视化」.
+  const vizHosts = Array.from(article.querySelectorAll(".viz[data-viz]"));
+  if (vizHosts.length && "IntersectionObserver" in window) {
+    const selfSrc = (document.currentScript && document.currentScript.src) || location.href;
+    const vizBase = new URL("viz/", selfSrc).href;
+    const vizQuery = new URL(selfSrc).search;
+    const inits = {};
+    const waiting = {};
+    const requested = {};
+    let cssReady = null;
+
+    function vizFail(el, error) {
+      el.classList.remove("is-loading");
+      el.classList.add("is-failed");
+      const note = el.querySelector(".viz-fallback");
+      if (note) {
+        note.textContent = "交互式图加载失败，请检查网络后刷新页面。";
+      }
+      if (error) {
+        console.error(error);
+      }
+    }
+
+    function vizStart(el) {
+      cssReady
+        .then(() => inits[el.dataset.viz](el))
+        .then(
+          () => {
+            el.classList.remove("is-loading");
+            el.classList.add("is-ready");
+          },
+          (error) => vizFail(el, error)
+        );
+    }
+
+    function vizLoad(name) {
+      if (requested[name]) {
+        return;
+      }
+      requested[name] = true;
+      if (!cssReady) {
+        cssReady = new Promise((resolve) => {
+          const link = document.createElement("link");
+          link.rel = "stylesheet";
+          link.href = `${vizBase}viz.css${vizQuery}`;
+          link.onload = link.onerror = resolve;
+          document.head.appendChild(link);
+        });
+      }
+      const script = document.createElement("script");
+      script.src = `${vizBase}${encodeURIComponent(name)}.js${vizQuery}`;
+      script.async = true;
+      // onerror: the file is missing; onload without define(): the script threw before registering
+      script.onerror = script.onload = () => {
+        if (!inits[name]) {
+          (waiting[name] || []).forEach((el) => vizFail(el));
+          waiting[name] = [];
+        }
+      };
+      document.head.appendChild(script);
+    }
+
+    window.NoteViz = {
+      define(name, init) {
+        inits[name] = init;
+        (waiting[name] || []).forEach(vizStart);
+        waiting[name] = [];
+      }
+    };
+
+    const vizObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) {
+            return;
+          }
+          const el = entry.target;
+          const name = el.dataset.viz;
+          vizObserver.unobserve(el);
+          el.classList.add("is-loading");
+          const note = el.querySelector(".viz-fallback");
+          if (note) {
+            note.textContent = "正在加载交互式图…";
+          }
+          if (inits[name]) {
+            vizStart(el);
+          } else {
+            (waiting[name] = waiting[name] || []).push(el);
+            vizLoad(name);
+          }
+        });
+      },
+      { rootMargin: "400px 0px" }
+    );
+    vizHosts.forEach((el) => vizObserver.observe(el));
+  }
+
   const meta = article.querySelector("[data-note-meta]");
   const title = article.querySelector("h1");
   if (meta && title) {
