@@ -1,8 +1,18 @@
 """2-D ring of 8 Gaussians: saturating GAN vs non-saturating GAN vs WGAN-GP."""
-import json, math, time, torch, torch.nn as nn, torch.nn.functional as F
+import json, math, os, time, torch, torch.nn as nn, torch.nn.functional as F
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from pathlib import Path
 OUT = Path(__file__).resolve().parents[2] / "assets" / "generative-models-2-gan"; OUT.mkdir(parents=True, exist_ok=True)
+# FIG_LANG=en writes English versions of the figures that have Chinese labels, as <name>-en.png.
+FIG_EN = os.environ.get("FIG_LANG") == "en"
+
+
+def tr(zh, en):
+    return en if FIG_EN else zh
+
+
+def figpath(name):
+    return os.path.join(OUT, name.replace(".png", "-en.png") if FIG_EN else name)
 plt.rcParams["font.family"] = ["WenQuanYi Zen Hei", "DejaVu Sans"]; plt.rcParams["axes.unicode_minus"] = False
 
 centers = torch.tensor([[2 * math.cos(2 * math.pi * i / 8), 2 * math.sin(2 * math.pi * i / 8)] for i in range(8)])
@@ -43,7 +53,8 @@ def train(kind, iters=6000, bs=256, snaps=(500, 2000, 6000), n_d=1, lr=1e-4):
     return out
 
 if __name__ == "__main__":
-    t0 = time.time(); kinds = [("saturating", "原始 loss：min log(1−D(G(z)))"), ("nonsat", "non-saturating：max log D(G(z))"), ("wgan-gp", "WGAN-GP")]
+    t0 = time.time(); kinds = [("saturating", tr("原始 loss：min log(1−D(G(z)))", "Original loss: min log(1−D(G(z)))")),
+             ("nonsat", tr("non-saturating：max log D(G(z))", "non-saturating: max log D(G(z))")), ("wgan-gp", "WGAN-GP")]
     res, snaps = {}, {}
     for k, _ in kinds:
         snaps[k] = train(k, n_d=5); res[k] = {it: modes_covered(x) for it, x in snaps[k].items()}; print(k, res[k], flush=True)
@@ -55,7 +66,7 @@ if __name__ == "__main__":
             ax.scatter(real[:, 0], real[:, 1], s=2, c="#98a2b3", alpha=.4); ax.scatter(x[:, 0], x[:, 1], s=2, c="#d92d20", alpha=.5)
             ax.set_xlim(-3, 3); ax.set_ylim(-3, 3); ax.set_xticks([]); ax.set_yticks([]); ax.set_aspect("equal")
             m, f = res[k][it]
-            ax.set_title(f"第 {it} 步：覆盖 {m}/8 个模式", fontsize=10)
+            ax.set_title(tr(f"第 {it} 步：覆盖 {m}/8 个模式", f"Step {it}: {m}/8 modes covered"), fontsize=10)
             if c == 0: ax.set_ylabel(title, fontsize=10)
-    plt.tight_layout(); plt.savefig(OUT / "toy_8gaussians.png", dpi=140, bbox_inches="tight")
+    plt.tight_layout(); plt.savefig(figpath("toy_8gaussians.png"), dpi=140, bbox_inches="tight")
     res["seconds"] = round(time.time() - t0); json.dump(res, open(OUT / "toy_results.json", "w"), indent=1); print("done", res["seconds"])
