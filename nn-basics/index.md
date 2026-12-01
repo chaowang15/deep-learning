@@ -1321,6 +1321,13 @@ $$
 | GroupNorm | 每个样本的每组通道，跨 `C/G, H, W` | — | 否 | 扩散模型的 U-Net、VAE |
 | RMSNorm | — | 每个 token，只除以均方根，不减均值 | 否 | LLaMA 等 LLM、SD3 的 QK 归一化 |
 
+下面的交互图把表中“统计范围”一列画了出来，另外加上了 InstanceNorm（每个样本的每个通道单独统计）。可以对照着看：LayerNorm 和 InstanceNorm 分别是 GroupNorm 在 $$G = 1$$ 和 $$G = C$$ 时的特例，只有 BatchNorm 的一组统计量跨越了不同的样本。
+
+<figure class="viz-figure">
+<div class="viz" data-viz="norm"><p class="viz-fallback">这里是一个对比四种归一化统计范围的交互图，需要启用 JavaScript 才能显示。统计范围见上表。</p></div>
+<figcaption>四种归一化的统计范围：每个小方阵是一个样本（行是通道，列是展平的 H·W 个位置），同一种颜色的格子共用一组均值和方差。切换方法、拖动滑块改变 B、C、H、W 和 GroupNorm 的组数；悬停或点一个格子，高亮和它一起统计的元素，下方显示这一组数归一化前后的分布。数值是随机生成的示例。</figcaption>
+</figure>
+
 **BatchNorm 的 train / eval 差异。** 训练时用当前 batch 的统计量，同时维护一份滑动平均的 `running_mean` / `running_var`；`eval()` 后改用滑动平均值。所以 BatchNorm 在 batch 很小时统计量不准，并且训练和推理的行为不一致。极端情况下每个通道只有一个值参与统计（例如 `BatchNorm1d` 的输入是 `(1, C)`），训练模式会直接报错；`BatchNorm2d` 在 $$B = 1$$ 时还能用 $$H \times W$$ 个值统计，可以运行，但统计量只来自一张图。扩散模型的 batch 往往很小、而且每张图的噪声水平不同，混在一起统计没有意义，所以 U-Net 用不依赖 batch 的 GroupNorm（通常 32 组）。
 
 **RMSNorm** 去掉了减均值这一步，只除以均方根（root mean square；它的动机、数值细节和在 Llama 里的实现见[Llama 篇第 3 节](/deep-learning/gpt2-to-llama/#3-rmsnorm)）：

@@ -830,3 +830,397 @@
     transition: none;
   }
 }
+
+/* ---------- Normalization comparison (norm.js) ---------- */
+
+.nv-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--viz-line);
+  background: var(--viz-panel);
+}
+
+.nv-short {
+  display: none;
+}
+
+.nv-sliders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  color: var(--viz-muted);
+  font-size: 13px;
+}
+
+.nv-sliders label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.nv-sliders label[hidden] {
+  display: none;
+}
+
+.nv-sliders input[type="range"] {
+  width: 84px;
+}
+
+.nv-sliders output {
+  min-width: 1.4em;
+  color: var(--viz-text);
+  font-family: var(--viz-mono);
+  font-weight: 650;
+}
+
+.nv-tensor {
+  padding: 12px 14px 8px;
+}
+
+.nv-tensor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-bottom: 8px;
+}
+
+.nv-title {
+  font-weight: 650;
+}
+
+.nv-hint,
+.nv-muted {
+  color: var(--viz-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.nv-panels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+  min-height: 120px;
+  touch-action: manipulation;
+}
+
+.nv-panel {
+  display: block;
+  overflow: visible;
+}
+
+.nv-cell {
+  stroke: var(--viz-bg);
+  stroke-width: 1;
+  cursor: pointer;
+  transition: opacity 0.15s, fill 0.15s;
+}
+
+.nv-cell.is-dim {
+  opacity: 0.3;
+}
+
+.nv-cell.is-on {
+  stroke: color-mix(in srgb, var(--viz-text) 35%, transparent);
+}
+
+.nv-cell.is-cur {
+  stroke: var(--viz-text);
+  stroke-width: 2;
+}
+
+.nv-ptitle {
+  fill: var(--viz-text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.nv-clabel,
+.nv-plabel {
+  fill: var(--viz-muted);
+  font-family: var(--viz-mono) !important;
+  font-size: 10.5px;
+}
+
+.nv-status {
+  min-height: 2.8em;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--viz-panel);
+  font-size: 13px;
+}
+
+.nv-bottom {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 0;
+  border-top: 1px solid var(--viz-line);
+}
+
+.nv-bottom > * {
+  min-width: 0;
+  padding: 12px 14px;
+}
+
+.nv-bottom > * + * {
+  border-left: 1px solid var(--viz-line);
+}
+
+.nv-cube {
+  display: block;
+  width: 100%;
+  max-width: 230px;
+  height: auto;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+.nv-cube-cap {
+  color: var(--viz-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.nv-cube-face {
+  fill: color-mix(in srgb, var(--viz-muted) 8%, var(--viz-bg));
+  fill-opacity: 0.7;
+  stroke: color-mix(in srgb, var(--viz-muted) 60%, var(--viz-bg));
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.nv-cube-face.nv-f-top {
+  fill: color-mix(in srgb, var(--viz-muted) 4%, var(--viz-bg));
+}
+
+.nv-cube-face.nv-f-side {
+  fill: color-mix(in srgb, var(--viz-muted) 14%, var(--viz-bg));
+}
+
+.nv-cube-grid {
+  fill: none;
+  stroke: color-mix(in srgb, var(--viz-muted) 30%, var(--viz-bg));
+  stroke-width: 0.8;
+}
+
+.nv-cube-hl {
+  fill: var(--hl);
+  fill-opacity: 0.8;
+  stroke: color-mix(in srgb, var(--hl) 70%, var(--viz-text));
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.nv-cube-hl.nv-f-top {
+  fill-opacity: 0.6;
+}
+
+.nv-cube-hl.nv-f-side {
+  fill-opacity: 0.95;
+}
+
+.nv-axis {
+  fill: var(--viz-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.nv-stats {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.nv-stats > div {
+  display: grid;
+  grid-template-columns: 6.6em minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+}
+
+.nv-stats dt {
+  color: var(--viz-muted);
+}
+
+.nv-stats dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.nv-stats b {
+  margin-right: 6px;
+  font-size: 15px;
+}
+
+.nv-f {
+  color: var(--viz-muted);
+  font-family: var(--viz-mono);
+  font-size: 12px;
+}
+
+.nv-stats code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--note-code-bg);
+  font-family: var(--viz-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.nv-pill {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.nv-pill.is-good {
+  background: color-mix(in srgb, var(--viz-green) 16%, var(--viz-bg));
+  color: var(--viz-green);
+}
+
+.nv-pill.is-bad {
+  background: color-mix(in srgb, var(--viz-orange) 16%, var(--viz-bg));
+  color: var(--viz-orange);
+}
+
+.nv-stats > .nv-special {
+  display: block;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--viz-accent) 10%, var(--viz-bg));
+  color: var(--viz-text);
+}
+
+.nv-demo-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.nv-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--grp);
+}
+
+.nv-row {
+  margin-top: 4px;
+}
+
+.nv-row-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.nv-row-label span {
+  color: var(--viz-muted);
+  font-family: var(--viz-mono);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.nv-strip {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.nv-axisline {
+  stroke: var(--viz-line);
+  stroke-width: 1.2;
+}
+
+.nv-band {
+  fill: var(--grp);
+  opacity: 0.16;
+}
+
+.nv-meanline {
+  stroke: var(--viz-text);
+  stroke-width: 1.4;
+  stroke-dasharray: 3 2;
+}
+
+.nv-dot {
+  fill: var(--grp);
+  fill-opacity: 0.75;
+  stroke: var(--viz-bg);
+  stroke-width: 0.8;
+}
+
+.nv-tick {
+  fill: var(--viz-muted);
+  font-family: var(--viz-mono) !important;
+  font-size: 10px;
+}
+
+.nv-note {
+  margin: 6px 0 0;
+  color: var(--viz-muted);
+  font-size: 12px;
+}
+
+@media (max-width: 900px) {
+  .nv-bottom {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+
+  .nv-demo {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--viz-line);
+    border-left: 0 !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .nv-long {
+    display: none;
+  }
+
+  .nv-short {
+    display: inline;
+  }
+
+  .nv-top {
+    padding: 10px;
+  }
+
+  .nv-sliders input[type="range"] {
+    width: 70px;
+  }
+
+  .nv-bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nv-bottom > * + * {
+    border-top: 1px solid var(--viz-line);
+    border-left: 0;
+  }
+
+  .nv-tensor {
+    padding: 10px 8px 6px;
+  }
+}
