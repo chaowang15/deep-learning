@@ -539,7 +539,7 @@ _, loss = model(x, y)
 loss = loss + model.aux_loss()          # 所有层的辅助损失之和；balance 为 "none" 或 "bias" 时是 0
 ```
 
-### 5.5 检查
+### 5.5 代码检查
 
 [`code/moe/moe_checks.py`](https://github.com/chaowang15/deep-learning/blob/main/code/moe/moe_checks.py) 几秒钟跑完：
 
