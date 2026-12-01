@@ -4,7 +4,7 @@
 
 ## 待办
 
-- [ ] 三维视觉系列：NeRF、显式与混合表示（triplane）已完成（实验结果待在 GPU 上补，见下面“GPU 待跑实验”）；剩 3D Gaussian Splatting。
+- [x] 三维视觉系列：NeRF、3D Gaussian Splatting、显式与混合表示（体素、哈希网格、Triplane）已完成，实验结果待在 GPU 上补，见下面“GPU 待跑实验”。
 - [x] 三维动画基础（骨骼、蒙皮、IK、retargeting）：`3d-animation/`、`code/anim/`，已完成。可以补的：以后写神经网络 avatar 时把第 12.3 节展开。
 - [ ] “快速生成”分类目前只有一致性模型一篇；DMD 等蒸馏方法在“视频与数字人”的 fast-video-diffusion 里。考虑补一篇蒸馏方法，或调整分类。
 - [ ] 考虑把 gpt2-from-scratch 第 12 节“手写反向传播”（约 440 行）拆成独立的一篇。
@@ -35,6 +35,26 @@
   - 第 8.6 节局限、第 10 节总结表、第 12 节要点回顾里加上实验结论；`code/README.md` 和 `code/nerf/README.md` 里的耗时改成实测值。
   - 本机冒烟测试（`--preset cpu`，48×48、60 张训练图、3000 步，4 线程 CPU 191 秒）完整模型测试 PSNR 24.50 dB，写在第 8.3 节；GPU 结果出来后可以删掉这句。
 
+### 3D Gaussian Splatting（`3dgs/index.md` 第 7 节）
+
+- 命令（在 `code/gs/` 下）：
+  ```bash
+  python gs_checks.py                                    # 先确认环境，约 1 秒
+  python ../nerf/scene.py --res 100 --n-train 100        # 和 NeRF 篇同一组照片（已有可跳过）
+  pip install gsplat
+  python train_gs.py all --backend gsplat --device cuda  # full no_densify sh0 random_init
+  python train_gs.py full --backend torch --device cuda  # 本文的 PyTorch 光栅化器作对照
+  python train_gs.py compare --device cuda               # NeRF 渲染时间，需要先跑完 NeRF 实验
+  python figs.py results                                 # 画图并打印 Markdown 表格
+  ```
+- 预计：gsplat 后端每个设置 3–10 分钟，四个约半小时，显存 < 4 GB；PyTorch 后端（高斯数上限 2 万，像素分 4096 一批 + checkpoint）10–30 分钟、显存 2–6 GB。都是按计算量估算，没有实测。gsplat 的调用按 1.x 的 `rasterization` 接口写的，没有实际运行过，第一次跑先用 `--steps 600` 确认能走通（会经过一次增密）。
+- 产出：`assets/3dgs/{full,no_densify,sh0,random_init}.json`、`full_torch.json`、`compare.json`、`renders.png`、`curves.png`；`code/gs/ckpt/*.pt` 不进 git。
+- 更新文章：
+  - 第 7 节开头的“实验结果待补”引用块删掉，改成一句话说明硬件和总耗时；第 7.1 节表格补上实测的每步时间。
+  - 第 7.3 节“预期”保留，后面加“结果”对照预期。
+  - 第 7.4 节：`figs.py results` 打印的表、`renders.png`、`curves.png`（写 figcaption）；如果 PSNR 和高斯个数异常（比如增密几乎不发生），先检查 100×100 分辨率下的梯度阈值，在文中说明是否调过。
+  - 第 7.5 节：NeRF 对比表（PSNR、训练时间、渲染时间、模型大小）；`full_torch.json` 和 gsplat 的差别写一句。
+  - 第 9 节总结、第 11 节要点回顾加实验结论；`code/README.md`、`code/gs/README.md` 的耗时改成实测值。
 ### 显式与混合表示：体素、哈希网格与 Triplane（`triplane/index.md` 第 8 节）
 
 - 命令（在 `code/grids/` 下；先在 `code/nerf/` 下生成 NeRF 篇的场景）：
