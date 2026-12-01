@@ -1,9 +1,20 @@
 """Figures for the VQ-VAE section (needs /tmp/vqvae.pt, /tmp/vq_prior.pt, /tmp/vae_bce_sum.pt)."""
-import torch, matplotlib
+import os, torch, matplotlib
 matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from common import load_fmnist, OUT
 from vae_exp import VAE
 from vqvae_exp import VQVAE, TinyGPT
+
+# FIG_LANG=en writes English versions of the figures that have Chinese labels, as <name>-en.png.
+FIG_EN = os.environ.get("FIG_LANG") == "en"
+
+
+def tr(zh, en):
+    return en if FIG_EN else zh
+
+
+def figpath(name):
+    return os.path.join(OUT, name.replace(".png", "-en.png") if FIG_EN else name)
 
 plt.rcParams["font.family"] = ["WenQuanYi Zen Hei", "DejaVu Sans"]
 xte, _ = load_fmnist("test")
@@ -31,12 +42,14 @@ with torch.no_grad():
     r_vae = torch.sigmoid(vae.decode_logits(mu)).view(-1, 1, 28, 28)
     logits, _, idx = vq(x)
     r_vq = torch.sigmoid(logits)
-show([grid(x, 1), grid(r_vae, 1), grid(r_vq, 1)], ["测试图像", "VAE 重建（d = 20）", "VQ-VAE 重建（7×7 个索引）"],
-     OUT / "vq_recon.png", 3.0)
+show([grid(x, 1), grid(r_vae, 1), grid(r_vq, 1)], [tr("测试图像", "Test images"), tr("VAE 重建（d = 20）", "VAE reconstruction (d = 20)"),
+      tr("VQ-VAE 重建（7×7 个索引）", "VQ-VAE reconstruction (7×7 indices)")],
+     figpath("vq_recon.png"), 3.0)
 
 torch.manual_seed(0)
 with torch.no_grad():
     s_prior = vq.decode_indices(prior.sample(20).view(-1, 7, 7))
     s_unif = vq.decode_indices(torch.randint(0, 64, (10, 7, 7)))
-show([grid(s_prior, 2), grid(s_unif, 1)], ["学到的先验\n（Transformer）", "均匀随机索引"], OUT / "vq_samples.png", 3.6)
+show([grid(s_prior, 2), grid(s_unif, 1)], [tr("学到的先验\n（Transformer）", "Learned prior\n(Transformer)"), tr("均匀随机索引", "Uniform random\nindices")],
+     figpath("vq_samples.png"), 3.6)
 print("ok")
