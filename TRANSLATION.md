@@ -198,3 +198,31 @@ $J build -q -d /tmp/site_en                              # 能构建、没有报
 - 原文疑似有误：哪篇哪节，什么问题
 - 其他
 ```
+
+### 批次 1（2026-12-01，分支 translate-batch-1）
+
+- 完成：math-foundation, nn-basics, transformer-study（各一个提交，检查通过，`jekyll build` 无错误）
+- 术语：
+  - 全站统一沿用 `_data/glossary.yml` 的 `en` 字段；表里没有的保留英文原词：teacher forcing、look-ahead mask、pad、Pre-LN / Post-LN、memory、context vector、logits。
+  - transformer-study：`单词` 一律译 word，`词表` 译 vocabulary，`位置编码` 译 positional encoding，`交叉注意力` 译 cross-attention，`交叉熵` 译 cross-entropy；“逐位置前馈网络”译 position-wise feed-forward network；“易错点”译 Pitfalls，“要点回顾”译 Key takeaways，“自检”译 Self-check。
+  - nn-basics 第 7.2 节开头“两个词的中文都带‘化’，英文完全不同”这句只对中文成立（正则化 / 归一化），没有逐字翻，改成了意译（英文里 regularization 与 normalization 读起来也像，但确实是两回事）；请审阅这句。
+  - transformer-study 的 SVG 示意图里 x₁–x₄ 的“小猫 / 坐在 / 它 / 上面”逐词译为 kitten / sits on / it / top，英文不通顺，只是为了对应图下的说明（“它”与“小猫”最相关）；如果想更自然，可以整句重画。
+- SVG：没有放不下的文字。transformer-study 的注意力 SVG 左侧标签“输入序列”译成 Inputs（原长度会压到第一个方框），其余文字长度都在框内。
+- 含中文的图片文件（都是 matplotlib 图，由 `code/foundations/*.py` 生成，我没有重新生成，也没有改脚本）：
+  - assets/math-foundation/kl-forward-reverse.png（图例“p（双峰）”）
+  - assets/math-foundation/euler-heun.png（图例“Euler（1 阶）”“Heun（2 阶）”）
+  - assets/nn-basics/warmup-cosine.png（标注“warmup 结束”）
+  - assets/nn-basics/checkerboard.png（三个子图标题“转置卷积 k=3, s=2”等）
+  - assets/nn-basics/depth-residual.png（标题“32 层 MLP，三分类螺旋数据”）
+  - 其余 matplotlib 图（score-langevin、activations、optimizers、overfit）和 transformer-study 的全部图片（逐张看过 padding-mask、rnn-single-layer、qk-scores-phi，其余是引用的英文原图或公式图，未逐张打开）没有发现中文。
+- 含中文的 JS：assets/viz/transformer.js 里有大量中文界面文字（约 226 行含中文），transformer-study 里的交互图（`data-viz="transformer"`）在英文页面仍会显示中文；按规范没有改。math-foundation / nn-basics 里其他 `data-viz`（norm、rotation）也要检查 assets/viz/*.js。
+- 原文疑似有误 / 需要注意：
+  - transformer-study 第 2.4.1、2.4.2 节两张 RNN 图（rnn-single-layer.png、rnn-two-layer.png）把循环权重画成了 b_i；原文图注已经说明，英文照译。
+  - transformer-study 第 4.4 节 qk-scores-phi.png 的 query / key 形状画反，原文图注已说明，英文照译。
+  - transformer-study 的 padding-mask.png 原文图注写“原出处未能确认”，英文照译。
+  - transformer-study 的 `front matter` 里原文没有 `lang`，英文版加了 `lang: en`；原文 `description` 本来就是英文，原样保留。
+- 其他：
+  - 检查脚本的已知误报：transformer-study 有 4 个代码块（EncoderLayer、DecoderLayer、Transformer、SimpleLossCompute）报“changed beyond comments/strings”，原因是类的多行 docstring 里的中文被翻成英文，脚本只会剥离单行字符串；nn-basics 的 `Value` 类（第 11 个代码块）同理。这些代码本身没有改。
+  - 无编号标题的锚点：transformer-study 中指向“一个手算的数值例子”的链接（正文第 4.4 节第 5 步），按 nn-basics 的做法改成英文标题的 kramdown 锚点 `#a-worked-numerical-example`；它依赖英文标题 “A worked numerical example” 不被改动。
+  - 代码里原有注释较长的行（超过 95 字符）已改成上一行注释或缩短，代码本身不变。
+  - 我没有运行任何 Python 脚本或实验代码；只运行了 `check_translation.py` 和 `jekyll build`。
