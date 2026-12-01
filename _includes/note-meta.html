@@ -8,6 +8,9 @@
   <time datetime="{{ page.date | date: '%Y-%m-%d' }}">{{ page.date | date: '%Y.%m.%d' }}</time>
   <span class="note-meta-sep">·</span>
   <span>约 {% include reading-time.html content=content %} 分钟</span>
+  {%- if content contains 'data-viz=' %}
+  {% assign viz_href = '/' | relative_url | append: '#tag=interactive' %}{% include viz-badge.html href=viz_href %}
+  {%- endif %}
   {%- if page.tags %}
   <span class="note-meta-tags">
     {%- for t in page.tags %}

@@ -70,7 +70,7 @@
     if (status) {
       status.hidden = !filter;
       if (filter) {
-        statusKind.textContent = filter.startsWith("tag:") ? "标签" : "月份";
+        statusKind.textContent = filter === "tag:interactive" ? "形式" : filter.startsWith("tag:") ? "标签" : "月份";
         statusName.textContent = labels[filter] || filter;
         statusName.classList.toggle("is-tag", filter.startsWith("tag:"));
         statusCount.textContent = shown;

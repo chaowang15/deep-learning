@@ -1,0 +1,9 @@
+{%- comment -%} "可交互" badge for pages that embed an interactive visualization (an element with data-viz). include.href makes it a link. {%- endcomment -%}
+{%- capture viz_badge_inner -%}
+<svg viewBox="0 0 24 24" aria-hidden="true"><path class="viz-badge-arrow" d="M7 5.5 18 11l-4.6 1.4L11.8 17z"/><path class="viz-badge-rays" d="M4.5 3.5 6 5M3 8h2M8 2.5V4.5"/></svg><span>可交互</span>
+{%- endcapture -%}
+{%- if include.href -%}
+<a class="viz-badge" href="{{ include.href }}" title="文中有可以动手操作的交互图；点击查看所有带交互图的文章">{{ viz_badge_inner }}</a>
+{%- else -%}
+<span class="viz-badge" title="文中有可以动手操作的交互图">{{ viz_badge_inner }}</span>
+{%- endif -%}

@@ -22,4 +22,14 @@
   {%- endif %}
   {%- endfor %}
   {%- endfor %}
+  {%- comment -%} Not an academic tag: pages that embed an interactive visualization (data-viz), detected automatically. {%- endcomment -%}
+  {%- assign viz_notes = tag_notes | where_exp: "n", "n.content contains 'data-viz='" %}
+  {%- if viz_notes.size > 0 %}
+  {%- if include.grouped %}
+  <div class="tag-group-label">形式</div>
+  {%- endif %}
+  <button type="button" class="tag-chip tag-chip--viz" data-group="format" data-filter="tag:interactive" data-filter-label="可交互" aria-pressed="false" title="文中有可以动手操作的交互图">
+    <span class="tag-chip-name">可交互</span><span class="tag-chip-count">{{ viz_notes | size }}</span>
+  </button>
+  {%- endif %}
 </div>
