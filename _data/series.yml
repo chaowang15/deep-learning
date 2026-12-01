@@ -76,6 +76,7 @@
   desc: "三维视觉的几何基础：旋转的各种表示、坐标变换和相机模型；在此基础上讲 NeRF、3D Gaussian Splatting 和 Triplane 等三维场景表示。前置是基础一类。"
   posts:
     - /3d-basics/
+    - /nerf/
 
 - name: "工程专题"
   desc: "多卡训练和推理加速，不依赖前面的内容，可以随时阅读。"

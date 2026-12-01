@@ -156,6 +156,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **参考模型** | reference model | 偏好优化中冻结的 SFT 模型，策略的变化都相对它来衡量，并受 β 约束不偏离太远。 | [后训练实战 · 6.5 β 和参考模型](/deep-learning/sft-dpo/#65-β-和参考模型) |
 | **RFT** | rejection sampling fine-tuning | 从模型自己的采样里挑出好的（如答对的）回答，再用它们做 SFT。 | [后训练实战 · 8. 实验](/deep-learning/sft-dpo/#8-实验) |
 | **GRPO** | group relative policy optimization | 每个提示采样一组回答，用组内平均奖励作基线算优势，不需要价值模型的强化学习算法。 | [推理模型的强化学习 · 4. GRPO](/deep-learning/grpo/#4-grpo) |
+| **重要性采样** | importance sampling | 从另一个分布采样、按两个分布的概率之比加权来估计期望；也泛指把样本集中到贡献大的地方。 | [推理模型的强化学习 · 3.1 重要性比率和裁剪](/deep-learning/grpo/#31-重要性比率和裁剪)<br>另见 [NeRF · 5.3 和重要性采样的关系](/deep-learning/nerf/#53-和重要性采样的关系) |
 | **PPO** | proximal policy optimization | 裁剪重要性比率、让一批采样能安全地更新多次的策略梯度算法；RLHF 的标准选择。 | [推理模型的强化学习 · 3. PPO](/deep-learning/grpo/#3-ppo) |
 | **策略梯度** | policy gradient | 用对数导数技巧对“采样后打分”求梯度：按奖励（或优势）加权的 log 概率的梯度。 | [推理模型的强化学习 · 2. 策略梯度](/deep-learning/grpo/#2-策略梯度) |
 | **价值模型** | value model (critic) | PPO 中预测“从当前位置往后能拿多少奖励”的模型，用作每个 token 的基线。 | [推理模型的强化学习 · 3.2 价值模型和 KL 惩罚](/deep-learning/grpo/#32-价值模型和-kl-惩罚) |
@@ -181,6 +182,15 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **6D 旋转表示** | 6D rotation representation | 用旋转矩阵的前两列表示旋转、Gram-Schmidt 还原；连续，适合做网络输出。 | [三维基础 · 3.4 6D 表示和表示的连续性](/deep-learning/3d-basics/#34-6d-表示和表示的连续性) |
 | **相机内参** | camera intrinsics | 焦距和主点组成的矩阵 K，把相机坐标系里的点投到像素。 | [三维基础 · 5.1 针孔相机和内参](/deep-learning/3d-basics/#51-针孔相机和内参) |
 | **相机外参** | camera extrinsics | 相机在世界里的位置和朝向，写成世界到相机（或相机到世界）的刚体变换。 | [三维基础 · 5.2 外参](/deep-learning/3d-basics/#52-外参) |
+| **新视角合成** | novel view synthesis | 由一组已知相机位姿的照片，渲染出从没拍过的视角下的图像。 | [NeRF](/deep-learning/nerf/)<br>另见 [三维基础 · 三维视觉里的几何问题](/deep-learning/3d-basics/#三维视觉里的几何问题) |
+| **辐射场** | radiance field | 把空间位置和观察方向映射到密度和颜色的函数；NeRF 用 MLP 表示它。 | [NeRF · 2.1 输入和输出](/deep-learning/nerf/#21-输入和输出) |
+| **体渲染** | volume rendering | 沿射线按透射率和密度对颜色加权积分；离散后就是从前往后的 alpha 合成。 | [NeRF · 3. 体渲染](/deep-learning/nerf/#3-体渲染) |
+| **透射率** | transmittance | 光沿射线走到某处还没被挡住的概率，等于负的光学厚度的指数。 | [NeRF · 3.1 密度和透射率](/deep-learning/nerf/#31-密度和透射率) |
+| **alpha 合成** | alpha compositing | 按不透明度把半透明图层从前往后叠加：每层贡献 Tα c，透射率乘以 1−α。 | [NeRF · 3.4 权重和 alpha 合成](/deep-learning/nerf/#34-权重和-alpha-合成) |
+| **频谱偏置** | spectral bias | 梯度下降训练的网络先学低频、难学高频；直接输入坐标的 MLP 因此学不出细节。 | [NeRF · 4.1 MLP 学不到高频](/deep-learning/nerf/#41-mlp-学不到高频) |
+| **傅里叶特征** | Fourier features | 把坐标映射到多个频率的 sin、cos 再输入 MLP；NeRF 的位置编码是它的一种。 | [NeRF · 4.2 编码公式](/deep-learning/nerf/#42-编码公式) |
+| **分层采样** | stratified sampling | 把区间等分成若干段、每段随机取一个点，比纯随机采样方差小。 | [NeRF · 5.1 分层采样](/deep-learning/nerf/#51-分层采样) |
+| **逆变换采样** | inverse transform sampling | 把均匀随机数代入目标分布 CDF 的逆函数，得到服从该分布的样本。 | [NeRF · 5.2 粗到细：逆 CDF 采样](/deep-learning/nerf/#52-粗到细逆-cdf-采样) |
 
 ## 训练与推理工程
 
