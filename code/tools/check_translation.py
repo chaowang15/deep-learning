@@ -90,6 +90,7 @@ def check(slug):
             probs.append(f"{slug}: code block {i} changed beyond comments/strings")
     no_code = re.sub(r"^```[\s\S]*?^```", "", b, flags=re.M)
     no_code = re.sub(r'lang="zh-CN"[^>]*>[^<]*', "", no_code)
+    no_code = re.sub(r"\]\([^)\s]*\)|href=\"[^\"]*\"", "", no_code)  # link targets (fallback links to Chinese pages)
     left = [m.group(0) for m in re.finditer(r".{0,20}" + CJK.pattern + r"+.{0,20}", no_code)]
     if left:
         probs.append(f"{slug}: {len(left)} spots with Chinese left, e.g. {left[:3]}")

@@ -18,6 +18,17 @@ plt.rcParams["axes.unicode_minus"] = False
 torch.manual_seed(0)
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FIG = os.path.join(ROOT, "assets", "nn-basics")
+# FIG_LANG=en writes English versions of the figures that have Chinese labels, as <name>-en.png.
+FIG_EN = os.environ.get("FIG_LANG") == "en"
+
+
+def tr(zh, en):
+    return en if FIG_EN else zh
+
+
+def figpath(name):
+    return os.path.join(FIG, name.replace(".png", "-en.png") if FIG_EN else name)
+
 os.makedirs(FIG, exist_ok=True)
 
 
@@ -135,9 +146,9 @@ def lr_at(s):
 fig, ax = plt.subplots(figsize=(5.6, 2.6), dpi=150)
 ax.plot(range(total), [lr_at(s) for s in range(total)], color="#2a6fdb", lw=2)
 ax.axvline(warm, color="#d0d5dd", ls="--", lw=1)
-ax.text(warm + 10, base * 0.05, "warmup 结束", color="#667085", fontsize=9)
+ax.text(warm + 10, base * 0.05, tr("warmup 结束", "end of warmup"), color="#667085", fontsize=9)
 ax.set_xlabel("step"); ax.set_ylabel("learning rate")
-fig.tight_layout(); fig.savefig(os.path.join(FIG, "warmup-cosine.png")); plt.close(fig)
+fig.tight_layout(); fig.savefig(figpath("warmup-cosine.png")); plt.close(fig)
 
 # EMA
 ema_w, w_ = 0.0, 1.0
@@ -199,9 +210,11 @@ rc = F.conv2d(F.interpolate(ones, scale_factor=2, mode="nearest"), torch.ones(1,
 print("    k3 s2 values:", sorted(set(ct3[0, 0, 2:-2, 2:-2].flatten().tolist())),
       " k4 s2 interior:", sorted(set(ct4[0, 0, 2:-2, 2:-2].flatten().tolist())))
 fig, axs = plt.subplots(1, 3, figsize=(7.6, 2.8), dpi=150)
-for a_, img, t in [(axs[0], ct3, "转置卷积 k=3, s=2"), (axs[1], ct4, "转置卷积 k=4, s=2"), (axs[2], rc, "最近邻放大 + 3×3 卷积")]:
+for a_, img, t in [(axs[0], ct3, tr("转置卷积 k=3, s=2", "transposed conv k=3, s=2")),
+                     (axs[1], ct4, tr("转置卷积 k=4, s=2", "transposed conv k=4, s=2")),
+                     (axs[2], rc, tr("最近邻放大 + 3×3 卷积", "nearest upsample + 3×3 conv"))]:
     a_.imshow(img[0, 0], cmap="Greys", vmin=0); a_.set_title(t, fontsize=9); a_.set_xticks([]); a_.set_yticks([])
-fig.tight_layout(); fig.savefig(os.path.join(FIG, "checkerboard.png")); plt.close(fig)
+fig.tight_layout(); fig.savefig(figpath("checkerboard.png")); plt.close(fig)
 
 # ---------- 9. normalization ----------
 xb = torch.randn(8, 6, 5, 5) * 3 + 1
@@ -302,10 +315,10 @@ fig, ax = plt.subplots(figsize=(6.4, 3.2), dpi=150)
 cols = {"plain": "#98a2b3", "residual": "#2a6fdb", "residual + LayerNorm": "#e0662b"}
 for (name, depth), (hist, acc, _) in depth_res.items():
     if depth == 32:
-        ax.plot([i * 25 for i in range(len(hist))], hist, color=cols[name], lw=2, label=f"{name}（val acc {acc:.2f}）")
-ax.set_yscale("log"); ax.set_xlabel("step"); ax.set_ylabel("train loss (log)"); ax.set_title("32 层 MLP，三分类螺旋数据", fontsize=10)
+        ax.plot([i * 25 for i in range(len(hist))], hist, color=cols[name], lw=2, label=tr(f"{name}（val acc {acc:.2f}）", f"{name} (val acc {acc:.2f})"))
+ax.set_yscale("log"); ax.set_xlabel("step"); ax.set_ylabel("train loss (log)"); ax.set_title(tr("32 层 MLP，三分类螺旋数据", "32-layer MLP, 3-class spiral data"), fontsize=10)
 ax.legend(frameon=False, fontsize=9)
-fig.tight_layout(); fig.savefig(os.path.join(FIG, "depth-residual.png")); plt.close(fig)
+fig.tight_layout(); fig.savefig(figpath("depth-residual.png")); plt.close(fig)
 
 # optimizers on a 4-layer residual MLP
 opt_res = {}

@@ -43,7 +43,7 @@ This post mainly follows Chapters 6–9 of the textbook by Goodfellow et al. [1]
 
 ## Background
 
-This section introduces the basic concepts used later, and works through one gradient descent step by hand on an example with a single parameter. Readers who are familiar with this material can go straight to [Section 0](#sec-0).
+This section introduces the basic concepts used later, and works through one gradient descent step by hand on an example with a single parameter. Readers who are familiar with this material can go straight to [Section 0](#0-roadmap).
 
 ### Prerequisites
 
@@ -58,11 +58,11 @@ The following words appear again and again, so we explain them first.
 - **Model and parameters.** A neural network is a function with parameters, $$f_\theta(x)$$: it takes an input $$x$$ (an image, a piece of text, a set of features) and outputs a prediction (class probabilities, a number, and so on). $$\theta$$ is the collective name for all the adjustable numbers in the network (weights and biases), called the **parameters**.
 - **Training and the loss function.** The **loss function** $$\mathcal{L}$$ uses one number to measure how far the prediction is from the true answer (the **label**); smaller is better. **Training** means repeatedly adjusting $$\theta$$ on a batch of labeled data to make the loss smaller.
 - **Gradient.** The **gradient** $$\partial\mathcal{L}/\partial\theta$$ of the loss with respect to the parameters is the vector (or an array with the same shape as the parameters) made of the partial derivatives of the loss with respect to each parameter. It says "how the loss changes if each parameter increases a little". The gradient points in the direction in which the loss grows fastest.
-- **Gradient descent.** Moving the parameters a small step along the negative gradient decreases the loss; doing this repeatedly is **gradient descent**. How far each step goes is controlled by the **learning rate** ([Section 6](#sec-6)).
+- **Gradient descent.** Moving the parameters a small step along the negative gradient decreases the loss; doing this repeatedly is **gradient descent**. How far each step goes is controlled by the **learning rate** ([Section 6](#6-optimizers-and-learning-rates)).
 - **Batch, mini-batch and epoch.** A group of samples fed into the network at once is a **batch**, and the number of samples is the batch size. Using only a small randomly drawn batch of data (a **mini-batch**) to estimate the gradient at each step is stochastic gradient descent (SGD). One complete pass over the whole training set is an **epoch**.
 - **Hyperparameters.** Quantities such as the learning rate, batch size, number of layers and width, which are set by a person beforehand and not learned by gradient descent, are called **hyperparameters**.
 - **Training, validation and test sets.** Data is usually split into three parts: the **training set** is used to update the parameters; the **validation set** does not take part in training and is used to choose hyperparameters and to decide when to stop training; the **test set** is used only once at the end, to report how the model performs on new data.
-- **Generalization and overfitting.** A model that does well on data it has not seen generalizes well. A model that does well on the training set but clearly worse on new data is **overfitting**; the methods that prevent overfitting are collectively called **regularization**, covered in [Section 7](#sec-7).
+- **Generalization and overfitting.** A model that does well on data it has not seen generalizes well. A model that does well on the training set but clearly worse on new data is **overfitting**; the methods that prevent overfitting are collectively called **regularization**, covered in [Section 7](#7-regularization-and-train--eval-modes).
 
 Every step of training is the same loop: the forward pass computes the prediction and the loss, the backward pass computes the gradient, and the gradient is then used to update the parameters.
 
@@ -96,7 +96,7 @@ The simplest "network" has a single parameter $$w$$: the prediction is $$\hat y 
 2. **Backward**: by the chain rule, $$\partial\mathcal{L}/\partial w = 2(wx - y)\cdot x = 2 \times (-2) \times 2 = -8$$. The gradient is negative, which means increasing $$w$$ makes the loss smaller.
 3. **Update**: $$w \leftarrow 0.5 - 0.1 \times (-8) = 1.3$$.
 
-The prediction after the update is $$1.3 \times 2 = 2.6$$, and the loss drops to $$(2.6 - 3)^2 = 0.16$$. A real network has thousands of parameters, and each step does exactly the same thing, except that the gradients are computed all at once with backpropagation ([Section 4](#sec-4)).
+The prediction after the update is $$1.3 \times 2 = 2.6$$, and the loss drops to $$(2.6 - 3)^2 = 0.16$$. A real network has thousands of parameters, and each step does exactly the same thing, except that the gradients are computed all at once with backpropagation ([Section 4](#4-backpropagation-and-autograd)).
 
 ### A minimal runnable example
 
@@ -119,19 +119,19 @@ print(f"{w.item():.2f} {((w * x - y) ** 2).item():.2f}")   # 1.30 0.16
 
 | Section | Content | Key points | Used mainly in |
 |---|---|---|---|
-| [2. MLPs and activation functions](#sec-2) | Linear layers, ReLU / GELU / SiLU, gated GLU | Without nonlinearity, many layers equal one layer | The feed-forward network in the Transformer, GEGLU in SD, SiLU in DiT |
-| [3. Output layers and losses](#sec-3) | softmax, cross-entropy, BCE, one-hot | Loss functions take logits | Classification, the contrastive loss in [the ViT and CLIP post](/deep-learning/en/vit-clip/), the GAN discriminator |
-| [4. Backpropagation](#sec-4) | Computation graph, hand-written gradients, gradient check, a minimal autograd | The chain rule; gradients accumulate by default | Understanding all training code |
-| [5. Initialization](#sec-5) | Xavier / Kaiming, zero initialization | Preserve the variance across layers; zero the last layer of a new branch | adaLN-Zero in [the DiT post](/deep-learning/en/dit/), zero convolution in [the ControlNet post](/deep-learning/en/controlnet/), B = 0 in [the LoRA post](/deep-learning/en/lora/) |
-| [6. Optimizers and learning rates](#sec-6) | SGD, Adam, AdamW, warmup + cosine, EMA | AdamW decouples weight decay | All training; diffusion models sample with EMA weights |
-| [7. Regularization](#sec-7) | Overfitting, L2 / L1 regularization, dropout, train / eval modes | Choose the regularization strength on the validation set | Condition dropout in CFG, all inference code |
-| [8. Convolution](#sec-8) | Size formula, receptive field, transposed convolution | Transposed convolution is not an inverse; watch for checkerboards | the U-Nets in [the VAE post](/deep-learning/en/generative-models-1-vae/), [the GAN post](/deep-learning/en/generative-models-2-gan/) and [the DDPM post](/deep-learning/en/ddpm-from-scratch/) |
-| [9. Residual connections](#sec-9) | ResBlock, why deep networks can be trained | Gradients have an identity path | All U-Nets and Transformers |
-| [10. Normalization](#sec-10) | BN / LN / GN / RMSNorm, conditional normalization | The only difference is which dimensions the statistics are computed over | GroupNorm in U-Net, LayerNorm in the Transformer, adaLN in DiT |
-| [11. Encoder-decoder structures](#sec-11) | AutoEncoder, U-Net | Skip connections preserve high-resolution detail | [the VAE post](/deep-learning/en/generative-models-1-vae/), [the LDM post](/deep-learning/en/latent-diffusion/), the backbone of diffusion models |
-| [12. Sequences and embeddings](#sec-12) | Embedding, RNN | A lookup = a one-hot times a matrix | [the Transformer post](/deep-learning/en/transformer-study/) |
-| [13. The training loop](#sec-13) | Minimal NumPy and PyTorch training loops side by side, a complete training-script skeleton, and finally code checks | Forward, backward, update, zero the gradients | All experiment code |
-| [14](#sec-14)–[16](#sec-16) | Summary, self-check, key takeaways | | |
+| [2. MLPs and activation functions](#2-mlps-and-activation-functions) | Linear layers, ReLU / GELU / SiLU, gated GLU | Without nonlinearity, many layers equal one layer | The feed-forward network in the Transformer, GEGLU in SD, SiLU in DiT |
+| [3. Output layers and losses](#3-output-layers-and-loss-functions) | softmax, cross-entropy, BCE, one-hot | Loss functions take logits | Classification, the contrastive loss in [the ViT and CLIP post](/deep-learning/vit-clip/), the GAN discriminator |
+| [4. Backpropagation](#4-backpropagation-and-autograd) | Computation graph, hand-written gradients, gradient check, a minimal autograd | The chain rule; gradients accumulate by default | Understanding all training code |
+| [5. Initialization](#5-parameter-initialization) | Xavier / Kaiming, zero initialization | Preserve the variance across layers; zero the last layer of a new branch | adaLN-Zero in [the DiT post](/deep-learning/dit/), zero convolution in [the ControlNet post](/deep-learning/controlnet/), B = 0 in [the LoRA post](/deep-learning/lora/) |
+| [6. Optimizers and learning rates](#6-optimizers-and-learning-rates) | SGD, Adam, AdamW, warmup + cosine, EMA | AdamW decouples weight decay | All training; diffusion models sample with EMA weights |
+| [7. Regularization](#7-regularization-and-train--eval-modes) | Overfitting, L2 / L1 regularization, dropout, train / eval modes | Choose the regularization strength on the validation set | Condition dropout in CFG, all inference code |
+| [8. Convolution](#8-convolutional-neural-networks) | Size formula, receptive field, transposed convolution | Transposed convolution is not an inverse; watch for checkerboards | the U-Nets in [the VAE post](/deep-learning/generative-models-1-vae/), [the GAN post](/deep-learning/generative-models-2-gan/) and [the DDPM post](/deep-learning/ddpm-from-scratch/) |
+| [9. Residual connections](#9-residual-connections) | ResBlock, why deep networks can be trained | Gradients have an identity path | All U-Nets and Transformers |
+| [10. Normalization](#10-normalization) | BN / LN / GN / RMSNorm, conditional normalization | The only difference is which dimensions the statistics are computed over | GroupNorm in U-Net, LayerNorm in the Transformer, adaLN in DiT |
+| [11. Encoder-decoder structures](#11-encoder-decoder-structures) | AutoEncoder, U-Net | Skip connections preserve high-resolution detail | [the VAE post](/deep-learning/generative-models-1-vae/), [the LDM post](/deep-learning/latent-diffusion/), the backbone of diffusion models |
+| [12. Sequences and embeddings](#12-sequences-and-embeddings) | Embedding, RNN | A lookup = a one-hot times a matrix | [the Transformer post](/deep-learning/en/transformer-study/) |
+| [13. The training loop](#13-a-complete-training-loop) | Minimal NumPy and PyTorch training loops side by side, a complete training-script skeleton, and finally code checks | Forward, backward, update, zero the gradients | All experiment code |
+| [14](#14-summary)–[16](#16-key-takeaways) | Summary, self-check, key takeaways | | |
 
 ## 1. Notation
 
@@ -160,7 +160,7 @@ Conventions for the code blocks: a code block with a NumPy implementation is div
 
 ## 2. MLPs and activation functions
 
-This section introduces the most basic network structure, the **multilayer perceptron** (MLP). It is made of linear layers and activation functions stacked alternately, and it appears in the feed-forward layers of the Transformer (see [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#sec-4.1)) and in the time-embedding network of diffusion models.
+This section introduces the most basic network structure, the **multilayer perceptron** (MLP). It is made of linear layers and activation functions stacked alternately, and it appears in the feed-forward layers of the Transformer (see [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#41-the-transformer-flow-chart)) and in the time-embedding network of diffusion models.
 
 ### 2.1 Linear layers
 
@@ -232,7 +232,7 @@ print(np.abs(mlp(x.numpy(), W1, b1, W2, b2) - net(x).detach().numpy()).max())
 
 ### 2.3 Common activation functions
 
-An **activation function** is a nonlinear function applied elementwise, placed after a linear layer. Early networks often used sigmoid and tanh; today CNNs default to ReLU, and Transformers and diffusion models mostly use the smoother GELU and SiLU. In the table below, $$z$$ is the input of the activation function (a real number, usually one output of a linear layer) and $$e \approx 2.718$$ is the natural constant. **Saturation** in the table means that when the absolute value of the input is large, the function is almost flat, its derivative is close to 0, and gradients cannot pass through ([Section 4.3](#sec-4.3)):
+An **activation function** is a nonlinear function applied elementwise, placed after a linear layer. Early networks often used sigmoid and tanh; today CNNs default to ReLU, and Transformers and diffusion models mostly use the smoother GELU and SiLU. In the table below, $$z$$ is the input of the activation function (a real number, usually one output of a linear layer) and $$e \approx 2.718$$ is the natural constant. **Saturation** in the table means that when the absolute value of the input is large, the function is almost flat, its derivative is close to 0, and gradients cannot pass through ([Section 4.3](#43-vanishing-and-exploding-gradients)):
 
 | Activation | Formula | Properties | Used in |
 |---|---|---|---|
@@ -257,7 +257,7 @@ $$
 
 Here $$x$$ is the input of this layer (one token or sample per row); $$W_a$$ and $$W_b$$ are two weight matrices of the same shape, each mapping $$x$$ to the hidden width (biases are omitted here); $$\sigma$$ is an activation function, and $$\sigma(xW_b)$$ is the "valve", where each component decides how much of the corresponding component of $$xW_a$$ passes; $$\odot$$ is the elementwise product.
 
-With GELU as $$\sigma$$ we get **GEGLU** (the feed-forward network in [the Stable Diffusion post, Section 6.3](/deep-learning/en/stable-diffusion/#sec-6.3)), and with SiLU we get **SwiGLU** (LLMs such as LLaMA; why it is used, how to choose the hidden width and a full implementation are in [the Llama post, Section 5](/deep-learning/en/gpt2-to-llama/#sec-5)) [[10]](#ref-10).
+With GELU as $$\sigma$$ we get **GEGLU** (the feed-forward network in [the Stable Diffusion post, Section 6.3](/deep-learning/stable-diffusion/#63-前馈网络geglu和-basictransformerblock)), and with SiLU we get **SwiGLU** (LLMs such as LLaMA; why it is used, how to choose the hidden width and a full implementation are in [the Llama post, Section 5](/deep-learning/gpt2-to-llama/#5-swiglu)) [[10]](#ref-10).
 
 Below we write each activation function and SwiGLU in NumPy and compare them with the PyTorch built-ins. NumPy has no error function erf, so GELU uses the common tanh approximation, which differs from the exact $$z\,\Phi(z)$$ by at most about $$4 \times 10^{-4}$$; PyTorch selects this approximation with `F.gelu(x, approximate="tanh")`.
 
@@ -316,7 +316,7 @@ $$
 
 $$\max_j z_j$$ is the largest of the $$K$$ logits. After subtracting it, the largest exponent is $$e^0 = 1$$, which cannot overflow; the numerator and denominator were both multiplied by $$e^{-\max_j z_j}$$, so the result is unchanged. `torch.softmax` and `log_softmax` both do this internally.
 
-**Temperature.** In $$\operatorname{softmax}(z/\tau)$$, $$\tau > 0$$ is called the temperature: $$\tau < 1$$ magnifies the differences between logits and makes the distribution sharper; $$\tau > 1$$ shrinks the differences and makes it flatter. The learnable temperature of CLIP (see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#sec-3)) and the temperature used when sampling from language models are both this $$\tau$$.
+**Temperature.** In $$\operatorname{softmax}(z/\tau)$$, $$\tau > 0$$ is called the temperature: $$\tau < 1$$ magnifies the differences between logits and makes the distribution sharper; $$\tau > 1$$ shrinks the differences and makes it flatter. The learnable temperature of CLIP (see [the ViT and CLIP post, Section 3](/deep-learning/vit-clip/#3-clip)) and the temperature used when sampling from language models are both this $$\tau$$.
 
 The NumPy implementation below also has a `log_softmax`: cross-entropy (Section 3.2) needs the logarithm of softmax, and computing softmax first and then taking the log gives $$\log 0 = -\infty$$ when a probability is very small. So we compute it directly as $$\log\operatorname{softmax}(z)_k = z_k - \log\sum_j e^{z_j}$$, where $$\log\sum_j e^{z_j}$$ is likewise computed after subtracting the maximum (this trick is called log-sum-exp).
 
@@ -363,7 +363,7 @@ $$
 
 Here $$z$$ is the logits of one sample and $$y$$ is its true class index; $$\mathbb{1}[k = y]$$ is the indicator function, equal to 1 when $$k = y$$ and 0 otherwise, which is exactly entry $$k$$ of the one-hot vector; $$\log$$ is the natural logarithm. Only the term with $$k = y$$ in the sum is nonzero, so it simplifies to the form on the far right. The loss of a batch is the average of the losses of its $$B$$ samples.
 
-The closer the probability the model gives to the correct class is to 1, the closer the loss is to 0. It is also the negative log-likelihood under a categorical distribution assumption; see [the math foundations post, Section 6.1](/deep-learning/en/math-foundation/#sec-6.1) and [Section 7](/deep-learning/en/math-foundation/#sec-7).
+The closer the probability the model gives to the correct class is to 1, the closer the loss is to 0. It is also the negative log-likelihood under a categorical distribution assumption; see [the math foundations post, Section 6.1](/deep-learning/en/math-foundation/#61-entropy-and-cross-entropy) and [Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation).
 
 PyTorch's `F.cross_entropy(logits, y)` **takes logits and integer labels** and does `log_softmax` internally; do not apply softmax yourself first and then pass the result in.
 
@@ -412,7 +412,7 @@ $$
 
 Here $$z$$ is the logit of this output (a real number), $$\hat p \in (0, 1)$$ is the predicted probability of "yes", and $$y \in \{0, 1\}$$ is the true answer. When $$y = 1$$ the loss is $$-\log\hat p$$, and when $$y = 0$$ it is $$-\log(1 - \hat p)$$, which amounts to cross-entropy with just two classes.
 
-The discriminator loss of a GAN is BCE (see [the GAN post, Section 3](/deep-learning/en/generative-models-2-gan/#sec-3)). You should use `F.binary_cross_entropy_with_logits(logits, y)`: it fuses the sigmoid and the log, and stays accurate when the logits are large. Substituting $$\hat p = 1/(1 + e^{-z})$$ into Eq. (8) and simplifying gives an equivalent form that cannot overflow:
+The discriminator loss of a GAN is BCE (see [the GAN post, Section 3](/deep-learning/generative-models-2-gan/#3-gan-原理和推导)). You should use `F.binary_cross_entropy_with_logits(logits, y)`: it fuses the sigmoid and the log, and stays accurate when the logits are large. Substituting $$\hat p = 1/(1 + e^{-z})$$ into Eq. (8) and simplifying gives an equivalent form that cannot overflow:
 
 $$
 \mathcal{L}_{\text{BCE}} = \max(z, 0) - z\,y + \log\big(1 + e^{-\lvert z\rvert}\big),
@@ -540,10 +540,10 @@ print(max(np.abs(g - p.grad.numpy()).max() for g, p in zip(grads, P)))
 
 ### 4.2 A few autograd behaviors
 
-**autograd** is the mechanism by which PyTorch performs backpropagation automatically: during the forward computation it records the computation graph, and when `backward()` is called it computes all the gradients along the graph. It does for us everything we did by hand in [Section 4.1](#sec-4.1) (for how it works see [Section 4.4](#sec-4.4)). The following behaviors are used often in training code:
+**autograd** is the mechanism by which PyTorch performs backpropagation automatically: during the forward computation it records the computation graph, and when `backward()` is called it computes all the gradients along the graph. It does for us everything we did by hand in [Section 4.1](#41-the-computation-graph-and-the-chain-rule) (for how it works see [Section 4.4](#44-implementing-a-minimal-autograd-from-scratch)). The following behaviors are used often in training code:
 
 - Operations involving tensors with `requires_grad=True` are recorded in the computation graph; `loss.backward()` writes the gradients into the `.grad` of every **leaf tensor**. A leaf tensor is a tensor created directly by the user and not obtained from operations on other tensors; the parameters of a model are all leaf tensors.
-- **Gradients accumulate**: if `backward()` is called twice in a row, `.grad` is the sum of the two. This is why `optimizer.zero_grad()` is needed before every training step. The gradient accumulation in [the large-scale training post, Section 2.3](/deep-learning/en/large-scale-training/#sec-2.3) makes use of exactly this.
+- **Gradients accumulate**: if `backward()` is called twice in a row, `.grad` is the sum of the two. This is why `optimizer.zero_grad()` is needed before every training step. The gradient accumulation in [the large-scale training post, Section 2.3](/deep-learning/large-scale-training/#23-梯度累积) makes use of exactly this.
 - Operations inside `with torch.no_grad():` do not build a graph; it is used for inference and EMA updates, and saves memory.
 - `x.detach()` returns a tensor that shares data but cuts off the gradient. When training the discriminator of a GAN, calling `detach()` on the generated fake images keeps the discriminator's loss from passing gradients into the generator.
 
@@ -555,7 +555,7 @@ print(w.grad)          # 6.0, not 3.0
 
 ### 4.3 Vanishing and exploding gradients
 
-By the chain rule, the gradient of the first layer of a deep network is a product of many Jacobian matrices ([Section 4.1](#sec-4.1)). If each layer shrinks the gradient a little, after dozens of layers it is close to 0 (**vanishing gradients**); if each enlarges it a little, it becomes `inf` (**exploding gradients**). The derivatives of sigmoid and tanh are close to 0 in the saturated region, which is the main reason early deep networks were hard to train. The remedies are spread over the following sections: proper initialization ([Section 5](#sec-5)), residual connections ([Section 9](#sec-9)), normalization ([Section 10](#sec-10)), and **gradient clipping**: concatenate the gradients of all parameters into one vector $$g$$, and when the total norm exceeds a threshold $$c$$, scale it down as a whole, which keeps any single update from being too large:
+By the chain rule, the gradient of the first layer of a deep network is a product of many Jacobian matrices ([Section 4.1](#41-the-computation-graph-and-the-chain-rule)). If each layer shrinks the gradient a little, after dozens of layers it is close to 0 (**vanishing gradients**); if each enlarges it a little, it becomes `inf` (**exploding gradients**). The derivatives of sigmoid and tanh are close to 0 in the saturated region, which is the main reason early deep networks were hard to train. The remedies are spread over the following sections: proper initialization ([Section 5](#5-parameter-initialization)), residual connections ([Section 9](#9-residual-connections)), normalization ([Section 10](#10-normalization)), and **gradient clipping**: concatenate the gradients of all parameters into one vector $$g$$, and when the total norm exceeds a threshold $$c$$, scale it down as a whole, which keeps any single update from being too large:
 
 <span id="eq-11"></span>
 
@@ -595,7 +595,7 @@ The mechanism behind autograd is not complicated, and a usable version can be wr
 
 1. **Build the graph during the forward pass.** Each operation (add, multiply, tanh, …) returns a new node `out`, remembers which nodes it was computed from (`_parents`), and attaches a `_backward` function that spells out the local derivative of this operation, that is, the $$\partial y/\partial x$$ in [Eq. (9)](#eq-9).
 2. **Call them in topological order during the backward pass.** `backward()` first does a **topological sort** of the computation graph: it arranges the nodes in a list so that every node comes after the input nodes it was computed from. Then it walks backward from the loss, calling each node's `_backward` in turn, multiplying `out.grad` (the gradient of the loss with respect to `out`) by the local derivative and adding the result to the `.grad` of the input nodes. Walking backward guarantees that when a node is processed, all the later nodes that use it have already passed their gradients back.
-3. **Gradients accumulate with `+=`.** A node may be used several times (`x1` in the example below), and its gradient is the sum of the gradients passed back along each path. This is also why PyTorch's `.grad` accumulates by default ([Section 4.2](#sec-4.2)).
+3. **Gradients accumulate with `+=`.** A node may be used several times (`x1` in the example below), and its gradient is the sum of the gradients passed back along each path. This is also why PyTorch's `.grad` accumulates by default ([Section 4.2](#42-a-few-autograd-behaviors)).
 
 ```python
 import math
@@ -666,7 +666,7 @@ for name, v in dict(x1=x1, x2=x2, w1=w1, w2=w2, b=b).items():
     print(name, v.grad, t[name].grad.item())     # the two columns are the same
 ```
 
-PyTorch's autograd builds on this by replacing the nodes with tensors, writing each operation's `_backward` in matrix form (for example the two rules for linear layers in the table in [Section 4.1](#sec-4.1)), and adding a GPU implementation; the principle is the same.
+PyTorch's autograd builds on this by replacing the nodes with tensors, writing each operation's `_backward` in matrix form (for example the two rules for linear layers in the table in [Section 4.1](#41-the-computation-graph-and-the-chain-rule)), and adding a GPU implementation; the principle is the same.
 
 ## 5. Parameter initialization
 
@@ -735,11 +735,11 @@ print(nn.init.kaiming_normal_(w, nonlinearity="relu").std().item(),
 
 When adding a new branch to a network that has already been trained, we often **initialize the last layer of the branch to 0**. The output of the new branch is then 0 at the start of training, the whole network is exactly the same as before, and training starts from a known good point. Several examples on this site:
 
-- adaLN-Zero in [the DiT post](/deep-learning/en/dit/): the gating coefficient of every block is initialized to 0, so each block is an identity map at the start.
-- The zero convolution in [the ControlNet post](/deep-learning/en/controlnet/): at the start, the control branch has no effect at all on the frozen U-Net.
-- $$B = 0$$ in [the LoRA post](/deep-learning/en/lora/): $$\Delta W = BA$$ is 0 at the start.
+- adaLN-Zero in [the DiT post](/deep-learning/dit/): the gating coefficient of every block is initialized to 0, so each block is an identity map at the start.
+- The zero convolution in [the ControlNet post](/deep-learning/controlnet/): at the start, the control branch has no effect at all on the frozen U-Net.
+- $$B = 0$$ in [the LoRA post](/deep-learning/lora/): $$\Delta W = BA$$ is 0 at the start.
 
-Note that we cannot initialize **all** layers to 0: the neurons of the same layer (each output component) would get exactly the same gradient, stay the same after the update, and remain identical forever, so the whole layer is equivalent to a single neuron; this is called the failure to break symmetry. One role of random initialization is to make every neuron different at the start. The examples above zero only the last layer, while the earlier layers are still randomly initialized, so gradients can flow; see [the ControlNet post, Section 3.4](/deep-learning/en/controlnet/#sec-3.4).
+Note that we cannot initialize **all** layers to 0: the neurons of the same layer (each output component) would get exactly the same gradient, stay the same after the update, and remain identical forever, so the whole layer is equivalent to a single neuron; this is called the failure to break symmetry. One role of random initialization is to make every neuron different at the start. The examples above zero only the last layer, while the earlier layers are still randomly initialized, so gradients can flow; see [the ControlNet post, Section 3.4](/deep-learning/controlnet/#34-全零的权重为什么还能学).
 
 ## 6. Optimizers and learning rates
 
@@ -791,9 +791,9 @@ $$
 \theta \leftarrow \theta - \eta\lambda\theta. \tag{16}
 $$
 
-Here $$\lambda$$ is the weight decay coefficient (commonly 0.01 to 0.1), which shrinks the parameters to $$1 - \eta\lambda$$ times their value at each step. For the relation between weight decay and "L2 regularization" see [Section 7.2](#sec-7.2).
+Here $$\lambda$$ is the weight decay coefficient (commonly 0.01 to 0.1), which shrinks the parameters to $$1 - \eta\lambda$$ times their value at each step. For the relation between weight decay and "L2 regularization" see [Section 7.2](#72-regularization-l2-and-l1).
 
-This is now the default optimizer for training Transformers and diffusion models. Adam stores two extra states, $$m$$ and $$v$$, for every parameter, which is the main reason optimizer states take up so much GPU memory for large models ([the large-scale training post, Section 2.1](/deep-learning/en/large-scale-training/#sec-2.1)).
+This is now the default optimizer for training Transformers and diffusion models. Adam stores two extra states, $$m$$ and $$v$$, for every parameter, which is the main reason optimizer states take up so much GPU memory for large models ([the large-scale training post, Section 2.1](/deep-learning/large-scale-training/#21-显存账本)).
 
 Below we write SGD with momentum and AdamW in NumPy, give the same sequence of random gradients to them and to `torch.optim`, and the parameter trajectories are exactly the same:
 
@@ -855,7 +855,7 @@ $$
 Here $$s$$ is the current training step, $$\eta(s)$$ is the learning rate used at step $$s$$, $$\eta_{\max}$$ is the maximum learning rate, $$s_{\text{warm}}$$ is the number of warmup steps, and $$S$$ is the total number of steps. In the cosine part, the fraction $$\frac{s - s_{\text{warm}}}{S - s_{\text{warm}}}$$ grows from 0 to 1, $$\cos$$ falls from 1 to $$-1$$, and the whole bracket multiplied by $$\frac12$$ falls smoothly from 1 to 0.
 
 <figure>
-<img src="/deep-learning/assets/nn-basics/warmup-cosine.png" alt="Learning-rate curve of warmup plus cosine decay" style="max-width:520px">
+<img src="/deep-learning/assets/nn-basics/warmup-cosine-en.png" alt="Learning-rate curve of warmup plus cosine decay" style="max-width:520px">
 <figcaption>The schedule curve for 1000 total steps, 100 warmup steps and a maximum learning rate of 1e-3.</figcaption>
 </figure>
 
@@ -932,7 +932,7 @@ The more parameters a model has and the less training data there is, the easier 
 
 ### 7.2 Regularization: L2 and L1
 
-**Regularization** broadly refers to modifications of the model or the training procedure made to reduce the generalization error (rather than the training error) [[1]](#ref-1). Note that it is a different thing from **normalization** in [Section 10](#sec-10): normalization is a kind of layer in the network that adjusts activations to a fixed mean and variance, while regularization is a class of methods for preventing overfitting. The two words sound alike, but they are completely different things.
+**Regularization** broadly refers to modifications of the model or the training procedure made to reduce the generalization error (rather than the training error) [[1]](#ref-1). Note that it is a different thing from **normalization** in [Section 10](#10-normalization): normalization is a kind of layer in the network that adjusts activations to a fixed mean and variance, while regularization is a class of methods for preventing overfitting. The two words sound alike, but they are completely different things.
 
 The most direct regularization is to add a **penalty term** to the loss that penalizes overly large parameters:
 
@@ -994,7 +994,7 @@ $$
 \theta \leftarrow \theta - \eta\,(g + \lambda\theta) = (1 - \eta\lambda)\,\theta - \eta\,g,
 $$
 
-that is, "first shrink the parameters by multiplying them by $$1 - \eta\lambda$$, then take a normal gradient step", which is exactly weight decay ([Eq. (16)](#eq-16)). So for SGD the two are exactly equivalent. But for Adam, the $$\lambda\theta$$ added to the gradient is scaled by $$\sqrt{\hat v}$$ together with the gradient, so parameters with large gradients are decayed less, and the two are no longer equivalent; this is why AdamW takes weight decay out separately ([Section 6.1](#sec-6.1)). Deep learning frameworks usually do not write an L2 term in the loss but set `weight_decay` in the optimizer instead.
+that is, "first shrink the parameters by multiplying them by $$1 - \eta\lambda$$, then take a normal gradient step", which is exactly weight decay ([Eq. (16)](#eq-16)). So for SGD the two are exactly equivalent. But for Adam, the $$\lambda\theta$$ added to the gradient is scaled by $$\sqrt{\hat v}$$ together with the gradient, so parameters with large gradients are decayed less, and the two are no longer equivalent; this is why AdamW takes weight decay out separately ([Section 6.1](#61-from-sgd-to-adamw)). Deep learning frameworks usually do not write an L2 term in the loss but set `weight_decay` in the optimizer instead.
 
 ```python
 # With gradient descent, L2 regularization just adds a term λθ to the gradient;
@@ -1028,7 +1028,7 @@ The meaning of each symbol:
 
 At inference time dropout does nothing ($$h' = h$$). Because we already divided by $$1 - p$$ during training, the expectations of the outputs in the two phases agree, and no further scaling is needed at inference (this way of writing it is called inverted dropout, and it is how PyTorch implements it).
 
-Why does it prevent overfitting? Every neuron may be randomly switched off, so the network cannot rely on a specific combination of a few neurons and can only learn more distributed, more robust features; it can also be seen as training many sub-networks that share parameters at the same time, and averaging them at inference. The "dropping the condition with 10% probability" during classifier-free guidance training of diffusion models uses the same idea on the conditioning input ([the DDPM post, Section 9.2](/deep-learning/en/ddpm-from-scratch/#sec-9.2)).
+Why does it prevent overfitting? Every neuron may be randomly switched off, so the network cannot rely on a specific combination of a few neurons and can only learn more distributed, more robust features; it can also be seen as training many sub-networks that share parameters at the same time, and averaging them at inference. The "dropping the condition with 10% probability" during classifier-free guidance training of diffusion models uses the same idea on the conditioning input ([the DDPM post, Section 9.2](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)).
 
 ```python
 # ---------- NumPy ----------
@@ -1058,20 +1058,20 @@ print(d(ht).equal(ht), np.array_equal(dropout(h, 0.3, training=False), h))
 
 Besides the two above, the following methods also count as regularization. None of them changes the network structure; they change only the data or the training procedure:
 
-- **Data augmentation**: during training, apply random, label-preserving transformations to each sample, for example random flips, crops and color changes of images, which amounts to getting more training data for free. [The ViT and CLIP post, Section 4.2](/deep-learning/en/vit-clip/#sec-4.2) observes that horizontal flipping makes the positional embeddings learn left-right symmetry.
+- **Data augmentation**: during training, apply random, label-preserving transformations to each sample, for example random flips, crops and color changes of images, which amounts to getting more training data for free. [The ViT and CLIP post, Section 4.2](/deep-learning/vit-clip/#42-位置编码学到了什么) observes that horizontal flipping makes the positional embeddings learn left-right symmetry.
 - **Early stopping**: compute the validation error periodically during training, stop training when the validation error no longer decreases (overfitting begins), and take the parameters saved when the validation error was lowest.
 - **Label smoothing**: replace the one-hot target with "$$1 - \varepsilon$$ for the correct class and the rest $$\varepsilon$$ divided evenly", which keeps the model from being overconfident; see [Eq. (7)](#eq-7).
 - **More data**: the most fundamental remedy. The more data there is, the harder it is to overfit, which is also why large models, despite having a huge number of parameters, rarely overfit badly on massive data.
 
 ### 7.5 train / eval modes
 
-Dropout behaves differently during training and inference, and so does BatchNorm ([Section 10.1](#sec-10.1)). PyTorch switches between the two modes with `model.train()` and `model.eval()`: they recursively set the `training` flag of every submodule, and layers such as dropout use it to decide how to compute.
+Dropout behaves differently during training and inference, and so does BatchNorm ([Section 10.1](#101-four-kinds-of-normalization)). PyTorch switches between the two modes with `model.train()` and `model.eval()`: they recursively set the `training` flag of every submodule, and layers such as dropout use it to decide how to compute.
 
-What `model.train()` and `model.eval()` switch is the behavior of these layers, **which has nothing to do with whether gradients are computed**. At inference time you need to write both `model.eval()` and `torch.no_grad()`: the former changes the behavior of the layers and the latter turns off the computation graph ([Section 4.2](#sec-4.2)). If you forget `model.eval()`, dropout still drops values randomly, and the same input gives a different output every time.
+What `model.train()` and `model.eval()` switch is the behavior of these layers, **which has nothing to do with whether gradients are computed**. At inference time you need to write both `model.eval()` and `torch.no_grad()`: the former changes the behavior of the layers and the latter turns off the computation graph ([Section 4.2](#42-a-few-autograd-behaviors)). If you forget `model.eval()`, dropout still drops values randomly, and the same input gives a different output every time.
 
 ## 8. Convolutional neural networks
 
-The **convolutional neural network** (CNN) is the standard structure for processing images, and the U-Net of diffusion models, the VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#sec-4)) and the GAN are all built from convolution layers. This section covers the computation and size formula of the convolution layer, downsampling and receptive fields, and the transposed convolution used to enlarge feature maps.
+The **convolutional neural network** (CNN) is the standard structure for processing images, and the U-Net of diffusion models, the VAE (see [the VAE post, Section 4](/deep-learning/generative-models-1-vae/#4-vae-原理推导)) and the GAN are all built from convolution layers. This section covers the computation and size formula of the convolution layer, downsampling and receptive fields, and the transposed convolution used to enlarge feature maps.
 
 ### 8.1 The convolution layer
 
@@ -1181,7 +1181,7 @@ print(np.abs(avgpool2d(x.numpy()[0]) - F.avg_pool2d(x, 2).numpy()[0]).max())
 
 The decoder of a U-Net and the generators of VAEs and GANs all need to enlarge feature maps, and they commonly use the **transposed convolution** (also often called deconvolution, but it is not the inverse of convolution).
 
-**What it is.** A convolution is a linear map: flatten the input feature map into a vector $$x$$ and the output into a vector $$y$$, and it can be written as the matrix multiplication $$y = Cx$$, where the matrix $$C$$ is made by arranging the weights of the convolution kernel by position (the im2col in [Section 8.1](#sec-8.1) is constructing it). A transposed convolution uses the transpose of this matrix: $$x' = C^\top y$$. If a convolution maps $$n \times n$$ to $$m \times m$$, the transposed convolution with the same parameters maps $$m \times m$$ back to $$n \times n$$. It restores only the **shape**, not the values: $$C^\top C \ne I$$. $$C^\top$$ is also exactly the operation used when a convolution computes its gradient with respect to the input, so transposed convolution = the backward pass of convolution.
+**What it is.** A convolution is a linear map: flatten the input feature map into a vector $$x$$ and the output into a vector $$y$$, and it can be written as the matrix multiplication $$y = Cx$$, where the matrix $$C$$ is made by arranging the weights of the convolution kernel by position (the im2col in [Section 8.1](#81-the-convolution-layer) is constructing it). A transposed convolution uses the transpose of this matrix: $$x' = C^\top y$$. If a convolution maps $$n \times n$$ to $$m \times m$$, the transposed convolution with the same parameters maps $$m \times m$$ back to $$n \times n$$. It restores only the **shape**, not the values: $$C^\top C \ne I$$. $$C^\top$$ is also exactly the operation used when a convolution computes its gradient with respect to the input, so transposed convolution = the backward pass of convolution.
 
 **An intuitive way to do it.** With stride $$s$$, it amounts to first inserting $$s - 1$$ zeros between adjacent pixels of the input, then padding $$k - 1 - p$$ rings of 0 around the outside, and then doing an ordinary stride-1 convolution. So the stride of a transposed convolution means "how much to spread the input apart", and the larger the padding, the smaller the output, which is exactly the opposite of the meaning in an ordinary convolution [[6]](#ref-6). The output size is:
 
@@ -1248,10 +1248,10 @@ print(x_rec.shape, ((x_rec - x).norm() / x.norm()))
 **Checkerboard artifacts** [[7]](#ref-7). When the kernel size is not divisible by the stride, different positions of the output are overlapped a different number of times: with an all-ones 3×3 kernel and stride 2 applied to an all-ones input, the interior values of the output alternate between 1, 2 and 4, forming a checkerboard. With kernel 4 and stride 2, every interior position is overlapped 4 times and the output is uniform. The network can learn to cancel this unevenness, but it is hard to eliminate completely, and a fine grid texture is often visible in generated images. Common remedies:
 
 1. Make the kernel size divisible by the stride, for example $$k = 4, s = 2$$;
-2. **Upsample by interpolation first, then apply an ordinary convolution** (nearest-neighbor or bilinear upscaling + a 3×3 convolution). The U-Net and the VAE decoder of Stable Diffusion both take this approach (see [the overview of the full pipeline in the Stable Diffusion post](/deep-learning/en/stable-diffusion/)).
+2. **Upsample by interpolation first, then apply an ordinary convolution** (nearest-neighbor or bilinear upscaling + a 3×3 convolution). The U-Net and the VAE decoder of Stable Diffusion both take this approach (see [the overview of the full pipeline in the Stable Diffusion post](/deep-learning/stable-diffusion/)).
 
 <figure>
-<img src="/deep-learning/assets/nn-basics/checkerboard.png" alt="Results of three upsampling methods applied to an all-ones input">
+<img src="/deep-learning/assets/nn-basics/checkerboard-en.png" alt="Results of three upsampling methods applied to an all-ones input">
 <figcaption>Three kinds of 2× upsampling applied to a 6×6 all-ones input (darker color means larger value). The transposed convolution with k=3, s=2 shows a checkerboard alternating between 1, 2 and 4; k=4, s=2 is uniform in the interior; nearest-neighbor upscaling followed by a 3×3 convolution is also uniform, with differences only at the edges because of the padding.</figcaption>
 </figure>
 
@@ -1279,7 +1279,7 @@ $$
 
 Here $$\partial F/\partial x$$ is the Jacobian matrix of the branch $$F$$, and $$I$$ is the identity matrix (1 on the diagonal and 0 elsewhere, which leaves any vector unchanged), corresponding to the derivative of the shortcut $$y = x$$. Even if the gradient of $$F$$ is very small, the identity term $$I$$ guarantees that the gradient is passed back to the earlier layers intact, and the gradient no longer vanishes as products accumulate with depth. From another angle: if an extra layer is useless, it only needs to learn $$F = 0$$, so making the network deeper does not make it worse. ResNet used it to train networks of 152 layers; all the U-Nets and Transformers afterward are stacked from residual blocks.
 
-The ResBlock in a diffusion U-Net is usually written as "normalization → activation → convolution" twice, plus the input; when the input and output have different numbers of channels, the shortcut branch uses a 1×1 convolution to align the channels ([the DDPM post, Section 5.3](/deep-learning/en/ddpm-from-scratch/#sec-5.3)).
+The ResBlock in a diffusion U-Net is usually written as "normalization → activation → convolution" twice, plus the input; when the input and output have different numbers of channels, the shortcut branch uses a 1×1 convolution to align the channels ([the DDPM post, Section 5.3](/deep-learning/ddpm-from-scratch/#53-带时间条件的残差块timeresblock)).
 
 **A small experiment: depth, residuals and normalization.** Again on the spiral data, we compare three kinds of MLP: plain stacking (plain), a residual on every layer (residual), and residuals with a LayerNorm before each branch (pre-norm, the standard form in Transformers). Width 64, trained with Adam for 1500 steps.
 
@@ -1293,7 +1293,7 @@ The ResBlock in a diffusion U-Net is usually written as "normalization → activ
 | residual + LayerNorm | 32 | 0.66 | 0.049 | 0.986 |
 
 <figure>
-<img src="/deep-learning/assets/nn-basics/depth-residual.png" alt="Training loss of three architectures at 32 layers" style="max-width:620px">
+<img src="/deep-learning/assets/nn-basics/depth-residual-en.png" alt="Training loss of three architectures at 32 layers" style="max-width:620px">
 <figcaption>At 32 layers, the gradient of the plain MLP has already vanished at initialization (first-layer gradient 2e-14), the loss stalls at ln 3 ≈ 1.10, and the accuracy equals random guessing; with residuals it can be trained, but the initial gradient and loss are both very large (the loss starts at about 150); adding LayerNorm brings the initial gradient and loss back to a normal range.</figcaption>
 </figure>
 
@@ -1333,7 +1333,7 @@ The interactive figure below draws the "statistics range" column of the table, a
 
 **The train / eval difference of BatchNorm.** During training it uses the statistics of the current batch and also maintains a moving average `running_mean` / `running_var`; after `eval()` it uses the moving-average values instead. So BatchNorm has inaccurate statistics when the batch is very small, and its behavior in training and inference is inconsistent. In the extreme case where only a single value per channel takes part in the statistics (for example when the input of `BatchNorm1d` is `(1, C)`), training mode raises an error directly; `BatchNorm2d` with $$B = 1$$ can still use $$H \times W$$ values for the statistics and can run, but the statistics come from a single image. The batches of diffusion models are often small, and every image has a different noise level, so mixing them for statistics is meaningless; this is why the U-Net uses GroupNorm (usually with 32 groups), which does not depend on the batch.
 
-**RMSNorm** drops the step of subtracting the mean and divides only by the root mean square (for its motivation, numerical details and implementation in Llama see [the Llama post, Section 3](/deep-learning/en/gpt2-to-llama/#sec-3)):
+**RMSNorm** drops the step of subtracting the mean and divides only by the root mean square (for its motivation, numerical details and implementation in Llama see [the Llama post, Section 3](/deep-learning/gpt2-to-llama/#3-rmsnorm)):
 
 <span id="eq-26"></span>
 
@@ -1371,7 +1371,7 @@ $$
 
 Here $$\hat x$$ is the standardized value from [Eq. (25)](#eq-25), $$c$$ is the condition vector (such as the embedding of the time step), and $$\gamma(c)$$ and $$\beta(c)$$ are the scale and shift computed from $$c$$ by a small network, and can differ for every sample.
 
-This trick appears again and again in generative models: AdaIN for style transfer, StyleGAN ($$c$$ is the style vector), time-step injection in the diffusion U-Net (some implementations use the time embedding to generate the scale and shift after GroupNorm), and adaLN in [the DiT post](/deep-learning/en/dit/) ($$c$$ is the time and class embedding; see [the DiT post, Section 4.3](/deep-learning/en/dit/#sec-4.3)).
+This trick appears again and again in generative models: AdaIN for style transfer, StyleGAN ($$c$$ is the style vector), time-step injection in the diffusion U-Net (some implementations use the time embedding to generate the scale and shift after GroupNorm), and adaLN in [the DiT post](/deep-learning/dit/) ($$c$$ is the time and class embedding; see [the DiT post, Section 4.3](/deep-learning/dit/#43-adaln让条件控制每一层的归一化)).
 
 ## 11. Encoder-decoder structures
 
@@ -1389,7 +1389,7 @@ $$
 
 Here $$x$$ is the input (for example the flattened vector of an image), $$f_\phi$$ is the encoder, and the subscript $$\phi$$ denotes its parameters; $$z$$ is the code, also called the latent; $$g_\theta$$ is the decoder, with parameters $$\theta$$; $$\hat x$$ is the reconstruction; $$\lVert\cdot\rVert^2$$ is the sum of the squared differences of the components. The dimension of the middle $$z$$ is much smaller than that of $$x$$, so the network is forced to learn a compressed representation of the data. It needs no labels, and is a form of unsupervised learning.
 
-**Relation to PCA.** **PCA** (principal component analysis) is a classic linear dimensionality reduction method: it finds the $$k$$ mutually orthogonal directions (principal components) along which the data has the largest variance and projects the data onto them, and it can be computed directly with the singular value decomposition (SVD, see [the math foundations post, Section 11.4](/deep-learning/en/math-foundation/#sec-11.4)) of a matrix. When the encoder and decoder are both **linear layers without activation functions** and the loss is MSE, the subspace spanned by the optimal solution of the autoencoder is the first $$k$$ principal components of PCA, and the reconstruction error is the same as PCA's. With nonlinearity added, the autoencoder can learn curved low-dimensional structure, which PCA cannot.
+**Relation to PCA.** **PCA** (principal component analysis) is a classic linear dimensionality reduction method: it finds the $$k$$ mutually orthogonal directions (principal components) along which the data has the largest variance and projects the data onto them, and it can be computed directly with the singular value decomposition (SVD, see [the math foundations post, Section 11.4](/deep-learning/en/math-foundation/#114-svd-and-low-rank-approximation)) of a matrix. When the encoder and decoder are both **linear layers without activation functions** and the loss is MSE, the subspace spanned by the optimal solution of the autoencoder is the first $$k$$ principal components of PCA, and the reconstruction error is the same as PCA's. With nonlinearity added, the autoencoder can learn curved low-dimensional structure, which PCA cannot.
 
 ```python
 # 20-dimensional data with intrinsic dimension 3
@@ -1407,7 +1407,7 @@ for _ in range(3000):
 print(pca_err, loss)
 ```
 
-An ordinary autoencoder does not constrain the distribution of the latent, and decoding an arbitrary $$z$$ often does not give a plausible image, so it cannot be used directly for generation; for the reason and an example see [the generative models overview, Section 5.4](/deep-learning/en/generative-models/#sec-5.4). [The VAE post](/deep-learning/en/generative-models-1-vae/) adds the constraint that $$z$$ should be close to a standard Gaussian, which solves this problem; [the LDM post](/deep-learning/en/latent-diffusion/) instead first trains an autoencoder for compression, and then trains a diffusion model in the $$z$$ space.
+An ordinary autoencoder does not constrain the distribution of the latent, and decoding an arbitrary $$z$$ often does not give a plausible image, so it cannot be used directly for generation; for the reason and an example see [the generative models overview, Section 5.4](/deep-learning/generative-models/#54-为什么普通-autoencoder-不能直接生成). [The VAE post](/deep-learning/generative-models-1-vae/) adds the constraint that $$z$$ should be close to a standard Gaussian, which solves this problem; [the LDM post](/deep-learning/latent-diffusion/) instead first trains an autoencoder for compression, and then trains a diffusion model in the $$z$$ space.
 
 ### 11.2 U-Net
 
@@ -1417,7 +1417,7 @@ A U-Net [[11]](#ref-11) is an encoder-decoder with added **skip connections**: t
 - The decoder upsamples step by step and restores the resolution;
 - The skip connections send the high-resolution details of the encoder directly to the decoder, so they do not all have to squeeze through the low-resolution bottleneck.
 
-The output has the same size as the input, and every pixel depends on both local detail and global context, which is exactly what "predicting noise pixel by pixel" needs, so the U-Net became the standard backbone of diffusion models (until [the DiT post](/deep-learning/en/dit/) replaced it with a Transformer).
+The output has the same size as the input, and every pixel depends on both local detail and global context, which is exactly what "predicting noise pixel by pixel" needs, so the U-Net became the standard backbone of diffusion models (until [the DiT post](/deep-learning/dit/) replaced it with a Transformer).
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 250" role="img" aria-label="Structure of a two-level U-Net: encoder downsampling, decoder upsampling, skip connection">
@@ -1470,7 +1470,7 @@ class TinyUNet(nn.Module):
 print(TinyUNet()(torch.randn(2, 1, 28, 28)).shape)   # torch.Size([2, 1, 28, 28])
 ```
 
-The full version with time embeddings and attention is in [the DDPM post, Section 5](/deep-learning/en/ddpm-from-scratch/#sec-5), and the real U-Net of Stable Diffusion 1.5 is in [the Stable Diffusion post, Section 5](/deep-learning/en/stable-diffusion/#sec-5) and [Section 6](/deep-learning/en/stable-diffusion/#sec-6).
+The full version with time embeddings and attention is in [the DDPM post, Section 5](/deep-learning/ddpm-from-scratch/#5-噪声预测网络), and the real U-Net of Stable Diffusion 1.5 is in [the Stable Diffusion post, Section 5](/deep-learning/stable-diffusion/#5-u-net带时间和文本条件的去噪网络) and [Section 6](/deep-learning/stable-diffusion/#6-精确的-sd-15-u-net逐模块实现).
 
 ## 12. Sequences and embeddings
 
@@ -1517,7 +1517,7 @@ $$
 
 Here $$t = 1, 2, \dots, T$$ is the time step (the position in the sequence) and $$T$$ is the sequence length; $$x_t \in \mathbb{R}^{d_x}$$ is the input at step $$t$$ (such as the embedding of a word); $$h_t \in \mathbb{R}^{d_h}$$ is the hidden state at step $$t$$, with $$h_0 = 0$$; $$W_{ih} \in \mathbb{R}^{d_h \times d_x}$$ maps the input to the hidden-state space (the subscript ih means input→hidden), and $$W_{hh} \in \mathbb{R}^{d_h \times d_h}$$ maps the previous hidden state over (hidden→hidden); $$b$$ is the bias; tanh limits the result to (−1, 1).
 
-All time steps share the same set of weights. It has two problems: it must be computed step by step and cannot be parallelized; and information has to go through a product over many steps to reach distant positions, so gradients tend to vanish and long-range dependencies are learned poorly (LSTM and GRU alleviate this with gating). The Transformer lets any two positions interact directly through attention, solving both problems at once; see [the Transformer post, Section 2](/deep-learning/en/transformer-study/#sec-2).
+All time steps share the same set of weights. It has two problems: it must be computed step by step and cannot be parallelized; and information has to go through a product over many steps to reach distant positions, so gradients tend to vanish and long-range dependencies are learned poorly (LSTM and GRU alleviate this with gating). The Transformer lets any two positions interact directly through attention, solving both problems at once; see [the Transformer post, Section 2](/deep-learning/en/transformer-study/#2-a-review-of-rnn-style-seq2seq-models).
 
 ```python
 # ---------- NumPy ----------
@@ -1550,8 +1550,8 @@ The previous sections introduced the model, the loss, backpropagation and the op
 Every training loop is the same four steps, repeated many times:
 
 1. **Forward**: compute the prediction and the loss with the current parameters;
-2. **Backward**: compute the gradient of the loss with respect to every parameter ([Section 4](#sec-4));
-3. **Update**: the optimizer updates the parameters with the gradient ([Section 6](#sec-6));
+2. **Backward**: compute the gradient of the loss with respect to every parameter ([Section 4](#4-backpropagation-and-autograd));
+3. **Update**: the optimizer updates the parameters with the gradient ([Section 6](#6-optimizers-and-learning-rates));
 4. **Zero**: zero the gradients to prepare for the next step (the NumPy version recomputes the gradients at every step and does not need this; PyTorch gradients accumulate and must be zeroed).
 
 Below we train a two-layer MLP (hidden width 64, Kaiming initialization) on a three-class two-dimensional spiral dataset [[12]](#ref-12). To make the two sides comparable step by step, every step uses all 300 samples (full-batch gradient descent), the learning rate is fixed at 0.5, and we train for 3000 steps. The NumPy version writes backpropagation and the SGD update by hand; the PyTorch version starts from exactly the same initial parameters and leaves the backward pass and the update to `loss.backward()` and `torch.optim.SGD`:
@@ -1670,7 +1670,7 @@ A few places where mistakes are easy to make:
 - Whether the scheduler's `step()` is called once per training step or once per epoch must match the definition of the schedule function.
 - If the checkpoint saves only `model.state_dict()` and not the optimizer state, then when training resumes Adam's $$m, v$$ start from 0, which is like warming up again.
 
-For multi-GPU training, mixed precision and gradient accumulation see [the large-scale training post](/deep-learning/en/large-scale-training/).
+For multi-GPU training, mixed precision and gradient accumulation see [the large-scale training post](/deep-learning/large-scale-training/).
 
 ### 13.3 Code checks
 
@@ -1704,7 +1704,7 @@ print("ok")
 | Initialization | Preserve the variance across layers; zero the last layer of a new branch | Kaiming by default; `nn.init.zeros_` |
 | Optimizer | AdamW: adaptive step size + decoupled weight decay | `torch.optim.AdamW` |
 | Learning rate | warmup + cosine | `LambdaLR` |
-| EMA | Moving average of the parameters, used by diffusion models for sampling | See [Section 6.3](#sec-6.3) |
+| EMA | Moving average of the parameters, used by diffusion models for sampling | See [Section 6.3](#63-ema-a-moving-average-of-the-parameters) |
 | Overfitting | Low training error, high validation error; choose the regularization strength on the validation set | Split into training / validation sets |
 | Regularization | L2 (= weight decay for SGD), L1, dropout, data augmentation, early stopping | `weight_decay=`, `nn.Dropout`; `model.eval()` turns dropout off |
 | Convolution | Local connectivity + weight sharing; size formula | `nn.Conv2d` |

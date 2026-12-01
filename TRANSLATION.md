@@ -138,6 +138,17 @@
 | large-scale-training | Large-scale training: from one GPU to many nodes | the large-scale training post |
 | efficient-inference | Efficient inference: KV cache, FlashAttention and LLM serving | the efficient inference post |
 
+## 第 1 批之后的补充
+
+- **避免翻译腔**：第 1 批整体忠实准确，个别句子照搬了中文句式。翻完一节后通读一遍英文，把这类句子改成自然的说法：
+  - “X 的特点是……” 不要写 “The characteristic of X is that…”，直接写 “X can …” / “What sets X apart is …”。
+  - “RNN 能有效利用的上下文最短” 不要写 “an RNN can effectively use the shortest context”，写 “an RNN uses the shortest context effectively”。
+  - 中文爱用的“进行……”“实现……”“对……做……”翻成具体动词，不要写 “perform …”“carry out …”。
+- **例子要在英文里成立**：图或正文里用中文句子做例子（如“小猫 / 坐在 / 它 / 上面”）时，不要逐词翻，换成一个结构相同、英文通顺的例子（如 “kitten / sat / it / purred”），保证正文和图注里的说法仍然成立（这里是“it 最相关的是 kitten”），并在问题清单里注明换了例子。
+- **多行 docstring** 里的中文照常翻译，检查脚本已经不再把它算成“改了代码”。
+- **含中文的 matplotlib 图**只需要在问题清单里列出来（这一步做得很好），主 agent 会给画图脚本加 `FIG_LANG=en` 开关、生成 `*-en.png` 并替换引用。
+- **交互组件**（`assets/viz/*.js`）的界面文字由主 agent 统一做中英切换，翻译 agent 不用管。
+
 ## 计算和工具
 
 - 本机是日常用的 MacBook：**不要运行任何 Python 脚本、训练或实验代码**（`code/` 下的东西都不要跑）。可以运行的只有下面“检查”里的两条命令，都是几秒钟的轻量检查。

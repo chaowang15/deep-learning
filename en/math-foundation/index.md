@@ -24,13 +24,13 @@ The probability and information theory parts of this post mainly follow Chapter 
 - <a id="ref-3"></a>**[3] Matrix formulas at a glance**: Petersen, Pedersen. *The Matrix Cookbook*. 2012. [math.uwaterloo.ca/~hwolkowi/matrixcookbook.pdf](https://www.math.uwaterloo.ca/~hwolkowi/matrixcookbook.pdf). Formulas for the trace, the determinant, expectations of quadratic forms, the Gaussian KL and more can all be looked up here.
 - <a id="ref-4"></a>**[4] Score functions and Langevin sampling**: Song. *Generative Modeling by Estimating Gradients of the Data Distribution*. Blog post, 2021. [yang-song.net/blog/2021/score](https://yang-song.net/blog/2021/score/). Goes from the score to score-based diffusion models, with intuitive figures.
 - <a id="ref-5"></a>**[5] The original score matching paper**: Hyvärinen. *Estimation of Non-Normalized Statistical Models by Score Matching*. JMLR, 2005. Explains why the score can be learned without knowing the normalizing constant.
-- <a id="ref-6"></a>**[6] Tweedie's formula**: Efron. *Tweedie's Formula and Selection Bias*. JASA, 2011. The source of the statement in [Section 9.4](#sec-9.4) that "predicting the noise is equivalent to estimating the score".
+- <a id="ref-6"></a>**[6] Tweedie's formula**: Efron. *Tweedie's Formula and Selection Bias*. JASA, 2011. The source of the statement in [Section 9.4](#94-tweedies-formula-predicting-the-noise-is-equivalent-to-estimating-the-score) that "predicting the noise is equivalent to estimating the score".
 - <a id="ref-7"></a>**[7] An intuitive explanation of KL divergence**: Count Bayesie. *Kullback-Leibler Divergence Explained*. 2017. [countbayesie.com](https://www.countbayesie.com/blog/2017/5/9/kullback-leibler-divergence-explained). Uses a concrete example to explain "how much information is lost when q approximates p".
-- <a id="ref-8"></a>**[8] KL between two Gaussians**: *KL divergence between two univariate Gaussians*. Cross Validated. [stats.stackexchange.com/questions/7440](https://stats.stackexchange.com/questions/7440/kl-divergence-between-two-univariate-gaussians). The one-dimensional derivation in [Section 6.4](#sec-6.4) follows the answer there.
+- <a id="ref-8"></a>**[8] KL between two Gaussians**: *KL divergence between two univariate Gaussians*. Cross Validated. [stats.stackexchange.com/questions/7440](https://stats.stackexchange.com/questions/7440/kl-divergence-between-two-univariate-gaussians). The one-dimensional derivation in [Section 6.4](#64-kl-between-two-gaussians) follows the answer there.
 
 ## Background
 
-This section first explains which problems in generative models each group of mathematical tools solves, and then ties a few of them together with a small worked example. Readers who are comfortable with probability and information theory can go straight to [Section 0](#sec-0).
+This section first explains which problems in generative models each group of mathematical tools solves, and then ties a few of them together with a small worked example. Readers who are comfortable with probability and information theory can go straight to [Section 0](#0-roadmap).
 
 ### Prerequisites
 
@@ -92,7 +92,7 @@ $$
 P(x_0 = +1 \mid x_t = 0.5) = \frac{0.6065}{0.6065 + 0.0111} \approx 0.982, \qquad \mathbb{E}[x_0 \mid x_t = 0.5] = 0.982 - 0.018 = 0.964.
 $$
 
-In general, $$\mathbb{E}[x_0 \mid x_t] = \tanh(x_t / 0.25)$$, and substituting $$x_t = 0.5$$ gives $$\tanh 2 \approx 0.964$$. This posterior mean will appear twice more. [Section 3.3](#sec-3.3) shows that it is the best prediction of $$x_0$$ in the MSE sense, which is exactly the quantity a diffusion model's denoising network learns. Tweedie's formula in [Section 9.4](#sec-9.4) shows that it can be computed from the score of the noised distribution.
+In general, $$\mathbb{E}[x_0 \mid x_t] = \tanh(x_t / 0.25)$$, and substituting $$x_t = 0.5$$ gives $$\tanh 2 \approx 0.964$$. This posterior mean will appear twice more. [Section 3.3](#33-conditional-expectation) shows that it is the best prediction of $$x_0$$ in the MSE sense, which is exactly the quantity a diffusion model's denoising network learns. Tweedie's formula in [Section 9.4](#94-tweedies-formula-predicting-the-noise-is-equivalent-to-estimating-the-score) shows that it can be computed from the score of the noised distribution.
 
 ### A minimal runnable example
 
@@ -113,17 +113,17 @@ print(x0[near].mean(), math.tanh(2.0))              # both are about 0.964
 
 | Section | Content | Key points | Used mainly in |
 |---|---|---|---|
-| [2. Probability basics](#sec-2) | Probability density, joint / marginal / conditional distributions, Bayes' rule, likelihood, Markov chains | In models with a latent variable, the difficulty always comes from the marginalization integral | the derivation in [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#sec-4.1); the posterior in [the diffusion principles post, Section 3.3](/deep-learning/en/diffusion-study/#sec-3.3) |
-| [3. Expectation and variance](#sec-3) | Linearity, when variances add, conditional expectation, Monte Carlo | The optimum of MSE is the conditional expectation | Every loss function is an expectation; [the flow matching post, Section 3.2](/deep-learning/en/flow-matching/#sec-3.2) |
-| [4. The Gaussian distribution](#sec-4) | Reparameterization, adding independent Gaussians, completing the square, the high-dimensional shell | Still Gaussian after linear maps, sums and products | the forward noising in [the DDPM post, Section 4](/deep-learning/en/ddpm-from-scratch/#sec-4); the posterior in [the diffusion principles post, Section 3.3](/deep-learning/en/diffusion-study/#sec-3.3) |
-| [5. Change of variables](#sec-5) | The Jacobian determinant | Divide the density by the factor by which the volume is stretched | Normalizing flows; the continuity equation in [the flow matching post, Section 2.2](/deep-learning/en/flow-matching/#sec-2.2) |
-| [6. Information theory](#sec-6) | Entropy, cross-entropy, KL, forward vs. reverse KL, JS divergence | KL is nonnegative and asymmetric; forward KL covers modes, reverse KL locks onto one | the KL term in [the VAE post, Section 4.2](/deep-learning/en/generative-models-1-vae/#sec-4.2); the JS divergence in [the GAN post, Section 3.3](/deep-learning/en/generative-models-2-gan/#sec-3.3); DMD in [the real-time video diffusion post](/deep-learning/en/fast-video-diffusion/) |
-| [7. Maximum likelihood](#sec-7) | How MLE relates to KL, MSE and cross-entropy | The common losses are all negative log-likelihoods | Almost every training objective |
-| [8. Jensen and the ELBO](#sec-8) | Lower bound for latent-variable models | Log-likelihood = ELBO + KL | [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#sec-4.1); [the diffusion principles post, Section 3.2](/deep-learning/en/diffusion-study/#sec-3.2) |
-| [9. The score function](#sec-9) | Score, Langevin sampling, Tweedie's formula | Predicting the noise is equivalent to estimating the score | The score view of diffusion models, DMD |
-| [10. Numerical ODE solvers](#sec-10) | Euler, Heun, SDEs | The error difference between first- and second-order methods | the samplers in [the DDIM post, Section 5.2](/deep-learning/en/ddim/#sec-5.2) and [the flow matching post, Section 6.2](/deep-learning/en/flow-matching/#sec-6.2) |
-| [11. Linear algebra](#sec-11) | Dot product and cosine, trace, expectation of a quadratic form, SVD and low rank, and finally the code checks for the whole post | Cyclic permutation of the trace; the best low-rank approximation | attention in [the Transformer post](/deep-learning/en/transformer-study/); [the ViT and CLIP post, Section 3.4](/deep-learning/en/vit-clip/#sec-3.4); [the LoRA post, Section 2.3](/deep-learning/en/lora/#sec-2.3) |
-| [12](#sec-12)–[14](#sec-14) | Summary, self-check, key takeaways | | |
+| [2. Probability basics](#2-probability-basics) | Probability density, joint / marginal / conditional distributions, Bayes' rule, likelihood, Markov chains | In models with a latent variable, the difficulty always comes from the marginalization integral | the derivation in [the VAE post, Section 4.1](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo); the posterior in [the diffusion principles post, Section 3.3](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
+| [3. Expectation and variance](#3-expectation-variance-and-covariance) | Linearity, when variances add, conditional expectation, Monte Carlo | The optimum of MSE is the conditional expectation | Every loss function is an expectation; [the flow matching post, Section 3.2](/deep-learning/flow-matching/#32-边缘速度场条件速度的条件期望) |
+| [4. The Gaussian distribution](#4-the-gaussian-distribution) | Reparameterization, adding independent Gaussians, completing the square, the high-dimensional shell | Still Gaussian after linear maps, sums and products | the forward noising in [the DDPM post, Section 4](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process); the posterior in [the diffusion principles post, Section 3.3](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
+| [5. Change of variables](#5-change-of-variables-and-the-jacobian) | The Jacobian determinant | Divide the density by the factor by which the volume is stretched | Normalizing flows; the continuity equation in [the flow matching post, Section 2.2](/deep-learning/flow-matching/#22-连续性方程) |
+| [6. Information theory](#6-information-theory-entropy-cross-entropy-and-kl-divergence) | Entropy, cross-entropy, KL, forward vs. reverse KL, JS divergence | KL is nonnegative and asymmetric; forward KL covers modes, reverse KL locks onto one | the KL term in [the VAE post, Section 4.2](/deep-learning/generative-models-1-vae/#42-vae-损失的计算); the JS divergence in [the GAN post, Section 3.3](/deep-learning/generative-models-2-gan/#33-全局最优生成器的目标是-js-散度); DMD in [the real-time video diffusion post](/deep-learning/fast-video-diffusion/) |
+| [7. Maximum likelihood](#7-maximum-likelihood-estimation) | How MLE relates to KL, MSE and cross-entropy | The common losses are all negative log-likelihoods | Almost every training objective |
+| [8. Jensen and the ELBO](#8-jensens-inequality-and-the-elbo) | Lower bound for latent-variable models | Log-likelihood = ELBO + KL | [the VAE post, Section 4.1](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo); [the diffusion principles post, Section 3.2](/deep-learning/diffusion-study/#32-证据下界-elbo) |
+| [9. The score function](#9-the-score-function) | Score, Langevin sampling, Tweedie's formula | Predicting the noise is equivalent to estimating the score | The score view of diffusion models, DMD |
+| [10. Numerical ODE solvers](#10-odes-and-numerical-solvers) | Euler, Heun, SDEs | The error difference between first- and second-order methods | the samplers in [the DDIM post, Section 5.2](/deep-learning/ddim/#52-确定性-ddim-是一个-ode-的-euler-法) and [the flow matching post, Section 6.2](/deep-learning/flow-matching/#62-采样eulerheun-和-cfg) |
+| [11. Linear algebra](#11-linear-algebra) | Dot product and cosine, trace, expectation of a quadratic form, SVD and low rank, and finally the code checks for the whole post | Cyclic permutation of the trace; the best low-rank approximation | attention in [the Transformer post](/deep-learning/en/transformer-study/); [the ViT and CLIP post, Section 3.4](/deep-learning/vit-clip/#34-对称对比损失和可学习温度); [the LoRA post, Section 2.3](/deep-learning/lora/#23-低秩假设) |
+| [12](#12-summary)–[14](#14-key-takeaways) | Summary, self-check, key takeaways | | |
 
 ## 1. Notation
 
@@ -179,7 +179,7 @@ $$
 
 ### 2.2 Joint, marginal and conditional distributions
 
-A model usually has more than one random variable. A VAE, for example, has an image $$x$$ and a latent $$z$$ (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#sec-4)). Describing several variables takes three kinds of distributions.
+A model usually has more than one random variable. A VAE, for example, has an image $$x$$ and a latent $$z$$ (see [the VAE post, Section 4](/deep-learning/generative-models-1-vae/#4-vae-原理推导)). Describing several variables takes three kinds of distributions.
 
 The **joint distribution** $$p(x, z)$$ of two variables describes how likely they are to take certain values at the same time. The other two kinds of distribution can be derived from it.
 
@@ -219,7 +219,7 @@ $$
 p(x) = \int p(x \mid z)\,p(z)\,dz
 $$
 
-cannot be integrated when $$z$$ is high-dimensional. The ELBO in [Section 8](#sec-8) is designed to get around this integral.
+cannot be integrated when $$z$$ is high-dimensional. The ELBO in [Section 8](#8-jensens-inequality-and-the-elbo) is designed to get around this integral.
 
 ### 2.3 Bayes' rule
 
@@ -237,7 +237,7 @@ $$
 p(z \mid x, c) = \frac{p(x \mid z, c)\,p(z \mid c)}{p(x \mid c)}.
 $$
 
-The posterior $$q(x_{t-1} \mid x_t, x_0)$$ in diffusion models is computed with this conditional version ($$c = x_0$$); see [the diffusion principles post, Section 3.3](/deep-learning/en/diffusion-study/#sec-3.3).
+The posterior $$q(x_{t-1} \mid x_t, x_0)$$ in diffusion models is computed with this conditional version ($$c = x_0$$); see [the diffusion principles post, Section 3.3](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差).
 
 ### 2.4 Probability versus likelihood
 
@@ -246,7 +246,7 @@ The posterior $$q(x_{t-1} \mid x_t, x_0)$$ in diffusion models is computed with 
 - Fix the parameter $$\theta$$ and view it as a function of $$x$$: this is the **probability** (density), and it integrates to 1 over $$x$$.
 - Fix the observed data $$x$$ and view it as a function of $$\theta$$: this is the **likelihood**, written $$L(\theta) = p(x \mid \theta)$$. Its integral over $$\theta$$ is generally not 1, so it is not a probability distribution over $$\theta$$.
 
-"Maximum likelihood estimation" uses the second reading and looks for the $$\theta$$ that maximizes $$L(\theta)$$, that is, "which parameter best explains the data we have seen"; see [Section 7](#sec-7).
+"Maximum likelihood estimation" uses the second reading and looks for the $$\theta$$ that maximizes $$L(\theta)$$, that is, "which parameter best explains the data we have seen"; see [Section 7](#7-maximum-likelihood-estimation).
 
 ### 2.5 Markov chains
 
@@ -256,7 +256,7 @@ $$
 q(x_{0:T}) = q(x_0)\prod_{t=1}^{T} q(x_t \mid x_{t-1}).
 $$
 
-The forward noising process of DDPM is a Markov chain; see [the DDPM post, Section 4](/deep-learning/en/ddpm-from-scratch/#sec-4).
+The forward noising process of DDPM is a Markov chain; see [the DDPM post, Section 4](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process).
 
 ## 3. Expectation, variance and covariance
 
@@ -389,7 +389,7 @@ $$
 g^*(Y) = \mathbb{E}[X \mid Y].
 $$
 
-This property explains why diffusion models are trained with MSE. The network $$\epsilon_\theta(x_t, t)$$ is fit to the noise $$\epsilon$$ with MSE, and the optimum is $$\mathbb{E}[\epsilon \mid x_t]$$, "the best guess of the noise after seeing $$x_t$$". So what the model learns is an **average**, which produces blurry outputs where there is uncertainty. [Section 9.4](#sec-9.4) connects this to the score.
+This property explains why diffusion models are trained with MSE. The network $$\epsilon_\theta(x_t, t)$$ is fit to the noise $$\epsilon$$ with MSE, and the optimum is $$\mathbb{E}[\epsilon \mid x_t]$$, "the best guess of the noise after seeing $$x_t$$". So what the model learns is an **average**, which produces blurry outputs where there is uncertainty. [Section 9.4](#94-tweedies-formula-predicting-the-noise-is-equivalent-to-estimating-the-score) connects this to the score.
 
 ```python
 # Example from the background: x0 is ±1 with equal probability, xt = x0 + 0.5·noise.
@@ -422,7 +422,7 @@ for n in [100, 10_000, 1_000_000]:
 
 ## 4. The Gaussian distribution
 
-The Gaussian (normal) distribution is the most commonly used distribution in generative models: the noise added by diffusion models, the latent prior of a VAE, and the starting point of flow matching (see [the flow matching post, Section 3](/deep-learning/en/flow-matching/#sec-3)) are all standard Gaussians. It is so convenient because of a very clean set of properties: it stays Gaussian after a linear transformation, the sum of independent Gaussians is Gaussian, and the product of Gaussians is Gaussian. This section covers the definition (4.1), the mean and variance (4.2), reparameterization (4.3), two composition properties (4.4, 4.5), and a counterintuitive feature of high-dimensional Gaussians (4.6).
+The Gaussian (normal) distribution is the most commonly used distribution in generative models: the noise added by diffusion models, the latent prior of a VAE, and the starting point of flow matching (see [the flow matching post, Section 3](/deep-learning/flow-matching/#3-flow-matching)) are all standard Gaussians. It is so convenient because of a very clean set of properties: it stays Gaussian after a linear transformation, the sum of independent Gaussians is Gaussian, and the product of Gaussians is Gaussian. This section covers the definition (4.1), the mean and variance (4.2), reparameterization (4.3), two composition properties (4.4, 4.5), and a counterintuitive feature of high-dimensional Gaussians (4.6).
 
 ### 4.1 Definition
 
@@ -452,7 +452,7 @@ $$
 \log p(x) = -\frac{1}{2\sigma^2}\lVert x - \mu \rVert^2 - \frac{d}{2}\log(2\pi\sigma^2). \tag{13}
 $$
 
-The first term is the mean squared error. This is where "Gaussian likelihood ⇔ MSE loss" comes from ([Section 7](#sec-7)).
+The first term is the mean squared error. This is where "Gaussian likelihood ⇔ MSE loss" comes from ([Section 7](#7-maximum-likelihood-estimation)).
 
 ### 4.2 Mean and variance of the standard Gaussian
 
@@ -494,13 +494,13 @@ $$
 \operatorname{Var}(x) = \mathbb{E}[x^2] - \mathbb{E}[x]^2 = \frac{\sqrt{2\pi}}{\sqrt{2\pi}} - 0 = 1.
 $$
 
-**The general case needs no further integration.** If $$\epsilon \sim \mathcal{N}(0, 1)$$ and $$x = \mu + \sigma\epsilon$$, then by [Eq. (5)](#eq-5) and the scaling property in [Section 3.2](#sec-3.2),
+**The general case needs no further integration.** If $$\epsilon \sim \mathcal{N}(0, 1)$$ and $$x = \mu + \sigma\epsilon$$, then by [Eq. (5)](#eq-5) and the scaling property in [Section 3.2](#32-variance-and-covariance),
 
 $$
 \mathbb{E}[x] = \mu, \qquad \operatorname{Var}(x) = \sigma^2.
 $$
 
-The change-of-variables formula in [Section 5](#sec-5) can further verify that the density of $$x$$ is exactly $$\mathcal{N}(\mu, \sigma^2)$$.
+The change-of-variables formula in [Section 5](#5-change-of-variables-and-the-jacobian) can further verify that the density of $$x$$ is exactly $$\mathcal{N}(\mu, \sigma^2)$$.
 
 The multidimensional case is similar. The components of $$\epsilon \sim \mathcal{N}(0, I)$$ are independent with variance 1, so $$\mathbb{E}[\epsilon\epsilon^\top] = I$$. Take any matrix $$L$$ with $$LL^\top = \Sigma$$ (for example the Cholesky factor) and let $$x = \mu + L\epsilon$$. By [Eq. (8)](#eq-8):
 
@@ -518,7 +518,7 @@ $$
 x \sim \mathcal{N}(\mu, \sigma^2 I) \quad\Longleftrightarrow\quad x = \mu + \sigma\,\epsilon,\quad \epsilon \sim \mathcal{N}(0, I). \tag{14}
 $$
 
-Its significance is this: the step "sample from a distribution that depends on parameters" is itself not differentiable, but after the rewrite it becomes "apply a differentiable transformation to a fixed noise sample", so gradients can flow through $$\mu$$ and $$\sigma$$ back into the network. The encoder of a VAE ([the VAE post, Section 4.4](/deep-learning/en/generative-models-1-vae/#sec-4.4)) and the noising of a diffusion model (`mu + sigma * torch.randn_like(x)`) are both written in this form.
+Its significance is this: the step "sample from a distribution that depends on parameters" is itself not differentiable, but after the rewrite it becomes "apply a differentiable transformation to a fixed noise sample", so gradients can flow through $$\mu$$ and $$\sigma$$ back into the network. The encoder of a VAE ([the VAE post, Section 4.4](/deep-learning/generative-models-1-vae/#44-重参数化)) and the noising of a diffusion model (`mu + sigma * torch.randn_like(x)`) are both written in this form.
 
 ```python
 Sigma = torch.tensor([[2.0, 0.6], [0.6, 1.0]]); mu = torch.tensor([1.0, -2.0])
@@ -577,7 +577,7 @@ $$
 \frac{1}{v_{\text{post}}} = \frac{1}{v_0} + \frac{1}{v_1}, \qquad m_{\text{post}} = v_{\text{post}}\Big(\frac{m_0}{v_0} + \frac{y}{v_1}\Big). \tag{16}
 $$
 
-That is, the **precisions** (reciprocals of the variances) add, and the mean is an average weighted by precision. [The diffusion principles post, Section 3.3](/deep-learning/en/diffusion-study/#sec-3.3) finds the mean and variance of $$q(x_{t-1} \mid x_t, x_0)$$ with the same completing-the-square steps, only with more coefficients.
+That is, the **precisions** (reciprocals of the variances) add, and the mean is an average weighted by precision. [The diffusion principles post, Section 3.3](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差) finds the mean and variance of $$q(x_{t-1} \mid x_t, x_0)$$ with the same completing-the-square steps, only with more coefficients.
 
 ```python
 m0, v0, y, v1 = 0.0, 1.0, 2.0, 0.5
@@ -605,7 +605,7 @@ Moreover, the standard deviation of the norm is about $$1/\sqrt{2} \approx 0.71$
 | 64 | 7.96 | 0.71 | 8.00 |
 | 4096 | 64.00 | 0.71 | 64.00 |
 
-This explains why [the DDIM post, Section 8.4](/deep-learning/en/ddim/#sec-8.4) uses spherical interpolation (slerp) rather than straight-line interpolation when interpolating in noise space: the midpoint of the straight line between two noises has norm about $$\sqrt{d/2}$$, which falls in a region with almost no samples.
+This explains why [the DDIM post, Section 8.4](/deep-learning/ddim/#84-噪声空间插值) uses spherical interpolation (slerp) rather than straight-line interpolation when interpolating in noise space: the midpoint of the straight line between two noises has norm about $$\sqrt{d/2}$$, which falls in a region with almost no samples.
 
 ## 5. Change of variables and the Jacobian
 
@@ -627,7 +627,7 @@ $$
 p_x(x) = \frac{p_z(A^{-1}x)}{\lvert\det A\rvert},
 $$
 
-and the result is exactly $$\mathcal{N}(0, AA^\top)$$. This also confirms the conclusion of [Section 4.2](#sec-4.2): the density of $$x = \mu + L\epsilon$$ is $$\mathcal{N}(\mu, \Sigma)$$, and the normalizing factor $$\lvert\Sigma\rvert^{1/2} = \lvert\det L\rvert$$ in [Eq. (12)](#eq-12) comes precisely from the Jacobian.
+and the result is exactly $$\mathcal{N}(0, AA^\top)$$. This also confirms the conclusion of [Section 4.2](#42-mean-and-variance-of-the-standard-gaussian): the density of $$x = \mu + L\epsilon$$ is $$\mathcal{N}(\mu, \Sigma)$$, and the normalizing factor $$\lvert\Sigma\rvert^{1/2} = \lvert\det L\rvert$$ in [Eq. (12)](#eq-12) comes precisely from the Jacobian.
 
 **Example 2 (nonlinear transformation)**: $$z \sim \mathcal{N}(0, 1)$$ and $$x = e^z$$. Here $$f'(z) = e^z = x$$, so
 
@@ -644,11 +644,11 @@ p_true = torch.distributions.LogNormal(0., 1.).log_prob(x).exp()
 print(p_formula, p_true)                           # both are 0.2039
 ```
 
-This formula is the entire foundation of normalizing flows: use a chain of invertible networks $$f$$ to turn a Gaussian into data, compute $$\log p_x(x)$$ exactly with [Eq. (17)](#eq-17), and do maximum likelihood. Its continuous-time version is [the continuity equation in the flow matching post, Section 2.2](/deep-learning/en/flow-matching/#sec-2.2).
+This formula is the entire foundation of normalizing flows: use a chain of invertible networks $$f$$ to turn a Gaussian into data, compute $$\log p_x(x)$$ exactly with [Eq. (17)](#eq-17), and do maximum likelihood. Its continuous-time version is [the continuity equation in the flow matching post, Section 2.2](/deep-learning/flow-matching/#22-连续性方程).
 
 ## 6. Information theory: entropy, cross-entropy and KL divergence
 
-Training a generative model is, in essence, making the model distribution $$q$$ close to the data distribution $$p$$. This requires a quantity that measures "how far apart two distributions are", and information theory provides such tools. This section starts from entropy (6.1), which leads to the most commonly used KL divergence (6.2) and the difference between its two directions (6.3), derives the closed form of the KL between two Gaussians (6.4), and finally introduces the JS divergence (6.5), which is related to the training objective of the original GAN (see [the GAN post, Section 3](/deep-learning/en/generative-models-2-gan/#sec-3)).
+Training a generative model is, in essence, making the model distribution $$q$$ close to the data distribution $$p$$. This requires a quantity that measures "how far apart two distributions are", and information theory provides such tools. This section starts from entropy (6.1), which leads to the most commonly used KL divergence (6.2) and the difference between its two directions (6.3), derives the closed form of the KL between two Gaussians (6.4), and finally introduces the JS divergence (6.5), which is related to the training objective of the original GAN (see [the GAN post, Section 3](/deep-learning/generative-models-2-gan/#3-gan-原理和推导)).
 
 ### 6.1 Entropy and cross-entropy
 
@@ -662,7 +662,7 @@ $$
 
 Entropy measures the uncertainty of a distribution: the uniform distribution has the highest entropy, and a deterministic distribution has entropy 0.
 
-**Cross-entropy** (see [the neural network basics post, Section 3.2](/deep-learning/en/nn-basics/#sec-3.2)) is the average amount of information when "the data come from $$p$$ but we encode them with $$q$$":
+**Cross-entropy** (see [the neural network basics post, Section 3.2](/deep-learning/en/nn-basics/#32-cross-entropy-and-one-hot)) is the average amount of information when "the data come from $$p$$ but we encode them with $$q$$":
 
 <span id="eq-19"></span>
 
@@ -670,7 +670,7 @@ $$
 H(p, q) = -\mathbb{E}_{x \sim p}[\log q(x)]. \tag{19}
 $$
 
-The cross-entropy loss for classification is exactly this quantity: $$p$$ is the one-hot true label and $$q$$ is the softmax probability output by the model (see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#sec-3.1)). Only the term for the correct class $$y$$ in the sum is nonzero:
+The cross-entropy loss for classification is exactly this quantity: $$p$$ is the one-hot true label and $$q$$ is the softmax probability output by the model (see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax)). Only the term for the correct class $$y$$ in the sum is nonzero:
 
 $$
 H(p, q) = -\log q(y),
@@ -690,7 +690,7 @@ $$
 
 It has three properties:
 
-1. **Nonnegative**: $$\mathrm{KL}(p \,\Vert\, q) \ge 0$$, with equality if and only if $$p = q$$ (proved in [Section 8.1](#sec-8.1)).
+1. **Nonnegative**: $$\mathrm{KL}(p \,\Vert\, q) \ge 0$$, with equality if and only if $$p = q$$ (proved in [Section 8.1](#81-jensens-inequality)).
 2. **Asymmetric**: in general $$\mathrm{KL}(p \,\Vert\, q) \ne \mathrm{KL}(q \,\Vert\, p)$$, so it is not a distance.
 3. **Differs from the cross-entropy by only a constant**: $$H(p)$$ is determined by the data and has nothing to do with the model. So minimizing the cross-entropy $$H(p, q)$$ and minimizing $$\mathrm{KL}(p \,\Vert\, q)$$ are the same thing.
 
@@ -707,11 +707,11 @@ print(KL, (q * (q / p).log()).sum())               # 0.0499 vs 0.0541: asymmetri
 
 Because KL is asymmetric, it makes a big difference which distribution goes first when we fit $$p$$ with $$q$$. Suppose we fit a complicated $$p$$ (say, bimodal) with a simple $$q$$ (say, a single Gaussian):
 
-- **Forward KL** $$\mathrm{KL}(p \,\Vert\, q)$$: the expectation is taken under $$p$$. Wherever $$p > 0$$ but $$q \approx 0$$, $$\log(p/q)$$ becomes very large, so $$q$$ must **cover** all regions of $$p$$ (mode covering). The result is a very wide Gaussian spanning both peaks. Maximum likelihood training minimizes the forward KL ([Section 7](#sec-7)).
-- **Reverse KL** $$\mathrm{KL}(q \,\Vert\, p)$$: the expectation is taken under $$q$$. $$q$$ only has to agree with $$p$$ wherever it has mass itself, and it can ignore the other peaks of $$p$$ entirely, so the result **locks onto** one of the peaks (mode seeking). The variational inference of a VAE and DMD in [the real-time video diffusion post](/deep-learning/en/fast-video-diffusion/) both minimize a reverse KL, which is why the latter generates sharp but less diverse results.
+- **Forward KL** $$\mathrm{KL}(p \,\Vert\, q)$$: the expectation is taken under $$p$$. Wherever $$p > 0$$ but $$q \approx 0$$, $$\log(p/q)$$ becomes very large, so $$q$$ must **cover** all regions of $$p$$ (mode covering). The result is a very wide Gaussian spanning both peaks. Maximum likelihood training minimizes the forward KL ([Section 7](#7-maximum-likelihood-estimation)).
+- **Reverse KL** $$\mathrm{KL}(q \,\Vert\, p)$$: the expectation is taken under $$q$$. $$q$$ only has to agree with $$p$$ wherever it has mass itself, and it can ignore the other peaks of $$p$$ entirely, so the result **locks onto** one of the peaks (mode seeking). The variational inference of a VAE and DMD in [the real-time video diffusion post](/deep-learning/fast-video-diffusion/) both minimize a reverse KL, which is why the latter generates sharp but less diverse results.
 
 <figure>
-<img src="/deep-learning/assets/math-foundation/kl-forward-reverse.png" alt="Fitting a bimodal distribution with a single Gaussian under forward KL and under reverse KL">
+<img src="/deep-learning/assets/math-foundation/kl-forward-reverse-en.png" alt="Fitting a bimodal distribution with a single Gaussian under forward KL and under reverse KL">
 <figcaption>Fitting a bimodal distribution p with a single Gaussian. The forward KL solution (solid line) has mean 0 and standard deviation 2.57 and covers both peaks; the reverse KL solution (dashed line) has mean 2.50 and standard deviation 0.60 and sticks to a single peak.</figcaption>
 </figure>
 
@@ -745,7 +745,7 @@ $$
 \log\frac{p(x)}{q(x)} = \frac12\log\frac{\lvert\Sigma_2\rvert}{\lvert\Sigma_1\rvert} - \frac12 (x - \mu_1)^\top\Sigma_1^{-1}(x - \mu_1) + \frac12 (x - \mu_2)^\top\Sigma_2^{-1}(x - \mu_2).
 $$
 
-The expectations of the last two terms need the formula for the expectation of a quadratic form, [Eq. (40)](#eq-40) (proved in [Section 11.3](#sec-11.3)): if $$x$$ has mean $$m$$ and covariance $$\Sigma$$, then
+The expectations of the last two terms need the formula for the expectation of a quadratic form, [Eq. (40)](#eq-40) (proved in [Section 11.3](#113-expectation-of-a-quadratic-form)): if $$x$$ has mean $$m$$ and covariance $$\Sigma$$, then
 
 $$
 \mathbb{E}\big[(x - c)^\top A (x - c)\big] = \operatorname{tr}(A\Sigma) + (m - c)^\top A (m - c).
@@ -796,7 +796,7 @@ $$
 \mathrm{JS}(p \,\Vert\, q) = \frac12\mathrm{KL}(p \,\Vert\, m) + \frac12\mathrm{KL}(q \,\Vert\, m), \qquad 0 \le \mathrm{JS} \le \log 2. \tag{24}
 $$
 
-When the discriminator of the original GAN is optimal, what the generator optimizes is exactly the JS divergence. When $$p$$ and $$q$$ barely overlap, JS is constantly $$\log 2$$ and does not change as the generated distribution moves, so the generator gets no gradient (see [the GAN post, Section 3.7](/deep-learning/en/generative-models-2-gan/#sec-3.7)). This is why WGAN switches to the Wasserstein distance; see [the GAN post, Section 3.3](/deep-learning/en/generative-models-2-gan/#sec-3.3) and [Section 5.2](/deep-learning/en/generative-models-2-gan/#sec-5.2).
+When the discriminator of the original GAN is optimal, what the generator optimizes is exactly the JS divergence. When $$p$$ and $$q$$ barely overlap, JS is constantly $$\log 2$$ and does not change as the generated distribution moves, so the generator gets no gradient (see [the GAN post, Section 3.7](/deep-learning/generative-models-2-gan/#37-训练中的难点)). This is why WGAN switches to the Wasserstein distance; see [the GAN post, Section 3.3](/deep-learning/generative-models-2-gan/#33-全局最优生成器的目标是-js-散度) and [Section 5.2](/deep-learning/generative-models-2-gan/#52-wgan-和-wgan-gp).
 
 ## 7. Maximum likelihood estimation
 
@@ -832,7 +832,7 @@ The common losses are all negative log-likelihoods under some distributional ass
 | Bernoulli, $$P(y = 1) = \hat p$$ | $$-\big[y\log\hat p + (1 - y)\log(1 - \hat p)\big]$$ | BCE |
 | Categorical, $$P(y = k) = \operatorname{softmax}(\text{logits})_k$$ | $$-\log\hat p_y$$ | Cross-entropy |
 
-For example, the MLE of a Gaussian model is the sample mean and the sample standard deviation. Whether a VAE decoder uses MSE or BCE as the reconstruction loss depends on whether the pixels are assumed to be Gaussian or Bernoulli ([the VAE post, Section 4.3](/deep-learning/en/generative-models-1-vae/#sec-4.3)).
+For example, the MLE of a Gaussian model is the sample mean and the sample standard deviation. Whether a VAE decoder uses MSE or BCE as the reconstruction loss depends on whether the pixels are assumed to be Gaussian or Bernoulli ([the VAE post, Section 4.3](/deep-learning/generative-models-1-vae/#43-vae-损失的最终形式)).
 
 ```python
 logits, y = torch.randn(10), torch.randint(0, 2, (10,)).float()
@@ -843,7 +843,7 @@ print(bce, torch.nn.functional.binary_cross_entropy_with_logits(logits, y))   # 
 
 ## 8. Jensen's inequality and the ELBO
 
-[Section 2.2](#sec-2.2) pointed out that the likelihood $$\log p_\theta(x)$$ of a latent-variable model contains an integral that cannot be computed, so we cannot do maximum likelihood directly. This section first introduces Jensen's inequality (8.1), and then uses it to find a computable lower bound on the log-likelihood, the ELBO (8.2). Both VAEs and diffusion models are trained by maximizing the ELBO.
+[Section 2.2](#22-joint-marginal-and-conditional-distributions) pointed out that the likelihood $$\log p_\theta(x)$$ of a latent-variable model contains an integral that cannot be computed, so we cannot do maximum likelihood directly. This section first introduces Jensen's inequality (8.1), and then uses it to find a computable lower bound on the log-likelihood, the ELBO (8.2). Both VAEs and diffusion models are trained by maximizing the ELBO.
 
 ### 8.1 Jensen's inequality
 
@@ -893,7 +893,7 @@ $$
 \mathrm{ELBO} = \underbrace{\mathbb{E}_{z \sim q}[\log p_\theta(x \mid z)]}_{\text{reconstruction term}} - \underbrace{\mathrm{KL}\big(q(z) \,\Vert\, p(z)\big)}_{\text{prior regularization term}}. \tag{29}
 $$
 
-A diffusion model replaces $$z$$ with $$x_{1:T}$$ and $$q$$ with the fixed noising process, and the derivation is exactly the same; see [the diffusion principles post, Section 3.2](/deep-learning/en/diffusion-study/#sec-3.2).
+A diffusion model replaces $$z$$ with $$x_{1:T}$$ and $$q$$ with the fixed noising process, and the derivation is exactly the same; see [the diffusion principles post, Section 3.2](/deep-learning/diffusion-study/#32-证据下界-elbo).
 
 Below we verify [Eq. (28)](#eq-28) on a small example whose exact answer can be computed. Let
 
@@ -920,7 +920,7 @@ print(D.kl_divergence(D.Normal(0., 1.), D.Normal(0.8, 0.2 ** 0.5)))  # 2.79 = th
 
 ## 9. The score function
 
-The previous sections all dealt with the probability density $$p(x)$$ directly. But for high-dimensional data such as images, the normalizing constant of $$p(x)$$ simply cannot be computed. The score function takes a different approach: instead of learning the density itself, it learns the gradient direction of the density. It is another way to understand diffusion models, and the basis of score-based models, the unified SDE framework (see [the score SDE post, Section 4](/deep-learning/en/score-sde/#sec-4)) and DMD distillation. This section introduces its definition (9.1), how to sample using only the score (9.2), and its exact relation to the "noise prediction" of diffusion models (9.3, 9.4).
+The previous sections all dealt with the probability density $$p(x)$$ directly. But for high-dimensional data such as images, the normalizing constant of $$p(x)$$ simply cannot be computed. The score function takes a different approach: instead of learning the density itself, it learns the gradient direction of the density. It is another way to understand diffusion models, and the basis of score-based models, the unified SDE framework (see [the score SDE post, Section 4](/deep-learning/score-sde/#4-连续时间sde)) and DMD distillation. This section introduces its definition (9.1), how to sample using only the score (9.2), and its exact relation to the "noise prediction" of diffusion models (9.3, 9.4).
 
 ### 9.1 Definition
 
@@ -1001,7 +1001,7 @@ $$
 x_t = a_t x_0 + \sigma_t\,\epsilon,
 $$
 
-In DDPM, $$a_t = \sqrt{\bar\alpha_t}$$ and $$\sigma_t = \sqrt{1 - \bar\alpha_t}$$. Given $$x_0$$, $$x_t \sim \mathcal{N}(a_t x_0, \sigma_t^2 I)$$, and by [Section 9.1](#sec-9.1) its score can be written down directly:
+In DDPM, $$a_t = \sqrt{\bar\alpha_t}$$ and $$\sigma_t = \sqrt{1 - \bar\alpha_t}$$. Given $$x_0$$, $$x_t \sim \mathcal{N}(a_t x_0, \sigma_t^2 I)$$, and by [Section 9.1](#91-definition) its score can be written down directly:
 
 $$
 \nabla_{x_t}\log p(x_t \mid x_0) = -\frac{x_t - a_t x_0}{\sigma_t^2} = -\frac{\epsilon}{\sigma_t}.
@@ -1053,7 +1053,7 @@ $$
 \nabla_{x_t}\log p_t(x_t) \approx -\frac{\epsilon_\theta(x_t, t)}{\sigma_t}. \tag{34}
 $$
 
-**The noise-prediction network learned by DDPM, multiplied by $$-1/\sigma_t$$, is a score network.** This is the key step that unifies DDPM, score-based models and SDEs. The "difference of two scores" in DMD in [the real-time video diffusion post](/deep-learning/en/fast-video-diffusion/) is the difference of the noise predictions of two diffusion models multiplied by this coefficient.
+**The noise-prediction network learned by DDPM, multiplied by $$-1/\sigma_t$$, is a score network.** This is the key step that unifies DDPM, score-based models and SDEs. The "difference of two scores" in DMD in [the real-time video diffusion post](/deep-learning/fast-video-diffusion/) is the difference of the noise predictions of two diffusion models multiplied by this coefficient.
 
 ```python
 # x0 is ±1 with equal probability, xt = a·x0 + s·ε.
@@ -1122,11 +1122,11 @@ for n in [2, 4, 8, 16, 32]:
 ```
 
 <figure>
-<img src="/deep-learning/assets/math-foundation/euler-heun.png" alt="Error of Euler and Heun on dx/dt=-x as a function of the number of steps" style="max-width:520px">
+<img src="/deep-learning/assets/math-foundation/euler-heun-en.png" alt="Error of Euler and Heun on dx/dt=-x as a function of the number of steps" style="max-width:520px">
 <figcaption>On log-log axes, the Euler error has slope −1 (first order) and the Heun error has slope −2 (second order). At 32 steps the Euler error is 5.8e-3 and the Heun error is 6.1e-5.</figcaption>
 </figure>
 
-[The DDIM post, Section 5.2](/deep-learning/en/ddim/#sec-5.2) shows that deterministic DDIM is exactly the Euler method for a certain ODE; [the flow matching post, Section 7.2](/deep-learning/en/flow-matching/#sec-7.2) compares Euler and Heun on image generation; samplers such as EDM and DPM-Solver are higher-order solvers, or solvers that fit the structure of the diffusion ODE more closely.
+[The DDIM post, Section 5.2](/deep-learning/ddim/#52-确定性-ddim-是一个-ode-的-euler-法) shows that deterministic DDIM is exactly the Euler method for a certain ODE; [the flow matching post, Section 7.2](/deep-learning/flow-matching/#72-采样器的阶数) compares Euler and Heun on image generation; samplers such as EDM and DPM-Solver are higher-order solvers, or solvers that fit the structure of the diffusion ODE more closely.
 
 ### 10.3 A glimpse of SDEs
 
@@ -1144,7 +1144,7 @@ $$
 x_{n+1} = x_n + h\,f(x_n, t_n) + g(t_n)\sqrt{h}\,z.
 $$
 
-Langevin sampling ([Eq. (31)](#eq-31)) is an Euler–Maruyama discretization of an SDE, and so is the reverse sampling of DDPM. How the forward noising and reverse denoising of DDPM and the ODE of DDIM fit into the SDE framework is covered in [the score SDE post](/deep-learning/en/score-sde/).
+Langevin sampling ([Eq. (31)](#eq-31)) is an Euler–Maruyama discretization of an SDE, and so is the reverse sampling of DDPM. How the forward noising and reverse denoising of DDPM and the ODE of DDIM fit into the SDE framework is covered in [the score SDE post](/deep-learning/score-sde/).
 
 ## 11. Linear algebra
 
@@ -1168,7 +1168,7 @@ $$
 \cos(u, v) = \frac{u^\top v}{\lVert u\rVert\,\lVert v\rVert}. \tag{39}
 $$
 
-CLIP first normalizes the image and text vectors to unit length and then takes the dot product, which computes the cosine similarity ([the ViT and CLIP post, Section 3.4](/deep-learning/en/vit-clip/#sec-3.4)). Attention divides by $$\sqrt{d}$$ because the dot product of two independent standard Gaussian vectors in $$d$$ dimensions has variance $$d$$ (by [Eq. (7)](#eq-7)); after dividing by $$\sqrt d$$ the variance returns to 1, and the softmax does not saturate too early.
+CLIP first normalizes the image and text vectors to unit length and then takes the dot product, which computes the cosine similarity ([the ViT and CLIP post, Section 3.4](/deep-learning/vit-clip/#34-对称对比损失和可学习温度)). Attention divides by $$\sqrt{d}$$ because the dot product of two independent standard Gaussian vectors in $$d$$ dimensions has variance $$d$$ (by [Eq. (7)](#eq-7)); after dividing by $$\sqrt d$$ the variance returns to 1, and the softmax does not saturate too early.
 
 ### 11.2 The trace
 
@@ -1231,7 +1231,7 @@ print(torch.trace(C), torch.linalg.eigvals(C).real.sum())      # trace = sum of 
 
 A scalar of the form $$z^\top A z$$ is called a **quadratic form**. The exponent of the Gaussian log density ([Eq. (12)](#eq-12)) is a quadratic form, so we often need this when computing expectations involving Gaussians.
 
-Let $$x$$ have mean $$\mu$$ and covariance $$\Sigma$$ (not necessarily Gaussian), and let $$A$$ be a constant matrix. Let $$z = x - \mu$$ and use properties (4) and (5) from [Section 11.2](#sec-11.2):
+Let $$x$$ have mean $$\mu$$ and covariance $$\Sigma$$ (not necessarily Gaussian), and let $$A$$ be a constant matrix. Let $$z = x - \mu$$ and use properties (4) and (5) from [Section 11.2](#112-the-trace):
 
 $$
 \mathbb{E}[z^\top A z] = \mathbb{E}[\operatorname{tr}(A\,z z^\top)] = \operatorname{tr}\big(A\,\mathbb{E}[z z^\top]\big) = \operatorname{tr}(A\Sigma).
@@ -1245,7 +1245,7 @@ $$
 \mathbb{E}\big[(x - c)^\top A (x - c)\big] = \operatorname{tr}(A\Sigma) + (\mu - c)^\top A (\mu - c). \tag{40}
 $$
 
-The derivation of the multidimensional Gaussian KL in [Section 6.4](#sec-6.4) uses exactly this formula.
+The derivation of the multidimensional Gaussian KL in [Section 6.4](#64-kl-between-two-gaussians) uses exactly this formula.
 
 ### 11.4 SVD and low-rank approximation
 
@@ -1265,7 +1265,7 @@ $$
 W_r = BA, \qquad B \in \mathbb{R}^{m \times r},\ A \in \mathbb{R}^{r \times n},
 $$
 
-which reduces the number of parameters from $$mn$$ to $$r(m + n)$$. The assumption in [the LoRA post, Section 2.3](/deep-learning/en/lora/#sec-2.3) is that the **change** $$\Delta W$$ in the weights during fine-tuning is approximately low rank, so only $$\Delta W = BA$$ is trained. In the example below, $$W$$ itself is a rank-8 matrix plus a little noise, and keeping the first 8 singular values recovers it almost exactly:
+which reduces the number of parameters from $$mn$$ to $$r(m + n)$$. The assumption in [the LoRA post, Section 2.3](/deep-learning/lora/#23-低秩假设) is that the **change** $$\Delta W$$ in the weights during fine-tuning is approximately low rank, so only $$\Delta W = BA$$ is trained. In the example below, $$W$$ itself is a rank-8 matrix plus a little noise, and keeping the first 8 singular values recovers it almost exactly:
 
 ```python
 W = torch.randn(64, 8) @ torch.randn(8, 64) + 0.01 * torch.randn(64, 64)   # approx. rank 8
@@ -1338,7 +1338,7 @@ print("ok")
 1. No. A density is not a probability; a probability is the integral of the density over an interval ([Eq. (1)](#eq-1)). The curve of $$\mathcal{N}(0, 0.1^2)$$ is tall and narrow, and the total area under the curve is still 1.
 2. It holds when the two variables are uncorrelated ([Eq. (7)](#eq-7)); independence is a sufficient condition. The noise added at each DDPM step is independent, so the variances can be added directly, and together with "the sum of independent Gaussians is Gaussian" ([Eq. (15)](#eq-15)), multiple noising steps merge into one.
 3. It outputs the conditional expectation $$\mathbb{E}[x_0 \mid x_t]$$ ([Eq. (9)](#eq-9)). When one $$x_t$$ could have come from several different $$x_0$$, the conditional expectation is their weighted average, and an averaged image is blurry. In the example from the background, the optimal prediction at $$x_t = 0.5$$ is 0.964, not either of $$\pm 1$$.
-4. The sampling step itself is not differentiable, so gradients cannot flow back to $$\mu$$ and $$\sigma$$. After rewriting it as a differentiable transformation of a fixed noise $$\epsilon$$, $$\partial x / \partial \mu = 1$$ and $$\partial x / \partial \sigma = \epsilon$$, and gradients can backpropagate normally ([Eq. (14)](#eq-14); see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#sec-4)).
+4. The sampling step itself is not differentiable, so gradients cannot flow back to $$\mu$$ and $$\sigma$$. After rewriting it as a differentiable transformation of a fixed noise $$\epsilon$$, $$\partial x / \partial \mu = 1$$ and $$\partial x / \partial \sigma = \epsilon$$, and gradients can backpropagate normally ([Eq. (14)](#eq-14); see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd)).
 5. $$p_x(x) = \varphi(x/3) / 3$$, that is, $$\mathcal{N}(0, 9)$$. The transformation stretches lengths by a factor of 3, the same probability is spread over an interval 3 times as wide, and so the density must be divided by 3 ([Eq. (17)](#eq-17)).
 6. By [Eq. (20)](#eq-20), $$\mathrm{KL}(p \Vert q) = H(p, q) - H(p)$$, and $$H(p_{\text{data}})$$ is determined only by the data and does not depend on the parameters, so the two have the same optimal parameters. Maximum likelihood is also equivalent to them ([Eq. (26)](#eq-26)).
 7. Forward KL requires $$q$$ to cover all regions of $$p$$, and the solution is a wide Gaussian spanning both peaks; reverse KL allows $$q$$ to ignore part of $$p$$, and the solution is a narrow Gaussian sticking to one of the peaks. Maximum likelihood corresponds to the forward KL.

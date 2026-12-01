@@ -2357,3 +2357,12 @@ mark.search-hit--fade {
 .viz.is-ready > .viz-fallback {
   display: none;
 }
+
+/* English pages: links that still go to a Chinese post (not translated yet) get a small marker. */
+html[lang="en"] .note-article a[href^="/deep-learning/"]:not([href^="/deep-learning/en/"]):not([href^="/deep-learning/assets/"]):not(.tag-chip):not(.viz-badge):not(.note-heading-anchor)::after {
+  content: "\00a0(中文)";
+  color: var(--note-muted);
+  font-size: 0.78em;
+  font-weight: 400;
+  text-decoration: none;
+}

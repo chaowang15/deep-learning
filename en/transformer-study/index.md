@@ -21,19 +21,19 @@ description: "Transformer from RNN seq2seq to attention, multi-head attention, e
 
 # Transformer: from seq2seq and attention to the full architecture
 
-The Transformer is a model proposed in 2017 for machine translation [[1]](#ref-1). Today's LLMs (GPT, LLaMA), vision models (ViT) and the backbones of diffusion models (such as the Transformers in [the DiT post](/deep-learning/en/dit/) and the attention layers in the U-Net of Stable Diffusion) are all built from its basic modules. Its core is the **attention mechanism**: every position in a sequence computes its relevance to all the other positions directly, and then aggregates information weighted by that relevance, so it does not need to pass a state along step by step as an RNN does, and a whole sentence can be computed in parallel.
+The Transformer is a model proposed in 2017 for machine translation [[1]](#ref-1). Today's LLMs (GPT, LLaMA), vision models (ViT) and the backbones of diffusion models (such as the Transformers in [the DiT post](/deep-learning/dit/) and the attention layers in the U-Net of Stable Diffusion) are all built from its basic modules. Its core is the **attention mechanism**: every position in a sequence computes its relevance to all the other positions directly, and then aggregates information weighted by that relevance, so it does not need to pass a state along step by step as an RNN does, and a whole sentence can be computed in parallel.
 
-This post goes in the order "why we need attention → how attention is computed → how the whole Transformer is built → how to train it and run inference". For what each section covers, see [Section 0](#sec-0).
+This post goes in the order "why we need attention → how attention is computed → how the whole Transformer is built → how to train it and run inference". For what each section covers, see [Section 0](#0-roadmap).
 
 ## References
 
 This post mainly follows the original Transformer paper [1] and the line-by-line implementation from Harvard NLP [5]; for illustrations it follows [2][4][6], and for an introduction to attention code it follows [3]. Specific sources are cited in the text as [n].
 
 - <a id="ref-1"></a>**[1] Main paper**: Vaswani et al. *Attention Is All You Need*. NeurIPS 2017. [arxiv.org/abs/1706.03762](https://arxiv.org/abs/1706.03762). The model structure, scaled dot-product attention, positional encoding and training setup all follow it.
-- <a id="ref-2"></a>**[2] Illustrations of the attention mechanism**: Jay Alammar. [Visualizing A Neural Machine Translation Model (Mechanics of Seq2seq Models With Attention)](https://jalammar.github.io/visualizing-neural-machine-translation-mechanics-of-seq2seq-models-with-attention/). Uses animations to explain RNN seq2seq and attention; the animations in [Section 2](#sec-2) and [Section 3](#sec-3) come from here.
+- <a id="ref-2"></a>**[2] Illustrations of the attention mechanism**: Jay Alammar. [Visualizing A Neural Machine Translation Model (Mechanics of Seq2seq Models With Attention)](https://jalammar.github.io/visualizing-neural-machine-translation-mechanics-of-seq2seq-models-with-attention/). Uses animations to explain RNN seq2seq and attention; the animations in [Section 2](#2-a-review-of-rnn-style-seq2seq-models) and [Section 3](#3-the-attention-mechanism-step-by-step) come from here.
 - <a id="ref-3"></a>**[3] Writing attention from scratch**: Sebastian Raschka. [Understanding and Coding the Self-Attention Mechanism of Large Language Models From Scratch](https://sebastianraschka.com/blog/2023/self-attention-from-scratch.html). Implements self-attention line by line, a good place to start; it covers only attention, not the complete Transformer.
 - <a id="ref-4"></a>**[4] Animations of the whole flow**: Michael Phi. [Illustrated Guide to Transformers – Step by Step Explanation](https://towardsdatascience.com/illustrated-guide-to-transformers-step-by-step-explanation-f74876522bc0) (with an accompanying [video](https://youtu.be/4Bdc55j80l8)). Every step has an animation; there is no code.
-- <a id="ref-5"></a>**[5] Line-by-line implementation**: Harvard NLP. [The Annotated Transformer](https://nlp.seas.harvard.edu/annotated-transformer/). PyTorch code that implements the paper piece by piece (it is not the original authors' code, which is in Google's tensor2tensor); the code in [Section 4](#sec-4) is based on it, and it is called the "reference implementation" below.
+- <a id="ref-5"></a>**[5] Line-by-line implementation**: Harvard NLP. [The Annotated Transformer](https://nlp.seas.harvard.edu/annotated-transformer/). PyTorch code that implements the paper piece by piece (it is not the original authors' code, which is in Google's tensor2tensor); the code in [Section 4](#4-the-transformer-architecture-and-its-flow) is based on it, and it is called the "reference implementation" below.
 - <a id="ref-6"></a>**[6] Structure illustrations**: Jay Alammar. [The Illustrated Transformer](https://jalammar.github.io/illustrated-transformer/). Shows the flow of tensors entirely with figures and no formulas, and is good to read alongside this post.
 
 Suggested reading order: first read [3] and [4] to build intuition, then read this post to follow the formulas and code, and finally implement it yourself with [5] as a guide. To understand further the role of attention in large models, you can watch Andrej Karpathy's lecture at Stanford CS25, [Introduction to Transformers](https://www.youtube.com/watch?v=XfpMkf4rD6E).
@@ -44,14 +44,14 @@ This section introduces the background knowledge and basic concepts used later.
 
 ### Prerequisites
 
-- **Neural network basics**: the fully connected layer `nn.Linear`, ReLU, softmax (see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#sec-3.1)), the cross-entropy loss (see [the neural network basics post, Section 3.2](/deep-learning/en/nn-basics/#sec-3.2)), backpropagation (see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#sec-4)) and optimizers.
-- **PyTorch tensor operations**: the batched matrix multiplication of `matmul` (the matrix product acts only on the last two dimensions, and the leading dimensions are treated as batch), reshaping with `view` / `transpose`, and broadcasting. The code in [Section 4](#sec-4) uses these operations heavily.
-- The [VAE post](/deep-learning/en/generative-models-1-vae/) and [GAN post](/deep-learning/en/generative-models-2-gan/) on this site are not prerequisites for this post, but after reading this post you can go on to [the DiT post](/deep-learning/en/dit/), which replaces the U-Net of diffusion models (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#sec-11.2)) with the Transformer of this post.
+- **Neural network basics**: the fully connected layer `nn.Linear`, ReLU, softmax (see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax)), the cross-entropy loss (see [the neural network basics post, Section 3.2](/deep-learning/en/nn-basics/#32-cross-entropy-and-one-hot)), backpropagation (see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd)) and optimizers.
+- **PyTorch tensor operations**: the batched matrix multiplication of `matmul` (the matrix product acts only on the last two dimensions, and the leading dimensions are treated as batch), reshaping with `view` / `transpose`, and broadcasting. The code in [Section 4](#4-the-transformer-architecture-and-its-flow) uses these operations heavily.
+- The [VAE post](/deep-learning/generative-models-1-vae/) and [GAN post](/deep-learning/generative-models-2-gan/) on this site are not prerequisites for this post, but after reading this post you can go on to [the DiT post](/deep-learning/dit/), which replaces the U-Net of diffusion models (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)) with the Transformer of this post.
 
 ### Basic concepts
 
 - **Tokens and the vocabulary**: text is first cut into tokens (words or subwords), and each token has an integer id in the vocabulary. A sentence is then a sequence of integers, for example `[12, 5, 873, 2]`.
-- **Embedding** (see [the neural network basics post, Section 12.1](/deep-learning/en/nn-basics/#sec-12.1)): a learnable lookup table maps each id to a $$d$$-dimensional vector. A sentence of length $$T$$ thus becomes a $$T\times d$$ matrix, and all the later computation is done on this matrix.
+- **Embedding** (see [the neural network basics post, Section 12.1](/deep-learning/en/nn-basics/#121-embedding)): a learnable lookup table maps each id to a $$d$$-dimensional vector. A sentence of length $$T$$ thus becomes a $$T\times d$$ matrix, and all the later computation is done on this matrix.
 - **The seq2seq task**: the input is one sequence and the output is another, for example translating an English sentence into a Chinese sentence. The input and output generally have different lengths.
 - **Encoder–Decoder**: the Encoder reads the whole input sequence and encodes it into a set of vectors; the Decoder generates the output tokens one by one from this set of vectors, and at each step takes the tokens already generated as input.
 - **Attention**: for one position in a sequence, compute its relevance to all positions, normalize the relevances with softmax into weights, and then take a weighted average of the vectors at all positions. In the figure below, the 3rd token acts as the query, its relevance to each of the 4 positions is computed, the resulting weights sum to 1, and the output is the weighted sum of the 4 vectors.
@@ -62,9 +62,9 @@ This section introduces the background knowledge and basic concepts used later.
   <text x="20" y="40">Inputs</text>
   <g>
     <rect x="110" y="18" width="110" height="36" rx="8" fill="#e8f0fe" stroke="#4c6ef5"/><text x="165" y="41" text-anchor="middle">x₁ kitten</text>
-    <rect x="240" y="18" width="110" height="36" rx="8" fill="#e8f0fe" stroke="#4c6ef5"/><text x="295" y="41" text-anchor="middle">x₂ sits on</text>
+    <rect x="240" y="18" width="110" height="36" rx="8" fill="#e8f0fe" stroke="#4c6ef5"/><text x="295" y="41" text-anchor="middle">x₂ sat</text>
     <rect x="370" y="18" width="110" height="36" rx="8" fill="#fff4e5" stroke="#f08c00" stroke-width="2"/><text x="425" y="41" text-anchor="middle">x₃ it (query)</text>
-    <rect x="500" y="18" width="110" height="36" rx="8" fill="#e8f0fe" stroke="#4c6ef5"/><text x="555" y="41" text-anchor="middle">x₄ top</text>
+    <rect x="500" y="18" width="110" height="36" rx="8" fill="#e8f0fe" stroke="#4c6ef5"/><text x="555" y="41" text-anchor="middle">x₄ purred</text>
   </g>
   <text x="20" y="110">Relevance</text>
   <text x="20" y="128" class="sm">after softmax</text>
@@ -111,7 +111,7 @@ We can see that each row of weights sums to 1; the dot products of x₁ with its
 
 ### A minimal runnable implementation
 
-The dozen or so lines below implement the scaled dot-product attention of [Section 4.4](#sec-4.4). The first part reproduces the table above; the second part adds the causal mask used by the Decoder (each position can see only itself and the positions before it), and compares with PyTorch's built-in `F.scaled_dot_product_attention`:
+The dozen or so lines below implement the scaled dot-product attention of [Section 4.4](#44-scaled-dot-product-attention-single-head). The first part reproduces the table above; the second part adds the causal mask used by the Decoder (each position can see only itself and the positions before it), and compares with PyTorch's built-in `F.scaled_dot_product_attention`:
 
 ```python
 import math, torch
@@ -178,13 +178,13 @@ This post is about the original Transformer. The original paper writes the model
 | $$PE$$ | Positional encoding | `pe` | $$(1, \mathrm{max\_len}, d)$$ |
 | $$\epsilon_{ls}$$ | Label smoothing coefficient, for example 0.1 | `smoothing` | Scalar |
 
-When [Section 2](#sec-2) reviews RNNs, $$d$$ denotes the dimension of the hidden state (the number of hidden units), $$d_e$$ denotes the dimension of the input embedding, and $$T$$ is the number of words in the sentence; the hidden state at step $$t$$ follows the convention and is written in boldface $$\mathbf h_t$$, which has nothing to do with the number of heads $$h$$. In the figures cited from [3], $$n$$ and $$m$$ denote token counts, corresponding to $$T$$ and $$S$$ in this post.
+When [Section 2](#2-a-review-of-rnn-style-seq2seq-models) reviews RNNs, $$d$$ denotes the dimension of the hidden state (the number of hidden units), $$d_e$$ denotes the dimension of the input embedding, and $$T$$ is the number of words in the sentence; the hidden state at step $$t$$ follows the convention and is written in boldface $$\mathbf h_t$$, which has nothing to do with the number of heads $$h$$. In the figures cited from [3], $$n$$ and $$m$$ denote token counts, corresponding to $$T$$ and $$S$$ in this post.
 
 ## 2. A review of RNN-style seq2seq models
 
 This section follows [[1]](#ref-1)[[2]](#ref-2).
 
-What RNNs and LSTMs have in common is that the computation of every hidden state $$\mathbf{h}_t$$ depends on the previous $$\mathbf{h}_{t-1}$$, so the computation within a sentence **cannot be parallelized**, and training is slow. LSTMs can remember over longer distances through gates, but they still suffer from vanishing gradients (see [the neural network basics post, Section 4.3](/deep-learning/en/nn-basics/#sec-4.3)), so the context length they can use effectively is limited; and each of their steps does more computation than an RNN, so training is sometimes even slower.
+What RNNs and LSTMs have in common is that the computation of every hidden state $$\mathbf{h}_t$$ depends on the previous $$\mathbf{h}_{t-1}$$, so the computation within a sentence **cannot be parallelized**, and training is slow. LSTMs can remember over longer distances through gates, but they still suffer from vanishing gradients (see [the neural network basics post, Section 4.3](/deep-learning/en/nn-basics/#43-vanishing-and-exploding-gradients)), so the context length they can use effectively is limited; and each of their steps does more computation than an RNN, so training is sometimes even slower.
 
 The original Transformer paper [[1]](#ref-1) says the following about recurrent networks:
 
@@ -216,11 +216,11 @@ Machine translation works the same way:
 
 Before the Transformer appeared, both the Encoder and the Decoder were usually recurrent neural networks (RNNs). "Recurrent" means that the same set of weights is reused at every time step: each time a token is read, this set of weights combines "the current input" and "the hidden state of the previous step" into a new hidden state.
 
-The context vector is **the hidden state of the Encoder at its last time step**, $$\mathbf h_T$$ (for the computation see [Section 2.4.1](#sec-2.4.1)). It is a one-dimensional vector whose length equals the dimension $$d$$ of the RNN hidden state, that is, the number of hidden units (also called the hidden size). The figure below illustrates it with a context vector of length 4; in practice it is usually 256, 512 or 1024.
+The context vector is **the hidden state of the Encoder at its last time step**, $$\mathbf h_T$$ (for the computation see [Section 2.4.1](#241-the-steps-of-a-single-layer-rnn)). It is a one-dimensional vector whose length equals the dimension $$d$$ of the RNN hidden state, that is, the number of hidden units (also called the hidden size). The figure below illustrates it with a context vector of length 4; in practice it is usually 256, 512 or 1024.
 
 <figure><img src="/deep-learning/assets/transformer-study/context-vector-alammar.png" alt="A context vector of length 4"><figcaption>A context vector of length 4; on the right, the shade of color indicates the size of each value. Source: [2]</figcaption></figure>
 
-Each time the Encoder reads a token it produces a hidden state, so a sentence of length $$T$$ has $$T$$ hidden states, which together form a $$T\times d$$ matrix; seq2seq without attention hands only the last one, $$\mathbf h_T$$, to the Decoder as the context. The attention mechanism in [Section 3](#sec-3) uses all $$T$$ hidden states and re-weights them at every Decoder step, to get the context vector for that step.
+Each time the Encoder reads a token it produces a hidden state, so a sentence of length $$T$$ has $$T$$ hidden states, which together form a $$T\times d$$ matrix; seq2seq without attention hands only the last one, $$\mathbf h_T$$, to the Decoder as the context. The attention mechanism in [Section 3](#3-the-attention-mechanism-step-by-step) uses all $$T$$ hidden states and re-weights them at every Decoder step, to get the context vector for that step.
 
 ### 2.3 Embedding the input words
 
@@ -283,7 +283,7 @@ $$
 
 Here $$\mathbf u_i$$ is the recurrent weight of the $$i$$-th hidden unit acting on the hidden state of the previous step, of length $$d$$; $$\mathbf h_0$$ is the initial hidden state, usually all zeros. Writing all the hidden units in matrix form gives the familiar $$\mathbf h_t = \tanh(W_{xh}\mathbf v_t + W_{hh}\mathbf h_{t-1} + \mathbf b)$$: row $$i$$ of $$W_{xh}$$ is $$\mathbf w_i^\top$$ and row $$i$$ of $$W_{hh}$$ is $$\mathbf u_i^\top$$.
 
-Every time step uses the same $$W_{xh}$$, $$W_{hh}$$ and $$\mathbf b$$, which do not change with the time step. After repeating $$T$$ times we get the hidden state of the last step, $$\mathbf h_T$$, which is the context vector mentioned in [Section 2.2](#sec-2.2), of length $$d$$.
+Every time step uses the same $$W_{xh}$$, $$W_{hh}$$ and $$\mathbf b$$, which do not change with the time step. After repeating $$T$$ times we get the hidden state of the last step, $$\mathbf h_T$$, which is the context vector mentioned in [Section 2.2](#22-how-rnn-style-seq2seq-models-work), of length $$d$$.
 
 The figure below draws the whole computation (with $$d = 8$$ for ease of drawing). The weights in every box are the same set; they are drawn separately only to make each step clear. Compared with the animation above, what each time step does in the animation is one box in this figure.
 
@@ -382,9 +382,9 @@ The whole framework can be divided into a few major modules:
 - Data preprocessing: the input embedding and positional encoding, that is, the Input / Output Embedding and Positional Encoding at the very bottom of the figure.
 - Encoder: encodes the input sentence; its core is multi-head attention (Multi-Head Attention).
 - Decoder: decodes by combining the output of the Encoder with the output generated so far; its core is also multi-head attention.
-- The Linear and Softmax at the very top: turn the output of the Decoder into a probability distribution over the vocabulary; the reference implementation calls them the Generator ([Section 4.9](#sec-4.9)).
+- The Linear and Softmax at the very top: turn the output of the Decoder into a probability distribution over the vocabulary; the reference implementation calls them the Generator ([Section 4.9](#49-the-complete-transformer-implementation)).
 
-The core module among them is multi-head attention. It is used in two ways in the Transformer: when Q, K and V come from the same sequence it is called **Self-Attention** (the attention in the Encoder, and the first attention in the Decoder); when Q comes from the Decoder and K and V come from the Encoder output it is called **Cross-Attention** (the second attention in the Decoder, see [Section 4.8.3](#sec-4.8.3)).
+The core module among them is multi-head attention. It is used in two ways in the Transformer: when Q, K and V come from the same sequence it is called **Self-Attention** (the attention in the Encoder, and the first attention in the Decoder); when Q comes from the Decoder and K and V come from the Encoder output it is called **Cross-Attention** (the second attention in the Decoder, see [Section 4.8.3](#483-cross-attention)).
 
 The interactive figure below takes the structure diagram above apart: click any module to see its input and output shapes, its formula, the code in the reference implementation and the corresponding section, and modules marked with + can be expanded to show their insides; you can also click "Next" to walk through one forward pass in the order the data flows. While reading the later sections you can come back to it at any time for reference.
 
@@ -399,7 +399,7 @@ Data preprocessing consists of two parts: the input embedding and the positional
 
 #### 4.2.1 Input embedding
 
-This is the same as [Section 2.3](#sec-2.3): each token id is mapped to a $$d$$-dimensional vector through a learnable lookup table, and Section 2.3 gives a small example with 6 words. In practice, a predefined vocabulary (tokenizer) first cuts the text into tokens and converts them to ids, and then the embedding is applied.
+This is the same as [Section 2.3](#23-embedding-the-input-words): each token id is mapped to a $$d$$-dimensional vector through a learnable lookup table, and Section 2.3 gives a small example with 6 words. In practice, a predefined vocabulary (tokenizer) first cuts the text into tokens and converts them to ids, and then the embedding is applied.
 
 **Reference implementation**
 
@@ -478,7 +478,7 @@ A few notes:
 
 ### 4.3 The structure of the Encoder
 
-The Encoder is a stack of $$L$$ layers with identical structure ($$L = 6$$ in the original paper), and each layer is called an EncoderLayer. It corresponds to the part inside the gray box on the left of the structure diagram in [Section 4.1](#sec-4.1): one multi-head attention and one feed-forward network (Feed Forward), each followed by an Add & Norm. The figure below is an expanded EncoderLayer: its input is the embedding with positional encoding added, and its output is a sequence of vectors of the same shape, which is sent to the next layer. The next few subsections introduce the modules in it one by one.
+The Encoder is a stack of $$L$$ layers with identical structure ($$L = 6$$ in the original paper), and each layer is called an EncoderLayer. It corresponds to the part inside the gray box on the left of the structure diagram in [Section 4.1](#41-the-transformer-flow-chart): one multi-head attention and one feed-forward network (Feed Forward), each followed by an Add & Norm. The figure below is an expanded EncoderLayer: its input is the embedding with positional encoding added, and its output is a sequence of vectors of the same shape, which is sent to the next layer. The next few subsections introduce the modules in it one by one.
 
 <figure><img src="/deep-learning/assets/transformer-study/encoder-layer-phi.png" alt="The structure of an Encoder layer"><figcaption>One Encoder layer: multi-head attention → Add & Norm → feed-forward network → Add & Norm; the input and output are both one vector per token. Source: [4]</figcaption></figure>
 
@@ -486,7 +486,7 @@ The Encoder is a stack of $$L$$ layers with identical structure ($$L = 6$$ in th
 
 Multi-head attention consists of $$h$$ parallel heads, and every head does the same kind of computation: scaled dot-product attention. This section looks at a single head.
 
-Two sets of concepts need to be told apart here. Single-head and multi-head are about how many sets of attention are computed in parallel; self-attention and cross-attention are about where Q, K and V come from: when all three come from the same sequence it is self-attention, and when Q comes from one sequence and K and V from another it is cross-attention ([Section 4.8.3](#sec-4.8.3)). The two sets of concepts are independent of each other: the attention in the Encoder is multi-head self-attention, and the middle attention in the Decoder is multi-head cross-attention. Below we take the self-attention of the Encoder as the example.
+Two sets of concepts need to be told apart here. Single-head and multi-head are about how many sets of attention are computed in parallel; self-attention and cross-attention are about where Q, K and V come from: when all three come from the same sequence it is self-attention, and when Q comes from one sequence and K and V from another it is cross-attention ([Section 4.8.3](#483-cross-attention)). The two sets of concepts are independent of each other: the attention in the Encoder is multi-head self-attention, and the middle attention in the Decoder is multi-head cross-attention. Below we take the self-attention of the Encoder as the example.
 
 The flow of attention is shown in the figure below. The input X (the embedding with positional encoding added) is split into three paths, which give Q, K and V respectively:
 
@@ -538,7 +538,7 @@ The implementation is straightforward: build a 0/1 mask from the token ids, with
 
 The shape of the scores is $$(B, T, T)$$, and they are masked with `scores = scores.masked_fill(src_mask == 0, -1e9)`. `masked_fill` supports broadcasting: the $$(B, 1, T)$$ mask is first expanded to $$(B, T, T)$$, that is, every row masks the same columns, and then the positions where the mask is 0 are set to -1e9 (which acts like $$-\infty$$). They are not set to 0 because softmax comes next: $$\text{softmax}(x)_i = e^{x_i}/\sum_j e^{x_j}$$, and when a score is 0, $$e^0=1$$ and the position still gets weight; only when the score goes to $$-\infty$$ does $$e^{x}\to 0$$. The code uses -1e9 rather than a real `-inf` to avoid NaN from softmax when a whole row is masked.
 
-The Encoder and the Decoder use different masks. The input of the Encoder is the complete source sentence, and every word can see all the words before and after it in the sentence, so the mask only needs to mask the pads. The Decoder predicts words one by one and must not use later words when predicting the current one (during training the whole sentence is fed in together, and the later words still have to be blocked with a mask), so it must also mask future positions, see [Section 4.8.2](#sec-4.8.2).
+The Encoder and the Decoder use different masks. The input of the Encoder is the complete source sentence, and every word can see all the words before and after it in the sentence, so the mask only needs to mask the pads. The Decoder predicts words one by one and must not use later words when predicting the current one (during training the whole sentence is fed in together, and the later words still have to be blocked with a mask), so it must also mask future positions, see [Section 4.8.2](#482-the-first-multi-head-attention-masked-self-attention).
 
 #### 5) Softmax
 
@@ -674,7 +674,7 @@ class MultiHeadedAttention(nn.Module):
 
 ### 4.6 Operations after attention in the Encoder
 
-After multi-head attention there are a few more operations: two Add & Norm steps with a feed-forward network (Feed Forward) between them, corresponding to the part above the multi-head attention in the gray box on the left of the structure diagram in [Section 4.1](#sec-4.1). They are explained one by one below.
+After multi-head attention there are a few more operations: two Add & Norm steps with a feed-forward network (Feed Forward) between them, corresponding to the part above the multi-head attention in the gray box on the left of the structure diagram in [Section 4.1](#41-the-transformer-flow-chart). They are explained one by one below.
 
 #### 1) Residual connection
 
@@ -686,7 +686,7 @@ $$
 
 #### 2) LayerNorm
 
-Apply LayerNorm (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#sec-10.1)) to the result of the residual (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#sec-9)) addition. In the reference implementation LayerNorm acts only on the last dimension ($$d$$), that is, the vector of each token is normalized separately. The definition of LayerNorm is in the PyTorch documentation [nn.LayerNorm](https://docs.pytorch.org/docs/stable/generated/torch.nn.LayerNorm.html#torch.nn.LayerNorm); the reference implementation writes its own `LayerNorm` class, which does the same thing.
+Apply LayerNorm (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#101-four-kinds-of-normalization)) to the result of the residual (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#9-residual-connections)) addition. In the reference implementation LayerNorm acts only on the last dimension ($$d$$), that is, the vector of each token is normalized separately. The definition of LayerNorm is in the PyTorch documentation [nn.LayerNorm](https://docs.pytorch.org/docs/stable/generated/torch.nn.LayerNorm.html#torch.nn.LayerNorm); the reference implementation writes its own `LayerNorm` class, which does the same thing.
 
 #### 3) Position-wise feed-forward network
 
@@ -709,13 +709,13 @@ $$
 
 The residual connection and LayerNorm are each used twice.
 
-**The paper and the reference implementation place LayerNorm differently.** The formulas above are the form in the original paper: add the residual first and then apply LayerNorm, that is, $$X = \text{LayerNorm}(X + \text{Sublayer}(X))$$, called Post-LN. The `SublayerConnection` in the reference implementation [[5]](#ref-5) below, however, writes `x + dropout(sublayer(norm(x)))`, that is, LayerNorm is applied first to the input of the sublayer and then the residual is added: $$X = X + \text{Sublayer}(\text{LayerNorm}(X))$$, called Pre-LN. Pre-LN trains more stably, and later models such as GPT basically all use it; the price is that the result of the residual addition is not normalized, so both the Encoder and the Decoder need one more LayerNorm at the end (the `self.norm` in the code of [Section 4.7.3](#sec-4.7.3)).
+**The paper and the reference implementation place LayerNorm differently.** The formulas above are the form in the original paper: add the residual first and then apply LayerNorm, that is, $$X = \text{LayerNorm}(X + \text{Sublayer}(X))$$, called Post-LN. The `SublayerConnection` in the reference implementation [[5]](#ref-5) below, however, writes `x + dropout(sublayer(norm(x)))`, that is, LayerNorm is applied first to the input of the sublayer and then the residual is added: $$X = X + \text{Sublayer}(\text{LayerNorm}(X))$$, called Pre-LN. Pre-LN trains more stably, and later models such as GPT basically all use it; the price is that the result of the residual addition is not normalized, so both the Encoder and the Decoder need one more LayerNorm at the end (the `self.norm` in the code of [Section 4.7.3](#473-encoderlayer-and-encoder)).
 
 #### Reference implementation
 
 The code below is from [[5]](#ref-5).
 
-Multi-head attention plus Add & Norm and the feed-forward network plus Add & Norm are the same pattern: a sublayer (sublayer) followed by an Add & Norm. So the reference implementation defines a `SublayerConnection` class, which holds the LayerNorm, the dropout (see [the neural network basics post, Section 7.3](/deep-learning/en/nn-basics/#sec-7.3)) and the residual addition, and then takes the multi-head attention or the feed-forward network through the parameter `sublayer`.
+Multi-head attention plus Add & Norm and the feed-forward network plus Add & Norm are the same pattern: a sublayer (sublayer) followed by an Add & Norm. So the reference implementation defines a `SublayerConnection` class, which holds the LayerNorm, the dropout (see [the neural network basics post, Section 7.3](/deep-learning/en/nn-basics/#73-dropout)) and the residual addition, and then takes the multi-head attention or the feed-forward network through the parameter `sublayer`.
 
 ```python
 class SublayerConnection(nn.Module):
@@ -758,11 +758,11 @@ The Encoder consists of $$L$$ EncoderLayers, and each EncoderLayer is made of th
 
 #### 4.7.1 Attention and multi-head attention
 
-Use the `attention` function of [Section 4.4](#sec-4.4) and the `clones` and `MultiHeadedAttention` of [Section 4.5](#sec-4.5) directly; they are not repeated here.
+Use the `attention` function of [Section 4.4](#44-scaled-dot-product-attention-single-head) and the `clones` and `MultiHeadedAttention` of [Section 4.5](#45-multi-head-attention) directly; they are not repeated here.
 
 #### 4.7.2 Implementing sublayer plus Add & Norm with SublayerConnection
 
-Use the `SublayerConnection` and `PositionwiseFeedForward` of [Section 4.6](#sec-4.6) directly: first create `SublayerConnection` instances, and pass in different sublayers when calling `forward()`.
+Use the `SublayerConnection` and `PositionwiseFeedForward` of [Section 4.6](#46-operations-after-attention-in-the-encoder) directly: first create `SublayerConnection` instances, and pass in different sublayers when calling `forward()`.
 
 #### 4.7.3 EncoderLayer and Encoder
 
@@ -814,11 +814,11 @@ class Encoder(nn.Module):
 
 #### 4.7.4 Creating an Encoder instance
 
-The Encoder instance is created in `make_model`: `Encoder(EncoderLayer(d_model, c(attn), c(ff), dropout), N)`. `make_model` also creates the Decoder, the Generator and the other modules; see [Section 4.9](#sec-4.9) for the full code.
+The Encoder instance is created in `make_model`: `Encoder(EncoderLayer(d_model, c(attn), c(ff), dropout), N)`. `make_model` also creates the Decoder, the Generator and the other modules; see [Section 4.9](#49-the-complete-transformer-implementation) for the full code.
 
 ### 4.8 The Decoder end to end
 
-The Decoder is the right half of the structure diagram in [Section 4.1](#sec-4.1): it is likewise a stack of $$L$$ identical layers (DecoderLayer), and each layer contains, from bottom to top, masked multi-head self-attention (Masked Multi-Head Attention), multi-head cross-attention and a feed-forward network, each followed by an Add & Norm; at the very top are the Linear and Softmax.
+The Decoder is the right half of the structure diagram in [Section 4.1](#41-the-transformer-flow-chart): it is likewise a stack of $$L$$ identical layers (DecoderLayer), and each layer contains, from bottom to top, masked multi-head self-attention (Masked Multi-Head Attention), multi-head cross-attention and a feed-forward network, each followed by an Add & Norm; at the very top are the Linear and Softmax.
 
 The characteristics of the Decoder:
 
@@ -828,7 +828,7 @@ The characteristics of the Decoder:
 
 #### 4.8.1 Data preprocessing
 
-This is exactly the same as the data preprocessing before the Encoder ([Section 4.2](#sec-4.2)), except that the vocabulary of the target language is used.
+This is exactly the same as the data preprocessing before the Encoder ([Section 4.2](#42-data-preprocessing)), except that the vocabulary of the target language is used.
 
 #### 4.8.2 The first multi-head attention (masked self-attention)
 
@@ -848,11 +848,11 @@ $$
 
 Row $$i$$ is the attention weights of the $$i$$-th token: after masking, each row distributes weight only over itself and the earlier positions, and the sum is still 1. For example, row 2, where `I` is, attends only to `<start>` and `I`.
 
-What is filled in here is $$-\infty$$ (-1e9 in the code) rather than 0, for the same reason as in step 4 of [Section 4.4](#sec-4.4): after softmax, only $$e^{-\infty}=0$$ can make the weights at these positions 0.
+What is filled in here is $$-\infty$$ (-1e9 in the code) rather than 0, for the same reason as in step 4 of [Section 4.4](#44-scaled-dot-product-attention-single-head): after softmax, only $$e^{-\infty}=0$$ can make the weights at these positions 0.
 
 The input of the Decoder also has pads, so the mask of the Decoder's self-attention must mask both the pads and the future positions. The several masks are used as follows:
 
-- `src_mask` masks only the pads in the source sentence (for how the pad mask works see step 4 of [Section 4.4](#sec-4.4)), and is used in the Encoder's self-attention and the Decoder's cross-attention (the K and V of cross-attention come from the Encoder, and what has to be masked are the pads in the source sentence). It is implemented as `src_mask = (src != pad).unsqueeze(-2)`, where `src` is the $$(B, S)$$ token id tensor obtained when the batch was built.
+- `src_mask` masks only the pads in the source sentence (for how the pad mask works see step 4 of [Section 4.4](#44-scaled-dot-product-attention-single-head)), and is used in the Encoder's self-attention and the Decoder's cross-attention (the K and V of cross-attention come from the Encoder, and what has to be masked are the pads in the source sentence). It is implemented as `src_mask = (src != pad).unsqueeze(-2)`, where `src` is the $$(B, S)$$ token id tensor obtained when the batch was built.
 - `tgt_mask` is used only in the Decoder's self-attention. It has to mask both the pads in the target sentence and the future positions, and is equal to the result of an "and" of the pad mask and the look-ahead mask.
 
 In the code, `torch.triu()` first gives an upper-triangular matrix, which is negated to give the lower-triangular look-ahead mask, and then an "and" with the pad mask gives `tgt_mask`:
@@ -1022,15 +1022,15 @@ def make_model(src_vocab, tgt_vocab, N=6, d_model=512, d_ff=2048, h=8, dropout=0
 
 Label Smoothing comes from Szegedy et al. *Rethinking the Inception Architecture for Computer Vision* ([arXiv:1512.00567](https://arxiv.org/abs/1512.00567)), and the original Transformer paper used $$\epsilon_{ls}=0.1$$ in training [[1]](#ref-1).
 
-The model predicts a probability distribution over the whole vocabulary at every position, and we want the probability of the correct word to be the largest and the rest as small as possible. Let the vocabulary size be $$\lvert\mathcal V\rvert$$ and the id of the correct word be $$j$$; the most direct target distribution $$y$$ is a one-hot vector: position $$j$$ is 1 and the rest are 0. We can then compute the loss between the model's prediction $$\hat y$$ and this target distribution, for example using the KL divergence (see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#sec-6.2)) to measure the difference between two distributions (see the PyTorch documentation [KLDivLoss](https://docs.pytorch.org/docs/stable/generated/torch.nn.KLDivLoss.html#kldivloss)).
+The model predicts a probability distribution over the whole vocabulary at every position, and we want the probability of the correct word to be the largest and the rest as small as possible. Let the vocabulary size be $$\lvert\mathcal V\rvert$$ and the id of the correct word be $$j$$; the most direct target distribution $$y$$ is a one-hot vector: position $$j$$ is 1 and the rest are 0. We can then compute the loss between the model's prediction $$\hat y$$ and this target distribution, for example using the KL divergence (see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence)) to measure the difference between two distributions (see the PyTorch documentation [KLDivLoss](https://docs.pytorch.org/docs/stable/generated/torch.nn.KLDivLoss.html#kldivloss)).
 
 For example, with $$\lvert\mathcal V\rvert=8$$ and $$j=3$$, $$y = [0,0,0,1,0,0,0,0]$$.
 
-The problem is that a one-hot target requires the probability at the correct position to equal 1, which can be reached only when the logits (see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#sec-3.1)) tend to infinity, and the model is pushed toward over-confidence, which easily overfits and generalizes worse. Label Smoothing instead uses a smoothed target distribution $$y'$$: the value at the correct position is a confidence slightly below 1, for example 0.9; the position of the pad is still 0; and the other positions get a very small value $$\epsilon_{ls}/(\lvert\mathcal V\rvert-2)$$, where $$\epsilon_{ls} = 1 - \text{confidence}$$, which is 0.1 here. The denominator subtracts 2 to remove the two positions of the pad and the correct word, so that the whole distribution still sums to 1.
+The problem is that a one-hot target requires the probability at the correct position to equal 1, which can be reached only when the logits (see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax)) tend to infinity, and the model is pushed toward over-confidence, which easily overfits and generalizes worse. Label Smoothing instead uses a smoothed target distribution $$y'$$: the value at the correct position is a confidence slightly below 1, for example 0.9; the position of the pad is still 0; and the other positions get a very small value $$\epsilon_{ls}/(\lvert\mathcal V\rvert-2)$$, where $$\epsilon_{ls} = 1 - \text{confidence}$$, which is 0.1 here. The denominator subtracts 2 to remove the two positions of the pad and the correct word, so that the whole distribution still sums to 1.
 
 Taking the example above again, with the id of pad being 0, the smoothed distribution is $$y'=[0,\ 0.0167,\ 0.0167,\ 0.9,\ 0.0167,\ 0.0167,\ 0.0167,\ 0.0167]$$.
 
-The smoothed target no longer requires the probability at the correct position to be 1, which amounts to a kind of regularization (see [the neural network basics post, Section 7.2](/deep-learning/en/nn-basics/#sec-7.2)). The observation of the original paper [[1]](#ref-1) is that label smoothing makes the model's perplexity (see [the LLM basics post, Section 2.2](/deep-learning/en/llm-basics/#sec-2.2)) worse (the model is more "unsure" about its predictions), but the translation accuracy and the BLEU score are higher.
+The smoothed target no longer requires the probability at the correct position to be 1, which amounts to a kind of regularization (see [the neural network basics post, Section 7.2](/deep-learning/en/nn-basics/#72-regularization-l2-and-l1)). The observation of the original paper [[1]](#ref-1) is that label smoothing makes the model's perplexity (see [the LLM basics post, Section 2.2](/deep-learning/llm-basics/#22-训练目标交叉熵和困惑度)) worse (the model is more "unsure" about its predictions), but the translation accuracy and the BLEU score are higher.
 
 ```python
 class LabelSmoothing(nn.Module):
@@ -1125,7 +1125,7 @@ The input `x` of the loss is the output of the Transformer, and `y` is the targe
 
 What is to be predicted is the word of the target sentence at position $$t$$, that is, `batch.tgt[:, t]`.
 
-The implementation puts the prediction targets of all positions together: the input is `batch.tgt[:, :-1]` and the target is `batch.tgt[:, 1:]`, shifted by one position from each other, so the target of each position is its next word. This is the `y` in `loss(x, y)` (`batch.tgt_y` in the reference implementation), and it means no loop is needed: one forward pass computes the loss of all positions. At inference time ([Section 4.11](#sec-4.11)) only the prediction of the last position is taken, that is, `out[:, -1]`.
+The implementation puts the prediction targets of all positions together: the input is `batch.tgt[:, :-1]` and the target is `batch.tgt[:, 1:]`, shifted by one position from each other, so the target of each position is its next word. This is the `y` in `loss(x, y)` (`batch.tgt_y` in the reference implementation), and it means no loop is needed: one forward pass computes the loss of all positions. At inference time ([Section 4.11](#411-inference)) only the prediction of the last position is taken, that is, `out[:, -1]`.
 
 ```python
 # define the loss instance in advance

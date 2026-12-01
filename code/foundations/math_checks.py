@@ -17,6 +17,17 @@ plt.rcParams["axes.unicode_minus"] = False
 torch.manual_seed(0)
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FIG = os.path.join(ROOT, "assets", "math-foundation")
+# FIG_LANG=en writes English versions of the figures that have Chinese labels, as <name>-en.png.
+FIG_EN = os.environ.get("FIG_LANG") == "en"
+
+
+def tr(zh, en):
+    return en if FIG_EN else zh
+
+
+def figpath(name):
+    return os.path.join(FIG, name.replace(".png", "-en.png") if FIG_EN else name)
+
 os.makedirs(FIG, exist_ok=True)
 
 
@@ -139,11 +150,11 @@ mf, sf = fit("forward")
 mr, sr = fit("reverse")
 print(f"    forward KL fit: mean {mf:.2f}, std {sf:.2f}; reverse KL fit: mean {mr:.2f}, std {sr:.2f}")
 fig, ax = plt.subplots(figsize=(7.2, 3.0), dpi=150)
-ax.fill_between(xs1, mix, color="#cfd8e3", label="p（双峰）")
+ax.fill_between(xs1, mix, color="#cfd8e3", label=tr("p（双峰）", "p (bimodal)"))
 ax.plot(xs1, torch.distributions.Normal(mf, sf).log_prob(xs1).exp(), color="#2a6fdb", lw=2, label="argmin KL(p‖q)")
 ax.plot(xs1, torch.distributions.Normal(mr, sr).log_prob(xs1).exp(), color="#e0662b", lw=2, ls="--", label="argmin KL(q‖p)")
 ax.set_xlim(-6, 6); ax.set_yticks([]); ax.legend(frameon=False, fontsize=9)
-fig.tight_layout(); fig.savefig(os.path.join(FIG, "kl-forward-reverse.png")); plt.close(fig)
+fig.tight_layout(); fig.savefig(figpath("kl-forward-reverse.png")); plt.close(fig)
 
 # ---------- 6. MLE ----------
 data = 3.0 + 2.0 * torch.randn(100_000)
@@ -248,10 +259,10 @@ for n in [2, 4, 8, 16, 32]:
     rows.append((n, abs(solve(n, "euler") - exact1), abs(solve(n, "heun") - exact1)))
     print(f"    n={n:>2}: Euler err {rows[-1][1]:.2e}, Heun err {rows[-1][2]:.2e}")
 fig, ax = plt.subplots(figsize=(5.6, 3.2), dpi=150)
-ax.loglog([r[0] for r in rows], [r[1] for r in rows], "o-", color="#2a6fdb", label="Euler（1 阶）")
-ax.loglog([r[0] for r in rows], [r[2] for r in rows], "s-", color="#e0662b", label="Heun（2 阶）")
+ax.loglog([r[0] for r in rows], [r[1] for r in rows], "o-", color="#2a6fdb", label=tr("Euler（1 阶）", "Euler (1st order)"))
+ax.loglog([r[0] for r in rows], [r[2] for r in rows], "s-", color="#e0662b", label=tr("Heun（2 阶）", "Heun (2nd order)"))
 ax.set_xlabel("steps"); ax.set_ylabel("|error| at t=1"); ax.legend(frameon=False)
-fig.tight_layout(); fig.savefig(os.path.join(FIG, "euler-heun.png")); plt.close(fig)
+fig.tight_layout(); fig.savefig(figpath("euler-heun.png")); plt.close(fig)
 
 # ---------- 10. linear algebra ----------
 A = torch.randn(3, 4); B = torch.randn(4, 3); C = torch.randn(3, 3)
