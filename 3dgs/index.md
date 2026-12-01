@@ -4,7 +4,7 @@ tags: [3DGS, 3D]
 keywords: >-
   3D Gaussian Splatting, 3DGS, Gaussian splatting, point-based rendering, splatting, EWA splatting, EWA volume splatting, surface splatting, anisotropic Gaussian, covariance matrix, positive semi-definite, rotation and scaling, quaternion, log scale, opacity, sigmoid, spherical harmonics, view-dependent color, projection, Jacobian, local affine approximation, 2D covariance, low-pass filter, conic, alpha blending, front-to-back compositing, early termination, tile-based rasterization, radix sort, CUDA, backward pass, transmittance, structure from motion, COLMAP, SfM initialization, random initialization, L1 loss, D-SSIM, SSIM, adaptive density control, densification, clone, split, pruning, opacity reset, view-space positional gradient, learning rate schedule, diff-gaussian-rasterization, gsplat, Mip-Splatting, 2D Gaussian Splatting, Compact 3DGS, LightGaussian, vector quantization, dynamic 3D Gaussians, 4D Gaussian Splatting, Gaussian avatars, GaussianAvatars, FLAME, SMPL, linear blend skinning, HUGS, DreamGaussian, LGM, NeRF, PyTorch.
 summary: >-
-  3D Gaussian Splatting 用几十万到几百万个三维高斯表示一个场景：每个高斯有位置、形状（旋转和缩放）、不透明度和用球谐函数表示的颜色。渲染时把每个高斯投影成图像上的一个二维高斯，按深度排序后做和 NeRF 相同的 alpha 混合；整个过程可微，又能交给 GPU 按 16×16 的图块并行光栅化，在 1080p 下实时渲染。本文完整推导协方差的参数化、投影的局部线性化（EWA splatting）、排序混合和反向传播、自适应密度控制，用纯 PyTorch 写一个可微的小光栅化器并做数值检查，在 NeRF 篇的合成场景上设计了四组对照实验，最后介绍抗锯齿、2DGS、压缩、动态场景、高斯数字人和生成等后续工作。
+  3D Gaussian Splatting 用几十万到几百万个三维高斯表示一个场景：每个高斯有位置、形状（旋转和缩放）、不透明度和用球谐函数表示的颜色。渲染时把每个高斯投影成图像上的一个二维高斯，按深度排序后做和 NeRF 相同的 alpha 合成；整个过程可微，又能交给 GPU 按 16×16 的图块并行光栅化，在 1080p 下实时渲染。本文完整推导协方差的参数化、投影的局部线性化（EWA splatting）、排序混合和反向传播、自适应密度控制，用纯 PyTorch 写一个可微的小光栅化器并做数值检查，在 NeRF 篇的合成场景上设计了四组对照实验，最后介绍抗锯齿、2DGS、压缩、动态场景、高斯数字人和生成等后续工作。
 layout: note
 title: "3D Gaussian Splatting：用三维高斯实时渲染辐射场"
 description: "3D Gaussian Splatting from scratch: anisotropic 3D Gaussians with Sigma = R S S^T R^T (quaternion and log-scale), sigmoid opacity and spherical-harmonics colour; projection to 2D Gaussians by the local affine approximation of perspective (EWA splatting, J W Sigma W^T J^T, the 0.3 low-pass); depth-sorted front-to-back alpha blending and its relation to NeRF volume rendering; tile-based rasterization with radix sort and the back-to-front backward pass; SfM initialization, L1 + D-SSIM, adaptive density control (clone, split, prune, opacity reset); a differentiable PyTorch rasterizer with numerical checks, an ablation design on the NeRF post's synthetic scene, and follow-ups (Mip-Splatting, 2DGS, compression, dynamic and 4D Gaussians, Gaussian avatars, DreamGaussian, LGM)."
@@ -22,9 +22,9 @@ description: "3D Gaussian Splatting from scratch: anisotropic 3D Gaussians with 
 
 # 3D Gaussian Splatting：用三维高斯实时渲染辐射场
 
-[NeRF 篇](/deep-learning/nerf/)讲了怎样用一个 MLP 表示场景、用体渲染把它画成图像。NeRF 的质量很高，但训练要一两天，渲染一张图要几十秒：每个像素都要沿射线采样几百个点，每个点都要过一遍网络。2023 年的 3D Gaussian Splatting（下文常简称 3DGS）[[1]](#ref-1) 换了一种表示：场景就是一大堆**三维高斯**，每个高斯是空间中一个半透明的、可以拉长压扁的“椭球斑点”，带一个颜色。渲染时不再沿射线采样，而是把每个高斯直接“拍”到图像上（splat，泼溅），在每个像素上按深度从前往后做 alpha 混合。它用的混合公式和 NeRF 的离散体渲染完全相同，所以同样可以只用照片监督、用梯度下降训练；但它不查询任何网络，计算只花在真正有东西的地方，又可以交给 GPU 按图块并行光栅化。结果是在质量和当时最好的 Mip-NeRF 360 相当的同时，训练从两天缩短到四十分钟左右，在 1080p 分辨率下实时渲染（每秒 30 帧以上）[[1]](#ref-1)。
+[NeRF 篇](/deep-learning/nerf/)讲了怎样用一个 MLP 表示场景、用体渲染把它画成图像。NeRF 的质量很高，但训练要一两天，渲染一张图要几十秒：每个像素都要沿射线采样几百个点，每个点都要过一遍网络。2023 年的 3D Gaussian Splatting（下文常简称 3DGS）[[1]](#ref-1) 换了一种表示：场景就是一大堆**三维高斯**，每个高斯是空间中一个半透明的、可以拉长压扁的“椭球斑点”，带一个颜色。渲染时不再沿射线采样，而是把每个高斯直接“拍”到图像上（splat，泼溅），在每个像素上按深度从前往后做 alpha 合成。它用的混合公式和 NeRF 的离散体渲染完全相同，所以同样可以只用照片监督、用梯度下降训练；但它不查询任何网络，计算只花在真正有东西的地方，又可以交给 GPU 按图块并行光栅化。结果是在质量和当时最好的 Mip-NeRF 360 相当的同时，训练从两天缩短到四十分钟左右，在 1080p 分辨率下实时渲染（每秒 30 帧以上）[[1]](#ref-1)。
 
-本文按“表示 → 投影 → 光栅化 → 优化”的顺序把 3DGS 的每一步推导清楚：协方差为什么写成 $$R S S^\top R^\top$$，三维高斯怎样经过透视投影变成二维高斯（EWA splatting 的局部线性化），排序后的 alpha 混合和 NeRF 有什么异同，按图块光栅化为什么快，求梯度时怎样只多存一个数就能从后往前算，以及让高斯数量自动增减的自适应密度控制。然后用纯 PyTorch 写一个可微的小光栅化器，做一组可以几秒跑完的数值检查，在 NeRF 篇的同一个合成场景上设计对照实验，最后介绍抗锯齿、2DGS、压缩、动态场景、高斯数字人和生成这几个方向的后续工作。
+本文按“表示 → 投影 → 光栅化 → 优化”的顺序把 3DGS 的每一步推导清楚：协方差为什么写成 $$R S S^\top R^\top$$，三维高斯怎样经过透视投影变成二维高斯（EWA splatting 的局部线性化），排序后的 alpha 合成和 NeRF 有什么异同，按图块光栅化为什么快，求梯度时怎样只多存一个数就能从后往前算，以及让高斯数量自动增减的自适应密度控制。然后用纯 PyTorch 写一个可微的小光栅化器，做一组可以几秒跑完的数值检查，在 NeRF 篇的同一个合成场景上设计对照实验，最后介绍抗锯齿、2DGS、压缩、动态场景、高斯数字人和生成这几个方向的后续工作。
 
 ## 参考资料
 
@@ -65,7 +65,7 @@ description: "3D Gaussian Splatting from scratch: anisotropic 3D Gaussians with 
 
 ### NeRF 慢在哪里
 
-NeRF 渲染一个像素要沿射线取点、每个点查询一次 MLP。原论文粗、细两次共查询 256 次，一个 8 层 256 宽的 MLP；一张 800×800 的图要查询网络 1.6 亿次，渲染约 30 秒（[NeRF 篇第 6.2 节](/deep-learning/nerf/#62-随机射线-batch-和损失)）。这里有两个结构上的浪费：
+NeRF 渲染一个像素要沿射线取点、每个点查询一次 MLP。原论文每条射线在粗、细两个网络上共查询 256 次，每次都要过一个 8 层、256 宽的 MLP；一张 800×800 的图要查询网络约 1.6 亿次，渲染约 30 秒（[NeRF 篇第 6.2 节](/deep-learning/nerf/#62-随机射线-batch-和损失)）。这里有两个结构上的浪费：
 
 1. **大部分采样点落在空气里。** 一条射线上真正决定颜色的只是表面附近很短的一段，但空的地方也要采样、也要过网络。粗到细的逆 CDF 采样（见[NeRF 篇第 5.2 节](/deep-learning/nerf/#52-粗到细逆-cdf-采样)）能把点集中到表面附近，却要先用一个粗网络找到表面，本身又是一轮查询。
 2. **场景存在网络的权重里。** 每次查询都要做几层矩阵乘法，“这里有什么”不能直接读出来。Plenoxels、Instant-NGP 把大部分信息挪到显式的体素或哈希网格里（见[Triplane 篇第 2、3 节](/deep-learning/triplane/#2-稠密体素与稀疏体素)），查表比 MLP 便宜得多，但仍然是沿射线逐点采样，速度在高分辨率下离实时还有距离：3DGS 论文的测量里，Instant-NGP 在 Mip-NeRF 360 数据集上约 9–12 FPS，Plenoxels 约 7 FPS [[1]](#ref-1)。
@@ -82,12 +82,12 @@ NeRF 渲染一个像素要沿射线取点、每个点查询一次 MLP。原论�
 
 - **显式**：场景就是一张参数表，每一行是一个高斯：位置、形状、不透明度、颜色。哪里有东西一目了然，可以直接增删、移动、编辑。
 - **可微**：高斯是光滑的函数，投影、取值、混合每一步都可以求导，渲染出的像素对每个高斯的每个参数都有梯度。
-- **能光栅化**：三维高斯经过（近似的）透视投影仍是二维高斯，只覆盖图像上一个椭圆区域；排好序后在每个像素上做 alpha 混合，正好是光栅化流水线擅长的事。
+- **能光栅化**：三维高斯经过（近似的）透视投影仍是二维高斯，只覆盖图像上一个椭圆区域；排好序后在每个像素上做 alpha 合成，正好是光栅化流水线擅长的事。
 
 下图是整个流程。和 NeRF 对比：NeRF 从像素出发、沿射线去场景里“找”东西；3DGS 从场景里的高斯出发、把它们“画”到像素上。
 
 <figure class="gs-fig">
-<svg viewBox="0 0 780 300" role="img" aria-label="3DGS 的渲染流程：三维高斯投影成二维高斯，在每个像素上按深度排序后做 alpha 混合">
+<svg viewBox="0 0 780 300" role="img" aria-label="3DGS 的渲染流程：三维高斯投影成二维高斯，在每个像素上按深度排序后做 alpha 合成">
   <defs><marker id="gsa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475467"/></marker></defs>
   <text x="20" y="22" style="font-weight:600">① 场景：一组三维高斯</text>
   <path d="M28 150 L60 132 L60 168 Z" fill="#eef4ff" stroke="#2f5d8a"/>
@@ -123,7 +123,7 @@ NeRF 渲染一个像素要沿射线取点、每个点查询一次 MLP。原论�
   <text x="560" y="236" class="sm">αᵢ = oᵢ Gᵢ′(p)：不透明度 × 二维高斯值</text>
   <text x="560" y="254" class="sm">和 NeRF 的离散体渲染是同一个公式</text>
 </svg>
-<figcaption>3DGS 渲染一张图的三步。① 场景是一组各向异性的三维高斯（椭球）；② 每个高斯经过透视投影的局部线性化变成图像上的一个二维高斯；③ 每个像素上，覆盖它的高斯按深度排序，从前往后做 alpha 混合。③ 中的数字就是下面数值示例的结果。</figcaption>
+<figcaption>3DGS 渲染一张图的三步。① 场景是一组各向异性的三维高斯（椭球）；② 每个高斯经过透视投影的局部线性化变成图像上的一个二维高斯；③ 每个像素上，覆盖它的高斯按深度排序，从前往后做 alpha 合成。③ 中的数字就是下面数值示例的结果。</figcaption>
 </figure>
 
 ### 数值示例：一个像素上的三个高斯
@@ -136,7 +136,7 @@ NeRF 渲染一个像素要沿射线取点、每个点查询一次 MLP。原论�
 | B | 1.5 | $$(2, 0)$$ | $$\mathrm{diag}(2, 2)$$ | 0.5 | 蓝 $$(0.2, 0.4, 1.0)$$ |
 | C | 3.0 | $$(0, 0)$$ | $$\mathrm{diag}(9, 9)$$ | 0.9 | 绿 $$(0.1, 0.8, 0.2)$$ |
 
-背景是白色。按[第 3.5 节](#35-像素上的取值和半径)和[第 4.1 节](#41-排序和-alpha-混合)的公式逐步计算：
+背景是白色。按[第 3.5 节](#35-像素上的取值和半径)和[第 4.1 节](#41-排序和-alpha-合成)的公式逐步计算：
 
 1. **二维高斯在像素上的值** $$G' = \exp(-\tfrac12 \Delta^\top \Sigma'^{-1} \Delta)$$。马氏距离的平方 $$\Delta^\top\Sigma'^{-1}\Delta$$：A 是 $$1/4 + 0.25/1 = 0.5$$，B 是 $$4/2 = 2$$，C 是 0。所以 $$G' = (0.779,\ 0.368,\ 1)$$。注意 $$G'$$ 没有归一化系数，峰值是 1。
 2. **不透明度** $$\alpha = o \cdot G'$$：A 是 $$0.8 \times 0.779 = 0.623$$，B 是 $$0.5 \times 0.368 = 0.184$$，C 是 0.9。
@@ -147,7 +147,7 @@ NeRF 渲染一个像素要沿射线取点、每个点查询一次 MLP。原论�
 
 C 的不透明度最高、而且正对着像素，但它在最后面，前面的 B 和 A 已经挡掉了 69% 的光，所以它的权重只有 0.277。如果忘了排序、按 A、B、C 的输入顺序混合，结果会变成 $$(0.633, 0.342, 0.218)$$，明显偏红：**顺序决定遮挡**，排序是 3DGS 光栅化里必不可少的一步。
 
-和 NeRF 对照：令 $$\sigma_i\delta_i = -\ln(1-\alpha_i)$$，NeRF 的 $$1 - e^{-\sigma_i\delta_i}$$ 就等于这里的 $$\alpha_i$$，[NeRF 篇的 `volume_render`](/deep-learning/nerf/#73-分层采样和体渲染) 给出完全相同的颜色（[第 6.7 节](#67-代码检查)的检查第 1 项）。两者的差别只在 $$\alpha$$ 从哪里来、谁来排序，[第 4.1 节](#41-排序和-alpha-混合)会详细比较。
+和 NeRF 对照：令 $$\sigma_i\delta_i = -\ln(1-\alpha_i)$$，NeRF 的 $$1 - e^{-\sigma_i\delta_i}$$ 就等于这里的 $$\alpha_i$$，[NeRF 篇的 `volume_render`](/deep-learning/nerf/#73-分层采样和体渲染) 给出完全相同的颜色（[第 6.7 节](#67-代码检查)的检查第 1 项）。两者的差别只在 $$\alpha$$ 从哪里来、谁来排序，[第 4.1 节](#41-排序和-alpha-合成)会详细比较。
 
 ### 一个可以运行的最小例子
 
@@ -180,7 +180,7 @@ print((w[:, None] * c).sum(0) + (1 - w.sum()))            # [0.5528, 0.3767, 0.3
 | [1](#1-符号约定) | 符号约定 | 公式符号和代码变量对照；和全站记号、论文记号的对应 |
 | [2](#2-三维高斯的参数化) | 三维高斯的参数化 | $$\Sigma = RSS^\top R^\top$$ 保证半正定；四元数加对数尺度；sigmoid 不透明度；球谐颜色，每个高斯 59 个数 |
 | [3](#3-投影从三维高斯到二维高斯) | 投影 | 世界到相机；透视投影在高斯中心处线性化；$$\Sigma' = JW\Sigma W^\top J^\top$$；加 $$0.3I$$ 的低通滤波；像素上的值和 3σ 半径 |
-| [4](#4-光栅化) | 光栅化 | 按深度排序、从前往后 alpha 混合、提前终止；16×16 分块和基数排序；从后往前恢复透射率的反向传播 |
+| [4](#4-光栅化) | 光栅化 | 按深度排序、从前往后 alpha 合成、提前终止；16×16 分块和基数排序；从后往前恢复透射率的反向传播 |
 | [5](#5-优化) | 优化 | SfM 点云初始化；L1 + D-SSIM；按视图空间梯度克隆或分裂、剪枝、不透明度重置；分组学习率 |
 | [6](#6-实现) | 实现 | 纯 PyTorch 的可微光栅化器、密度控制和训练循环；官方 CUDA 光栅化器和 gsplat；代码检查 |
 | [7](#7-实验) | 实验 | NeRF 篇的合成场景上：有无密度控制、球谐 0 阶和 3 阶、随机和点云初始化，以及和 NeRF 比较（结果待补） |
@@ -214,7 +214,8 @@ print((w[:, None] * c).sum(0) + (1 - w.sum()))            # [0.5528, 0.3767, 0.3
 几点说明：
 
 - **和论文记号的对应。** 论文把学到的不透明度和像素上的有效不透明度都写成 $$\alpha$$；本文把前者记作 $$o$$，只有乘上 $$G'(p)$$ 之后才叫 $$\alpha$$。论文用 $$W$$ 表示观察变换（这里是 $$T_{\text{w2c}}$$ 的旋转部分，即[三维基础篇](/deep-learning/3d-basics/#52-外参)的 $$R_{\text{w2c}}$$），所以图像的宽高改用小写的 $$w \times h$$（论文附录的算法也这样写），代码里仍是 `W`、`H`。
-- **和全站记号的冲突。** 全站记号里 $$\mathcal N(\mu, \sigma^2)$$ 的第二个参数是方差；本文的高斯是多元的，$$\Sigma$$ 是协方差矩阵，$$s$$ 是标准差（不是方差）。$$N$$ 在全站记号里是参数量，本文是高斯的个数；$$T$$ 和 NeRF 篇一样是透射率；$$L$$ 是球谐的阶数（NeRF 篇里是位置编码的频率个数）。
+- **和全站记号的冲突。** 全站记号里 $$\mathcal N(\mu, \sigma^2)$$ 的第二个参数是方差；本文的高斯是多元的，$$\Sigma$$ 是协方差矩阵，$$s$$ 是标准差（不是方差）。$$N$$ 在全站记号里是参数量，本文是高斯的个数；$$T$$ 和 NeRF 篇一样是透射率；$$L$$ 是球谐的阶数（NeRF 篇里是位置编码的频率个数，Triplane 篇里是哈希编码的层数）。
+- **$$\sigma$$ 和 $$w$$。** 本文不用 NeRF 篇的密度 $$\sigma$$；“3σ 半径”“3σ 椭圆”沿用统计里的说法，指 3 倍标准差，SSIM 公式里的 $$\sigma_x^2$$、$$\sigma_{xy}$$ 是图像窗口里的方差和协方差。$$w$$ 出现在三处：四元数的实部、混合权重 $$w_i$$、图像宽度 $$w$$，靠上下文和下标区分。
 - **深度。** $$z$$ 是相机坐标的第三个分量（沿光轴的深度），不是到相机中心的距离；排序用的就是它。
 - **像素坐标。** 本文和[三维基础篇第 5.4 节](/deep-learning/3d-basics/#54-从像素到射线)一样，像素 $$(i, j)$$ 的中心在 $$(i + 0.5, j + 0.5)$$，$$c_x = w/2$$。官方 CUDA 代码把像素中心放在整数坐标上（`ndc2Pix` 的写法），两种约定只差半个像素的平移，各自内部一致即可。
 
@@ -420,7 +421,7 @@ $$\Sigma'^{-1}$$ 是 $$2\times2$$ 矩阵的逆，对称，只需要 3 个数（�
 
 ## 4. 光栅化
 
-### 4.1 排序和 alpha 混合
+### 4.1 排序和 alpha 合成
 
 有了每个高斯的 $$\mu'$$、$$\Sigma'$$、深度 $$z$$ 和颜色 $$c$$，一个像素的颜色是 [[1]](#ref-1)
 
@@ -725,7 +726,7 @@ def project(means, covs, K, w2c, W, H, near=0.2, eps2d=0.3):
 
 ### 6.3 光栅化器
 
-[式 (9)](#eq-9)、[式 (10)](#eq-10) 和[第 4.1 节](#41-排序和-alpha-混合)的三个数值细节。`_blend` 处理一批像素，`rasterize` 负责排序和分批：
+[式 (9)](#eq-9)、[式 (10)](#eq-10) 和[第 4.1 节](#41-排序和-alpha-合成)的三个数值细节。`_blend` 处理一批像素，`rasterize` 负责排序和分批：
 
 ```python
 def _blend(pix, uv, conic, opacity, feats, bg, eps_alpha, max_alpha, t_min):
@@ -967,7 +968,7 @@ all checks passed
 
 ### 8.2 更准的几何：2DGS
 
-三维高斯是“体积”的，表面附近有一层厚度，从高斯里提取网格和法向并不准确；而且[第 4.1 节](#41-排序和-alpha-混合)的排序和[第 3.2 节](#32-透视投影的局部线性化)的线性化都是近似，不同视角下同一个高斯的深度不完全一致。2DGS [[13]](#ref-13) 把每个基元压成一个有朝向的**二维高斯圆盘**（面元，surfel），用射线和圆盘平面的精确交点代替线性化的投影，再加上深度失真和法向一致性两个正则项，几何（深度、法向、提取出的网格）明显比 3DGS 准确。
+三维高斯是“体积”的，表面附近有一层厚度，从高斯里提取网格和法向并不准确；而且[第 4.1 节](#41-排序和-alpha-合成)的排序和[第 3.2 节](#32-透视投影的局部线性化)的线性化都是近似，不同视角下同一个高斯的深度不完全一致。2DGS [[13]](#ref-13) 把每个基元压成一个有朝向的**二维高斯圆盘**（面元，surfel），用射线和圆盘平面的精确交点代替线性化的投影，再加上深度失真和法向一致性两个正则项，几何（深度、法向、提取出的网格）明显比 3DGS 准确。
 
 ### 8.3 压缩
 
@@ -979,7 +980,7 @@ all checks passed
 
 ### 8.5 数字人：高斯 avatar
 
-数字人需要的是**可驱动**的高斯：给一个新的表情或姿态，高斯要跟着动。最常见的思路是把高斯绑定到一个参数化的人体或人脸模型上，借用模型的骨骼和蒙皮（见[三维动画基础篇](/deep-learning/3d-animation/)的线性混合蒙皮）。GaussianAvatars [[18]](#ref-18) 把每个高斯“挂”在 FLAME 人脸网格的一个三角形上：高斯的位置、旋转、尺度都定义在这个三角形的局部坐标系里，FLAME 的表情和姿态参数驱动网格变形，三角形带着它上面的高斯一起移动和旋转；增密时新高斯继承父高斯所在的三角形。高斯在三角形局部坐标里的位置、旋转和尺度都是可学习的，所以能表示网格本身表示不了的细节。全身的方法如 HUGS [[19]](#ref-19) 把高斯放在 SMPL 的标准姿态空间里，每个高斯学一组蒙皮权重，用线性混合蒙皮变换到目标姿态，再用 3DGS 的光栅化渲染。这类方法继承了 3DGS 的实时渲染，从一段视频就能训练出一个可以实时驱动的数字人。
+数字人需要的是**可驱动**的高斯：给一个新的表情或姿态，高斯要跟着动。最常见的思路是把高斯绑定到一个参数化的人体或人脸模型上，借用模型的骨骼和蒙皮（见[三维动画篇第 3 节](/deep-learning/3d-animation/#3-线性混合蒙皮)的线性混合蒙皮）。GaussianAvatars [[18]](#ref-18) 把每个高斯“挂”在 FLAME 人脸网格的一个三角形上：高斯的位置、旋转、尺度都定义在这个三角形的局部坐标系里，FLAME 的表情和姿态参数驱动网格变形，三角形带着它上面的高斯一起移动和旋转；增密时新高斯继承父高斯所在的三角形。高斯在三角形局部坐标里的位置、旋转和尺度都是可学习的，所以能表示网格本身表示不了的细节。全身的方法如 HUGS [[19]](#ref-19) 把高斯放在 SMPL（见[三维动画篇第 7.3 节](/deep-learning/3d-animation/#73-smpl把它们串成一个可微的人体模型)）的标准姿态空间里，每个高斯学一组蒙皮权重，用线性混合蒙皮变换到目标姿态，再用 3DGS 的光栅化渲染。这类方法继承了 3DGS 的实时渲染，从一段视频就能训练出一个可以实时驱动的数字人。
 
 ### 8.6 生成
 
@@ -987,7 +988,7 @@ all checks passed
 
 ### 8.7 下一篇
 
-3DGS 用一组离散的、没有结构的基元表示场景，换来了速度，也带来了存储大、难以和神经网络结合（一个场景几百万个高斯，不是一个规整的张量）的问题。另一条路是保留 NeRF 的“场”，但把它存进规整的、可以插值的显式结构里：体素网格、多分辨率哈希网格，以及用三张二维特征平面表示三维空间的 Triplane。后者是很多三维生成和数字人模型的主干。下一篇[体素、哈希网格与 Triplane](/deep-learning/triplane/) 会讲这些表示。
+3DGS 用一组离散的、没有结构的基元表示场景，换来了速度，也带来了存储大、难以和神经网络结合（一个场景几百万个高斯，不是一个规整的张量）的问题。另一条路是保留 NeRF 的“场”，但把它存进规整的、可以插值的显式结构里：体素网格、多分辨率哈希网格，以及用三张二维特征平面表示三维空间的 Triplane。后者是很多三维生成和数字人模型的主干。下一篇 [Triplane 篇](/deep-learning/triplane/)（显式与混合表示：体素、哈希网格与 Triplane）会讲这些表示。
 
 ## 9. 总结
 
@@ -1015,7 +1016,7 @@ all checks passed
 6. EWA 原文算出 $$3\times3$$ 的矩阵后去掉第三行第三列，为什么这样做是对的？
 7. 二维协方差加 $$0.3I$$ 起什么作用？它带来了什么问题，后来的哪个工作改进了它？
 8. 用背景的数值例子说明为什么必须按深度排序。3DGS 的排序为什么只是近似的？
-9. 比较 3DGS 的 alpha 混合和 NeRF 的离散体渲染：哪些相同，哪些不同？
+9. 比较 3DGS 的 alpha 合成和 NeRF 的离散体渲染：哪些相同，哪些不同？
 10. 分块光栅化的键是怎样构成的？为什么一次基数排序就能让每个图块内部按深度排好？它比“每个像素看所有高斯”快在哪里？
 11. 反向传播时，官方实现每个像素只存最终透射率，怎样恢复每个高斯处的 $$T_i$$？为什么 $$\alpha$$ 要截到 0.99？
 12. 自适应密度控制用什么信号判断哪里需要增加高斯？克隆和分裂分别针对什么情况、怎样做？不透明度重置解决什么问题？
@@ -1043,7 +1044,7 @@ all checks passed
 - 3DGS 用一组三维高斯表示场景，每个高斯 59 个参数：位置、四元数、对数尺度、不透明度 logit、48 个球谐系数。表示是显式的，渲染过程处处可微，又能光栅化。
 - 协方差写成 $$\Sigma = RSS^\top R^\top$$，对任意参数值都是正定的；$$R$$ 的列是主轴方向，$$s_i$$ 是主轴标准差。颜色用 3 阶球谐表示，第 0 阶是漫反射，训练时每 1000 步加一阶。
 - 投影：先变到相机坐标，再在高斯中心处把透视投影线性化，$$\Sigma' = JW\Sigma W^\top J^\top$$，去掉深度维等于沿视线积分；再加 $$0.3I$$ 的低通滤波。像素上的不透明度是 $$\alpha = \min(0.99, o\,G'(p))$$。
-- 光栅化：按深度排序，从前往后做和 NeRF 相同的 alpha 混合；16×16 分块、键为“图块编号 | 深度”的一次基数排序、每个图块一个线程块，让每个像素只处理附近的高斯，实现实时渲染。
+- 光栅化：按深度排序，从前往后做和 NeRF 相同的 alpha 合成；16×16 分块、键为“图块编号 | 深度”的一次基数排序、每个图块一个线程块，让每个像素只处理附近的高斯，实现实时渲染。
 - 反向传播从后往前走，用 $$T_i = T_{i+1}/(1-\alpha_i)$$ 恢复透射率，每个像素只多存两个数；所有参与混合的高斯都得到梯度。
 - 优化：SfM 点云初始化，$$0.8\,\mathcal L_1 + 0.2\,\text{D-SSIM}$$，按视图空间位置梯度克隆小高斯、分裂大高斯，剪掉几乎透明的，每 3000 步重置不透明度；每类参数一个学习率，只有位置衰减。
 - 3DGS 之后的主要方向：抗锯齿（Mip-Splatting）、更准的几何（2DGS）、压缩、动态和 4D 场景、绑定到 FLAME / SMPL 上的可驱动数字人、以及作为三维生成的输出表示。

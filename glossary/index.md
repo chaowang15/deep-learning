@@ -98,8 +98,8 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **Rectified Flow** |  | 用直线路径的 Flow Matching，并用 Reflow 把生成轨迹拉直。 | [Flow Matching 与 Rectified Flow · 4. Rectified Flow：直线路径与 Reflow](/deep-learning/flow-matching/#4-rectified-flow直线路径与-reflow) |
 | **概率流 ODE** | probability flow ODE | 和扩散 SDE 有相同边缘分布的确定性 ODE。 | [Score-based 生成模型与 SDE · 5. 概率流 ODE](/deep-learning/score-sde/#5-概率流-ode) |
 | **NCSN** | noise conditional score network | 在多个噪声级别上学 score、用退火 Langevin 采样的模型。 | [Score-based 生成模型与 SDE · 3. NCSN：多个噪声级别](/deep-learning/score-sde/#3-ncsn多个噪声级别) |
-| **LDM** | latent diffusion model | 先用自编码器压缩图像，在 latent 空间里做扩散。 | [Latent Diffusion（LDM）· 3. 论文的整体结构](/deep-learning/latent-diffusion/#3-论文的整体结构) |
-| **交叉注意力** | cross-attention | Q 来自图像特征、K 和 V 来自条件（如文本）的注意力，把条件注入网络。 | [Latent Diffusion（LDM）· 7.1 cross-attention：通用的条件接口](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)<br>另见 [Stable Diffusion 拆解 · 5.5 Spatial cross-attention：把文本注入特征图](/deep-learning/stable-diffusion/#55-spatial-cross-attention把文本注入特征图)；[Transformer · 4.8 Decoder 全流程](/deep-learning/transformer-study/#48-decoder-全流程) |
+| **LDM** | latent diffusion model | 先用自编码器压缩图像，在 latent 空间里做扩散。 | [Latent Diffusion（LDM） · 3. 论文的整体结构](/deep-learning/latent-diffusion/#3-论文的整体结构) |
+| **交叉注意力** | cross-attention | Q 来自图像特征、K 和 V 来自条件（如文本）的注意力，把条件注入网络。 | [Latent Diffusion（LDM） · 7.1 cross-attention：通用的条件接口](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)<br>另见 [Stable Diffusion 拆解 · 5.5 Spatial cross-attention：把文本注入特征图](/deep-learning/stable-diffusion/#55-spatial-cross-attention把文本注入特征图)；[Transformer · 4.8 Decoder 全流程](/deep-learning/transformer-study/#48-decoder-全流程) |
 | **Stable Diffusion** |  | 开源的文本到图像 latent diffusion 模型。 | [Stable Diffusion 拆解 · 整体流程：训练和推理两条数据流](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流) |
 | **DiT** | Diffusion Transformer | 用 Transformer 代替 U-Net 做去噪网络的扩散模型。 | [DiT · 2. 整体结构和前向过程](/deep-learning/dit/#2-整体结构和前向过程) |
 | **adaLN-Zero** | adaLN with zero-initialized gates | adaLN 加上初始化为零的门控，让每个 block 从恒等映射开始。 | [DiT · 4.4 adaLN-Zero：每个 block 从恒等映射开始](/deep-learning/dit/#44-adaln-zero每个-block-从恒等映射开始) |
@@ -214,7 +214,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **Triplane** | tri-plane representation | 把三维场景存成 XY、XZ、YZ 三个特征平面，点投影到三个平面上取样、融合后用小 MLP 解码。 | [显式与混合表示 · 5.1 三个平面和投影取样](/deep-learning/triplane/#51-三个平面和投影取样) |
 | **K-Planes** |  | 用每对坐标一个平面（4D 时 6 个）表示场景，特征逐元素相乘，可表示动态场景。 | [显式与混合表示 · 5.5 K-Planes：加上时间](/deep-learning/triplane/#55-k-planes加上时间) |
 | **LRM** | large reconstruction model | 用 Transformer 从一张图片直接输出 Triplane NeRF 的前馈重建模型。 | [显式与混合表示 · 5.6 前馈重建和生成里的 Triplane](/deep-learning/triplane/#56-前馈重建和生成里的-triplane) |
-| **3D Gaussian Splatting** |  | 用大量带颜色和不透明度的三维高斯表示场景，投影成二维高斯后按深度排序做 alpha 混合；可微，能实时光栅化。 | [3D Gaussian Splatting](/deep-learning/3dgs/) |
+| **3D Gaussian Splatting** |  | 用大量带颜色和不透明度的三维高斯表示场景，投影成二维高斯后按深度排序做 alpha 合成；可微，能实时光栅化。 | [3D Gaussian Splatting](/deep-learning/3dgs/) |
 | **球谐函数** | spherical harmonics | 单位球面上的一组正交基，相当于球面上的傅里叶级数；3DGS 和 Plenoxels 用低阶球谐系数表示随视角变化的颜色。 | [3D Gaussian Splatting · 2.4 球谐函数表示颜色](/deep-learning/3dgs/#24-球谐函数表示颜色)<br>另见 [显式与混合表示 · 2.3 Plenoxels：没有神经网络的辐射场](/deep-learning/triplane/#23-plenoxels没有神经网络的辐射场) |
 | **EWA splatting** | elliptical weighted average splatting | 把三维高斯核经过透视投影的局部线性近似变成屏幕上的二维高斯，Σ' = J W Σ Wᵀ Jᵀ，再加一个低通滤波。 | [3D Gaussian Splatting · 3.3 二维协方差](/deep-learning/3dgs/#33-二维协方差) |
 | **分块光栅化** | tile-based rasterization | 把图像切成 16×16 的图块，高斯按覆盖的图块复制、按“图块编号加深度”的键一次排序，每个图块交给一个线程块。 | [3D Gaussian Splatting · 4.2 分块光栅化](/deep-learning/3dgs/#42-分块光栅化) |

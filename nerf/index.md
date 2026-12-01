@@ -4,7 +4,7 @@ tags: [NeRF, 3D]
 keywords: >-
   NeRF, neural radiance field, novel view synthesis, volume rendering, volume density, transmittance, Beer-Lambert, emission-absorption model, alpha compositing, over operator, quadrature, piecewise constant, expected depth, accumulated opacity, white background, positional encoding, Fourier features, spectral bias, neural tangent kernel, coordinate-based MLP, skip connection, view-dependent color, stratified sampling, hierarchical sampling, coarse-to-fine, importance sampling, inverse transform sampling, inverse CDF, near and far bounds, NDC, mip-NeRF, mip-NeRF 360, Instant-NGP, multiresolution hash encoding, Plenoxels, 3D Gaussian Splatting, nerf-pytorch, nerfstudio, PyTorch.
 summary: >-
-  NeRF 用一个 MLP 表示整个三维场景：输入空间中一点的位置和观察方向，输出这一点的密度和颜色；从相机穿过每个像素发出一条射线，沿射线采样、查询网络，再用体渲染把这些点的颜色合成为像素颜色，和照片比较来训练。本文从透射率满足的微分方程出发完整推导体渲染和它的离散形式（也是后面 3D Gaussian Splatting 的 alpha 混合），讲清位置编码为什么能让 MLP 学到高频细节、分层采样和粗到细的逆 CDF 采样，并从零实现一个小 NeRF，设计了在合成场景上的四组对照实验。
+  NeRF 用一个 MLP 表示整个三维场景：输入空间中一点的位置和观察方向，输出这一点的密度和颜色；从相机穿过每个像素发出一条射线，沿射线采样、查询网络，再用体渲染把这些点的颜色合成为像素颜色，和照片比较来训练。本文从透射率满足的微分方程出发完整推导体渲染和它的离散形式（也是后面 3D Gaussian Splatting 的 alpha 合成），讲清位置编码为什么能让 MLP 学到高频细节、分层采样和粗到细的逆 CDF 采样，并从零实现一个小 NeRF，设计了在合成场景上的四组对照实验。
 layout: note
 title: "NeRF：神经辐射场与体渲染"
 description: "NeRF from scratch: radiance fields F(x, d) -> (density, color), a full derivation of volume rendering (transmittance ODE, piecewise-constant quadrature, alpha compositing, depth and opacity, gradients), positional encoding and spectral bias, stratified and hierarchical inverse-CDF sampling, training details, a PyTorch implementation with numerical checks, an ablation design on a synthetic scene, and what came next (mip-NeRF, Instant-NGP, Plenoxels, 3D Gaussian Splatting)."
@@ -24,13 +24,13 @@ description: "NeRF from scratch: radiance fields F(x, d) -> (density, color), a 
 
 给一个物体拍几十张照片，记下每张照片拍摄时相机的位置和朝向，能不能渲染出**从没拍过的角度**看到的样子？这就是**新视角合成**（novel view synthesis）。2020 年的 NeRF（Neural Radiance Fields）[[1]](#ref-1) 给出了一个出奇简单的答案：用一个普通的 MLP 表示整个场景。网络的输入是空间中一个点的坐标和观察方向，输出是这个点的“密度”和颜色；渲染一个像素时，从相机穿过这个像素发出一条射线，沿射线取一串点查询网络，再按**体渲染**的公式把这些点的颜色合成为一个颜色。整个过程可微，所以只要让渲染出的像素和照片上的像素一致，就能用梯度下降把场景“学”进网络的权重里。
 
-NeRF 之后三维视觉的很多工作，包括本系列后面要讲的 [3D Gaussian Splatting](/deep-learning/3dgs/) 和[各种网格、平面表示](/deep-learning/triplane/)，都沿用了它的渲染公式和训练方式，只是换掉了“场景用什么表示”这一环。所以本文把体渲染讲得最完整：从透射率满足的微分方程出发，推导连续形式和离散形式，说明它和图形学里 alpha 合成的关系。然后讲 NeRF 的另外两个关键设计：让 MLP 能学到高频细节的**位置编码**，和把采样点集中到物体表面附近的**分层采样**。最后从零实现一个小 NeRF，并在一个合成场景上设计四组对照实验。
+NeRF 之后三维视觉的很多工作，包括本系列后面要讲的 [3D Gaussian Splatting](/deep-learning/3dgs/) 和[各种网格、平面表示](/deep-learning/triplane/)，都沿用了它的渲染公式和训练方式，只是换掉了“场景用什么表示”这一环。所以本文把体渲染讲得最完整：从透射率满足的微分方程出发，推导连续形式和离散形式，说明它和图形学里 alpha 合成的关系。然后讲 NeRF 的另外两个关键设计：让 MLP 能学到高频细节的**位置编码**，和把采样点集中到物体表面附近的**粗到细采样**。最后从零实现一个小 NeRF，并在一个合成场景上设计四组对照实验。
 
 ## 参考资料
 
 本文主要参考 NeRF 原论文 [[1]](#ref-1)，体渲染的推导参考 Max 的综述 [[2]](#ref-2)，位置编码的解释参考 Tancik 等人 [[4]](#ref-4)；实现上对照了 nerf-pytorch [[9]](#ref-9)。正文中用 [n] 标注具体出处。
 
-- <a id="ref-1"></a>**[1] 主论文**：Ben Mildenhall, Pratul P. Srinivasan, Matthew Tancik, Jonathan T. Barron, Ravi Ramamoorthi, Ren Ng. *NeRF: Representing Scenes as Neural Radiance Fields for View Synthesis*. ECCV 2020. [arXiv:2003.08934](https://arxiv.org/abs/2003.08934)。第 3–5 节（场景表示、体渲染、位置编码和分层采样）、附录 A（网络结构）和表 2（消融实验）。
+- <a id="ref-1"></a>**[1] 主论文**：Ben Mildenhall, Pratul P. Srinivasan, Matthew Tancik, Jonathan T. Barron, Ravi Ramamoorthi, Ren Ng. *NeRF: Representing Scenes as Neural Radiance Fields for View Synthesis*. ECCV 2020. [arXiv:2003.08934](https://arxiv.org/abs/2003.08934)。第 3–5 节（场景表示、体渲染、位置编码和粗到细采样）、附录 A（网络结构）和表 2（消融实验）。
 - <a id="ref-2"></a>**[2] 体渲染**：Nelson Max. *Optical Models for Direct Volume Rendering*. IEEE Transactions on Visualization and Computer Graphics, 1995。吸收-发射模型和它的数值积分，NeRF 的离散公式就来自这里。
 - <a id="ref-3"></a>**[3] 频谱偏置**：Nasim Rahaman et al. *On the Spectral Bias of Neural Networks*. ICML 2019. [arXiv:1806.08734](https://arxiv.org/abs/1806.08734)。说明神经网络先学低频、难学高频。
 - <a id="ref-4"></a>**[4] 位置编码的解释**：Matthew Tancik, Pratul P. Srinivasan, Ben Mildenhall et al. *Fourier Features Let Networks Learn High Frequency Functions in Low Dimensional Domains*. NeurIPS 2020. [arXiv:2006.10739](https://arxiv.org/abs/2006.10739)。用神经正切核（NTK）分析为什么输入经过正弦映射后 MLP 能拟合高频函数。
@@ -213,7 +213,7 @@ F_\Theta:\ (x, d) \mapsto (\sigma, c), \qquad x \in \mathbb R^3,\ \lVert d\rVert
 \tag{1}
 $$
 
-**密度只依赖位置。** 一个点有没有东西，是场景本身的性质，和从哪个方向看无关。如果让 $$\sigma$$ 也依赖 $$d$$，网络就可以给每张训练照片“定制”一份几何：从这个方向看这里是实心的，从那个方向看是空的。训练照片能被完美解释，新视角却一塌糊涂。限制 $$\sigma = \sigma(x)$$ 强迫所有视角共用一份几何，这是 NeRF 能做到多视角一致的关键 [[1]](#ref-1)。
+**密度只依赖位置。** 一个点有没有东西，是场景本身的性质，和从哪个方向看无关。如果让 $$\sigma$$ 也依赖 $$d$$，网络就可以给每张训练照片“定制”一份几何：从这个方向看这里是实心的，从那个方向看是空的。训练照片能被完美解释，新视角下的结果却很差。限制 $$\sigma = \sigma(x)$$ 强迫所有视角共用一份几何，这是 NeRF 能做到多视角一致的关键 [[1]](#ref-1)。
 
 **颜色还依赖方向。** 真实物体的外观会随观察方向变化：光滑表面上的高光、金属的反射，从不同角度看位置和亮度都不同（非朗伯表面）。只有完全漫反射的表面，颜色才和方向无关。所以 $$c = c(x, d)$$。
 
@@ -283,7 +283,7 @@ $$
 
 ## 3. 体渲染
 
-本节推导 NeRF 的渲染公式。它来自图形学里渲染烟雾、云这类“参与介质”（participating media）的**吸收-发射模型**[[2]](#ref-2)。推导分三步：先定义透射率并解出它，再写出连续的渲染积分，最后假设每段内密度和颜色不变，把积分精确地算出来，得到可以在代码里用的离散公式。本系列后面的[3D Gaussian Splatting 篇](/deep-learning/3dgs/)用的 alpha 混合也是这个公式。
+本节推导 NeRF 的渲染公式。它来自图形学里渲染烟雾、云这类“参与介质”（participating media）的**吸收-发射模型**[[2]](#ref-2)。推导分三步：先定义透射率并解出它，再写出连续的渲染积分，最后假设每段内密度和颜色不变，把积分精确地算出来，得到可以在代码里用的离散公式。下一篇 [3D Gaussian Splatting 篇](/deep-learning/3dgs/)用的 alpha 合成也是这个公式。
 
 ### 3.1 密度和透射率
 
@@ -398,7 +398,7 @@ $$
 
 正是 [式 (5)](#eq-5)。所以 NeRF 的体渲染就是“沿射线把每一段当成一张半透明的图层，从前往后做 alpha 合成”，每层的不透明度由密度和段长决定。实现时也可以从前往后逐层累加，维护一个当前的透射率 $$T$$：$$C \mathrel{+}= T\alpha_i c_i$$，$$T \mathrel{*}= 1 - \alpha_i$$。$$T$$ 小到可以忽略时就提前停止，这叫**提前终止**（early ray termination），后面的点反正看不见。
 
-本系列后面的[3D Gaussian Splatting 篇](/deep-learning/3dgs/)用的就是这个公式：每个像素上，按深度排好序的高斯各提供一个颜色和一个 $$\alpha$$，再按 [式 (6)](#eq-6) 从前往后合成。区别只在 $$\alpha$$ 的来源：NeRF 由射线上采样点的密度和段长算出，3D Gaussian Splatting 由投影到图像上的二维高斯在该像素处的取值乘以一个学出来的不透明度得到。
+[3D Gaussian Splatting 篇](/deep-learning/3dgs/)用的就是这个公式：每个像素上，按深度排好序的高斯各提供一个颜色和一个 $$\alpha$$，再按 [式 (6)](#eq-6) 从前往后合成。区别只在 $$\alpha$$ 的来源：NeRF 由射线上采样点的密度和段长算出，3D Gaussian Splatting 由投影到图像上的二维高斯在该像素处的取值乘以一个学出来的不透明度得到。
 
 ### 3.5 深度、不透明度和背景
 
@@ -497,7 +497,7 @@ $$
 
 即使用了分层采样，大部分点仍然浪费掉了：射线上大部分是空气（$$\sigma \approx 0$$，权重为 0），物体表面后面的点被挡住（$$T \approx 0$$，权重也是 0）。真正决定颜色的只是表面附近很短的一段。均匀地多取点能提高精度，但计算量成正比增长。
 
-NeRF 的**分层体采样**（hierarchical volume sampling）[[1]](#ref-1) 同时训练两个结构相同的网络：
+NeRF 的**粗到细采样**（原论文称为分层体采样，hierarchical volume sampling）[[1]](#ref-1) 同时训练两个结构相同的网络：
 
 1. **粗网络**：用 [式 (10)](#eq-10) 取 $$N_c$$ 个点，查询粗网络，按 [式 (6)](#eq-6) 算出权重 $$w_1, \dots, w_{N_c}$$。
 2. **把权重当成分布**：归一化 $$\hat w_i = w_i / \sum_j w_j$$，在射线上得到一个分段常数的概率密度。权重大的区间，就是表面可能在的地方。
@@ -577,7 +577,7 @@ $$
 
 $$\mathcal R$$ 是这一步的 $$B$$ 条射线。跨照片随机取射线让每个 batch 覆盖很多视角，梯度更稳定，也避免网络在一段时间里只拟合一张照片。
 
-原论文的设置 [[1]](#ref-1)：$$B = 4096$$，Adam，学习率从 $$5\times10^{-4}$$ 指数衰减到 $$5\times10^{-5}$$；一个场景训练 10 万到 30 万步，在一张 V100 上要 1–2 天。渲染一张 800×800 的图要查询网络 1.5 亿到 2 亿次，约 30 秒。“训练和渲染都很慢”是 NeRF 最大的问题，[第 9 节](#9-后续发展)的后续工作大多从这里入手。
+原论文的设置 [[1]](#ref-1)：$$B = 4096$$，Adam，学习率从 $$5\times10^{-4}$$ 指数衰减到 $$5\times10^{-5}$$；一个场景训练 10 万到 30 万步，在一张 V100 上要 1–2 天。渲染一张 800×800 的图要查询网络约 1.6 亿次（64 万个像素，每个 256 次），约 30 秒。“训练和渲染都很慢”是 NeRF 最大的问题，[第 9 节](#9-后续发展)的后续工作大多从这里入手。
 
 评测用测试视角上的 PSNR（另见 SSIM、LPIPS，见[评测指标篇](/deep-learning/metrics/)）。原论文在 8 个合成场景（每个 100 张训练图、200 张测试图，800×800）上平均 PSNR 31.01 dB。
 
@@ -702,7 +702,7 @@ def sample_pdf(t, w, n, perturb=True):
 
 ### 7.5 渲染器和训练循环
 
-粗、细两个网络和[第 5.2 节](#52-粗到细逆-cdf-采样)的四个步骤。`hier=False` 时只用一个网络、做 $$2N_c + N_f$$ 个点的分层采样，每条射线查询网络的次数和完整模型相同，这是原论文表 2 “无分层采样”一行的做法（它用 256 个点）：
+粗、细两个网络和[第 5.2 节](#52-粗到细逆-cdf-采样)的四个步骤。`hier=False` 时只用一个网络、做 $$2N_c + N_f$$ 个点的分层采样，每条射线查询网络的次数和完整模型相同，这是原论文表 2 “No Hierarchical”（无粗到细采样）一行的做法（它用 256 个点）：
 
 ```python
 class Renderer(nn.Module):
@@ -808,13 +808,13 @@ all checks passed
 - **第 2 项**说明，在密度分段为常数时，[式 (5)](#eq-5) 的透射率和不透明度是**精确**的，和采样点数、位置无关（只有 4 个点时误差也是 0）。期望深度则不精确：代码用每段的起点 $$t_i$$ 代表整段，均匀密度时的解析值是 $$t_n + (1 - e^{-\sigma(t_f - t_n)})/\sigma$$，4 个点时偏差 0.46，64 个点时 0.028，大致和段长成正比。表面附近的点越密，深度越准，这又是细采样的一个好处。
 - **第 3 项**验证了 [第 3.4 节](#34-权重和-alpha-合成) 的两个结论：$$\sum w_i = 1 - T_{N+1}$$，以及一次算完所有点的 `volume_render` 和逐层的 over 合成完全相同。
 - **第 4 项**：目标密度是 $$(0, 0.1, 0.1, 0.6, 0.1, 0, 0, 0.1, 0)$$，20 万个样本的直方图和它最大相差 0.0011，在抽样误差范围内（$$\sqrt{0.6 \times 0.4 / 200000} \approx 0.0011$$）。
-- **第 6 项**数出了原论文规模的参数量：一个网络 595,844 个，完整模型（粗 + 细）1,191,688 个；“无分层采样”只有一个网络，参数少一半。
+- **第 6 项**数出了原论文规模的参数量：一个网络 595,844 个，完整模型（粗 + 细）1,191,688 个；“无粗到细采样”只有一个网络，参数少一半。
 
 ## 8. 实验
 
-本节在一个合成场景上复现原论文表 2 的主要消融：去掉位置编码、去掉分层采样、去掉视角输入，各自有什么影响；再用一个二维图像拟合的小实验直接观察位置编码的作用。代码已经写完整，但本机（笔记本 CPU）不适合跑这个规模的训练，实验需要在 GPU 上运行。
+本节在一个合成场景上复现原论文表 2 的主要消融：去掉位置编码、去掉粗到细采样、去掉视角输入，各自有什么影响；再用一个二维图像拟合的小实验直接观察位置编码的作用。代码已经写完整，但本机（笔记本 CPU）不适合跑这个规模的训练，实验需要在 GPU 上运行。
 
-> **实验结果待补。** 需要在 GPU 机器上运行下面的命令（单卡，每个设置约 20–60 分钟，四个共约 1.5–3.5 小时；按计算量估算，未实测），运行步骤和跑完后要更新的地方见 `PLAN.md` 的“GPU 待跑实验”一节。本节目前只有实验设计和预期，没有任何结果数字。
+> **实验结果待补。** 需要在 GPU 机器上运行下面的命令（单卡，每个设置估计 20–60 分钟，四个共约 1.5–3.5 小时；都是按计算量估算的，未实测），运行步骤和跑完后要更新的地方见 `PLAN.md` 的“GPU 待跑实验”一节。本节目前只有实验设计和预期，没有任何结果数字。
 >
 > ```bash
 > cd code/nerf
@@ -834,7 +834,7 @@ all checks passed
 | 图像 | 100×100；训练 100 张，测试 8 张（另一组随机视角） |
 | 射线范围 | $$t_n = 1.0$$，$$t_f = 4.4$$（包住整个场景） |
 | 网络 | 原论文结构：8 层 × 256，第 5 层后跳连，$$L = 10 / 4$$ |
-| 采样 | $$N_c = 64$$，$$N_f = 128$$；“无分层采样”用一个网络、256 个分层采样点 |
+| 采样 | $$N_c = 64$$，$$N_f = 128$$；“无粗到细采样”用一个网络、256 个分层采样点 |
 | 训练 | 每步 2048 条射线，Adam，学习率 $$5\times10^{-4}$$ 指数衰减到 $$5\times10^{-5}$$，2 万步，单个种子 |
 | 指标 | 8 个测试视角的平均 PSNR；打在物体上的像素的平均深度误差 $$\lvert \hat D - D\rvert$$ |
 
@@ -842,7 +842,7 @@ all checks passed
 
 **四个设置**（`nerf.py` 的 `CONFIGS`）：
 
-| 设置 | 位置编码 | 视角输入 | 分层采样 | 对应原论文表 2 |
+| 设置 | 位置编码 | 视角输入 | 粗到细采样 | 对应原论文表 2 |
 |---|---|---|---|---|
 | `full` | $$L = 10 / 4$$ | 有 | 粗 64 + 细 128 | 第 9 行（完整模型） |
 | `no_pe` | 无（直接输入 $$x, d$$） | 有 | 粗 64 + 细 128 | 第 2 行 |
@@ -897,15 +897,15 @@ NeRF 每个像素只发一条无限细的射线，但一个像素在场景里覆
 NeRF 慢的根本原因是每次查询都要过一个 8 层 256 宽的 MLP，每个像素要查几百次。后续工作把大部分“记忆”从 MLP 挪到显式的数据结构里，查表、插值比矩阵乘法便宜得多：
 
 - **Plenoxels** [[8]](#ref-8) 干脆不用神经网络：场景存成稀疏的三维体素网格，每个体素存一个密度和一组球谐系数（表示随方向变化的颜色），渲染时对射线上的点做三线性插值，再用同样的体渲染公式。在单张 GPU 上一个有界场景约 11 分钟就能优化完，比 NeRF 快两个数量级以上，质量相当。
-- **Instant-NGP** [[7]](#ref-7) 用**多分辨率哈希编码**（见[Triplane 篇第 3 节](/deep-learning/triplane/#3-多分辨率哈希编码instant-ngp)）代替位置编码：在多个分辨率的网格上，每个网格顶点的可训练特征向量存在一张固定大小的哈希表里，查询时在每个分辨率上插值出一个特征，拼起来输入一个很小的 MLP。配合 CUDA 实现，NeRF 的训练从几天缩短到秒到分钟级，渲染 1920×1080 只要几十毫秒。
+- **Instant-NGP** [[7]](#ref-7) 用**多分辨率哈希编码**（见[Triplane 篇第 3 节](/deep-learning/triplane/#3-多分辨率哈希编码instant-ngp)）代替位置编码：在多个分辨率的网格上，每个网格顶点的可训练特征向量存在一张固定大小的哈希表里，查询时在每个分辨率上插值出一个特征，拼起来输入一个很小的 MLP。配合 CUDA 实现，NeRF 的训练从一两天缩短到几秒到几分钟，渲染 1920×1080 只要几十毫秒。
 
-这些方法都是本文的体渲染加上一个不同的场表示。[体素、哈希网格与 Triplane 篇](/deep-learning/triplane/)专门讲体素、三平面和哈希网格。
+这些方法都是本文的体渲染加上一个不同的场表示。[Triplane 篇](/deep-learning/triplane/)专门讲体素、哈希网格和 Triplane 这类显式与混合表示。
 
 ### 9.3 NeRF 的弱点和 3D Gaussian Splatting
 
 即使加速到分钟级，体渲染这一类方法仍然有一个结构上的代价：渲染每个像素都要沿射线逐点采样，大部分采样点落在空气里，计算量和“射线数 × 每条射线的点数”成正比，难以在高分辨率下做到实时。几何也是隐式的，藏在密度场里，要编辑、要导出网格都不方便。
 
-3D Gaussian Splatting [[11]](#ref-11) 换了一个思路：场景直接用几百万个三维高斯表示，每个高斯有位置、形状（旋转和缩放）、不透明度和颜色。渲染时不再沿射线采样，而是把每个高斯投影（splat）到图像上，按深度排序后用 [式 (6)](#eq-6) 的 alpha 混合合成。只有真正有东西的地方才有高斯，空气不花任何计算，投影和排序又非常适合 GPU 的光栅化流水线，在 1080p 下可以做到每秒 30 帧以上的实时渲染，质量和 mip-NeRF 360 相当 [[11]](#ref-11)。它保留了 NeRF 的两样东西：可微渲染加照片监督的训练方式，以及本文第 3 节的合成公式。本系列后面的[3D Gaussian Splatting 篇](/deep-learning/3dgs/)会详细讲它。
+3D Gaussian Splatting [[11]](#ref-11) 换了一个思路：场景直接用几百万个三维高斯表示，每个高斯有位置、形状（旋转和缩放）、不透明度和颜色。渲染时不再沿射线采样，而是把每个高斯投影（splat）到图像上，按深度排序后用 [式 (6)](#eq-6) 做 alpha 合成。只有真正有东西的地方才有高斯，空气不花任何计算，投影和排序又非常适合 GPU 的光栅化流水线，在 1080p 下可以做到每秒 30 帧以上的实时渲染，质量和 mip-NeRF 360 相当 [[11]](#ref-11)。它保留了 NeRF 的两样东西：可微渲染加照片监督的训练方式，以及本文第 3 节的合成公式。下一篇 [3D Gaussian Splatting 篇](/deep-learning/3dgs/)会详细讲它。
 
 ## 10. 总结
 
@@ -927,7 +927,7 @@ NeRF 慢的根本原因是每次查询都要过一个 8 层 256 宽的 MLP，每
 2. 写出透射率满足的微分方程并求解。$$T(t)$$ 的物理含义是什么？
 3. 从连续的渲染积分出发，假设每段内密度和颜色不变，推导 $$\alpha_i = 1 - e^{-\sigma_i\delta_i}$$ 和离散公式。唯一的近似在哪里？
 4. 证明 $$\sum_i w_i = 1 - T_{N+1}$$。为什么权重之和不超过 1？剩下的部分去了哪里？
-5. 说明 NeRF 的离散体渲染和图形学的 “over” alpha 合成是同一个公式。3D Gaussian Splatting 的 alpha 混合和它有什么相同、什么不同？
+5. 说明 NeRF 的离散体渲染和图形学的 “over” alpha 合成是同一个公式。3D Gaussian Splatting 的合成公式和它有什么相同、什么不同？
 6. 背景的数值例子里，红色表面的密度最大，为什么它的权重只有 0.524？如果把蓝雾的密度改成 0，像素颜色会怎样变？
 7. 为什么要在密度上用 $$1 - e^{-\sigma\delta}$$，而不是让网络直接输出每段的 $$\alpha$$？
 8. 什么是频谱偏置？位置编码为什么能缓解它？$$L$$ 是不是越大越好？
