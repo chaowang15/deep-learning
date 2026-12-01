@@ -209,8 +209,9 @@ $J build -q -d /tmp/site_en                              # 能构建、没有报
 | 批次 | 文章 |
 |---|---|
 | 1（试点） | math-foundation, nn-basics, transformer-study |
-| 2 | generative-models, generative-models-1-vae, generative-models-2-gan, diffusion-study |
-| 3 | ddpm-from-scratch, ddim, flow-matching, score-sde, metrics |
+| 2 | generative-models, generative-models-1-vae, generative-models-2-gan |
+| 3 | diffusion-study, ddpm-from-scratch, ddim, flow-matching |
+| 3b | score-sde, metrics |
 | 4 | vit-clip, latent-diffusion, stable-diffusion, dit |
 | 5 | lora, controlnet, t2i-adapter, ip-adapter, consistency-models |
 | 6 | fast-video-diffusion, muse-realtime-avatar, llm-basics, gpt2-from-scratch |
