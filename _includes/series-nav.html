@@ -24,13 +24,17 @@
   <details class="series-nav-all">
     <summary>{{ T.all_posts }}</summary>
     {%- for s in site.data.series %}
-    <div class="series-nav-stage">{% if L == "en" %}{{ s.name_en | default: s.name }}{% else %}{{ s.name }}{% endif %}</div>
-    <ul>
+    {%- capture sn_items -%}
       {%- for u in s.posts %}
       {%- if L == "en" -%}{%- assign rn_en_url = "/en" | append: u -%}{%- assign rn = site.pages | where: "url", rn_en_url | first -%}{%- assign rn_fallback = false -%}{%- unless rn -%}{%- assign rn = site.pages | where: "url", u | first -%}{%- assign rn_fallback = true -%}{%- endunless -%}{%- else -%}{%- assign rn = site.pages | where: "url", u | first -%}{%- assign rn_fallback = false -%}{%- endif -%}
-      <li{% if u == zh_url %} class="is-current"{% endif %}><a href="{{ rn.url | relative_url }}"{% if rn_fallback %} lang="zh-CN"{% endif %}>{{ rn.title }}</a>{% if rn_fallback %} <span class="note-lang-chip">{{ T.chinese_only }}</span>{% endif %}</li>
+      {%- unless rn_fallback %}<li{% if u == zh_url %} class="is-current"{% endif %}><a href="{{ rn.url | relative_url }}">{{ rn.title }}</a></li>{% endunless %}
       {%- endfor %}
-    </ul>
+    {%- endcapture %}
+    {%- assign sn_items_s = sn_items | strip %}
+    {%- if sn_items_s != "" %}
+    <div class="series-nav-stage">{% if L == "en" %}{{ s.name_en | default: s.name }}{% else %}{{ s.name }}{% endif %}</div>
+    <ul>{{ sn_items }}</ul>
+    {%- endif %}
     {%- endfor %}
   </details>
 </nav>

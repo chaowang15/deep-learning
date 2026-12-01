@@ -8,7 +8,7 @@
 {%- for s in site.data.series -%}
   {%- for u in s.posts -%}
     {%- if L == "en" -%}{%- assign rn_en_url = "/en" | append: u -%}{%- assign rn = site.pages | where: "url", rn_en_url | first -%}{%- assign rn_fallback = false -%}{%- unless rn -%}{%- assign rn = site.pages | where: "url", u | first -%}{%- assign rn_fallback = true -%}{%- endunless -%}{%- else -%}{%- assign rn = site.pages | where: "url", u | first -%}{%- assign rn_fallback = false -%}{%- endif -%}
-    {%- if rn -%}{%- assign hn_notes = hn_notes | push: rn -%}{%- assign hn_listed = hn_listed | push: rn.url -%}{%- endif -%}
+    {%- if rn and rn_fallback == false -%}{%- assign hn_notes = hn_notes | push: rn -%}{%- assign hn_listed = hn_listed | push: rn.url -%}{%- endif -%}
   {%- endfor -%}
 {%- endfor -%}
 {%- if L == "en" -%}

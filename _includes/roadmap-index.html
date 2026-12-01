@@ -1,10 +1,17 @@
 {%- comment -%}
   Flattens _data/series.yml (the roadmap) into `rm_urls`, and finds the
   current page's global position. Sets: rm_urls, rm_total, rm_idx (0-based or nil),
-  rm_stage_i (1-based), rm_stage.
+  rm_stage_i (1-based), rm_stage. On English pages (L == "en", set by lang.html) only translated posts
+  are in rm_urls, so prev / next stays within English pages.
 {%- endcomment -%}
 {%- assign rm_urls = "" | split: "" -%}
-{%- for s in site.data.series -%}{%- assign rm_urls = rm_urls | concat: s.posts -%}{%- endfor -%}
+{%- for s in site.data.series -%}
+  {%- if L == "en" -%}
+    {%- for u in s.posts -%}{%- assign rm_en = "/en" | append: u -%}{%- assign rm_p = site.pages | where: "url", rm_en | first -%}{%- if rm_p -%}{%- assign rm_urls = rm_urls | push: u -%}{%- endif -%}{%- endfor -%}
+  {%- else -%}
+    {%- assign rm_urls = rm_urls | concat: s.posts -%}
+  {%- endif -%}
+{%- endfor -%}
 {%- assign rm_total = rm_urls | size -%}
 {%- assign rm_idx = nil -%}{%- assign rm_stage = nil -%}{%- assign rm_stage_i = nil -%}
 {%- for u in rm_urls -%}{%- if u == include.url -%}{%- assign rm_idx = forloop.index0 -%}{%- endif -%}{%- endfor -%}

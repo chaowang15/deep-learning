@@ -2366,3 +2366,14 @@ html[lang="en"] .note-article a[href^="/deep-learning/"]:not([href^="/deep-learn
   font-weight: 400;
   text-decoration: none;
 }
+
+/* English homepage while translation is in progress. */
+.note-index-progress {
+  margin: -6px 0 22px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--note-accent);
+  border-radius: 0 6px 6px 0;
+  background: color-mix(in srgb, var(--note-accent) 7%, transparent);
+  color: var(--note-muted);
+  font-size: 14px;
+}

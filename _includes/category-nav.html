@@ -2,6 +2,10 @@
 {%- include lang.html -%}
 <nav class="category-nav{% if include.row %} category-nav--row{% endif %}" aria-label="{{ T.categories }}">
   {%- for s in site.data.series %}
-  <a href="#stage-{{ forloop.index }}" data-stage-link="stage-{{ forloop.index }}"><span>{% if L == "en" %}{{ s.name_en | default: s.name }}{% else %}{{ s.name }}{% endif %}</span><span class="category-nav-count">{{ s.posts | size }}</span></a>
+  {%- assign cn_count = s.posts | size %}
+  {%- if L == "en" %}{% assign cn_count = 0 %}{% for u in s.posts %}{% assign cn_en = "/en" | append: u %}{% assign cn_p = site.pages | where: "url", cn_en | first %}{% if cn_p %}{% assign cn_count = cn_count | plus: 1 %}{% endif %}{% endfor %}{% endif %}
+  {%- if cn_count > 0 %}
+  <a href="#stage-{{ forloop.index }}" data-stage-link="stage-{{ forloop.index }}"><span>{% if L == "en" %}{{ s.name_en | default: s.name }}{% else %}{{ s.name }}{% endif %}</span><span class="category-nav-count">{{ cn_count }}</span></a>
+  {%- endif %}
   {%- endfor %}
 </nav>

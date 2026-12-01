@@ -4,6 +4,12 @@
 <h1 id="top">{{ T.home_heading }}</h1>
 
 <p class="note-index-intro">{{ T.home_intro }}</p>
+{%- if L == "en" %}
+{%- assign hp_total = 0 %}{% for s in site.data.series %}{% assign hp_total = hp_total | plus: s.posts.size %}{% endfor %}
+{%- if hn_notes.size < hp_total %}
+<p class="note-index-progress">{{ hn_notes.size }} of {{ hp_total }} posts are translated so far. The rest are on the <a href="{{ '/' | relative_url }}" hreflang="zh-CN">Chinese site</a>.</p>
+{%- endif %}
+{%- endif %}
 
 <div class="search-trigger-wrap">
   <button type="button" class="search-trigger search-trigger--inline" data-search-open><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>{{ T.search_placeholder }}</span><kbd>/</kbd></button>
@@ -22,16 +28,22 @@
 
 <div class="note-index-list" data-note-list>
   {%- for s in site.data.series %}
+  {%- capture stage_cards -%}
+    {%- for u in s.posts %}
+    {%- if L == "en" -%}{%- assign rn_en_url = "/en" | append: u -%}{%- assign rn = site.pages | where: "url", rn_en_url | first -%}{%- assign rn_fallback = false -%}{%- unless rn -%}{%- assign rn = site.pages | where: "url", u | first -%}{%- assign rn_fallback = true -%}{%- endunless -%}{%- else -%}{%- assign rn = site.pages | where: "url", u | first -%}{%- assign rn_fallback = false -%}{%- endif -%}
+    {%- if rn and rn_fallback == false %}{% include note-card.html note=rn %}{% endif %}
+    {%- endfor %}
+  {%- endcapture %}
+  {%- assign stage_cards_s = stage_cards | strip %}
+  {%- if stage_cards_s != "" %}
   <section class="note-stage" data-note-stage id="stage-{{ forloop.index }}">
     <header class="note-stage-head">
       <div class="note-stage-name" role="heading" aria-level="2">{% if L == "en" %}{{ s.name_en | default: s.name }}{% else %}{{ s.name }}{% endif %}</div>
       <p class="note-stage-desc">{% if L == "en" %}{{ s.desc_en | default: s.desc }}{% else %}{{ s.desc }}{% endif %}</p>
     </header>
-    {%- for u in s.posts %}
-    {%- if L == "en" -%}{%- assign rn_en_url = "/en" | append: u -%}{%- assign rn = site.pages | where: "url", rn_en_url | first -%}{%- assign rn_fallback = false -%}{%- unless rn -%}{%- assign rn = site.pages | where: "url", u | first -%}{%- assign rn_fallback = true -%}{%- endunless -%}{%- else -%}{%- assign rn = site.pages | where: "url", u | first -%}{%- assign rn_fallback = false -%}{%- endif -%}
-    {%- if rn %}{% include note-card.html note=rn %}{% endif %}
-    {%- endfor %}
+    {{ stage_cards }}
   </section>
+  {%- endif %}
   {%- endfor %}
   {%- if hn_others.size > 0 %}
   <section class="note-stage" data-note-stage id="stage-other">

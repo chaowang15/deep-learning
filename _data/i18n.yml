@@ -87,7 +87,7 @@ en:
   chinese_only: "Chinese"
   chinese_only_title: "Not translated yet; links to the Chinese original"
   home_heading: "Deep Learning Notes"
-  home_intro: "Notes on deep learning: math foundations, generative models, Transformers and the details of implementing them in code. Posts are grouped into categories from foundations to recent work and read best top to bottom; you can also filter by tag. Posts not yet translated link to the Chinese original."
+  home_intro: "Notes on deep learning: math foundations, generative models, Transformers and the details of implementing them in code. Posts are grouped into categories from foundations to recent work and read best top to bottom; you can also filter by tag."
   status_tag: "Tag"
   status_month: "Month"
   status_posts_before: " · "
