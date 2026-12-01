@@ -4,9 +4,35 @@
 
 ## 待办
 
-- [ ] 三维视觉系列：NeRF、3D Gaussian Splatting、Triplane（`series.yml` 的分类描述和 3d-basics 已经预告）。NeRF 的代码草稿在远程分支 `claude/project-thread-s9vyfg` 的 `code/nerf/`。
+- [ ] 三维视觉系列：NeRF 已完成（实验结果待在 GPU 上补，见下面“GPU 待跑实验”）；剩 3D Gaussian Splatting、Triplane 与显式 / 混合表示（体素、哈希网格）。两篇都引用 NeRF 篇第 3 节的体渲染和 alpha 合成推导，不要重讲。
 - [ ] “快速生成”分类目前只有一致性模型一篇；DMD 等蒸馏方法在“视频与数字人”的 fast-video-diffusion 里。考虑补一篇蒸馏方法，或调整分类。
 - [ ] 考虑把 gpt2-from-scratch 第 12 节“手写反向传播”（约 440 行）拆成独立的一篇。
+
+## GPU 待跑实验
+
+本机（笔记本）不跑训练。下面的实验代码已写完，需要在有 GPU 的机器上运行，跑完后按“更新文章”一栏改文章。
+
+### NeRF（`nerf/index.md` 第 8 节）
+
+- 命令（在 `code/nerf/` 下）：
+  ```bash
+  python nerf_checks.py                            # 先确认环境，几秒
+  python scene.py --res 100 --n-train 100          # 生成照片，几秒
+  python nerf.py all --preset gpu --device cuda    # 四个设置依次跑：full no_pe no_hier no_viewdir
+  python pe_fit.py --device cuda                   # 二维位置编码实验
+  python figs.py                                   # 画图，几秒
+  ```
+- 预计：单卡（A100 级），每个设置 20–60 分钟（`no_hier` 只有一个网络，约一半），四个共 1.5–3.5 小时；显存估计 4–8 GB（每步 2048 条射线 × 256 次查询，8 层 × 256 的 MLP）；`pe_fit.py` 约 1 分钟。都是按计算量估算的，没有实测。如果太慢，先用 `--steps 10000` 跑一遍看曲线。
+- 产出：`assets/nerf/{full,no_pe,no_hier,no_viewdir}.json`（测试 PSNR、深度误差、训练曲线、时间、参数量）、`assets/nerf/pe_fit.json`、`assets/nerf/{renders,curves,ray_weights,pe_fit}.png`；`code/nerf/ckpt/*.pt` 不进 git。
+- 更新文章：
+  - 第 8 节开头的“实验结果待补”引用块删掉，改成一句话说明硬件和总耗时。
+  - 第 8.1 节表格里的“训练”一行补上实际的每步时间和硬件。
+  - 第 8.2 节“预期”保留，后面加一段“结果”对照预期（哪些符合、哪些不符合）。
+  - 第 8.3 节：结果表（设置 / 测试 PSNR / 深度误差 / 训练时间 / 参数量）、`renders.png`、`curves.png`，按图注规范写 figcaption。`figs.py` 默认画测试视角 0 和 3（`VIEWS=0,3`），挑高光明显的视角。
+  - 第 8.4 节：`ray_weights.png`。`figs.py` 取测试视角 0 中间偏上的像素，先确认它打在球上（图里会画真实表面位置），不是的话改 `pi, pj`。
+  - 第 8.5 节：`pe_fit.png` 和 L 的表。
+  - 第 8.6 节局限、第 10 节总结表、第 12 节要点回顾里加上实验结论；`code/README.md` 和 `code/nerf/README.md` 里的耗时改成实测值。
+  - 本机冒烟测试（`--preset cpu`，48×48、60 张训练图、3000 步，4 线程 CPU 191 秒）完整模型测试 PSNR 24.50 dB，写在第 8.3 节；GPU 结果出来后可以删掉这句。
 
 ## 需要重画或替换的图
 
