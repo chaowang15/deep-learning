@@ -29,7 +29,7 @@ SHORT = {
     "stable-diffusion": "SD 篇", "dit": "DiT 篇", "lora": "LoRA 篇", "controlnet": "ControlNet 篇",
     "t2i-adapter": "T2I-Adapter 篇", "ip-adapter": "IP-Adapter 篇", "consistency-models": "一致性模型篇",
     "fast-video-diffusion": "快速视频扩散篇", "llm-basics": "LLM 基础", "gpt2-from-scratch": "GPT-2 篇",
-    "gpt2-to-llama": "Llama 篇", "large-scale-training": "大规模训练", "efficient-inference": "高效推理", "sft-dpo": "SFT 和 DPO 篇", "grpo": "GRPO 篇", "metrics": "评测指标篇", "moe": "MoE 篇", "llava": "LLaVA 篇", "3d-basics": "三维基础篇", "nerf": "NeRF 篇",
+    "gpt2-to-llama": "Llama 篇", "large-scale-training": "大规模训练", "efficient-inference": "高效推理", "sft-dpo": "SFT 和 DPO 篇", "grpo": "GRPO 篇", "metrics": "评测指标篇", "moe": "MoE 篇", "llava": "LLaVA 篇", "3d-basics": "三维基础篇", "nerf": "NeRF 篇", "3dgs": "3DGS 篇",
 }
 SKIP_POSTS = {"glossary", "generative-models", "ddpm-code-01"}
 
