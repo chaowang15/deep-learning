@@ -14,7 +14,7 @@
 - 英文页放在 `en/<slug>/index.md`，网址是 `/deep-learning/en/<slug>/`，`<slug>` 和中文页相同。
 - 右上角的 EN / 中文按钮自动在两种语言之间切换。英文首页 `/en/` 按 `_data/series.yml` 的顺序排列；还没翻译的文章会链接到中文原文，并标上“Chinese”。
 - 界面文字在 `_data/i18n.yml`，分类名在 `_data/series.yml` 的 `name_en` / `desc_en`。这些都已经翻好。
-- 翻译 agent **只能新建或修改 `en/` 下的文件和本文件**，不要改中文文章、`_data/`、`_includes/`、`_layouts/`、`assets/`、`code/`。
+- 翻译 agent **只能新建或修改 `en/` 下的文件、本文件，以及按“画图代码的英文版”修改 `code/` 下的画图脚本**；不要改中文文章、`_data/`、`_includes/`、`_layouts/`、`assets/`、`code/` 里的其他东西。
 
 ## Front matter
 
@@ -146,8 +146,33 @@
   - 中文爱用的“进行……”“实现……”“对……做……”翻成具体动词，不要写 “perform …”“carry out …”。
 - **例子要在英文里成立**：图或正文里用中文句子做例子（如“小猫 / 坐在 / 它 / 上面”）时，不要逐词翻，换成一个结构相同、英文通顺的例子（如 “kitten / sat / it / purred”），保证正文和图注里的说法仍然成立（这里是“it 最相关的是 kitten”），并在问题清单里注明换了例子。
 - **多行 docstring** 里的中文照常翻译，检查脚本已经不再把它算成“改了代码”。
-- **含中文的 matplotlib 图**只需要在问题清单里列出来（这一步做得很好），主 agent 会给画图脚本加 `FIG_LANG=en` 开关、生成 `*-en.png` 并替换引用。
+- **含中文的 matplotlib 图**：从第 2 批起，翻译 agent 负责改画图代码（见下面“画图代码的英文版”），但**不运行**；主 agent 审校时生成能在本机快速生成的英文图，需要训练的记进 `PLAN.md`，到 GPU 机器上再跑。
 - **交互组件**（`assets/viz/*.js`）的界面文字由主 agent 统一做中英切换，翻译 agent 不用管。
+
+## 画图代码的英文版
+
+文章里由 `code/` 下的 Python 脚本生成、图里有中文的 PNG（标题、坐标轴、图例、`ax.text` 等），给它的画图脚本加中英文开关。只改代码，**不运行任何脚本**。
+
+1. 找脚本：在 `code/` 里搜图片文件名（例如 `rg -l "vae_latent2d.png" code`）。搜不到的是外部图片，不用管。
+2. 在脚本里（`FIG = …` 或输出目录定义的下面）加这段，和 `code/foundations/math_checks.py` 的写法完全一样；输出目录变量不叫 `FIG` 的，把 `os.path.join(FIG, …)` 换成那个变量：
+
+   ```python
+   # FIG_LANG=en writes English versions of the figures that have Chinese labels, as <name>-en.png.
+   FIG_EN = os.environ.get("FIG_LANG") == "en"
+
+
+   def tr(zh, en):
+       return en if FIG_EN else zh
+
+
+   def figpath(name):
+       return os.path.join(FIG, name.replace(".png", "-en.png") if FIG_EN else name)
+   ```
+
+3. 图里每一处中文字符串改成 `tr("中文", "English")`（f-string 写成 `tr(f"…", f"…")`），保存这张图的那一行改成 `fig.savefig(figpath("xxx.png"))`。只改有中文的图，没有中文的图不要动。中文版的输出必须和原来完全一样。
+4. 只做语法检查：`python3 -c "import ast; ast.parse(open('<脚本>').read())"`。
+5. 英文文章里**先不要**改图片引用，仍然用原来的 `xxx.png`。在问题清单里列出：图片文件、脚本、你判断它是“只读已有结果就能画”（脚本里只读 `assets/` 或 `code/` 下的 `.json`/`.npz`）还是“需要训练或模型权重”（脚本里有训练循环、`torch.load` 读 checkpoint、或者这张图在训练脚本里顺带画出来）。
+6. 提交时把脚本和英文文章分开提交：`git add code/<目录>/<脚本>` 单独一个 commit，信息写 `figs: FIG_LANG=en for <slug>`。
 
 ## 计算和工具
 
