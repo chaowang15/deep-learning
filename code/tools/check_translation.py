@@ -30,6 +30,7 @@ def fences(s):
 def code_skeleton(block):
     """Code lines without comments and string contents, so translated comments/messages do not count."""
     out = []
+    block = re.sub(r'"""[\s\S]*?"""|\'\'\'[\s\S]*?\'\'\'', '""', block)
     for line in block.split("\n"):
         line = re.sub(r"#.*$", "", line)
         line = re.sub(r"//.*$", "", line)
