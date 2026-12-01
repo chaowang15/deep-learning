@@ -149,6 +149,8 @@ summary: >-
 
 不需要改 front matter 或 layout：`assets/notes.js` 找到页面上的 `.viz[data-viz]`，在它快滚动到可见区域时才加载 `assets/viz/<名字>.js` 和 `assets/viz/viz.css`（带和其他资源相同的 `?v=` 缓存版本号），所以没有交互图的页面不会多任何请求。占位元素上的其他 `data-*` 属性可以给组件传参数（例如 `rotation` 的 `data-mode`）。
 
+正文里有 `data-viz` 的文章会自动在首页卡片标题旁和文章日期行里显示“可交互”徽章，并出现在首页筛选面板“形式”一组的“可交互”里（`#tag=interactive`）。这不是学术标签，不要写进 front matter 的 `tags`。
+
 **新增组件。** 新建 `assets/viz/<名字>.js`，用一个立即执行的函数包起来，最后注册：
 
 ```js
