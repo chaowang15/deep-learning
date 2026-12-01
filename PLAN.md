@@ -4,7 +4,7 @@
 
 ## 待办
 
-- [ ] 三维视觉系列：NeRF 已完成（实验结果待在 GPU 上补，见下面“GPU 待跑实验”）；剩 3D Gaussian Splatting、Triplane 与显式 / 混合表示（体素、哈希网格）。两篇都引用 NeRF 篇第 3 节的体渲染和 alpha 合成推导，不要重讲。
+- [ ] 三维视觉系列：NeRF、显式与混合表示（triplane）已完成（实验结果待在 GPU 上补，见下面“GPU 待跑实验”）；剩 3D Gaussian Splatting。两篇都引用 NeRF 篇第 3 节的体渲染和 alpha 合成推导，不要重讲。
 - [ ] “快速生成”分类目前只有一致性模型一篇；DMD 等蒸馏方法在“视频与数字人”的 fast-video-diffusion 里。考虑补一篇蒸馏方法，或调整分类。
 - [ ] 考虑把 gpt2-from-scratch 第 12 节“手写反向传播”（约 440 行）拆成独立的一篇。
 
@@ -33,6 +33,26 @@
   - 第 8.5 节：`pe_fit.png` 和 L 的表。
   - 第 8.6 节局限、第 10 节总结表、第 12 节要点回顾里加上实验结论；`code/README.md` 和 `code/nerf/README.md` 里的耗时改成实测值。
   - 本机冒烟测试（`--preset cpu`，48×48、60 张训练图、3000 步，4 线程 CPU 191 秒）完整模型测试 PSNR 24.50 dB，写在第 8.3 节；GPU 结果出来后可以删掉这句。
+
+### 显式与混合表示：体素、哈希网格与 Triplane（`triplane/index.md` 第 8 节）
+
+- 命令（在 `code/grids/` 下；先在 `code/nerf/` 下生成 NeRF 篇的场景）：
+  ```bash
+  (cd ../nerf && python scene.py --res 100 --n-train 100)   # 和 NeRF 篇共用 data/scene.pt
+  python grids_checks.py                    # 先确认环境，约 1 秒
+  python train.py all --device cuda         # 六个设置：mlp voxel hash triplane triplane_prod hash_occ
+  python fit2d.py --device cuda             # 二维实验，五个设置
+  python figs.py                            # 画图，几秒
+  ```
+- 预计：单卡（A100 级），每个设置 10–30 分钟（2 万步 × 2048 条射线 × 256 个采样点；包围盒外不查询），六个共 1.5–3 小时；显存估计 4–10 GB（纯 PyTorch 的哈希编码每层都保存 8 个下标和权重，最吃显存）；`fit2d.py` 共 1–2 分钟。都是按计算量估算的，没有实测。太慢的话先用 `--steps 5000` 看曲线。
+- 产出：`assets/triplane/{mlp,voxel,hash,triplane,triplane_prod,hash_occ}.json`（测试 PSNR、深度误差、训练曲线 `[步数, 训练秒数, batch PSNR, 2 个视角的测试 PSNR]`、参数量、每条射线实际查询的点数 `queried_per_ray`、GPU 型号）、`assets/triplane/fit2d.json`、`assets/triplane/{curves,renders,fit2d}.png`；`code/grids/ckpt/*.pt` 不进 git。
+- 更新文章：
+  - 第 8 节开头的“实验结果待补”引用块删掉，改成一句话说明硬件和总耗时。
+  - 第 8.1 节“共同的设置”补上实际的每步时间。
+  - 第 8.2 节“预期”保留，第 8.3 节写结果：表（设置 / 测试 PSNR / 深度误差 / 训练时间 / 每步时间 / 参数量 / `queried_per_ray`）、`curves.png`、`renders.png`，并逐条对照预期（尤其是“按时间看差距比论文小”和“Triplane 在这个场景上占便宜”两条）。`figs.py` 默认画测试视角 0（`VIEW=3 python figs.py` 换视角）。
+  - 第 8.4 节：`fit2d.png` 和结果表（训练、留出 PSNR，训练时间），对照三条预期。
+  - 第 8.5 节局限、第 10 节总结、第 12 节要点回顾里加上实验结论；`code/README.md` 和 `code/grids/README.md` 里的耗时改成实测值。
+  - 如果 `mlp` 和 NeRF 篇 `no_hier` 的结果差别很大，检查包围盒的影响并在第 8.3 节说明。
 
 ## 需要重画或替换的图
 
