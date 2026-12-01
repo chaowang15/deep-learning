@@ -84,7 +84,7 @@ def point_cloud(data, n, noise=0.01, seed=0):
 def init_gaussians(kind, data, p, sh_degree, device):
     if kind == "points":
         xyz, rgb = point_cloud(data, p["n_points"])
-    else:   # uniform in a box around the scene, grey: the official random init (SH ~ 0)
+    else:   # uniform in a box around the scene, grey (official: [-1.3, 1.3]^3 for Blender scenes)
         g = torch.Generator().manual_seed(0)
         xyz = (torch.rand(p["n_random"], 3, generator=g) * 2 - 1) * 1.2
         rgb = 0.5 + 0.05 * torch.rand(p["n_random"], 3, generator=g)
@@ -305,7 +305,8 @@ def train(config, preset="gpu", backend="torch", device="cpu", steps=None, seed=
     eval_every = max(steps // 30, 1)
     perm = []
     for step in range(1, steps + 1):
-        opt.set_lr("means", expon_lr(step, p["lr_pos"] * extent, p["lr_pos_final"] * extent, steps))
+        lr_pos = expon_lr(step, p["lr_pos"] * extent, p["lr_pos_final"] * extent, steps)
+        opt.set_lr("means", lr_pos)
         if step % p["sh_every"] == 0:
             deg = min(deg + 1, cfg["sh_degree"])
         if not perm:                                     # each view once per epoch, random order

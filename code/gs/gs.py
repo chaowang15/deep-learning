@@ -32,7 +32,7 @@ SH_C3 = (-0.5900435899266435, 2.890611442640554, -0.4570457994644658, 0.37317633
 
 
 def covariance(log_scales, quats):
-    """(N, 3), (N, 4) -> (N, 3, 3). M = R S, Sigma = M M^T: symmetric and PSD by construction."""
+    """(N, 3), (N, 4) -> (N, 3, 3). M = R S, Sigma = M M^T: symmetric PSD by construction."""
     R = quat_to_matrix(quats)
     M = R * torch.exp(log_scales)[..., None, :]          # R @ diag(s): scales the columns of R
     return M @ M.transpose(-1, -2)
@@ -109,7 +109,7 @@ def _blend(pix, uv, conic, opacity, feats, bg, eps_alpha, max_alpha, t_min):
         alpha = alpha.clamp(max=max_alpha)                          # keeps 1 - alpha > 0
     if eps_alpha:
         alpha = torch.where(alpha < eps_alpha, torch.zeros_like(alpha), alpha)
-    if t_min:   # early termination: drop the Gaussian that would push T below t_min, and all later
+    if t_min:   # early termination: drop the one that would push T below t_min, and all later
         with torch.no_grad():
             keep = torch.cumprod(1 - alpha, 1) >= t_min
         alpha = alpha * keep
