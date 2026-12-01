@@ -43,19 +43,19 @@ def has_en(slug):
     return os.path.exists(os.path.join("en", slug, "index.md")) or os.path.exists(os.path.join("en", slug, "index.html"))
 
 
-LINK = re.compile(r"\]\(/deep-learning/(en/)?([a-z0-9-]+)/(#[^)\s]*)?\)")
+LINK = re.compile(r"(\]\(|href=\")/deep-learning/(en/)?([a-z0-9-]+)/(#[^)\s\"]*)?(\)|\")")
 changed = 0
 for f in sorted(glob.glob("en/*/index.md") + glob.glob("en/*/index.html")):
     s = open(f, encoding="utf-8").read()
 
     def repl(m):
         global changed
-        en, slug, frag = m.group(1), m.group(2), m.group(3) or ""
+        open_, en, slug, frag, close = m.group(1), m.group(2), m.group(3), m.group(4) or "", m.group(5)
         if slug == "glossary" and not has_en("glossary"):
-            return m.group(0) if not en else f"](/deep-learning/{slug}/{frag})"
+            return m.group(0) if not en else f"{open_}/deep-learning/{slug}/{frag}{close}"
         if en and not has_en(slug):
             changed += 1
-            return f"](/deep-learning/{slug}/{frag})"
+            return f"{open_}/deep-learning/{slug}/{frag}{close}"
         if not en and has_en(slug):
             anchor = urllib.parse.unquote(frag[1:]) if frag else ""
             if anchor.startswith("sec-") or not anchor:
@@ -67,7 +67,7 @@ for f in sorted(glob.glob("en/*/index.md") + glob.glob("en/*/index.html")):
                     return m.group(0)
                 new = f"#sec-{num}"
             changed += 1
-            return f"](/deep-learning/en/{slug}/{new})"
+            return f"{open_}/deep-learning/en/{slug}/{new}{close}"
         return m.group(0)
 
     t = LINK.sub(repl, s)

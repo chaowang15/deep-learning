@@ -51,6 +51,18 @@ for post in posts:
         return f"{prefix}#{hid})"
 
     s2 = re.sub(r"(\]\((?:/deep-learning/((?:en/)?[a-z0-9-]+)/)?)#sec-(\d+(?:\.\d+)*)\)", repl, s)
+
+    def repl_href(m):
+        global bad
+        prefix, slug, num = m.group(1), m.group(2) or own, m.group(3)
+        hid = anchors(slug).get(num)
+        if hid is None:
+            print(f"{post}: no section {num} in {slug}")
+            bad += 1
+            return m.group(0)
+        return f'{prefix}#{hid}"'
+
+    s2 = re.sub(r'(href="(?:/deep-learning/((?:en/)?[a-z0-9-]+)/)?)#sec-(\d+(?:\.\d+)*)"', repl_href, s2)
     if s2 != s:
         open(post, "w", encoding="utf-8").write(s2)
         print(f"{post}: updated")

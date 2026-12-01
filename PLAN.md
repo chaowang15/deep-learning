@@ -77,6 +77,17 @@
 
 - [ ] 手机宽度（390px）下，文章页会因为宽表格、代码块和长公式横向滚动（中英文页都一样，例如 nn-basics、3d-basics 约 759px）。考虑给表格和 MathJax 公式加横向滚动容器，让页面本身不溢出。
 
+### 英文版的实验图（需要重新训练）
+
+这些图的画图脚本要读训练好的模型权重，权重当时在云端机器的 `/tmp` 里，没有进仓库。重新训练后用 `FIG_LANG=en` 再跑一次画图脚本，生成 `*-en.png`，然后把英文文章里的引用改成 `-en` 版本。中文版的图不用重画（文章里的数字和现有中文图一致；重训后数字可能有细微差别，只更新英文图即可）。
+
+| 文章 | 图片 | 训练 | 画图 |
+|---|---|---|---|
+| generative-models-1-vae | `vae_recon_samples.png`、`vae_latent2d.png` | `code/vae/vae_exp.py`（几个 VAE，CPU 每个不到 1 分钟） | `FIG_LANG=en python code/vae/vae_figs.py` |
+| generative-models-1-vae | `vq_recon.png`、`vq_samples.png` | `code/vae/vqvae_exp.py`（CPU 约 16 分钟） | `FIG_LANG=en python code/vae/vq_figs.py` |
+| generative-models-2-gan | `fmnist_samples.png`、`fmnist_curves.png` | `code/gan/mnist_gan.py`（CPU 约 9 分钟） | `FIG_LANG=en python code/gan/gan_figs.py` |
+| generative-models-2-gan | `toy_8gaussians.png` | 图在 `code/gan/toy_exp.py` 末尾顺带画出 | `FIG_LANG=en python code/gan/toy_exp.py`；它会重写 `assets/generative-models-2-gan/toy_results.json`，跑完用 `git checkout` 还原 json |
+
 ## 需要重画或替换的图
 
 文字已经按正确的内容改过，图注里也说明了问题，图本身还没动。

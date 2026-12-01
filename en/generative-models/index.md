@@ -27,7 +27,7 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 
 A **generative model** learns the distribution of a set of training data. Once it has learned that distribution, we can sample from it and get new data that is not in the training set but looks like it belongs to the same "kind" as the training data. The VAE, GAN, diffusion models and flow matching later in this series, and LLMs that predict the next token, are all generative models.
 
-This is the first post in the generative models series. It first explains what a generative model learns and how to tell whether it has learned it well ([Section 2](#sec-2)), and then puts the main families of generative models side by side to classify and compare them ([Section 3](#sec-3)). After that it covers in detail the first family, which can compute the likelihood exactly: the autoregressive models PixelRNN and PixelCNN, with code and an experiment ([Section 4](#sec-4)). Finally it introduces the AutoEncoder and explains why it cannot be used to generate directly, which leads to the VAE in the next post ([Section 5](#sec-5)).
+This is the first post in the generative models series. It first explains what a generative model learns and how to tell whether it has learned it well ([Section 2](#2-what-generative-models-learn)), and then puts the main families of generative models side by side to classify and compare them ([Section 3](#3-a-taxonomy-of-generative-models)). After that it covers in detail the first family, which can compute the likelihood exactly: the autoregressive models PixelRNN and PixelCNN, with code and an experiment ([Section 4](#4-autoregressive-models-pixelrnn-and-pixelcnn)). Finally it introduces the AutoEncoder and explains why it cannot be used to generate directly, which leads to the VAE in the next post ([Section 5](#5-autoencoder-a-bridge-from-compression-to-generation)).
 
 ## References
 
@@ -38,22 +38,22 @@ The taxonomy and the PixelRNN / PixelCNN parts mainly follow the generative mode
 - <a id="ref-3"></a>**[3] PixelRNN and PixelCNN**: van den Oord, Kalchbrenner, Kavukcuoglu. *Pixel Recurrent Neural Networks*. ICML 2016. [arxiv.org/abs/1601.06759](https://arxiv.org/abs/1601.06759). The A / B masks of masked convolution come from this paper.
 - <a id="ref-4"></a>**[4] Gated PixelCNN**: van den Oord et al. *Conditional Image Generation with PixelCNN Decoders*. NeurIPS 2016. [arxiv.org/abs/1606.05328](https://arxiv.org/abs/1606.05328). Fixes the blind spot problem and adds conditioning.
 - <a id="ref-5"></a>**[5] PixelCNN++**: Salimans et al. *PixelCNN++: Improving the PixelCNN with Discretized Logistic Mixture Likelihood and Other Modifications*. ICLR 2017. [arxiv.org/abs/1701.05517](https://arxiv.org/abs/1701.05517).
-- <a id="ref-6"></a>**[6] AutoEncoder and PCA**: Toronto CSC 411 (Fall 2018), Lecture 12 [slides](http://www.cs.toronto.edu/~rgrosse/courses/csc411_f18/slides/lec12-slides.pdf), [course page](http://www.cs.toronto.edu/~rgrosse/courses/csc411_f18/). The two reconstruction losses in [Section 5.2](#sec-5.2) follow this lecture.
-- <a id="ref-7"></a>**[7] Deep AutoEncoder**: Hinton, Salakhutdinov. *Reducing the Dimensionality of Data with Neural Networks*. Science 2006. [doi.org/10.1126/science.1127647](https://doi.org/10.1126/science.1127647). The comparison figure with PCA in [Section 5.3](#sec-5.3) comes from this paper.
-- <a id="ref-8"></a>**[8] A blog that illustrates AutoEncoders**: Naresh Nagabushan. *A Wizard's Guide to Adversarial Autoencoders: Part 1, Autoencoder?* [towardsdatascience.com](https://towardsdatascience.com/a-wizards-guide-to-adversarial-autoencoders-part-1-autoencoder-d9a5f8795af4); another post by the same author, [Auto-Encoder: What Is It? And What Is It Used For?](https://towardsdatascience.com/auto-encoder-what-is-it-and-what-is-it-used-for-part-1-3e5c6f017726). The structure diagrams in [Section 5.1](#sec-5.1) come from here.
+- <a id="ref-6"></a>**[6] AutoEncoder and PCA**: Toronto CSC 411 (Fall 2018), Lecture 12 [slides](http://www.cs.toronto.edu/~rgrosse/courses/csc411_f18/slides/lec12-slides.pdf), [course page](http://www.cs.toronto.edu/~rgrosse/courses/csc411_f18/). The two reconstruction losses in [Section 5.2](#52-reconstruction-loss) follow this lecture.
+- <a id="ref-7"></a>**[7] Deep AutoEncoder**: Hinton, Salakhutdinov. *Reducing the Dimensionality of Data with Neural Networks*. Science 2006. [doi.org/10.1126/science.1127647](https://doi.org/10.1126/science.1127647). The comparison figure with PCA in [Section 5.3](#53-relation-to-pca) comes from this paper.
+- <a id="ref-8"></a>**[8] A blog that illustrates AutoEncoders**: Naresh Nagabushan. *A Wizard's Guide to Adversarial Autoencoders: Part 1, Autoencoder?* [towardsdatascience.com](https://towardsdatascience.com/a-wizards-guide-to-adversarial-autoencoders-part-1-autoencoder-d9a5f8795af4); another post by the same author, [Auto-Encoder: What Is It? And What Is It Used For?](https://towardsdatascience.com/auto-encoder-what-is-it-and-what-is-it-used-for-part-1-3e5c6f017726). The structure diagrams in [Section 5.1](#51-structure-encoder-and-decoder) come from here.
 - <a id="ref-9"></a>**[9] Normalizing flow**: Dinh, Sohl-Dickstein, Bengio. *Density Estimation using Real NVP*. ICLR 2017. [arxiv.org/abs/1605.08803](https://arxiv.org/abs/1605.08803); Kingma, Dhariwal. *Glow*. NeurIPS 2018. [arxiv.org/abs/1807.03039](https://arxiv.org/abs/1807.03039).
 
 ## Background
 
-This section introduces the background knowledge and basic concepts used later, and uses a two-pixel example to show what a generative model learns. Readers who are familiar with this material can go straight to [Section 0](#sec-0).
+This section introduces the background knowledge and basic concepts used later, and uses a two-pixel example to show what a generative model learns. Readers who are familiar with this material can go straight to [Section 0](#0-roadmap).
 
 ### Prerequisites
 
 | Topic | Where it is used | Detailed explanation |
 |---|---|---|
-| Conditional probability, the chain rule | The factorization in [Section 4](#sec-4) | [The math foundations post, Section 2.2](/deep-learning/en/math-foundation/#sec-2.2) |
-| Maximum likelihood, KL divergence | The training objective in [Section 2](#sec-2) | [The math foundations post, Section 7](/deep-learning/en/math-foundation/#sec-7), [Section 6.2](/deep-learning/en/math-foundation/#sec-6.2) |
-| Convolution, cross-entropy, BCE | PixelCNN in [Section 4](#sec-4), the reconstruction loss in [Section 5](#sec-5) | [The neural network basics post, Section 8](/deep-learning/en/nn-basics/#sec-8), [Section 3.3](/deep-learning/en/nn-basics/#sec-3.3) |
+| Conditional probability, the chain rule | The factorization in [Section 4](#4-autoregressive-models-pixelrnn-and-pixelcnn) | [The math foundations post, Section 2.2](/deep-learning/en/math-foundation/#22-joint-marginal-and-conditional-distributions) |
+| Maximum likelihood, KL divergence | The training objective in [Section 2](#2-what-generative-models-learn) | [The math foundations post, Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation), [Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence) |
+| Convolution, cross-entropy, BCE | PixelCNN in [Section 4](#4-autoregressive-models-pixelrnn-and-pixelcnn), the reconstruction loss in [Section 5](#5-autoencoder-a-bridge-from-compression-to-generation) | [The neural network basics post, Section 8](/deep-learning/en/nn-basics/#8-convolutional-neural-networks), [Section 3.3](/deep-learning/en/nn-basics/#33-bce-and-regression-losses) |
 
 ### Generative models learn a distribution
 
@@ -102,7 +102,7 @@ In the data above, 00 and 11 account for 40% each, and 01 and 10 for 10% each. W
 - **Independent pixels**: the probability that each pixel is 1 is 0.5, so every image has probability 0.25, and NLL $$= -\ln 0.25 = 1.386$$ nats. Half of the samples drawn from it are 01 or 10, which are rare in the data.
 - **Autoregressive**: $$p(x_1 = 1) = 0.5$$, $$p(x_2 = 1 \mid x_1 = 0) = 0.2$$ and $$p(x_2 = 1 \mid x_1 = 1) = 0.8$$, so $$p(00) = 0.5 \times 0.8 = 0.4$$, which matches the data. NLL $$= -(2 \times 0.4\ln 0.4 + 2 \times 0.1\ln 0.1) = 1.194$$ nats, which equals the entropy of the data distribution itself and cannot go any lower.
 
-The lower the NLL, the closer the model is to the data distribution ([Eq. (2)](#eq-2)). [Section 4.5](#sec-4.5) does the same thing on images of 784 pixels: the difference between the independent-pixel baseline and PixelCNN is whether the model learns the dependencies between pixels.
+The lower the NLL, the closer the model is to the data distribution ([Eq. (2)](#eq-2)). [Section 4.5](#45-experiment-binarized-fashionmnist) does the same thing on images of 784 pixels: the difference between the independent-pixel baseline and PixelCNN is whether the model learns the dependencies between pixels.
 
 ### A minimal runnable example
 
@@ -132,22 +132,22 @@ x2 = rng.random(1000) < q2[x1.astype(int)]                         # x1 first, t
 print(np.mean(x1 == x2))  # about 0.8: the fraction of matching pixels equals the data's
 ```
 
-With more pixels, the conditional probabilities $$p(x_i \mid x_{<i})$$ can no longer be estimated by counting, so we represent them with a neural network. That is the PixelCNN of [Section 4](#sec-4).
+With more pixels, the conditional probabilities $$p(x_i \mid x_{<i})$$ can no longer be estimated by counting, so we represent them with a neural network. That is the PixelCNN of [Section 4](#4-autoregressive-models-pixelrnn-and-pixelcnn).
 
 ## 0. Roadmap
 
 | Section | Content | Key points |
 |---|---|---|
-| [2](#sec-2) | What generative models learn: the data distribution, maximum likelihood, and the link to KL divergence | Maximum likelihood is equivalent to minimizing $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$ |
-| [3](#sec-3) | Taxonomy: explicit density (exact / approximate), implicit density, learned vector fields; a comparison of the methods | Each family trades off "can the likelihood be computed" against "is sampling fast" |
-| [4](#sec-4) | Autoregressive models: the chain rule, PixelRNN, masked convolution in PixelCNN, code and an experiment | Exact likelihood; training is parallel and generation is serial |
-| [5](#sec-5) | AutoEncoder: structure, reconstruction loss, the relation to PCA, why it cannot generate directly | The latent distribution is not constrained, which leads to the VAE |
-| [6](#sec-6) | A guide to the generative model posts on this site | |
-| [7](#sec-7)–[9](#sec-9) | Summary, self-check, key takeaways | |
+| [2](#2-what-generative-models-learn) | What generative models learn: the data distribution, maximum likelihood, and the link to KL divergence | Maximum likelihood is equivalent to minimizing $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$ |
+| [3](#3-a-taxonomy-of-generative-models) | Taxonomy: explicit density (exact / approximate), implicit density, learned vector fields; a comparison of the methods | Each family trades off "can the likelihood be computed" against "is sampling fast" |
+| [4](#4-autoregressive-models-pixelrnn-and-pixelcnn) | Autoregressive models: the chain rule, PixelRNN, masked convolution in PixelCNN, code and an experiment | Exact likelihood; training is parallel and generation is serial |
+| [5](#5-autoencoder-a-bridge-from-compression-to-generation) | AutoEncoder: structure, reconstruction loss, the relation to PCA, why it cannot generate directly | The latent distribution is not constrained, which leads to the VAE |
+| [6](#6-generative-model-posts-on-this-site) | A guide to the generative model posts on this site | |
+| [7](#7-summary)–[9](#9-key-takeaways) | Summary, self-check, key takeaways | |
 
 ## 1. Notation
 
-| Symbol | Meaning | Code variable | Shape (the experiment in [Section 4.5](#sec-4.5)) |
+| Symbol | Meaning | Code variable | Shape (the experiment in [Section 4.5](#45-experiment-binarized-fashionmnist)) |
 |---|---|---|---|
 | $$x = (x_1, \dots, x_n)$$ | A data sample, for example the $$n$$ pixels of an image | `x` | `[B, 1, 28, 28]`, $$n = 784$$ |
 | $$x^{(j)}$$, $$N$$ | The $$j$$-th training sample, the number of training samples | — | — |
@@ -170,7 +170,7 @@ Given training data drawn from some unknown distribution $$p_{\text{data}}$$, a 
 <figcaption>On the left is the training data, which comes from p_data; on the right are samples generated by the model, which come from p_model (that is, p_θ in this post). A generative model wants the two to look like the same distribution. Source: CS231n [1].</figcaption>
 </figure>
 
-**How to measure "close".** The most common choice is **maximum likelihood estimation** (MLE, see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#sec-7)): choose the parameters that make the training data most probable:
+**How to measure "close".** The most common choice is **maximum likelihood estimation** (MLE, see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation)): choose the parameters that make the training data most probable:
 
 <span id="eq-1"></span>
 
@@ -178,7 +178,7 @@ $$
 \theta^* = \arg\max_\theta \sum_{j=1}^{N}\log p_\theta\big(x^{(j)}\big). \tag{1}
 $$
 
-With enough data, this is equivalent to minimizing the **KL divergence** from the true distribution to the model distribution (a measure of how far apart two distributions are, see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#sec-6.2)):
+With enough data, this is equivalent to minimizing the **KL divergence** from the true distribution to the model distribution (a measure of how far apart two distributions are, see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence)):
 
 <span id="eq-2"></span>
 
@@ -241,13 +241,13 @@ Goodfellow's tutorial [[2]](#ref-2) splits generative models into two big classe
 </figure>
 
 - **Explicit density, exact**: the model writes down $$p_\theta(x)$$ directly and can compute it exactly.
-  - **Autoregressive models** use the chain rule of probability to split $$p(x)$$ into a product of one-dimensional conditional probabilities, and predict each factor with a network. Early on they were called FVBN (Fully Visible Belief Network: "all variables are visible", with no latent); the representatives are PixelRNN and PixelCNN [[3]](#ref-3), and LLMs belong to this class too. See [Section 4](#sec-4).
-  - **Normalizing flows** use a chain of **invertible** transformations to turn Gaussian noise $$z$$ into data $$x$$, and compute $$p(x)$$ exactly with the change of variables formula (see [the math foundations post, Section 5](/deep-learning/en/math-foundation/#sec-5)) [[9]](#ref-9). The price is that every layer must be invertible and its Jacobian determinant must be cheap to compute, which restricts the architecture.
+  - **Autoregressive models** use the chain rule of probability to split $$p(x)$$ into a product of one-dimensional conditional probabilities, and predict each factor with a network. Early on they were called FVBN (Fully Visible Belief Network: "all variables are visible", with no latent); the representatives are PixelRNN and PixelCNN [[3]](#ref-3), and LLMs belong to this class too. See [Section 4](#4-autoregressive-models-pixelrnn-and-pixelcnn).
+  - **Normalizing flows** use a chain of **invertible** transformations to turn Gaussian noise $$z$$ into data $$x$$, and compute $$p(x)$$ exactly with the change of variables formula (see [the math foundations post, Section 5](/deep-learning/en/math-foundation/#5-change-of-variables-and-the-jacobian)) [[9]](#ref-9). The price is that every layer must be invertible and its Jacobian determinant must be cheap to compute, which restricts the architecture.
 - **Explicit density, approximate**: $$p_\theta(x)$$ can be written down but not computed, so we can only optimize a lower bound of it.
-  - **VAE** introduces a latent $$z$$; $$p(x) = \int p(z)\,p(x \mid z)\,dz$$ cannot be integrated, so it maximizes the **evidence lower bound (ELBO)** (see [the math foundations post, Section 8.2](/deep-learning/en/math-foundation/#sec-8.2)). See [the VAE post](/deep-learning/en/generative-models-1-vae/).
-  - **DDPM** treats each step of "adding noise gradually" as a latent, and its training objective is also the ELBO. See [the diffusion principles post](/deep-learning/en/diffusion-study/).
+  - **VAE** introduces a latent $$z$$; $$p(x) = \int p(z)\,p(x \mid z)\,dz$$ cannot be integrated, so it maximizes the **evidence lower bound (ELBO)** (see [the math foundations post, Section 8.2](/deep-learning/en/math-foundation/#82-the-evidence-lower-bound-elbo)). See [the VAE post](/deep-learning/en/generative-models-1-vae/).
+  - **DDPM** treats each step of "adding noise gradually" as a latent, and its training objective is also the ELBO. See [the diffusion principles post](/deep-learning/diffusion-study/).
 - **Implicit density**: $$p_\theta(x)$$ is not written down; we only learn a generator that can sample. A **GAN** trains a discriminator and a generator against each other, and the discriminator provides the signal of "does the generated sample look real". See [the GAN post](/deep-learning/en/generative-models-2-gan/).
-- **Learned vector fields**: $$p(x)$$ is not represented directly; instead we learn a "direction" that moves noise step by step toward data. Score SDE learns the **score** ($$\nabla_x \log p(x)$$, see [the math foundations post, Section 9](/deep-learning/en/math-foundation/#sec-9)) and flow matching learns a velocity field; generation solves an SDE or an ODE. See [the score SDE post](/deep-learning/en/score-sde/) and [the flow matching post](/deep-learning/en/flow-matching/).
+- **Learned vector fields**: $$p(x)$$ is not represented directly; instead we learn a "direction" that moves noise step by step toward data. Score SDE learns the **score** ($$\nabla_x \log p(x)$$, see [the math foundations post, Section 9](/deep-learning/en/math-foundation/#9-the-score-function)) and flow matching learns a velocity field; generation solves an SDE or an ODE. See [the score SDE post](/deep-learning/score-sde/) and [the flow matching post](/deep-learning/flow-matching/).
 
 A comparison of the methods:
 
@@ -259,15 +259,15 @@ A comparison of the methods:
 | GAN | Adversarial (the discriminator's classification loss) | No | Fast: one forward pass | Unstable training, mode collapse |
 | Diffusion / score / flow matching | ELBO, denoising or regression of a vector field | Possible through the ODE, but expensive | Slow: tens to thousands of steps, 1–4 steps after distillation | Many sampling steps |
 
-This table can be read as the roadmap of the whole generative models series: VAE and GAN fix the "slow sampling" of autoregressive models, but one gives blurry samples and the other trains unstably; diffusion models trade multi-step sampling for stable training and high-quality samples; and later work such as DDIM and consistency models (see [the DDIM post](/deep-learning/en/ddim/) and [the consistency models post](/deep-learning/en/consistency-models/)) tries to bring the number of steps back down.
+This table can be read as the roadmap of the whole generative models series: VAE and GAN fix the "slow sampling" of autoregressive models, but one gives blurry samples and the other trains unstably; diffusion models trade multi-step sampling for stable training and high-quality samples; and later work such as DDIM and consistency models (see [the DDIM post](/deep-learning/ddim/) and [the consistency models post](/deep-learning/consistency-models/)) tries to bring the number of steps back down.
 
 ## 4. Autoregressive models: PixelRNN and PixelCNN
 
-Autoregressive models are the most direct explicit-density models: they use the chain rule to split the joint distribution of an image, and every factor is a classification problem, "given the previous pixels, predict the next pixel". This is exactly the same idea as how an LLM predicts the next token (see [the LLM basics post, Section 2.1](/deep-learning/en/llm-basics/#sec-2.1)).
+Autoregressive models are the most direct explicit-density models: they use the chain rule to split the joint distribution of an image, and every factor is a classification problem, "given the previous pixels, predict the next pixel". This is exactly the same idea as how an LLM predicts the next token (see [the LLM basics post, Section 2.1](/deep-learning/llm-basics/#21-链式法则)).
 
 ### 4.1 The chain rule: splitting the joint distribution into conditionals
 
-The probability $$p(x)$$ of an image $$x$$ is the joint probability $$p(x_1, x_2, \dots, x_n)$$ of all its pixels. Arrange the pixels in a fixed order (usually row by row starting from the top left corner, a raster scan); by the product rule of probability (see [the math foundations post, Section 2.2](/deep-learning/en/math-foundation/#sec-2.2)) it can then be written **exactly** as [[1]](#ref-1):
+The probability $$p(x)$$ of an image $$x$$ is the joint probability $$p(x_1, x_2, \dots, x_n)$$ of all its pixels. Arrange the pixels in a fixed order (usually row by row starting from the top left corner, a raster scan); by the product rule of probability (see [the math foundations post, Section 2.2](/deep-learning/en/math-foundation/#22-joint-marginal-and-conditional-distributions)) it can then be written **exactly** as [[1]](#ref-1):
 
 <span id="eq-3"></span>
 
@@ -287,7 +287,7 @@ is the sum of the cross-entropies of $$n$$ classification problems, which can be
 
 ### 4.2 PixelRNN: remembering earlier pixels with an RNN
 
-The most direct approach is to read the pixels in scan order with an RNN / LSTM (a recurrent neural network: it reads a sequence in order and remembers what it has read with a hidden state; see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#sec-12.2)), use the hidden state to remember "all the previous pixels", and then predict the next pixel [[3]](#ref-3).
+The most direct approach is to read the pixels in scan order with an RNN / LSTM (a recurrent neural network: it reads a sequence in order and remembers what it has read with a hidden state; see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#122-rnn)), use the hidden state to remember "all the previous pixels", and then predict the next pixel [[3]](#ref-3).
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/pixelrnn-dependency.png" alt="PixelRNN: starting from the top left corner, an LSTM models the dependency on the earlier pixels">
@@ -298,7 +298,7 @@ The problem is that an RNN has to compute in order: even at training time, when 
 
 ### 4.3 PixelCNN: parallel training with masked convolution
 
-PixelCNN [[3]](#ref-3) uses convolution instead (see [the neural network basics post, Section 8](/deep-learning/en/nn-basics/#sec-8)): the output at position $$i$$ is computed only from the pixels in a window around it. To satisfy the requirement of [Eq. (3)](#eq-3) that only earlier pixels may be used, the weights of the kernel that correspond to pixels "after the current one" are **fixed to 0**. This is called **masked convolution**.
+PixelCNN [[3]](#ref-3) uses convolution instead (see [the neural network basics post, Section 8](/deep-learning/en/nn-basics/#8-convolutional-neural-networks)): the output at position $$i$$ is computed only from the pixels in a window around it. To satisfy the requirement of [Eq. (3)](#eq-3) that only earlier pixels may be used, the weights of the kernel that correspond to pixels "after the current one" are **fixed to 0**. This is called **masked convolution**.
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 220" role="img" aria-label="Two masks for a 5x5 convolution kernel: mask A does not see the center pixel, mask B can see the center pixel">
@@ -334,14 +334,14 @@ PixelCNN [[3]](#ref-3) uses convolution instead (see [the neural network basics 
 
 Why two masks: the first layer looks directly at the input image, and if the center weight were not 0, the output would "peek" at the very pixel it is supposed to predict, so the first layer uses **mask A** (the center is also set to 0). After the first layer, the feature at every position contains only information about the pixels before it, so a later layer can look at the center position without leaking anything, and uses **mask B** (the center is kept).
 
-The key benefit of masked convolution is that **training can be parallel**: at training time the whole image is known, so one forward pass computes the conditional probabilities of all $$n$$ positions at once, and each position uses only the true pixels before it (this is the same idea as an LLM using a [causal mask](/deep-learning/en/llm-basics/#sec-4.2) during training to compute the losses of all positions in one pass). But **generation is still serial**: the $$i$$-th pixel has to wait until all the earlier pixels have been sampled, so generating a 28×28 image still takes 784 forward passes [[1]](#ref-1).
+The key benefit of masked convolution is that **training can be parallel**: at training time the whole image is known, so one forward pass computes the conditional probabilities of all $$n$$ positions at once, and each position uses only the true pixels before it (this is the same idea as an LLM using a [causal mask](/deep-learning/llm-basics/#42-因果掩码) during training to compute the losses of all positions in one pass). But **generation is still serial**: the $$i$$-th pixel has to wait until all the earlier pixels have been sampled, so generating a 28×28 image still takes 784 forward passes [[1]](#ref-1).
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/pixelcnn-context-region.png" alt="PixelCNN: modeling dependencies over a context region with masked convolution">
 <figcaption>PixelCNN uses convolution over the context region before the current pixel (the gray region, with the red dashed line marking the convolution window) to predict the current pixel (black). Training can be parallel, but generation still goes pixel by pixel. Source: CS231n [1], originally from [3].</figcaption>
 </figure>
 
-**The blind spot.** After stacking several layers of mask B convolutions, the receptive field does not cover "all the previous pixels": a triangular region to the upper right of the current pixel can never be seen [[4]](#ref-4). In the check of [Section 4.4](#sec-4.4), there are 406 pixels before position (14, 14), and the 7-layer network actually sees only 159 of them; part of the reason is the limited receptive field and part of it is exactly the blind spot. Gated PixelCNN [[4]](#ref-4) removes the blind spot by splitting the convolution into a vertical and a horizontal branch, and adds gated activations; PixelCNN++ [[5]](#ref-5) further switches the output to a discretized logistic mixture, adds downsampling and skip connections across layers, and improves the likelihood again.
+**The blind spot.** After stacking several layers of mask B convolutions, the receptive field does not cover "all the previous pixels": a triangular region to the upper right of the current pixel can never be seen [[4]](#ref-4). In the check of [Section 4.4](#44-code), there are 406 pixels before position (14, 14), and the 7-layer network actually sees only 159 of them; part of the reason is the limited receptive field and part of it is exactly the blind spot. Gated PixelCNN [[4]](#ref-4) removes the blind spot by splitting the convolution into a vertical and a horizontal branch, and adds gated activations; PixelCNN++ [[5]](#ref-5) further switches the output to a discretized logistic mixture, adds downsampling and skip connections across layers, and improves the likelihood again.
 
 The strengths and weaknesses of PixelRNN and PixelCNN can be summarized as follows [[1]](#ref-1):
 
@@ -400,7 +400,7 @@ How the code corresponds to the formulas:
 | Formula | Code | Explanation |
 |---|---|---|
 | $$p(x_i = 1 \mid x_{<i})$$ | `sigmoid(model(x))` | One forward pass gives the conditional probabilities of all positions; position $$(i, j)$$ is `[:, :, i, j]` |
-| $$-\log p(x) = \sum_i -\log p(x_i \mid x_{<i})$$ | `nll()` | `binary_cross_entropy_with_logits(..., reduction='sum')`. Each pixel is a Bernoulli distribution, [BCE](/deep-learning/en/nn-basics/#sec-3.3) is its negative log-likelihood, and **summing** over pixels gives the NLL of the whole image |
+| $$-\log p(x) = \sum_i -\log p(x_i \mid x_{<i})$$ | `nll()` | `binary_cross_entropy_with_logits(..., reduction='sum')`. Each pixel is a Bernoulli distribution, [BCE](/deep-learning/en/nn-basics/#33-bce-and-regression-losses) is its negative log-likelihood, and **summing** over pixels gives the NLL of the whole image |
 | Depends only on $$x_{<i}$$ | `weight * mask` | The mask is multiplied in at every forward pass, so masked weights have no effect even if they receive gradients |
 | Sampling in the order of [Eq. (3)](#eq-3) | `sample()` | A double loop that takes only the output at position $$(i, j)$$ each time and discards the outputs at all other positions |
 
@@ -435,20 +435,20 @@ We train the PixelCNN above on binarized FashionMNIST (pixel values above 0.5 be
 A few observations:
 
 - **Conditioning on earlier pixels helps a lot.** The NLL of PixelCNN drops from 383.1 for the baseline to 111.4 nats / image, a reduction of about 70%. Each pixel of the baseline knows only "how likely this position is to be 1 on average", while PixelCNN knows "what has already been drawn to the left and above", so it can continue edges and fill large regions. Likelihoods can be compared directly, which is exactly the advantage of explicit-density models.
-- **Samples are locally plausible but globally weak.** This network has only 7 layers, and each pixel actually sees only 159 of the 406 earlier pixels ([Section 4.4](#sec-4.4)); together with the blind spot, it has a hard time capturing global structure such as "this is a complete garment". A deeper network, Gated PixelCNN [[4]](#ref-4) to remove the blind spot, and longer training would all improve it.
+- **Samples are locally plausible but globally weak.** This network has only 7 layers, and each pixel actually sees only 159 of the 406 earlier pixels ([Section 4.4](#44-code)); together with the blind spot, it has a hard time capturing global structure such as "this is a complete garment". A deeper network, Gated PixelCNN [[4]](#ref-4) to remove the blind spot, and longer training would all improve it.
 - **Generation is slow.** Sampling 16 images of 28×28 takes 784 forward passes and took 12.9 seconds, while computing the training loss for a whole batch with the same network takes only one forward pass. The gap grows with image size: a 256×256 color image has about 200,000 sub-pixels, which means 200,000 forward passes.
 
 ### 4.6 Takeaway: the autoregressive idea keeps coming back
 
 The strengths of autoregressive models are an exact likelihood and stable training (it is just classification); the weaknesses are serial sampling that gets slower as the image grows, and the fact that the "order" of the pixels is imposed by hand. This idea shows up again several times later:
 
-- **LLMs** are autoregressive models over text, and the training of GPT is "parallel training, serial generation", just like PixelCNN; see [the LLM basics post](/deep-learning/en/llm-basics/);
-- **The second stage of VQ-VAE** uses an autoregressive model (PixelCNN in the original paper) to learn the distribution of the discrete tokens as the prior for generation; see [the VAE post, Section 7.4](/deep-learning/en/generative-models-1-vae/#sec-7.4);
+- **LLMs** are autoregressive models over text, and the training of GPT is "parallel training, serial generation", just like PixelCNN; see [the LLM basics post](/deep-learning/llm-basics/);
+- **The second stage of VQ-VAE** uses an autoregressive model (PixelCNN in the original paper) to learn the distribution of the discrete tokens as the prior for generation; see [the VAE post, Section 7.4](/deep-learning/en/generative-models-1-vae/#74-stage-2-learning-the-prior);
 - Running the autoregressive model over latent tokens instead of pixels makes the sequence much shorter, and this is the approach of VQGAN + Transformer and of many later image and video generation models.
 
 ## 5. AutoEncoder: a bridge from compression to generation
 
-An AutoEncoder is not a generative model by itself, but it is the starting point for understanding the VAE: the structure of a VAE is an AutoEncoder with a constraint on the latent in the middle. The basics of AutoEncoders (including a runnable small experiment comparing with PCA) are in [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#sec-11.1); here we cover only the parts that matter for generative models.
+An AutoEncoder is not a generative model by itself, but it is the starting point for understanding the VAE: the structure of a VAE is an AutoEncoder with a constraint on the latent in the middle. The basics of AutoEncoders (including a runnable small experiment comparing with PCA) are in [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder); here we cover only the parts that matter for generative models.
 
 ### 5.1 Structure: encoder and decoder
 
@@ -499,11 +499,11 @@ $$
 \ell(x, \hat x) = \frac{1}{2}\sum_k (\hat x_k - x_k)^2. \tag{6}
 $$
 
-Both losses can be seen as negative log-likelihoods: BCE corresponds to "each pixel follows a Bernoulli distribution with parameter $$\hat x_k$$", and MSE corresponds to "each pixel follows a Gaussian distribution with mean $$\hat x_k$$". This view is very important in the VAE, because it determines the balance between the reconstruction term and the KL term; see [the VAE post, Section 4.2](/deep-learning/en/generative-models-1-vae/#sec-4.2).
+Both losses can be seen as negative log-likelihoods: BCE corresponds to "each pixel follows a Bernoulli distribution with parameter $$\hat x_k$$", and MSE corresponds to "each pixel follows a Gaussian distribution with mean $$\hat x_k$$". This view is very important in the VAE, because it determines the balance between the reconstruction term and the KL term; see [the VAE post, Section 4.2](/deep-learning/en/generative-models-1-vae/#42-computing-the-vae-loss).
 
 ### 5.3 Relation to PCA
 
-**PCA** (principal component analysis) projects the data onto the $$k$$ directions of largest variance, and is the classic linear dimensionality reduction method. It can be shown that if the encoder and the decoder of an AutoEncoder are **both linear** and the loss is MSE, then the subspace spanned by its optimal solution is the first $$k$$ principal components of PCA [[6]](#ref-6) (for a numerical check see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#sec-11.1)). With nonlinear activations added, an AutoEncoder can learn curved low-dimensional structures and reconstructs better at the same dimension:
+**PCA** (principal component analysis) projects the data onto the $$k$$ directions of largest variance, and is the classic linear dimensionality reduction method. It can be shown that if the encoder and the decoder of an AutoEncoder are **both linear** and the loss is MSE, then the subspace spanned by its optimal solution is the first $$k$$ principal components of PCA [[6]](#ref-6) (for a numerical check see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)). With nonlinear activations added, an AutoEncoder can learn curved low-dimensional structures and reconstructs better at the same dimension:
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/autoencoder-vs-pca-mnist.png" alt="Reconstructions on MNIST by a 30-dimensional deep AutoEncoder, logistic PCA and PCA">
@@ -526,7 +526,7 @@ An AutoEncoder can reconstruct inputs very well, including inputs outside the tr
 
 In other words, the AutoEncoder learns only the Decoder (which corresponds to $$p(x \mid z)$$) and not the distribution $$p(z)$$ of the latent, so it cannot write down $$p(x)$$ and cannot sample.
 
-The **VAE** adds a constraint on the latent: the distribution of the encoded latents is pulled toward a known prior (the standard Gaussian $$\mathcal{N}(0, I)$$), so at generation time we can sample $$z$$ directly from the standard Gaussian and decode it. To do this, the VAE changes the output of the Encoder into a distribution, and the training objective becomes the ELBO. See the next post, [the VAE post](/deep-learning/en/generative-models-1-vae/), whose [Section 2](/deep-learning/en/generative-models-1-vae/#sec-2) uses an example to show the problem with the latent space of a plain AutoEncoder.
+The **VAE** adds a constraint on the latent: the distribution of the encoded latents is pulled toward a known prior (the standard Gaussian $$\mathcal{N}(0, I)$$), so at generation time we can sample $$z$$ directly from the standard Gaussian and decode it. To do this, the VAE changes the output of the Encoder into a distribution, and the training objective becomes the ELBO. See the next post, [the VAE post](/deep-learning/en/generative-models-1-vae/), whose [Section 2](/deep-learning/en/generative-models-1-vae/#2-motivation-the-gaps-in-the-latent-space) uses an example to show the problem with the latent space of a plain AutoEncoder.
 
 ## 6. Generative model posts on this site
 
@@ -534,11 +534,11 @@ The **VAE** adds a constraint on the latent: the distribution of the encoded lat
 |---|---|---|
 | [The VAE post](/deep-learning/en/generative-models-1-vae/) | Explicit density (approximate) | The ELBO derivation, reparameterization, code and experiments; VQ-VAE with discrete latents and its autoregressive prior |
 | [The GAN post](/deep-learning/en/generative-models-2-gan/) | Implicit density | The value function, the optimal discriminator and JS divergence, DCGAN, WGAN-GP, StyleGAN, VQGAN |
-| [The diffusion principles post](/deep-learning/en/diffusion-study/) | Explicit density (approximate) | DDPM forward noising, reverse denoising and the ELBO derivation |
-| [The DDPM post](/deep-learning/en/ddpm-from-scratch/) | Explicit density (approximate) | Complete code for the noise schedule, the U-Net, training and sampling, and CFG |
-| [The flow matching post](/deep-learning/en/flow-matching/) | Learned vector fields | Regressing a velocity field, straight paths, Reflow |
-| [The score SDE post](/deep-learning/en/score-sde/) | Learned vector fields | The score, Langevin sampling, SDEs and the probability flow ODE |
-| [The LLM basics post](/deep-learning/en/llm-basics/) | Autoregressive | Autoregressive models over text: tokenization, the decoder-only Transformer, decoding strategies |
+| [The diffusion principles post](/deep-learning/diffusion-study/) | Explicit density (approximate) | DDPM forward noising, reverse denoising and the ELBO derivation |
+| [The DDPM post](/deep-learning/ddpm-from-scratch/) | Explicit density (approximate) | Complete code for the noise schedule, the U-Net, training and sampling, and CFG |
+| [The flow matching post](/deep-learning/flow-matching/) | Learned vector fields | Regressing a velocity field, straight paths, Reflow |
+| [The score SDE post](/deep-learning/score-sde/) | Learned vector fields | The score, Langevin sampling, SDEs and the probability flow ODE |
+| [The LLM basics post](/deep-learning/llm-basics/) | Autoregressive | Autoregressive models over text: tokenization, the decoder-only Transformer, decoding strategies |
 
 ## 7. Summary
 

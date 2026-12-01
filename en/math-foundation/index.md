@@ -113,13 +113,13 @@ print(x0[near].mean(), math.tanh(2.0))              # both are about 0.964
 
 | Section | Content | Key points | Used mainly in |
 |---|---|---|---|
-| [2. Probability basics](#2-probability-basics) | Probability density, joint / marginal / conditional distributions, Bayes' rule, likelihood, Markov chains | In models with a latent variable, the difficulty always comes from the marginalization integral | the derivation in [the VAE post, Section 4.1](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo); the posterior in [the diffusion principles post, Section 3.3](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
+| [2. Probability basics](#2-probability-basics) | Probability density, joint / marginal / conditional distributions, Bayes' rule, likelihood, Markov chains | In models with a latent variable, the difficulty always comes from the marginalization integral | the derivation in [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#41-deriving-the-vae-and-the-evidence-lower-bound-elbo); the posterior in [the diffusion principles post, Section 3.3](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
 | [3. Expectation and variance](#3-expectation-variance-and-covariance) | Linearity, when variances add, conditional expectation, Monte Carlo | The optimum of MSE is the conditional expectation | Every loss function is an expectation; [the flow matching post, Section 3.2](/deep-learning/flow-matching/#32-边缘速度场条件速度的条件期望) |
 | [4. The Gaussian distribution](#4-the-gaussian-distribution) | Reparameterization, adding independent Gaussians, completing the square, the high-dimensional shell | Still Gaussian after linear maps, sums and products | the forward noising in [the DDPM post, Section 4](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process); the posterior in [the diffusion principles post, Section 3.3](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
 | [5. Change of variables](#5-change-of-variables-and-the-jacobian) | The Jacobian determinant | Divide the density by the factor by which the volume is stretched | Normalizing flows; the continuity equation in [the flow matching post, Section 2.2](/deep-learning/flow-matching/#22-连续性方程) |
-| [6. Information theory](#6-information-theory-entropy-cross-entropy-and-kl-divergence) | Entropy, cross-entropy, KL, forward vs. reverse KL, JS divergence | KL is nonnegative and asymmetric; forward KL covers modes, reverse KL locks onto one | the KL term in [the VAE post, Section 4.2](/deep-learning/generative-models-1-vae/#42-vae-损失的计算); the JS divergence in [the GAN post, Section 3.3](/deep-learning/generative-models-2-gan/#33-全局最优生成器的目标是-js-散度); DMD in [the real-time video diffusion post](/deep-learning/fast-video-diffusion/) |
+| [6. Information theory](#6-information-theory-entropy-cross-entropy-and-kl-divergence) | Entropy, cross-entropy, KL, forward vs. reverse KL, JS divergence | KL is nonnegative and asymmetric; forward KL covers modes, reverse KL locks onto one | the KL term in [the VAE post, Section 4.2](/deep-learning/en/generative-models-1-vae/#42-computing-the-vae-loss); the JS divergence in [the GAN post, Section 3.3](/deep-learning/en/generative-models-2-gan/#33-the-global-optimum-the-generators-objective-is-the-js-divergence); DMD in [the real-time video diffusion post](/deep-learning/fast-video-diffusion/) |
 | [7. Maximum likelihood](#7-maximum-likelihood-estimation) | How MLE relates to KL, MSE and cross-entropy | The common losses are all negative log-likelihoods | Almost every training objective |
-| [8. Jensen and the ELBO](#8-jensens-inequality-and-the-elbo) | Lower bound for latent-variable models | Log-likelihood = ELBO + KL | [the VAE post, Section 4.1](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo); [the diffusion principles post, Section 3.2](/deep-learning/diffusion-study/#32-证据下界-elbo) |
+| [8. Jensen and the ELBO](#8-jensens-inequality-and-the-elbo) | Lower bound for latent-variable models | Log-likelihood = ELBO + KL | [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#41-deriving-the-vae-and-the-evidence-lower-bound-elbo); [the diffusion principles post, Section 3.2](/deep-learning/diffusion-study/#32-证据下界-elbo) |
 | [9. The score function](#9-the-score-function) | Score, Langevin sampling, Tweedie's formula | Predicting the noise is equivalent to estimating the score | The score view of diffusion models, DMD |
 | [10. Numerical ODE solvers](#10-odes-and-numerical-solvers) | Euler, Heun, SDEs | The error difference between first- and second-order methods | the samplers in [the DDIM post, Section 5.2](/deep-learning/ddim/#52-确定性-ddim-是一个-ode-的-euler-法) and [the flow matching post, Section 6.2](/deep-learning/flow-matching/#62-采样eulerheun-和-cfg) |
 | [11. Linear algebra](#11-linear-algebra) | Dot product and cosine, trace, expectation of a quadratic form, SVD and low rank, and finally the code checks for the whole post | Cyclic permutation of the trace; the best low-rank approximation | attention in [the Transformer post](/deep-learning/en/transformer-study/); [the ViT and CLIP post, Section 3.4](/deep-learning/vit-clip/#34-对称对比损失和可学习温度); [the LoRA post, Section 2.3](/deep-learning/lora/#23-低秩假设) |
@@ -179,7 +179,7 @@ $$
 
 ### 2.2 Joint, marginal and conditional distributions
 
-A model usually has more than one random variable. A VAE, for example, has an image $$x$$ and a latent $$z$$ (see [the VAE post, Section 4](/deep-learning/generative-models-1-vae/#4-vae-原理推导)). Describing several variables takes three kinds of distributions.
+A model usually has more than one random variable. A VAE, for example, has an image $$x$$ and a latent $$z$$ (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#4-the-vae-derivation)). Describing several variables takes three kinds of distributions.
 
 The **joint distribution** $$p(x, z)$$ of two variables describes how likely they are to take certain values at the same time. The other two kinds of distribution can be derived from it.
 
@@ -518,7 +518,7 @@ $$
 x \sim \mathcal{N}(\mu, \sigma^2 I) \quad\Longleftrightarrow\quad x = \mu + \sigma\,\epsilon,\quad \epsilon \sim \mathcal{N}(0, I). \tag{14}
 $$
 
-Its significance is this: the step "sample from a distribution that depends on parameters" is itself not differentiable, but after the rewrite it becomes "apply a differentiable transformation to a fixed noise sample", so gradients can flow through $$\mu$$ and $$\sigma$$ back into the network. The encoder of a VAE ([the VAE post, Section 4.4](/deep-learning/generative-models-1-vae/#44-重参数化)) and the noising of a diffusion model (`mu + sigma * torch.randn_like(x)`) are both written in this form.
+Its significance is this: the step "sample from a distribution that depends on parameters" is itself not differentiable, but after the rewrite it becomes "apply a differentiable transformation to a fixed noise sample", so gradients can flow through $$\mu$$ and $$\sigma$$ back into the network. The encoder of a VAE ([the VAE post, Section 4.4](/deep-learning/en/generative-models-1-vae/#44-reparameterization)) and the noising of a diffusion model (`mu + sigma * torch.randn_like(x)`) are both written in this form.
 
 ```python
 Sigma = torch.tensor([[2.0, 0.6], [0.6, 1.0]]); mu = torch.tensor([1.0, -2.0])
@@ -648,7 +648,7 @@ This formula is the entire foundation of normalizing flows: use a chain of inver
 
 ## 6. Information theory: entropy, cross-entropy and KL divergence
 
-Training a generative model is, in essence, making the model distribution $$q$$ close to the data distribution $$p$$. This requires a quantity that measures "how far apart two distributions are", and information theory provides such tools. This section starts from entropy (6.1), which leads to the most commonly used KL divergence (6.2) and the difference between its two directions (6.3), derives the closed form of the KL between two Gaussians (6.4), and finally introduces the JS divergence (6.5), which is related to the training objective of the original GAN (see [the GAN post, Section 3](/deep-learning/generative-models-2-gan/#3-gan-原理和推导)).
+Training a generative model is, in essence, making the model distribution $$q$$ close to the data distribution $$p$$. This requires a quantity that measures "how far apart two distributions are", and information theory provides such tools. This section starts from entropy (6.1), which leads to the most commonly used KL divergence (6.2) and the difference between its two directions (6.3), derives the closed form of the KL between two Gaussians (6.4), and finally introduces the JS divergence (6.5), which is related to the training objective of the original GAN (see [the GAN post, Section 3](/deep-learning/en/generative-models-2-gan/#3-gan-theory-and-derivation)).
 
 ### 6.1 Entropy and cross-entropy
 
@@ -796,7 +796,7 @@ $$
 \mathrm{JS}(p \,\Vert\, q) = \frac12\mathrm{KL}(p \,\Vert\, m) + \frac12\mathrm{KL}(q \,\Vert\, m), \qquad 0 \le \mathrm{JS} \le \log 2. \tag{24}
 $$
 
-When the discriminator of the original GAN is optimal, what the generator optimizes is exactly the JS divergence. When $$p$$ and $$q$$ barely overlap, JS is constantly $$\log 2$$ and does not change as the generated distribution moves, so the generator gets no gradient (see [the GAN post, Section 3.7](/deep-learning/generative-models-2-gan/#37-训练中的难点)). This is why WGAN switches to the Wasserstein distance; see [the GAN post, Section 3.3](/deep-learning/generative-models-2-gan/#33-全局最优生成器的目标是-js-散度) and [Section 5.2](/deep-learning/generative-models-2-gan/#52-wgan-和-wgan-gp).
+When the discriminator of the original GAN is optimal, what the generator optimizes is exactly the JS divergence. When $$p$$ and $$q$$ barely overlap, JS is constantly $$\log 2$$ and does not change as the generated distribution moves, so the generator gets no gradient (see [the GAN post, Section 3.7](/deep-learning/en/generative-models-2-gan/#37-difficulties-in-training)). This is why WGAN switches to the Wasserstein distance; see [the GAN post, Section 3.3](/deep-learning/en/generative-models-2-gan/#33-the-global-optimum-the-generators-objective-is-the-js-divergence) and [Section 5.2](/deep-learning/en/generative-models-2-gan/#52-wgan-and-wgan-gp).
 
 ## 7. Maximum likelihood estimation
 
@@ -832,7 +832,7 @@ The common losses are all negative log-likelihoods under some distributional ass
 | Bernoulli, $$P(y = 1) = \hat p$$ | $$-\big[y\log\hat p + (1 - y)\log(1 - \hat p)\big]$$ | BCE |
 | Categorical, $$P(y = k) = \operatorname{softmax}(\text{logits})_k$$ | $$-\log\hat p_y$$ | Cross-entropy |
 
-For example, the MLE of a Gaussian model is the sample mean and the sample standard deviation. Whether a VAE decoder uses MSE or BCE as the reconstruction loss depends on whether the pixels are assumed to be Gaussian or Bernoulli ([the VAE post, Section 4.3](/deep-learning/generative-models-1-vae/#43-vae-损失的最终形式)).
+For example, the MLE of a Gaussian model is the sample mean and the sample standard deviation. Whether a VAE decoder uses MSE or BCE as the reconstruction loss depends on whether the pixels are assumed to be Gaussian or Bernoulli ([the VAE post, Section 4.3](/deep-learning/en/generative-models-1-vae/#43-the-final-form-of-the-vae-loss)).
 
 ```python
 logits, y = torch.randn(10), torch.randint(0, 2, (10,)).float()

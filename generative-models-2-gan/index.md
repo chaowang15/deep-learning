@@ -565,7 +565,7 @@ def weights_init(m):                                       # DCGAN：权重 ~ N(
     if isinstance(m, (nn.BatchNorm2d, nn.BatchNorm1d)):
         nn.init.normal_(m.weight, 1, 0.02); nn.init.zeros_(m.bias)
 
-G, D = DCGenerator(), DCDiscriminator()                    # 见 3.4 节；D 输出 logit a(x)
+G, D = DCGenerator(), DCDiscriminator()                    # 见 4.4 节；D 输出 logit a(x)
 G.apply(weights_init); D.apply(weights_init)
 opt_G = torch.optim.Adam(G.parameters(), lr=2e-4, betas=(0.5, 0.999))
 opt_D = torch.optim.Adam(D.parameters(), lr=2e-4, betas=(0.5, 0.999))

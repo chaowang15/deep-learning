@@ -46,7 +46,7 @@ This section introduces the background knowledge and basic concepts used later.
 
 - **Neural network basics**: the fully connected layer `nn.Linear`, ReLU, softmax (see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax)), the cross-entropy loss (see [the neural network basics post, Section 3.2](/deep-learning/en/nn-basics/#32-cross-entropy-and-one-hot)), backpropagation (see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd)) and optimizers.
 - **PyTorch tensor operations**: the batched matrix multiplication of `matmul` (the matrix product acts only on the last two dimensions, and the leading dimensions are treated as batch), reshaping with `view` / `transpose`, and broadcasting. The code in [Section 4](#4-the-transformer-architecture-and-its-flow) uses these operations heavily.
-- The [VAE post](/deep-learning/generative-models-1-vae/) and [GAN post](/deep-learning/generative-models-2-gan/) on this site are not prerequisites for this post, but after reading this post you can go on to [the DiT post](/deep-learning/dit/), which replaces the U-Net of diffusion models (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)) with the Transformer of this post.
+- The [VAE post](/deep-learning/en/generative-models-1-vae/) and [GAN post](/deep-learning/en/generative-models-2-gan/) on this site are not prerequisites for this post, but after reading this post you can go on to [the DiT post](/deep-learning/dit/), which replaces the U-Net of diffusion models (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)) with the Transformer of this post.
 
 ### Basic concepts
 

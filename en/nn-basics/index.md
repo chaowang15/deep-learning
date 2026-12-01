@@ -125,10 +125,10 @@ print(f"{w.item():.2f} {((w * x - y) ** 2).item():.2f}")   # 1.30 0.16
 | [5. Initialization](#5-parameter-initialization) | Xavier / Kaiming, zero initialization | Preserve the variance across layers; zero the last layer of a new branch | adaLN-Zero in [the DiT post](/deep-learning/dit/), zero convolution in [the ControlNet post](/deep-learning/controlnet/), B = 0 in [the LoRA post](/deep-learning/lora/) |
 | [6. Optimizers and learning rates](#6-optimizers-and-learning-rates) | SGD, Adam, AdamW, warmup + cosine, EMA | AdamW decouples weight decay | All training; diffusion models sample with EMA weights |
 | [7. Regularization](#7-regularization-and-train--eval-modes) | Overfitting, L2 / L1 regularization, dropout, train / eval modes | Choose the regularization strength on the validation set | Condition dropout in CFG, all inference code |
-| [8. Convolution](#8-convolutional-neural-networks) | Size formula, receptive field, transposed convolution | Transposed convolution is not an inverse; watch for checkerboards | the U-Nets in [the VAE post](/deep-learning/generative-models-1-vae/), [the GAN post](/deep-learning/generative-models-2-gan/) and [the DDPM post](/deep-learning/ddpm-from-scratch/) |
+| [8. Convolution](#8-convolutional-neural-networks) | Size formula, receptive field, transposed convolution | Transposed convolution is not an inverse; watch for checkerboards | the U-Nets in [the VAE post](/deep-learning/en/generative-models-1-vae/), [the GAN post](/deep-learning/en/generative-models-2-gan/) and [the DDPM post](/deep-learning/ddpm-from-scratch/) |
 | [9. Residual connections](#9-residual-connections) | ResBlock, why deep networks can be trained | Gradients have an identity path | All U-Nets and Transformers |
 | [10. Normalization](#10-normalization) | BN / LN / GN / RMSNorm, conditional normalization | The only difference is which dimensions the statistics are computed over | GroupNorm in U-Net, LayerNorm in the Transformer, adaLN in DiT |
-| [11. Encoder-decoder structures](#11-encoder-decoder-structures) | AutoEncoder, U-Net | Skip connections preserve high-resolution detail | [the VAE post](/deep-learning/generative-models-1-vae/), [the LDM post](/deep-learning/latent-diffusion/), the backbone of diffusion models |
+| [11. Encoder-decoder structures](#11-encoder-decoder-structures) | AutoEncoder, U-Net | Skip connections preserve high-resolution detail | [the VAE post](/deep-learning/en/generative-models-1-vae/), [the LDM post](/deep-learning/latent-diffusion/), the backbone of diffusion models |
 | [12. Sequences and embeddings](#12-sequences-and-embeddings) | Embedding, RNN | A lookup = a one-hot times a matrix | [the Transformer post](/deep-learning/en/transformer-study/) |
 | [13. The training loop](#13-a-complete-training-loop) | Minimal NumPy and PyTorch training loops side by side, a complete training-script skeleton, and finally code checks | Forward, backward, update, zero the gradients | All experiment code |
 | [14](#14-summary)–[16](#16-key-takeaways) | Summary, self-check, key takeaways | | |
@@ -412,7 +412,7 @@ $$
 
 Here $$z$$ is the logit of this output (a real number), $$\hat p \in (0, 1)$$ is the predicted probability of "yes", and $$y \in \{0, 1\}$$ is the true answer. When $$y = 1$$ the loss is $$-\log\hat p$$, and when $$y = 0$$ it is $$-\log(1 - \hat p)$$, which amounts to cross-entropy with just two classes.
 
-The discriminator loss of a GAN is BCE (see [the GAN post, Section 3](/deep-learning/generative-models-2-gan/#3-gan-原理和推导)). You should use `F.binary_cross_entropy_with_logits(logits, y)`: it fuses the sigmoid and the log, and stays accurate when the logits are large. Substituting $$\hat p = 1/(1 + e^{-z})$$ into Eq. (8) and simplifying gives an equivalent form that cannot overflow:
+The discriminator loss of a GAN is BCE (see [the GAN post, Section 3](/deep-learning/en/generative-models-2-gan/#3-gan-theory-and-derivation)). You should use `F.binary_cross_entropy_with_logits(logits, y)`: it fuses the sigmoid and the log, and stays accurate when the logits are large. Substituting $$\hat p = 1/(1 + e^{-z})$$ into Eq. (8) and simplifying gives an equivalent form that cannot overflow:
 
 $$
 \mathcal{L}_{\text{BCE}} = \max(z, 0) - z\,y + \log\big(1 + e^{-\lvert z\rvert}\big),
@@ -1071,7 +1071,7 @@ What `model.train()` and `model.eval()` switch is the behavior of these layers, 
 
 ## 8. Convolutional neural networks
 
-The **convolutional neural network** (CNN) is the standard structure for processing images, and the U-Net of diffusion models, the VAE (see [the VAE post, Section 4](/deep-learning/generative-models-1-vae/#4-vae-原理推导)) and the GAN are all built from convolution layers. This section covers the computation and size formula of the convolution layer, downsampling and receptive fields, and the transposed convolution used to enlarge feature maps.
+The **convolutional neural network** (CNN) is the standard structure for processing images, and the U-Net of diffusion models, the VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#4-the-vae-derivation)) and the GAN are all built from convolution layers. This section covers the computation and size formula of the convolution layer, downsampling and receptive fields, and the transposed convolution used to enlarge feature maps.
 
 ### 8.1 The convolution layer
 
@@ -1407,7 +1407,7 @@ for _ in range(3000):
 print(pca_err, loss)
 ```
 
-An ordinary autoencoder does not constrain the distribution of the latent, and decoding an arbitrary $$z$$ often does not give a plausible image, so it cannot be used directly for generation; for the reason and an example see [the generative models overview, Section 5.4](/deep-learning/generative-models/#54-为什么普通-autoencoder-不能直接生成). [The VAE post](/deep-learning/generative-models-1-vae/) adds the constraint that $$z$$ should be close to a standard Gaussian, which solves this problem; [the LDM post](/deep-learning/latent-diffusion/) instead first trains an autoencoder for compression, and then trains a diffusion model in the $$z$$ space.
+An ordinary autoencoder does not constrain the distribution of the latent, and decoding an arbitrary $$z$$ often does not give a plausible image, so it cannot be used directly for generation; for the reason and an example see [the generative models overview, Section 5.4](/deep-learning/en/generative-models/#54-why-a-plain-autoencoder-cannot-generate-directly). [The VAE post](/deep-learning/en/generative-models-1-vae/) adds the constraint that $$z$$ should be close to a standard Gaussian, which solves this problem; [the LDM post](/deep-learning/latent-diffusion/) instead first trains an autoencoder for compression, and then trains a diffusion model in the $$z$$ space.
 
 ### 11.2 U-Net
 
