@@ -191,6 +191,15 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **傅里叶特征** | Fourier features | 把坐标映射到多个频率的 sin、cos 再输入 MLP；NeRF 的位置编码是它的一种。 | [NeRF · 4.2 编码公式](/deep-learning/nerf/#42-编码公式) |
 | **分层采样** | stratified sampling | 把区间等分成若干段、每段随机取一个点，比纯随机采样方差小。 | [NeRF · 5.1 分层采样](/deep-learning/nerf/#51-分层采样) |
 | **逆变换采样** | inverse transform sampling | 把均匀随机数代入目标分布 CDF 的逆函数，得到服从该分布的样本。 | [NeRF · 5.2 粗到细：逆 CDF 采样](/deep-learning/nerf/#52-粗到细逆-cdf-采样) |
+| **三线性插值** | trilinear interpolation | 用一个点所在格子的 8 个顶点的值按距离加权；格点上精确、处处连续，一个点只给 8 个顶点梯度。 | [显式与混合表示 · 2.1 三线性插值](/deep-learning/triplane/#21-三线性插值) |
+| **总变差正则** | total variation (TV) regularization | 惩罚网格上相邻格点的差，鼓励平滑、抑制噪声和漂浮物。 | [显式与混合表示 · 2.3 Plenoxels：没有神经网络的辐射场](/deep-learning/triplane/#23-plenoxels没有神经网络的辐射场) |
+| **多分辨率哈希编码** | multiresolution hash encoding | 多层几何增长的网格，细层格点经空间哈希共享一张固定大小的特征表，插值拼接后送入小 MLP（Instant-NGP）。 | [显式与混合表示 · 3. 多分辨率哈希编码（Instant-NGP）](/deep-learning/triplane/#3-多分辨率哈希编码instant-ngp) |
+| **占据网格** | occupancy grid | 一个粗分辨率的位图，标记哪些格子可能有东西；沿射线采样时跳过空格子。 | [显式与混合表示 · 3.6 实用细节](/deep-learning/triplane/#36-实用细节) |
+| **CP 分解** | CANDECOMP/PARAFAC decomposition | 把张量写成若干个向量外积（秩一张量）之和，三维时存储 O(N)。 | [显式与混合表示 · 4.1 CP 分解](/deep-learning/triplane/#41-cp-分解) |
+| **VM 分解** | vector-matrix decomposition | TensoRF 提出的分解：每个分量是一个向量和一个平面上的矩阵的外积，存储 O(N²)。 | [显式与混合表示 · 4.2 VM 分解](/deep-learning/triplane/#42-vm-分解) |
+| **Triplane** | tri-plane representation | 把三维场景存成 XY、XZ、YZ 三个特征平面，点投影到三个平面上取样、融合后用小 MLP 解码。 | [显式与混合表示 · 5.1 三个平面和投影取样](/deep-learning/triplane/#51-三个平面和投影取样) |
+| **K-Planes** |  | 用每对坐标一个平面（4D 时 6 个）表示场景，特征逐元素相乘，可表示动态场景。 | [显式与混合表示 · 5.5 K-Planes：加上时间](/deep-learning/triplane/#55-k-planes加上时间) |
+| **LRM** | large reconstruction model | 用 Transformer 从一张图片直接输出 Triplane NeRF 的前馈重建模型。 | [显式与混合表示 · 5.6 前馈重建和生成里的 Triplane](/deep-learning/triplane/#56-前馈重建和生成里的-triplane) |
 
 ## 训练与推理工程
 

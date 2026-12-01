@@ -1,0 +1,219 @@
+{
+ "example": {
+  "trilinear": 3.09375,
+  "grid_sample": 3.09375
+ },
+ "grid_sample": {
+  "trilinear_vs_grid_sample": 2.384185791015625e-07,
+  "on_vertex_err": 5.960464477539062e-07,
+  "align_false_same_coords_err": 3.2213172912597656,
+  "align_false_shifted_coords_err": 5.960464477539062e-07
+ },
+ "affine_err": 4.76837158203125e-07,
+ "hash_levels": {
+  "b": 1.3819128799677762,
+  "levels": [
+   [
+    16,
+    true,
+    4913
+   ],
+   [
+    22,
+    true,
+    12167
+   ],
+   [
+    30,
+    true,
+    29791
+   ],
+   [
+    42,
+    true,
+    79507
+   ],
+   [
+    58,
+    true,
+    205379
+   ],
+   [
+    80,
+    false,
+    524288
+   ],
+   [
+    111,
+    false,
+    524288
+   ],
+   [
+    153,
+    false,
+    524288
+   ],
+   [
+    212,
+    false,
+    524288
+   ],
+   [
+    294,
+    false,
+    524288
+   ],
+   [
+    406,
+    false,
+    524288
+   ],
+   [
+    561,
+    false,
+    524288
+   ],
+   [
+    776,
+    false,
+    524288
+   ],
+   [
+    1072,
+    false,
+    524288
+   ],
+   [
+    1482,
+    false,
+    524288
+   ],
+   [
+    2048,
+    false,
+    524288
+   ]
+  ]
+ },
+ "hash_fill": {
+  "vertices": 524288,
+  "distinct_entries": 331109,
+  "expected": 331413.22354710684
+ },
+ "hash_grad_rows_per_level": [
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8,
+  8
+ ],
+ "params": {
+  "dense_256_C16": 268435456,
+  "dense_512_plenoxels_28": 3758096384,
+  "triplane_256_C32": 6291456,
+  "hash_L16_T19_bound": 16777216,
+  "hash_L16_T19_actual": 12197850,
+  "nerf_mlp": 595844,
+  "vm_300_R16": 4334400
+ },
+ "budgets": {
+  "mlp": {
+   "total": 595844,
+   "encoding": 0,
+   "decoder": 595844
+  },
+  "voxel": {
+   "total": 570963,
+   "encoding": 562432,
+   "decoder": 8531
+  },
+  "hash": {
+   "total": 489781,
+   "encoding": 479458,
+   "decoder": 10323
+  },
+  "triplane": {
+   "total": 598867,
+   "encoding": 589824,
+   "decoder": 9043
+  },
+  "triplane_prod": {
+   "total": 598867,
+   "encoding": 589824,
+   "decoder": 9043
+  },
+  "hash_occ": {
+   "total": 489781,
+   "encoding": 479458,
+   "decoder": 10323
+  }
+ },
+ "triplane_projection_err": 1.1920928955078125e-07,
+ "vm_ones_vs_triplane": 0.0,
+ "ghost": {
+  "prod": {
+   "max": 1.0,
+   "n_at_max": 4,
+   "ghost_at_max": true,
+   "n_with_value_2": 0
+  },
+  "sum": {
+   "max": 3.0,
+   "n_at_max": 4,
+   "ghost_at_max": true,
+   "n_with_value_2": 3
+  }
+ },
+ "rank": {
+  "aligned": {
+   "rank_1pct": 1,
+   "rank_exact": 1
+  },
+  "rotated_45": {
+   "rank_1pct": 22,
+   "rank_exact": 22
+  }
+ },
+ "occupancy": {
+  "occupied_cells": 1,
+  "in": true,
+  "neighbour": false
+ },
+ "render_shapes": {
+  "mlp": [
+   4,
+   3
+  ],
+  "voxel": [
+   4,
+   3
+  ],
+  "hash": [
+   4,
+   3
+  ],
+  "triplane": [
+   4,
+   3
+  ],
+  "triplane_prod": [
+   4,
+   3
+  ],
+  "hash_occ": [
+   4,
+   3
+  ]
+ }
+}
