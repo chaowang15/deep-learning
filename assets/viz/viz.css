@@ -551,7 +551,7 @@
 .g-prob { fill: var(--viz-green); }
 .g-id { fill: color-mix(in srgb, var(--viz-gray) 45%, var(--viz-bg)); }
 .g-pad { fill: var(--viz-bg); stroke: color-mix(in srgb, var(--viz-gray) 60%, var(--viz-bg)); stroke-dasharray: 1.5 1; }
-.g-neg { fill: color-mix(in srgb, var(--viz-red) 70%, var(--viz-bg)); }
+.g-neg { fill: color-mix(in srgb, var(--viz-text) 72%, var(--viz-bg)); }
 .g-ok { fill: color-mix(in srgb, var(--viz-green) 30%, var(--viz-bg)); }
 .g-zero { fill: var(--viz-panel); }
 
