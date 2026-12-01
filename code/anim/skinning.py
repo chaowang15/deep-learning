@@ -24,7 +24,10 @@ def lbs_normals(Nrm, W, M):
 
 # ------------------------------------------------------------------ dual quaternions
 def dq_from_T(T):
-    """Unit dual quaternion (qr, qd) of a rigid transform: qr = rotation, qd = (0, t) qr / 2."""
+    """Unit dual quaternion (qr, qd) of a rigid transform.
+
+    qr = rotation, qd = (0, t) qr / 2.
+    """
     qr = matrix_to_quat(T[..., :3, :3])
     t = np.concatenate([np.zeros(T.shape[:-2] + (1,)), T[..., :3, 3]], -1)
     qd = 0.5 * quat_mul(t, qr)

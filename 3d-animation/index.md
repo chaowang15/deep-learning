@@ -697,7 +697,10 @@ $$
 
 ```python
 def dq_from_T(T):
-    """Unit dual quaternion (qr, qd) of a rigid transform: qr = rotation, qd = (0, t) qr / 2."""
+    """Unit dual quaternion (qr, qd) of a rigid transform.
+
+    qr = rotation, qd = (0, t) qr / 2.
+    """
     qr = matrix_to_quat(T[..., :3, :3])
     t = np.concatenate([np.zeros(T.shape[:-2] + (1,)), T[..., :3, 3]], -1)
     qd = 0.5 * quat_mul(t, qr)
@@ -1032,8 +1035,8 @@ $$\alpha$$ 是根关节处“目标方向”和“大腿方向”的夹角，$$\
 ```python
 def two_bone_ik(root, target, la, lb, pole):
     """Hip/shoulder at root, bone lengths la, lb. Returns the middle joint (knee / elbow)
-    and the end position. Law of cosines gives the angle at the root; the pole point picks the bending
-    plane (the knee points toward the pole)."""
+    and the end position. Law of cosines gives the angle at the root; the pole point
+    picks the bending plane (the knee points toward the pole)."""
     d = target - root
     dist = np.clip(np.linalg.norm(d), abs(la - lb) + 1e-9, la + lb - 1e-9)   # reachable range
     u = d / np.linalg.norm(d)
@@ -1151,7 +1154,7 @@ $$
 def jacobian_step(theta, l, target, method, lam=0.5, max_err=1.0):
     e = target - fk2d(theta, l)[-1]
     n = np.linalg.norm(e)
-    if n > max_err:                                      # clamp the step target (Buss, sec. 6)
+    if n > max_err:                     # clamp the step target (Buss, sec. 6)
         e = e * max_err / n
     J = jacobian2d(theta, l)
     if method == "transpose":                            # dtheta = alpha J^T e

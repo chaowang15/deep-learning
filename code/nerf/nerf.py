@@ -132,7 +132,8 @@ PRESETS = {   # gpu = the paper's network and samples; cpu = a smoke run that fi
 
 
 class Renderer(nn.Module):
-    def __init__(self, pe=True, viewdir=True, hier=True, net=None, L=(10, 4), n_c=64, n_f=128):
+    def __init__(self, pe=True, viewdir=True, hier=True, net=None,
+                 L=(10, 4), n_c=64, n_f=128):
         super().__init__()
         net = net or {}
         L = L if pe else (0, 0)

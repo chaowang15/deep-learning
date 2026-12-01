@@ -63,7 +63,7 @@ def positions_to_angles(p):
 def jacobian_step(theta, l, target, method, lam=0.5, max_err=1.0):
     e = target - fk2d(theta, l)[-1]
     n = np.linalg.norm(e)
-    if n > max_err:                                      # clamp the step target (Buss, sec. 6)
+    if n > max_err:                     # clamp the step target (Buss, sec. 6)
         e = e * max_err / n
     J = jacobian2d(theta, l)
     if method == "transpose":                            # dtheta = alpha J^T e
@@ -100,8 +100,8 @@ def solve(theta0, l, target, method, iters=100, tol=1e-3, **kw):
 # ------------------------------------------------------------------ analytic two-bone IK (3D)
 def two_bone_ik(root, target, la, lb, pole):
     """Hip/shoulder at root, bone lengths la, lb. Returns the middle joint (knee / elbow)
-    and the end position. Law of cosines gives the angle at the root; the pole point picks the bending
-    plane (the knee points toward the pole)."""
+    and the end position. Law of cosines gives the angle at the root; the pole point
+    picks the bending plane (the knee points toward the pole)."""
     d = target - root
     dist = np.clip(np.linalg.norm(d), abs(la - lb) + 1e-9, la + lb - 1e-9)   # reachable range
     u = d / np.linalg.norm(d)

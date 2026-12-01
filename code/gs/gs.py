@@ -34,7 +34,7 @@ SH_C3 = (-0.5900435899266435, 2.890611442640554, -0.4570457994644658, 0.37317633
 def covariance(log_scales, quats):
     """(N, 3), (N, 4) -> (N, 3, 3). M = R S, Sigma = M M^T: symmetric PSD by construction."""
     R = quat_to_matrix(quats)
-    M = R * torch.exp(log_scales)[..., None, :]          # R @ diag(s): scales the columns of R
+    M = R * torch.exp(log_scales)[..., None, :]   # R @ diag(s): scales the columns of R
     return M @ M.transpose(-1, -2)
 
 

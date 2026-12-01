@@ -203,7 +203,7 @@
     - {term: "K-Planes", en: "", aka: ["hexplane"], gloss: "用每对坐标一个平面（4D 时 6 个）表示场景，特征逐元素相乘，可表示动态场景。", home: "/triplane/#sec-5.5"}
     - {term: "LRM", en: "large reconstruction model", gloss: "用 Transformer 从一张图片直接输出 Triplane NeRF 的前馈重建模型。", home: "/triplane/#sec-5.6"}
     - {term: "3D Gaussian Splatting", en: "", aka: ["3DGS"], gloss: "用大量带颜色和不透明度的三维高斯表示场景，投影成二维高斯后按深度排序做 alpha 混合；可微，能实时光栅化。", home: "/3dgs/"}
-    - {term: "球谐函数", en: "spherical harmonics", aka: ["spherical harmonics"], gloss: "单位球面上的一组正交基，相当于球面上的傅里叶级数；3DGS 和 Plenoxels 用低阶球谐系数表示随视角变化的颜色。", home: "/3dgs/#sec-2.4"}
+    - {term: "球谐函数", en: "spherical harmonics", aka: ["spherical harmonics"], gloss: "单位球面上的一组正交基，相当于球面上的傅里叶级数；3DGS 和 Plenoxels 用低阶球谐系数表示随视角变化的颜色。", home: "/3dgs/#sec-2.4", also: ["/triplane/#sec-2.3"]}
     - {term: "EWA splatting", en: "elliptical weighted average splatting", aka: ["EWA"], gloss: "把三维高斯核经过透视投影的局部线性近似变成屏幕上的二维高斯，Σ' = J W Σ Wᵀ Jᵀ，再加一个低通滤波。", home: "/3dgs/#sec-3.3"}
     - {term: "分块光栅化", en: "tile-based rasterization", aka: ["tile-based rasterization"], gloss: "把图像切成 16×16 的图块，高斯按覆盖的图块复制、按“图块编号加深度”的键一次排序，每个图块交给一个线程块。", home: "/3dgs/#sec-4.2"}
     - {term: "自适应密度控制", en: "adaptive density control", aka: ["adaptive density control", "densification"], gloss: "3DGS 训练中按视图空间位置梯度克隆小高斯、分裂大高斯，剪掉几乎透明的，并周期性重置不透明度。", home: "/3dgs/#sec-5.3"}

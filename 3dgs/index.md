@@ -67,8 +67,8 @@ description: "3D Gaussian Splatting from scratch: anisotropic 3D Gaussians with 
 
 NeRF 渲染一个像素要沿射线取点、每个点查询一次 MLP。原论文粗、细两次共查询 256 次，一个 8 层 256 宽的 MLP；一张 800×800 的图要查询网络 1.6 亿次，渲染约 30 秒（[NeRF 篇第 6.2 节](/deep-learning/nerf/#62-随机射线-batch-和损失)）。这里有两个结构上的浪费：
 
-1. **大部分采样点落在空气里。** 一条射线上真正决定颜色的只是表面附近很短的一段，但空的地方也要采样、也要过网络。分层采样能把点集中到表面附近，却要先用一个粗网络找到表面，本身又是一轮查询。
-2. **场景存在网络的权重里。** 每次查询都要做几层矩阵乘法，“这里有什么”不能直接读出来。Plenoxels、Instant-NGP 把大部分信息挪到显式的体素或哈希网格里（[NeRF 篇第 9.2 节](/deep-learning/nerf/#92-加速显式网格和哈希编码)），查表比 MLP 便宜得多，但仍然是沿射线逐点采样，速度在高分辨率下离实时还有距离：3DGS 论文的测量里，Instant-NGP 在 Mip-NeRF 360 数据集上约 9–12 FPS，Plenoxels 约 7 FPS [[1]](#ref-1)。
+1. **大部分采样点落在空气里。** 一条射线上真正决定颜色的只是表面附近很短的一段，但空的地方也要采样、也要过网络。粗到细的逆 CDF 采样（见[NeRF 篇第 5.2 节](/deep-learning/nerf/#52-粗到细逆-cdf-采样)）能把点集中到表面附近，却要先用一个粗网络找到表面，本身又是一轮查询。
+2. **场景存在网络的权重里。** 每次查询都要做几层矩阵乘法，“这里有什么”不能直接读出来。Plenoxels、Instant-NGP 把大部分信息挪到显式的体素或哈希网格里（见[Triplane 篇第 2、3 节](/deep-learning/triplane/#2-稠密体素与稀疏体素)），查表比 MLP 便宜得多，但仍然是沿射线逐点采样，速度在高分辨率下离实时还有距离：3DGS 论文的测量里，Instant-NGP 在 Mip-NeRF 360 数据集上约 9–12 FPS，Plenoxels 约 7 FPS [[1]](#ref-1)。
 
 ### 点云和 splatting
 
@@ -668,7 +668,7 @@ $$
 def covariance(log_scales, quats):
     """(N, 3), (N, 4) -> (N, 3, 3). M = R S, Sigma = M M^T: symmetric PSD by construction."""
     R = quat_to_matrix(quats)
-    M = R * torch.exp(log_scales)[..., None, :]          # R @ diag(s): scales the columns of R
+    M = R * torch.exp(log_scales)[..., None, :]   # R @ diag(s): scales the columns of R
     return M @ M.transpose(-1, -2)
 
 
