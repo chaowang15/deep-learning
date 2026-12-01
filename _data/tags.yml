@@ -4,12 +4,14 @@
 # 1. Use the exact `name` below. A tag that is not in this file is not shown in the filter panel.
 # 2. Each post gets 1-6 tags, written in this order:
 #    model family (models) -> named models / algorithms (named) -> techniques (methods) -> applications (apps) / basics.
-# 3. Name every model or algorithm the post is mainly about with its own tag (DDPM, ViT, CLIP, LoRA, ...).
-#    If it has no tag yet, add one here under group `named`.
+# 3. A named model / algorithm gets its own tag only if the post is mainly about it AND it names a line of work
+#    readers would filter by (DDPM, ViT, CLIP, LoRA, NeRF, 3DGS, ...). Methods covered in one section, and
+#    single papers with a narrow footprint (e.g. Plenoxels, TensoRF, LCM), do not get a tag: search finds them.
+#    If a qualifying name has no tag yet, add one here under group `named`.
 # 4. Also add the broader family tag: a named method implies its family
 #    (DDPM/DDIM/LDM/DiT/Score SDE/Rectified Flow -> Diffusion; Flow Matching and Consistency Models -> Diffusion too;
 #    VQ-VAE -> VAE; ViT/CLIP -> Transformer; ControlNet/T2I-Adapter/IP-Adapter -> Control + Stable Diffusion;
-#    Animation/Skinning/IK/Retargeting, NeRF / 3DGS / Plenoxels / Instant-NGP / TensoRF / Triplane -> 3D).
+#    Animation/Skinning, NeRF / 3DGS / Triplane -> 3D).
 # 5. Mention-only topics (a section of a long post) do not get a tag; tag what a reader would come to the post for.
 #
 # Groups control the section headings and chip colors in the tag panel.
@@ -107,26 +109,12 @@ tags:
     group: named
   - name: 3DGS
     zh: "3D Gaussian Splatting"
-  - name: Plenoxels
-    zh: "Plenoxels 稀疏体素"
-    group: named
-  - name: Instant-NGP
-    zh: "Instant-NGP 哈希编码"
-    group: named
-  - name: TensoRF
-    zh: "TensoRF 张量分解"
     group: named
   - name: Triplane
     zh: "Triplane 三平面"
     group: named
-  - name: BPE
-    zh: "BPE 分词"
-    group: named
   - name: VQ-VAE
     zh: "VQ-VAE"
-    group: named
-  - name: PixelCNN
-    zh: "PixelCNN"
     group: named
   - name: ControlNet
     zh: "ControlNet"
@@ -139,9 +127,6 @@ tags:
     group: named
   - name: LoRA
     zh: "LoRA"
-    group: named
-  - name: LCM
-    zh: "Latent Consistency Model"
     group: named
   - name: DMD
     zh: "Distribution Matching Distillation"
@@ -175,12 +160,6 @@ tags:
     group: methods
   - name: Skinning
     zh: "蒙皮（LBS、DQS）"
-    group: methods
-  - name: IK
-    zh: "逆向运动学"
-    group: methods
-  - name: Retargeting
-    zh: "动作重定向"
     group: methods
   - name: Quantization
     zh: "量化"

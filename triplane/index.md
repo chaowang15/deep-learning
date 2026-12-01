@@ -1,6 +1,6 @@
 ---
 date: 2026-12-01 01:25:00 -0800
-tags: [Plenoxels, Instant-NGP, TensoRF, Triplane, NeRF, 3D]
+tags: [Triplane, NeRF, 3D]
 keywords: >-
   explicit representation, hybrid representation, feature grid, voxel grid, dense voxels, sparse voxels, trilinear interpolation, grid_sample, align_corners, Plenoxels, spherical harmonics, total variation regularization, coarse-to-fine, pruning, DVGO, post-activation, Instant-NGP, multiresolution hash encoding, spatial hashing, hash collisions, tiny-cuda-nn, fully fused MLP, occupancy grid, empty space skipping, TensoRF, tensor decomposition, CP decomposition, vector-matrix decomposition, low rank, triplane, tri-plane, EG3D, 3D-aware GAN, StyleGAN2, K-Planes, hexplane, Hadamard product, dynamic scenes, LRM, large reconstruction model, Instant3D, PanoHead, tri-grid, feed-forward 3D reconstruction, Zip-NeRF, NSVF, PlenOctrees, 3D Gaussian Splatting, PyTorch.
 summary: >-

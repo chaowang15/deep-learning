@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:51:00 -0800
-tags: [VAE, GAN, Diffusion, PixelCNN]
+tags: [VAE, GAN, Diffusion]
 keywords: >-
   generative models, density estimation, maximum likelihood, KL divergence, taxonomy of generative models, explicit density, implicit density, autoregressive model, FVBN, PixelRNN, PixelCNN, masked convolution, blind spot, normalizing flow, AutoEncoder, reconstruction loss, binary cross-entropy, PCA, VAE, GAN, diffusion.
 summary: >-

@@ -38,7 +38,7 @@ summary: >-
 首页右侧的 Topics 面板和卡片上的标签来自每篇文章 front matter 里的 `tags`。可用的标签、分组和显示顺序在 [`_data/tags.yml`](_data/tags.yml)：
 
 - 每篇选 1–6 个，顺序为：模型类别 → 具体模型/算法 → 方法与技巧 → 系统与应用。名字要和 `tags.yml` 里的 `name` 完全一致（含空格和大小写；带 `&` 的要加引号，如 `"Video & Avatar"`）。
-- 文章主要讲的每个具体模型或算法都要有自己的标签（如 DDPM、ViT、CLIP、LoRA），没有就先加到 `tags.yml` 的 `named` 组。
+- 标签表示一个方向或概念，是读者会拿来筛选“这一类文章”的词。具体模型或算法只有在同时满足两点时才单独做标签：文章主要讲的就是它，并且它代表一个方向而不只是一篇论文（如 DDPM、ViT、CLIP、LoRA、NeRF、3DGS）。只在某一节里讲到的方法、影响面较小的单篇论文（如 Plenoxels、TensoRF、LCM）不打标签，用搜索就能找到。符合条件但还没有的标签，先加到 `tags.yml` 的 `named` 组。
 - 具体方法同时带上它所属的大类：DDPM / DDIM / LDM / DiT / Score SDE / Rectified Flow 以及 Flow Matching、Consistency Models 都加 `Diffusion`；VQ-VAE 加 `VAE`；ViT / CLIP 加 `Transformer`；ControlNet / T2I-Adapter / IP-Adapter 加 `Control` 和 `Stable Diffusion`。
 - 只在某一小节顺带提到的内容不打标签。完整规则写在 `tags.yml` 文件开头。
 - 现有标签不够用时，先在 `tags.yml` 里加一项（选好 `group`），再在文章里用。不在 `tags.yml` 里的标签不会出现在筛选面板。

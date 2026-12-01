@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 15:38:00 -0800
-tags: [Diffusion, Consistency Models, LCM, Distillation, Sampling]
+tags: [Diffusion, Consistency Models, Distillation, Sampling]
 keywords: >-
   consistency models, consistency function, self-consistency, consistency distillation, consistency training, iCT, pseudo-Huber, EMA target, multistep consistency sampling, latent consistency model, LCM, LCM-LoRA, CFG distillation, skipping step, sCM, progressive distillation, Reflow, DMD, few-step generation, PyTorch.
 summary: >-

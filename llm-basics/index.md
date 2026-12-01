@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 20:31:00 -0800
-tags: [Transformer, GPT, BPE, Sampling, LLM]
+tags: [Transformer, GPT, Sampling, LLM]
 keywords: >-
   large language model, language modeling, next-token prediction, chain rule, cross-entropy, perplexity, bits per character, tokenization, BPE, byte-level BPE, GPT-2 regex, decoder-only Transformer, causal mask, pre-LN, weight tying, parameter count, FLOPs, 6ND, greedy decoding, beam search, temperature, top-k, top-p, nucleus sampling, scaling laws, Chinchilla, in-context learning, SFT, RLHF, reward model, PPO, DPO, n-gram.
 summary: >-
