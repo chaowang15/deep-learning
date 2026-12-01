@@ -6,6 +6,13 @@
 
 - [x] 三维视觉系列：NeRF、3D Gaussian Splatting、显式与混合表示（体素、哈希网格、Triplane）已完成，实验结果待在 GPU 上补，见下面“GPU 待跑实验”。
 - [x] 三维动画基础（骨骼、蒙皮、IK、retargeting）：`3d-animation/`、`code/anim/`，已完成。可以补的：以后写神经网络 avatar 时把第 12.3 节展开。
+- [ ] 三维生成系列（新分类“三维生成”，排在“三维视觉”之后；每篇中英文一起写；调研笔记在 `_notes/3d-generation-survey.md`）：
+  1. 全景：从 SDS 到多视角重建
+  2. 从场到 mesh：SDF、watertight 化与表面提取
+  3. Vecset 路线：3DShape2VecSet、CLAY、Hunyuan3D、TripoSG
+  4. 稀疏体素路线：TRELLIS、TRELLIS.2 与相关工作（Direct3D-S2、SparseFlex、Sparc3D、SAM 3D、Direct3D-V3 等）
+  5. 纹理与 PBR 材质
+  6. 艺术家风格的 mesh 和可用资产（自回归 mesh、部件、UV；绑定只综述）
 - [ ] “快速生成”分类目前只有一致性模型一篇；DMD 等蒸馏方法在“视频与数字人”的 fast-video-diffusion 里。考虑补一篇蒸馏方法，或调整分类。
 - [ ] 考虑把 gpt2-from-scratch 第 12 节“手写反向传播”（约 440 行）拆成独立的一篇。
 
