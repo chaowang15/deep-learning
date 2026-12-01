@@ -297,3 +297,35 @@ $J build -q -d /tmp/site_en                              # 能构建、没有报
   - 代码里原有注释较长的行（超过 95 字符）已改成上一行注释或缩短；VAE 篇 `TinyGPT` 和 GAN 篇 `PatchDiscriminator`、`adaptive_weight` 的 docstring 拆成两行或缩短，代码本身没有改。
   - 检查脚本：没有遇到误报。`$$` 数量不一致、残留中文等提示都是我自己的疏漏，已改正。
   - 我没有运行任何 Python 脚本或实验代码；只运行了 `check_translation.py`、`jekyll build`，以及对改过的画图脚本做 `ast.parse` 语法检查。
+
+### 批次 3（2026-12-01，分支 translate-batch-3）
+
+- 完成：diffusion-study, ddpm-from-scratch, ddim, flow-matching（各一个 `en: translate <slug>` 提交，另有 `en: ddim wording fix` 一个小修；`check_translation.py` 全部 ok，`jekyll build` 无错误）；另有一个 `figs: FIG_LANG=en for flow-matching` 提交。
+- 术语：
+  - 沿用 `_data/glossary.yml` 的 `en` 字段；表里没有的：正弦时间步嵌入 sinusoidal timestep embedding、类别条件 class-conditional、空类别 null class、非马尔可夫 non-Markovian、反演 inversion、球面插值 slerp、速度场 velocity field、条件流匹配 conditional flow matching (CFM)、Reflow 保留原文。
+  - “易错点”译 Pitfalls，“参考答案”译 Answers，其余栏目名同前两批。
+- SVG：
+  - ddpm-from-scratch：背景图、数据流图、Tiny U-Net 图里的长标签缩短了（如 “mostly noise”“random step t”“mixes x0 and noise (formula below)”“(optional: attention)”“up convT ×2”“time_emb → each res block”），坐标没改。
+  - ddim：几何示意图里的步骤文字缩短（如 “1. Estimate the noise with the network; recover x̂0”）。
+  - flow-matching：速度场示意图不需要缩短。
+  - diffusion-study：没有改动 SVG 的长度。
+- 含中文的图片文件：
+  - 已加 `FIG_LANG=en` 开关（没有运行，只做 `ast.parse`；英文文章里的图片引用仍是 `xxx.png`，生成英文图后要改成 `xxx-en.png`）：
+
+    | 图片 | 脚本 | 类型 |
+    |---|---|---|
+    | assets/flow-matching/toy_paths.png | code/flow/toy_figs.py | 读已有结果：读 `/tmp/flow_toy.pt`（`toy_exp.py` 训练产物，仓库里没有） |
+    | assets/flow-matching/toy_steps.png | code/flow/toy_figs.py | 同上 |
+    | assets/flow-matching/fmnist_steps.png | code/flow/fmnist_figs.py | 需要训练：读 `/tmp/flow_fmnist.pt`（`fmnist_fm.py`）；注意这个脚本末尾会重写 `fmnist_results.json` |
+    | assets/flow-matching/fmnist_solvers.png | code/flow/fmnist_figs.py | 同上 |
+    | assets/flow-matching/fmnist_curve.png | code/flow/fmnist_figs.py | 读已有结果：读 `fmnist_train.json`（仓库里有），但和其余图在同一脚本里 |
+  - 在 `code/` 里找不到生成脚本的图片（diffusion-study、ddpm-from-scratch、ddim 的所有 png）：diffusion-study 的 7 张，ddpm-from-scratch 的 7 张，ddim 的 5 张。ddpm-from-scratch 和 ddim 的图没有对应脚本（`code/diffusion/` 只有 src、tests 和 check_env），我没有逐张打开看是否含中文，需要人工确认；英文文章里仍引用原图。
+- 原文疑似有误：
+  - diffusion-study 的 `reverse-process-steps.png` 原图的文字和正文计算不一致，且漏了下标 t；英文图注里已经说明，按原文翻译。
+- 其他：
+  - 指向无编号标题的链接（Stable Diffusion 篇）写成 `/deep-learning/en/stable-diffusion/`，没有锚点。
+  - 指向还没翻译的文章（score-sde, latent-diffusion, dit, stable-diffusion, glossary）的链接目前会 404，链接写成 `/deep-learning/en/<slug>/`。
+  - ddpm-from-scratch 里一处 `.shape == (2, 1, 28,\n 28)` 的折行代码按原文保留。
+  - 代码里超过 95 字符的注释行改成上一行注释或缩短；ddpm-from-scratch 的 summary 缩短到 60 词以内；flow-matching 里几个 docstring 拆成两行，代码本身没有改。
+  - 检查脚本：没有误报；`$$` 数量不一致都是我把公式符号写成了英文单词，已改正。
+  - 我没有运行任何 Python 脚本或实验代码；只运行了 `check_translation.py`、`jekyll build`，以及对改过的画图脚本做 `ast.parse` 语法检查。
