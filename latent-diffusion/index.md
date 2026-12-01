@@ -1,5 +1,5 @@
 ---
-date: 2026-11-27 03:00:00 -0800
+date: 2026-11-27 03:18:00 -0800
 tags: [Diffusion, VAE, LDM, Stable Diffusion]
 keywords: >-
   Latent Diffusion Model, LDM, perceptual compression, semantic compression, autoencoder, KL-reg, VQ-reg, LPIPS, PatchGAN, downsampling factor, scale factor, cross-attention, concatenation conditioning, Stable Diffusion, PyTorch.
@@ -31,7 +31,7 @@ description: "Why latent diffusion runs DDPM inside an autoencoder's latent spac
 2. 冻结它，然后**在 latent 空间里做完全标准的 DDPM**；
 3. 生成时在 latent 里去噪，最后用解码器解码一次得到图像。
 
-扩散的公式、训练目标、采样器一个都没改，改的只是"在哪个空间里扩散"。[Stable Diffusion](/deep-learning/stable-diffusion/) 就是这篇论文的放大版。本文介绍论文的思路、结构图和两阶段训练的细节，并在 CPU 上训练一个 Tiny LDM 作为实验。
+扩散的公式、训练目标、采样器一个都没改，改的只是“在哪个空间里扩散”。[Stable Diffusion](/deep-learning/stable-diffusion/) 就是这篇论文的放大版。本文介绍论文的思路、结构图和两阶段训练的细节，并在 CPU 上训练一个 Tiny LDM 作为实验。
 
 ## 参考资料
 
@@ -89,7 +89,7 @@ description: "Why latent diffusion runs DDPM inside an autoencoder's latent spac
 SD 1.x 的设置：图像 $$512 \times 512 \times 3 = 786{,}432$$ 个数，latent $$64 \times 64 \times 4 = 16{,}384$$ 个数，少了 48 倍。
 
 - **卷积**的计算量大致和空间位置数成正比：$$512^2 / 64^2 = 64$$ 倍。
-- **self-attention**（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-self-attention-单头注意力机制)） 的计算量和 token 数的平方成正比：在 $$64 \times 64$$ 的 latent 上每个位置是一个 token，共 4096 个，一张注意力图有 $$4096^2 \approx 1.7 \times 10^7$$ 个元素；同样做在 $$512 \times 512$$ 的像素上是 $$262{,}144^2 \approx 6.9 \times 10^{10}$$ 个，多 4096 倍，根本算不动。
+- **self-attention**（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-self-attention-单头注意力机制)）的计算量和 token 数的平方成正比：在 $$64 \times 64$$ 的 latent 上每个位置是一个 token，共 4096 个，一张注意力图有 $$4096^2 \approx 1.7 \times 10^7$$ 个元素；同样做在 $$512 \times 512$$ 的像素上是 $$262{,}144^2 \approx 6.9 \times 10^{10}$$ 个，多 4096 倍，根本算不动。
 - **采样** 50 步时，这些开销都要乘 50；而解码器只在最后跑一次。
 
 [第 7 节](#7-实验fashionmnist-上的-tiny-ldm)的小实验里，$$32 \times 32$$ 的图压到 $$4 \times 8 \times 8$$，同一个 U-Net 每步训练快了约 13 倍。
@@ -159,9 +159,9 @@ print(round(s.item(), 2), round((s * z).std().item(), 2))
 
 ### 1.2 感知压缩和语义压缩
 
-论文更深一层的论点是：**一张数字图像里大部分比特对应的是人眼察觉不到的细节**。作者分析了一个训练好的像素空间扩散模型的率失真曲线（rate–distortion，横轴是"用了多少比特"，纵轴是"重建误差"），发现学习过程可以粗略分成两段 [[1]](#ref-1)：
+论文更深一层的论点是：**一张数字图像里大部分比特对应的是人眼察觉不到的细节**。作者分析了一个训练好的像素空间扩散模型的率失真曲线（rate–distortion，横轴是“用了多少比特”，纵轴是“重建误差”），发现学习过程可以粗略分成两段 [[1]](#ref-1)：
 
-- **感知压缩**（perceptual compression）：去掉高频细节，误差下降很多，但学到的"语义"很少；
+- **感知压缩**（perceptual compression）：去掉高频细节，误差下降很多，但学到的“语义”很少；
 - **语义压缩**（semantic compression）：真正的生成模型学的部分，学的是物体、构图、概念之间的关系。
 
 <figure class="ddpm-fig">
@@ -175,7 +175,7 @@ print(round(s.item(), 2), round((s * z).std().item(), 2))
   <rect x="290" y="40" width="410" height="210" fill="#fff7ed" opacity=".8"/>
   <path d="M95,125 C150,165 210,192 290,206 C380,226 520,236 690,240" fill="none" stroke="#2a6fdb" stroke-width="2.5"/>
   <text x="185" y="70" text-anchor="middle" class="lane">语义压缩</text>
-  <text x="185" y="90" text-anchor="middle" class="sm">少量比特决定"画的是什么"</text>
+  <text x="185" y="90" text-anchor="middle" class="sm">少量比特决定“画的是什么”</text>
   <text x="185" y="106" text-anchor="middle" class="sm">交给扩散模型（生成）</text>
   <text x="495" y="70" text-anchor="middle" class="lane">感知压缩</text>
   <text x="495" y="90" text-anchor="middle" class="sm">大量比特只是人眼看不出的高频细节</text>
@@ -187,13 +187,13 @@ print(round(s.item(), 2), round((s * z).std().item(), 2))
 <figcaption>按论文图 2 的思想重画的示意图（不是原数据）。像素空间扩散把两段都放在一个模型里学；LDM 用自编码器先吃掉右边那一大段。</figcaption>
 </figure>
 
-像素空间的扩散模型虽然能通过损失函数"不太在乎"那些不可察觉的细节，但**梯度和网络计算仍然要覆盖每一个像素**。LDM 的想法是把两段分开：先用一个温和的压缩阶段只去掉感知上不重要的信息，再让扩散模型在剩下的、更紧凑的空间里专心学语义。
+像素空间的扩散模型虽然能通过损失函数“不太在乎”那些不可察觉的细节，但**梯度和网络计算仍然要覆盖每一个像素**。LDM 的想法是把两段分开：先用一个温和的压缩阶段只去掉感知上不重要的信息，再让扩散模型在剩下的、更紧凑的空间里专心学语义。
 
 ### 1.3 为什么是二维 latent，而不是一串 token
 
-在 LDM 之前，"先压缩再生成"的路线已经有了：VQ-VAE（见[VAE 篇第 6 节](/deep-learning/generative-models-1-vae/#6-vq-vae离散的-latent)）、VQGAN（见[GAN 篇第 4.6 节](/deep-learning/generative-models-2-gan/#46-vqgan)）、DALL·E 把图像压成离散 token，再用自回归 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)） 生成。但自回归模型要把二维 latent 展平成一维序列，序列越长越难训，所以这些方法被迫**压得很狠**（例如 $$f = 16$$ 甚至 32），图像细节损失严重。
+在 LDM 之前，“先压缩再生成”的路线已经有了：VQ-VAE（见[VAE 篇第 6 节](/deep-learning/generative-models-1-vae/#6-vq-vae离散的-latent)）、VQGAN（见[GAN 篇第 4.6 节](/deep-learning/generative-models-2-gan/#46-vqgan)）、DALL·E 把图像压成离散 token，再用自回归 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）生成。但自回归模型要把二维 latent 展平成一维序列，序列越长越难训，所以这些方法被迫**压得很狠**（例如 $$f = 16$$ 甚至 32），图像细节损失严重。
 
-LDM 的 latent 是**保留空间结构的二维特征图**，生成器是卷积 U-Net，天然擅长处理二维结构，所以可以只做温和的压缩（$$f = 4$$ 或 8），细节保留得好很多。这也意味着 latent 不是"语义向量"：它更像一张低分辨率、多通道的特征图，仍然带着位置、轮廓、颜色这些局部信息。
+LDM 的 latent 是**保留空间结构的二维特征图**，生成器是卷积 U-Net，天然擅长处理二维结构，所以可以只做温和的压缩（$$f = 4$$ 或 8），细节保留得好很多。这也意味着 latent 不是“语义向量”：它更像一张低分辨率、多通道的特征图，仍然带着位置、轮廓、颜色这些局部信息。
 
 > **易错点**
 >
@@ -328,18 +328,18 @@ LDM 的 latent 是**保留空间结构的二维特征图**，生成器是卷积 
 - **可以复用**：同一个自编码器可以给很多个扩散模型用（论文里所有任务都共用几个自编码器，SD 1.x 的各个版本也共用一个 VAE）；
 - **分工清楚**：重建质量和生成质量分开优化、分开评估。
 
-这是工程上的选择，不是数学上的必须；但联合训练会让 latent 空间不稳定，后来的主流工作基本都沿用了"先训 tokenizer，再冻结"的做法。
+这是工程上的选择，不是数学上的必须；但联合训练会让 latent 空间不稳定，后来的主流工作基本都沿用了“先训 tokenizer，再冻结”的做法。
 
 > **易错点**
 >
-> 1. **"VAE（见[VAE 篇第 3 节](/deep-learning/generative-models-1-vae/#3-vae-原理推导)） 只在推理时用"是不对的。** 扩散训练要用编码器把每张训练图变成 $$z_0$$（或者事先缓存），只是它不接收梯度。纯文生图推理才不需要编码器。
-> 2. **起点 $$z_T \sim \mathcal{N}(0, I)$$，终点不是。** 扩散模型负责把高斯噪声变成"像真实 latent 的样本"；解码器只会解码"像真实 latent"的输入。直接把一个高斯样本送进解码器，得到的是一团没有意义的纹理（[第 7 节](#7-实验fashionmnist-上的-tiny-ldm)有图）。
+> 1. **“VAE（见[VAE 篇第 3 节](/deep-learning/generative-models-1-vae/#3-vae-原理推导)）只在推理时用”是不对的。** 扩散训练要用编码器把每张训练图变成 $$z_0$$（或者事先缓存），只是它不接收梯度。纯文生图推理才不需要编码器。
+> 2. **起点 $$z_T \sim \mathcal{N}(0, I)$$，终点不是。** 扩散模型负责把高斯噪声变成“像真实 latent 的样本”；解码器只会解码“像真实 latent”的输入。直接把一个高斯样本送进解码器，得到的是一团没有意义的纹理（[第 7 节](#7-实验fashionmnist-上的-tiny-ldm)有图）。
 
 ## 3. 第一阶段：感知压缩的自编码器
 
 ### 3.1 完整的训练目标
 
-论文的自编码器沿用了 VQGAN 的训练方式。只用 L1 或 L2 这种逐像素损失时，模型会对不确定的高频细节"取平均"，重建结果发糊；所以要再加两项让重建在**感知上**锐利 [[3]](#ref-3)[[4]](#ref-4)：
+论文的自编码器沿用了 VQGAN 的训练方式。只用 L1 或 L2 这种逐像素损失时，模型会对不确定的高频细节“取平均”，重建结果发糊；所以要再加两项让重建在**感知上**锐利 [[3]](#ref-3)[[4]](#ref-4)：
 
 $$
 \mathcal{L}_{\text{AE}} =
@@ -351,7 +351,7 @@ $$
 $$
 
 - **LPIPS 感知损失**：把 $$x$$ 和 $$\tilde x$$ 都送进一个预训练的 VGG，比较多层特征的距离。它在乎轮廓、纹理这些人眼敏感的结构，不要求每个像素都一样。
-- **PatchGAN（见[GAN 篇第 4.4 节](/deep-learning/generative-models-2-gan/#44-图像翻译pix2pixpatchgan-和-cyclegan)） 对抗损失**：判别器不对整张图打一个分，而是对每个局部 patch 打分（输出一张"真假图"）。它逼着解码器生成真实的局部纹理，而不是模糊的平均值。判别器用 hinge 损失，并且训练开始一段时间后才打开（先让重建稳定下来）。
+- **PatchGAN（见[GAN 篇第 4.4 节](/deep-learning/generative-models-2-gan/#44-图像翻译pix2pixpatchgan-和-cyclegan)）对抗损失**：判别器不对整张图打一个分，而是对每个局部 patch 打分（输出一张“真假图”）。它逼着解码器生成真实的局部纹理，而不是模糊的平均值。判别器用 hinge 损失，并且训练开始一段时间后才打开（先让重建稳定下来）。
 - **正则项**：防止 latent 空间的尺度任意漂移，有两种选择，见 [3.2 节](#32-两种正则kl-reg-和-vq-reg)。
 
 对抗项的权重 $$\lambda_{\text{adv}}$$ 不是常数，而是**自适应**地按解码器最后一层上两种梯度的大小比例算出来，让对抗梯度和重建梯度保持同一量级：
@@ -382,7 +382,7 @@ def generator_gan_loss(logits_fake):
 
 ### 3.2 两种正则：KL-reg 和 VQ-reg
 
-论文同时实验了两种正则，对应两类模型（名字里的 KL / VQ 就是指这个） [[1]](#ref-1)：
+论文同时实验了两种正则，对应两类模型（名字里的 KL / VQ 就是指这个）[[1]](#ref-1)：
 
 **KL-reg**：编码器输出一个对角高斯 $$q(z \mid x) = \mathcal{N}(\mu, \operatorname{diag}\sigma^2)$$，用重参数化（见[数学基础第 3.3 节](/deep-learning/math-foundation/#33-重参数化)）采样，加一个对 $$\mathcal{N}(0, I)$$ 的 KL 惩罚：
 
@@ -391,7 +391,7 @@ z = \mu + \sigma \odot \xi,\ \ \xi \sim \mathcal{N}(0, I),\qquad
 \mathcal{L}_{\text{reg}} = \lambda_{\text{KL}} \cdot \tfrac12 \sum \big( \mu^2 + \sigma^2 - 1 - \log \sigma^2 \big)
 $$
 
-和教科书 VAE 不同的是，$$\lambda_{\text{KL}}$$ **非常小**（约 $$10^{-6}$$）。它只起"别让 latent 的尺度跑飞"的作用，并不要求 latent 分布接近标准正态，也不要求解码器能把任意高斯样本解码成好图。所以训练好的 $$\sigma$$ 很小，编码器几乎是确定性的。SD 用的就是这一种（KL-f8，4 通道）。
+和教科书 VAE 不同的是，$$\lambda_{\text{KL}}$$ **非常小**（约 $$10^{-6}$$）。它只起“别让 latent 的尺度跑飞”的作用，并不要求 latent 分布接近标准正态，也不要求解码器能把任意高斯样本解码成好图。所以训练好的 $$\sigma$$ 很小，编码器几乎是确定性的。SD 用的就是这一种（KL-f8，4 通道）。
 
 **VQ-reg**：在解码器里放一个向量量化层，把每个位置的特征换成码本里最近的向量：
 
@@ -399,7 +399,7 @@ $$
 z_q[i, j] = e_k,\quad k = \arg\min_m \| z[i, j] - e_m \|_2
 $$
 
-它和 VQGAN 的区别在于：**量化（见[高效推理第 5 节](/deep-learning/efficient-inference/#5-量化)）层被"吸收"进了解码器**。扩散模型操作的是量化**之前**的连续 latent $$z$$，量化只在解码时发生。这样扩散仍然在连续空间里进行，同时量化层起到了正则的作用。
+它和 VQGAN 的区别在于：**量化（见[高效推理第 5 节](/deep-learning/efficient-inference/#5-量化)）层被“吸收”进了解码器**。扩散模型操作的是量化**之前**的连续 latent $$z$$，量化只在解码时发生。这样扩散仍然在连续空间里进行，同时量化层起到了正则的作用。
 
 ```python
 class VectorQuantizer(nn.Module):
@@ -504,11 +504,11 @@ def autoencoder_loss(model, x, kl_weight=1e-6):
 
 ## 4. 压缩倍数 f 怎么选
 
-$$f$$ 越大，latent 越小，扩散越便宜；但压得越狠，自编码器丢的信息越多，生成质量的上限越低。论文在类别条件 ImageNet 上用相同的参数量和训练步数比较了 $$f \in \{1, 2, 4, 8, 16, 32\}$$（$$f = 1$$ 就是像素空间扩散） [[1]](#ref-1)：
+$$f$$ 越大，latent 越小，扩散越便宜；但压得越狠，自编码器丢的信息越多，生成质量的上限越低。论文在类别条件 ImageNet 上用相同的参数量和训练步数比较了 $$f \in \{1, 2, 4, 8, 16, 32\}$$（$$f = 1$$ 就是像素空间扩散）[[1]](#ref-1)：
 
 - **$$f = 1, 2$$ 训练进展慢**：大部分感知压缩的工作还留给扩散模型做，算力花在了像素级细节上；
 - **$$f = 32$$ 质量停滞**：第一阶段压得太狠，细节在自编码器里就丢了，扩散模型再好也补不回来；
-- **$$f = 4 \sim 16$$ 效率和质量平衡得最好**；训练 200 万步后，$$f = 8$$ 和像素空间（$$f = 1$$）的 FID（见[评测指标篇第 4 节](/deep-learning/metrics/#4-fid)） 差了 38；
+- **$$f = 4 \sim 16$$ 效率和质量平衡得最好**；训练 200 万步后，$$f = 8$$ 和像素空间（$$f = 1$$）的 FID（见[评测指标篇第 4 节](/deep-learning/metrics/#4-fid)）差了 38；
 - 结论：**$$f = 4$$ 和 $$f = 8$$** 是最好的选择。SD 选了 $$f = 8$$、4 通道。
 
 latent 的通道数 $$c$$ 也要配合 $$f$$ 选：$$f$$ 越大，每个位置要装的信息越多，通道数也要多一些（论文里 $$f = 4$$ 配 3 通道，$$f = 8$$ 配 4 通道，$$f = 16$$ 配 8 或 16 通道等）。
@@ -526,7 +526,7 @@ latent 的通道数 $$c$$ 也要配合 $$f$$ 选：$$f$$ 越大，每个位置�
 | 4 | $$4 \times 8 \times 8$$ | 256（压缩 4 倍） | 26.0 dB |
 | 8 | $$4 \times 4 \times 4$$ | 64（压缩 16 倍） | 22.1 dB |
 
-$$f = 2$$ 几乎无损，但 latent 的元素数和原图一样多，等于没省算力；$$f = 8$$ 时 "Lee" 字样、格子纹理都没了，这些细节**扩散模型再好也生成不出来**。$$f = 4$$ 丢掉了最细的纹理（这里只用了 L1 损失，所以偏糊），但保留了形状和大部分明暗，[第 7 节](#7-实验fashionmnist-上的-tiny-ldm)就用它。
+$$f = 2$$ 几乎无损，但 latent 的元素数和原图一样多，等于没省算力；$$f = 8$$ 时 “Lee” 字样、格子纹理都没了，这些细节**扩散模型再好也生成不出来**。$$f = 4$$ 丢掉了最细的纹理（这里只用了 L1 损失，所以偏糊），但保留了形状和大部分明暗，[第 7 节](#7-实验fashionmnist-上的-tiny-ldm)就用它。
 
 ## 5. 第二阶段：在 latent 里做扩散
 
@@ -551,7 +551,7 @@ $$
 \mathcal{L}_{\text{LDM}} = \mathbb{E}_{\mathcal{E}(x), y, \epsilon, t}\Big[ \big\| \epsilon - \epsilon_\theta\big(z_t, t, \tau_\theta(y)\big) \big\|_2^2 \Big]
 $$
 
-噪声调度（见[DDPM 篇第 3 节](/deep-learning/ddpm-from-scratch/#3-噪声调度noise-schedule)）、时间步采样、CFG（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)）、DDPM/DDIM（见[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)） 采样器全部原样照搬。代码层面的变化只有四处：
+噪声调度（见[DDPM 篇第 3 节](/deep-learning/ddpm-from-scratch/#3-噪声调度noise-schedule)）、时间步采样、CFG（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)）、DDPM/DDIM（见[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)）采样器全部原样照搬。代码层面的变化只有四处：
 
 1. 训练前（或训练中、不求梯度地）用编码器得到 $$z_0$$；
 2. U-Net 的输入、输出通道数是 latent 通道数（例如 4），不是 RGB 的 3；
@@ -560,7 +560,7 @@ $$
 
 ### 5.2 latent 缩放因子
 
-扩散的前向过程默认数据大致是**单位方差**：只有这样 $$z_T = \sqrt{\bar\alpha_T} z_0 + \sqrt{1 - \bar\alpha_T}\epsilon$$ 在 $$t = T$$ 时才接近 $$\mathcal{N}(0, I)$$，噪声调度在各个时间步上的"信噪比（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-信噪比snr和误差放大)）"也才和像素空间时的设计一致。但 KL 权重那么小，编码器输出的 latent 方差可以是任意的（SD 的 VAE 约为 $$5.5^2$$）。
+扩散的前向过程默认数据大致是**单位方差**：只有这样 $$z_T = \sqrt{\bar\alpha_T} z_0 + \sqrt{1 - \bar\alpha_T}\epsilon$$ 在 $$t = T$$ 时才接近 $$\mathcal{N}(0, I)$$，噪声调度在各个时间步上的“信噪比（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-信噪比snr和误差放大)）”也才和像素空间时的设计一致。但 KL 权重那么小，编码器输出的 latent 方差可以是任意的（SD 的 VAE 约为 $$5.5^2$$）。
 
 论文的做法（附录里针对 KL 模型）是：在第一批训练数据上估计 latent 的标准差 $$\hat\sigma$$，然后
 
@@ -643,7 +643,7 @@ $$
 \operatorname{Attention}(Q, K, V) = \operatorname{softmax}\!\Big( \frac{Q K^\top}{\sqrt d} \Big) \cdot V
 $$
 
-**Query 来自图像特征，Key 和 Value 来自条件**：每个空间位置去条件的 $$M$$ 个 token 里"查"自己需要的信息。输出和 $$\varphi_i(z_t)$$ 同形状，以残差（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)）形式加回去。实际实现里它是 Transformer block 的一部分（self-attention → cross-attention → 前馈），完整代码见 [SD 篇 5.5 节和 6.2～6.4 节](/deep-learning/stable-diffusion/)。
+**Query 来自图像特征，Key 和 Value 来自条件**：每个空间位置去条件的 $$M$$ 个 token 里“查”自己需要的信息。输出和 $$\varphi_i(z_t)$$ 同形状，以残差（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)）形式加回去。实际实现里它是 Transformer block 的一部分（self-attention → cross-attention → 前馈），完整代码见 [SD 篇 5.5 节和 6.2～6.4 节](/deep-learning/stable-diffusion/)。
 
 $$\tau_\theta$$ 随任务变化：
 
@@ -690,7 +690,7 @@ class ConcatConditionedUNet(nn.Module):
 > 1. **cross-attention 里 Q 来自图像、K/V 来自条件，反过来就错了。** 输出要和图像特征同形状才能加回去，所以 Query 必须来自图像。
 > 2. **拼接时只改输入通道，不改输出通道。** 网络仍然只预测 latent 的噪声；条件通道不加噪。
 > 3. **拼接的条件要先对齐到 latent 分辨率。** 条件是 $$512^2$$ 的图、latent 是 $$64^2$$ 时，要先下采样（或者像 inpainting 那样先编码进 latent 空间）。
-> 4. **"开关"不是二选一的硬规定。** 同一个模型可以两种都用：例如 SD inpainting 用拼接给遮挡信息，同时用 cross-attention 给文本。
+> 4. **“开关”不是二选一的硬规定。** 同一个模型可以两种都用：例如 SD inpainting 用拼接给遮挡信息，同时用 cross-attention 给文本。
 
 ## 7. 实验：FashionMNIST 上的 Tiny LDM
 
@@ -711,7 +711,7 @@ class ConcatConditionedUNet(nn.Module):
   <figcaption>左边是输入图，右边是编码器均值 μ 的 4 个通道（8×8，红正蓝负）。</figcaption>
 </figure>
 
-latent 不是什么抽象的语义向量：每个通道都是一张 $$8 \times 8$$ 的"特征图"，能直接看出鞋、上衣、裤子的轮廓。这就是 [1.3 节](#13-为什么是二维-latent而不是一串-token)说的"保留空间结构的二维 latent"，所以去噪网络仍然可以用卷积 U-Net。
+latent 不是什么抽象的语义向量：每个通道都是一张 $$8 \times 8$$ 的“特征图”，能直接看出鞋、上衣、裤子的轮廓。这就是 [1.3 节](#13-为什么是二维-latent而不是一串-token)说的“保留空间结构的二维 latent”，所以去噪网络仍然可以用卷积 U-Net。
 
 整个训练集的 latent 标准差是 0.70，所以缩放因子 $$s = 1/0.70 \approx 1.43$$。这里 latent 的尺度本来就不大；SD 的 VAE 是 5.5，漏乘 $$s$$ 就是数量级的错误。
 
@@ -730,23 +730,23 @@ latent 不是什么抽象的语义向量：每个通道都是一张 $$8 \times 8
 | 生成 80 张（DDIM 50 步 + CFG） | 13.0 秒 | **1.1 秒**，另加解码 0.16 秒 |
 
 - **速度**：U-Net 处理的空间位置从 1024 个变成 64 个，同样的网络每步快了 13 倍。解码器只在最后跑一次，开销可以忽略。
-- **质量**：同样 3000 步，latent 版已经是清晰可辨的衣服、裤子、鞋；像素版还是一堆高频的条纹和噪点，明显没训够。这就是 [1.2 节](#12-感知压缩和语义压缩)说的"感知压缩已经被自编码器做完了"：扩散模型在 latent 里只需要学"什么类别、什么形状"，而像素版要同时学形状和每个像素的纹理。
-- **代价**：latent 版的结果偏平滑，纹理细节少，因为自编码器（只用了 L1）本身就重建不出细纹理（见[第 4 节](#4-压缩倍数-f-怎么选) $$f = 4$$ 那一行）。这正是 [9.1 节](#91-代价自编码器是质量的上限)说的"自编码器是质量的上限"；加上 LPIPS 和对抗损失会好很多。
+- **质量**：同样 3000 步，latent 版已经是清晰可辨的衣服、裤子、鞋；像素版还是一堆高频的条纹和噪点，明显没训够。这就是 [1.2 节](#12-感知压缩和语义压缩)说的“感知压缩已经被自编码器做完了”：扩散模型在 latent 里只需要学“什么类别、什么形状”，而像素版要同时学形状和每个像素的纹理。
+- **代价**：latent 版的结果偏平滑，纹理细节少，因为自编码器（只用了 L1）本身就重建不出细纹理（见[第 4 节](#4-压缩倍数-f-怎么选) $$f = 4$$ 那一行）。这正是 [9.1 节](#91-代价自编码器是质量的上限)说的“自编码器是质量的上限”；加上 LPIPS 和对抗损失会好很多。
 
 注意两边的训练 loss（latent 版末尾约 0.19，像素版约 0.07）**不能直接比**：它们是不同空间里的噪声预测误差，像素图大面积是纯黑背景，噪声很好预测，所以数值偏低。比较要看生成结果。
 
-### 7.3 解码器自己不会"生成"
+### 7.3 解码器自己不会“生成”
 
 <figure class="ddpm-fig">
   <img src="/deep-learning/assets/latent-diffusion/decode_noise_vs_sample.png" alt="直接解码高斯噪声与解码扩散生成的 latent">
   <figcaption>上：把 N(0, I) 的随机 latent 直接送进解码器；下：扩散模型从同样分布的噪声出发、去噪后再解码。</figcaption>
 </figure>
 
-直接解码高斯噪声只能得到一团没有意义的纹理。KL 权重只有 $$10^{-6}$$，真实 latent 的分布离标准正态差得很远，解码器只"认识"真实 latent。把噪声变成"像真实 latent 的东西"是扩散模型的工作，这也是 [2.2 节](#22-两阶段训练和推理)易错点 2 的直观版本。
+直接解码高斯噪声只能得到一团没有意义的纹理。KL 权重只有 $$10^{-6}$$，真实 latent 的分布离标准正态差得很远，解码器只“认识”真实 latent。把噪声变成“像真实 latent 的东西”是扩散模型的工作，这也是 [2.2 节](#22-两阶段训练和推理)易错点 2 的直观版本。
 
 > **易错点（实验）**
 >
-> 1. **分辨率要先对齐。** 28×28 下采样两次是 7×7，再进 U-Net 的下采样就不整除了；所以先补到 32×32 再编码。真实场景里图像边长要是"自编码器下采样倍数 × U-Net 下采样倍数"的整数倍，SD 1.x 是 64 的倍数。
+> 1. **分辨率要先对齐。** 28×28 下采样两次是 7×7，再进 U-Net 的下采样就不整除了；所以先补到 32×32 再编码。真实场景里图像边长要是“自编码器下采样倍数 × U-Net 下采样倍数”的整数倍，SD 1.x 是 64 的倍数。
 > 2. **latent 要缓存，不要每步重新编码。** 这里事先把 6 万张图的 $$(\mu, \log\sigma^2)$$ 算好存下来，训练时只做一次重参数化采样；否则每步都要过一次编码器，latent 版的速度优势会被吃掉一大块。
 > 3. **对照组要控制变量。** 同一个 U-Net、同样的步数、同样的采样设置，只换输入空间；否则速度和质量的差别说明不了问题。
 
@@ -773,13 +773,13 @@ Stable Diffusion 1.x 是论文作者和 Stability AI、Runway 合作，把文生
 | 分辨率 | $$256^2$$ | $$512^2$$（latent $$64^2$$） |
 | 采样 | DDIM + CFG | 同左，以及后来更快的各种 scheduler |
 
-最重要的变化是**换成了冻结的 CLIP（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)） 文本编码器**：它已经在大量图文对上学会了把文字映射到视觉语义，比从头训一个 Transformer 好得多，也省掉了文本编码器的训练成本。各个模块的逐层实现见 [Stable Diffusion 篇](/deep-learning/stable-diffusion/)；在冻结的 SD 上加空间控制见 [ControlNet 篇](/deep-learning/controlnet/)。
+最重要的变化是**换成了冻结的 CLIP（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)）文本编码器**：它已经在大量图文对上学会了把文字映射到视觉语义，比从头训一个 Transformer 好得多，也省掉了文本编码器的训练成本。各个模块的逐层实现见 [Stable Diffusion 篇](/deep-learning/stable-diffusion/)；在冻结的 SD 上加空间控制见 [ControlNet 篇](/deep-learning/controlnet/)。
 
 ## 9. 代价和后续发展
 
 ### 9.1 代价：自编码器是质量的上限
 
-LDM 的整条链路是 $$x \to z \to \tilde x$$。即使扩散模型完美地生成了一个"真实 latent"，解码出来的图也只能和自编码器的重建一样好：
+LDM 的整条链路是 $$x \to z \to \tilde x$$。即使扩散模型完美地生成了一个“真实 latent”，解码出来的图也只能和自编码器的重建一样好：
 
 - 很小的文字、远处的人脸、手指这类细节容易在 $$f = 8$$ 的压缩里丢掉；
 - 高频纹理变软、局部颜色偏移、自编码器特有的伪影。
@@ -789,7 +789,7 @@ LDM 的整条链路是 $$x \to z \to \tilde x$$。即使扩散模型完美地生
 ### 9.2 后来的发展
 
 - **更好的自编码器**：SDXL 重新训练了 VAE；SD 3、FLUX 把 latent 通道从 4 加到 16，显著改善了文字和细节的重建；
-- **换掉 U-Net**：DiT（见[DiT 篇第 2 节](/deep-learning/dit/#2-整体结构和前向过程)） 及其后续（SD 3、FLUX、Sora 类视频模型）在同样的 latent 空间里用 Transformer 做去噪，"先压缩再扩散"的框架没变；
+- **换掉 U-Net**：DiT（见[DiT 篇第 2 节](/deep-learning/dit/#2-整体结构和前向过程)）及其后续（SD 3、FLUX、Sora 类视频模型）在同样的 latent 空间里用 Transformer 做去噪，“先压缩再扩散”的框架没变；
 - **视频**：时空自编码器把视频在时间和空间上一起压缩，再在 3D latent 里扩散；
 - **回到像素空间**：也有工作用更好的网络结构和训练技巧直接在像素空间做高分辨率扩散，以避开自编码器的瓶颈。
 

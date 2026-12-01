@@ -1,5 +1,5 @@
 ---
-date: 2025-01-01 00:00:00 -0800
+date: 2026-11-04 21:50:00 -0800
 tags: [Math]
 keywords: >-
   probability, Bayes rule, conditional expectation, Monte Carlo, Gaussian distribution, reparameterization, change of variables, Jacobian, entropy, cross entropy, KL divergence, maximum likelihood, Jensen inequality, ELBO, score function, Langevin dynamics, Tweedie formula, ODE, Euler method, trace, SVD, low rank.
@@ -23,8 +23,8 @@ description: "The math behind the generative-model posts: probability, expectati
 - <a id="ref-3"></a>**[3] 矩阵公式速查**：Petersen, Pedersen. *The Matrix Cookbook*. 2012. [math.uwaterloo.ca/~hwolkowi/matrixcookbook.pdf](https://www.math.uwaterloo.ca/~hwolkowi/matrixcookbook.pdf)。迹、行列式、二次型期望、高斯 KL 等公式都可以在这里查到。
 - <a id="ref-4"></a>**[4] Score 函数和 Langevin 采样**：Song. *Generative Modeling by Estimating Gradients of the Data Distribution*. 博客，2021. [yang-song.net/blog/2021/score](https://yang-song.net/blog/2021/score/)。从 score 讲到 score-based 扩散模型，配图直观。
 - <a id="ref-5"></a>**[5] Score matching 原论文**：Hyvärinen. *Estimation of Non-Normalized Statistical Models by Score Matching*. JMLR, 2005. 说明为什么不知道归一化常数也能学 score。
-- <a id="ref-6"></a>**[6] Tweedie 公式**：Efron. *Tweedie's Formula and Selection Bias*. JASA, 2011. [第 8.4 节](#84-tweedie-公式预测噪声等价于估计-score)"预测噪声等价于估计 score"的出处。
-- <a id="ref-7"></a>**[7] KL 散度的直观解释**：Count Bayesie. *Kullback-Leibler Divergence Explained*. 2017. [countbayesie.com](https://www.countbayesie.com/blog/2017/5/9/kullback-leibler-divergence-explained)。用一个具体例子解释"用 q 近似 p 损失多少信息"。
+- <a id="ref-6"></a>**[6] Tweedie 公式**：Efron. *Tweedie's Formula and Selection Bias*. JASA, 2011. [第 8.4 节](#84-tweedie-公式预测噪声等价于估计-score)“预测噪声等价于估计 score”的出处。
+- <a id="ref-7"></a>**[7] KL 散度的直观解释**：Count Bayesie. *Kullback-Leibler Divergence Explained*. 2017. [countbayesie.com](https://www.countbayesie.com/blog/2017/5/9/kullback-leibler-divergence-explained)。用一个具体例子解释“用 q 近似 p 损失多少信息”。
 - <a id="ref-8"></a>**[8] 两个高斯之间的 KL**：*KL divergence between two univariate Gaussians*. Cross Validated. [stats.stackexchange.com/questions/7440](https://stats.stackexchange.com/questions/7440/kl-divergence-between-two-univariate-gaussians)。[第 5.4 节](#54-两个高斯之间的-kl)一维情形的推导参考了这里的回答。
 
 ## 背景
@@ -62,7 +62,7 @@ description: "The math behind the generative-model posts: probability, expectati
 
 ## 1. 概率基础
 
-生成模型的目标是学习数据的概率分布，并从中采样。本节介绍描述概率分布的基本工具：如何描述一个随机变量（1.1），多个变量之间如何关联（1.2），已知一个变量时如何推断另一个（1.3），两个常被混淆的概念"概率"和"似然"（1.4），以及扩散模型用到的马尔可夫链（1.5）。
+生成模型的目标是学习数据的概率分布，并从中采样。本节介绍描述概率分布的基本工具：如何描述一个随机变量（1.1），多个变量之间如何关联（1.2），已知一个变量时如何推断另一个（1.3），两个常被混淆的概念“概率”和“似然”（1.4），以及扩散模型用到的马尔可夫链（1.5）。
 
 ### 1.1 概率质量、概率密度和累积分布
 
@@ -95,7 +95,7 @@ $$
 
 ### 1.2 联合、边缘和条件分布
 
-一个模型里通常不止一个随机变量，例如 VAE（见[VAE 篇第 3 节](/deep-learning/generative-models-1-vae/#3-vae-原理推导)） 里有图像 $$x$$ 和隐变量 $$z$$。描述多个变量需要三种分布。
+一个模型里通常不止一个随机变量，例如 VAE（见[VAE 篇第 3 节](/deep-learning/generative-models-1-vae/#3-vae-原理推导)）里有图像 $$x$$ 和隐变量 $$z$$。描述多个变量需要三种分布。
 
 两个变量的**联合分布** $$p(x, z)$$ 描述它们同时取某些值的可能性。由它可以得到另外两种分布。
 
@@ -121,7 +121,7 @@ $$
 p(x, z) = p(x \mid z)\,p(z), \qquad p(x_1, \dots, x_n) = p(x_1)\prod_{i=2}^{n} p(x_i \mid x_1, \dots, x_{i-1}). \tag{3}
 $$
 
-链式法则是自回归模型（PixelRNN、GPT）的基础：一张图或一句话的概率，等于逐个元素在"已经生成的部分"条件下的概率连乘。
+链式法则是自回归模型（PixelRNN、GPT）的基础：一张图或一句话的概率，等于逐个元素在“已经生成的部分”条件下的概率连乘。
 
 **独立**指知道 $$x$$ 对 $$z$$ 没有任何信息。数学上表示为联合分布等于边缘分布之积，等价于条件分布等于边缘分布：
 
@@ -139,7 +139,7 @@ $$
 
 ### 1.3 贝叶斯公式
 
-贝叶斯公式回答"观察到 $$x$$ 之后，$$z$$ 的分布变成了什么"。它由乘法法则 $$p(x, z) = p(x \mid z)\,p(z) = p(z \mid x)\,p(x)$$ 直接得到：
+贝叶斯公式回答“观察到 $$x$$ 之后，$$z$$ 的分布变成了什么”。它由乘法法则 $$p(x, z) = p(x \mid z)\,p(z) = p(z \mid x)\,p(x)$$ 直接得到：
 
 <span id="eq-4"></span>
 
@@ -157,12 +157,12 @@ $$
 
 ### 1.4 概率与似然
 
-"概率"和"似然"指的是同一个式子 $$p(x \mid \theta)$$，区别在于把哪个量看作变量：
+“概率”和“似然”指的是同一个式子 $$p(x \mid \theta)$$，区别在于把哪个量看作变量：
 
 - 固定参数 $$\theta$$，把它看成 $$x$$ 的函数：这是**概率**（密度），对 $$x$$ 积分等于 1。
 - 固定观测到的数据 $$x$$，把它看成 $$\theta$$ 的函数：这是**似然**（likelihood），记作 $$L(\theta) = p(x \mid \theta)$$。它对 $$\theta$$ 积分一般不等于 1，所以不是 $$\theta$$ 的概率分布。
 
-"最大似然估计"就是在第二种读法下找让 $$L(\theta)$$ 最大的 $$\theta$$，即"哪个参数最能解释已经看到的数据"，见 [第 6 节](#6-最大似然估计)。
+“最大似然估计”就是在第二种读法下找让 $$L(\theta)$$ 最大的 $$\theta$$，即“哪个参数最能解释已经看到的数据”，见 [第 6 节](#6-最大似然估计)。
 
 ### 1.5 马尔可夫链
 
@@ -250,7 +250,7 @@ $$
 \operatorname{Cov}(X, Y) = \mathbb{E}\big[(X - \mathbb{E}X)(Y - \mathbb{E}Y)\big].
 $$
 
-所以**方差可以直接相加的前提是两者不相关**（独立一定不相关）。DDPM 里"两次加噪合成一次"能成立，正是因为每一步的噪声互相独立。
+所以**方差可以直接相加的前提是两者不相关**（独立一定不相关）。DDPM 里“两次加噪合成一次”能成立，正是因为每一步的噪声互相独立。
 
 对多维变量 $$x \in \mathbb{R}^d$$，方差推广为**协方差矩阵**。它的对角线是各维度的方差，非对角线是两两之间的协方差：
 
@@ -277,7 +277,7 @@ print(x.var() + y.var())                            # 约 1.89，漏掉协方差
 
 ### 2.3 条件期望
 
-条件期望是"已知 $$Y = y$$ 时 $$X$$ 的平均值"。它的结果随 $$y$$ 而变，所以是 $$y$$ 的函数：
+条件期望是“已知 $$Y = y$$ 时 $$X$$ 的平均值”。它的结果随 $$y$$ 而变，所以是 $$y$$ 的函数：
 
 $$
 \mathbb{E}[X \mid Y = y] = \int x\,p(x \mid y)\,dx.
@@ -305,7 +305,7 @@ $$
 g^*(Y) = \mathbb{E}[X \mid Y].
 $$
 
-这条性质解释了扩散模型为什么用 MSE 训练。网络 $$\epsilon_\theta(x_t, t)$$ 用 MSE 去拟合噪声 $$\epsilon$$，最优解就是 $$\mathbb{E}[\epsilon \mid x_t]$$，即"看到 $$x_t$$ 后对噪声的最佳猜测"。所以模型学到的是一个**平均值**，在不确定的地方会输出模糊的结果。[第 8.4 节](#84-tweedie-公式预测噪声等价于估计-score) 会把它和 score 联系起来。
+这条性质解释了扩散模型为什么用 MSE 训练。网络 $$\epsilon_\theta(x_t, t)$$ 用 MSE 去拟合噪声 $$\epsilon$$，最优解就是 $$\mathbb{E}[\epsilon \mid x_t]$$，即“看到 $$x_t$$ 后对噪声的最佳猜测”。所以模型学到的是一个**平均值**，在不确定的地方会输出模糊的结果。[第 8.4 节](#84-tweedie-公式预测噪声等价于估计-score) 会把它和 score 联系起来。
 
 ```python
 # x0 等概率取 ±1，观测 xt = x0 + 0.5·噪声。E[x0 | xt] = tanh(xt / 0.25)
@@ -328,7 +328,7 @@ $$
 
 这个估计是无偏的，误差的标准差按 $$1/\sqrt{n}$$ 缩小，和维度无关。
 
-训练时每个 mini-batch 的平均损失，就是对"整个数据集上的期望损失"的蒙特卡洛估计；扩散模型每个样本只随机抽一个时间步 $$t$$ 和一份噪声 $$\epsilon$$，也是同样的道理。
+训练时每个 mini-batch 的平均损失，就是对“整个数据集上的期望损失”的蒙特卡洛估计；扩散模型每个样本只随机抽一个时间步 $$t$$ 和一份噪声 $$\epsilon$$，也是同样的道理。
 
 ```python
 for n in [100, 10_000, 1_000_000]:
@@ -337,7 +337,7 @@ for n in [100, 10_000, 1_000_000]:
 
 ## 3. 高斯分布
 
-高斯分布（正态分布）是生成模型里最常用的分布：扩散模型加的噪声、VAE 的隐变量先验、Flow Matching（见[Flow Matching 篇第 3 节](/deep-learning/flow-matching/#3-flow-matching)） 的起点都是标准高斯。它好用的原因是一组非常简洁的性质：线性变换后仍是高斯，独立高斯相加仍是高斯，高斯乘高斯仍是高斯。本节依次介绍定义（3.1）、均值和方差（3.2）、重参数化（3.3）、两条组合性质（3.4、3.5），以及高维高斯一个反直觉的特点（3.6）。
+高斯分布（正态分布）是生成模型里最常用的分布：扩散模型加的噪声、VAE 的隐变量先验、Flow Matching（见[Flow Matching 篇第 3 节](/deep-learning/flow-matching/#3-flow-matching)）的起点都是标准高斯。它好用的原因是一组非常简洁的性质：线性变换后仍是高斯，独立高斯相加仍是高斯，高斯乘高斯仍是高斯。本节依次介绍定义（3.1）、均值和方差（3.2）、重参数化（3.3）、两条组合性质（3.4、3.5），以及高维高斯一个反直觉的特点（3.6）。
 
 ### 3.1 定义
 
@@ -367,7 +367,7 @@ $$
 \log p(x) = -\frac{1}{2\sigma^2}\lVert x - \mu \rVert^2 - \frac{d}{2}\log(2\pi\sigma^2). \tag{13}
 $$
 
-第一项就是均方误差。这就是"高斯似然 ⇔ MSE 损失"的来源（[第 6 节](#6-最大似然估计)）。
+第一项就是均方误差。这就是“高斯似然 ⇔ MSE 损失”的来源（[第 6 节](#6-最大似然估计)）。
 
 ### 3.2 标准高斯的均值和方差
 
@@ -433,7 +433,7 @@ $$
 x \sim \mathcal{N}(\mu, \sigma^2 I) \quad\Longleftrightarrow\quad x = \mu + \sigma\,\epsilon,\quad \epsilon \sim \mathcal{N}(0, I). \tag{14}
 $$
 
-它的意义在于："从一个依赖参数的分布中采样"这一步本身不可导，改写后变成了"对一个固定的噪声做可导的变换"，梯度可以穿过 $$\mu$$ 和 $$\sigma$$ 传回网络。VAE 的编码器（[VAE 第 3.4 节](/deep-learning/generative-models-1-vae/#34-reparameterization-trick-重参数化)）和扩散模型的加噪（`mu + sigma * torch.randn_like(x)`）都写成这个形式。
+它的意义在于：“从一个依赖参数的分布中采样”这一步本身不可导，改写后变成了“对一个固定的噪声做可导的变换”，梯度可以穿过 $$\mu$$ 和 $$\sigma$$ 传回网络。VAE 的编码器（[VAE 第 3.4 节](/deep-learning/generative-models-1-vae/#34-reparameterization-trick-重参数化)）和扩散模型的加噪（`mu + sigma * torch.randn_like(x)`）都写成这个形式。
 
 ```python
 Sigma = torch.tensor([[2.0, 0.6], [0.6, 1.0]]); mu = torch.tensor([1.0, -2.0])
@@ -452,7 +452,7 @@ $$
 a + b \sim \mathcal{N}(\mu_1 + \mu_2,\ \sigma_1^2 + \sigma_2^2). \tag{15}
 $$
 
-均值、方差相加来自 [式 (5)](#eq-5) 和 [式 (7)](#eq-7)；"和仍然是高斯"是高斯分布的特殊性质，一般分布相加后形状会变。
+均值、方差相加来自 [式 (5)](#eq-5) 和 [式 (7)](#eq-7)；“和仍然是高斯”是高斯分布的特殊性质，一般分布相加后形状会变。
 
 扩散模型中最常用的形式是两份独立噪声的线性组合：
 
@@ -470,7 +470,7 @@ $$
 
 ### 3.5 两个高斯相乘：配方
 
-贝叶斯推断中经常出现"高斯先验 × 高斯似然"，结果仍是高斯，均值和方差可以用**配方**（completing the square）直接读出来。
+贝叶斯推断中经常出现“高斯先验 × 高斯似然”，结果仍是高斯，均值和方差可以用**配方**（completing the square）直接读出来。
 
 设先验 $$x \sim \mathcal{N}(m_0, v_0)$$，观测 $$y \mid x \sim \mathcal{N}(x, v_1)$$。由 [贝叶斯公式 (4)](#eq-4)，后验正比于两个高斯密度的乘积，指数部分是 $$x$$ 的二次函数：
 
@@ -503,7 +503,7 @@ w = torch.softmax(-(grid - m0)**2 / (2*v0) - (y - grid)**2 / (2*v1), 0)
 print((w * grid).sum(), (w * (grid - m_post)**2).sum())   # 1.3333, 0.3333
 ```
 
-### 3.6 高维高斯集中在一个"球壳"上
+### 3.6 高维高斯集中在一个“球壳”上
 
 直觉上，高斯样本应该集中在密度最大的原点附近，但在高维时恰恰相反。$$\epsilon \sim \mathcal{N}(0, I_d)$$ 的模长平方是 $$d$$ 个独立的 $$\epsilon_i^2$$ 之和，每个的期望都是 1，所以
 
@@ -562,11 +562,11 @@ print(p_formula, p_true)                           # 都是 0.2039
 
 ## 5. 信息论：熵、交叉熵与 KL 散度
 
-训练生成模型，本质上是让模型分布 $$q$$ 接近数据分布 $$p$$，这需要一个衡量"两个分布差多少"的量，信息论提供了这类工具。本节从熵讲起（5.1），引出最常用的 KL 散度（5.2）及其两个方向的区别（5.3），推导两个高斯之间 KL 的闭式解（5.4），最后介绍 GAN（见[GAN 篇第 2 节](/deep-learning/generative-models-2-gan/#2-gan-原理和推导)） 用到的 JS 散度（5.5）。
+训练生成模型，本质上是让模型分布 $$q$$ 接近数据分布 $$p$$，这需要一个衡量“两个分布差多少”的量，信息论提供了这类工具。本节从熵讲起（5.1），引出最常用的 KL 散度（5.2）及其两个方向的区别（5.3），推导两个高斯之间 KL 的闭式解（5.4），最后介绍 GAN（见[GAN 篇第 2 节](/deep-learning/generative-models-2-gan/#2-gan-原理和推导)）用到的 JS 散度（5.5）。
 
 ### 5.1 熵和交叉熵
 
-一个事件的概率越小，它发生时带来的"信息量"越大，定义为 $$-\log p(x)$$。信息量的期望就是分布的**熵**：
+一个事件的概率越小，它发生时带来的“信息量”越大，定义为 $$-\log p(x)$$。信息量的期望就是分布的**熵**：
 
 <span id="eq-18"></span>
 
@@ -576,7 +576,7 @@ $$
 
 熵衡量分布的不确定性：均匀分布的熵最大，确定性分布的熵为 0。
 
-**交叉熵**（见[神经网络基础第 2.2 节](/deep-learning/nn-basics/#22-交叉熵与-one-hot)）是"数据来自 $$p$$，却用 $$q$$ 来编码"时的平均信息量：
+**交叉熵**（见[神经网络基础第 2.2 节](/deep-learning/nn-basics/#22-交叉熵与-one-hot)）是“数据来自 $$p$$，却用 $$q$$ 来编码”时的平均信息量：
 
 <span id="eq-19"></span>
 
@@ -584,7 +584,7 @@ $$
 H(p, q) = -\mathbb{E}_{x \sim p}[\log q(x)]. \tag{19}
 $$
 
-分类任务的交叉熵损失就是这个量：$$p$$ 是 one-hot 的真实标签，$$q$$ 是模型输出的 softmax（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)） 概率。此时求和中只有正确类别 $$y$$ 一项不为 0：
+分类任务的交叉熵损失就是这个量：$$p$$ 是 one-hot 的真实标签，$$q$$ 是模型输出的 softmax（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)）概率。此时求和中只有正确类别 $$y$$ 一项不为 0：
 
 $$
 H(p, q) = -\log q(y),
@@ -619,7 +619,7 @@ print(KL, (q * (q / p).log()).sum())               # 0.0499 vs 0.0541，不对�
 
 ### 5.3 前向 KL 与反向 KL
 
-由于 KL 不对称，"用 $$q$$ 拟合 $$p$$"时把哪个分布放在前面，结果会完全不同。用一个简单的分布 $$q$$（例如单个高斯）去拟合复杂的 $$p$$（例如双峰）时：
+由于 KL 不对称，“用 $$q$$ 拟合 $$p$$”时把哪个分布放在前面，结果会完全不同。用一个简单的分布 $$q$$（例如单个高斯）去拟合复杂的 $$p$$（例如双峰）时：
 
 - **前向 KL** $$\mathrm{KL}(p \,\Vert\, q)$$：期望在 $$p$$ 下取。凡是 $$p > 0$$ 而 $$q \approx 0$$ 的地方，$$\log(p/q)$$ 会非常大，所以 $$q$$ 必须**覆盖** $$p$$ 的所有区域（mode covering），结果是一个很宽、横跨两个峰的高斯。最大似然训练就是在最小化前向 KL（[第 6 节](#6-最大似然估计)）。
 - **反向 KL** $$\mathrm{KL}(q \,\Vert\, p)$$：期望在 $$q$$ 下取。$$q$$ 只要在自己有质量的地方和 $$p$$ 吻合就行，可以完全忽略 $$p$$ 的其他峰，结果是**锁定**其中一个峰（mode seeking）。VAE 的变分推断、[实时视频扩散](/deep-learning/fast-video-diffusion/) 中的 DMD 最小化的都是反向 KL，后者因此生成清晰但多样性偏低。
@@ -769,7 +769,7 @@ $$
 \mathbb{E}[\log X] \le \log\mathbb{E}[X]. \tag{27}
 $$
 
-直观上，凹函数的弦在曲线下方，所以"先平均再取 log"比"先取 log 再平均"大。凸函数时不等号反向。
+直观上，凹函数的弦在曲线下方，所以“先平均再取 log”比“先取 log 再平均”大。凸函数时不等号反向。
 
 **用它证明 KL 非负：**
 
@@ -834,7 +834,7 @@ print(D.kl_divergence(D.Normal(0., 1.), D.Normal(0.8, 0.2 ** 0.5)))  # 2.79 = �
 
 ## 8. Score 函数
 
-前面几节都在直接处理概率密度 $$p(x)$$。但对图像这样的高维数据，$$p(x)$$ 的归一化常数根本算不出来。Score 函数换了一个思路：不学密度本身，而是学密度的梯度方向。它是理解扩散模型的另一个视角，也是 score-based 模型、SDE（见[Score SDE 篇第 4 节](/deep-learning/score-sde/#4-连续时间sde)） 统一框架和 DMD 蒸馏的基础。本节介绍它的定义（8.1）、如何只用 score 采样（8.2），以及它和扩散模型"预测噪声"之间的精确关系（8.3、8.4）。
+前面几节都在直接处理概率密度 $$p(x)$$。但对图像这样的高维数据，$$p(x)$$ 的归一化常数根本算不出来。Score 函数换了一个思路：不学密度本身，而是学密度的梯度方向。它是理解扩散模型的另一个视角，也是 score-based 模型、SDE（见[Score SDE 篇第 4 节](/deep-learning/score-sde/#4-连续时间sde)）统一框架和 DMD 蒸馏的基础。本节介绍它的定义（8.1）、如何只用 score 采样（8.2），以及它和扩散模型“预测噪声”之间的精确关系（8.3、8.4）。
 
 ### 8.1 定义
 
@@ -846,7 +846,7 @@ $$
 s(x) = \nabla_x \log p(x). \tag{30}
 $$
 
-注意是对**数据** $$x$$ 求导，不是对参数求导。它是一个和 $$x$$ 同形状的向量场，在每个位置指向"密度上升最快"的方向。
+注意是对**数据** $$x$$ 求导，不是对参数求导。它是一个和 $$x$$ 同形状的向量场，在每个位置指向“密度上升最快”的方向。
 
 两个性质让它特别适合生成模型。
 
@@ -967,7 +967,7 @@ $$
 \nabla_{x_t}\log p_t(x_t) \approx -\frac{\epsilon_\theta(x_t, t)}{s_t}. \tag{34}
 $$
 
-**DDPM 学到的噪声预测网络，乘以 $$-1/s_t$$ 就是 score 网络。** 这是把 DDPM、score-based 模型和 SDE 统一起来的关键一步。[实时视频扩散](/deep-learning/fast-video-diffusion/) 中 DMD 的"两个 score 之差"，就是两个扩散模型的噪声预测之差乘上这个系数。
+**DDPM 学到的噪声预测网络，乘以 $$-1/s_t$$ 就是 score 网络。** 这是把 DDPM、score-based 模型和 SDE 统一起来的关键一步。[实时视频扩散](/deep-learning/fast-video-diffusion/) 中 DMD 的“两个 score 之差”，就是两个扩散模型的噪声预测之差乘上这个系数。
 
 ```python
 # x0 等概率取 ±1，xt = a·x0 + s·ε。真实后验均值 E[x0|xt] = tanh(a·xt / s²)
@@ -982,7 +982,7 @@ print(torch.tanh(a * xt / s**2))                 # 精确值，两者相同
 
 ## 9. ODE 与数值解法
 
-DDIM 和 Flow Matching 都把"从噪声生成图像"描述成一个随时间连续变化的过程，即一个常微分方程（ODE），采样就是数值求解这个 ODE。本节介绍 ODE 的基本概念（9.1）、两种最常用的解法以及它们的精度差别（9.2），最后简单介绍带随机项的 SDE（9.3）。
+DDIM 和 Flow Matching 都把“从噪声生成图像”描述成一个随时间连续变化的过程，即一个常微分方程（ODE），采样就是数值求解这个 ODE。本节介绍 ODE 的基本概念（9.1）、两种最常用的解法以及它们的精度差别（9.2），最后简单介绍带随机项的 SDE（9.3）。
 
 ### 9.1 ODE
 
@@ -1091,7 +1091,7 @@ $$
 \operatorname{tr}(A) = \sum_i A_{ii}.
 $$
 
-它看似简单，但能把"标量形式的二次型"改写成"矩阵乘积的迹"，从而让期望和矩阵运算交换顺序，是推导高斯 KL 的关键。常用性质如下。
+它看似简单，但能把“标量形式的二次型”改写成“矩阵乘积的迹”，从而让期望和矩阵运算交换顺序，是推导高斯 KL 的关键。常用性质如下。
 
 **（1）线性：**
 
@@ -1162,7 +1162,7 @@ $$
 
 ### 10.4 SVD 与低秩近似
 
-一个大矩阵往往可以用少数几个"方向"近似表示，奇异值分解（SVD）给出了做这种近似的最优方法。任意矩阵 $$W \in \mathbb{R}^{m \times n}$$ 都可以分解为
+一个大矩阵往往可以用少数几个“方向”近似表示，奇异值分解（SVD）给出了做这种近似的最优方法。任意矩阵 $$W \in \mathbb{R}^{m \times n}$$ 都可以分解为
 
 <span id="eq-41"></span>
 
@@ -1234,7 +1234,7 @@ print("ok")
 
 - 连续变量的密度不是概率，可以大于 1；取某一个精确值的概率为 0，但密度一般不为 0。
 - 期望的线性性对任意变量成立；方差直接相加需要两个变量不相关（[式 (7)](#eq-7)）。
-- 用 MSE 训练的网络学到的是条件期望（[式 (9)](#eq-9)），所以扩散模型的噪声预测是"平均噪声"。
+- 用 MSE 训练的网络学到的是条件期望（[式 (9)](#eq-9)），所以扩散模型的噪声预测是“平均噪声”。
 - 高斯的三个核心性质：重参数化、独立高斯相加方差相加、高斯先验乘高斯似然仍是高斯（配方）。
 - 变量替换时，密度要除以 Jacobian 行列式的绝对值（[式 (17)](#eq-17)）。
 - 最小化交叉熵、最小化前向 KL、最大似然三者等价；前向 KL 覆盖所有峰，反向 KL 锁定一个峰。

@@ -1,5 +1,5 @@
 ---
-date: 2026-05-01 00:00:00 -0800
+date: 2026-11-04 21:55:00 -0800
 tags: [Transformer]
 keywords: >-
   Transformer, attention, self-attention, cross-attention, multi-head attention, positional encoding, mask, label smoothing, seq2seq, RNN.
@@ -22,11 +22,11 @@ description: "Transformer from RNN seq2seq to attention, multi-head attention, e
 
 Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的 LLM（GPT、LLaMA）、视觉模型（ViT）以及扩散模型的主干网络（[DiT](/deep-learning/dit/)、Stable Diffusion 中 U-Net 的注意力层）都由它的基本模块搭成。它的核心是**注意力机制（Attention）**：序列中每个位置直接与所有其他位置计算相关度，再按相关度加权汇总信息，因此不需要像 RNN 那样逐步传递状态，可以整句并行计算。
 
-本文按照"为什么需要注意力 → 注意力怎么计算 → 整个 Transformer 怎么搭 → 怎么训练和推理"的顺序展开：
+本文按照“为什么需要注意力 → 注意力怎么计算 → 整个 Transformer 怎么搭 → 怎么训练和推理”的顺序展开：
 
 1. **[第 1 节](#1-以-rnn-为代表的-seq2seq-模型回顾)** 回顾 RNN 做序列到序列（seq2seq）任务的方式，以及它的两个问题：无法并行、信息必须挤进一个定长向量。
 2. **[第 2 节](#2-attention-流程和机制)** 介绍在 RNN 上加入的注意力机制，这是 Transformer 注意力的前身。
-3. **[第 3 节](#3-transformer-框架和流程)** 逐个模块讲解 Transformer：Embedding（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-embedding)） 与位置编码、Self-Attention、Multi-Head Attention、残差（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)）与 LayerNorm（见[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)）、前馈网络、Encoder、带 mask 的 Decoder、Cross-Attention、Label Smoothing 损失和逐词推理，每个模块都给出公式和对应的 PyTorch 代码。
+3. **[第 3 节](#3-transformer-框架和流程)** 逐个模块讲解 Transformer：Embedding（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-embedding)）与位置编码、Self-Attention、Multi-Head Attention、残差（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)）与 LayerNorm（见[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)）、前馈网络、Encoder、带 mask 的 Decoder、Cross-Attention、Label Smoothing 损失和逐词推理，每个模块都给出公式和对应的 PyTorch 代码。
 4. **[第 4 节](#4-总结)、[第 5 节](#5-自检)、[第 6 节](#6-要点回顾)** 用一张表总结整个流程，给出自检题，并列出要点。
 
 ## 参考资料
@@ -37,7 +37,7 @@ Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的
 - <a id="ref-2"></a>**[2] 注意力机制的图解**：Jay Alammar. [Visualizing A Neural Machine Translation Model (Mechanics of Seq2seq Models With Attention)](https://jalammar.github.io/visualizing-neural-machine-translation-mechanics-of-seq2seq-models-with-attention/)。用动图讲 RNN seq2seq 和注意力，[第 1 节](#1-以-rnn-为代表的-seq2seq-模型回顾)、[第 2 节](#2-attention-流程和机制)的动图出自这里。
 - <a id="ref-3"></a>**[3] 从零写注意力**：Sebastian Raschka. [Understanding and Coding the Self-Attention Mechanism of Large Language Models From Scratch](https://sebastianraschka.com/blog/2023/self-attention-from-scratch.html)。逐行代码实现 Self-Attention，适合最先看；只讲注意力，不涉及完整的 Transformer。
 - <a id="ref-4"></a>**[4] 全流程动画**：Michael Phi. [Illustrated Guide to Transformers – Step by Step Explanation](https://towardsdatascience.com/illustrated-guide-to-transformers-step-by-step-explanation-f74876522bc0)（配套[视频](https://youtu.be/4Bdc55j80l8)）。每一步都有动画，没有代码。
-- <a id="ref-5"></a>**[5] 逐行代码实现**：Harvard NLP. [The Annotated Transformer](https://nlp.seas.harvard.edu/annotated-transformer/)。按论文逐段实现的 PyTorch 代码（不是原作者的代码，原作者的实现在 Google 的 tensor2tensor 中），本文[第 3 节](#3-transformer-框架和流程)的代码以它为基础，下文称为"参考实现"。
+- <a id="ref-5"></a>**[5] 逐行代码实现**：Harvard NLP. [The Annotated Transformer](https://nlp.seas.harvard.edu/annotated-transformer/)。按论文逐段实现的 PyTorch 代码（不是原作者的代码，原作者的实现在 Google 的 tensor2tensor 中），本文[第 3 节](#3-transformer-框架和流程)的代码以它为基础，下文称为“参考实现”。
 - <a id="ref-6"></a>**[6] 结构图解**：Jay Alammar. [The Illustrated Transformer](https://jalammar.github.io/illustrated-transformer/)。全程用图展示张量的流动，没有公式，适合与本文对照阅读。
 
 建议的阅读顺序：先看 [3] 和 [4] 建立直观，再读本文跟一遍公式和代码，最后对照 [5] 动手实现。想进一步理解注意力在大模型中的作用，可以看 Andrej Karpathy 在 Stanford CS25 的讲座 [Introduction to Transformers](https://www.youtube.com/watch?v=XfpMkf4rD6E)。
@@ -50,7 +50,7 @@ Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的
 
 - **神经网络基础**：全连接层 `nn.Linear`、ReLU、softmax（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)）、交叉熵（见[神经网络基础第 2.2 节](/deep-learning/nn-basics/#22-交叉熵与-one-hot)）损失、反向传播（见[神经网络基础第 3 节](/deep-learning/nn-basics/#3-反向传播与-autograd)）和优化器。
 - **PyTorch 张量操作**：`matmul` 的批量矩阵乘法（只对最后两维做矩阵乘，前面的维度当作 batch）、`view` / `transpose` 改变形状、广播（broadcasting）。[第 3 节](#3-transformer-框架和流程)的代码大量用到这些操作。
-- 本站的 [VAE](/deep-learning/generative-models-1-vae/) 和 [GAN](/deep-learning/generative-models-2-gan/) 两篇不是本文的前置，但读完本文后可以接着读 [DiT](/deep-learning/dit/)，它把扩散模型的 U-Net（见[神经网络基础第 10.2 节](/deep-learning/nn-basics/#102-u-net)） 换成了本文的 Transformer。
+- 本站的 [VAE](/deep-learning/generative-models-1-vae/) 和 [GAN](/deep-learning/generative-models-2-gan/) 两篇不是本文的前置，但读完本文后可以接着读 [DiT](/deep-learning/dit/)，它把扩散模型的 U-Net（见[神经网络基础第 10.2 节](/deep-learning/nn-basics/#102-u-net)）换成了本文的 Transformer。
 
 ### 基本概念
 
@@ -91,7 +91,7 @@ Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的
   <rect x="190" y="206" width="340" height="34" rx="8" fill="#ebfbee" stroke="#2f9e44"/>
   <text x="360" y="228" text-anchor="middle">输出 = 0.60·x₁ + 0.12·x₂ + 0.23·x₃ + 0.05·x₄</text>
 </svg>
-<figcaption>注意力的直观含义：代词"它"与"小猫"最相关，输出向量中"小猫"的信息占比最大。权重为示意数值。</figcaption>
+<figcaption>注意力的直观含义：代词“它”与“小猫”最相关，输出向量中“小猫”的信息占比最大。权重为示意数值。</figcaption>
 </figure>
 
 ### 一个手算的数值例子
@@ -204,7 +204,7 @@ sequence-to-sequence（seq2seq）模型就是把一个序列映射成另一个�
 
 ![image.png](/deep-learning/assets/transformer-study/image.png)
 
-在 Transformer 出现之前，Encoder 和 Decoder 通常都是循环神经网络（recurrent neural network, RNN）。recurrent 指的是同一组权重在每个时间步上重复使用：每读入一个 token，就用这组权重把"当前输入"和"上一步的隐状态"合成新的隐状态。
+在 Transformer 出现之前，Encoder 和 Decoder 通常都是循环神经网络（recurrent neural network, RNN）。recurrent 指的是同一组权重在每个时间步上重复使用：每读入一个 token，就用这组权重把“当前输入”和“上一步的隐状态”合成新的隐状态。
 
 通常 context vector 的⻓度就是 RNN 模型的 hidden  units 的个数。例如如果设计一个 hidden units = 512 的 RNN/LSTM 网络,那么每个 context vector ⻓度 就是  512, 因此所有输入 items 的 context vectors 就是 Nx512 数组。
 
@@ -272,7 +272,7 @@ $$
 h_{it}=\tanh\big(\mathbf{w}_i \mathbf{v}_t + \mathbf{u}_i \mathbf{h}_{t-1} + b_i\big)
 $$
 
-$$\mathbf{h}_{t-1}$$ 就是上一步的 hidden state 结果，$$\mathbf{u}_i$$ 是第 $$i$$ 个 hidden unit 用来"看"上一步 hidden state 的循环权重（recurrent weight），它是一个向量，长度就是 #hidden units；$$b_i$$ 是标量 bias。把全部 hidden units 写成矩阵形式就是常见的 $$\mathbf{h}_t = \tanh(W_{xh}\mathbf{v}_t + W_{hh}\mathbf{h}_{t-1} + \mathbf{b})$$。
+$$\mathbf{h}_{t-1}$$ 就是上一步的 hidden state 结果，$$\mathbf{u}_i$$ 是第 $$i$$ 个 hidden unit 用来“看”上一步 hidden state 的循环权重（recurrent weight），它是一个向量，长度就是 #hidden units；$$b_i$$ 是标量 bias。把全部 hidden units 写成矩阵形式就是常见的 $$\mathbf{h}_t = \tanh(W_{xh}\mathbf{v}_t + W_{hh}\mathbf{h}_{t-1} + \mathbf{b})$$。
 
 <div class="note-callout">
 ❗
@@ -337,7 +337,7 @@ Decoder 同样维护一个 hidden state，逐步向后传递，上图中没有�
 1. **它传入数据更多。**Attention机制会传入 Encoder 的每一个 time step 的全部的 hidden states到 Decoder，而不是像前面一样只传入最后一步的 states；
 2. **它会提前对 hidden states 做一步额外操作：**给每个 hidden state 打一个评分（score），然后得到 scored/weighted hidden states，目的是将打分高的 hidden states 给较高的权重，提升其在 Decoder 中的作用，相反会降低得分低的 states 的重要性。
 
-可以看出，**Attention 机制会有选择的对不同的数据给不同的"attention"**。这是因为，通常在以机器翻译为例的任务中，翻译结果中某些单词显然会和原始输入之间某一些单词关系更大，而和其他的单词关系小。注意力机制能够把关系紧密的输入和输出对应起来。
+可以看出，**Attention 机制会有选择的对不同的数据给不同的“attention”**。这是因为，通常在以机器翻译为例的任务中，翻译结果中某些单词显然会和原始输入之间某一些单词关系更大，而和其他的单词关系小。注意力机制能够把关系紧密的输入和输出对应起来。
 
 下图展示了这个机制的一个例子，可以看出它展示了上面的第1点，将全部的hidden states传入 Decoder。
 
@@ -560,7 +560,7 @@ Scores数组代表了每个输入向量（即单词）和其他单词之间的�
 
 #### 3) 修改尺度 **Scaling Down Attention Scores**
 
-这里就是简单将 Score matrix 除以 $\sqrt{d_k}$ 。原因是：如果 q、k 的每一维是均值 0、方差 1 的独立变量，它们点乘的结果方差是 $d_k$，$d_k$ 越大数值越大。数值很大时 softmax 会非常"尖"，几乎变成 one-hot，这时 softmax 的梯度非常小（vanishing gradient），训练很难进行。除以 $\sqrt{d_k}$ 正好把方差拉回 1（原论文 3.2.1 节的解释）。
+这里就是简单将 Score matrix 除以 $\sqrt{d_k}$ 。原因是：如果 q、k 的每一维是均值 0、方差 1 的独立变量，它们点乘的结果方差是 $d_k$，$d_k$ 越大数值越大。数值很大时 softmax 会非常“尖”，几乎变成 one-hot，这时 softmax 的梯度非常小（vanishing gradient），训练很难进行。除以 $\sqrt{d_k}$ 正好把方差拉回 1（原论文 3.2.1 节的解释）。
 
 ![image.png](/deep-learning/assets/transformer-study/image%2017.png)
 
@@ -611,7 +611,7 @@ Query、Key、Value 的含义可以类比检索系统（出自 Cross Validated �
 
 The key/value/query concept is analogous to retrieval systems. For example, when you search for  videos on Youtube, the search engine will map your query (text in the search bar) against a set of  keys (video title, description, etc.) associated with candidate videos in their database, then present  you the best matched videos (values).
 
-对应到注意力：query 相当于搜索框中输入的内容，key 相当于数据库中每条数据的标签（标题、关键字），value 相当于数据本身（视频）。query 与每个 key 的点积就是这条数据的匹配分数，最终的输出是所有 value 按匹配分数加权后的结果。区别在于检索系统只返回最匹配的几条，注意力返回的是所有 value 的"软"加权平均。
+对应到注意力：query 相当于搜索框中输入的内容，key 相当于数据库中每条数据的标签（标题、关键字），value 相当于数据本身（视频）。query 与每个 key 的点积就是这条数据的匹配分数，最终的输出是所有 value 按匹配分数加权后的结果。区别在于检索系统只返回最匹配的几条，注意力返回的是所有 value 的“软”加权平均。
 
 </div>
 
@@ -1172,7 +1172,7 @@ Encoder 中的 Attention 使用的 src_mask 和 Decoder 中使用的 tgt_mask �
 
 而 tgt_mask 则不然，因为 Decoder 中当前单词是不能看到未来信息的，因此 tgt_mask 不但要屏蔽 invalid token，还要屏蔽未来token，后者就是上面讲的 look-ahead mask 来实现的。因此 tgt_mask 最终就是相当于 src_mask 这种形式的 mask 和 look-ahead mask 的“且&”操作的结果。
 
-代码实现时，用 `torch.triu()` 先得到上三角阵，再取反得到下三角的 look-ahead mask，与 pad mask 做"且"运算得到 tgt_mask。
+代码实现时，用 `torch.triu()` 先得到上三角阵，再取反得到下三角的 look-ahead mask，与 pad mask 做“且”运算得到 tgt_mask。
 
 ```python
 #Encoder 中的src_mask的设计：很简单，只需要屏蔽invalid token即id=0的地方即可，这里通常pad=0
@@ -1218,7 +1218,7 @@ def subsequent_mask(size):
 
 #### 3.8.3 Cross-Attention 交叉注意力机制
 
-Decoder 中接下来（第二个） Attention 模块是 Cross Attention。顾名思义，它和 Self Attention 区别是，前者的输入的 QKV 会来自两个不同的来源，因此称为 Cross 交叉注意力。如下图。
+Decoder 中接下来（第二个）Attention 模块是 Cross Attention。顾名思义，它和 Self Attention 区别是，前者的输入的 QKV 会来自两个不同的来源，因此称为 Cross 交叉注意力。如下图。
 
 ![image.png](/deep-learning/assets/transformer-study/image%2030.png)
 
@@ -1421,11 +1421,11 @@ Label Smoothing 出自 Szegedy et al. *Rethinking the Inception Architecture for
 
 举例：例如 $v=8$ , 对应的 Groundtruth word ID index $j=3$ ，那么理想的 $y = [0,0,0,1,0,0,0,0]$
 
-问题在于，one-hot 目标要求正确位置的概率等于 1，这只有在 logits（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)） 趋于无穷大时才能达到，模型会被推向过度自信（over-confident），容易过拟合、泛化变差。因此，Label Smoothing 方法的作用是：生成一种经过平滑的分布 $y'$ ：它的 Groundtruth word ID 这个位置的值是一个 confidence 值，通常不是1.0，而是通常稍微低于1.0，例如 0.9。而其他位置的值中，对应 PAD 单词所在的位置依然是 0， 剩下的值则是一个很小的值而不是0，通常这样计算： $s/(v-2)$ ，其中 $s$ 是 smoothing factor，它通常就等于 1 - confidence。例如这里就是 1-0.9=0.1。而分母的 $v-2$ 的目的是减去PAD和正确的位置这两个位置，确保整个分布的总和还是1.0。
+问题在于，one-hot 目标要求正确位置的概率等于 1，这只有在 logits（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)）趋于无穷大时才能达到，模型会被推向过度自信（over-confident），容易过拟合、泛化变差。因此，Label Smoothing 方法的作用是：生成一种经过平滑的分布 $y'$ ：它的 Groundtruth word ID 这个位置的值是一个 confidence 值，通常不是1.0，而是通常稍微低于1.0，例如 0.9。而其他位置的值中，对应 PAD 单词所在的位置依然是 0， 剩下的值则是一个很小的值而不是0，通常这样计算： $s/(v-2)$ ，其中 $s$ 是 smoothing factor，它通常就等于 1 - confidence。例如这里就是 1-0.9=0.1。而分母的 $v-2$ 的目的是减去PAD和正确的位置这两个位置，确保整个分布的总和还是1.0。
 
 例如，前面同样的例子中, 假设 PAD 所在位置是 0， $v=8$ ,  那么平滑后的分布就变成了： $y'=[0.0,\ 0.0166,\  0.0166,\  0.9,\  0.0166,\  0.0166,\  0.0166,\  0.0166]$
 
-平滑后的目标不再要求正确位置的概率为 1，相当于一种正则化（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-正则化l2-与-l1)）。原论文 [[1]](#ref-1) 的观察是：label smoothing 会让模型的 perplexity（见[LLM 基础第 2.2 节](/deep-learning/llm-basics/#22-训练目标交叉熵和困惑度)） 变差（模型对预测更"不确定"），但翻译的准确率和 BLEU 分数更高。
+平滑后的目标不再要求正确位置的概率为 1，相当于一种正则化（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-正则化l2-与-l1)）。原论文 [[1]](#ref-1) 的观察是：label smoothing 会让模型的 perplexity（见[LLM 基础第 2.2 节](/deep-learning/llm-basics/#22-训练目标交叉熵和困惑度)）变差（模型对预测更“不确定”），但翻译的准确率和 BLEU 分数更高。
 
 ```python
 class LabelSmoothing(nn.Module):
@@ -1591,7 +1591,7 @@ Loss Instance 的调用比较直观，参见下面代码。值得注意的是，
 训练中，对于一个 Batch，我们已知：
 
 1. Training Source Dataset 全部信息。例如，如果是 English-to-Chinese translation，那么 src 就是全部 English 数据集。类似 `batch.src` 
-2. Target dataset 当前 t 时刻之前（从0开始）的全部历史单词信息，类似 `batch.tgt[:, 0:t]`，即这个 `batch_size * t` 个单词。这种"训练时输入真实的历史单词而不是模型自己的预测"的做法称为 teacher forcing。
+2. Target dataset 当前 t 时刻之前（从0开始）的全部历史单词信息，类似 `batch.tgt[:, 0:t]`，即这个 `batch_size * t` 个单词。这种“训练时输入真实的历史单词而不是模型自己的预测”的做法称为 teacher forcing。
 
 我们最终想要预测得到的是：Target Dataset 中的当前 t 时刻的单词信息。类似 `batch.tgt[:,t]` 即这个 batch 个单词。
 

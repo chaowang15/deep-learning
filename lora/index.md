@@ -1,5 +1,5 @@
 ---
-date: 2026-11-27 05:00:00 -0800
+date: 2026-11-27 03:37:00 -0800
 tags: [Diffusion, LoRA, Fine-tuning, Stable Diffusion]
 keywords: >-
   LoRA, low-rank adaptation, parameter-efficient fine-tuning, PEFT, intrinsic rank, merge weights, Stable Diffusion LoRA, DreamBooth, prior preservation, style LoRA, AnimateDiff, MotionLoRA, QLoRA, DoRA, LyCORIS, diffusers, PyTorch.
@@ -24,7 +24,7 @@ description: "How LoRA fine-tunes large models by training a low-rank update: ma
 
 想让一个预训练好的大模型学会新东西（一种画风、一个人物、一个领域的文本），最直接的办法是**全量微调**：所有参数都参与训练。问题是模型越大越负担不起：每个任务都要存一整份模型，训练时还要为每个参数存梯度和优化器状态。
 
-LoRA（Low-Rank Adaptation，Hu 等人，ICLR 2022，论文 *LoRA: Low-Rank Adaptation of Large Language Models*）的做法是：**冻结原模型的全部权重，只给其中一些线性层旁边加一对很小的矩阵 $$B A$$，训练时只更新这对矩阵**。它最早用在 GPT-3 这样的大语言模型上，后来几乎成了 [Stable Diffusion](/deep-learning/stable-diffusion/) 社区里"定制风格、人物、概念"的标准方式：一个 LoRA 文件只有几 MB 到几百 MB，可以随时加载、调强度、和别的 LoRA 叠加。
+LoRA（Low-Rank Adaptation，Hu 等人，ICLR 2022，论文 *LoRA: Low-Rank Adaptation of Large Language Models*）的做法是：**冻结原模型的全部权重，只给其中一些线性层旁边加一对很小的矩阵 $$B A$$，训练时只更新这对矩阵**。它最早用在 GPT-3 这样的大语言模型上，后来几乎成了 [Stable Diffusion](/deep-learning/stable-diffusion/) 社区里“定制风格、人物、概念”的标准方式：一个 LoRA 文件只有几 MB 到几百 MB，可以随时加载、调强度、和别的 LoRA 叠加。
 
 ## 参考资料
 
@@ -113,7 +113,7 @@ print(torch.equal(x @ W0.T, x @ W0.T + (x @ A.T) @ B.T))       # True：训练�
 | 1 | 全量微调贵在哪，已有的省参数方法有什么问题 |
 | 2 | LoRA 的公式：低秩分解、初始化、$$\alpha/r$$ 缩放、合并；为什么低秩就够 |
 | 3 | 实现：`LoRALinear`、`LoRAConv2d`、注入、合并、只存 LoRA 权重 |
-| 4 | 实验：给 FashionMNIST 小扩散模型训练一个"线稿风格" LoRA |
+| 4 | 实验：给 FashionMNIST 小扩散模型训练一个“线稿风格” LoRA |
 | 5 | Stable Diffusion 上的 LoRA：插在哪、有多大、怎么用 Diffusers 训练和推理 |
 | 6 | 经典应用一：DreamBooth 式的人物/物体/风格定制 |
 | 7 | 经典应用二：视频生成，AnimateDiff 与 MotionLoRA |
@@ -145,16 +145,16 @@ print(torch.equal(x @ W0.T, x @ W0.T + (x @ A.T) @ B.T))       # True：训练�
 
 ### 1.2 已有的省参数方法
 
-在 LoRA 之前，常见的"只训练一小部分参数"的方法有两类，都有明显的缺点：
+在 LoRA 之前，常见的“只训练一小部分参数”的方法有两类，都有明显的缺点：
 
-- **Adapter 层**：在 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)） 的每层里串联插入一个小的瓶颈 MLP。参数少，但它是**串联**的，推理时每层多了一次计算，对小 batch、低延迟的场景影响明显，而且无法消掉。
+- **Adapter 层**：在 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）的每层里串联插入一个小的瓶颈 MLP。参数少，但它是**串联**的，推理时每层多了一次计算，对小 batch、低延迟的场景影响明显，而且无法消掉。
 - **Prefix / Prompt tuning**：在输入前面拼一段可学习的 token。参数更少，但占用了序列长度，训练不稳定，效果随可训练参数数量的变化也不单调。
 
 LoRA 的出发点是：能不能**并联**地加一个可训练分支，训完以后**合并回原权重**，推理时完全没有额外开销？
 
 ### 1.3 低秩假设
 
-之前的研究发现，预训练模型的微调存在一个很低的"内在维度"：只在一个很小的随机子空间里优化，也能达到全量微调的大部分效果。LoRA 进一步假设：**微调带来的权重变化 $$\Delta W$$ 本身是低秩的**。如果这成立，就没必要学一个完整的 $$d \times k$$ 矩阵，学两个瘦长的矩阵相乘就够了。
+之前的研究发现，预训练模型的微调存在一个很低的“内在维度”：只在一个很小的随机子空间里优化，也能达到全量微调的大部分效果。LoRA 进一步假设：**微调带来的权重变化 $$\Delta W$$ 本身是低秩的**。如果这成立，就没必要学一个完整的 $$d \times k$$ 矩阵，学两个瘦长的矩阵相乘就够了。
 
 ## 2. LoRA 的公式
 
@@ -227,7 +227,7 @@ $$A = 0$$ 时 $$B$$ 的梯度为 0，$$B = 0$$ 时 $$A$$ 的梯度为 0，两个
 
 $$\Delta W x$$ 前面乘了一个常数 $$\alpha / r$$。原因：$$A$$ 的初始化尺度固定时，$$r$$ 越大，$$BAx$$ 的初始更新幅度越大，换一个 $$r$$ 就要重新调学习率。除以 $$r$$ 抵消了这一点；$$\alpha$$ 设成第一个试的 $$r$$ 值以后就不再调（论文的说法：调 $$\alpha$$ 和调学习率差不多）。实践中常见 $$\alpha = r$$（缩放为 1）或 $$\alpha = 2r$$。
 
-> 注意不同工具对 $$\alpha$$ 的默认值不同：有的默认 $$\alpha = r$$，有的默认 $$\alpha = 1$$。同样标着 "rank 32" 的两个 LoRA，有效强度可能差 32 倍。
+> 注意不同工具对 $$\alpha$$ 的默认值不同：有的默认 $$\alpha = r$$，有的默认 $$\alpha = 1$$。同样标着 “rank 32” 的两个 LoRA，有效强度可能差 32 倍。
 
 ### 2.4 合并：推理时零额外开销
 
@@ -245,7 +245,7 @@ $$
 
 - **可训练参数减少约 10,000 倍，训练显存减少约 3 倍**（1.2 TB → 350 GB），每个任务的权重文件从 350 GB 降到约 35 MB，训练吞吐还提高了约 25%（大部分参数不需要算梯度）；在多个基准上和全量微调持平或更好。
 - **很小的 $$r$$ 就够了**：只适配 $$W_q$$、$$W_v$$ 时，$$r = 1$$ 或 2 的效果就已经很接近 $$r = 64$$。用不同 $$r$$ 学到的 $$\Delta W$$，最重要的几个奇异方向高度重合，再增加 $$r$$ 多出来的方向大多是噪声。
-- **$$\Delta W$$ 放大的是原模型"有但没强调"的方向**：$$\Delta W$$ 和 $$W_0$$ 的主方向相关性不高，而是放大了 $$W_0$$ 里已经存在、但权重很小的一些特征方向，而且放大倍数很大（论文里 $$r = 4$$ 时约 20 倍）。也就是说，微调更像"把模型已经会的、和新任务相关的能力调出来"，而不是学全新的东西，这就是低秩能够用的原因。
+- **$$\Delta W$$ 放大的是原模型“有但没强调”的方向**：$$\Delta W$$ 和 $$W_0$$ 的主方向相关性不高，而是放大了 $$W_0$$ 里已经存在、但权重很小的一些特征方向，而且放大倍数很大（论文里 $$r = 4$$ 时约 20 倍）。也就是说，微调更像“把模型已经会的、和新任务相关的能力调出来”，而不是学全新的东西，这就是低秩能够用的原因。
 - **适配多种矩阵比只适配一种、用较大的 $$r$$ 更好**：同样的参数预算下，$$W_q$$ 和 $$W_v$$ 各用 $$r = 4$$，好于只给 $$W_q$$ 用 $$r = 8$$。
 
 > **易错点（原理）**
@@ -287,7 +287,7 @@ class LoRALinear(nn.Module):
 
 ### 3.2 卷积层
 
-扩散模型的 U-Net 里大部分是卷积。把一个 $$C_{\text{out}} \times C_{\text{in}} \times k_h \times k_w$$ 的卷积看成"输入是 $$C_{\text{in}} k_h k_w$$ 维的 patch、输出 $$C_{\text{out}}$$ 维"的线性层，LoRA 就自然推广过来：$$A$$ 是一个 $$k_h \times k_w$$ 的卷积，把 $$C_{\text{in}}$$ 降到 $$r$$；$$B$$ 是 $$1 \times 1$$ 卷积，把 $$r$$ 升到 $$C_{\text{out}}$$。社区里这种做法叫 LoCon。 [[2]](#ref-2)
+扩散模型的 U-Net 里大部分是卷积。把一个 $$C_{\text{out}} \times C_{\text{in}} \times k_h \times k_w$$ 的卷积看成“输入是 $$C_{\text{in}} k_h k_w$$ 维的 patch、输出 $$C_{\text{out}}$$ 维”的线性层，LoRA 就自然推广过来：$$A$$ 是一个 $$k_h \times k_w$$ 的卷积，把 $$C_{\text{in}}$$ 降到 $$r$$；$$B$$ 是 $$1 \times 1$$ 卷积，把 $$r$$ 升到 $$C_{\text{out}}$$。社区里这种做法叫 LoCon。 [[2]](#ref-2)
 
 ```python
 class LoRAConv2d(nn.Module):
@@ -382,19 +382,19 @@ with torch.no_grad():
 > **易错点（实现）**
 >
 > 1. **先冻结、再注入。** `inject_lora` 第一行把整个模型 `requires_grad_(False)`，之后新建的 `lora_A`、`lora_B` 默认 `requires_grad=True`。顺序反过来，就会把刚建的 LoRA 参数也冻住。优化器只放 `requires_grad` 的参数。
-> 2. **只保存 LoRA 权重。** `lora_state_dict` 只挑名字里带 `lora_` 的张量；把整个 `state_dict` 存下来就失去了"文件很小"的意义。
+> 2. **只保存 LoRA 权重。** `lora_state_dict` 只挑名字里带 `lora_` 的张量；把整个 `state_dict` 存下来就失去了“文件很小”的意义。
 > 3. **合并后不能再调强度。** 合并把 $$s$$ 烘焙进了权重；要调强度或者叠加别的 LoRA，就先别合并。
-> 4. **bias、归一化层、Embedding（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-embedding)） 默认不加 LoRA。** 它们要么参数很少（可以直接全量训练），要么不是矩阵乘法。本文的 Tiny U-Net 里转置卷积（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-转置卷积)） `up` 也没有加，需要时可以仿照 `LoRAConv2d` 写一个。
+> 4. **bias、归一化层、Embedding（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-embedding)）默认不加 LoRA。** 它们要么参数很少（可以直接全量训练），要么不是矩阵乘法。本文的 Tiny U-Net 里转置卷积（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-转置卷积)） `up` 也没有加，需要时可以仿照 `LoRAConv2d` 写一个。
 
-## 4. 实验：给小扩散模型训练一个"线稿风格" LoRA
+## 4. 实验：给小扩散模型训练一个“线稿风格” LoRA
 
 模拟一个最常见的 LoRA 场景：**已有一个训练好的生成模型，想让它学会一种新画风**。
 
 - **底模**：[DDPM 篇](/deep-learning/ddpm-from-scratch/)里训练好的类别条件 Tiny U-Net（FashionMNIST，$$T = 300$$，基础通道 48，46 万参数），它生成的是普通的灰度衣服；
-- **新风格**："线稿"：对每张训练图做 Canny 边缘检测，得到白线黑底的图，作为新的训练目标，类别标签不变；
+- **新风格**：“线稿”：对每张训练图做 Canny 边缘检测，得到白线黑底的图，作为新的训练目标，类别标签不变；
 - **四种微调**：全量微调（学习率 $$10^{-4}$$），以及在所有卷积层和线性层上加 LoRA，$$r = 1, 4, 16$$（$$\alpha = r$$，学习率 $$10^{-3}$$）；
 - 每种都训练 1000 步，batch 64，10% 丢标签；评估用 512 张测试图的线稿，在固定的时间步和噪声上算去噪损失；
-- 采样：DDIM（见[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)） 50 步，CFG $$w = 3$$，每类一张，四种方法用同一个初始噪声。
+- 采样：DDIM（见[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)）50 步，CFG $$w = 3$$，每类一张，四种方法用同一个初始噪声。
 
 ### 4.1 强度 s：从原模型连续过渡到新风格
 
@@ -404,7 +404,7 @@ with torch.no_grad():
 </figure>
 
 - **$$s = 0$$ 和底模逐像素相同**（程序里 `torch.equal` 为真）。LoRA 没有改动底模的任何权重，关掉它就精确回到原模型。全量微调做不到这一点：要回到原模型只能重新加载另一份权重。
-- $$s$$ 从 0.25 到 1，图像**连续地**从实心的灰度衣服变成白色线条，而衣服的整体形状、位置基本跟着底模走（同一个初始噪声）。这就是 SD 里"LoRA 权重 0.6"这类旋钮的作用。
+- $$s$$ 从 0.25 到 1，图像**连续地**从实心的灰度衣服变成白色线条，而衣服的整体形状、位置基本跟着底模走（同一个初始噪声）。这就是 SD 里“LoRA 权重 0.6”这类旋钮的作用。
 - 训练 1000 步后，线稿的风格已经学到了，但线条比真实线稿杂乱，衣服内部多了很多碎线。原因一是训练步数少，二是 1 像素宽的线条对这个小模型本来就难（底模自己生成的衣服纹理也偏噪），不是 LoRA 特有的问题：全量微调的结果也是这样（见下图）。
 
 ### 4.2 和全量微调比
@@ -434,7 +434,7 @@ with torch.no_grad():
 
 > **易错点（实验）**
 >
-> 1. **LoRA 的学习率要单独设。** 这里 LoRA 用 $$10^{-3}$$、全量微调用 $$10^{-4}$$，这是常见的搭配。LoRA 直接沿用全量微调的学习率时通常收敛慢得多，同样步数下容易得出"LoRA 不如全量微调"的错误结论。
+> 1. **LoRA 的学习率要单独设。** 这里 LoRA 用 $$10^{-3}$$、全量微调用 $$10^{-4}$$，这是常见的搭配。LoRA 直接沿用全量微调的学习率时通常收敛慢得多，同样步数下容易得出“LoRA 不如全量微调”的错误结论。
 > 2. **训练时的强度要是 1。** 推理时调的 $$s$$ 只是乘在 $$\Delta W$$ 上的系数；训练时一直用 1，否则 $$B$$、$$A$$ 学到的幅度会跟着变。
 > 3. **比较时用同一个初始噪声。** 不同方法、不同强度之间的差异本来就细，换了噪声以后图像差别主要来自采样随机性，看不出方法本身的区别。
 
@@ -442,7 +442,7 @@ with torch.no_grad():
 
 ### 5.1 插在哪
 
-SD 社区最早（2022 年底）把 LoRA 用到扩散模型上时，沿用了论文"只适配注意力"的思路：给 U-Net 里**每个注意力模块的 $$W_q, W_k, W_v, W_{\text{out}}$$** 加 LoRA，self-attention 和 cross-attention（见[LDM 篇第 6.1 节](/deep-learning/latent-diffusion/#61-cross-attention通用的条件接口)） 都加。Diffusers 训练脚本的默认目标就是这四个（在 Diffusers 里叫 `to_q`、`to_k`、`to_v`、`to_out.0`）。
+SD 社区最早（2022 年底）把 LoRA 用到扩散模型上时，沿用了论文“只适配注意力”的思路：给 U-Net 里**每个注意力模块的 $$W_q, W_k, W_v, W_{\text{out}}$$** 加 LoRA，self-attention 和 cross-attention（见[LDM 篇第 6.1 节](/deep-learning/latent-diffusion/#61-cross-attention通用的条件接口)）都加。Diffusers 训练脚本的默认目标就是这四个（在 Diffusers 里叫 `to_q`、`to_k`、`to_v`、`to_out.0`）。
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 250" role="img" aria-label="SD U-Net 的 Transformer block 中 LoRA 的位置">
@@ -467,7 +467,7 @@ SD 社区最早（2022 年底）把 LoRA 用到扩散模型上时，沿用了论
   <rect x="20" y="200" width="300" height="34" rx="7" fill="#f2f4f7" stroke="#98a2b3"/><text x="170" y="222" text-anchor="middle" class="sm">ResNet 块的卷积：默认不加；加了就是 LoCon</text>
   <rect x="360" y="200" width="370" height="34" rx="7" fill="#f2f4f7" stroke="#98a2b3"/><text x="545" y="222" text-anchor="middle" class="sm">CLIP 文本编码器：可选，q/k/v/out_proj 也可以加 LoRA</text>
 </svg>
-<figcaption>红字是默认加 LoRA 的位置。cross-attention 的 k、v 直接作用在文本 token 上，所以 LoRA 在这里改变的是"文字 → 画面"的对应关系，这对学新概念、新风格最有效。</figcaption>
+<figcaption>红字是默认加 LoRA 的位置。cross-attention 的 k、v 直接作用在文本 token 上，所以 LoRA 在这里改变的是“文字 → 画面”的对应关系，这对学新概念、新风格最有效。</figcaption>
 </figure>
 
 用 [SD 篇第 6 节](/deep-learning/stable-diffusion/#6-精确的-sd-15-u-net逐模块实现)的 `SD15UNet` 实际数一下（只适配四个注意力投影，128 个线性层）：
@@ -569,8 +569,8 @@ LoRA 在图像生成里最常见的用途是**定制**：让模型学会一个�
 
 只有 3～5 张某个对象的照片，怎么让模型学会它？ [[4]](#ref-4)
 
-1. **用一个稀有 token 当名字**：给所有训练图配同一句 prompt，例如 "a photo of **sks** dog"。`sks` 是一个模型几乎没有先验含义的 token，训练后它就"绑定"到这只狗上；后面的 "dog" 是类别词，让模型借用自己对"狗"的已有知识。
-2. **先验保留损失（prior preservation）**：只用这几张图训练，模型很快会出现**语言漂移**，即"dog"这个词本身也被带偏，所有狗都开始像这只狗，同时多样性下降。DreamBooth 的办法是：先用**原模型**按 "a photo of dog" 生成几百张"普通的狗"，训练时和实例图一起训：
+1. **用一个稀有 token 当名字**：给所有训练图配同一句 prompt，例如 “a photo of **sks** dog”。`sks` 是一个模型几乎没有先验含义的 token，训练后它就“绑定”到这只狗上；后面的 “dog” 是类别词，让模型借用自己对“狗”的已有知识。
+2. **先验保留损失（prior preservation）**：只用这几张图训练，模型很快会出现**语言漂移**，即“dog”这个词本身也被带偏，所有狗都开始像这只狗，同时多样性下降。DreamBooth 的办法是：先用**原模型**按 “a photo of dog” 生成几百张“普通的狗”，训练时和实例图一起训：
 
 $$
 \mathcal{L} =
@@ -579,34 +579,34 @@ $$
 \underbrace{\mathbb{E}\Big[\big\|\epsilon' - \epsilon_\theta(z'_{t'}, t', c_{\text{class}})\big\|^2\Big]}_{\text{"dog" 的含义别变}}
 $$
 
-其中 $$c_{\text{inst}}$$ 是 "a photo of sks dog"，$$c_{\text{class}}$$ 是 "a photo of dog"，$$z'$$ 来自原模型生成的类别图，$$\lambda$$ 常取 1。
+其中 $$c_{\text{inst}}$$ 是 “a photo of sks dog”，$$c_{\text{class}}$$ 是 “a photo of dog”，$$z'$$ 来自原模型生成的类别图，$$\lambda$$ 常取 1。
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 270" role="img" aria-label="DreamBooth LoRA 的训练数据流">
   <defs><marker id="da" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475467"/></marker></defs>
   <text x="20" y="22" class="lane">训练前：生成类别图（一次）</text>
-  <rect x="20" y="36" width="160" height="40" rx="7" fill="#fff" stroke="#475467"/><text x="100" y="60" text-anchor="middle">"a photo of dog"</text>
+  <rect x="20" y="36" width="160" height="40" rx="7" fill="#fff" stroke="#475467"/><text x="100" y="60" text-anchor="middle">“a photo of dog”</text>
   <rect x="210" y="36" width="150" height="40" rx="7" fill="#f2f4f7" stroke="#98a2b3"/><text x="285" y="54" text-anchor="middle">原模型（不带 LoRA）</text><text x="285" y="69" text-anchor="middle" class="sm">采样 200～1000 张</text>
   <rect x="390" y="36" width="150" height="40" rx="7" fill="#fff" stroke="#475467"/><text x="465" y="60" text-anchor="middle">类别图（普通的狗）</text>
   <line x1="180" y1="56" x2="208" y2="56" stroke="#475467" marker-end="url(#da)"/>
   <line x1="360" y1="56" x2="388" y2="56" stroke="#475467" marker-end="url(#da)"/>
   <line x1="10" y1="96" x2="750" y2="96" stroke="#eaecf0" stroke-width="2"/>
   <text x="20" y="122" class="lane">训练：每个 batch 一半实例、一半类别</text>
-  <rect x="20" y="138" width="160" height="40" rx="7" fill="#fff" stroke="#475467"/><text x="100" y="155" text-anchor="middle">3～5 张实例图</text><text x="100" y="170" text-anchor="middle" class="sm">"a photo of sks dog"</text>
-  <rect x="20" y="198" width="160" height="40" rx="7" fill="#fff" stroke="#475467"/><text x="100" y="215" text-anchor="middle">类别图</text><text x="100" y="230" text-anchor="middle" class="sm">"a photo of dog"</text>
+  <rect x="20" y="138" width="160" height="40" rx="7" fill="#fff" stroke="#475467"/><text x="100" y="155" text-anchor="middle">3～5 张实例图</text><text x="100" y="170" text-anchor="middle" class="sm">“a photo of sks dog”</text>
+  <rect x="20" y="198" width="160" height="40" rx="7" fill="#fff" stroke="#475467"/><text x="100" y="215" text-anchor="middle">类别图</text><text x="100" y="230" text-anchor="middle" class="sm">“a photo of dog”</text>
   <rect x="220" y="160" width="190" height="56" rx="8" fill="#eef4ff" stroke="#2a6fdb" stroke-width="2"/>
   <text x="315" y="183" text-anchor="middle">冻结的 SD + LoRA</text>
   <text x="315" y="202" text-anchor="middle" class="sm">只训练 LoRA（可含文本编码器）</text>
   <path d="M180,158 L200,158 L200,180 L218,180" fill="none" stroke="#475467" marker-end="url(#da)"/>
   <path d="M180,218 L200,218 L200,198 L218,198" fill="none" stroke="#475467" marker-end="url(#da)"/>
   <rect x="450" y="140" width="140" height="40" rx="7" fill="#fef3f2" stroke="#d92d20"/><text x="520" y="157" text-anchor="middle">实例损失</text><text x="520" y="172" text-anchor="middle" class="sm">学会 sks 狗</text>
-  <rect x="450" y="196" width="140" height="40" rx="7" fill="#fef3f2" stroke="#d92d20"/><text x="520" y="213" text-anchor="middle">先验损失 × λ</text><text x="520" y="228" text-anchor="middle" class="sm">保住 "dog" 的含义</text>
+  <rect x="450" y="196" width="140" height="40" rx="7" fill="#fef3f2" stroke="#d92d20"/><text x="520" y="213" text-anchor="middle">先验损失 × λ</text><text x="520" y="228" text-anchor="middle" class="sm">保住 “dog” 的含义</text>
   <path d="M410,180 L430,180 L430,160 L448,160" fill="none" stroke="#475467" marker-end="url(#da)"/>
   <path d="M410,198 L430,198 L430,216 L448,216" fill="none" stroke="#475467" marker-end="url(#da)"/>
   <rect x="620" y="168" width="120" height="40" rx="7" fill="#ecfdf3" stroke="#12b76a"/><text x="680" y="185" text-anchor="middle">LoRA 文件</text><text x="680" y="200" text-anchor="middle" class="sm">几 MB</text>
   <path d="M590,188 L618,188" fill="none" stroke="#475467" marker-end="url(#da)"/>
 </svg>
-<figcaption>DreamBooth-LoRA：用原模型先生成类别图，训练时实例图和类别图各占一半 batch，只更新 LoRA。推理时 "a sks dog on the beach" 就能画出这只狗。</figcaption>
+<figcaption>DreamBooth-LoRA：用原模型先生成类别图，训练时实例图和类别图各占一半 batch，只更新 LoRA。推理时 “a sks dog on the beach” 就能画出这只狗。</figcaption>
 </figure>
 
 ### 6.2 训练一步
@@ -645,26 +645,26 @@ def dreambooth_lora_step(unet, vae, text_encoder, batch, noise_scheduler, optimi
 | | 对象 / 人物 LoRA | 风格 LoRA |
 |---|---|---|
 | 数据 | 同一对象的 3～20 张图，角度、背景尽量多样 | 同一风格的 20～几百张图，内容尽量多样 |
-| 文本 | 稀有 token + 类别词："a photo of sks dog" | 每张图都写描述性 caption，再加风格触发词 |
+| 文本 | 稀有 token + 类别词：“a photo of sks dog” | 每张图都写描述性 caption，再加风格触发词 |
 | 先验保留 | 常用，防止类别词漂移 | 一般不用 |
-| 主要风险 | 过拟合：背景、姿势、衣服都被"记住" | 风格学不进去，或者把训练集的内容也学进去 |
+| 主要风险 | 过拟合：背景、姿势、衣服都被“记住” | 风格学不进去，或者把训练集的内容也学进去 |
 | 推理强度 | 常用 0.7～1.0 | 常用 0.5～1.0，可和别的 LoRA 叠加 |
 
 > **易错点（定制）**
 >
-> 1. **数据要多样，caption 要描述"不想被学进去的东西"。** 如果人物照片全是白背景，模型会把白背景也当成"sks"的一部分；在 caption 里写出背景、动作、衣服，这些因素就交给文字控制，不会绑到触发词上。
-> 2. **步数不是越多越好。** 几张图的 DreamBooth 很容易过拟合，表现为生成结果几乎复制训练图、换 prompt 也换不掉姿势。用固定种子每隔几百步看一次样张，选最早"像了"的那个检查点。
-> 3. **类别图要用原模型生成。** 用别的数据集的图做先验，等于又引入了一个新分布；先验损失的目的就是让模型对"dog"的理解保持在原模型的状态。
+> 1. **数据要多样，caption 要描述“不想被学进去的东西”。** 如果人物照片全是白背景，模型会把白背景也当成“sks”的一部分；在 caption 里写出背景、动作、衣服，这些因素就交给文字控制，不会绑到触发词上。
+> 2. **步数不是越多越好。** 几张图的 DreamBooth 很容易过拟合，表现为生成结果几乎复制训练图、换 prompt 也换不掉姿势。用固定种子每隔几百步看一次样张，选最早“像了”的那个检查点。
+> 3. **类别图要用原模型生成。** 用别的数据集的图做先验，等于又引入了一个新分布；先验损失的目的就是让模型对“dog”的理解保持在原模型的状态。
 
 ## 7. 经典应用二：视频生成里的 LoRA
 
-视频扩散模型比图像模型大得多、训练数据也更难得，所以"冻结大模型、只训练小增量"在视频上更有吸引力。LoRA 在视频生成里有两种典型用法。
+视频扩散模型比图像模型大得多、训练数据也更难得，所以“冻结大模型、只训练小增量”在视频上更有吸引力。LoRA 在视频生成里有两种典型用法。
 
 ### 7.1 AnimateDiff：让已有的图像 LoRA 直接动起来
 
 AnimateDiff（Guo 等人，ICLR 2024）的出发点是：社区里已经有成千上万个基于 SD 1.5 的个性化模型（DreamBooth 模型和 LoRA），能不能**不重新训练它们**，就让它们生成视频？ [[5]](#ref-5)
 
-它的做法是在**冻结的** SD 1.5 U-Net 的每个分辨率层里插入一个**运动模块**（motion module）：一组沿时间维做注意力的 Transformer 层。U-Net 原有的层逐帧处理（把帧数并到 batch 维），运动模块把同一空间位置在不同帧上的特征拿出来做 self-attention，负责"帧与帧之间怎么动"。运动模块在视频数据上训练一次，之后可以插到任何同源的个性化模型上。
+它的做法是在**冻结的** SD 1.5 U-Net 的每个分辨率层里插入一个**运动模块**（motion module）：一组沿时间维做注意力的 Transformer 层。U-Net 原有的层逐帧处理（把帧数并到 batch 维），运动模块把同一空间位置在不同帧上的特征拿出来做 self-attention，负责“帧与帧之间怎么动”。运动模块在视频数据上训练一次，之后可以插到任何同源的个性化模型上。
 
 于是一个视频生成系统由四部分**叠加**而成：
 
@@ -678,16 +678,16 @@ AnimateDiff（Guo 等人，ICLR 2024）的出发点是：社区里已经有成�
   <rect x="58" y="120" width="164" height="50" rx="7" fill="#fff7ed" stroke="#f79009"/>
   <text x="140" y="142" text-anchor="middle">图像 LoRA</text>
   <text x="140" y="160" text-anchor="middle" class="sm">人物 / 风格（社区已有的）</text>
-  <text x="140" y="200" text-anchor="middle" class="sm">决定"每一帧画什么、</text>
-  <text x="140" y="216" text-anchor="middle" class="sm">长什么样"</text>
+  <text x="140" y="200" text-anchor="middle" class="sm">决定“每一帧画什么、</text>
+  <text x="140" y="216" text-anchor="middle" class="sm">长什么样”</text>
   <rect x="260" y="60" width="200" height="190" rx="8" fill="#fff" stroke="#12b76a"/>
   <text x="360" y="82" text-anchor="middle">运动模块（插在每层之后）</text>
   <text x="360" y="104" text-anchor="middle" class="sm">沿时间维的 self-attention</text>
   <rect x="278" y="120" width="164" height="50" rx="7" fill="#fff7ed" stroke="#f79009"/>
   <text x="360" y="142" text-anchor="middle">MotionLoRA</text>
   <text x="360" y="160" text-anchor="middle" class="sm">一种镜头运动（推拉摇移）</text>
-  <text x="360" y="200" text-anchor="middle" class="sm">决定"帧与帧之间</text>
-  <text x="360" y="216" text-anchor="middle" class="sm">怎么动"</text>
+  <text x="360" y="200" text-anchor="middle" class="sm">决定“帧与帧之间</text>
+  <text x="360" y="216" text-anchor="middle" class="sm">怎么动”</text>
   <rect x="510" y="20" width="230" height="250" rx="10" fill="#f9fafb" stroke="#d0d5dd"/>
   <text x="625" y="44" text-anchor="middle" class="lane">各部分怎么来</text>
   <text x="525" y="76" class="sm">SD 1.5：图像预训练，冻结</text>
@@ -703,11 +703,11 @@ AnimateDiff（Guo 等人，ICLR 2024）的出发点是：社区里已经有成�
 <figcaption>AnimateDiff 的分工：空间层管内容和外观，运动模块管时间上的变化。两侧都可以挂 LoRA，互不干扰。</figcaption>
 </figure>
 
-图像 LoRA 能直接复用的原因正是 LoRA 的"增量"性质：它只改空间层的权重，运动模块只读空间层的输出，两者在不同的层上工作。
+图像 LoRA 能直接复用的原因正是 LoRA 的“增量”性质：它只改空间层的权重，运动模块只读空间层的输出，两者在不同的层上工作。
 
 ### 7.2 MotionLoRA：用 LoRA 学一种镜头运动
 
-运动模块学的是"一般的运动"；想要特定的镜头运动（推近、拉远、左右平移、旋转），AnimateDiff 给运动模块的注意力层加 LoRA，**只用几十段同类镜头运动的视频**训练，就能学会这种运动模式。不同的 MotionLoRA 还可以按权重叠加，得到组合的镜头运动（例如边拉远边平移）。 [[5]](#ref-5)
+运动模块学的是“一般的运动”；想要特定的镜头运动（推近、拉远、左右平移、旋转），AnimateDiff 给运动模块的注意力层加 LoRA，**只用几十段同类镜头运动的视频**训练，就能学会这种运动模式。不同的 MotionLoRA 还可以按权重叠加，得到组合的镜头运动（例如边拉远边平移）。 [[5]](#ref-5)
 
 用 Diffusers 推理（运动模块叫 `MotionAdapter`，MotionLoRA 和图像 LoRA 用同一套 `load_lora_weights` / `set_adapters` 接口）：
 
@@ -736,7 +736,7 @@ export_to_gif(frames, "lighthouse.gif")
 
 ### 7.3 大型视频模型上的 LoRA
 
-2024 年以后的开源视频扩散模型（DiT 结构，参数从几十亿到上百亿）全量微调的代价更高，LoRA 几乎是社区定制它们的唯一现实方式：训练人物一致性、特定画风、特效（比如"爆炸""融化"这类动作效果）。做法和图像上一样，LoRA 加在 Transformer 的注意力（有时也包括前馈层）上；区别是训练数据换成短视频片段加描述，单步显存远大于图像，因此常配合低分辨率、少帧数、gradient checkpointing 和量化（见[高效推理第 5 节](/deep-learning/efficient-inference/#5-量化)）底模（[9.1 节](#91-常见变体)的 QLoRA 思路）一起用。
+2024 年以后的开源视频扩散模型（DiT 结构，参数从几十亿到上百亿）全量微调的代价更高，LoRA 几乎是社区定制它们的唯一现实方式：训练人物一致性、特定画风、特效（比如“爆炸”“融化”这类动作效果）。做法和图像上一样，LoRA 加在 Transformer 的注意力（有时也包括前馈层）上；区别是训练数据换成短视频片段加描述，单步显存远大于图像，因此常配合低分辨率、少帧数、gradient checkpointing 和量化（见[高效推理第 5 节](/deep-learning/efficient-inference/#5-量化)）底模（[9.1 节](#91-常见变体)的 QLoRA 思路）一起用。
 
 > **易错点（视频）**
 >
@@ -754,7 +754,7 @@ $$
 W = W_0 + \sum_i s_i \cdot \frac{\alpha_i}{r_i} B_i A_i
 $$
 
-例如一个人物 LoRA 加一个风格 LoRA，就能画"这个人物、这种画风"。叠加是线性的，和加载顺序无关；但网络整体是非线性的，**两个 LoRA 改动同一批层时会互相干扰**：各自单独效果都很好，一叠加人物就不像了、或者风格变弱。常用的缓解办法是把各自的强度降到 0.5～0.8，或者在训练时就让一个只管内容、一个只管风格（比如风格 LoRA 只加在部分层上）。
+例如一个人物 LoRA 加一个风格 LoRA，就能画“这个人物、这种画风”。叠加是线性的，和加载顺序无关；但网络整体是非线性的，**两个 LoRA 改动同一批层时会互相干扰**：各自单独效果都很好，一叠加人物就不像了、或者风格变弱。常用的缓解办法是把各自的强度降到 0.5～0.8，或者在训练时就让一个只管内容、一个只管风格（比如风格 LoRA 只加在部分层上）。
 
 用[第 3 节](#3-实现)的模块把几个 LoRA 依次合并进同一个模型：
 
@@ -779,7 +779,7 @@ def merge_loras_into(base_model_fn, loras, r=4, alpha=4.0):
 - $$s = 0$$ 精确等于原模型（[第 4 节](#4-实验给小扩散模型训练一个线稿风格-lora)的实验可以直接看到）；
 - $$s$$ 从 0 增到 1，效果连续地从原模型过渡到训练时的效果；
 - $$s > 1$$ 是外推，风格更重，但容易出现过饱和、结构崩坏；
-- 也可以只在部分去噪步上用 LoRA，或者对不同层用不同强度（社区叫 "LoRA block weight"），细粒度地控制"改构图"还是"改细节"。
+- 也可以只在部分去噪步上用 LoRA，或者对不同层用不同强度（社区叫 “LoRA block weight”），细粒度地控制“改构图”还是“改细节”。
 
 ### 8.3 训练时的常见问题
 
@@ -794,7 +794,7 @@ def merge_loras_into(base_model_fn, loras, r=4, alpha=4.0):
 > **易错点（组合）**
 >
 > 1. **合并顺序不影响结果，但强度会叠加。** 两个强度都为 1 的风格 LoRA 叠在一起，相当于总的风格更新幅度翻倍，容易过头。
-> 2. **合并进权重后就"拆不开"了。** 要保留随时调整、随时卸载的灵活性，就不要合并；要部署速度，就合并后另存一份。
+> 2. **合并进权重后就“拆不开”了。** 要保留随时调整、随时卸载的灵活性，就不要合并；要部署速度，就合并后另存一份。
 
 ## 9. 常见变体
 
@@ -805,11 +805,11 @@ def merge_loras_into(base_model_fn, loras, r=4, alpha=4.0):
 | **QLoRA**（2023） | 底模量化成 4 bit（NF4 格式）冻结，LoRA 仍用 16 bit 训练；再加分页优化器 | 显存：单张 48 GB 显卡可以微调 65B 的语言模型 |
 | **LoCon**（LyCORIS） | 卷积层也加 LoRA（[3.2 节](#32-卷积层)的写法） | 只改注意力时风格类细节学不全 |
 | **LoHa / LoKr**（LyCORIS） | $$\Delta W$$ 用两个低秩矩阵的逐元素乘积 / Kronecker 积表示 | 同样参数量下能表示秩更高的 $$\Delta W$$ |
-| **DoRA**（2024） | 把权重拆成"幅度 × 方向"，方向用 LoRA 更新，幅度单独学 | 让 LoRA 的学习行为更接近全量微调 |
+| **DoRA**（2024） | 把权重拆成“幅度 × 方向”，方向用 LoRA 更新，幅度单独学 | 让 LoRA 的学习行为更接近全量微调 |
 | **LoRA+**（2024） | $$B$$ 的学习率设得比 $$A$$ 大很多 | $$A$$、$$B$$ 用同一学习率时收敛偏慢 |
-| **LCM-LoRA**（2023） | 把"少步采样"能力蒸馏成一个 LoRA | 挂上后 SD 用 4～8 步就能出图，可以和风格 LoRA 叠加 |
+| **LCM-LoRA**（2023） | 把“少步采样”能力蒸馏成一个 LoRA | 挂上后 SD 用 4～8 步就能出图，可以和风格 LoRA 叠加 |
 
-最后一行说明 LoRA 不只能学"内容"，也能学"采样行为"：任何能表示成一个小的权重增量的能力，都可以做成 LoRA 来分发和组合。 [[6]](#ref-6)
+最后一行说明 LoRA 不只能学“内容”，也能学“采样行为”：任何能表示成一个小的权重增量的能力，都可以做成 LoRA 来分发和组合。 [[6]](#ref-6)
 
 ## 10. 总结
 

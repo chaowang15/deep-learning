@@ -1,5 +1,5 @@
 ---
-date: 2026-11-30 16:00:00 -0800
+date: 2026-11-29 12:40:00 -0800
 tags: [GRPO, Reinforcement Learning, LLM]
 keywords: >-
   reinforcement learning, policy gradient, REINFORCE, log-derivative trick, baseline, advantage, PPO, clipped surrogate objective, importance ratio, value model, critic, GAE, GRPO, group relative policy optimization, DeepSeekMath, DeepSeek-R1, R1-Zero, reasoning model, chain of thought, long CoT, RLVR, verifiable reward, rule-based reward, outcome reward, process reward, KL penalty, k3 estimator, Dr. GRPO, DAPO, clip-higher, dynamic sampling, token-level loss, length bias, entropy collapse, reward hacking, distillation, TRL GRPOTrainer, PyTorch.
@@ -37,12 +37,12 @@ description: "Reinforcement learning for reasoning LLMs from scratch: policy gra
 
 本文主要参考提出 GRPO 的 DeepSeekMath [[1]](#ref-1) 和 DeepSeek-R1 [[2]](#ref-2)，实现细节对照 Hugging Face TRL [[6]](#ref-6)；正文中用 [n] 标注具体出处。
 
-1. <a id="ref-1"></a>**主论文（GRPO）**：Zhihong Shao et al. *DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models*. 2024. [arXiv:2402.03300](https://arxiv.org/abs/2402.03300)。第 4 节提出 GRPO，并把 SFT、RFT、DPO、PPO、GRPO 放在同一个梯度公式下比较。
-2. <a id="ref-2"></a>**推理模型（DeepSeek-R1）**：DeepSeek-AI. *DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning*. 2025. [arXiv:2501.12948](https://arxiv.org/abs/2501.12948)。R1-Zero 直接在 base model 上用 GRPO 和规则奖励训练，以及 R1 的完整流程。
-3. <a id="ref-3"></a>**PPO**：John Schulman et al. *Proximal Policy Optimization Algorithms*. 2017. [arXiv:1707.06347](https://arxiv.org/abs/1707.06347)。裁剪目标的出处。
-4. <a id="ref-4"></a>**GRPO 的偏差（Dr. GRPO）**：Zichen Liu et al. *Understanding R1-Zero-Like Training: A Critical Perspective*. 2025. [arXiv:2503.20783](https://arxiv.org/abs/2503.20783)。指出按长度和按标准差归一化带来的偏差。
-5. <a id="ref-5"></a>**大规模训练的改进（DAPO）**：Qiying Yu et al. *DAPO: An Open-Source LLM Reinforcement Learning System at Scale*. 2025. [arXiv:2503.14476](https://arxiv.org/abs/2503.14476)。clip-higher、动态采样、token 级损失。
-6. <a id="ref-6"></a>**参考实现（TRL）**：Hugging Face [TRL 文档](https://huggingface.co/docs/trl/index)的 `GRPOTrainer`，文档里也整理了各种损失变体。
+- <a id="ref-1"></a>**[1] 主论文（GRPO）**：Zhihong Shao et al. *DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models*. 2024. [arXiv:2402.03300](https://arxiv.org/abs/2402.03300)。第 4 节提出 GRPO，并把 SFT、RFT、DPO、PPO、GRPO 放在同一个梯度公式下比较。
+- <a id="ref-2"></a>**[2] 推理模型（DeepSeek-R1）**：DeepSeek-AI. *DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning*. 2025. [arXiv:2501.12948](https://arxiv.org/abs/2501.12948)。R1-Zero 直接在 base model 上用 GRPO 和规则奖励训练，以及 R1 的完整流程。
+- <a id="ref-3"></a>**[3] PPO**：John Schulman et al. *Proximal Policy Optimization Algorithms*. 2017. [arXiv:1707.06347](https://arxiv.org/abs/1707.06347)。裁剪目标的出处。
+- <a id="ref-4"></a>**[4] GRPO 的偏差（Dr. GRPO）**：Zichen Liu et al. *Understanding R1-Zero-Like Training: A Critical Perspective*. 2025. [arXiv:2503.20783](https://arxiv.org/abs/2503.20783)。指出按长度和按标准差归一化带来的偏差。
+- <a id="ref-5"></a>**[5] 大规模训练的改进（DAPO）**：Qiying Yu et al. *DAPO: An Open-Source LLM Reinforcement Learning System at Scale*. 2025. [arXiv:2503.14476](https://arxiv.org/abs/2503.14476)。clip-higher、动态采样、token 级损失。
+- <a id="ref-6"></a>**[6] 参考实现（TRL）**：Hugging Face [TRL 文档](https://huggingface.co/docs/trl/index)的 `GRPOTrainer`，文档里也整理了各种损失变体。
 
 阅读顺序：先读 [[1]](#ref-1) 第 4 节了解 GRPO，再读 [[2]](#ref-2) 第 2 节了解它怎样用于推理模型；[[4]](#ref-4)、[[5]](#ref-5) 在需要自己调训练时再看。
 
@@ -123,7 +123,7 @@ $$
 
 ### 一个可以运行的最小例子：三选一的 GRPO
 
-还是上一篇的三选一：一个问题只有三个可能的回答 A、B、C，策略用三个 logits（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)） 表示，起点偏向 B。只有 A 是对的（奖励 1），B、C 奖励 0。每一步采样 4 个回答，算组内优势，用策略梯度更新：
+还是上一篇的三选一：一个问题只有三个可能的回答 A、B、C，策略用三个 logits（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)）表示，起点偏向 B。只有 A 是对的（奖励 1），B、C 奖励 0。每一步采样 4 个回答，算组内优势，用策略梯度更新：
 
 ```python
 import torch
@@ -217,7 +217,7 @@ $$
 \nabla_\theta J = \nabla_\theta \sum_y \pi_\theta(y)\, r(y) = \sum_y r(y)\,\nabla_\theta \pi_\theta(y) = \sum_y \pi_\theta(y)\, r(y)\,\nabla_\theta \log\pi_\theta(y)
 $$
 
-最后一步用了 $$\nabla \pi = \pi\,\nabla\log\pi$$，它就是对数求导的链式法则 $$\nabla\log\pi = \nabla\pi / \pi$$ 两边乘以 $$\pi$$。这样改写的目的，是把"对概率求导"变回"按概率加权求和"的形式，也就是一个期望。右边又是一个对 $$\pi_\theta$$ 的期望，可以用采样估计：
+最后一步用了 $$\nabla \pi = \pi\,\nabla\log\pi$$，它就是对数求导的链式法则 $$\nabla\log\pi = \nabla\pi / \pi$$ 两边乘以 $$\pi$$。这样改写的目的，是把“对概率求导”变回“按概率加权求和”的形式，也就是一个期望。右边又是一个对 $$\pi_\theta$$ 的期望，可以用采样估计：
 
 <span id="eq-2"></span>
 
@@ -300,7 +300,7 @@ $$
 
 RLHF 里的 PPO 还有两个组成部分：
 
-- **价值模型**（critic）$$V_\psi(x, y_{<t})$$：预测从当前位置往后能拿到的奖励，作为每个 token 的基线，再用 GAE（generalized advantage estimation，广义优势估计）算出每个 token 的优势。GAE 的做法是看每一步之后价值预测的变化：生成某个 token 之后，价值模型对"最终得分"的预测上升了，说明这个 token 是好的，优势为正；再把后面若干步的这种变化按指数衰减加权求和，在偏差和方差之间取一个折中。它通常和策略一样大，也要训练。
+- **价值模型**（critic）$$V_\psi(x, y_{<t})$$：预测从当前位置往后能拿到的奖励，作为每个 token 的基线，再用 GAE（generalized advantage estimation，广义优势估计）算出每个 token 的优势。GAE 的做法是看每一步之后价值预测的变化：生成某个 token 之后，价值模型对“最终得分”的预测上升了，说明这个 token 是好的，优势为正；再把后面若干步的这种变化按指数衰减加权求和，在偏差和方差之间取一个折中。它通常和策略一样大，也要训练。
 - **KL 惩罚**：把 $$-\beta\log\frac{\pi_\theta(y_t)}{\pi_{\text{ref}}(y_t)}$$ 加到每个 token 的奖励里，让策略不要离 SFT 模型太远（[LLM 基础的式 (10)](/deep-learning/llm-basics/#73-rlhf用人的偏好继续优化)）。
 
 所以 RLHF 的 PPO 要同时放四个模型：策略、参考模型、奖励模型、价值模型。价值模型的问题在于：LLM 的奖励通常只在最后给出一次，要让它学会给中间每个 token 预测“最终能拿多少分”很难，训练不准时，优势也不准 [[1]](#ref-1)。
@@ -527,7 +527,7 @@ def train_grpo(model, ref, sample_tasks, steps=100, P=32, G=8, lr=1e-5, beta=0.0
 
 > **易错点**
 > - `old` 必须在任何一次更新之前算好，并且不带梯度。如果每个小批都用当前模型重新算 `old`，比率永远是 1，裁剪形同虚设。
-> - 参考模型要在 `eval` 模式下，并且不参与优化器。模型里有 dropout（见[神经网络基础第 6.3 节](/deep-learning/nn-basics/#63-dropout)） 时，`old` 和 `ref` 也都要在 `eval` 模式下算。
+> - 参考模型要在 `eval` 模式下，并且不参与优化器。模型里有 dropout（见[神经网络基础第 6.3 节](/deep-learning/nn-basics/#63-dropout)）时，`old` 和 `ref` 也都要在 `eval` 模式下算。
 > - 采样占了绝大部分时间：本文的实验里，一步中生成 256 个回答的时间是两次梯度更新的好几倍。真实系统用 vLLM 一类推理引擎专门负责采样（见[高效推理](/deep-learning/efficient-inference/)）。
 
 ## 6. 实验一：纠正示范里的错误

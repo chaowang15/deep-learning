@@ -1,5 +1,5 @@
 ---
-date: 2026-11-28 13:00:00 -0800
+date: 2026-11-28 10:52:00 -0800
 tags: [KV Cache, FlashAttention, Quantization, LLM, Systems, Transformer]
 keywords: >-
   LLM inference, KV cache, prefill, decode, memory-bound, roofline, MQA, GQA, FlashAttention, online softmax, continuous batching, PagedAttention, vLLM, quantization, GPTQ, AWQ, speculative decoding, diffusion inference.
@@ -52,7 +52,7 @@ description: "How trained large models are served efficiently: prefill and decod
 
 - **自注意力和 causal mask**（见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-因果掩码)）：每个 token 只能看到自己和前面的 token。见 [Transformer](/deep-learning/transformer-study/)，以及 [ViT 与 CLIP 第 3.3 节](/deep-learning/vit-clip/#33-文本编码器) CLIP 文本编码器的 causal mask。
 - **显存账本和硬件带宽**：见[大规模训练第 2.1 节](/deep-learning/large-scale-training/#21-显存账本)和[第 3.3 节](/deep-learning/large-scale-training/#33-硬件和带宽)。本文会用到 A100 的两个数字：bf16 算力约 312 TFLOPS，显存（HBM）带宽约 2 TB/s。
-- **softmax（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)） 的数值稳定写法**：$$\mathrm{softmax}(x)_i = e^{x_i - \max x} / \sum_j e^{x_j - \max x}$$。FlashAttention 的在线 softmax 就是在这个写法上做的。
+- **softmax（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)）的数值稳定写法**：$$\mathrm{softmax}(x)_i = e^{x_i - \max x} / \sum_j e^{x_j - \max x}$$。FlashAttention 的在线 softmax 就是在这个写法上做的。
 
 ### 自回归生成的两个阶段
 
@@ -70,7 +70,7 @@ description: "How trained large models are served efficiently: prefill and decod
 
 读数据的时间是计算时间的 150 多倍，GPU 绝大部分时间在等数据。所以单个请求的生成速度上限约为每秒 140 个 token，和算力几乎无关。
 
-更一般地，用**算术强度**（每从显存读 1 字节，做多少次浮点运算）来判断瓶颈。A100 的"平衡点"是 $$312 \times 10^{12} / (2 \times 10^{12}) \approx 156$$ FLOPs/字节：算术强度高于它，算力是瓶颈；低于它，带宽是瓶颈。decode 时，一个 bf16 权重（2 字节）被 batch 里的 $$b$$ 个 token 各用一次（$$2b$$ 次运算），算术强度约为 $$b$$。batch 为 1 时强度约为 1，远低于 156。
+更一般地，用**算术强度**（每从显存读 1 字节，做多少次浮点运算）来判断瓶颈。A100 的“平衡点”是 $$312 \times 10^{12} / (2 \times 10^{12}) \approx 156$$ FLOPs/字节：算术强度高于它，算力是瓶颈；低于它，带宽是瓶颈。decode 时，一个 bf16 权重（2 字节）被 batch 里的 $$b$$ 个 token 各用一次（$$2b$$ 次运算），算术强度约为 $$b$$。batch 为 1 时强度约为 1，远低于 156。
 
 这个分析决定了推理优化的大方向：
 
@@ -137,7 +137,7 @@ print(kv_cache_mb_per_token(80, 8, 128),   # 0.3125：Llama 2 70B（GQA）
 | $$b$$ | 同时处理的请求数（batch） | |
 | $$k$$ | 投机解码中一次起草的 token 数 | |
 
-和上一篇的区别：上一篇 $$N$$ 表示 GPU 数、$$\Psi$$ 表示参数量；这一篇只有一种"数量"需要大写，按惯例用 $$N$$ 表示参数量（如每个 token $$2N$$ 次运算）。序列长度用 $$s$$；只有[第 3.3 节](#33-分块和在线-softmax)的示例代码沿用 FlashAttention 论文的写法，用 `N` 表示序列长度。
+和上一篇的区别：上一篇 $$N$$ 表示 GPU 数、$$\Psi$$ 表示参数量；这一篇只有一种“数量”需要大写，按惯例用 $$N$$ 表示参数量（如每个 token $$2N$$ 次运算）。序列长度用 $$s$$；只有[第 3.3 节](#33-分块和在线-softmax)的示例代码沿用 FlashAttention 论文的写法，用 `N` 表示序列长度。
 
 ## 2. KV Cache
 
@@ -205,7 +205,7 @@ class Layer(nn.Module):
 
 生成时，prefill 把整个 prompt 送进去填满缓存，之后每步只送 1 个 token（位置编码要用它的绝对位置）。[`kv_cache.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems) 用一个随机初始化的 2 层小模型做贪心解码 200 步，有缓存和没缓存生成的 token 完全相同，CPU 上用时从 0.45 秒降到 0.13 秒。序列越长，差距越大。
 
-> **易错点：位置编码要用绝对位置。** decode 时只送进 1 个 token，如果按"这次输入的第 0 个位置"加位置编码（或 RoPE 旋转，见[从 GPT-2 到 Llama 第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)），就错了，它应该是整个序列中的第 $$s$$ 个位置。这是自己实现 KV Cache 时最常见的错误，模型照样能输出，只是结果变差。
+> **易错点：位置编码要用绝对位置。** decode 时只送进 1 个 token，如果按“这次输入的第 0 个位置”加位置编码（或 RoPE 旋转，见[从 GPT-2 到 Llama 第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)），就错了，它应该是整个序列中的第 $$s$$ 个位置。这是自己实现 KV Cache 时最常见的错误，模型照样能输出，只是结果变差。
 
 > **易错点：causal mask 的形状。** 有缓存时，query 只有新的 $$T$$ 个，key 有 $$S$$ 个，mask 是 $$T \times S$$ 的下三角，对角线偏移 $$S - T$$。decode 时 $$T = 1$$，新 token 能看到全部 $$S$$ 个 key，mask 可以省略。
 
@@ -241,7 +241,7 @@ out = F.scaled_dot_product_attention(q, k, v)
 
 GPU 的存储分两级：
 
-- **HBM**（高带宽显存，平常说的"显存"）：A100 有 40 GB 或 80 GB，带宽约 1.5–2 TB/s；
+- **HBM**（高带宽显存，平常说的“显存”）：A100 有 40 GB 或 80 GB，带宽约 1.5–2 TB/s；
 - **SRAM**（片上存储，每个计算单元旁边的共享内存）：A100 的 108 个计算单元每个约 192 KB，总共约 20 MB，带宽约 19 TB/s。
 
 计算只能在 SRAM 里的数据上进行。一个运算的耗时，很多时候不取决于计算量，而取决于在 HBM 和 SRAM 之间搬运了多少数据。
@@ -323,7 +323,7 @@ print((o / l - ref).abs().max().item())   # 5e-07
 
 ### 3.4 效果和后续版本
 
-- **显存**：不再存 $$s \times s$$ 的矩阵，注意力的额外显存从 $$O(s^2)$$ 降到 $$O(s)$$。训练时反向需要的注意力矩阵，用保存下来的 $$m$$、$$l$$ 在反向时按块重新计算（又一次"用计算换显存"，但因为少读写 HBM，总体反而更快）。
+- **显存**：不再存 $$s \times s$$ 的矩阵，注意力的额外显存从 $$O(s^2)$$ 降到 $$O(s)$$。训练时反向需要的注意力矩阵，用保存下来的 $$m$$、$$l$$ 在反向时按块重新计算（又一次“用计算换显存”，但因为少读写 HBM，总体反而更快）。
 - **速度**：FlashAttention 论文报告 GPT-2（序列长度 1K）训练提速 3 倍，BERT-large 端到端提速 15% [[1]](#ref-1)。
 - **FlashAttention-2**（2023）改进了并行方式和工作划分，速度约为第一版的 2 倍；**FlashAttention-3**（2024）针对 H100 的异步执行和 FP8 做了优化。
 - PyTorch 的 `F.scaled_dot_product_attention` 在条件满足时会自动调用 FlashAttention 类的实现。
@@ -340,11 +340,11 @@ FlashAttention 在训练和推理中都有用：训练时省下激活值显存�
 
 **静态批处理**：凑齐一批请求，一起 prefill、一起 decode，等这一批全部生成完毕再换下一批。问题是请求的输出长度差别很大：有的回答 10 个 token 就结束了，有的要 1000 个，先结束的请求只能空等，新请求也只能排队。
 
-**连续批处理**（continuous batching，Orca 2022 提出的 iteration-level scheduling）：以"生成一个 token"为调度单位。每一步之后，已经结束的请求立刻移出，排队的新请求立刻加入（新请求先做 prefill）。GPU 上的 batch 始终是满的。这是今天所有推理框架的标准做法。
+**连续批处理**（continuous batching，Orca 2022 提出的 iteration-level scheduling）：以“生成一个 token”为调度单位。每一步之后，已经结束的请求立刻移出，排队的新请求立刻加入（新请求先做 prefill）。GPU 上的 batch 始终是满的。这是今天所有推理框架的标准做法。
 
 ### 4.3 PagedAttention
 
-连续批处理之后，瓶颈变成 KV Cache 的显存管理。早期的系统给每个请求按"最大可能长度"预先分配一块连续显存来放 KV Cache，有三种浪费：
+连续批处理之后，瓶颈变成 KV Cache 的显存管理。早期的系统给每个请求按“最大可能长度”预先分配一块连续显存来放 KV Cache，有三种浪费：
 
 - **预留浪费**：请求最多可能生成 2048 个 token，就预留 2048 个位置，实际可能只用了 100 个；
 - **内部碎片**：预留的空间在请求结束前一直被占着；
@@ -352,7 +352,7 @@ FlashAttention 在训练和推理中都有用：训练时省下激活值显存�
 
 vLLM 论文 [[2]](#ref-2) 测量发现，已有系统中实际用于存放 token 状态的只占 KV Cache 显存的 20%–40%。
 
-**PagedAttention** 借用操作系统的**虚拟内存分页**：把 KV Cache 切成固定大小的**块**（例如每块存 16 个 token 的 K、V），一个请求的 KV Cache 由若干个物理上不连续的块组成，用一张**块表**记录"第几个逻辑块在哪个物理块"。注意力的计算 kernel 按块表去读。
+**PagedAttention** 借用操作系统的**虚拟内存分页**：把 KV Cache 切成固定大小的**块**（例如每块存 16 个 token 的 K、V），一个请求的 KV Cache 由若干个物理上不连续的块组成，用一张**块表**记录“第几个逻辑块在哪个物理块”。注意力的计算 kernel 按块表去读。
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="PagedAttention：每个请求的逻辑块通过块表映射到不连续的物理块">
@@ -441,7 +441,7 @@ print(((y2 - x @ W2.T).norm() / (x @ W2.T).norm()).item())   # 0.56：误差变�
 
 ### 6.1 思路
 
-decode 每步只生成一个 token，而大模型读一遍权重的时间几乎不随"这一步处理几个 token"变化（带宽瓶颈）。如果能**一次让大模型验证好几个 token**，读一遍权重就能前进好几步。
+decode 每步只生成一个 token，而大模型读一遍权重的时间几乎不随“这一步处理几个 token”变化（带宽瓶颈）。如果能**一次让大模型验证好几个 token**，读一遍权重就能前进好几步。
 
 **投机解码**（speculative decoding）[[3]](#ref-3)：
 
@@ -458,7 +458,7 @@ decode 每步只生成一个 token，而大模型读一遍权重的时间几乎�
 - 以概率 $$\min\!\left(1, \dfrac{p(x)}{q(x)}\right)$$ 接受 $$x$$；
 - 如果拒绝，从 $$\dfrac{\max(p - q, 0)}{\sum \max(p - q, 0)}$$ 中重新采样。
 
-可以证明，这样得到的 token 恰好服从 $$p$$：对每个 $$x$$，"草稿给出 $$x$$ 并被接受"的概率是 $$q(x)\min(1, p(x)/q(x)) = \min(q(x), p(x))$$，"拒绝后重采到 $$x$$"的概率正好补上 $$p(x) - \min(q(x), p(x))$$。接受率为 $$\sum_x \min(p(x), q(x)) = 1 - \mathrm{TV}(p, q)$$，草稿模型越接近大模型，接受率越高。
+可以证明，这样得到的 token 恰好服从 $$p$$：对每个 $$x$$，“草稿给出 $$x$$ 并被接受”的概率是 $$q(x)\min(1, p(x)/q(x)) = \min(q(x), p(x))$$，“拒绝后重采到 $$x$$”的概率正好补上 $$p(x) - \min(q(x), p(x))$$。接受率为 $$\sum_x \min(p(x), q(x)) = 1 - \mathrm{TV}(p, q)$$，草稿模型越接近大模型，接受率越高。
 
 用蒙特卡洛（见[数学基础第 2.4 节](/deep-learning/math-foundation/#24-蒙特卡洛估计)）验证（[`speculative.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems)）：
 
@@ -485,9 +485,9 @@ print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700
 
 ### 6.3 加速比和变体
 
-设每个候选被接受的概率约为 $$\alpha$$，一轮平均生成 $$\frac{1 - \alpha^{k+1}}{1 - \alpha}$$ 个 token [[3]](#ref-3)。$$\alpha = 0.8$$、$$k = 4$$ 时约为 3.4 个。扣掉草稿模型的开销，实际加速通常在 2–3 倍。Leviathan 等人在 T5-XXL 上报告了 2–3 倍的加速，DeepMind 同期的工作在 Chinchilla（见[LLM 基础第 6.2 节](/deep-learning/llm-basics/#62-chinchilla算力最优的配比)） 70B 上报告了 2–2.5 倍。
+设每个候选被接受的概率约为 $$\alpha$$，一轮平均生成 $$\frac{1 - \alpha^{k+1}}{1 - \alpha}$$ 个 token [[3]](#ref-3)。$$\alpha = 0.8$$、$$k = 4$$ 时约为 3.4 个。扣掉草稿模型的开销，实际加速通常在 2–3 倍。Leviathan 等人在 T5-XXL 上报告了 2–3 倍的加速，DeepMind 同期的工作在 Chinchilla（见[LLM 基础第 6.2 节](/deep-learning/llm-basics/#62-chinchilla算力最优的配比)）70B 上报告了 2–2.5 倍。
 
-变体主要在"草稿从哪里来"：
+变体主要在“草稿从哪里来”：
 
 - **Medusa**：不用单独的草稿模型，在大模型最后一层上加几个额外的预测头，分别预测后面第 2、3、4 个 token；
 - **EAGLE**：用一个很小的网络在大模型的特征层面上做预测，接受率更高；
@@ -528,13 +528,13 @@ print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700
 
 ## 8. 对照：扩散模型的推理加速
 
-扩散模型（[DDPM](/deep-learning/ddpm-from-scratch/)、[DiT](/deep-learning/dit/)）不是自回归的：每一步把整张图（所有 latent token）一起去噪，没有"前面的 token 算过就不再变"的结构，所以**没有 KV Cache**。它的推理代价是"采样步数 × 每步网络的计算量"，并且每步处理大量 token，通常是**算力瓶颈**。优化方向因此不同：
+扩散模型（[DDPM](/deep-learning/ddpm-from-scratch/)、[DiT](/deep-learning/dit/)）不是自回归的：每一步把整张图（所有 latent token）一起去噪，没有“前面的 token 算过就不再变”的结构，所以**没有 KV Cache**。它的推理代价是“采样步数 × 每步网络的计算量”，并且每步处理大量 token，通常是**算力瓶颈**。优化方向因此不同：
 
 | 方向 | 方法 | 对应 LLM 的什么 |
 |---|---|---|
-| 减少步数 | 更好的采样器（[DDIM](/deep-learning/ddim/)、DPM-Solver）、[Flow Matching](/deep-learning/flow-matching/) 的直路径、蒸馏和一致性模型（1–4 步） | 投机解码（都是减少"大模型跑几次"） |
+| 减少步数 | 更好的采样器（[DDIM](/deep-learning/ddim/)、DPM-Solver）、[Flow Matching](/deep-learning/flow-matching/) 的直路径、蒸馏和一致性模型（1–4 步） | 投机解码（都是减少“大模型跑几次”） |
 | 每步更便宜 | FlashAttention、量化（FP8 / int8）、更小的 patch 数 | 相同 |
-| 步与步之间复用 | 相邻步骤的特征很相似，缓存深层特征跳过部分计算（DeepCache、视频 DiT 的特征缓存） | 和 KV Cache 一样是"不重复算" |
+| 步与步之间复用 | 相邻步骤的特征很相似，缓存深层特征跳过部分计算（DeepCache、视频 DiT 的特征缓存） | 和 KV Cache 一样是“不重复算” |
 | CFG 的代价 | 条件和无条件两次前向合成一个 batch；或者把 CFG 蒸馏进模型 | |
 | 并行 | 多卡切分 token 序列（序列并行），或者不同卡负责不同的 patch | 张量并行降低延迟 |
 
@@ -574,7 +574,7 @@ print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700
    <br>都乘以 $$e^{m - m'}$$，把它们换到新的最大值基准下，再加上新一块的贡献。
 
 7. **连续批处理和 PagedAttention 分别解决什么问题？**
-   <br>连续批处理解决"一批请求长度不同、先结束的空等、新请求排队"的问题，按 token 粒度调度。PagedAttention 解决 KV Cache 按最大长度预留连续显存造成的浪费和碎片，按固定大小的块分配，并支持前缀共享。
+   <br>连续批处理解决“一批请求长度不同、先结束的空等、新请求排队”的问题，按 token 粒度调度。PagedAttention 解决 KV Cache 按最大长度预留连续显存造成的浪费和碎片，按固定大小的块分配，并支持前缀共享。
 
 8. **为什么量化时一个离群值会让整个矩阵的误差变大？怎样缓解？**
    <br>scale 由最大绝对值决定，离群值把 scale 拉大，其他数被量化得很粗，大部分变成 0。缓解办法：按通道或按小组量化，单独处理离群维度（LLM.int8()），或者像 AWQ 一样先对重要通道做缩放。

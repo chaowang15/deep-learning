@@ -6,6 +6,7 @@ lang: zh-CN
 markdown: kramdown
 exclude:
   - README.md
+  - PLAN.md
   - Gemfile
   - Gemfile.lock
   - code

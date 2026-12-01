@@ -1,5 +1,5 @@
 ---
-date: 2026-11-29 18:00:00 -0800
+date: 2026-11-29 01:08:00 -0800
 tags: [Transformer, GPT, Llama, KV Cache, LLM]
 keywords: >-
   Llama, Llama 2, Llama 3, GPT-2, modern LLM architecture, RMSNorm, LayerNorm, RoPE, rotary position embedding, relative position, rope theta, SwiGLU, GLU, SiLU, gated MLP, grouped-query attention, GQA, multi-query attention, MQA, KV cache, prefill, decode, no bias, SmolLM2, Hugging Face LlamaForCausalLM, length extrapolation, PyTorch.
@@ -21,7 +21,7 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 
 # 从 GPT-2 到 Llama：现代 LLM 的五处结构改动
 
-[GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)写出了 2019 年的 GPT-2。四年后 Meta 发布的 **Llama** [[1]](#ref-1) 成了开源 LLM 的标准结构：Llama 2、Llama 3 [[2]](#ref-2)，以及 Qwen、Mistral、SmolLM 等大多数开源模型，主体都是同一套设计。它和 GPT-2 一样是 decoder-only（见[LLM 基础第 4.1 节](/deep-learning/llm-basics/#41-从编码器-解码器到只有解码器)） Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)），一样是 pre-norm、残差流（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)）、因果注意力、预测下一个 token，区别只在五个组件上：
+[GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)写出了 2019 年的 GPT-2。四年后 Meta 发布的 **Llama** [[1]](#ref-1) 成了开源 LLM 的标准结构：Llama 2、Llama 3 [[2]](#ref-2)，以及 Qwen、Mistral、SmolLM 等大多数开源模型，主体都是同一套设计。它和 GPT-2 一样是 decoder-only（见[LLM 基础第 4.1 节](/deep-learning/llm-basics/#41-从编码器-解码器到只有解码器)）Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)），一样是 pre-norm、残差流（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)）、因果注意力、预测下一个 token，区别只在五个组件上：
 
 | 组件 | GPT-2 | Llama | 主要为了什么 |
 |---|---|---|---|
@@ -37,12 +37,12 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 
 本文主要参考 Llama 的三篇技术报告 [[1]](#ref-1)[[2]](#ref-2) 和各组件的原始论文 [[3]](#ref-3)[[4]](#ref-4)[[5]](#ref-5)，代码和 Hugging Face 的实现 [[6]](#ref-6) 对齐；正文中用 [n] 标注具体出处。
 
-1. <a id="ref-1"></a>**主论文（Llama）**：Hugo Touvron et al. *LLaMA: Open and Efficient Foundation Language Models*. 2023. [arXiv:2302.13971](https://arxiv.org/abs/2302.13971)。第 2.2 节列出了相对 GPT-3 的全部结构改动。
-2. <a id="ref-2"></a>**后续版本（Llama 2、Llama 3）**：Hugo Touvron et al. *Llama 2: Open Foundation and Fine-Tuned Chat Models*. 2023. [arXiv:2307.09288](https://arxiv.org/abs/2307.09288)；Llama Team, AI @ Meta. *The Llama 3 Herd of Models*. 2024. [arXiv:2407.21783](https://arxiv.org/abs/2407.21783)。GQA、更大的词表、更长的上下文。
-3. <a id="ref-3"></a>**RoPE**：Jianlin Su et al. *RoFormer: Enhanced Transformer with Rotary Position Embedding*. 2021. [arXiv:2104.09864](https://arxiv.org/abs/2104.09864)。作者苏剑林的博客[《Transformer 升级之路》](https://kexue.fm/archives/8265)有更直观的中文推导。
-4. <a id="ref-4"></a>**GQA**：Joshua Ainslie et al. *GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints*. EMNLP 2023. [arXiv:2305.13245](https://arxiv.org/abs/2305.13245)。它的前身是 Noam Shazeer 的 MQA：*Fast Transformer Decoding: One Write-Head is All You Need*, 2019, [arXiv:1911.02150](https://arxiv.org/abs/1911.02150)。
-5. <a id="ref-5"></a>**SwiGLU 和 RMSNorm**：Noam Shazeer. *GLU Variants Improve Transformer*. 2020. [arXiv:2002.05202](https://arxiv.org/abs/2002.05202)；Biao Zhang, Rico Sennrich. *Root Mean Square Layer Normalization*. NeurIPS 2019. [arXiv:1910.07467](https://arxiv.org/abs/1910.07467)。
-6. <a id="ref-6"></a>**参考实现**：Hugging Face transformers 的 [`modeling_llama.py`](https://github.com/huggingface/transformers/blob/main/src/transformers/models/llama/modeling_llama.py)，以及 Meta 的 [llama](https://github.com/meta-llama/llama/blob/main/llama/model.py) 仓库。
+- <a id="ref-1"></a>**[1] 主论文（Llama）**：Hugo Touvron et al. *LLaMA: Open and Efficient Foundation Language Models*. 2023. [arXiv:2302.13971](https://arxiv.org/abs/2302.13971)。第 2.2 节列出了相对 GPT-3 的全部结构改动。
+- <a id="ref-2"></a>**[2] 后续版本（Llama 2、Llama 3）**：Hugo Touvron et al. *Llama 2: Open Foundation and Fine-Tuned Chat Models*. 2023. [arXiv:2307.09288](https://arxiv.org/abs/2307.09288)；Llama Team, AI @ Meta. *The Llama 3 Herd of Models*. 2024. [arXiv:2407.21783](https://arxiv.org/abs/2407.21783)。GQA、更大的词表、更长的上下文。
+- <a id="ref-3"></a>**[3] RoPE**：Jianlin Su et al. *RoFormer: Enhanced Transformer with Rotary Position Embedding*. 2021. [arXiv:2104.09864](https://arxiv.org/abs/2104.09864)。作者苏剑林的博客[《Transformer 升级之路》](https://kexue.fm/archives/8265)有更直观的中文推导。
+- <a id="ref-4"></a>**[4] GQA**：Joshua Ainslie et al. *GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints*. EMNLP 2023. [arXiv:2305.13245](https://arxiv.org/abs/2305.13245)。它的前身是 Noam Shazeer 的 MQA：*Fast Transformer Decoding: One Write-Head is All You Need*, 2019, [arXiv:1911.02150](https://arxiv.org/abs/1911.02150)。
+- <a id="ref-5"></a>**[5] SwiGLU 和 RMSNorm**：Noam Shazeer. *GLU Variants Improve Transformer*. 2020. [arXiv:2002.05202](https://arxiv.org/abs/2002.05202)；Biao Zhang, Rico Sennrich. *Root Mean Square Layer Normalization*. NeurIPS 2019. [arXiv:1910.07467](https://arxiv.org/abs/1910.07467)。
+- <a id="ref-6"></a>**[6] 参考实现**：Hugging Face transformers 的 [`modeling_llama.py`](https://github.com/huggingface/transformers/blob/main/src/transformers/models/llama/modeling_llama.py)，以及 Meta 的 [llama](https://github.com/meta-llama/llama/blob/main/llama/model.py) 仓库。
 
 ## 背景
 
@@ -59,7 +59,7 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 
 GPT-2 之后，GPT-3（2020）几乎没改结构，只是放大。改动来自之后几年各家模型的经验：PaLM（Google 2022 年的 5400 亿参数模型）用了 SwiGLU 和去掉偏置，GPT-NeoX 和 GPT-J（EleutherAI 的开源 GPT 复现）用了 RoPE，T5 和 Gopher（Google、DeepMind 的模型）用了 RMSNorm。Llama 1 的论文 [[1]](#ref-1) 把这些经过验证的改动集中到一起，并且公开了权重，此后这套结构就成了开源模型的默认选择。
 
-Llama 的另一个出发点是**推理成本**。Chinchilla（DeepMind 2022 年关于模型和数据配比的研究）的结论是"给定训练算力，模型参数和数据量应按约 1:20 分配"（[LLM 基础第 6 节](/deep-learning/llm-basics/#6-scaling-law模型和数据该多大)），但模型训练一次、要被调用无数次，小模型推理更便宜。Llama 因此用远超 Chinchilla 比例的数据训练较小的模型：7B 模型训练了 1 万亿 token，Llama 3 的 8B 模型训练了超过 15 万亿 token。推理成本成为主要矛盾之后，KV Cache 的大小就很重要（推理为什么受显存限制，见[高效推理的背景部分](/deep-learning/efficient-inference/#为什么-decode-卡在显存带宽上)），这是 GQA 出现的原因。
+Llama 的另一个出发点是**推理成本**。Chinchilla（DeepMind 2022 年关于模型和数据配比的研究）的结论是“给定训练算力，模型参数和数据量应按约 1:20 分配”（[LLM 基础第 6 节](/deep-learning/llm-basics/#6-scaling-law模型和数据该多大)），但模型训练一次、要被调用无数次，小模型推理更便宜。Llama 因此用远超 Chinchilla 比例的数据训练较小的模型：7B 模型训练了 1 万亿 token，Llama 3 的 8B 模型训练了超过 15 万亿 token。推理成本成为主要矛盾之后，KV Cache 的大小就很重要（推理为什么受显存限制，见[高效推理的背景部分](/deep-learning/efficient-inference/#为什么-decode-卡在显存带宽上)），这是 GQA 出现的原因。
 
 几代模型的配置：
 
@@ -93,7 +93,7 @@ batch $$B = 1$$、序列长度 $$T = 8$$：
 
 ### 一个可以运行的最小例子：RoPE 只看相对位置
 
-RoPE 把位置 $$m$$ 处的向量按 $$m$$ 的倍数旋转。下面验证"查询在位置 $$m$$、键在位置 $$n$$ 时，旋转后的内积只取决于 $$m - n$$"：
+RoPE 把位置 $$m$$ 处的向量按 $$m$$ 的倍数旋转。下面验证“查询在位置 $$m$$、键在位置 $$n$$ 时，旋转后的内积只取决于 $$m - n$$”：
 
 ```python
 import torch
@@ -218,13 +218,13 @@ K、V 的投影只有 $$h_{kv} d_h = 8 \times 128 = 1024$$ 行，这就是 GQA�
 
 ## 3. RMSNorm
 
-**为什么要归一化。** 残差流是逐层累加的，不同 token、不同层的向量大小可能差很多。子层（注意力、MLP）如果直接吃这样的输入，有的位置分数过大、softmax 饱和，有的位置信号太弱，训练不稳定。pre-LN 结构在每个子层的入口先把向量"标准化"到固定的尺度，子层看到的输入大小总是差不多，学习率也就更好设（归一化的一般讨论见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-归一化)）。
+**为什么要归一化。** 残差流是逐层累加的，不同 token、不同层的向量大小可能差很多。子层（注意力、MLP）如果直接吃这样的输入，有的位置分数过大、softmax 饱和，有的位置信号太弱，训练不稳定。pre-LN 结构在每个子层的入口先把向量“标准化”到固定的尺度，子层看到的输入大小总是差不多，学习率也就更好设（归一化的一般讨论见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-归一化)）。
 
 **LayerNorm 做了什么。** 对每个 token 的 $$d$$ 维向量 $$x$$，先减去均值，再除以标准差，最后乘以可学习的缩放 $$g$$、加上偏置 $$b$$：$$\mathrm{LN}(x) = g \odot \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} + b$$。
 
 [神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)的归一化对比表里已经列出了 RMSNorm，这里展开讲。
 
-**RMSNorm 的改动。** Zhang 和 Sennrich [[5]](#ref-5) 认为 LayerNorm 起作用主要靠"缩放不变性"：把输入整体乘以 10，均值和标准差也都乘以 10，除完之后输出不变，所以上一层输出的大小怎么漂移都不影响下一层。减均值带来的是"平移不变性"（输入整体加一个常数，输出不变），他们的实验表明这一项不是必须的。于是去掉减均值和偏置，只除以均方根：
+**RMSNorm 的改动。** Zhang 和 Sennrich [[5]](#ref-5) 认为 LayerNorm 起作用主要靠“缩放不变性”：把输入整体乘以 10，均值和标准差也都乘以 10，除完之后输出不变，所以上一层输出的大小怎么漂移都不影响下一层。减均值带来的是“平移不变性”（输入整体加一个常数，输出不变），他们的实验表明这一项不是必须的。于是去掉减均值和偏置，只除以均方根：
 
 <span id="eq-2"></span>
 
@@ -235,7 +235,7 @@ $$
 
 少算一次均值、少一个偏置，论文报告在多个模型上提速 7% 到 64%，效果和 LayerNorm 相当。
 
-**数值例子。** $$x = (3, 4, 5, 6)$$：均方根是 $$\sqrt{(9+16+25+36)/4} = 4.637$$，RMSNorm 的结果是 $$(0.647, 0.863, 1.078, 1.294)$$，仍然全是正数、保留了"整体偏大"的信息；LayerNorm 的结果是 $$(-1.342, -0.447, 0.447, 1.342)$$，均值被减成 0。在残差流里，网络可以通过 $$g$$ 和后面的线性层适应这两种形式，实践中效果相当。
+**数值例子。** $$x = (3, 4, 5, 6)$$：均方根是 $$\sqrt{(9+16+25+36)/4} = 4.637$$，RMSNorm 的结果是 $$(0.647, 0.863, 1.078, 1.294)$$，仍然全是正数、保留了“整体偏大”的信息；LayerNorm 的结果是 $$(-1.342, -0.447, 0.447, 1.342)$$，均值被减成 0。在残差流里，网络可以通过 $$g$$ 和后面的线性层适应这两种形式，实践中效果相当。
 
 ```python
 class RMSNorm(nn.Module):
@@ -264,7 +264,7 @@ class RMSNorm(nn.Module):
 GPT-2 给每个位置学一个向量 $$W_P[m]$$，加到 token embedding 上（[GPT-2 式 (1)](/deep-learning/gpt2-from-scratch/#eq-1)）。它有两个问题：
 
 1. **长度固定。** 表只有 1024 行，位置 1024 及以后没有向量可用，模型根本不能处理更长的输入。
-2. **编码的是绝对位置。** 但语言里重要的往往是相对位置："前一个词是什么"比"这是第 517 个词"有用得多。用绝对位置时，"相隔 3 个词"这个关系在每个位置都要重新学一遍。
+2. **编码的是绝对位置。** 但语言里重要的往往是相对位置：“前一个词是什么”比“这是第 517 个词”有用得多。用绝对位置时，“相隔 3 个词”这个关系在每个位置都要重新学一遍。
 
 ### 4.2 二维情形：旋转让内积只依赖相对位置
 
@@ -381,7 +381,7 @@ q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)              # v 不旋�
 
 最慢那一对的周期约为 $$2\pi\theta$$ 个位置。$$\theta = 10000$$ 时约 6 万，对 2K 到 4K 的上下文足够；Llama 3 要支持更长的上下文，把 $$\theta$$ 提高到 500000，让慢的那几对转得更慢，在很长的距离上转角仍然能区分。要把训练好的模型扩展到更长的上下文，常用的办法也是调整这些频率（位置插值、NTK 缩放、YaRN 等，都是按不同规则把频率调慢，让训练时见过的转角范围覆盖更长的距离），再用长文本继续训练一小段；Llama 3.1 用这类方法把上下文扩展到了 128K。
 
-RoPE 虽然能算出任意位置的旋转，但**模型没有在超过训练长度的位置上训练过**，直接用更长的输入效果会变差，[第 8.2 节](#82-长度外推)的实验能看到这一点。"能运行"和"能外推"是两回事。
+RoPE 虽然能算出任意位置的旋转，但**模型没有在超过训练长度的位置上训练过**，直接用更长的输入效果会变差，[第 8.2 节](#82-长度外推)的实验能看到这一点。“能运行”和“能外推”是两回事。
 
 > **易错点**
 >
@@ -392,9 +392,9 @@ RoPE 虽然能算出任意位置的旋转，但**模型没有在超过训练长�
 
 ## 5. SwiGLU
 
-[神经网络基础第 1.3 节](/deep-learning/nn-basics/#13-常用激活函数)介绍过 GLU 门控和 SiLU 激活，Stable Diffusion（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)） 用的 GEGLU 也是同一类结构；这里讲 Llama 用的 SwiGLU。
+[神经网络基础第 1.3 节](/deep-learning/nn-basics/#13-常用激活函数)介绍过 GLU 门控和 SiLU 激活，Stable Diffusion（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)）用的 GEGLU 也是同一类结构；这里讲 Llama 用的 SwiGLU。
 
-**GLU 的想法。** 普通 MLP 是 $$W_2\,\sigma(W_1 x)$$。门控线性单元（GLU）多一个矩阵，用它的输出经过激活函数当作"门"，逐元素地乘到另一路线性输出上，决定每一维放多少过去。Shazeer [[5]](#ref-5) 比较了多种激活函数的 GLU，发现用 Swish（也叫 SiLU，$$\mathrm{silu}(z) = z\,\sigma(z)$$，其中 $$\sigma(z) = 1/(1+e^{-z})$$ 是 sigmoid）的版本效果最好，称为 SwiGLU。SiLU 的形状和 GELU 很像：$$z$$ 很大时约等于 $$z$$，$$z$$ 很负时趋于 0，在 0 附近平滑过渡，负半轴有一个小小的下凹（最小值约 $$-0.28$$），不像 ReLU 那样在 0 处折断。公式是：
+**GLU 的想法。** 普通 MLP 是 $$W_2\,\sigma(W_1 x)$$。门控线性单元（GLU）多一个矩阵，用它的输出经过激活函数当作“门”，逐元素地乘到另一路线性输出上，决定每一维放多少过去。Shazeer [[5]](#ref-5) 比较了多种激活函数的 GLU，发现用 Swish（也叫 SiLU，$$\mathrm{silu}(z) = z\,\sigma(z)$$，其中 $$\sigma(z) = 1/(1+e^{-z})$$ 是 sigmoid）的版本效果最好，称为 SwiGLU。SiLU 的形状和 GELU 很像：$$z$$ 很大时约等于 $$z$$，$$z$$ 很负时趋于 0，在 0 附近平滑过渡，负半轴有一个小小的下凹（最小值约 $$-0.28$$），不像 ReLU 那样在 0 处折断。公式是：
 
 <span id="eq-6"></span>
 
@@ -417,7 +417,7 @@ class MLP(nn.Module):
         return self.down_proj(F.silu(self.gate_proj(x)) * self.up_proj(x))   # 式 (6)
 ```
 
-**为什么门控有用。** 普通 MLP 的每个隐藏单元只能"按输入的大小决定输出多少"。门控把这件事拆成两路：一路决定"放不放"（$$\mathrm{silu}$$ 在负半轴接近 0），另一路决定"放什么"（线性，可正可负）。两者相乘让 MLP 能表示输入之间的乘法关系。Shazeer 的论文对此的说法很坦白：实验上就是更好，原因没有完全说清楚。
+**为什么门控有用。** 普通 MLP 的每个隐藏单元只能“按输入的大小决定输出多少”。门控把这件事拆成两路：一路决定“放不放”（$$\mathrm{silu}$$ 在负半轴接近 0），另一路决定“放什么”（线性，可正可负）。两者相乘让 MLP 能表示输入之间的乘法关系。Shazeer 的论文对此的说法很坦白：实验上就是更好，原因没有完全说清楚。
 
 > **易错点**
 >
@@ -623,7 +623,7 @@ The Moon is a satellite of the Earth. It is a rocky body that orbits the Earth.
 The Moon is the only natural satellite of the Earth.
 ```
 
-温度（见[LLM 基础第 5.3 节](/deep-learning/llm-basics/#53-温度)） 0.8、top-k（见[LLM 基础第 5.4 节](/deep-learning/llm-basics/#54-top-k-和-top-p)） 50 的一条采样：
+温度（见[LLM 基础第 5.3 节](/deep-learning/llm-basics/#53-温度)）0.8、top-k（见[LLM 基础第 5.4 节](/deep-learning/llm-basics/#54-top-k-和-top-p)）50 的一条采样：
 
 ```
 Once upon a time, in a land far, far away, there was a magical place called the
@@ -652,11 +652,11 @@ liked to be alone, while others wanted to be with friends.
 GPT-2 和最后一行各用另一个随机种子重跑了一次，第 600 步分别是 3.884 和 3.478，和第一次相差不到 0.003，所以表中 0.1 以上的差别不是随机波动。
 
 1. **RMSNorm 和 LayerNorm 几乎完全一样**（都是 3.883）。这和论文的结论一致：RMSNorm 的好处是省计算，不是效果更好。
-2. **RoPE 的提升最大**，同样 600 步验证损失低 0.23。学出来的位置表要从数据里为 128 个位置各学一个向量，并且"相隔几个 token"的规律要在每个位置分别学；RoPE 不需要学任何位置参数，相对位置直接体现在注意力分数里。数据只有 41 万 token、只训练 600 步时，这个差别特别明显。
+2. **RoPE 的提升最大**，同样 600 步验证损失低 0.23。学出来的位置表要从数据里为 128 个位置各学一个向量，并且“相隔几个 token”的规律要在每个位置分别学；RoPE 不需要学任何位置参数，相对位置直接体现在注意力分数里。数据只有 41 万 token、只训练 600 步时，这个差别特别明显。
 3. **SwiGLU 在参数量不变的情况下又降低了 0.18。**
 4. **去掉偏置、换成 GQA，损失基本不变**（+0.007），参数少了 10%，生成时的 KV Cache 小 3 倍。GQA 的目的本来就是在质量基本不变的前提下省缓存。
 
-这个实验的规模很小（300 万参数、600 步），能说明的是"每一处改动在这里都有效或无害，并且方向和文献一致"。各项改动在几十亿参数的模型上的收益要小得多，不能把这里的数字直接外推到大模型上；Llama 选择这套结构，依据的是各家在大模型上反复验证的结果。
+这个实验的规模很小（300 万参数、600 步），能说明的是“每一处改动在这里都有效或无害，并且方向和文献一致”。各项改动在几十亿参数的模型上的收益要小得多，不能把这里的数字直接外推到大模型上；Llama 选择这套结构，依据的是各家在大模型上反复验证的结果。
 
 ### 8.2 长度外推
 
@@ -664,11 +664,11 @@ GPT-2 和最后一行各用另一个随机种子重跑了一次，第 600 步分
 
 | 评估窗口长度 | 64 | 128（训练长度） | 256 | 512 |
 |---|---|---|---|---|
-| 学出来的位置表（"+ RMSNorm" 一行） | 3.884 | 3.883 | 无法运行 | 无法运行 |
-| RoPE（"+ RoPE" 一行） | 3.665 | **3.651** | 3.709 | 3.900 |
+| 学出来的位置表（“+ RMSNorm” 一行） | 3.884 | 3.883 | 无法运行 | 无法运行 |
+| RoPE（“+ RoPE” 一行） | 3.665 | **3.651** | 3.709 | 3.900 |
 
 1. 学出来的位置表只有 128 行，位置 128 及以后没有向量，模型根本无法处理更长的输入。
-2. RoPE 可以处理任意长度，但**超过训练长度后损失变差**：256 时比 128 高 0.06，512 时高 0.25。更长的上下文本来应该让预测更准，这里却更差，因为注意力从没见过这么大的相对距离，那些转角组合对模型来说是陌生的。这就是 [第 4.5 节](#45-基数-theta-和更长的上下文) 说的"能运行不等于能外推"，也是长上下文模型都要在长文本上继续训练、并调整 RoPE 频率的原因。
+2. RoPE 可以处理任意长度，但**超过训练长度后损失变差**：256 时比 128 高 0.06，512 时高 0.25。更长的上下文本来应该让预测更准，这里却更差，因为注意力从没见过这么大的相对距离，那些转角组合对模型来说是陌生的。这就是 [第 4.5 节](#45-基数-theta-和更长的上下文) 说的“能运行不等于能外推”，也是长上下文模型都要在长文本上继续训练、并调整 RoPE 频率的原因。
 3. 窗口 64 比 128 略差，是因为每个位置能看到的上文更短。
 
 ### 8.3 KV Cache 的速度
@@ -718,10 +718,10 @@ GPT-2 和最后一行各用另一个随机种子重跑了一次，第 600 步分
 
 1. 归一化（RMSNorm）、位置信息（RoPE）、MLP（SwiGLU）、K/V 的头数（GQA）、偏置（全部去掉）。decoder-only、pre-norm、残差流、因果掩码（见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-因果掩码)）、预测下一个 token、训练配方都没有变。
 2. RMSNorm 不减均值、没有偏置，只除以均方根再乘以 $$g$$。$$d$$ 个平方相加，bf16 的精度不够，误差会进入每一层的输入。
-3. 长度固定（表外的位置没有向量）；编码的是绝对位置，"相隔几个 token"这种相对关系要在每个位置分别学。
+3. 长度固定（表外的位置没有向量）；编码的是绝对位置，“相隔几个 token”这种相对关系要在每个位置分别学。
 4. $$\tilde q_m^\top \tilde k_n = (R_m q)^\top (R_n k) = q^\top R_m^\top R_n k = q^\top R_{n-m} k$$，用到 $$R_m^\top = R_{-m}$$ 和旋转角相加。
 5. 快的对在相邻 token 之间转角差别大，用来区分近距离；慢的对要很长距离才转一圈，用来区分远距离。提高 $$\theta$$ 让慢的对转得更慢，在更长的上下文里转角仍不重复。
-6. 位置只需要影响"注意谁"（注意力分数），不需要改变被取出的内容；旋转 V 会把位置信息混进输出的表示里。
+6. 位置只需要影响“注意谁”（注意力分数），不需要改变被取出的内容；旋转 V 会把位置信息混进输出的表示里。
 7. Hugging Face 把第 $$i$$ 和第 $$i + d_h/2$$ 维配对，Meta 原始代码把第 $$2i$$ 和第 $$2i+1$$ 维配对，两者差一个维度排列。用错了形状完全对得上，不报错，但旋转的是错误的维度对，输出全错。
 8. SwiGLU 有三个矩阵，宽度取 $$8d/3$$ 时参数量 $$3 \cdot d \cdot 8d/3 = 8d^2$$，和两个矩阵、宽度 $$4d$$ 的 GELU MLP 相同，比较才公平。
 9. 因果注意力里前面位置的 K、V 只依赖前面的 token，生成新 token 时不会变。prefill 一次算出整个提示的 K、V 并缓存；decode 每步只算新 token 的 Q、K、V，把 K、V 接到缓存后面，用 Q 注意整个缓存。

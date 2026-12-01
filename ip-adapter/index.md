@@ -1,5 +1,5 @@
 ---
-date: 2026-11-27 08:00:00 -0800
+date: 2026-11-27 03:55:00 -0800
 tags: [Diffusion, IP-Adapter, CLIP, Control, Stable Diffusion]
 keywords: >-
   IP-Adapter, image prompt, decoupled cross-attention, CLIP image embedding, OpenCLIP ViT-H/14, image projection, IP-Adapter Plus, IP-Adapter FaceID, Stable Diffusion 1.5, SDXL, ControlNet, T2I-Adapter, diffusers, PyTorch.
@@ -21,12 +21,12 @@ description: "How IP-Adapter lets Stable Diffusion take an image as a prompt: CL
 
 # IP-Adapter：让扩散模型用图片当提示词
 
-很多东西用文字说不清：一种具体的画风、一个人的长相、一件衣服的花纹。"把这张图的感觉画出来"最直接的办法是**把图本身当成提示**（image prompt）。
+很多东西用文字说不清：一种具体的画风、一个人的长相、一件衣服的花纹。“把这张图的感觉画出来”最直接的办法是**把图本身当成提示**（image prompt）。
 
-[T2I-Adapter](/deep-learning/t2i-adapter/) 和 [ControlNet](/deep-learning/controlnet/) 给的是**空间**条件：条件图和输出像素对齐，管的是"画在哪、什么形状"。IP-Adapter 给的是**内容和风格**条件：参考图和输出不需要对齐，管的是"画成什么样子"。它的做法是：
+[T2I-Adapter](/deep-learning/t2i-adapter/) 和 [ControlNet](/deep-learning/controlnet/) 给的是**空间**条件：条件图和输出像素对齐，管的是“画在哪、什么形状”。IP-Adapter 给的是**内容和风格**条件：参考图和输出不需要对齐，管的是“画成什么样子”。它的做法是：
 
-1. 用一个冻结的 CLIP（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)） 图像编码器提取参考图的全局特征，投影成 **4 个图像 token**；
-2. 在 U-Net（见[神经网络基础第 10.2 节](/deep-learning/nn-basics/#102-u-net)） 每个 cross-attention（见[LDM 篇第 6.1 节](/deep-learning/latent-diffusion/#61-cross-attention通用的条件接口)） 里，**另加一对 K、V 投影**专门处理这 4 个 token，和原来的文本注意力**分开算、结果相加**；
+1. 用一个冻结的 CLIP（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)）图像编码器提取参考图的全局特征，投影成 **4 个图像 token**；
+2. 在 U-Net（见[神经网络基础第 10.2 节](/deep-learning/nn-basics/#102-u-net)）每个 cross-attention（见[LDM 篇第 6.1 节](/deep-learning/latent-diffusion/#61-cross-attention通用的条件接口)）里，**另加一对 K、V 投影**专门处理这 4 个 token，和原来的文本注意力**分开算、结果相加**；
 3. 只训练投影层和新加的 K、V，共约 **2200 万参数**，U-Net 和两个编码器都冻结。
 
 训练完的 IP-Adapter 可以挂在同一底模的各种微调版本上，也可以和文本提示、ControlNet、T2I-Adapter 同时使用。
@@ -122,7 +122,7 @@ print(round((decoupled(1.0) - z_text_only).norm().item(), 2))
 
 ## 1. 图像提示要解决什么
 
-### 1.1 几种"参考一张图"的方法
+### 1.1 几种“参考一张图”的方法
 
 | 方法 | 怎么用参考图 | 要训练吗 | 局限 |
 |---|---|---|---|
@@ -131,11 +131,11 @@ print(round((decoupled(1.0) - z_text_only).norm().item(), 2))
 | unCLIP（如 DALL·E 2） | 整个模型用 CLIP 图像嵌入作条件训练 | 要从头训练或全量微调 | 代价大，而且换了底模就要重来 |
 | **IP-Adapter** | CLIP 图像特征 → 新的 cross-attention 分支 | **只训练一次，之后任何参考图都直接用** | 细节保真度不如逐个微调；空间布局不受控 |
 
-IP-Adapter 的定位是：像 unCLIP 一样"给一张图就能用"，又像 ControlNet 一样只训练一个外挂模块、底模冻结。
+IP-Adapter 的定位是：像 unCLIP 一样“给一张图就能用”，又像 ControlNet 一样只训练一个外挂模块、底模冻结。
 
 ### 1.2 为什么用 CLIP 图像特征
 
-CLIP 的图像编码器和文本编码器是对齐训练的，它的图像嵌入天然编码了"这张图是什么、什么风格"这类语义，而不是像素细节。SD 1.5 版本的 IP-Adapter 用的是 OpenCLIP **ViT-H/14（见[ViT 和 CLIP 篇第 2 节](/deep-learning/vit-clip/#2-vit)）**，取的是它最后投影出来的全局图像嵌入（1024 维）。
+CLIP 的图像编码器和文本编码器是对齐训练的，它的图像嵌入天然编码了“这张图是什么、什么风格”这类语义，而不是像素细节。SD 1.5 版本的 IP-Adapter 用的是 OpenCLIP **ViT-H/14（见[ViT 和 CLIP 篇第 2 节](/deep-learning/vit-clip/#2-vit)）**，取的是它最后投影出来的全局图像嵌入（1024 维）。
 
 这也决定了 IP-Adapter 的能力边界：**它看到的是 CLIP 看到的东西**。语义、风格、配色、大致构图能传过去；精确的人脸身份、文字、细小的花纹就容易丢，这正是后面 Plus、FaceID 等变体要补的地方（[7.1 节](#71-变体)）。
 
@@ -153,7 +153,7 @@ CLIP 的图像编码器和文本编码器是对齐训练的，它的图像嵌入
   <defs><marker id="ia" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475467"/></marker>
   <marker id="io" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f79009"/></marker></defs>
   <text x="20" y="40" class="lane">文本分支（原有）</text>
-  <rect x="20" y="60" width="90" height="44" rx="7" fill="#fff" stroke="#475467"/><text x="65" y="80" text-anchor="middle">文本提示</text><text x="65" y="96" text-anchor="middle" class="sm">"a dog …"</text>
+  <rect x="20" y="60" width="90" height="44" rx="7" fill="#fff" stroke="#475467"/><text x="65" y="80" text-anchor="middle">文本提示</text><text x="65" y="96" text-anchor="middle" class="sm">“a dog …”</text>
   <rect x="130" y="60" width="120" height="44" rx="7" fill="#fff" stroke="#2a6fdb"/><text x="190" y="80" text-anchor="middle">CLIP 文本编码器</text><text x="190" y="96" text-anchor="middle" class="sm">冻结</text>
   <rect x="270" y="60" width="110" height="44" rx="7" fill="#fff" stroke="#2a6fdb"/><text x="325" y="80" text-anchor="middle">文本 token</text><text x="325" y="96" text-anchor="middle" class="sm">77 × 768</text>
   <line x1="110" y1="82" x2="128" y2="82" stroke="#475467" marker-end="url(#ia)"/>
@@ -193,7 +193,7 @@ CLIP 的图像编码器和文本编码器是对齐训练的，它的图像嵌入
 
 ### 2.2 图像 token
 
-CLIP 图像编码器输出一个 1024 维的全局嵌入 $$e_{\text{img}}$$。一个 1024 维的向量直接拿去做 cross-attention 只有 1 个 token，表达力太弱，所以先用一个线性层把它展开成 $$N = 4$$ 个 token，再做 LayerNorm（见[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)） [[1]](#ref-1)：
+CLIP 图像编码器输出一个 1024 维的全局嵌入 $$e_{\text{img}}$$。一个 1024 维的向量直接拿去做 cross-attention 只有 1 个 token，表达力太弱，所以先用一个线性层把它展开成 $$N = 4$$ 个 token，再做 LayerNorm（见[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-四种归一化)）[[1]](#ref-1)：
 
 $$
 c_i = \operatorname{LN}\big(\operatorname{reshape}(W_p\, e_{\text{img}} + b_p)\big) \in \mathbb{R}^{N \times 768},\qquad W_p \in \mathbb{R}^{(N \cdot 768) \times 1024}
@@ -226,23 +226,23 @@ $$
 
 SD 1.5 的 U-Net 里有 16 个 cross-attention（编码器 6 个、中间 1 个、解码器 9 个），每个都加一对 $$W_k', W_v'$$。
 
-### 2.4 为什么必须"解耦"
+### 2.4 为什么必须“解耦”
 
 最直接的想法是把 4 个图像 token 拼到 77 个文本 token 后面，变成 81 个 token，走原来的 cross-attention。论文对比过这种做法，效果明显差。原因有两个 [[1]](#ref-1)：
 
-1. **投影不对。** 原来的 $$W_k, W_v$$ 是为文本 token 训练的，现在冻结了。图像 token 只能靠前面的小投影层去"模仿"文本 token 的分布，才能被 $$W_k, W_v$$ 正确理解，这个约束太紧。解耦以后，图像有自己可训练的 $$W_k', W_v'$$。
-2. **两种 token 在同一个 softmax（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)） 里抢注意力。** 拼在一起时，注意力权重在 81 个 token 上归一化，图像 token 多拿一点，文本 token 就少拿一点，两者互相挤占，也没有一个干净的旋钮来调图像的强度。解耦以后两个 softmax 各自归一化，$$\lambda$$ 就是图像分支的强度。
+1. **投影不对。** 原来的 $$W_k, W_v$$ 是为文本 token 训练的，现在冻结了。图像 token 只能靠前面的小投影层去“模仿”文本 token 的分布，才能被 $$W_k, W_v$$ 正确理解，这个约束太紧。解耦以后，图像有自己可训练的 $$W_k', W_v'$$。
+2. **两种 token 在同一个 softmax（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)）里抢注意力。** 拼在一起时，注意力权重在 81 个 token 上归一化，图像 token 多拿一点，文本 token 就少拿一点，两者互相挤占，也没有一个干净的旋钮来调图像的强度。解耦以后两个 softmax 各自归一化，$$\lambda$$ 就是图像分支的强度。
 
-T2I-Adapter 论文里的 style adapter 用的就是拼接的做法（见 [T2I-Adapter 篇4.1 节](/deep-learning/t2i-adapter/#41-数据和冻结)），IP-Adapter 可以看作对它的改进。
+T2I-Adapter 论文里的 style adapter 用的就是拼接的做法（见 [T2I-Adapter 篇 4.1 节](/deep-learning/t2i-adapter/#41-数据和冻结)），IP-Adapter 可以看作对它的改进。
 
 ### 2.5 两个初始化细节
 
-- **$$W_k', W_v'$$ 从 $$W_k, W_v$$ 复制。** 起点上图像分支和文本分支"说同一种语言"，训练只需要在这个基础上调整，收敛更快。
-- **没有零初始化（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-零初始化让新模块从什么都不做开始)）。** 和 ControlNet 的零卷积（见[ControlNet 篇第 3.1 节](/deep-learning/controlnet/#31-零卷积)）不同，图像分支在 $$\lambda = 1$$ 时从第一步就会改变输出（[3.2 节](#32-验证参数量和-λ--0)的检查直接显示了这一点）。保证"能退回原模型"的是推理时的 $$\lambda = 0$$，而不是初始化。
+- **$$W_k', W_v'$$ 从 $$W_k, W_v$$ 复制。** 起点上图像分支和文本分支“说同一种语言”，训练只需要在这个基础上调整，收敛更快。
+- **没有零初始化（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-零初始化让新模块从什么都不做开始)）。** 和 ControlNet 的零卷积（见[ControlNet 篇第 3.1 节](/deep-learning/controlnet/#31-零卷积)）不同，图像分支在 $$\lambda = 1$$ 时从第一步就会改变输出（[3.2 节](#32-验证参数量和-λ--0)的检查直接显示了这一点）。保证“能退回原模型”的是推理时的 $$\lambda = 0$$，而不是初始化。
 
 > **易错点**
 >
-> 1. **残差连接（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)）在 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)） block 里，不在 attention 里。** SD 的 `BasicTransformerBlock` 是 `x = attn2(norm2(x), context) + x`，cross-attention 本身只返回 $$Z_{\text{new}}$$。自己实现解耦 attention 时，如果在里面又加一次输入 $$x$$，残差就被加了两次，输出会整体漂移（$$\lambda = 0$$ 的检查也过不了）。
+> 1. **残差连接（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-残差连接)）在 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）block 里，不在 attention 里。** SD 的 `BasicTransformerBlock` 是 `x = attn2(norm2(x), context) + x`，cross-attention 本身只返回 $$Z_{\text{new}}$$。自己实现解耦 attention 时，如果在里面又加一次输入 $$x$$，残差就被加了两次，输出会整体漂移（$$\lambda = 0$$ 的检查也过不了）。
 > 2. **λ 乘在注意力输出上，不是乘在图像 token 上。** 先把 $$c_i$$ 乘以 $$\lambda$$ 再算 $$K', V'$$，改变的是 softmax 之后注意力分布的形状，强度和 λ 不再是线性关系，调起来很难预测。
 
 ## 3. SD 1.5 上的精确实现
@@ -358,17 +358,17 @@ with torch.no_grad():
 > **易错点**
 >
 > 1. **切分 token 的位置要和拼接一致。** 这里约定图像 token 在最后 `num_tokens` 个；如果拼接时放在前面、或者 Plus 版本换成了 16 个 token 而这里还写 4，代码不会报错，但文本和图像的 K、V 会错位。
-> 2. **CFG（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)） 的负分支也有图像 token。** 无条件分支用的是**全零图像嵌入**经过投影层得到的 token（和训练时"丢掉图像"的做法一致，见 [4.2 节](#42-丢弃策略)），不是直接去掉这 4 个 token。
+> 2. **CFG（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)）的负分支也有图像 token。** 无条件分支用的是**全零图像嵌入**经过投影层得到的 token（和训练时“丢掉图像”的做法一致，见 [4.2 节](#42-丢弃策略)），不是直接去掉这 4 个 token。
 
 ## 4. 训练
 
 ### 4.1 数据和设置
 
-- 数据：约 1000 万图文对（LAION-2B 和 COYO-700M 的子集）。**参考图就是目标图本身**，不需要成对的"参考图 → 结果图"数据； [[1]](#ref-1)
+- 数据：约 1000 万图文对（LAION-2B 和 COYO-700M 的子集）。**参考图就是目标图本身**，不需要成对的“参考图 → 结果图”数据； [[1]](#ref-1)
 - 底模：SD 1.5，图像编码器 OpenCLIP ViT-H/14，两者和文本编码器都冻结；
 - 分辨率 512，AdamW（见[神经网络基础第 5.1 节](/deep-learning/nn-basics/#51-从-sgd-到-adamw)），学习率 $$10^{-4}$$，weight decay 0.01，8 张 V100 训练约 100 万步（每卡 batch 8）。
 
-"参考图 = 目标图"看起来像在学复制，但 CLIP 的全局嵌入只保留了语义和风格，丢掉了大部分空间细节，所以模型学到的是"按这个语义和风格去生成"，而不是逐像素复制。
+“参考图 = 目标图”看起来像在学复制，但 CLIP 的全局嵌入只保留了语义和风格，丢掉了大部分空间细节，所以模型学到的是“按这个语义和风格去生成”，而不是逐像素复制。
 
 ### 4.2 丢弃策略
 
@@ -424,8 +424,8 @@ def ip_adapter_training_step(batch, vae, text_encoder, image_encoder, unet, imag
 
 > **易错点**
 >
-> 1. **"丢图像"是把嵌入置零，不是去掉 token。** 置零的嵌入经过投影层仍然是 4 个 token（等于 LayerNorm 的偏置），推理时 CFG 的负分支要用同样的方式得到，否则训练和推理对不上。
-> 2. **CLIP 预处理和 VAE（见[VAE 篇第 3 节](/deep-learning/generative-models-1-vae/#3-vae-原理推导)） 预处理是两套。** 进 VAE 的是 $$[-1, 1]$$、512×512；进 CLIP 的是按 CLIP 的均值方差归一化、224×224。直接把 VAE 的输入喂给 CLIP，不会报错，但嵌入是错的。
+> 1. **“丢图像”是把嵌入置零，不是去掉 token。** 置零的嵌入经过投影层仍然是 4 个 token（等于 LayerNorm 的偏置），推理时 CFG 的负分支要用同样的方式得到，否则训练和推理对不上。
+> 2. **CLIP 预处理和 VAE（见[VAE 篇第 3 节](/deep-learning/generative-models-1-vae/#3-vae-原理推导)）预处理是两套。** 进 VAE 的是 $$[-1, 1]$$、512×512；进 CLIP 的是按 CLIP 的均值方差归一化、224×224。直接把 VAE 的输入喂给 CLIP，不会报错，但嵌入是错的。
 > 3. **底模冻结不等于 U-Net 前向可以 no_grad。** 梯度要穿过冻结的 U-Net 才能回到 $$W_k', W_v'$$ 和投影层。
 
 ## 5. 推理
@@ -445,11 +445,11 @@ $$
 
 | 用法 | λ | 文本 |
 |---|---|---|
-| 只用图像提示（生成参考图的"变体"） | 1.0 | 空串 |
+| 只用图像提示（生成参考图的“变体”） | 1.0 | 空串 |
 | 图像 + 文本（参考图的风格，文本改内容） | 0.5 左右 | 正常写 |
 | 只想借一点风格或配色 | 0.2～0.4 | 正常写 |
 
-λ 太大时文本几乎不起作用（图像 token 的信息比文本具体得多），这是 IP-Adapter 最常见的"不听 prompt"问题，调小 λ 就好。
+λ 太大时文本几乎不起作用（图像 token 的信息比文本具体得多），这是 IP-Adapter 最常见的“不听 prompt”问题，调小 λ 就好。
 
 ### 5.2 和空间控制一起用
 
@@ -466,7 +466,7 @@ IP-Adapter 改的是 cross-attention，ControlNet 和 T2I-Adapter 改的是卷�
 > **易错点**
 >
 > 1. **图像嵌入每次生成只需要算一次。** CLIP 编码器不依赖 $$z_t$$ 和 $$t$$，图像 token 在整个采样过程中不变。批量生成、或者同一张参考图配多个 prompt 时，把嵌入缓存下来（[6.3 节](#63-缓存图像嵌入)）。
-> 2. **参考图的背景也会被"学"过去。** CLIP 嵌入是整张图的语义，参考图里的背景、画框、文字水印都会影响结果。只想要主体时，先把参考图裁剪到主体。
+> 2. **参考图的背景也会被“学”过去。** CLIP 嵌入是整张图的语义，参考图里的背景、画框、文字水印都会影响结果。只想要主体时，先把参考图裁剪到主体。
 
 ## 6. 用 Diffusers
 
@@ -541,7 +541,7 @@ for prompt in ["a cat on a sofa", "a cat in the snow", "a cat in a spaceship"]:
 | 权重 | 图像特征 | token 数 | 适合 |
 |---|---|---|---|
 | `ip-adapter_sd15.bin` | CLIP 全局嵌入 | 4 | 通用：风格、语义、整体外观 |
-| `ip-adapter_sd15_light.bin` | CLIP 全局嵌入 | 4 | 更"轻"的图像影响，文本更容易起作用 |
+| `ip-adapter_sd15_light.bin` | CLIP 全局嵌入 | 4 | 更“轻”的图像影响，文本更容易起作用 |
 | `ip-adapter-plus_sd15.bin` | CLIP patch 特征 + resampler | 16 | 更贴近参考图的细节 |
 | `ip-adapter-plus-face_sd15.bin` | 同上，用裁好的人脸训练 | 16 | 人脸参考 |
 
@@ -550,7 +550,7 @@ FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA�
 > **易错点**
 >
 > 1. **Plus 版本和图像编码器的输出要对上。** Plus 用的是 CLIP 倒数第二层的 patch 特征，不是全局嵌入；Diffusers 会根据权重自动处理，但自己写训练或推理代码时要换输入。
-> 2. **用了 IP-Adapter 以后，负向图像也可以给。** `ip_adapter_image_embeds` 里负分支默认是全零嵌入；也可以换成一张"不想要的风格"图的嵌入，作用类似负向提示词。
+> 2. **用了 IP-Adapter 以后，负向图像也可以给。** `ip_adapter_image_embeds` 里负分支默认是全零嵌入；也可以换成一张“不想要的风格”图的嵌入，作用类似负向提示词。
 
 ## 7. 变体和相关方法
 
@@ -560,19 +560,19 @@ FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA�
 |---|---|---|
 | **IP-Adapter Plus** | 用 CLIP 的 patch 特征（257 个 token），经过一个 Perceiver 式的 resampler 压成 16 个 token | 全局嵌入丢细节；Plus 更贴近参考图 |
 | **Plus-Face / Full-Face** | 同样结构，用裁好的人脸图训练 | 人脸参考 |
-| **FaceID** | 图像特征换成人脸识别模型（InsightFace）的身份嵌入，再加一个 U-Net 上的 LoRA | CLIP 嵌入对"是不是同一个人"不敏感；身份嵌入专门编码身份 |
+| **FaceID** | 图像特征换成人脸识别模型（InsightFace）的身份嵌入，再加一个 U-Net 上的 LoRA | CLIP 嵌入对“是不是同一个人”不敏感；身份嵌入专门编码身份 |
 | **FaceID-Plus** | 身份嵌入 + CLIP 人脸特征 | 身份和脸部外观都保留 |
 | **SDXL 版** | 底模 SDXL，`cross_attention_dim` 2048 | 更高分辨率；基础版用 ViT-bigG，Plus 版用 ViT-H |
 
-结构的主干（解耦 cross-attention + 投影层）都不变，变的是"用什么特征表示参考图"和"变成几个 token"。 [[2]](#ref-2)
+结构的主干（解耦 cross-attention + 投影层）都不变，变的是“用什么特征表示参考图”和“变成几个 token”。 [[2]](#ref-2)
 
 ### 7.2 相关方法
 
 | 方法 | 和 IP-Adapter 的关系 |
 |---|---|
 | T2I-Adapter 的 style adapter | CLIP 图像特征拼到文本 token 后面，共用 K、V；IP-Adapter 把它改成解耦 |
-| GLIGEN | 在 Transformer block 里加一个**门控**的新 attention 层，输入是"框 + 文本/图像"的 grounding token，管的是"什么东西放在哪个框里" |
-| DreamBooth / LoRA / Textual Inversion | 每个新概念训练一次；保真度更高，但不是"给图就能用" |
+| GLIGEN | 在 Transformer block 里加一个**门控**的新 attention 层，输入是“框 + 文本/图像”的 grounding token，管的是“什么东西放在哪个框里” |
+| DreamBooth / LoRA / Textual Inversion | 每个新概念训练一次；保真度更高，但不是“给图就能用” |
 | Prompt-to-Prompt | 不训练，只操作 cross-attention 的注意力图来编辑已有生成结果 |
 
 ### 7.3 和 T2I-Adapter、ControlNet 放在一起
@@ -634,4 +634,4 @@ FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA�
 - 解耦的原因：冻结的文本 K、V 不适合图像 token；两种 token 在同一个 softmax 里会互相挤占。
 - SD 1.5 上只训练 2232 万参数；$$\lambda = 0$$ 精确退回原模型，但初始化不是零，$$\lambda = 1$$ 从第一步就有影响。
 - 训练用参考图 = 目标图，文本、图像、两者各以 0.05 的概率丢弃，丢图像就是把嵌入置零，推理时 CFG 的负分支同样用全零嵌入。
-- 推理时 λ 越大越像参考图、越不听文本；和 ControlNet / T2I-Adapter 作用在不同位置，可以直接组合成"参考图的外观 + 条件图的结构"。
+- 推理时 λ 越大越像参考图、越不听文本；和 ControlNet / T2I-Adapter 作用在不同位置，可以直接组合成“参考图的外观 + 条件图的结构”。

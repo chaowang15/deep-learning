@@ -1,5 +1,5 @@
 ---
-date: 2026-12-01 10:00:00 -0800
+date: 2026-11-29 15:54:00 -0800
 tags: [GAN, Diffusion, Evaluation]
 keywords: >-
   evaluation of generative models, Inception Score, IS, Frechet Inception Distance, FID, Kernel Inception Distance, KID, MMD, maximum mean discrepancy, polynomial kernel, precision and recall, improved precision and recall, k-nearest neighbours, density and coverage, CLIP score, CLIPScore, Inception-v3, pool3 features, 2-Wasserstein distance, sample-size bias, FID-50k, clean-fid, mode collapse, memorization, truncation trick, classifier-free guidance, FVD, LPIPS, DINOv2, FashionMNIST, PyTorch.
@@ -36,17 +36,17 @@ description: "How generative models are evaluated: Inception Score, FID, KID, im
 
 本文的公式和实现主要对照各指标的原论文；正文中用 [n] 标注具体出处。
 
-1. <a id="ref-1"></a>**IS**：Tim Salimans et al. *Improved Techniques for Training GANs*. NeurIPS 2016. [arXiv:1606.03498](https://arxiv.org/abs/1606.03498)。第 4 节提出 Inception Score。
-2. <a id="ref-2"></a>**FID**：Martin Heusel et al. *GANs Trained by a Two Time-Scale Update Rule Converge to a Local Nash Equilibrium*. NeurIPS 2017. [arXiv:1706.08500](https://arxiv.org/abs/1706.08500)。提出 FID，并用加噪、模糊等退化检验它。
-3. <a id="ref-3"></a>**KID**：Mikołaj Bińkowski et al. *Demystifying MMD GANs*. ICLR 2018. [arXiv:1801.01401](https://arxiv.org/abs/1801.01401)。提出 KID，指出 FID 的估计量有偏。
-4. <a id="ref-4"></a>**精确率与召回率**：Mehdi S. M. Sajjadi et al. *Assessing Generative Models via Precision and Recall*. NeurIPS 2018. [arXiv:1806.00035](https://arxiv.org/abs/1806.00035)。最早把生成模型的质量和多样性拆成两个数。
-5. <a id="ref-5"></a>**改进的精确率与召回率**：Tuomas Kynkäänniemi et al. *Improved Precision and Recall Metric for Assessing Generative Models*. NeurIPS 2019. [arXiv:1904.06991](https://arxiv.org/abs/1904.06991)。本文实现的 k 近邻版本。
-6. <a id="ref-6"></a>**FID 的偏差**：Min Jin Chong, David Forsyth. *Effectively Unbiased FID and Inception Score and Where to Find Them*. CVPR 2020. [arXiv:1911.07023](https://arxiv.org/abs/1911.07023)。FID 随样本数 $$N$$ 约按 $$1/N$$ 变化。
-7. <a id="ref-7"></a>**预处理的影响（clean-fid）**：Gaurav Parmar et al. *On Aliased Resizing and Surprising Subtleties in GAN Evaluation*. CVPR 2022. [arXiv:2104.11222](https://arxiv.org/abs/2104.11222)。缩放方法、JPEG 压缩都会明显改变 FID。
-8. <a id="ref-8"></a>**FID 和 ImageNet 类别**：Tuomas Kynkäänniemi et al. *The Role of ImageNet Classes in Fréchet Inception Distance*. ICLR 2023. [arXiv:2203.06026](https://arxiv.org/abs/2203.06026)。FID 可以在图像质量不变时被“刷低”。
-9. <a id="ref-9"></a>**CLIP score**：Jack Hessel et al. *CLIPScore: A Reference-free Evaluation Metric for Image Captioning*. EMNLP 2021. [arXiv:2104.08718](https://arxiv.org/abs/2104.08718)。
-10. <a id="ref-10"></a>**density 和 coverage**：Muhammad Ferjad Naeem et al. *Reliable Fidelity and Diversity Metrics for Generative Models*. ICML 2020. [arXiv:2002.09797](https://arxiv.org/abs/2002.09797)。修正精确率与召回率对离群点敏感的问题。
-11. <a id="ref-11"></a>**换特征提取器**：George Stein et al. *Exposing Flaws of Generative Model Evaluation Metrics and Their Unfair Treatment of Diffusion Models*. NeurIPS 2023. [arXiv:2306.04675](https://arxiv.org/abs/2306.04675)。和人的判断比较，建议用 DINOv2 特征代替 Inception。
+- <a id="ref-1"></a>**[1] IS**：Tim Salimans et al. *Improved Techniques for Training GANs*. NeurIPS 2016. [arXiv:1606.03498](https://arxiv.org/abs/1606.03498)。第 4 节提出 Inception Score。
+- <a id="ref-2"></a>**[2] FID**：Martin Heusel et al. *GANs Trained by a Two Time-Scale Update Rule Converge to a Local Nash Equilibrium*. NeurIPS 2017. [arXiv:1706.08500](https://arxiv.org/abs/1706.08500)。提出 FID，并用加噪、模糊等退化检验它。
+- <a id="ref-3"></a>**[3] KID**：Mikołaj Bińkowski et al. *Demystifying MMD GANs*. ICLR 2018. [arXiv:1801.01401](https://arxiv.org/abs/1801.01401)。提出 KID，指出 FID 的估计量有偏。
+- <a id="ref-4"></a>**[4] 精确率与召回率**：Mehdi S. M. Sajjadi et al. *Assessing Generative Models via Precision and Recall*. NeurIPS 2018. [arXiv:1806.00035](https://arxiv.org/abs/1806.00035)。最早把生成模型的质量和多样性拆成两个数。
+- <a id="ref-5"></a>**[5] 改进的精确率与召回率**：Tuomas Kynkäänniemi et al. *Improved Precision and Recall Metric for Assessing Generative Models*. NeurIPS 2019. [arXiv:1904.06991](https://arxiv.org/abs/1904.06991)。本文实现的 k 近邻版本。
+- <a id="ref-6"></a>**[6] FID 的偏差**：Min Jin Chong, David Forsyth. *Effectively Unbiased FID and Inception Score and Where to Find Them*. CVPR 2020. [arXiv:1911.07023](https://arxiv.org/abs/1911.07023)。FID 随样本数 $$N$$ 约按 $$1/N$$ 变化。
+- <a id="ref-7"></a>**[7] 预处理的影响（clean-fid）**：Gaurav Parmar et al. *On Aliased Resizing and Surprising Subtleties in GAN Evaluation*. CVPR 2022. [arXiv:2104.11222](https://arxiv.org/abs/2104.11222)。缩放方法、JPEG 压缩都会明显改变 FID。
+- <a id="ref-8"></a>**[8] FID 和 ImageNet 类别**：Tuomas Kynkäänniemi et al. *The Role of ImageNet Classes in Fréchet Inception Distance*. ICLR 2023. [arXiv:2203.06026](https://arxiv.org/abs/2203.06026)。FID 可以在图像质量不变时被“刷低”。
+- <a id="ref-9"></a>**[9] CLIP score**：Jack Hessel et al. *CLIPScore: A Reference-free Evaluation Metric for Image Captioning*. EMNLP 2021. [arXiv:2104.08718](https://arxiv.org/abs/2104.08718)。
+- <a id="ref-10"></a>**[10] density 和 coverage**：Muhammad Ferjad Naeem et al. *Reliable Fidelity and Diversity Metrics for Generative Models*. ICML 2020. [arXiv:2002.09797](https://arxiv.org/abs/2002.09797)。修正精确率与召回率对离群点敏感的问题。
+- <a id="ref-11"></a>**[11] 换特征提取器**：George Stein et al. *Exposing Flaws of Generative Model Evaluation Metrics and Their Unfair Treatment of Diffusion Models*. NeurIPS 2023. [arXiv:2306.04675](https://arxiv.org/abs/2306.04675)。和人的判断比较，建议用 DINOv2 特征代替 Inception。
 
 阅读顺序：先读 [[2]](#ref-2) 了解 FID，再读 [[5]](#ref-5) 了解精确率与召回率；[[6]](#ref-6)、[[7]](#ref-7) 在需要自己算、报告 FID 时再看。
 
@@ -69,7 +69,7 @@ description: "How generative models are evaluated: Inception Score, FID, KID, im
 - **质量（保真度，fidelity）**：每一张生成图都像真的；
 - **多样性（diversity）**：生成图合起来覆盖真实数据的各种变化，而不是只会生成几种。
 
-还有一条路是算模型给测试集的似然（见[数学基础第 6 节](/deep-learning/math-foundation/#6-最大似然估计)），VAE（见[VAE 篇第 3 节](/deep-learning/generative-models-1-vae/#3-vae-原理推导)） 的 ELBO 就是这样比较的。但 GAN 没有似然；扩散模型的似然可以算（见 [Score SDE 篇](/deep-learning/score-sde/)），但似然高不等于样本好看：似然主要由人眼不在乎的像素级细节决定。所以实际中都是直接比较样本。
+还有一条路是算模型给测试集的似然（见[数学基础第 6 节](/deep-learning/math-foundation/#6-最大似然估计)），VAE（见[VAE 篇第 3 节](/deep-learning/generative-models-1-vae/#3-vae-原理推导)）的 ELBO 就是这样比较的。但 GAN 没有似然；扩散模型的似然可以算（见 [Score SDE 篇](/deep-learning/score-sde/)），但似然高不等于样本好看：似然主要由人眼不在乎的像素级细节决定。所以实际中都是直接比较样本。
 
 <figure class="lm-fig">
 <svg viewBox="0 0 780 235" xmlns="http://www.w3.org/2000/svg">

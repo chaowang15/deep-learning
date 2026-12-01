@@ -1,5 +1,5 @@
 ---
-date: 2026-11-28 12:30:00 -0800
+date: 2026-11-28 11:50:00 -0800
 tags: [Diffusion, Score SDE, Sampling]
 keywords: >-
   score function, score matching, denoising score matching, Tweedie, Langevin dynamics, NCSN, annealed Langevin, SDE, VP SDE, VE SDE, reverse-time SDE, probability flow ODE, Fokker-Planck, predictor-corrector, likelihood, Hutchinson, EDM, DDPM, DDIM, Flow Matching, PyTorch.
@@ -21,7 +21,7 @@ description: "Score-based generative modeling through SDEs from scratch: score m
 
 # Score-based 生成模型与 SDE：把 DDPM、DDIM 和 Flow Matching 放进同一个框架
 
-前面几篇分别从三个角度讲了扩散类模型：[DDPM](/deep-learning/ddpm-from-scratch/) 是一条"逐步加噪、逐步去噪"的马尔可夫链（见[数学基础第 1.5 节](/deep-learning/math-foundation/#15-马尔可夫链)），网络预测噪声；[DDIM](/deep-learning/ddim/) 发现确定性采样是在解一个 ODE；[Flow Matching](/deep-learning/flow-matching/) 直接学这个 ODE 的速度场。三篇的公式看上去各不相同，却又能互相换算。
+前面几篇分别从三个角度讲了扩散类模型：[DDPM](/deep-learning/ddpm-from-scratch/) 是一条“逐步加噪、逐步去噪”的马尔可夫链（见[数学基础第 1.5 节](/deep-learning/math-foundation/#15-马尔可夫链)），网络预测噪声；[DDIM](/deep-learning/ddim/) 发现确定性采样是在解一个 ODE；[Flow Matching](/deep-learning/flow-matching/) 直接学这个 ODE 的速度场。三篇的公式看上去各不相同，却又能互相换算。
 
 Song 等人 2021 年的 **Score SDE** [[1]](#ref-1) 给出了统一的解释。核心是一个量，数据分布的 **score**：
 
@@ -29,7 +29,7 @@ $$
 s(x, t) = \nabla_x \log p_t(x)
 $$
 
-它是一个向量场，在每个位置指向"概率密度增大最快的方向"。只要知道了每个噪声级别 $$t$$ 上的 score，就可以：
+它是一个向量场，在每个位置指向“概率密度增大最快的方向”。只要知道了每个噪声级别 $$t$$ 上的 score，就可以：
 
 1. 解**反向 SDE**，一边去噪一边加一点随机扰动，从噪声生成数据（DDPM 的采样就是它的离散化）；
 2. 解**概率流 ODE**，确定性地从噪声走到数据（DDIM、Flow Matching 的 Euler 采样都是它的离散化）；
@@ -41,12 +41,12 @@ $$
 
 本文主要参考 Score SDE 论文 [[1]](#ref-1) 和它的前身 NCSN [[2]](#ref-2)；正文中用 [n] 标注具体出处。
 
-1. <a id="ref-1"></a>**主论文**：Yang Song, Jascha Sohl-Dickstein, Diederik P. Kingma, Abhishek Kumar, Stefano Ermon, Ben Poole. *Score-Based Generative Modeling through Stochastic Differential Equations*. ICLR 2021. [arXiv:2011.13456](https://arxiv.org/abs/2011.13456)
-2. <a id="ref-2"></a>**前身，NCSN**：Yang Song, Stefano Ermon. *Generative Modeling by Estimating Gradients of the Data Distribution*. NeurIPS 2019. [arXiv:1907.05600](https://arxiv.org/abs/1907.05600)
-3. <a id="ref-3"></a>**去噪 score matching 的来源**：Pascal Vincent. *A Connection Between Score Matching and Denoising Autoencoders*. Neural Computation, 2011.
-4. <a id="ref-4"></a>**作者写得很清楚的博客**：Yang Song. *Generative Modeling by Estimating Gradients of the Data Distribution*. 2021. [yang-song.net/blog/2021/score](https://yang-song.net/blog/2021/score/)
-5. <a id="ref-5"></a>**设计空间的整理（EDM）**：Tero Karras, Miika Aittala, Timo Aila, Samuli Laine. *Elucidating the Design Space of Diffusion-Based Generative Models*. NeurIPS 2022. [arXiv:2206.00364](https://arxiv.org/abs/2206.00364)
-6. <a id="ref-6"></a>**直线路径上的 SDE 采样（SiT）**：Nanye Ma, Mark Goldstein, Michael S. Albergo, Nicholas M. Boffi, Eric Vanden-Eijnden, Saining Xie. *SiT: Exploring Flow and Diffusion-based Generative Models with Scalable Interpolant Transformers*. ECCV 2024. [arXiv:2401.08740](https://arxiv.org/abs/2401.08740)
+- <a id="ref-1"></a>**[1] 主论文**：Yang Song, Jascha Sohl-Dickstein, Diederik P. Kingma, Abhishek Kumar, Stefano Ermon, Ben Poole. *Score-Based Generative Modeling through Stochastic Differential Equations*. ICLR 2021. [arXiv:2011.13456](https://arxiv.org/abs/2011.13456)
+- <a id="ref-2"></a>**[2] 前身，NCSN**：Yang Song, Stefano Ermon. *Generative Modeling by Estimating Gradients of the Data Distribution*. NeurIPS 2019. [arXiv:1907.05600](https://arxiv.org/abs/1907.05600)
+- <a id="ref-3"></a>**[3] 去噪 score matching 的来源**：Pascal Vincent. *A Connection Between Score Matching and Denoising Autoencoders*. Neural Computation, 2011.
+- <a id="ref-4"></a>**[4] 作者写得很清楚的博客**：Yang Song. *Generative Modeling by Estimating Gradients of the Data Distribution*. 2021. [yang-song.net/blog/2021/score](https://yang-song.net/blog/2021/score/)
+- <a id="ref-5"></a>**[5] 设计空间的整理（EDM）**：Tero Karras, Miika Aittala, Timo Aila, Samuli Laine. *Elucidating the Design Space of Diffusion-Based Generative Models*. NeurIPS 2022. [arXiv:2206.00364](https://arxiv.org/abs/2206.00364)
+- <a id="ref-6"></a>**[6] 直线路径上的 SDE 采样（SiT）**：Nanye Ma, Mark Goldstein, Michael S. Albergo, Nicholas M. Boffi, Eric Vanden-Eijnden, Saining Xie. *SiT: Exploring Flow and Diffusion-based Generative Models with Scalable Interpolant Transformers*. ECCV 2024. [arXiv:2401.08740](https://arxiv.org/abs/2401.08740)
 
 ## 背景
 
@@ -54,8 +54,8 @@ $$
 
 ### 前置知识
 
-- **DDPM 的前向加噪** $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ 和"预测噪声"的训练目标：见 [DDPM 从零实现第 4 节](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process)、[第 5 节](/deep-learning/ddpm-from-scratch/#5-噪声预测网络)、[第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v)。
-- **ODE 和 Euler 法**，以及"确定性 DDIM 是一个 ODE"：见 [DDIM](/deep-learning/ddim/) 背景和[第 5 节](#5-概率流-ode)。
+- **DDPM 的前向加噪** $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ 和“预测噪声”的训练目标：见 [DDPM 从零实现第 4 节](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process)、[第 5 节](/deep-learning/ddpm-from-scratch/#5-噪声预测网络)、[第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v)。
+- **ODE 和 Euler 法**，以及“确定性 DDIM 是一个 ODE”：见 [DDIM](/deep-learning/ddim/) 背景和[第 5 节](#5-概率流-ode)。
 - **速度场、概率路径和连续性方程**：见 [Flow Matching 第 2 节](/deep-learning/flow-matching/#2-用-ode-生成数据)、[第 3 节](/deep-learning/flow-matching/#3-flow-matching)。本文[第 5 节](#5-概率流-ode)会用到同样的推导方式，并把 Flow Matching 的速度场解释成概率流 ODE。
 - **score 函数、Langevin 采样、Tweedie 公式，ODE 与 SDE 的基本概念**：见 [数学基础第 8 节](/deep-learning/math-foundation/#8-score-函数)（score、Langevin、Tweedie）和 [数学基础第 9 节](/deep-learning/math-foundation/#9-ode-与数值解法)（ODE 与数值解法）。本节下面会简要重述后文用到的部分。
 
@@ -84,7 +84,7 @@ $$
 
 所以 score 不需要归一化，网络可以直接输出一个和 $$x$$ 同形状的向量，不受任何结构限制。剩下两个问题是：怎样在不知道真实 score 的情况下训练这个网络（[第 2.2 节](#22-去噪-score-matching)），以及只知道 score 怎样采样（[第 2.1 节](#21-langevin-动力学)）。
 
-**历史脉络。** Hyvärinen（2005）提出 score matching，用于训练能量模型；Vincent（2011）[[3]](#ref-3) 证明"去噪"和 score matching 等价；Song 与 Ermon（2019）[[2]](#ref-2) 用多个噪声级别加退火 Langevin 采样，第一次用 score 模型生成了像样的图像（NCSN）；Ho 等人（2020）的 DDPM 从变分推断出发，得到了几乎相同的训练目标；Song 等人（2021）[[1]](#ref-1) 用 SDE 把两者统一，并给出了概率流 ODE。此后的 EDM [[5]](#ref-5)、Flow Matching 和 SD3 都沿用了这个连续时间的视角。
+**历史脉络。** Hyvärinen（2005）提出 score matching，用于训练能量模型；Vincent（2011）[[3]](#ref-3) 证明“去噪”和 score matching 等价；Song 与 Ermon（2019）[[2]](#ref-2) 用多个噪声级别加退火 Langevin 采样，第一次用 score 模型生成了像样的图像（NCSN）；Ho 等人（2020）的 DDPM 从变分推断出发，得到了几乎相同的训练目标；Song 等人（2021）[[1]](#ref-1) 用 SDE 把两者统一，并给出了概率流 ODE。此后的 EDM [[5]](#ref-5)、Flow Matching 和 SD3 都沿用了这个连续时间的视角。
 
 ### 什么是 score
 
@@ -112,7 +112,7 @@ $$
   <text x="512" y="352" text-anchor="middle" class="sm">右峰</text>
   <text x="372" y="352" text-anchor="middle" class="sm">谷底</text>
 </svg>
-<figcaption>一维双峰分布（权重 0.35 / 0.65）的密度和 score。score 只描述"往哪里走密度会变大"，不包含"每个峰占多少概率"的直接信息，这一点在<a href="#23-只用一个噪声级别的两个问题">第 2.3 节</a>会造成问题。</figcaption>
+<figcaption>一维双峰分布（权重 0.35 / 0.65）的密度和 score。score 只描述“往哪里走密度会变大”，不包含“每个峰占多少概率”的直接信息，这一点在<a href="#23-只用一个噪声级别的两个问题">第 2.3 节</a>会造成问题。</figcaption>
 </figure>
 
 ### 数值示例：一个像素
@@ -122,7 +122,7 @@ $$
 1. **加噪。** 干净像素 $$x_0 = 0.6$$，噪声 $$\epsilon = -1.2$$（和 DDPM 篇背景里的数值相同），带噪像素 $$\tilde x = 0.6 + 0.5 \times (-1.2) = 0$$。
 2. **带噪分布的 score。** $$\nabla \log p_\sigma(\tilde x) = -(0 - 0.6)/0.26 = 2.31$$，指向数据所在的 0.6。
 3. **用 score 去噪（Tweedie 公式，[第 2.2 节](#22-去噪-score-matching)）。** $$\mathbb{E}[x_0 \mid \tilde x] = \tilde x + \sigma^2 \nabla \log p_\sigma(\tilde x) = 0 + 0.25 \times 2.31 = 0.58$$。只看到 $$\tilde x = 0$$ 时，对干净像素的最优估计是 0.58，接近真实的 0.6。
-4. **换算成"预测噪声"。** $$\hat\epsilon = -\sigma \nabla \log p_\sigma(\tilde x) = -0.5 \times 2.31 = -1.15$$，接近真实的 $$-1.2$$。
+4. **换算成“预测噪声”。** $$\hat\epsilon = -\sigma \nabla \log p_\sigma(\tilde x) = -0.5 \times 2.31 = -1.15$$，接近真实的 $$-1.2$$。
 
 第 3、4 步说明：**score、去噪后的 $$\hat x_0$$、预测的噪声 $$\hat\epsilon$$ 是同一件事的三种写法**，知道一个就能算出另外两个。
 
@@ -237,7 +237,7 @@ $$
 \mathbb{E}_{x \sim p}\,\big\lVert s_\theta(x) - \nabla_x \log p(x)\big\rVert^2
 $$
 
-里含有未知的真实 score，没法直接算。Vincent [[3]](#ref-3) 的做法是：**不估计数据本身的 score，而是估计"加了噪声的数据"的 score**。设
+里含有未知的真实 score，没法直接算。Vincent [[3]](#ref-3) 的做法是：**不估计数据本身的 score，而是估计“加了噪声的数据”的 score**。设
 
 $$
 \tilde x = x + \sigma\epsilon,\qquad p_\sigma(\tilde x) = \int p(x)\,\mathcal{N}(\tilde x;\ x,\ \sigma^2 I)\,dx
@@ -272,7 +272,7 @@ $$
 = \mathbb{E}\big[\nabla_{\tilde x}\log\mathcal{N}(\tilde x; x, \sigma^2 I)\ \big|\ \tilde x\big]
 $$
 
-中间一步用了 $$\nabla \mathcal{N} = \mathcal{N}\,\nabla \log \mathcal{N}$$，最后一步是贝叶斯公式：$$p(x)\mathcal{N}(\tilde x; x, \sigma^2 I)/p_\sigma(\tilde x) = p(x \mid \tilde x)$$。所以[式 (2)](#eq-2) 和"直接回归边缘 score"的梯度相同，只差一个与 $$\theta$$ 无关的常数。
+中间一步用了 $$\nabla \mathcal{N} = \mathcal{N}\,\nabla \log \mathcal{N}$$，最后一步是贝叶斯公式：$$p(x)\mathcal{N}(\tilde x; x, \sigma^2 I)/p_\sigma(\tilde x) = p(x \mid \tilde x)$$。所以[式 (2)](#eq-2) 和“直接回归边缘 score”的梯度相同，只差一个与 $$\theta$$ 无关的常数。
 
 **和预测噪声等价。** 令 $$s_\theta(\tilde x) = -\epsilon_\theta(\tilde x)/\sigma$$，代入[式 (2)](#eq-2)：
 
@@ -280,7 +280,7 @@ $$
 \mathcal{L}_{\text{DSM}} = \frac{1}{\sigma^2}\,\mathbb{E}\,\big\lVert \epsilon_\theta(x + \sigma\epsilon) - \epsilon\big\rVert^2
 $$
 
-括号里正是 DDPM 的损失。**DDPM 的网络预测噪声，等价于在学带噪数据分布的 score。**这就是 DDPM 篇里"预测噪声和 score matching 等价"那句话的来源。
+括号里正是 DDPM 的损失。**DDPM 的网络预测噪声，等价于在学带噪数据分布的 score。**这就是 DDPM 篇里“预测噪声和 score matching 等价”那句话的来源。
 
 **Tweedie 公式。** 上面的最优解也可以写成关于 $$\epsilon$$ 和 $$x_0$$ 的条件期望。一般地，对 $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$：
 
@@ -292,12 +292,12 @@ $$
 \tag{3}
 $$
 
-第二式称为 **Tweedie 公式**，背景里的数值示例第 3 步用的就是它。它说明 score 指向"最可能的干净数据"的方向，步长是 $$\sigma_t^2$$。
+第二式称为 **Tweedie 公式**，背景里的数值示例第 3 步用的就是它。它说明 score 指向“最可能的干净数据”的方向，步长是 $$\sigma_t^2$$。
 
 > **易错点**
 > - DSM 学到的是**带噪分布 $$p_\sigma$$ 的 score**，不是 $$p_{\text{data}}$$ 的 score。$$\sigma$$ 越小两者越接近，但 $$\sigma$$ 太小时目标 $$-\epsilon/\sigma$$ 的方差 $$1/\sigma^2$$ 会爆炸，训练很难。这是[第 3 节](#3-ncsn多个噪声级别)要用多个噪声级别的原因之一。
 > - 网络直接输出 score 时，不同 $$\sigma$$ 下目标的尺度差很多（$$\propto 1/\sigma$$）。通常让网络输出 $$\epsilon_\theta$$（尺度始终为 1），再用 $$-\epsilon_\theta/\sigma$$ 换算成 score。这就是[式 (2)](#eq-2) 乘以权重 $$\sigma^2$$。
-> - Tweedie 公式里是 $$\sigma_t^2$$ 不是 $$\sigma_t$$；"score 换噪声"乘 $$-\sigma_t$$，"score 换 $$x_0$$"乘 $$\sigma_t^2$$ 再除以 $$\alpha_t$$。
+> - Tweedie 公式里是 $$\sigma_t^2$$ 不是 $$\sigma_t$$；“score 换噪声”乘 $$-\sigma_t$$，“score 换 $$x_0$$”乘 $$\sigma_t^2$$ 再除以 $$\alpha_t$$。
 
 ### 2.3 只用一个噪声级别的两个问题
 
@@ -311,11 +311,11 @@ $$
 \nabla \log p(x) \approx \nabla \log\big(\pi\,p_1(x)\big) = \nabla \log p_1(x)
 $$
 
-**权重 $$\pi$$ 在求梯度时消失了。**score 在每个峰附近只知道"往这个峰走"，不知道这个峰该分到多少样本。Langevin 采样要在两峰之间来回跳几次才能把比例调对，而两峰之间是低密度区域，跳过去需要的步数随距离指数增长。实际采样时，每个点基本停在离初始位置最近的峰里，比例由初始化决定，而不是由 $$\pi$$ 决定。[第 8.1 节](#81-langevin-的两个问题)的实验里，真实比例是 0.2 / 0.8，均匀初始化后用**精确的** score 跑 1000 步 Langevin，得到的比例约是 0.51。
+**权重 $$\pi$$ 在求梯度时消失了。**score 在每个峰附近只知道“往这个峰走”，不知道这个峰该分到多少样本。Langevin 采样要在两峰之间来回跳几次才能把比例调对，而两峰之间是低密度区域，跳过去需要的步数随距离指数增长。实际采样时，每个点基本停在离初始位置最近的峰里，比例由初始化决定，而不是由 $$\pi$$ 决定。[第 8.1 节](#81-langevin-的两个问题)的实验里，真实比例是 0.2 / 0.8，均匀初始化后用**精确的** score 跑 1000 步 Langevin，得到的比例约是 0.51。
 
 ## 3. NCSN：多个噪声级别
 
-两个问题都来自"噪声太小"：噪声大时，加噪后的分布 $$p_\sigma$$ 覆盖了整个空间，低密度区域消失；各个峰被抹平、连在一起，score 也能感受到各峰的权重。但噪声大时 $$p_\sigma$$ 离真实数据很远。NCSN [[2]](#ref-2) 的办法是**同时学多个噪声级别**：
+两个问题都来自“噪声太小”：噪声大时，加噪后的分布 $$p_\sigma$$ 覆盖了整个空间，低密度区域消失；各个峰被抹平、连在一起，score 也能感受到各峰的权重。但噪声大时 $$p_\sigma$$ 离真实数据很远。NCSN [[2]](#ref-2) 的办法是**同时学多个噪声级别**：
 
 $$
 \sigma_1 > \sigma_2 > \cdots > \sigma_L
@@ -336,9 +336,9 @@ $$
 \text{for } i = 1, \dots, L:\quad \text{重复 } K \text{ 次：}\ x \leftarrow x + \delta_i\, s_\theta(x, \sigma_i) + \sqrt{2\delta_i}\; z,\qquad \delta_i = c\cdot\sigma_i^2
 $$
 
-步长 $$\delta_i \propto \sigma_i^2$$ 和[第 2.1 节](#21-langevin-动力学)说的"步长要和分布尺度匹配"一致。大噪声级别上，各峰连成一片，样本可以自由地在峰之间移动，比例由各峰的权重决定；随着噪声变小，每个样本逐渐被"冻结"在某个峰里。[第 8.1 节](#81-langevin-的两个问题)的实验里，同样的初始化，用 10 个噪声级别、每级 100 步，右峰比例从 0.51 变成 0.78（真实值 0.8）。
+步长 $$\delta_i \propto \sigma_i^2$$ 和[第 2.1 节](#21-langevin-动力学)说的“步长要和分布尺度匹配”一致。大噪声级别上，各峰连成一片，样本可以自由地在峰之间移动，比例由各峰的权重决定；随着噪声变小，每个样本逐渐被“冻结”在某个峰里。[第 8.1 节](#81-langevin-的两个问题)的实验里，同样的初始化，用 10 个噪声级别、每级 100 步，右峰比例从 0.51 变成 0.78（真实值 0.8）。
 
-DDPM 和 NCSN 是同一年代独立发展的，但做的事情几乎一样：DDPM 的 $$T$$ 个时间步就是 $$T$$ 个噪声级别，"预测噪声"的损失就是 $$\lambda = \sigma^2$$ 加权的 DSM。区别在于加噪方式（DDPM 每一步还会把信号缩小）和采样方式（DDPM 用祖先采样，NCSN 用 Langevin）。下一节说明它们是同一个连续时间框架的两种离散化。
+DDPM 和 NCSN 是同一年代独立发展的，但做的事情几乎一样：DDPM 的 $$T$$ 个时间步就是 $$T$$ 个噪声级别，“预测噪声”的损失就是 $$\lambda = \sigma^2$$ 加权的 DSM。区别在于加噪方式（DDPM 每一步还会把信号缩小）和采样方式（DDPM 用祖先采样，NCSN 用 Langevin）。下一节说明它们是同一个连续时间框架的两种离散化。
 
 ## 4. 连续时间：SDE
 
@@ -361,7 +361,7 @@ $$
 dx = \sqrt{\frac{d\,[\sigma^2(t)]}{dt}}\;dw,\qquad \sigma(t) = \sigma_{\min}\Big(\frac{\sigma_{\max}}{\sigma_{\min}}\Big)^t
 $$
 
-没有漂移，只有越来越大的扩散，方差从 $$\sigma_{\min}^2$$ 增长到 $$\sigma_{\max}^2$$，所以叫"方差爆炸"。先验取 $$\mathcal{N}(0, \sigma_{\max}^2 I)$$。
+没有漂移，只有越来越大的扩散，方差从 $$\sigma_{\min}^2$$ 增长到 $$\sigma_{\max}^2$$，所以叫“方差爆炸”。先验取 $$\mathcal{N}(0, \sigma_{\max}^2 I)$$。
 
 **VP SDE（方差保持，对应 DDPM）。** DDPM 的一步是 $$x_i = \sqrt{1-\beta_i}\,x_{i-1} + \sqrt{\beta_i}\,z$$。令 $$\beta_i = \beta(t)\,\Delta t$$，用 $$\sqrt{1 - \beta(t)\Delta t} \approx 1 - \tfrac12\beta(t)\Delta t$$：
 
@@ -371,7 +371,7 @@ x_{t+\Delta t} - x_t \approx -\tfrac12\beta(t)\,x_t\,\Delta t + \sqrt{\beta(t)\,
 dx = -\tfrac12\beta(t)\,x\,dt + \sqrt{\beta(t)}\;dw
 $$
 
-这正是背景里的例子 $$dx = -\tfrac12 x\,dt + dw$$ 加上一个随时间变化的速度 $$\beta(t)$$。DDPM 的线性调度 $$\beta_i$$ 从 $$10^{-4}$$ 到 $$0.02$$（$$N = 1000$$ 步）对应 $$\beta(t)$$ 从 $$\beta_{\min} = 0.1$$ 线性增长到 $$\beta_{\max} = 20$$。数据的方差为 1 时，$$x_t$$ 的方差始终为 1，所以叫"方差保持"。先验取 $$\mathcal{N}(0, I)$$。
+这正是背景里的例子 $$dx = -\tfrac12 x\,dt + dw$$ 加上一个随时间变化的速度 $$\beta(t)$$。DDPM 的线性调度 $$\beta_i$$ 从 $$10^{-4}$$ 到 $$0.02$$（$$N = 1000$$ 步）对应 $$\beta(t)$$ 从 $$\beta_{\min} = 0.1$$ 线性增长到 $$\beta_{\max} = 20$$。数据的方差为 1 时，$$x_t$$ 的方差始终为 1，所以叫“方差保持”。先验取 $$\mathcal{N}(0, I)$$。
 
 ### 4.2 转移核：两组系数的换算
 
@@ -479,7 +479,7 @@ $$
 x_{t-h} = \big(1 + \tfrac12\beta_i\big)\,x_t + \beta_i\, s_\theta + \sqrt{\beta_i}\; z
 $$
 
-DDPM 的祖先采样是 $$x_{t-1} = \frac{1}{\sqrt{1-\beta_i}}\big(x_t - \frac{\beta_i}{\sqrt{1-\bar\alpha_t}}\epsilon_\theta\big) + \sqrt{\beta_i}\,z = \frac{1}{\sqrt{1-\beta_i}}\big(x_t + \beta_i\,s_\theta\big) + \sqrt{\beta_i}\,z$$。由于 $$\frac{1}{\sqrt{1-\beta_i}} = 1 + \tfrac12\beta_i + O(\beta_i^2)$$，两者只差 $$\beta_i$$ 的高阶项（DDPM 取方差 $$\sigma_t^2 = \beta_t$$ 的那种选择）。所以 **DDPM 的采样器是 VP 反向 SDE 的一种离散化**，原论文称之为"反向扩散采样器"的特例 [[1]](#ref-1)。
+DDPM 的祖先采样是 $$x_{t-1} = \frac{1}{\sqrt{1-\beta_i}}\big(x_t - \frac{\beta_i}{\sqrt{1-\bar\alpha_t}}\epsilon_\theta\big) + \sqrt{\beta_i}\,z = \frac{1}{\sqrt{1-\beta_i}}\big(x_t + \beta_i\,s_\theta\big) + \sqrt{\beta_i}\,z$$。由于 $$\frac{1}{\sqrt{1-\beta_i}} = 1 + \tfrac12\beta_i + O(\beta_i^2)$$，两者只差 $$\beta_i$$ 的高阶项（DDPM 取方差 $$\sigma_t^2 = \beta_t$$ 的那种选择）。所以 **DDPM 的采样器是 VP 反向 SDE 的一种离散化**，原论文称之为“反向扩散采样器”的特例 [[1]](#ref-1)。
 
 ### 4.4 训练目标
 
@@ -498,13 +498,13 @@ $$
 \mathcal{L} = \mathbb{E}_{t, x_0, \epsilon}\,\big\lVert \epsilon_\theta(\alpha_t x_0 + \sigma_t\epsilon,\ t) - \epsilon\big\rVert^2
 $$
 
-这和 DDPM 的简化损失只差"$$t$$ 是连续的"。实际中 $$t$$ 从 $$\mathcal{U}(t_\epsilon, 1)$$ 采样，$$t_\epsilon$$ 是一个小正数（如 $$10^{-3}$$ 或 $$10^{-5}$$），因为 $$t \to 0$$ 时 $$\sigma_t \to 0$$，score 的尺度 $$1/\sigma_t$$ 发散。
+这和 DDPM 的简化损失只差“$$t$$ 是连续的”。实际中 $$t$$ 从 $$\mathcal{U}(t_\epsilon, 1)$$ 采样，$$t_\epsilon$$ 是一个小正数（如 $$10^{-3}$$ 或 $$10^{-5}$$），因为 $$t \to 0$$ 时 $$\sigma_t \to 0$$，score 的尺度 $$1/\sigma_t$$ 发散。
 
 > **易错点**
 > - 反向 SDE 的漂移是 $$f - g^2\nabla\log p_t$$，系数是 $$g^2$$，不是 $$g$$，也没有 $$\tfrac12$$。$$\tfrac12$$ 出现在下一节的概率流 ODE 里。
-> - [式 (8)](#eq-8) 里时间往回走，漂移项前面是减号：$$x_{t-h} = x_t - (\text{漂移})\cdot h$$。写代码时最容易把符号弄反，[第 7 节](#7-实现)的实现统一用正的步长 $$h$$ 和"减去漂移"。
+> - [式 (8)](#eq-8) 里时间往回走，漂移项前面是减号：$$x_{t-h} = x_t - (\text{漂移})\cdot h$$。写代码时最容易把符号弄反，[第 7 节](#7-实现)的实现统一用正的步长 $$h$$ 和“减去漂移”。
 > - VE SDE 的 $$\sigma_{\max}$$ 要足够大，否则 $$p_1$$ 和先验 $$\mathcal{N}(0, \sigma_{\max}^2 I)$$ 对不上，采样的起点就是错的。NCSN 的经验是取数据集中两点间的最大欧氏距离。
-> - VP SDE 在 $$t = 1$$ 时 $$\alpha_1 = e^{-\frac12(0.1 + 10)} \approx 0.0064$$，几乎是纯噪声；而 DDPM 篇里 $$T = 300$$ 的离散调度在最后一步仍有 0.22 的残留信号。连续时间框架下"$$p_1 \approx$$ 先验"这个假设更容易满足。
+> - VP SDE 在 $$t = 1$$ 时 $$\alpha_1 = e^{-\frac12(0.1 + 10)} \approx 0.0064$$，几乎是纯噪声；而 DDPM 篇里 $$T = 300$$ 的离散调度在最后一步仍有 0.22 的残留信号。连续时间框架下“$$p_1 \approx$$ 先验”这个假设更容易满足。
 
 ## 5. 概率流 ODE
 
@@ -516,7 +516,7 @@ $$
 \frac{\partial p_t}{\partial t} = -\nabla\cdot\big(f\,p_t\big) + \frac{g^2}{2}\,\Delta p_t
 $$
 
-关键的一步是把扩散项也写成"某个速度场乘以 $$p_t$$"的散度。用 $$\nabla p_t = p_t\,\nabla \log p_t$$：
+关键的一步是把扩散项也写成“某个速度场乘以 $$p_t$$”的散度。用 $$\nabla p_t = p_t\,\nabla \log p_t$$：
 
 $$
 \frac{g^2}{2}\,\Delta p_t = \nabla\cdot\Big(\frac{g^2}{2}\,\nabla p_t\Big) = \nabla\cdot\Big(\frac{g^2}{2}\,p_t\,\nabla\log p_t\Big)
@@ -539,11 +539,11 @@ $$
 
 从 $$x_1 \sim p_1$$ 出发，沿[式 (10)](#eq-10) 从 $$t=1$$ 积分到 $$t=0$$，得到的 $$x_0$$ 服从 $$p_0$$。和反向 SDE 相比：score 项的系数从 $$g^2$$ 变成 $$\tfrac12 g^2$$，并且没有随机项。
 
-注意"边缘分布相同"不等于"轨迹相同"。SDE 的单条轨迹是随机的，ODE 的单条轨迹是确定的（[第 4.3 节](#43-反向-sde)的图）；只是在任意时刻 $$t$$，所有粒子的整体分布一样。
+注意“边缘分布相同”不等于“轨迹相同”。SDE 的单条轨迹是随机的，ODE 的单条轨迹是确定的（[第 4.3 节](#43-反向-sde)的图）；只是在任意时刻 $$t$$，所有粒子的整体分布一样。
 
 ### 5.2 一族采样过程：在 ODE 和 SDE 之间
 
-上面的推导还说明了一件事：在反向时间里，给 ODE 加上任意强度 $$\nu(t)$$ 的"Langevin 项"，边缘分布不变：
+上面的推导还说明了一件事：在反向时间里，给 ODE 加上任意强度 $$\nu(t)$$ 的“Langevin 项”，边缘分布不变：
 
 <span id="eq-11"></span>
 
@@ -552,7 +552,7 @@ dx = \Big[f - \frac{g^2 + \nu^2}{2}\,\nabla\log p_t\Big]\,dt + \nu(t)\,d\bar w
 \tag{11}
 $$
 
-原因是[第 2.1 节](#21-langevin-动力学)说过，Langevin 动力学 $$\tfrac12\nu^2\nabla\log p_t\,d\tau + \nu\,dw$$（$$\tau$$ 是反向时间）以 $$p_t$$ 为平稳分布，叠加上去不会改变分布，只会让粒子在 $$p_t$$ 内部随机游走。$$\nu = 0$$ 是概率流 ODE，$$\nu = g$$ 是[式 (7)](#eq-7) 的反向 SDE。$$\nu$$ 越大，采样过程中"纠错"的能力越强（模型误差把粒子推离 $$p_t$$ 后，Langevin 项会把它拉回来），但离散误差也越大，需要更多步数。EDM [[5]](#ref-5) 的随机采样器和 SiT [[6]](#ref-6) 的 SDE 采样器都是在调这个 $$\nu$$。[第 8.4 节](#84-fashionmnist同一个网络ode-和-sde-两种采样)在 FashionMNIST 上比较了不同的 $$\nu$$。
+原因是[第 2.1 节](#21-langevin-动力学)说过，Langevin 动力学 $$\tfrac12\nu^2\nabla\log p_t\,d\tau + \nu\,dw$$（$$\tau$$ 是反向时间）以 $$p_t$$ 为平稳分布，叠加上去不会改变分布，只会让粒子在 $$p_t$$ 内部随机游走。$$\nu = 0$$ 是概率流 ODE，$$\nu = g$$ 是[式 (7)](#eq-7) 的反向 SDE。$$\nu$$ 越大，采样过程中“纠错”的能力越强（模型误差把粒子推离 $$p_t$$ 后，Langevin 项会把它拉回来），但离散误差也越大，需要更多步数。EDM [[5]](#ref-5) 的随机采样器和 SiT [[6]](#ref-6) 的 SDE 采样器都是在调这个 $$\nu$$。[第 8.4 节](#84-fashionmnist同一个网络ode-和-sde-两种采样)在 FashionMNIST 上比较了不同的 $$\nu$$。
 
 ### 5.3 DDIM、Flow Matching 和 EDM 都是概率流 ODE
 
@@ -637,14 +637,14 @@ $$
 
 > **易错点**
 > - 概率流 ODE 是 $$f - \tfrac12 g^2\nabla\log p_t$$，反向 SDE 是 $$f - g^2\nabla\log p_t$$。把 $$\tfrac12$$ 放错，采样结果会系统性地偏离数据（太散或太集中）。
-> - "边缘分布相同"成立的前提是 score 精确。用网络估计的 $$s_\theta$$ 时，SDE 和 ODE 生成的分布不再严格相同，ODE 的似然也只是"这个 ODE 定义的模型"的似然。
+> - “边缘分布相同”成立的前提是 score 精确。用网络估计的 $$s_\theta$$ 时，SDE 和 ODE 生成的分布不再严格相同，ODE 的似然也只是“这个 ODE 定义的模型”的似然。
 > - 计算似然时要从 $$t_\epsilon$$ 而不是 $$0$$ 开始积分（$$t = 0$$ 时 score 发散），对应地，算出的是 $$p_{t_\epsilon}$$ 的似然。图像上还要处理离散像素值的去量化，原论文对此有专门的说明。
 
 ## 6. 采样器
 
 ### 6.1 反向 SDE：Euler–Maruyama
 
-最直接的做法是用[式 (8)](#eq-8) 离散化反向 SDE，$$N$$ 步，每步调用一次网络。原论文还提出了"反向扩散采样器"，它按前向离散过程的形式构造反向一步，对 VP SDE 就是 DDPM 的祖先采样。两者的差别是 $$O(h^2)$$ 量级，步数多时没有区别。
+最直接的做法是用[式 (8)](#eq-8) 离散化反向 SDE，$$N$$ 步，每步调用一次网络。原论文还提出了“反向扩散采样器”，它按前向离散过程的形式构造反向一步，对 VP SDE 就是 DDPM 的祖先采样。两者的差别是 $$O(h^2)$$ 量级，步数多时没有区别。
 
 ### 6.2 预测-校正（PC）采样
 
@@ -653,13 +653,13 @@ $$
 1. **预测器**（predictor）：用反向 SDE 的一步（[式 (8)](#eq-8)）从 $$t$$ 走到 $$t - h$$；
 2. **校正器**（corrector）：在 $$t - h$$ 处，用 $$s_\theta(\cdot, t-h)$$ 跑 $$M$$ 步 Langevin（[式 (1)](#eq-1)）。
 
-校正器的步长 $$\delta$$ 由一个"信噪比"$$r$$ 自动决定：
+校正器的步长 $$\delta$$ 由一个“信噪比”$$r$$ 自动决定：
 
 $$
 \delta = 2\alpha\,\Big(\frac{r\,\lVert z\rVert}{\lVert s_\theta(x, t-h)\rVert}\Big)^2
 $$
 
-其中 $$\lVert\cdot\rVert$$ 取整个 batch 的平均范数，VE 时 $$\alpha = 1$$，VP 时 $$\alpha = 1 - \beta_i$$。$$r$$ 控制"梯度步"和"噪声步"的相对大小，原论文在 CIFAR-10 上取 $$r = 0.16$$。
+其中 $$\lVert\cdot\rVert$$ 取整个 batch 的平均范数，VE 时 $$\alpha = 1$$，VP 时 $$\alpha = 1 - \beta_i$$。$$r$$ 控制“梯度步”和“噪声步”的相对大小，原论文在 CIFAR-10 上取 $$r = 0.16$$。
 
 - 只有预测器、没有校正器：就是 DDPM 式的反向 SDE 采样；
 - 只有校正器、没有预测器：就是 NCSN 的退火 Langevin；
@@ -667,7 +667,7 @@ $$
 
 ### 6.3 概率流 ODE：通用 ODE 求解器
 
-概率流 ODE 可以用任何 ODE 求解器：Euler（一阶，就是 DDIM / Flow Matching 的 Euler）、Heun（二阶，每步两次网络调用，EDM 的默认选择）、RK45 等自适应求解器（原论文用 scipy 的 RK45，约 100–200 次网络调用）。后来的 DPM-Solver 等专用求解器利用[式 (10)](#eq-10) 中"$$f$$ 是线性的"这一结构做精确积分，在 10–20 步内就能得到好的样本。
+概率流 ODE 可以用任何 ODE 求解器：Euler（一阶，就是 DDIM / Flow Matching 的 Euler）、Heun（二阶，每步两次网络调用，EDM 的默认选择）、RK45 等自适应求解器（原论文用 scipy 的 RK45，约 100–200 次网络调用）。后来的 DPM-Solver 等专用求解器利用[式 (10)](#eq-10) 中“$$f$$ 是线性的”这一结构做精确积分，在 10–20 步内就能得到好的样本。
 
 ### 6.4 总结：训练和采样的完整流程
 
@@ -812,7 +812,7 @@ def ode_logp(sde, score, x, steps=400):
 
 ## 8. 实验
 
-所有二维实验的数据都是**高斯混合**，这样每个时刻的真实 score 都有闭式解：$$x_t = \alpha_t x_0 + \sigma_t\epsilon$$ 仍是高斯混合，第 $$k$$ 个分量的均值变成 $$\alpha_t\mu_k$$、协方差变成 $$\alpha_t^2\Sigma_k + \sigma_t^2 I$$。于是可以把"学到的 score"和"真实的 score"放在同一个采样器里比较，分开看网络误差和离散误差。全部二维实验在 CPU 上约 8 分钟。
+所有二维实验的数据都是**高斯混合**，这样每个时刻的真实 score 都有闭式解：$$x_t = \alpha_t x_0 + \sigma_t\epsilon$$ 仍是高斯混合，第 $$k$$ 个分量的均值变成 $$\alpha_t\mu_k$$、协方差变成 $$\alpha_t^2\Sigma_k + \sigma_t^2 I$$。于是可以把“学到的 score”和“真实的 score”放在同一个采样器里比较，分开看网络误差和离散误差。全部二维实验在 CPU 上约 8 分钟。
 
 ### 8.1 Langevin 的两个问题
 
@@ -828,7 +828,7 @@ def ode_logp(sde, score, x, steps=400):
 | Langevin（精确 score，1000 步） | 0.51 |
 | 退火 Langevin（10 级 × 100 步） | 0.78 |
 
-普通 Langevin 得到的比例约等于"均匀初始化时落在对角线哪一侧"的比例 0.5，说明样本基本没有在两峰之间移动过。score 本身是精确的，问题完全出在采样方法上。退火 Langevin 在大噪声级别上让两峰连通，比例就对了。
+普通 Langevin 得到的比例约等于“均匀初始化时落在对角线哪一侧”的比例 0.5，说明样本基本没有在两峰之间移动过。score 本身是精确的，问题完全出在采样方法上。退火 Langevin 在大噪声级别上让两峰连通，比例就对了。
 
 **问题一（低密度区）。** 在同样的数据上，只用 $$\sigma = 0.3$$ 一个噪声级别训练一个三层 MLP（4000 步），把学到的 score 和 $$p_\sigma$$ 的精确 score 对比：
 
@@ -838,7 +838,7 @@ def ode_logp(sde, score, x, steps=400):
 
 ### 8.2 采样器与步数
 
-**数据和设置。** 6 个拉长的高斯，排成半径 3 的环，权重从 0.30 到 0.08 不等（数据见本小节最后一张图的灰点）。VP（$$\beta_{\min} = 0.1$$，$$\beta_{\max} = 20$$）和 VE（$$\sigma_{\min} = 0.01$$，$$\sigma_{\max} = 12$$）各训练一个三层 MLP（预测 $$\epsilon$$，8000 步，各约 42 秒）。每种采样器生成 20000 个点，用 **sliced Wasserstein 距离**和 20000 个真实样本比较：把点投影到 256 个随机方向上，比较一维分布之间的距离再取平均，越低越好。两组独立的真实样本之间这个距离约为 0.040 ± 0.011，低于它的差别属于统计噪声。每种采样器还用精确 score 跑了一遍，用来区分"网络误差"和"采样器本身的误差"。
+**数据和设置。** 6 个拉长的高斯，排成半径 3 的环，权重从 0.30 到 0.08 不等（数据见本小节最后一张图的灰点）。VP（$$\beta_{\min} = 0.1$$，$$\beta_{\max} = 20$$）和 VE（$$\sigma_{\min} = 0.01$$，$$\sigma_{\max} = 12$$）各训练一个三层 MLP（预测 $$\epsilon$$，8000 步，各约 42 秒）。每种采样器生成 20000 个点，用 **sliced Wasserstein 距离**和 20000 个真实样本比较：把点投影到 256 个随机方向上，比较一维分布之间的距离再取平均，越低越好。两组独立的真实样本之间这个距离约为 0.040 ± 0.011，低于它的差别属于统计噪声。每种采样器还用精确 score 跑了一遍，用来区分“网络误差”和“采样器本身的误差”。
 
 ![采样器与网络调用次数](/deep-learning/assets/score-sde/toy_samplers.png)
 
@@ -853,9 +853,9 @@ def ode_logp(sde, score, x, steps=400):
 
 几点观察：
 
-1. **步数少时，ODE 比 SDE 好（VP）。** NFE = 10 时，概率流 ODE（Euler）的距离约是反向 SDE 的一半。SDE 每一步注入的噪声要靠后面的步骤去"消化"，步数少时消化不完。这是 DDIM 能用比 DDPM 少得多的步数的原因。
+1. **步数少时，ODE 比 SDE 好（VP）。** NFE = 10 时，概率流 ODE（Euler）的距离约是反向 SDE 的一半。SDE 每一步注入的噪声要靠后面的步骤去“消化”，步数少时消化不完。这是 DDIM 能用比 DDPM 少得多的步数的原因。
 2. **步数足够多时，几种采样器没有区别。** VP 上 NFE ≥ 50 后所有曲线都落在噪声水平内；实线（学到的 score）和点线（精确 score）几乎重合，说明在这个二维问题上，误差主要来自离散化，不是网络。
-3. **VE 上，ODE 有一个降不下去的偏差，SDE 和 PC 没有。** VE 的 ODE 和 Heun 在 NFE ≥ 100 后停在 0.10–0.13，用精确 score 也一样。原因是先验不匹配：$$p_1$$ 是数据加上标准差 12 的噪声，实际每个坐标的标准差约 12.19，而采样起点取的是 $$\mathcal{N}(0, 12^2 I)$$。ODE 是一个确定的映射，起点分布的误差会原样传到终点；SDE 每一步都有 Langevin 式的纠正，会逐渐"忘掉"起点的误差。把起点换成精确的 $$p_1$$ 后，ODE 在 NFE = 1000 时降到 0.018。这就是[第 4.4 节](#44-训练目标)易错点里"$$\sigma_{\max}$$ 要足够大"的原因，也是原论文在 VE 上推荐 PC 采样的原因之一。
+3. **VE 上，ODE 有一个降不下去的偏差，SDE 和 PC 没有。** VE 的 ODE 和 Heun 在 NFE ≥ 100 后停在 0.10–0.13，用精确 score 也一样。原因是先验不匹配：$$p_1$$ 是数据加上标准差 12 的噪声，实际每个坐标的标准差约 12.19，而采样起点取的是 $$\mathcal{N}(0, 12^2 I)$$。ODE 是一个确定的映射，起点分布的误差会原样传到终点；SDE 每一步都有 Langevin 式的纠正，会逐渐“忘掉”起点的误差。把起点换成精确的 $$p_1$$ 后，ODE 在 NFE = 1000 时降到 0.018。这就是[第 4.4 节](#44-训练目标)易错点里“$$\sigma_{\max}$$ 要足够大”的原因，也是原论文在 VE 上推荐 PC 采样的原因之一。
 4. **步数很少时 PC 不划算。** 同样的 NFE 下 PC 的步数只有一半，校正器的步长又是按信噪比自动设置的，步数太少时会把样本推得太远（VE、NFE = 10、精确 score 时直接发散）。原论文的 PC 结果都是在约 1000 步以上取得的。
 
 下图是 VP 上反向 SDE 和概率流 ODE 的轨迹（学到的 score，200 步；空心圆是起点，黑点是终点）。SDE 的轨迹在中间来回游走，最后落到某个峰里；ODE 的轨迹是光滑的曲线，同一个起点每次都走到同一个终点。[第 4.3 节](#43-反向-sde)一维示意图里的现象，在二维上同样存在。
@@ -871,7 +871,7 @@ def ode_logp(sde, score, x, steps=400):
 | VP | 2.039 | 2.040 | 2.066 |
 | VE | 2.038 | 2.042 | 2.065 |
 
-"ODE + 精确 score"和真实值相差不到 0.005 nat，说明[式 (13)](#eq-13) 本身是对的，剩下的一点误差来自数值积分和先验不匹配（VE 稍大，原因同上一小节）。用学到的 score 时多出约 0.026 nat，这是模型本身的误差：数据分布到这个 ODE 定义的模型分布之间的 KL 散度（见[数学基础第 5.2 节](/deep-learning/math-foundation/#52-kl-散度)）大约就是这个量级。
+“ODE + 精确 score”和真实值相差不到 0.005 nat，说明[式 (13)](#eq-13) 本身是对的，剩下的一点误差来自数值积分和先验不匹配（VE 稍大，原因同上一小节）。用学到的 score 时多出约 0.026 nat，这是模型本身的误差：数据分布到这个 ODE 定义的模型分布之间的 KL 散度（见[数学基础第 5.2 节](/deep-learning/math-foundation/#52-kl-散度)）大约就是这个量级。
 
 ### 8.4 FashionMNIST：同一个网络，ODE 和 SDE 两种采样
 
@@ -883,7 +883,7 @@ $$
 x_{t-h} = x_t - h\,(\hat v + \eta\,\hat\epsilon) + \sqrt{2\eta\, t\, h}\; z
 $$
 
-$$\eta = 0$$ 就是 Flow Matching 篇的 Euler 采样（即概率流 ODE）；$$\eta > 0$$ 是 SDE，额外的 $$-h\eta\hat\epsilon$$ 是 Langevin 项里"沿 score 走"的部分，$$\sqrt{2\eta t h}\,z$$ 是它的噪声部分。（这条路径真正的反向 SDE 对应 $$\nu^2 = g^2 = 2t/(1-t)$$，在 $$t \to 1$$ 时发散；$$\eta = 1$$ 在 $$t$$ 较小时与它一致，在 $$t$$ 接近 1 时更温和。）最后一步不加噪声。
+$$\eta = 0$$ 就是 Flow Matching 篇的 Euler 采样（即概率流 ODE）；$$\eta > 0$$ 是 SDE，额外的 $$-h\eta\hat\epsilon$$ 是 Langevin 项里“沿 score 走”的部分，$$\sqrt{2\eta t h}\,z$$ 是它的噪声部分。（这条路径真正的反向 SDE 对应 $$\nu^2 = g^2 = 2t/(1-t)$$，在 $$t \to 1$$ 时发散；$$\eta = 1$$ 在 $$t$$ 较小时与它一致，在 $$t$$ 接近 1 时更温和。）最后一步不加噪声。
 
 ```python
 @torch.no_grad()
@@ -900,7 +900,7 @@ def sample_eta(model, eps, labels, n, eta):
     return x.clamp(-1, 1)
 ```
 
-**评估。** 每种设置生成 1000 张图（每类 100 张，不用 CFG），用一个小 CNN 分类器（测试集准确率 89.3%，[DiT 篇第 7 节](/deep-learning/dit/#7-实验fashionmnist)）打分：类别准确率，以及分类器特征上的 Fréchet 距离（"特征 FD"，计算方式和 FID 相同，只是把 Inception 网络换成了这个小分类器，数值不能和论文里的 FID 比较）。全部 12 种设置在 CPU 上约 15 分钟。
+**评估。** 每种设置生成 1000 张图（每类 100 张，不用 CFG），用一个小 CNN 分类器（测试集准确率 89.3%，[DiT 篇第 7 节](/deep-learning/dit/#7-实验fashionmnist)）打分：类别准确率，以及分类器特征上的 Fréchet 距离（“特征 FD”，计算方式和 FID 相同，只是把 Inception 网络换成了这个小分类器，数值不能和论文里的 FID 比较）。全部 12 种设置在 CPU 上约 15 分钟。
 
 ![FashionMNIST：同一个网络，不同的 η](/deep-learning/assets/score-sde/fmnist_eta.png)
 
@@ -917,7 +917,7 @@ def sample_eta(model, eps, labels, n, eta):
 
 1. **步数少时 ODE 明显更好。** 10 步时 ODE 的特征 FD 是 38.6，η = 1 是 74.4，η = 2 是 309.5。样本图里 10 步的 SDE 带有明显的颗粒噪声：每一步注入的噪声没有足够的后续步骤去除。η 越大，需要的步数越多。
 2. **步数多时 SDE 略好。** 100 步时 η = 1 的 FD（24.3）和准确率（80.5%）都略好于 ODE（25.2、77.9%）。这符合[第 5.2 节](#52-一族采样过程在-ode-和-sde-之间)的分析：随机项可以纠正网络误差累积造成的偏离，但前提是步数足够把离散误差压下去。只有一个随机种子、1000 张图，FD 的差别在 1 左右，不能据此断定在更大的模型上也一样；SiT [[6]](#ref-6) 在 ImageNet 上报告的是同样的趋势（足够步数时 SDE 采样优于 ODE）。
-3. **网络完全没变。** 同一个"预测速度"的网络，既是 Flow Matching 的速度场，也是 score 模型；选 ODE 还是 SDE 只是采样时的决定。这也是为什么 Stable Diffusion（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)） 的 WebUI 里，同一个模型可以在 Euler、Euler a（ancestral，即 SDE 式采样）、DPM++ SDE 等采样器之间随意切换。
+3. **网络完全没变。** 同一个“预测速度”的网络，既是 Flow Matching 的速度场，也是 score 模型；选 ODE 还是 SDE 只是采样时的决定。这也是为什么 Stable Diffusion（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)）的 WebUI 里，同一个模型可以在 Euler、Euler a（ancestral，即 SDE 式采样）、DPM++ SDE 等采样器之间随意切换。
 
 ## 9. 条件生成：score 可以相加
 
@@ -932,9 +932,9 @@ $$
 
 - **分类器引导。** 在带噪数据 $$x_t$$ 上训练一个分类器 $$p_\phi(y \mid x_t, t)$$，把它的梯度加到无条件 score 上，就得到条件 score。通常再乘一个引导强度 $$w > 1$$：$$\nabla\log p_t(x) + w\,\nabla\log p_\phi(y \mid x_t)$$，相当于从 $$p(x)\,p(y \mid x)^w$$ 采样，样本更符合条件、多样性更低。
 - **无分类器引导（CFG）。** 同一个网络同时学条件和无条件的 score，由[式 (14)](#eq-14)，$$\nabla\log p(y \mid x) = \nabla\log p(x \mid y) - \nabla\log p(x)$$，所以 $$\nabla\log p(x) + w\big[\nabla\log p(x \mid y) - \nabla\log p(x)\big]$$ 不需要单独的分类器。换算成噪声预测就是 Stable Diffusion 里熟悉的 $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$，换算成速度就是 Flow Matching 篇的 $$v_u + w(v_c - v_u)$$。
-- **修复（inpainting）等逆问题。** 已知一部分像素 $$y$$，原论文的做法是：每一步把已知区域替换成"把 $$y$$ 加噪到当前时刻"的结果，只让模型生成未知区域 [[1]](#ref-1)。这不需要重新训练，任何无条件 score 模型都可以用。
+- **修复（inpainting）等逆问题。** 已知一部分像素 $$y$$，原论文的做法是：每一步把已知区域替换成“把 $$y$$ 加噪到当前时刻”的结果，只让模型生成未知区域 [[1]](#ref-1)。这不需要重新训练，任何无条件 score 模型都可以用。
 
-这些方法都是在**采样时**修改 score，训练好的模型不用动。这也是 ControlNet（见[ControlNet 篇第 2 节](/deep-learning/controlnet/#2-结构和公式)）、IP-Adapter（见[IP-Adapter 篇第 2 节](/deep-learning/ip-adapter/#2-结构和公式)） 之外另一类"控制"思路的起点。
+这些方法都是在**采样时**修改 score，训练好的模型不用动。这也是 ControlNet（见[ControlNet 篇第 2 节](/deep-learning/controlnet/#2-结构和公式)）、IP-Adapter（见[IP-Adapter 篇第 2 节](/deep-learning/ip-adapter/#2-结构和公式)）之外另一类“控制”思路的起点。
 
 ## 10. 自检
 
@@ -951,7 +951,7 @@ $$
 11. 证明概率流 ODE 的速度等于 $$\dot\alpha_t\hat x_0 + \dot\sigma_t\hat\epsilon$$，并由此说明 Flow Matching 的速度场是直线路径的概率流 ODE。
 12. 怎样用概率流 ODE 计算 $$\log p(x)$$？高维时散度怎样估计？
 13. PC 采样的预测器和校正器分别做什么？只保留其中一个时分别退化成什么方法？
-14. 从[式 (14)](#eq-14) 推出 CFG（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)） 的公式 $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$。
+14. 从[式 (14)](#eq-14) 推出 CFG（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)）的公式 $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$。
 
 <details markdown="1">
 <summary>参考答案</summary>
@@ -983,4 +983,4 @@ $$
 - **概率流 ODE** $$dx/dt = f - \tfrac12 g^2\nabla\log p_t$$：和 SDE 边缘分布相同、轨迹确定；它的速度等于 $$\dot\alpha_t\hat x_0 + \dot\sigma_t\hat\epsilon$$，DDIM、Flow Matching、EDM 都是它的离散化；还能算精确似然。
 - **采样器**：反向 SDE（Euler–Maruyama）、PC（加 Langevin 校正）、ODE（Euler / Heun / 专用求解器）。在两者之间还有一族共享边缘分布的过程，用随机项强度 $$\nu$$ 调节。
 - **条件生成**：score 可以相加，分类器引导、CFG、修复都是在采样时修改 score。
-- 下一篇 [一致性模型](/deep-learning/consistency-models/) 会利用概率流 ODE "同一起点总是走到同一终点"这一点，训练一个直接输出 ODE 终点的网络，把采样压缩到一两步。
+- 下一篇 [一致性模型](/deep-learning/consistency-models/) 会利用概率流 ODE “同一起点总是走到同一终点”这一点，训练一个直接输出 ODE 终点的网络，把采样压缩到一两步。

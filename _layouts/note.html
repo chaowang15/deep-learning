@@ -23,7 +23,8 @@
       document.documentElement.setAttribute("data-theme", t);
     })();
   </script>
-  <link rel="stylesheet" href="/deep-learning/assets/notes.css?v=20261130r">
+  {%- assign asset_v = site.time | date: "%Y%m%d%H%M" %}
+  <link rel="stylesheet" href="{{ site.baseurl }}/assets/notes.css?v={{ asset_v }}">
   <script>
     window.MathJax = {
       tex: {
@@ -39,13 +40,13 @@
   <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
 </head>
 
-<body data-search-index="/deep-learning/search.json?v={{ site.time | date: '%Y%m%d%H%M' }}">
+<body data-search-index="{{ site.baseurl }}/search.json?v={{ asset_v }}">
   <header class="note-topbar">
     <a class="note-brand" href="/">Chao Wang</a>
     <div class="note-current-title" aria-current="page">{{ page.title }}</div>
     <nav class="note-nav" aria-label="Section navigation">
       {% unless page.url == "/" %}
-      <a class="note-home-btn" href="/deep-learning/" aria-label="Home：全部文章" title="回到首页">
+      <a class="note-home-btn" href="{{ site.baseurl }}/" aria-label="Home：全部文章" title="回到首页">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v10.5h4.5v-6h4v6h4.5V9"/></svg><span>Home</span>
       </a>
       {% endunless %}
@@ -123,10 +124,10 @@
     ↑
   </button>
 
-  <script src="/deep-learning/assets/notes.js?v=20261129a"></script>
-  <script src="/deep-learning/assets/search.js?v=20261129a"></script>
+  <script src="{{ site.baseurl }}/assets/notes.js?v={{ asset_v }}"></script>
+  <script src="{{ site.baseurl }}/assets/search.js?v={{ asset_v }}"></script>
   {%- if page.tag_panel %}
-  <script src="/deep-learning/assets/tags.js?v=20261129c"></script>
+  <script src="{{ site.baseurl }}/assets/tags.js?v={{ asset_v }}"></script>
   {%- endif %}
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-S94YYNZWEY"></script>
   <script>

@@ -1,5 +1,5 @@
 ---
-date: 2025-09-01 00:00:00 -0800
+date: 2026-11-04 21:52:00 -0800
 tags: [VAE, VQ-VAE]
 keywords: >-
   VAE, ELBO derivation, reparameterization trick, VAE loss scaling, posterior collapse, Conv-VAE, VQ-VAE, vector quantization, straight-through estimator, codebook, autoregressive prior, VQGAN, FSQ.
@@ -25,9 +25,9 @@ description: "VAE derivation (ELBO, reconstruction and KL terms), how the ELBO b
 
 # VAE 与 VQ-VAE：从推导到实现
 
-VAE 全称是 Variational AutoEncoder（变分自编码器，见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-autoencoder)），是针对普通 AutoEncoder 的改进：它让 latent code 服从一个已知的分布，从而既能重建输入，又能从这个分布里采样、生成新的数据。VQ-VAE 把连续的高斯 latent 换成一个离散的码本，是 VQGAN（见[GAN 篇第 4.6 节](/deep-learning/generative-models-2-gan/#46-vqgan)）、Latent Diffusion（见[LDM 篇第 2 节](/deep-learning/latent-diffusion/#2-论文的整体结构)） 的 VQ 版本以及很多图像、视频 tokenizer 的基础。
+VAE 全称是 Variational AutoEncoder（变分自编码器，见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-autoencoder)），是针对普通 AutoEncoder 的改进：它让 latent code 服从一个已知的分布，从而既能重建输入，又能从这个分布里采样、生成新的数据。VQ-VAE 把连续的高斯 latent 换成一个离散的码本，是 VQGAN（见[GAN 篇第 4.6 节](/deep-learning/generative-models-2-gan/#46-vqgan)）、Latent Diffusion（见[LDM 篇第 2 节](/deep-learning/latent-diffusion/#2-论文的整体结构)）的 VQ 版本以及很多图像、视频 tokenizer 的基础。
 
-本文先从直观例子讲 VAE 的出发点（[第 1 节](#1-背景和初衷-background)、[第 2 节](#2-数学引子-intuitive-in-math)），再推导证据下界（见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-证据下界-elbo)） ELBO 和最终的 loss（[第 3 节](#3-vae-原理推导)），然后给出完整的代码和实验（[第 4 节](#4-vae-代码实现)、[第 5 节](#5-vae-变种-卷积-vae-convolutional-vae-or-conv-vae)），最后详细介绍 VQ-VAE（[第 6 节](#6-vq-vae离散的-latent)）和后续工作（[第 7 节](#7-后续工作)）。需要的前置知识：
+本文先从直观例子讲 VAE 的出发点（[第 1 节](#1-背景和初衷-background)、[第 2 节](#2-数学引子-intuitive-in-math)），再推导证据下界（见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-证据下界-elbo)）ELBO 和最终的 loss（[第 3 节](#3-vae-原理推导)），然后给出完整的代码和实验（[第 4 节](#4-vae-代码实现)、[第 5 节](#5-vae-变种-卷积-vae-convolutional-vae-or-conv-vae)），最后详细介绍 VQ-VAE（[第 6 节](#6-vq-vae离散的-latent)）和后续工作（[第 7 节](#7-后续工作)）。需要的前置知识：
 
 | 内容 | 用在哪里 | 详细讲解 |
 |---|---|---|
@@ -185,7 +185,7 @@ print(round(mu.grad.item(), 2), round(log_sigma.grad.item(), 2))
 
 ## 1. 背景和初衷 Background
 
-首先用例子来介绍 VAE 的初衷 [[9]](#ref-9)。回顾普通的 AutoEncoder：如下例，Encoder 可以把输入图片编码成 latent code。一种"理想"的 latent code 应该能够表示这张图片的**核心属性**，其中每个值表达一个属性，例如下图中的 Smile、Skin、Gender、Beard、Glasses、Hair Color 等。这些属性值再通过 Decoder 还原出原始图片。
+首先用例子来介绍 VAE 的初衷 [[9]](#ref-9)。回顾普通的 AutoEncoder：如下例，Encoder 可以把输入图片编码成 latent code。一种“理想”的 latent code 应该能够表示这张图片的**核心属性**，其中每个值表达一个属性，例如下图中的 Smile、Skin、Gender、Beard、Glasses、Hair Color 等。这些属性值再通过 Decoder 还原出原始图片。
 
 ![AutoEncoder 用固定值表示每个属性](/deep-learning/assets/generative-models/Untitled%2016.png)
 
@@ -395,7 +395,7 @@ $$
 
 Loss 的具体形式取决于假设的似然分布。记 $\hat{x}$ 是 Decoder 的输出，$x$ 是观测值，$x_i$ 表示第 $i$ 个像素。VAE 论文 [[1]](#ref-1) 给出了两种常见形式：
 
-(1) 如果 $X$ 是二值数据（例如二值图像），Decoder 通常设计成 MLP + Sigmoid。Sigmoid 把每个输出值 $\hat{x}_i$ 限制在 $[0,1]$ 之间，表示"第 $i$ 个像素为 1 的概率"。于是可以认为 $P(X\vert Z)$ 是**多元伯努利分布**（multivariate Bernoulli distribution）[[14]](#ref-14)，各像素相互独立：
+(1) 如果 $X$ 是二值数据（例如二值图像），Decoder 通常设计成 MLP + Sigmoid。Sigmoid 把每个输出值 $\hat{x}_i$ 限制在 $[0,1]$ 之间，表示“第 $i$ 个像素为 1 的概率”。于是可以认为 $P(X\vert Z)$ 是**多元伯努利分布**（multivariate Bernoulli distribution）[[14]](#ref-14)，各像素相互独立：
 
 $$
 P(X\vert Z)=\prod_i \hat{x}_i^{x_i}(1-\hat{x}_i)^{1-x_i}
@@ -409,9 +409,9 @@ $$
 
 这正是 **Binary Cross Entropy Loss（BCE Loss）对所有像素求和后的相反数**。因此，最大化这一项就相当于最小化 BCE Loss。BCE 的定义见 PyTorch 文档 [BCELoss](https://pytorch.org/docs/stable/generated/torch.nn.BCELoss.html)。
 
-MNIST、FashionMNIST 的像素其实是 $[0,1]$ 之间的灰度值，不是严格的 0/1。实践中照样用 BCE，把灰度值当作"软标签"，效果很好；但严格来说这时它不再是一个归一化的概率分布，严格的处理见 continuous Bernoulli [[14]](#ref-14)。
+MNIST、FashionMNIST 的像素其实是 $[0,1]$ 之间的灰度值，不是严格的 0/1。实践中照样用 BCE，把灰度值当作“软标签”，效果很好；但严格来说这时它不再是一个归一化的概率分布，严格的处理见 continuous Bernoulli [[14]](#ref-14)。
 
-(2) 如果 $X$ 是普通的连续数据（如一般的信号、自然图像），通常假设给定 $z$ 时 $X$ 服从高斯分布，Decoder 预测这个高斯分布的**均值**，方差取一个固定的超参数 $\sigma^2$（不预测方差是为了模型简单）。即 $P(X\vert Z) = \mathcal{N}(\hat{X}, \sigma^2 I)$。这里的高斯分布是一个**建模假设**：Decoder 是非线性网络，输入 $z$ 服从高斯分布并不意味着输出也服从高斯分布，高斯只是对"给定 $z$ 时，真实数据在 $\hat x$ 附近的波动"的假设。根据 $k$ 维高斯分布的公式（$\Sigma = \sigma^2 I$，$k$ 是像素个数）：
+(2) 如果 $X$ 是普通的连续数据（如一般的信号、自然图像），通常假设给定 $z$ 时 $X$ 服从高斯分布，Decoder 预测这个高斯分布的**均值**，方差取一个固定的超参数 $\sigma^2$（不预测方差是为了模型简单）。即 $P(X\vert Z) = \mathcal{N}(\hat{X}, \sigma^2 I)$。这里的高斯分布是一个**建模假设**：Decoder 是非线性网络，输入 $z$ 服从高斯分布并不意味着输出也服从高斯分布，高斯只是对“给定 $z$ 时，真实数据在 $\hat x$ 附近的波动”的假设。根据 $k$ 维高斯分布的公式（$\Sigma = \sigma^2 I$，$k$ 是像素个数）：
 
 $$
 P(X\vert Z) = \frac{1}{((2\pi)^k \vert\Sigma\vert)^\frac{1}{2}} e^{-\frac{1}{2 \sigma^2}(X-\hat{X})^T(X-\hat{X})}
@@ -429,7 +429,7 @@ $$
 
 **（2）第二项 KL 散度的计算**
 
-第二项 $KL(q_{\phi}(z\vert x)\Vert p(z))$ 是两个分布之间的 KL 散度。VAE 中先验已经假定为 $p(z) = \mathcal{N} (0,I)$。近似后验 $q_\phi(z\vert x)$ 的形式由我们选择，VAE 选择的也是高斯分布（这是一个设计选择，即"变分分布族"，并不是因为先验是高斯所以后验必然是高斯），并且各维相互独立：$q_\phi(z\vert x) =\mathcal{N} (\mu_z,\Sigma_z)$，$\Sigma_z = \operatorname{diag}(\sigma_{z,1}^2, \dots, \sigma_{z,d}^2)$，均值和方差由 Encoder 根据 $x$ 预测。
+第二项 $KL(q_{\phi}(z\vert x)\Vert p(z))$ 是两个分布之间的 KL 散度。VAE 中先验已经假定为 $p(z) = \mathcal{N} (0,I)$。近似后验 $q_\phi(z\vert x)$ 的形式由我们选择，VAE 选择的也是高斯分布（这是一个设计选择，即“变分分布族”，并不是因为先验是高斯所以后验必然是高斯），并且各维相互独立：$q_\phi(z\vert x) =\mathcal{N} (\mu_z,\Sigma_z)$，$\Sigma_z = \operatorname{diag}(\sigma_{z,1}^2, \dots, \sigma_{z,d}^2)$，均值和方差由 Encoder 根据 $x$ 预测。
 
 在传统的 AutoEncoder 中，$Z$ 是一个确定的数值，Encoder 直接输出 $Z$ 的值。而在 VAE 中，$Z$ 是一个随机变量，Encoder 不直接输出 $Z$，而是输出 $Z$ 的分布的均值和方差，再从这个分布中采样得到 $z$。
 
@@ -470,7 +470,7 @@ $$
 \mathcal{L}_{\text{VAE}}(x) = -\mathcal{L}(q,\theta) = \underbrace{-\mathbb{E}_{z \sim q_\phi(z\vert x)}\big[\log p_\theta(x\vert z)\big]}_{\text{重建 loss}} + \underbrace{KL\big(q_\phi(z\vert x)\,\Vert\, p(z)\big)}_{\text{KL loss}} \tag{4}
 $$
 
-所以 VAE 的 loss 就是**重建 loss + KL 散度**。但从这个式子到真正能写进代码的 loss，还有四处需要说清楚。很多实现在这里出错，导致"理论推出来的 loss"和"代码里的 loss"看起来对不上。
+所以 VAE 的 loss 就是**重建 loss + KL 散度**。但从这个式子到真正能写进代码的 loss，还有四处需要说清楚。很多实现在这里出错，导致“理论推出来的 loss”和“代码里的 loss”看起来对不上。
 
 **（1）期望用一个样本近似。** 重建项是对 $q_\phi(z\vert x)$ 的期望，没有闭式解。VAE 论文 [[1]](#ref-1) 用 Monte Carlo 估计：从 $q_\phi(z \vert x)$ 中采 $L$ 个样本取平均，
 
@@ -493,15 +493,15 @@ $$
 \sum_i (x_i - \hat x_i)^2 + 2\sigma^2 \cdot KL\big(q_\phi(z\vert x)\,\Vert\, p(z)\big)
 $$
 
-也就是说，"平方误差 + KL"只是 $$\sigma^2 = \frac12$$ 时的特例。$$\sigma^2$$ 越大，相当于认为数据噪声越大，KL 的权重越大，模型越不愿意把信息写进 $$z$$。这正是 β-VAE [[21]](#ref-21) 的形式 $$\text{重建} + \beta \cdot KL$$，其中 $$\beta = 2\sigma^2$$。
+也就是说，“平方误差 + KL”只是 $$\sigma^2 = \frac12$$ 时的特例。$$\sigma^2$$ 越大，相当于认为数据噪声越大，KL 的权重越大，模型越不愿意把信息写进 $$z$$。这正是 β-VAE [[21]](#ref-21) 的形式 $$\text{重建} + \beta \cdot KL$$，其中 $$\beta = 2\sigma^2$$。
 
-**（3）对像素和 latent 维度求和，而不是求平均。** ELBO 是**一个样本**的对数似然的下界：重建项要对 $$x$$ 的全部像素（这里 784 个）求和，KL 项要对 $$z$$ 的全部 $$d$$ 维求和。对 batch 求和还是求平均都可以（只差一个常数倍，相当于调学习率），但重建项和 KL 项必须用同样的方式。PyTorch 的 `F.mse_loss`、`F.binary_cross_entropy` 默认 `reduction='mean'`，会对像素也求平均，重建项被缩小 784 倍，等价于 $$\sigma^2 = 784 / 2 = 392$$：模型认为图像噪声的方差是 392（而像素值只在 $$[0, 1]$$ 之间），于是完全放弃重建，只去满足 KL。[4.3 节](#43-实验正确的-loss-和尺度写错的-loss)的实验会看到，这时 KL 降到 0，所有 latent 维度都不再携带信息，Decoder 对任何输入都输出同一张"平均图"。这种现象叫**后验坍缩（posterior collapse）**。
+**（3）对像素和 latent 维度求和，而不是求平均。** ELBO 是**一个样本**的对数似然的下界：重建项要对 $$x$$ 的全部像素（这里 784 个）求和，KL 项要对 $$z$$ 的全部 $$d$$ 维求和。对 batch 求和还是求平均都可以（只差一个常数倍，相当于调学习率），但重建项和 KL 项必须用同样的方式。PyTorch 的 `F.mse_loss`、`F.binary_cross_entropy` 默认 `reduction='mean'`，会对像素也求平均，重建项被缩小 784 倍，等价于 $$\sigma^2 = 784 / 2 = 392$$：模型认为图像噪声的方差是 392（而像素值只在 $$[0, 1]$$ 之间），于是完全放弃重建，只去满足 KL。[4.3 节](#43-实验正确的-loss-和尺度写错的-loss)的实验会看到，这时 KL 降到 0，所有 latent 维度都不再携带信息，Decoder 对任何输入都输出同一张“平均图”。这种现象叫**后验坍缩（posterior collapse）**。
 
 **（4）两种分解并不矛盾。** [3.1 节](#31-vae-的推导以及证据下界-elbo)的第一种形式说，最大化 ELBO 会让 $$q_\phi(z\vert x)$$ 接近**真实后验** $$p_\theta(z\vert x)$$；第二种形式里却有一项要让 $$q_\phi(z\vert x)$$ 接近**先验** $$p(z)$$。两者看似冲突，其实第二种形式中的 KL 项从来不是单独最小化的：
 
 - 如果只最小化 $$KL(q_\phi(z\vert x)\Vert p(z))$$，最优解是对所有 $$x$$ 都有 $$q_\phi(z\vert x) = p(z)$$，$$z$$ 和 $$x$$ 无关，重建项会变得很差。这正是上面的后验坍缩；
 - 如果只最大化重建项，Encoder 会把方差压到接近 0，退化成普通的 AutoEncoder，latent 空间出现[第 1 节](#1-背景和初衷-background)说的空白，从先验里采的 $$z$$ 解码出来会很奇怪；
-- 两项的和才等于第一种形式中的 $$\log p_\theta(x) - KL(q_\phi(z\vert x)\Vert p_\theta(z\vert x))$$。最优的 $$q_\phi(z\vert x)$$ 是真实后验：对每个 $$x$$ 来说比先验"窄"、带着 $$x$$ 的信息；但对所有数据平均后，$$\int q_\phi(z\vert x)\,p_{\text{data}}(x)\,dx$$ 接近先验 $$\mathcal{N}(0, I)$$，所以才能从先验采样生成。
+- 两项的和才等于第一种形式中的 $$\log p_\theta(x) - KL(q_\phi(z\vert x)\Vert p_\theta(z\vert x))$$。最优的 $$q_\phi(z\vert x)$$ 是真实后验：对每个 $$x$$ 来说比先验“窄”、带着 $$x$$ 的信息；但对所有数据平均后，$$\int q_\phi(z\vert x)\,p_{\text{data}}(x)\,dx$$ 接近先验 $$\mathcal{N}(0, I)$$，所以才能从先验采样生成。
 
 **最终形式。** 对伯努利 Decoder（本文代码用的就是这一种），一个 batch 的 loss 是
 
@@ -525,14 +525,14 @@ PyTorch 官方示例 [[15]](#ref-15) 对 batch 也求和（不除以 $$B$$），
 
 ![采样 z 的位置](/deep-learning/assets/generative-models/Untitled%2026.png)
 
-这里有一个问题：$z$ 是从 $q_\phi(z\vert x)$ 中**随机采样**得到的，而"采样"这个操作对分布的参数 $\mu, \sigma$ 不可导。代码实现要求每一步都可导（differentiable），才能做反向传播（见[神经网络基础第 3 节](/deep-learning/nn-basics/#3-反向传播与-autograd)），把重建 loss 的梯度传回 Encoder。
+这里有一个问题：$z$ 是从 $q_\phi(z\vert x)$ 中**随机采样**得到的，而“采样”这个操作对分布的参数 $\mu, \sigma$ 不可导。代码实现要求每一步都可导（differentiable），才能做反向传播（见[神经网络基础第 3 节](/deep-learning/nn-basics/#3-反向传播与-autograd)），把重建 loss 的梯度传回 Encoder。
 
 VAE 用 reparameterization trick 解决这个问题，利用的是高斯分布的性质 [[1]](#ref-1)：
 
 - 先用 Encoder 网络预测参数 $\mu, \sigma^2$；
 - 再令 $z=\mu + \sigma \odot\epsilon$，其中 $\epsilon \sim \mathcal{N} (0,I)$ 是从标准正态分布中采样的一个随机变量，它和 Encoder 的参数无关。
 
-$\epsilon$ 和 $\phi$ 无关，所以 $z = \mu_\phi + \sigma_\phi \odot \epsilon$ 对 $\phi$ 可导：随机性全部来自一个"外部输入" $\epsilon$，$\mu$ 和 $\sigma$ 只参与普通的乘法和加法。这样既保证了 $z$ 服从 $\mathcal{N} (\mu, \sigma^2)$，又使这一步可导，问题就解决了。
+$\epsilon$ 和 $\phi$ 无关，所以 $z = \mu_\phi + \sigma_\phi \odot \epsilon$ 对 $\phi$ 可导：随机性全部来自一个“外部输入” $\epsilon$，$\mu$ 和 $\sigma$ 只参与普通的乘法和加法。这样既保证了 $z$ 服从 $\mathcal{N} (\mu, \sigma^2)$，又使这一步可导，问题就解决了。
 
 实际上，从任意高斯分布 $\mathcal{N} (\mu,\sigma^2)$ 采样，标准做法本来就是先采 $\epsilon \sim \mathcal{N} (0,1)$ 再计算 $z=\mu + \sigma\epsilon$。重参数化只是把这一步显式地写进计算图里。
 
@@ -654,7 +654,7 @@ with torch.no_grad():
 > 2. **KL 对 latent 维度求和。** `torch.sum` 会把 $$d$$ 维和 batch 都加起来。写成 `torch.mean` 同样会改变两项的比例。
 > 3. **`logvar` 是 $$\log\sigma^2$$，不是 $$\log\sigma$$。** 标准差是 `exp(0.5 * logvar)`。写成 `exp(logvar)` 不会报错，但采样的方差和 KL 里用的方差对不上。
 > 4. **生成时不加噪声、不用 Encoder。** 从 $$\mathcal{N}(0, I)$$ 采 $$z$$ 直接解码，输出的 $$\hat x$$ 是伯努利分布的均值。有的实现再从伯努利分布里采一次像素，得到的是满是噪点的二值图，一般不需要。
-> 5. **重建时用 $$\mu$$。** 想看"这张图被重建成什么样"时，用 `decode(mu)` 而不是 `decode(z)`，后者带有采样噪声，每次结果略有不同。
+> 5. **重建时用 $$\mu$$。** 想看“这张图被重建成什么样”时，用 `decode(mu)` 而不是 `decode(z)`，后者带有采样噪声，每次结果略有不同。
 > 6. **`F.binary_cross_entropy` 要求输入在 $$[0, 1]$$。** 如果数据做了 `Normalize((0.5,), (0.5,))`，范围变成 $$[-1, 1]$$，BCE 的公式就不成立了（PyTorch 会直接报错）。VAE 用 BCE 时，只用 `ToTensor()`。
 
 ### 4.3 实验：正确的 loss 和尺度写错的 loss
@@ -671,11 +671,11 @@ with torch.no_grad():
 | BCE(sum) + KL | 227.0 | 16.1 | 14 / 20 |
 | MSE(mean) + KL | 385.3 | 0.0 | 0 / 20 |
 
-"携带信息的维度"指测试集上平均 KL 大于 0.01 的维度：KL 接近 0 的维度，$$q_\phi(z_j\vert x)$$ 对所有 $$x$$ 都等于 $$\mathcal{N}(0, 1)$$，这一维什么也没编码。正确的 loss 下 20 维里用到了 14 维，其余 6 维也"坍缩"到先验，这是 VAE 的正常现象：维度够用时，多余的维度没必要付出 KL 代价。尺度写错的 loss 下，**全部 20 维都坍缩了**：
+“携带信息的维度”指测试集上平均 KL 大于 0.01 的维度：KL 接近 0 的维度，$$q_\phi(z_j\vert x)$$ 对所有 $$x$$ 都等于 $$\mathcal{N}(0, 1)$$，这一维什么也没编码。正确的 loss 下 20 维里用到了 14 维，其余 6 维也“坍缩”到先验，这是 VAE 的正常现象：维度够用时，多余的维度没必要付出 KL 代价。尺度写错的 loss 下，**全部 20 维都坍缩了**：
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models-1-vae/vae_recon_samples.png" alt="两种 loss 下的重建和从先验采样的结果">
-<figcaption>第 1 行：测试图像。第 2、3 行：正确的 BCE(sum) + KL，重建保留了每件衣服的类别和轮廓，从 N(0, I) 采样能生成各种类别。第 4、5 行：MSE(mean) + KL，重建和采样都是同一张模糊的"平均图"，Decoder 完全忽略了 z。</figcaption>
+<figcaption>第 1 行：测试图像。第 2、3 行：正确的 BCE(sum) + KL，重建保留了每件衣服的类别和轮廓，从 N(0, I) 采样能生成各种类别。第 4、5 行：MSE(mean) + KL，重建和采样都是同一张模糊的“平均图”，Decoder 完全忽略了 z。</figcaption>
 </figure>
 
 为了说明系数 $$\frac{1}{2\sigma^2}$$（等价地，$$\beta = 2\sigma^2$$）的作用，把 Decoder 换成固定方差的高斯似然，loss 为 $$\frac{1}{2\sigma^2}\lVert x - \hat x\rVert^2 + KL$$（对像素和维度求和），扫描 $$\sigma^2$$（每个 10 个 epoch）：
@@ -688,7 +688,7 @@ with torch.no_grad():
 | 2 | 4 | 20.3 | 3.6 | 4 / 20 |
 | 392 | 784 | 68.0 | 0.0 | 0 / 20 |
 
-$$\sigma^2$$ 越小，重建越准、KL 越大、用到的维度越多；$$\sigma^2$$ 越大，模型越倾向于让 $$q_\phi(z\vert x)$$ 贴近先验。$$\sigma^2 = 392$$ 正好对应"MSE 取平均"的写法，结果和上表一样完全坍缩。实践中 $$\sigma^2$$（或 $$\beta$$）是一个需要调的超参数：太小，latent 空间不连续，采样质量差；太大，重建模糊甚至坍缩。
+$$\sigma^2$$ 越小，重建越准、KL 越大、用到的维度越多；$$\sigma^2$$ 越大，模型越倾向于让 $$q_\phi(z\vert x)$$ 贴近先验。$$\sigma^2 = 392$$ 正好对应“MSE 取平均”的写法，结果和上表一样完全坍缩。实践中 $$\sigma^2$$（或 $$\beta$$）是一个需要调的超参数：太小，latent 空间不连续，采样质量差；太大，重建模糊甚至坍缩。
 
 最后把 latent 维度设为 $$d = 2$$，可以直接画出 latent 空间：
 
@@ -728,17 +728,17 @@ class ConvVAE(nn.Module):
         return self.dec(self.fc_dec(z)), mu, logvar  # loss 与 4.2 节相同，像素求和时要先 flatten
 ```
 
-`ConvTranspose2d(k=4, s=2, p=1)` 正好把边长放大 2 倍，和 `Conv2d(k=4, s=2, p=1)` 的缩小一一对应。这里 latent 仍然是一个 $$d$$ 维向量：卷积只负责提取特征，最后仍要展平再经过全连接层得到 $$\mu, \log\sigma^2$$。Stable Diffusion（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)） 等模型里的 VAE 则把 latent 保留成一个小的特征图（例如 $$4 \times 64 \times 64$$），每个位置都有自己的 $$\mu, \log\sigma^2$$，KL 对所有位置和通道求和，见 [Latent Diffusion 篇](/deep-learning/latent-diffusion/)。
+`ConvTranspose2d(k=4, s=2, p=1)` 正好把边长放大 2 倍，和 `Conv2d(k=4, s=2, p=1)` 的缩小一一对应。这里 latent 仍然是一个 $$d$$ 维向量：卷积只负责提取特征，最后仍要展平再经过全连接层得到 $$\mu, \log\sigma^2$$。Stable Diffusion（见[SD 篇第 1 节](/deep-learning/stable-diffusion/#1-总览训练和推理两条数据流)）等模型里的 VAE 则把 latent 保留成一个小的特征图（例如 $$4 \times 64 \times 64$$），每个位置都有自己的 $$\mu, \log\sigma^2$$，KL 对所有位置和通道求和，见 [Latent Diffusion 篇](/deep-learning/latent-diffusion/)。
 
 ## 6. VQ-VAE：离散的 latent
 
 ### 6.1 为什么要离散的 latent
 
-VQ-VAE（Vector Quantised-VAE）[[17]](#ref-17) 把 VAE 的连续高斯 latent 换成了**离散**的：Encoder 输出的每个向量都被替换成一个有限码本（codebook）中离它最近的那个向量，于是一张图被表示成一个由整数索引组成的小网格，就像一段由"视觉单词"组成的文本。这样做的动机有三点：
+VQ-VAE（Vector Quantised-VAE）[[17]](#ref-17) 把 VAE 的连续高斯 latent 换成了**离散**的：Encoder 输出的每个向量都被替换成一个有限码本（codebook）中离它最近的那个向量，于是一张图被表示成一个由整数索引组成的小网格，就像一段由“视觉单词”组成的文本。这样做的动机有三点：
 
-1. **很多数据天然是离散的。** 语言是一个个词，图像也可以描述为"这里有一只狗、那里是草地"这样离散的概念。离散的 latent 更容易被下游模型使用。
+1. **很多数据天然是离散的。** 语言是一个个词，图像也可以描述为“这里有一只狗、那里是草地”这样离散的概念。离散的 latent 更容易被下游模型使用。
 2. **避免后验坍缩。** [3.3 节](#33-vae-loss-的最终形式)看到，Decoder 足够强（例如 PixelCNN、Transformer 这类自回归 Decoder）时，VAE 很容易忽略 $$z$$。VQ-VAE 的 loss 中没有 KL 项把 $$q(z\vert x)$$ 往先验拉（原因见 [6.2 节](#62-结构和公式)），latent 总会被用上。
-3. **生成可以交给强大的自回归模型。** 把图像变成 token 序列后，"生成图像"就变成"生成 token 序列"，可以直接用 PixelCNN、Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)） 这类擅长离散序列的模型，再用 Decoder 把 token 还原成图像。DALL·E（第一版）、VQGAN、视频生成中的 tokenizer 都沿用了这个思路。
+3. **生成可以交给强大的自回归模型。** 把图像变成 token 序列后，“生成图像”就变成“生成 token 序列”，可以直接用 PixelCNN、Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）这类擅长离散序列的模型，再用 Decoder 把 token 还原成图像。DALL·E（第一版）、VQGAN、视频生成中的 tokenizer 都沿用了这个思路。
 
 和 VAE 的另一个不同是：**VQ-VAE 的先验不是固定的**。训练时假设先验是均匀分布；训练完成后，再单独训练一个自回归模型来学习 token 的真实分布，作为生成时的先验（[6.4 节](#64-第二阶段学习先验)）。
 
@@ -849,9 +849,9 @@ $$
 
 - **重建 loss** 更新 Encoder 和 Decoder（通过梯度直通到达 Encoder，见下）。它**更新不到码本**：前向用的是 $$e_k$$，但梯度直通跳过了量化这一步，码本收不到重建 loss 的梯度。
 - **码本 loss** 只更新码本：把选中的码字 $$e_k$$ 拉向 Encoder 的输出 $$z_e(x)$$。$$z_e$$ 被 stop-gradient，所以这一项不影响 Encoder。效果类似 k-means：每个码字移动到分配给它的那些 $$z_e$$ 的中心。
-- **commitment loss** 只更新 Encoder：让 $$z_e(x)$$ 靠近它选中的码字，"承诺"使用这个码字。没有这一项，码本的移动速度跟不上 Encoder 时，$$z_e$$ 可能不断变大、在不同码字之间来回跳。论文中 $$\beta = 0.25$$，并发现结果对 $$\beta$$ 在 0.1 到 2.0 之间不敏感。
+- **commitment loss** 只更新 Encoder：让 $$z_e(x)$$ 靠近它选中的码字，“承诺”使用这个码字。没有这一项，码本的移动速度跟不上 Encoder 时，$$z_e$$ 可能不断变大、在不同码字之间来回跳。论文中 $$\beta = 0.25$$，并发现结果对 $$\beta$$ 在 0.1 到 2.0 之间不敏感。
 
-**梯度直通（straight-through estimator）。** $$\arg\min$$ 不可导，重建 loss 的梯度无法从 $$z_q$$ 传到 $$z_e$$。VQ-VAE 的做法是：前向传播用 $$z_q$$，反向传播时**假装量化这一步是恒等映射**，把 $$\partial\mathcal{L}/\partial z_q$$ 原样作为 $$\partial\mathcal{L}/\partial z_e$$。因为 $$z_e$$ 和 $$z_q$$ 在 $$D$$ 维空间中很接近（commitment loss 保证了这一点），这个近似梯度的方向是合理的：它告诉 Encoder"如果输出往这个方向移动，重建会变好"，下一步量化时就可能选到更合适的码字。代码中一行实现：
+**梯度直通（straight-through estimator）。** $$\arg\min$$ 不可导，重建 loss 的梯度无法从 $$z_q$$ 传到 $$z_e$$。VQ-VAE 的做法是：前向传播用 $$z_q$$，反向传播时**假装量化这一步是恒等映射**，把 $$\partial\mathcal{L}/\partial z_q$$ 原样作为 $$\partial\mathcal{L}/\partial z_e$$。因为 $$z_e$$ 和 $$z_q$$ 在 $$D$$ 维空间中很接近（commitment loss 保证了这一点），这个近似梯度的方向是合理的：它告诉 Encoder“如果输出往这个方向移动，重建会变好”，下一步量化时就可能选到更合适的码字。代码中一行实现：
 
 $$
 z_q^{\text{st}} = z_e + \operatorname{sg}[z_q - z_e]
@@ -932,9 +932,9 @@ loss = rec + 784 * vq_loss       # vq_loss 是逐元素平均，乘回到"每张
 >
 > 1. **`detach` 的位置决定了谁被更新。** 码本 loss 里 detach 的是 `z_e`，commitment loss 里 detach 的是 `z_q`，写反了就变成码本去追自己、Encoder 去追自己，两边都学不到东西。
 > 2. **梯度直通要写成 `z_e + (z_q - z_e).detach()`。** 写成 `z_q.detach()` 会让 Encoder 收不到任何重建梯度；直接用 `z_q` 则梯度停在码本上（`e[idx]` 的梯度只到码本），Encoder 同样学不到重建。
-> 3. **`permute` 之后再 `reshape`。** `z_e` 是 `[B, D, H, W]`，要先把 $$D$$ 换到最后一维，变成"每个位置一个 $$D$$ 维向量"；直接 `view(-1, D)` 会把不同位置的通道混在一起，不报错但结果错误。
-> 4. **各项 loss 的尺度要匹配。** `F.mse_loss` 默认对所有元素求平均，而重建 loss 是对像素求和的。两者相差的倍数会改变 commitment 和码本 loss 的实际权重，和 [3.3 节](#33-vae-loss-的最终形式)同理。本文把 VQ 项乘以 784 对齐到"每张图"的尺度；也可以都用平均，关键是比例一致。
-> 5. **注意码本利用率。** 一部分码字可能从来没有被选中（dead code），它们收不到码本 loss 的梯度，永远不会被更新。训练时要监控用到了多少个码字和 perplexity（[6.5 节](#65-实验)，见[LLM 基础第 2.2 节](/deep-learning/llm-basics/#22-训练目标交叉熵和困惑度)），利用率太低时可以用 EMA（见[神经网络基础第 5.3 节](/deep-learning/nn-basics/#53-ema参数的滑动平均)） 更新码本，或把长期未用的码字重置为随机的 $$z_e$$（[6.6 节](#66-常用的改进)）。
+> 3. **`permute` 之后再 `reshape`。** `z_e` 是 `[B, D, H, W]`，要先把 $$D$$ 换到最后一维，变成“每个位置一个 $$D$$ 维向量”；直接 `view(-1, D)` 会把不同位置的通道混在一起，不报错但结果错误。
+> 4. **各项 loss 的尺度要匹配。** `F.mse_loss` 默认对所有元素求平均，而重建 loss 是对像素求和的。两者相差的倍数会改变 commitment 和码本 loss 的实际权重，和 [3.3 节](#33-vae-loss-的最终形式)同理。本文把 VQ 项乘以 784 对齐到“每张图”的尺度；也可以都用平均，关键是比例一致。
+> 5. **注意码本利用率。** 一部分码字可能从来没有被选中（dead code），它们收不到码本 loss 的梯度，永远不会被更新。训练时要监控用到了多少个码字和 perplexity（[6.5 节](#65-实验)，见[LLM 基础第 2.2 节](/deep-learning/llm-basics/#22-训练目标交叉熵和困惑度)），利用率太低时可以用 EMA（见[神经网络基础第 5.3 节](/deep-learning/nn-basics/#53-ema参数的滑动平均)）更新码本，或把长期未用的码字重置为随机的 $$z_e$$（[6.6 节](#66-常用的改进)）。
 > 6. **码本初始化的尺度。** 码字初始化得离 $$z_e$$ 的分布太远，开始时所有位置都会选中同一两个码字。论文和多数实现用很小的均匀分布初始化，也可以用第一个 batch 的 $$z_e$$ 做 k-means 初始化。
 
 ### 6.4 第二阶段：学习先验
@@ -1006,12 +1006,12 @@ images = vqvae.decode_indices(idx)                            # [64, 1, 28, 28]
 | 4 | 207.5 | 64 / 64 | 46.2 |
 | 8 | 205.1 | 64 / 64 | 48.2 |
 
-perplexity 定义为 $$\exp\big(-\sum_k p_k \log p_k\big)$$，$$p_k$$ 是码字 $$k$$ 在测试集所有位置上被选中的频率。它可以理解为"等效地均匀使用了多少个码字"：如果 64 个码字被同样频繁地使用，perplexity 就是 64；如果总是只用一个，就是 1。这里第 1 个 epoch 只用到 42 个码字，之后全部用上，perplexity 约 48，没有出现死码字。
+perplexity 定义为 $$\exp\big(-\sum_k p_k \log p_k\big)$$，$$p_k$$ 是码字 $$k$$ 在测试集所有位置上被选中的频率。它可以理解为“等效地均匀使用了多少个码字”：如果 64 个码字被同样频繁地使用，perplexity 就是 64；如果总是只用一个，就是 1。这里第 1 个 epoch 只用到 42 个码字，之后全部用上，perplexity 约 48，没有出现死码字。
 
 几组数字的对比：
 
 - 一张 $$28 \times 28$$ 的 8 位灰度图原始大小是 6272 bit；VQ-VAE 把它表示成 49 个索引，每个索引 $$\log_2 64 = 6$$ bit，共 294 bit，约 21 倍压缩；
-- 先验在测试集上的交叉熵是 1.80 nats / token，即每张图约 127 bit。也就是说，学到的先验把"索引的组合"进一步压缩到了均匀编码（294 bit）的一半以下，它学到了哪些索引组合才像一件衣服；
+- 先验在测试集上的交叉熵是 1.80 nats / token，即每张图约 127 bit。也就是说，学到的先验把“索引的组合”进一步压缩到了均匀编码（294 bit）的一半以下，它学到了哪些索引组合才像一件衣服；
 - 重建 BCE 205.1，低于[第 4.3 节](#43-实验正确的-loss-和尺度写错的-loss) VAE 的 227.0。但两者不是公平比较：VAE 的 20 维 latent 实际携带的信息只有 KL 项的 16 nats（约 23 bit），而 VQ-VAE 的 latent 最多能携带 294 bit。这里的重点是：离散的 token 网格保留了空间结构，能表示比单个向量多得多的细节。
 
 <figure class="sd-img">
@@ -1069,7 +1069,7 @@ MAGVIT-v2 [[20]](#ref-20) 中对 VQ-VAE 的概括可以作为这一节的总结�
 
 | 方法 | 改动 | 要点 |
 |---|---|---|
-| β-VAE [[21]](#ref-21) | loss 改为 $$\text{重建} + \beta \cdot KL$$，$$\beta > 1$$ | 更强地把各维推向独立的先验，学到更"解耦"的 latent（每一维对应一个属性），代价是重建变模糊；[3.3 节](#33-vae-loss-的最终形式)说明了 $$\beta$$ 和高斯似然中 $$\sigma^2$$ 的等价关系 |
+| β-VAE [[21]](#ref-21) | loss 改为 $$\text{重建} + \beta \cdot KL$$，$$\beta > 1$$ | 更强地把各维推向独立的先验，学到更“解耦”的 latent（每一维对应一个属性），代价是重建变模糊；[3.3 节](#33-vae-loss-的最终形式)说明了 $$\beta$$ 和高斯似然中 $$\sigma^2$$ 的等价关系 |
 | Conditional VAE (CVAE) | Encoder 和 Decoder 都额外输入条件 $$c$$（如类别）：$$q_\phi(z\vert x, c)$$、$$p_\theta(x\vert z, c)$$ | 生成时指定 $$c$$ 就能生成指定类别 |
 | SD 中的 KL-VAE | latent 保留为 $$4 \times 64 \times 64$$ 的特征图，KL 权重很小（约 $$10^{-6}$$），重建 loss 加上感知损失和 GAN 损失 | 目的不是从先验采样，而是做一个几乎无损的压缩器，生成交给扩散模型；见 [Latent Diffusion 篇](/deep-learning/latent-diffusion/) |
 

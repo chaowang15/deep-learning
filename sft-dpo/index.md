@@ -1,5 +1,5 @@
 ---
-date: 2026-11-30 10:00:00 -0800
+date: 2026-11-29 03:14:00 -0800
 tags: [DPO, Fine-tuning, LLM]
 keywords: >-
   post-training, supervised fine-tuning, SFT, instruction tuning, chat template, special tokens, loss masking, ignore_index, padding, EOS, preference data, chosen, rejected, Bradley-Terry, RLHF, KL regularization, direct preference optimization, DPO, implicit reward, reference model, beta, rejection sampling fine-tuning, RFT, on-policy, iterative DPO, IPO, KTO, SimPO, ORPO, length bias, likelihood displacement, TRL, PyTorch.
@@ -35,12 +35,12 @@ description: "Post-training from scratch: supervised fine-tuning (chat templates
 
 本文主要参考 DPO 论文 [[1]](#ref-1) 和 InstructGPT [[2]](#ref-2)，实现细节对照 Hugging Face TRL [[3]](#ref-3)；正文中用 [n] 标注具体出处。
 
-1. <a id="ref-1"></a>**主论文（DPO）**：Rafael Rafailov et al. *Direct Preference Optimization: Your Language Model is Secretly a Reward Model*. NeurIPS 2023. [arXiv:2305.18290](https://arxiv.org/abs/2305.18290)。第 4 节是推导，附录 A.1 是最优策略的证明。
-2. <a id="ref-2"></a>**RLHF 的标准流程（InstructGPT）**：Long Ouyang et al. *Training language models to follow instructions with human feedback*. NeurIPS 2022. [arXiv:2203.02155](https://arxiv.org/abs/2203.02155)。SFT → 奖励模型 → PPO 三步。
-3. <a id="ref-3"></a>**参考实现（TRL）**：Hugging Face [TRL 文档](https://huggingface.co/docs/trl/index)的 `SFTTrainer` 和 `DPOTrainer`，以及 transformers 的 [chat template 文档](https://huggingface.co/docs/transformers/main/en/chat_templating)。
-4. <a id="ref-4"></a>**DPO 的实际配方（Zephyr）**：Lewis Tunstall et al. *Zephyr: Direct Distillation of LM Alignment*. 2023. [arXiv:2310.16944](https://arxiv.org/abs/2310.16944)。7B 模型上 SFT + DPO 的完整设置，β = 0.1 等超参数的来源之一。
-5. <a id="ref-5"></a>**用自己的对错样本做 DPO**：Richard Yuanzhe Pang et al. *Iterative Reasoning Preference Optimization*. NeurIPS 2024. [arXiv:2404.19733](https://arxiv.org/abs/2404.19733)。从模型自己的采样里按答案对错构造偏好对，和本文实验的做法相同。
-6. <a id="ref-6"></a>**DPO 的问题和变体**：Mohammad Gheshlaghi Azar et al. *A General Theoretical Paradigm to Understand Learning from Human Preferences*（IPO）. 2023. [arXiv:2310.12036](https://arxiv.org/abs/2310.12036)；Yu Meng et al. *SimPO: Simple Preference Optimization with a Reference-Free Reward*. NeurIPS 2024. [arXiv:2405.14734](https://arxiv.org/abs/2405.14734)。
+- <a id="ref-1"></a>**[1] 主论文（DPO）**：Rafael Rafailov et al. *Direct Preference Optimization: Your Language Model is Secretly a Reward Model*. NeurIPS 2023. [arXiv:2305.18290](https://arxiv.org/abs/2305.18290)。第 4 节是推导，附录 A.1 是最优策略的证明。
+- <a id="ref-2"></a>**[2] RLHF 的标准流程（InstructGPT）**：Long Ouyang et al. *Training language models to follow instructions with human feedback*. NeurIPS 2022. [arXiv:2203.02155](https://arxiv.org/abs/2203.02155)。SFT → 奖励模型 → PPO 三步。
+- <a id="ref-3"></a>**[3] 参考实现（TRL）**：Hugging Face [TRL 文档](https://huggingface.co/docs/trl/index)的 `SFTTrainer` 和 `DPOTrainer`，以及 transformers 的 [chat template 文档](https://huggingface.co/docs/transformers/main/en/chat_templating)。
+- <a id="ref-4"></a>**[4] DPO 的实际配方（Zephyr）**：Lewis Tunstall et al. *Zephyr: Direct Distillation of LM Alignment*. 2023. [arXiv:2310.16944](https://arxiv.org/abs/2310.16944)。7B 模型上 SFT + DPO 的完整设置，β = 0.1 等超参数的来源之一。
+- <a id="ref-5"></a>**[5] 用自己的对错样本做 DPO**：Richard Yuanzhe Pang et al. *Iterative Reasoning Preference Optimization*. NeurIPS 2024. [arXiv:2404.19733](https://arxiv.org/abs/2404.19733)。从模型自己的采样里按答案对错构造偏好对，和本文实验的做法相同。
+- <a id="ref-6"></a>**[6] DPO 的问题和变体**：Mohammad Gheshlaghi Azar et al. *A General Theoretical Paradigm to Understand Learning from Human Preferences*（IPO）. 2023. [arXiv:2310.12036](https://arxiv.org/abs/2310.12036)；Yu Meng et al. *SimPO: Simple Preference Optimization with a Reference-Free Reward*. NeurIPS 2024. [arXiv:2405.14734](https://arxiv.org/abs/2405.14734)。
 
 ## 背景
 
@@ -102,7 +102,7 @@ DPO 训练时，对每个提示 $$x$$ 有一个好回答 $$y_w$$（chosen）和�
 
 ### 一个可以运行的最小例子：三选一的 DPO
 
-把“模型”简化成一个提示下只有三个可能的回答 A、B、C，用三个 logits（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)） 表示。参考模型偏向 B；偏好数据只有一对：A 好于 B。C 从来没有出现在任何偏好对里。
+把“模型”简化成一个提示下只有三个可能的回答 A、B、C，用三个 logits（见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-logits-与-softmax)）表示。参考模型偏向 B；偏好数据只有一对：A 好于 B。C 从来没有出现在任何偏好对里。
 
 ```python
 import torch, torch.nn.functional as F
@@ -363,7 +363,7 @@ def collate(examples, pad_id=toy.END):
     return X, Y
 ```
 
-右侧 padding 不需要额外的注意力掩码：因果掩码（见 [LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-因果掩码)）保证每个位置只看前面，后面补了什么都不影响它。左侧 padding 则不同，真实 token 会看到前面的 pad，需要显式的 attention mask，RoPE（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)） 的位置也要相应调整。推理时批量生成常用左侧 padding，本文的生成代码改为把长度相同的提示放进一个 batch，回避了这个问题。
+右侧 padding 不需要额外的注意力掩码：因果掩码（见 [LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-因果掩码)）保证每个位置只看前面，后面补了什么都不影响它。左侧 padding 则不同，真实 token 会看到前面的 pad，需要显式的 attention mask，RoPE（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）的位置也要相应调整。推理时批量生成常用左侧 padding，本文的生成代码改为把长度相同的提示放进一个 batch，回避了这个问题。
 
 另一种做法是 **packing**：把多条样本首尾相接拼成固定长度的序列，没有 padding 浪费。这时要注意让注意力不跨越样本边界，或者至少保证每条样本的标签只在自己的回答上。数据量大、长度差异大时 packing 能明显提速，TRL 的 `SFTTrainer` 支持这个选项 [[3]](#ref-3)。
 
@@ -403,7 +403,7 @@ def train_sft(model, data, steps=600, B=64, lr=3e-4, seed=0):
 >
 > 1. **平均的分母是回答 token 的总数，而不是样本数。** `F.cross_entropy(..., ignore_index=-100)` 默认就这样算，长回答在损失里的权重更大。有的实现先对每条样本求平均再对样本求平均，两种都有人用，但梯度累积（见[大规模训练第 2.3 节](/deep-learning/large-scale-training/#23-梯度累积)）时要注意：几个小 batch 各自按自己的 token 数求平均再相加，和一个大 batch 的结果不同。
 > 2. **屏蔽的边界差一位是最常见的错误。** 标签已经错开一位，所以要屏蔽的是前 `len(prompt) - 1` 个标签；如果屏蔽了 `len(prompt)` 个，回答的第一个 token 就永远学不到。用上面那样的打印检查一遍。
-> 3. **分词要按“提示”和“提示 + 回答”分别做，再确认前者是后者的前缀。** BPE（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-bpe-的训练)） 分词器可能把提示的最后一个字符和回答的第一个字符合并成一个 token，这时简单地按提示长度切分会错位。本文是字符级分词，不存在这个问题；用真实分词器时，TRL 会处理这一点。
+> 3. **分词要按“提示”和“提示 + 回答”分别做，再确认前者是后者的前缀。** BPE（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-bpe-的训练)）分词器可能把提示的最后一个字符和回答的第一个字符合并成一个 token，这时简单地按提示长度切分会错位。本文是字符级分词，不存在这个问题；用真实分词器时，TRL 会处理这一点。
 > 4. **padding id 不能和 `ignore_index` 混淆。** 输入里的 pad 必须是合法的 token id（这里用 `<|end|>`），−100 只出现在标签里。
 
 ### 4.4 实验：SFT 前后
@@ -538,7 +538,7 @@ $$
 
 ### 6.2 最优策略有闭式解
 
-"闭式解"指能直接写成一个公式的解，不需要迭代优化去逼近。本节说明：如果允许策略 $$\pi$$ 是任意分布（不受神经网络结构的限制），[式 (2)](#eq-2) 的最优解可以直接写出来。
+“闭式解”指能直接写成一个公式的解，不需要迭代优化去逼近。本节说明：如果允许策略 $$\pi$$ 是任意分布（不受神经网络结构的限制），[式 (2)](#eq-2) 的最优解可以直接写出来。
 
 对固定的 $$x$$，把[式 (2)](#eq-2) 展开（下面省略条件 $$x$$）。期望写成求和，KL 散度按定义写成 $$\sum_y \pi(y)\log\frac{\pi(y)}{\pi_{\text{ref}}(y)}$$：
 
@@ -568,7 +568,7 @@ $$
 
 **数值例子。** 只有两个回答，参考模型各给 0.5，奖励分别是 1 和 0。$$\beta = 1$$ 时，加权后是 $$0.5e^{1} = 1.36$$ 和 $$0.5e^{0} = 0.5$$，归一化得 $$\pi^* = (0.73, 0.27)$$；$$\beta = 0.25$$ 时，加权是 $$0.5e^{4} = 27.3$$ 和 0.5，$$\pi^* = (0.98, 0.02)$$，几乎只选好的回答；$$\beta = 10$$ 时 $$\pi^* = (0.525, 0.475)$$，几乎不动。
 
-这个解在实际中不能直接用：$$Z$$ 要对所有可能的回答求和，回答的数量随长度指数增长。RLHF 因此用 PPO（见[GRPO 篇第 3 节](/deep-learning/grpo/#3-ppo)） 去逼近它。
+这个解在实际中不能直接用：$$Z$$ 要对所有可能的回答求和，回答的数量随长度指数增长。RLHF 因此用 PPO（见[GRPO 篇第 3 节](/deep-learning/grpo/#3-ppo)）去逼近它。
 
 ### 6.3 把奖励写成策略的函数
 
@@ -726,7 +726,7 @@ def train_dpo(model, enc, ref_w, ref_l, beta=0.1, steps=120, B=32, lr=5e-5, seed
 > **易错点**
 >
 > 1. **参考模型必须是 DPO 开始时的模型本身。** $$\pi_\theta$$ 和 $$\pi_{\text{ref}}$$ 从同一份权重开始，第一步的损失应当恰好是 0.693、两个奖励都是 0。如果第一步不是，说明参考模型加载错了，或者两者的模板、分词不一致。
-> 2. **参考模型要处于 eval 模式、不求梯度。** 模型里有 dropout（见[神经网络基础第 6 节](/deep-learning/nn-basics/#6-正则化与-train--eval-模式)） 时，train 模式下的参考对数概率每次都不同，隐式奖励全是噪声。预先算好、存下来是最简单的保证。
+> 2. **参考模型要处于 eval 模式、不求梯度。** 模型里有 dropout（见[神经网络基础第 6 节](/deep-learning/nn-basics/#6-正则化与-train--eval-模式)）时，train 模式下的参考对数概率每次都不同，隐式奖励全是噪声。预先算好、存下来是最简单的保证。
 > 3. **序列对数概率是求和，不是平均。** DPO 的推导针对整个回答的概率 $$\pi(y \mid x)$$，所以是对 token 求和。求平均是另一种方法（SimPO [[6]](#ref-6) 的长度归一化），换了它就不再是 DPO。
 > 4. **学习率要比 SFT 小，训练要短。** DPO 很容易把策略推得太远（背景里的最小例子），常用学习率是 SFT 的十分之一左右（7B 模型约 $$5\times10^{-7}$$ [[4]](#ref-4)），训练 1–3 个 epoch。这里是 $$5\times10^{-5}$$，SFT 的六分之一；[第 8 节](#8-实验)会看到，即使这样，训练超过半个 epoch 就开始变差。
 > 5. **chosen 和 rejected 分两次前向时，dropout 掩码不同。** 小模型影响不大，但放进一个 batch 一次算完更省事，也是 TRL 的默认做法。
