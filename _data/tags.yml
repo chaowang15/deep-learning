@@ -8,7 +8,8 @@
 #    If it has no tag yet, add one here under group `named`.
 # 4. Also add the broader family tag: a named method implies its family
 #    (DDPM/DDIM/LDM/DiT/Score SDE/Rectified Flow -> Diffusion; Flow Matching and Consistency Models -> Diffusion too;
-#    VQ-VAE -> VAE; ViT/CLIP -> Transformer; ControlNet/T2I-Adapter/IP-Adapter -> Control + Stable Diffusion).
+#    VQ-VAE -> VAE; ViT/CLIP -> Transformer; ControlNet/T2I-Adapter/IP-Adapter -> Control + Stable Diffusion;
+#    Animation/Skinning/IK/Retargeting -> 3D).
 # 5. Mention-only topics (a section of a long post) do not get a tag; tag what a reader would come to the post for.
 #
 # Groups control the section headings and chip colors in the tag panel.
@@ -40,6 +41,9 @@ tags:
     group: basics
   - name: 3D
     zh: "三维视觉"
+    group: basics
+  - name: Animation
+    zh: "三维动画（骨骼、关键帧）"
     group: basics
   - name: VAE
     zh: "变分自编码器"
@@ -151,6 +155,15 @@ tags:
     group: methods
   - name: Evaluation
     zh: "评测指标"
+    group: methods
+  - name: Skinning
+    zh: "蒙皮（LBS、DQS）"
+    group: methods
+  - name: IK
+    zh: "逆向运动学"
+    group: methods
+  - name: Retargeting
+    zh: "动作重定向"
     group: methods
   - name: Quantization
     zh: "量化"

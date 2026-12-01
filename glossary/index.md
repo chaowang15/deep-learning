@@ -181,6 +181,19 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **6D 旋转表示** | 6D rotation representation | 用旋转矩阵的前两列表示旋转、Gram-Schmidt 还原；连续，适合做网络输出。 | [三维基础 · 3.4 6D 表示和表示的连续性](/deep-learning/3d-basics/#34-6d-表示和表示的连续性) |
 | **相机内参** | camera intrinsics | 焦距和主点组成的矩阵 K，把相机坐标系里的点投到像素。 | [三维基础 · 5.1 针孔相机和内参](/deep-learning/3d-basics/#51-针孔相机和内参) |
 | **相机外参** | camera extrinsics | 相机在世界里的位置和朝向，写成世界到相机（或相机到世界）的刚体变换。 | [三维基础 · 5.2 外参](/deep-learning/3d-basics/#52-外参) |
+| **正向运动学** | forward kinematics (FK) | 由各关节相对父关节的局部变换，沿骨骼层级累乘出每个关节的全局变换：G_j = G_parent L_j。 | [三维动画基础 · 2.3 正向运动学](/deep-learning/3d-animation/#23-正向运动学) |
+| **绑定姿态** | bind pose (rest pose) | 网格和骨骼对齐、蒙皮关系建立时的姿态，通常是 T-pose 或 A-pose；这时所有蒙皮矩阵都是单位矩阵。 | [三维动画基础 · 2.4 绑定姿态和逆绑定矩阵](/deep-learning/3d-animation/#24-绑定姿态和逆绑定矩阵) |
+| **逆绑定矩阵** | inverse bind matrix | 绑定姿态下关节全局变换的逆，把模型空间的顶点变到关节的局部坐标；蒙皮矩阵 M_j = G_j B_j⁻¹。 | [三维动画基础 · 2.4 绑定姿态和逆绑定矩阵](/deep-learning/3d-animation/#24-绑定姿态和逆绑定矩阵) |
+| **蒙皮** | skinning | 按每个顶点的蒙皮权重，把骨骼的运动传给网格顶点。 | [三维动画基础 · 3. 线性混合蒙皮](/deep-learning/3d-animation/#3-线性混合蒙皮) |
+| **线性混合蒙皮** | linear blend skinning (LBS) | 把各关节的蒙皮矩阵按权重加权求和后作用于顶点；简单快速，但关节处会塌陷、扭转时像糖纸。 | [三维动画基础 · 3.2 公式和推导](/deep-learning/3d-animation/#32-公式和推导)<br>另见 [三维动画基础 · 5.2 原因：旋转矩阵的线性组合不是旋转](/deep-learning/3d-animation/#52-原因旋转矩阵的线性组合不是旋转) |
+| **蒙皮权重** | skin weights | 每个顶点对每个关节的影响力；非负、和为 1，通常每个顶点最多 4 个非零。 | [三维动画基础 · 3.3 权重的约束](/deep-learning/3d-animation/#33-权重的约束)<br>另见 [三维动画基础 · 4. 蒙皮权重从哪里来](/deep-learning/3d-animation/#4-蒙皮权重从哪里来) |
+| **对偶四元数** | dual quaternion | q_r + ε q_d（ε² = 0）表示旋转加平移；加权求和再归一化仍是刚体变换，用于对偶四元数蒙皮（DQS）。 | [三维动画基础 · 5.3 对偶四元数](/deep-learning/3d-animation/#53-对偶四元数)<br>另见 [三维动画基础 · 5.4 对偶四元数蒙皮](/deep-learning/3d-animation/#54-对偶四元数蒙皮) |
+| **blend shape** | blend shape (morph target) | 存一组顶点位移，按系数线性叠加到网格上；面部表情的标准做法。 | [三维动画基础 · 7.1 blend shape](/deep-learning/3d-animation/#71-blend-shape) |
+| **SMPL** | Skinned Multi-Person Linear model | 可微的参数化人体模型：模板加形状和姿态 blend shape，再用 24 个关节的 LBS 摆姿态。 | [三维动画基础 · 7.3 SMPL：把它们串成一个可微的人体模型](/deep-learning/3d-animation/#73-smpl把它们串成一个可微的人体模型) |
+| **逆向运动学** | inverse kinematics (IK) | 给定末端（手、脚）的目标位置，求关节角；两骨骼有解析解，一般的链用 CCD、FABRIK 或雅可比方法迭代。 | [三维动画基础 · 9. 逆向运动学](/deep-learning/3d-animation/#9-逆向运动学) |
+| **FABRIK** | forward and backward reaching inverse kinematics | 交替从末端和根部沿连线放置关节位置的 IK 方法，快且稳定。 | [三维动画基础 · 9.4 FABRIK](/deep-learning/3d-animation/#94-fabrik) |
+| **retargeting** | motion retargeting | 把为一副骨骼做的动作搬到另一副骨长、绑定姿态或关节轴不同的骨骼上。 | [三维动画基础 · 10. Retargeting](/deep-learning/3d-animation/#10-retargeting) |
+| **BVH** | Biovision Hierarchy | 动作捕捉常用的文本格式：骨骼层级和偏移，加上每帧按声明顺序的欧拉角通道。 | [三维动画基础 · 11.1 BVH](/deep-learning/3d-animation/#111-bvh) |
 
 ## 训练与推理工程
 
