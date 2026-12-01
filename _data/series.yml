@@ -78,6 +78,7 @@
     - /3d-basics/
     - /3d-animation/
     - /nerf/
+    - /triplane/
 
 - name: "工程专题"
   desc: "多卡训练和推理加速，不依赖前面的内容，可以随时阅读。"

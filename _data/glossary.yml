@@ -192,6 +192,15 @@
     - {term: "傅里叶特征", en: "Fourier features", aka: ["Fourier features", "Fourier feature"], gloss: "把坐标映射到多个频率的 sin、cos 再输入 MLP；NeRF 的位置编码是它的一种。", home: "/nerf/#sec-4.2"}
     - {term: "分层采样", en: "stratified sampling", aka: ["stratified sampling"], gloss: "把区间等分成若干段、每段随机取一个点，比纯随机采样方差小。", home: "/nerf/#sec-5.1"}
     - {term: "逆变换采样", en: "inverse transform sampling", aka: ["逆 CDF 采样", "inverse transform sampling"], gloss: "把均匀随机数代入目标分布 CDF 的逆函数，得到服从该分布的样本。", home: "/nerf/#sec-5.2"}
+    - {term: "三线性插值", en: "trilinear interpolation", aka: ["trilinear interpolation"], gloss: "用一个点所在格子的 8 个顶点的值按距离加权；格点上精确、处处连续，一个点只给 8 个顶点梯度。", home: "/triplane/#sec-2.1"}
+    - {term: "总变差正则", en: "total variation (TV) regularization", aka: ["TV 正则", "total variation"], gloss: "惩罚网格上相邻格点的差，鼓励平滑、抑制噪声和漂浮物。", home: "/triplane/#sec-2.3"}
+    - {term: "多分辨率哈希编码", en: "multiresolution hash encoding", aka: ["哈希编码", "哈希网格", "hash encoding", "hash grid"], gloss: "多层几何增长的网格，细层格点经空间哈希共享一张固定大小的特征表，插值拼接后送入小 MLP（Instant-NGP）。", home: "/triplane/#sec-3"}
+    - {term: "占据网格", en: "occupancy grid", aka: ["occupancy grid"], gloss: "一个粗分辨率的位图，标记哪些格子可能有东西；沿射线采样时跳过空格子。", home: "/triplane/#sec-3.6"}
+    - {term: "CP 分解", en: "CANDECOMP/PARAFAC decomposition", gloss: "把张量写成若干个向量外积（秩一张量）之和，三维时存储 O(N)。", home: "/triplane/#sec-4.1"}
+    - {term: "VM 分解", en: "vector-matrix decomposition", gloss: "TensoRF 提出的分解：每个分量是一个向量和一个平面上的矩阵的外积，存储 O(N²)。", home: "/triplane/#sec-4.2"}
+    - {term: "Triplane", en: "tri-plane representation", aka: ["三平面", "tri-plane"], gloss: "把三维场景存成 XY、XZ、YZ 三个特征平面，点投影到三个平面上取样、融合后用小 MLP 解码。", home: "/triplane/#sec-5.1"}
+    - {term: "K-Planes", en: "", aka: ["hexplane"], gloss: "用每对坐标一个平面（4D 时 6 个）表示场景，特征逐元素相乘，可表示动态场景。", home: "/triplane/#sec-5.5"}
+    - {term: "LRM", en: "large reconstruction model", gloss: "用 Transformer 从一张图片直接输出 Triplane NeRF 的前馈重建模型。", home: "/triplane/#sec-5.6"}
 
 - group: "训练与推理工程"
   terms:

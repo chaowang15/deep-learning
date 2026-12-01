@@ -9,7 +9,7 @@
 # 4. Also add the broader family tag: a named method implies its family
 #    (DDPM/DDIM/LDM/DiT/Score SDE/Rectified Flow -> Diffusion; Flow Matching and Consistency Models -> Diffusion too;
 #    VQ-VAE -> VAE; ViT/CLIP -> Transformer; ControlNet/T2I-Adapter/IP-Adapter -> Control + Stable Diffusion;
-#    Animation/Skinning/IK/Retargeting, NeRF -> 3D).
+#    Animation/Skinning/IK/Retargeting, NeRF / Plenoxels / Instant-NGP / TensoRF / Triplane -> 3D).
 # 5. Mention-only topics (a section of a long post) do not get a tag; tag what a reader would come to the post for.
 #
 # Groups control the section headings and chip colors in the tag panel.
@@ -104,6 +104,18 @@ tags:
     group: named
   - name: NeRF
     zh: "NeRF 神经辐射场"
+    group: named
+  - name: Plenoxels
+    zh: "Plenoxels 稀疏体素"
+    group: named
+  - name: Instant-NGP
+    zh: "Instant-NGP 哈希编码"
+    group: named
+  - name: TensoRF
+    zh: "TensoRF 张量分解"
+    group: named
+  - name: Triplane
+    zh: "Triplane 三平面"
     group: named
   - name: BPE
     zh: "BPE 分词"
