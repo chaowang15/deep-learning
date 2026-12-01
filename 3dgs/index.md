@@ -1,5 +1,5 @@
 ---
-date: 2026-12-01 03:30:00 -0800
+date: 2026-12-01 06:22:00 -0800
 tags: [3DGS, 3D]
 keywords: >-
   3D Gaussian Splatting, 3DGS, Gaussian splatting, point-based rendering, splatting, EWA splatting, EWA volume splatting, surface splatting, anisotropic Gaussian, covariance matrix, positive semi-definite, rotation and scaling, quaternion, log scale, opacity, sigmoid, spherical harmonics, view-dependent color, projection, Jacobian, local affine approximation, 2D covariance, low-pass filter, conic, alpha blending, front-to-back compositing, early termination, tile-based rasterization, radix sort, CUDA, backward pass, transmittance, structure from motion, COLMAP, SfM initialization, random initialization, L1 loss, D-SSIM, SSIM, adaptive density control, densification, clone, split, pruning, opacity reset, view-space positional gradient, learning rate schedule, diff-gaussian-rasterization, gsplat, Mip-Splatting, 2D Gaussian Splatting, Compact 3DGS, LightGaussian, vector quantization, dynamic 3D Gaussians, 4D Gaussian Splatting, Gaussian avatars, GaussianAvatars, FLAME, SMPL, linear blend skinning, HUGS, DreamGaussian, LGM, NeRF, PyTorch.
@@ -120,7 +120,7 @@ NeRF 渲染一个像素要沿射线取点、每个点查询一次 MLP。原论�
     <text x="570" y="170">C：z = 3.0，α = 0.90</text><text x="570" y="185" class="sm">T = 0.31 → 权重 0.28</text>
   </g>
   <text x="560" y="218">Ĉ = Σ Tᵢ αᵢ cᵢ + T_N+1 c_bg</text>
-  <text x="560" y="236" class="sm">αᵢ = oᵢ · Gᵢ′(p)：不透明度 × 二维高斯在 p 的值</text>
+  <text x="560" y="236" class="sm">αᵢ = oᵢ Gᵢ′(p)：不透明度 × 二维高斯值</text>
   <text x="560" y="254" class="sm">和 NeRF 的离散体渲染是同一个公式</text>
 </svg>
 <figcaption>3DGS 渲染一张图的三步。① 场景是一组各向异性的三维高斯（椭球）；② 每个高斯经过透视投影的局部线性化变成图像上的一个二维高斯；③ 每个像素上，覆盖它的高斯按深度排序，从前往后做 alpha 混合。③ 中的数字就是下面数值示例的结果。</figcaption>
@@ -199,7 +199,8 @@ print((w[:, None] * c).sum(0) + (1 - w.sum()))            # [0.5528, 0.3767, 0.3
 | $$\Sigma$$ | 三维协方差，世界坐标 | `covs` | `(N, 3, 3)` |
 | $$\hat o$$；$$o = \mathrm{sigmoid}(\hat o)$$ | 不透明度的 logit；不透明度 | `opacity_logit` | `(N,)` |
 | $$k_{\ell m}$$ | 球谐系数，每个颜色通道 $$(L+1)^2$$ 个，$$L \le 3$$ | `sh`（`sh_dc` + `sh_rest`） | `(N, 16, 3)` |
-| $$W$$、$$t_w$$ | 世界到相机变换 $$T_{\text{w2c}}$$ 的旋转和平移 | `w2c[:3, :3]`、`w2c[:3, 3]` | `(3, 3)`、`(3,)` |
+| $$W$$、$$t_{\text{w2c}}$$ | 世界到相机变换 $$T_{\text{w2c}}$$ 的旋转和平移 | `w2c[:3, :3]`、`w2c[:3, 3]` | `(3, 3)`、`(3,)` |
+| $$t_{\text{c2w}}$$ | 相机中心（世界坐标） | `c2w[:3, 3]` | `(3,)` |
 | $$K$$；$$f_x, f_y, c_x, c_y$$ | 相机内参 | `K` | `(3, 3)` |
 | $$(x, y, z)$$ | 高斯中心的相机坐标，$$z$$ 是深度 | `p` | `(N, 3)` |
 | $$\mu'$$ | 投影到图像上的二维均值（像素） | `uv` / `means2d` | `(N, 2)` |
@@ -288,11 +289,11 @@ $$
 <span id="eq-4"></span>
 
 $$
-c(d) = \max\Big(0,\ \sum_{\ell=0}^{L}\sum_{m=-\ell}^{\ell} k_{\ell m}\,Y_{\ell m}(d) + 0.5\Big),\qquad d = \frac{\mu - o_{\text{cam}}}{\lVert \mu - o_{\text{cam}}\rVert}
+c(d) = \max\Big(0,\ \sum_{\ell=0}^{L}\sum_{m=-\ell}^{\ell} k_{\ell m}\,Y_{\ell m}(d) + 0.5\Big),\qquad d = \frac{\mu - t_{\text{c2w}}}{\lVert \mu - t_{\text{c2w}}\rVert}
 \tag{4}
 $$
 
-其中 $$o_{\text{cam}}$$ 是相机中心。几点说明（都按官方代码 [[4]](#ref-4)）：
+其中 $$t_{\text{c2w}}$$ 是相机中心（[三维基础篇第 5.2 节](/deep-learning/3d-basics/#52-外参)：相机到世界变换的平移）。几点说明（都按官方代码 [[4]](#ref-4)）：
 
 - **第 0 阶就是漫反射颜色。** $$Y_{00}$$ 是常数，和方向无关。只有第 0 阶时 $$c = C_0 k_{00} + 0.5$$，所以从一个颜色 $$c$$ 初始化系数要用 $$k_{00} = (c - 0.5)/C_0$$（代码里的 `RGB2SH`）。高阶项负责“从这边看亮一点、从那边看暗一点”。
 - **加 0.5、截掉负值。** 系数全为 0 时颜色是灰色 0.5；颜色只截掉负值，不截上限（训练时颜色会被损失拉回 $$[0, 1]$$ 附近）。
@@ -300,7 +301,7 @@ $$
 - **阶数和参数量。** $$L = 3$$ 时每个通道 16 个系数，三个通道共 **48 个**；$$L = 0, 1, 2$$ 时是 3、12、27 个。球谐系数占了每个高斯参数的大部分。
 - **从低阶开始训练。** 视角覆盖不全时（比如只拍了场景的一个角落），一开始就优化高阶系数容易把漫反射颜色学错。官方的做法是先只优化第 0 阶，之后每 1000 步加一阶，直到 3 阶 [[1]](#ref-1)。
 
-为什么用球谐而不是一个小 MLP：球谐的求值只是几十次乘加，可以和光栅化一起放在 CUDA 里算；它是带限的（最高只到 3 阶），天然是一个平滑的函数，不容易过拟合（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-欠拟合过拟合与泛化)）个别照片，这一点和 NeRF 方向编码只用 $$L = 4$$ 个频率是同一个考虑（[NeRF 篇第 4.3 节](/deep-learning/nerf/#43-l-怎样选)）。
+为什么用球谐而不是一个小 MLP：球谐的求值只是几十次乘加，可以和光栅化一起放在 CUDA 里算；它是带限的（最高只到 3 阶），天然是一个平滑的函数，不容易过拟合个别照片（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-欠拟合过拟合与泛化)），这一点和 NeRF 方向编码只用 $$L = 4$$ 个频率是同一个考虑（[NeRF 篇第 4.3 节](/deep-learning/nerf/#43-l-怎样选)）。
 
 ### 2.5 一个高斯的全部参数
 
@@ -321,13 +322,13 @@ $$
 
 ### 3.1 世界到相机
 
-按[三维基础篇第 5.2 节](/deep-learning/3d-basics/#52-外参)，世界坐标的点 $$x$$ 在相机坐标系里是 $$Wx + t_w$$，$$W$$ 是旋转，$$t_w$$ 是平移。这是一个仿射变换，高斯经过仿射变换仍是高斯：
+按[三维基础篇第 5.2 节](/deep-learning/3d-basics/#52-外参)，世界坐标的点 $$x_w$$ 在相机坐标系里是 $$Wx_w + t_{\text{w2c}}$$，$$W$$（即 $$R_{\text{w2c}}$$）是旋转，$$t_{\text{w2c}}$$ 是平移。这是一个仿射变换，高斯经过仿射变换仍是高斯：
 
 $$
-\text{中心}:\ \ (x, y, z)^\top = W\mu + t_w,\qquad \text{协方差}:\ \ \Sigma_{\text{cam}} = W\Sigma W^\top
+\text{中心}:\ \ (x, y, z)^\top = W\mu + t_{\text{w2c}},\qquad \text{协方差}:\ \ \Sigma_{\text{cam}} = W\Sigma W^\top
 $$
 
-（若 $$X$$ 的协方差是 $$\Sigma$$，则 $$WX + t_w$$ 的协方差是 $$W\Sigma W^\top$$，平移不影响协方差。）$$z$$ 是高斯中心的深度。$$z$$ 太小（离相机太近或在相机后面）的高斯直接丢掉，官方代码的阈值是 $$z \le 0.2$$ [[4]](#ref-4)。
+（若 $$X$$ 的协方差是 $$\Sigma$$，则 $$WX + t_{\text{w2c}}$$ 的协方差是 $$W\Sigma W^\top$$，平移不影响协方差。）$$z$$ 是高斯中心的深度。$$z$$ 太小（离相机太近或在相机后面）的高斯直接丢掉，官方代码的阈值是 $$z \le 0.2$$ [[4]](#ref-4)。
 
 ### 3.2 透视投影的局部线性化
 
@@ -377,7 +378,7 @@ $$
 <span id="eq-7"></span>
 
 $$
-\Sigma' = J\,W\,\Sigma\,W^\top J^\top,\qquad \mu' = \phi(W\mu + t_w)
+\Sigma' = J\,W\,\Sigma\,W^\top J^\top,\qquad \mu' = \phi(W\mu + t_{\text{w2c}})
 \tag{7}
 $$
 
@@ -477,8 +478,8 @@ $$
   <text x="140" y="104" text-anchor="middle">A</text>
   <ellipse cx="228" cy="190" rx="14" ry="10" fill="#9bb7f0" fill-opacity="0.8" stroke="#2f5d8a"/>
   <text x="228" y="194" text-anchor="middle" class="sm">B</text>
-  <ellipse cx="120" cy="90" rx="16" ry="12" fill="#9fd8a8" fill-opacity="0.8" stroke="#3b8c5a"/>
-  <text x="120" y="94" text-anchor="middle" class="sm">C</text>
+  <ellipse cx="116" cy="80" rx="15" ry="11" fill="#9fd8a8" fill-opacity="0.8" stroke="#3b8c5a"/>
+  <text x="116" y="84" text-anchor="middle" class="sm">C</text>
   <text x="20" y="244" class="sm">虚线：A 的 3σ 包围盒，覆盖图块 1、2、5、6，</text>
   <text x="20" y="260" class="sm">所以 A 复制 4 份；C 只在图块 1，B 只在图块 11</text>
   <text x="300" y="22" style="font-weight:600">键 = 图块编号（高 32 位）| 深度（低 32 位）</text>
@@ -599,7 +600,7 @@ $$
 
 **怎样增加：小的克隆，大的分裂。** 用高斯最长轴的尺度 $$\max_i s_i$$ 和 $$0.01 \times$$（场景半径）比较 [[4]](#ref-4)：
 
-- **克隆**（clone）：小高斯复制一份，参数完全相同。论文说新的一份沿位置梯度的方向移动 [[1]](#ref-1)；官方代码直接复制，下一步优化自然会把两份推开（它们的梯度相同，但 Adam 的状态从零开始）。高斯的总体积增加了。
+- **克隆**（clone）：小高斯复制一份，参数完全相同。论文说新的一份沿位置梯度的方向移动 [[1]](#ref-1)；官方代码直接复制，之后的优化会把两份推开：原来那份带着累积的 Adam 动量，新的一份从零开始；两份深度相同，混合时一前一后，梯度也不同。高斯的总体积增加了。
 - **分裂**（split）：大高斯换成两个小的：新的中心从原来的高斯里随机采样（把它当成一个概率分布），尺度除以 $$\varphi = 1.6$$，旋转、不透明度和颜色照抄 [[1]](#ref-1)。总体积大致不变，个数增加。
 
 <figure class="gs-fig">
@@ -632,7 +633,7 @@ $$
 
 **不透明度重置。** 优化容易在相机附近留下“漂浮物”：一些半透明的高斯恰好能解释训练照片的某些像素，却不对应真实的几何，而且会不断被增密，数量越来越多。论文的对策是每 3000 步把所有高斯的不透明度压到很小（官方代码是 $$o \leftarrow \min(o, 0.01)$$）[[1]](#ref-1)[[4]](#ref-4)。真正需要的高斯会在接下来的几百步里重新变得不透明，多余的那些就留在低不透明度，被剪枝删掉。官方代码对白色背景的数据还在第 500 步额外重置一次。
 
-**时间表。** 前 500 步只优化、不增密（warm-up），之后每 100 步做一次增密和剪枝，到第 15000 步为止；后半段的高斯个数固定，只做优化 [[4]](#ref-4)。增密之后被增加或删除的高斯，梯度统计清零重新累计。
+**时间表。** 前 500 步只优化、不增密（warm-up），之后每 100 步做一次增密和剪枝，到第 15000 步为止；后半段的高斯个数固定，只做优化 [[4]](#ref-4)。每次增密之后，所有高斯的梯度统计清零重新累计。
 
 这个机制是 3DGS 能从几万个稀疏点长成几百万个高斯、并且把它们放在正确位置上的关键。消融实验里去掉分裂，三个场景的平均 PSNR 从 26.05 降到 23.90；去掉克隆降到 25.91，影响主要在细小结构和收敛速度上 [[1]](#ref-1)。
 
@@ -665,7 +666,7 @@ $$
 
 ```python
 def covariance(log_scales, quats):
-    """(N, 3), (N, 4) -> (N, 3, 3). M = R S, Sigma = M M^T: symmetric and PSD by construction."""
+    """(N, 3), (N, 4) -> (N, 3, 3). M = R S, Sigma = M M^T: symmetric PSD by construction."""
     R = quat_to_matrix(quats)
     M = R * torch.exp(log_scales)[..., None, :]          # R @ diag(s): scales the columns of R
     return M @ M.transpose(-1, -2)
@@ -737,7 +738,7 @@ def _blend(pix, uv, conic, opacity, feats, bg, eps_alpha, max_alpha, t_min):
         alpha = alpha.clamp(max=max_alpha)                          # keeps 1 - alpha > 0
     if eps_alpha:
         alpha = torch.where(alpha < eps_alpha, torch.zeros_like(alpha), alpha)
-    if t_min:   # early termination: drop the Gaussian that would push T below t_min, and all later
+    if t_min:   # early termination: drop the one that would push T below t_min, and all later
         with torch.no_grad():
             keep = torch.cumprod(1 - alpha, 1) >= t_min
         alpha = alpha * keep
@@ -796,7 +797,8 @@ opt.keep(~drop)
 
 ```python
 for step in range(1, steps + 1):
-    opt.set_lr("means", expon_lr(step, p["lr_pos"] * extent, p["lr_pos_final"] * extent, steps))
+    lr_pos = expon_lr(step, p["lr_pos"] * extent, p["lr_pos_final"] * extent, steps)
+    opt.set_lr("means", lr_pos)
     if step % p["sh_every"] == 0:                     # 每 1000 步球谐加一阶
         deg = min(deg + 1, cfg["sh_degree"])
     if not perm:                                      # 每个 epoch 把训练视角打乱一次
@@ -815,7 +817,7 @@ for step in range(1, steps + 1):
     opt.step()
 ```
 
-顺序和官方 `train.py` 一致：先反向，再用这一步的梯度做密度控制，最后才更新参数。所以克隆出的两份高斯在这一步的更新里梯度相同，但新的那份 Adam 状态是零，更新量不同，两者从这里开始分开。
+顺序和官方 `train.py` 一致：先反向，再用这一步的梯度做密度控制，最后才更新参数。增删高斯会换掉参数张量，新张量没有 `.grad`，所以做了增密的那一步 Adam 不更新任何高斯（官方代码也是这样）。从下一步起，克隆出的两份高斯 Adam 状态不同（新的一份从零开始），混合时又一前一后、梯度不同，两者就分开了。
 
 `render_view` 根据 `--backend` 调用本文的 `render` 或 gsplat 的 `rasterization`，两者的相机约定相同（OpenCV、世界到相机的 `viewmats`、内参 `Ks`），gsplat 的球谐颜色同样是加 0.5 再截负值，低通滤波同样是 `eps2d=0.3`。
 
@@ -844,7 +846,8 @@ assert torch.allclose(img[0, 0], torch.tensor([0.5528, 0.3767, 0.3209]), atol=1e
 # 7. torch.autograd.gradcheck：整个 render 对 μ、ŝ、q、ô、球谐系数（float64，4 个高斯）
 # 8. 从后往前恢复 T_i = T_{i+1} / (1 - α_i) 的手写反向传播和自动求导比较
 # 9. 键 (图块 << 32) | 深度的二进制位：一次排序等于先按图块、再按深度排序
-# 10. 密度控制：3 个小高斯中 2 个梯度大 → 克隆 2 个；3 个大高斯中 1 个 → 分裂成 2 个，尺度 ÷ 1.6
+# 10. 密度控制：3 个小高斯中 2 个梯度大 → 克隆 2 个；
+#     3 个大高斯中 1 个 → 分裂成 2 个，尺度 ÷ 1.6
 ```
 
 输出（`assets/3dgs/checks.json`，数字截断到 3–4 位）：
@@ -853,10 +856,13 @@ assert torch.allclose(img[0, 0], torch.tensor([0.5528, 0.3767, 0.3209]), atol=1e
 example {'alpha_sorted': [0.1839, 0.6230, 0.9000], 'weights': [0.1839, 0.5084, 0.2769],
          'color': [0.5528, 0.3767, 0.3209], 'acc': 0.9692, 'vs_nerf': 1.2e-07}
 covariance {'asym': 0.0, 'min_eig': 0.00084, 'eig_vs_s2': 4.5e-13, 'scale_q': 1.6e-13}
-isotropic [{'z': 2.5, 's': 0.05, 'var': 7.849, 'cov_err': 3.6e-15, 'radius': 9, 'radius_true': 9},
-           {'z': 2.5, 's': 0.005, 'var': 0.375, 'radius': 3, 'radius_true': 3, 'radius_3sigma': 2},
+isotropic [{'z': 2.5, 's': 0.05, 'var': 7.849, 'cov_err': 3.6e-15, 'radius': 9,
+            'radius_true': 9},
+           {'z': 2.5, 's': 0.005, 'var': 0.375, 'radius': 3, 'radius_true': 3,
+            'radius_3sigma': 2},
            {'z': 1.0, 's': 0.1, 'var': 189.0, 'radius': 42, 'radius_true': 42}]
-ewa_vs_mc [{'scale': 0.02, 'sigma_px': [1.24, 0.65], 'rel_err': 0.0017, 'mean_shift_px': 0.010},
+ewa_vs_mc [{'scale': 0.02, 'sigma_px': [1.24, 0.65], 'rel_err': 0.0017,
+            'mean_shift_px': 0.010},
            {'scale': 0.1, 'sigma_px': [6.19, 3.24], 'rel_err': 0.0038, 'mean_shift_px': 0.18},
            {'scale': 0.3, 'sigma_px': [18.6, 9.71], 'rel_err': 0.076, 'mean_shift_px': 1.85}]
 sh {'n_basis': 16, 'gram_max_err': 0.0043, 'dc_roundtrip': 0.0}
@@ -864,8 +870,8 @@ order {'max_diff': 0.0}
 gradcheck {'passed': True, ...}
 back_to_front {'d_alpha_err': 1.1e-16, 'd_color_err': 1.1e-16}
 tile_keys {'same_order': True}
-densify {'clone': 2, 'split': 1, 'dropped': 1, 'n_after': 9, 'split_scale_ratio': [1.6, 1.6, 1.6],
-         'adam_state_rows': 9}
+densify {'clone': 2, 'split': 1, 'dropped': 1, 'n_after': 9,
+         'split_scale_ratio': [1.6, 1.6, 1.6], 'adam_state_rows': 9}
 all checks passed
 ```
 
@@ -894,7 +900,7 @@ all checks passed
 > pip install gsplat                                    # GPU 后端
 > python train_gs.py all --backend gsplat --device cuda # 四个设置 -> assets/3dgs/<设置>.json
 > python train_gs.py full --backend torch --device cuda # 本文的光栅化器 -> full_torch.json
-> python train_gs.py compare --device cuda              # NeRF 的渲染时间（需要 NeRF 篇的 ckpt）
+> python train_gs.py compare --device cuda              # NeRF 的渲染时间（需 NeRF 篇的 ckpt）
 > python figs.py results                                # 画图 -> assets/3dgs/*.png
 > ```
 
@@ -906,7 +912,7 @@ all checks passed
 |---|---|
 | 图像 | 100×100；训练 100 张，测试 8 张（另一组随机视角），和 NeRF 篇相同 |
 | 点云初始化 | 从训练视角的真实深度反投影出 5000 个表面点，加标准差 0.01 的噪声，颜色取自照片。这是 SfM 点云的替代：位置比真实的 SfM 点准、分布也更均匀 |
-| 随机初始化 | 在 $$[-1.2, 1.2]^3$$ 内均匀取 10 万个高斯（PyTorch 后端 2 万个），颜色接近灰色，和官方代码对合成数据的做法相同 |
+| 随机初始化 | 在 $$[-1.2, 1.2]^3$$ 内均匀取 10 万个高斯（PyTorch 后端 2 万个），颜色接近灰色。官方代码对 Blender 合成数据是在 $$[-1.3, 1.3]^3$$ 内取 10 万个、颜色接近灰色，这里按本场景 $$[-1, 1]^3$$ 的范围把立方体取小一点 |
 | 训练 | 3 万步，每步一张随机训练图；学习率、增密阈值、时间表全部用官方默认值（[第 5.3–5.4 节](#53-自适应密度控制)）；白色背景 |
 | 后端 | gsplat（主要结果）；本文的 PyTorch 光栅化器只跑完整设置作为对照（高斯数上限 2 万） |
 | 指标 | 8 个测试视角的平均 PSNR、SSIM；最终的高斯个数；训练时间；渲染一张测试图的时间 |
@@ -943,7 +949,7 @@ all checks passed
 
 > **待补**：表格（NeRF 完整模型和 3DGS 完整设置的测试 PSNR、训练时间、渲染一张图的时间、模型大小），NeRF 的数字来自 `assets/nerf/full.json` 和 `assets/3dgs/compare.json`。两个方法用同一张显卡、同样的照片和测试视角。
 
-比较时要注意两点：NeRF 篇的训练是 2 万步、每步 2048 条射线，3DGS 是 3 万步、每步一整张图（1 万个像素），两者“看过”的像素数量级相近（约 4000 万和 3 亿）；NeRF 的渲染用的是 PyTorch 的 MLP，没有做任何加速，和 CUDA 的光栅化比较速度时差距会被放大。所以速度只说明数量级，不代表两类方法的最优实现之间的差距。
+比较时要注意两点：NeRF 篇的训练是 2 万步、每步 2048 条射线，3DGS 是 3 万步、每步一整张图（1 万个像素），两者“看过”的像素分别约 4000 万和 3 亿，3DGS 多约 7 倍；NeRF 的渲染用的是 PyTorch 的 MLP，没有做任何加速，和 CUDA 的光栅化比较速度时差距会被放大。所以速度只说明数量级，不代表两类方法的最优实现之间的差距。
 
 ### 7.6 局限
 

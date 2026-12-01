@@ -194,7 +194,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **3D Gaussian Splatting** |  | 用大量带颜色和不透明度的三维高斯表示场景，投影成二维高斯后按深度排序做 alpha 混合；可微，能实时光栅化。 | [3D Gaussian Splatting](/deep-learning/3dgs/) |
 | **球谐函数** | spherical harmonics | 单位球面上的一组正交基，相当于球面上的傅里叶级数；3DGS 和 Plenoxels 用低阶球谐系数表示随视角变化的颜色。 | [3D Gaussian Splatting · 2.4 球谐函数表示颜色](/deep-learning/3dgs/#24-球谐函数表示颜色) |
 | **EWA splatting** | elliptical weighted average splatting | 把三维高斯核经过透视投影的局部线性近似变成屏幕上的二维高斯，Σ' = J W Σ Wᵀ Jᵀ，再加一个低通滤波。 | [3D Gaussian Splatting · 3.3 二维协方差](/deep-learning/3dgs/#33-二维协方差) |
-| **分块光栅化** | tile-based rasterization | 把图像切成 16×16 的图块，高斯按覆盖的图块复制、按“图块 | 深度”的键一次排序，每个图块交给一个线程块。 | [3D Gaussian Splatting · 4.2 分块光栅化](/deep-learning/3dgs/#42-分块光栅化) |
+| **分块光栅化** | tile-based rasterization | 把图像切成 16×16 的图块，高斯按覆盖的图块复制、按“图块编号加深度”的键一次排序，每个图块交给一个线程块。 | [3D Gaussian Splatting · 4.2 分块光栅化](/deep-learning/3dgs/#42-分块光栅化) |
 | **自适应密度控制** | adaptive density control | 3DGS 训练中按视图空间位置梯度克隆小高斯、分裂大高斯，剪掉几乎透明的，并周期性重置不透明度。 | [3D Gaussian Splatting · 5.3 自适应密度控制](/deep-learning/3dgs/#53-自适应密度控制) |
 
 ## 训练与推理工程
