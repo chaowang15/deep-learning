@@ -1,0 +1,47 @@
+{
+ "hip_height": {
+  "source": 1.0,
+  "target": 1.1575000000000002
+ },
+ "contact_frames": 60,
+ "source": {
+  "upper_arm_deg": 8.04945513150489e-08,
+  "forearm_deg": 3.219782052601956e-07,
+  "thigh_deg": 4.1265726235493704e-07,
+  "shin_deg": 3.4150945850063754e-07,
+  "slide_per_frame": 7.317379025938531e-18,
+  "contact_height_err": 3.9110129276568017e-17
+ },
+ "copy": {
+  "upper_arm_deg": 48.01572149067915,
+  "forearm_deg": 50.8201870650092,
+  "thigh_deg": 31.71454823766021,
+  "shin_deg": 53.1711977160159,
+  "slide_per_frame": 0.11877799427353077,
+  "contact_height_err": 0.006236065558915736
+ },
+ "retarget_noscale": {
+  "upper_arm_deg": 3.4210184308895777e-07,
+  "forearm_deg": 2.0123637828762222e-07,
+  "thigh_deg": 7.385070171774512e-07,
+  "shin_deg": 2.477966101625206e-07,
+  "slide_per_frame": 0.009084735825300325,
+  "contact_height_err": 0.006236065558915735
+ },
+ "retarget": {
+  "upper_arm_deg": 3.2650088965595165e-07,
+  "forearm_deg": 1.609891026300978e-07,
+  "thigh_deg": 7.385070171774512e-07,
+  "shin_deg": 2.3356704939166068e-07,
+  "slide_per_frame": 0.0018540071225732547,
+  "contact_height_err": 0.00170126099698218
+ },
+ "retarget_ik": {
+  "upper_arm_deg": 3.2650088965595165e-07,
+  "forearm_deg": 1.609891026300978e-07,
+  "thigh_deg": 1.2099894060966858,
+  "shin_deg": 1.2850467292321244,
+  "slide_per_frame": 8.253130642401176e-06,
+  "contact_height_err": 2.1345382690246046e-05
+ }
+}
