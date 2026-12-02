@@ -71,7 +71,7 @@ description: "How IP-Adapter lets Stable Diffusion take an image as a prompt: CL
 ### 1.2 朴素做法为什么不够
 
 - **img2img**：把参考图加噪后当起点去噪，保留的是像素层面的布局和颜色，不是语义和风格。
-- **DreamBooth / LoRA 这类微调**：拿几张图微调模型，能学得很准，但每换一个人物、一种风格就要重新训练一次。
+- **[DreamBooth](/deep-learning/lora/#81-dreambooth-的做法) / [LoRA](/deep-learning/lora/#4-lora-的公式) 这类微调**：拿几张图微调模型，能学得很准，但每换一个人物、一种风格就要重新训练一次。
 - **unCLIP 这类整个模型以图像嵌入为条件重新训练**：每个底模都要从头训练或全量微调，代价大。
 
 此外还有一种最自然的轻量想法：不动模型，只把图像特征变成几个 token，直接拼到文本 token 后面，走原来的 cross-attention。这样做有一个更隐蔽的问题，下一小节会讲。前三种方法的逐项对比见[第 3.1 节](#31-几种参考一张图的方法)。
