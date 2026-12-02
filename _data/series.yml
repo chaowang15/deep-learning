@@ -115,6 +115,7 @@
     - /3dgen-sparse/
     - /3dgen-texture-mv/
     - /3dgen-pbr/
+    - /3dgen-assets/
 
 - name: "工程专题"
   name_en: "Engineering"

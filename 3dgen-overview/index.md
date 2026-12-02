@@ -238,7 +238,7 @@ DreamFusion 证明了“借二维模型当裁判”行得通，但得到的物�
 2. **多视角扩散**（第 4 节）：在 Objaverse 的渲染图上微调二维扩散模型，让它学会“给定一张图和一个相机位姿，画出从那里看到的样子”（Zero123 [[5]](#ref-5)），再进一步一次生成同一个物体的多个视角，并让这些视角彼此一致（Zero123++、MVDream、SyncDreamer、Wonder3D）。
 3. **前馈重建**（第 5 节）：训练一个大网络，输入一张或几张图，一次前向直接输出三维表示（LRM [[10]](#ref-10)）。和 ② 接起来就是 2023–2024 年最流行的两阶段管线：先用多视角扩散生成几张视角图，再用重建网络在几秒内得到 mesh 或 3D 高斯（Instant3D、InstantMesh、LGM、CRM）。
 4. **原生 3D latent**（第 6 节简介，本系列第 3、4 篇详细讲）：数据清洗到几十万、上百万个可用资产之后，直接在三维数据上训练：先用 VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）把形状压到一个 latent，再在 latent 上训练 DiT（扩散或 flow matching，见[DiT 篇第 3 节](/deep-learning/dit/#3-整体结构和前向过程)）。按 latent 的形状又分成 vecset（一组不带坐标的向量）和稀疏体素两支。
-5. **自回归 mesh**（本系列第 6 篇）：把 mesh 的顶点和面写成 token 序列，用 GPT 式的模型逐个生成，得到面数少、布线规整、接近艺术家手工建模的结果；目前主要被当作“重拓扑器”，以 ④ 生成的稠密 mesh 为条件重新布线。
+5. **自回归 mesh**（[本系列第 6 篇](/deep-learning/3dgen-assets/)）：把 mesh 的顶点和面写成 token 序列，用 GPT 式的模型逐个生成，得到面数少、布线规整、接近艺术家手工建模的结果；目前主要被当作“重拓扑器”，以 ④ 生成的稠密 mesh 为条件重新布线。
 
 纹理和几何的关系是另一个维度：可以先生成白模再贴图（贴图本身又是一个生成问题，常用以几何为条件的多视角扩散），也可以让几何和外观在同一个三维表示里一起生成。
 
@@ -251,9 +251,8 @@ DreamFusion 证明了“借二维模型当裁判”行得通，但得到的物�
 | 第 3 篇 | [Vecset 路线](/deep-learning/3dgen-vecset/) | 3DShape2VecSet、CLAY、Hunyuan3D、TripoSG 等 |
 | 第 4 篇 | [稀疏体素路线](/deep-learning/3dgen-sparse/) | TRELLIS、TRELLIS.2 与相关工作 |
 | 第 5 篇 | 纹理与 PBR 材质：[多视角贴图](/deep-learning/3dgen-texture-mv/)、[PBR 材质](/deep-learning/3dgen-pbr/) | 投影补画、多视角同步、UV 空间生成、以几何为条件的多视角贴图、原生 3D 材质 |
-| 第 6 篇 | 艺术家风格的 mesh 和可用资产 | 自回归 mesh、部件、UV、绑定 |
+| [第 6 篇](/deep-learning/3dgen-assets/) | 艺术家风格的 mesh 和可用资产 | 自回归 mesh、部件、UV、绑定 |
 
-第 6 篇还没有写，本文里提到它时只写“本系列第 6 篇”。
 
 **读完这一章，应该知道：** 三维生成要输出什么样的资产、为什么比图像生成难；SDS 是用一个冻结的二维扩散模型给三维物体当裁判，裁判给出的修改方向就是 $$\hat\epsilon - \epsilon$$，它只经过渲染器传回三维参数；SDS 的三个问题（过饱和、Janus、慢）分别引出了 VSD、多视角扩散和前馈重建，两阶段管线的一致性天花板又引出了原生 3D latent。后面各章按这个顺序展开：第 2 节约定符号；第 3 节推导 SDS、在一维里手算一遍，再讲它的问题、Magic3D 和 VSD；第 4、5 节讲多视角扩散、前馈重建和两阶段管线的误差；第 6 节讲为什么转向原生 3D latent；第 7 节是数据和评测；第 8、9 节是二维玩具上的实现和实验。
 
@@ -692,8 +691,8 @@ CRM 的 CCM 和 Wonder3D 的法线图是同一类想法：在二维图像里多�
 几何之外还有三个主题，分别对应本系列后面的几篇：
 
 - **纹理和 PBR**（[多视角贴图篇](/deep-learning/3dgen-texture-mv/)、[PBR 篇](/deep-learning/3dgen-pbr/)）：一种做法是**分开**，先生成白模，再用以几何为条件的多视角扩散模型生成各视角的贴图、烘焙到 UV 上（CLAY、Hunyuan3D 2.x、Step1X-3D）。它能复用二维先验，也能给现有 mesh 贴图，但要处理去光照、补洞和接缝，第 5.5 节的多视角不一致在这里会表现为接缝和重影。另一种做法是**联合**：TRELLIS 的 latent 同时编码几何和外观；TRELLIS.2 的几何 latent 和材质 latent 分阶段生成，但都在同一个稀疏体素空间里、彼此对齐，直接得到 PBR 材质，不需要任何视角相关的后处理。
-- **自回归 mesh**（第 6 篇）：Marching Cubes 取出的 mesh 动辄几十万个大小均匀的三角形，布线和物体结构无关，不方便 UV 展开、绑定和编辑。[MeshGPT](https://arxiv.org/abs/2311.15475) 等工作把 mesh 的面写成 token 序列，用 GPT 式的模型逐个生成，得到面数少、布线规整的 mesh；现在主要以稠密 mesh 采样出的点云为条件，当作“重拓扑器”使用。
-- **可用资产**（第 6 篇）：部件拆分、UV 展开、自动绑定骨骼和蒙皮（见[三维动画篇](/deep-learning/3d-animation/)），这是从“生成”到“能做动画”之间仍然有明显缺口的部分。
+- **自回归 mesh**（[第 6 篇](/deep-learning/3dgen-assets/)）：Marching Cubes 取出的 mesh 动辄几十万个大小均匀的三角形，布线和物体结构无关，不方便 UV 展开、绑定和编辑。[MeshGPT](https://arxiv.org/abs/2311.15475) 等工作把 mesh 的面写成 token 序列，用 GPT 式的模型逐个生成，得到面数少、布线规整的 mesh；现在主要以稠密 mesh 采样出的点云为条件，当作“重拓扑器”使用。
+- **可用资产**（[第 6 篇](/deep-learning/3dgen-assets/)）：部件拆分、UV 展开、自动绑定骨骼和蒙皮（见[三维动画篇](/deep-learning/3d-animation/)），这是从“生成”到“能做动画”之间仍然有明显缺口的部分。
 
 ### 6.4 五条路线的对比
 
