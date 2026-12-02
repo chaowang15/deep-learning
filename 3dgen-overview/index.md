@@ -257,7 +257,7 @@ print(theta.round(2))
 
 - **和论文记号的对应。** DreamFusion 把预训练模型记作 $$\hat\epsilon_\phi$$、时间权重记作 $$w(t)$$；ProlificDreamer 把预训练模型记作 $$\epsilon_{\text{pretrain}}$$、LoRA 记作 $$\epsilon_\phi$$。本文统一用 $$\hat\epsilon_\phi$$ 表示预训练模型、$$\hat\epsilon_\psi$$ 表示 LoRA，时间权重写成 $$\omega(t)$$，把 $$w$$ 留给 CFG。
 - **CFG 的换算。** DreamFusion 写成 $$(1+\omega)\hat\epsilon_c - \omega\hat\epsilon_u$$ 并取 $$\omega = 100$$，换成全站写法是 $$w = 101$$；ProlificDreamer 的 7.5 用的是 Stable Diffusion 的写法，就是全站的 $$w = 7.5$$。本文提到具体数值时都换算成全站写法，差 1 的地方不影响结论。
-- **时间。** 论文里的时间步是离散的；本文按全站的连续写法 $$t \in [0, 1]$$，玩具实验用余弦调度（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-学习率调度)）$$\alpha_t = \cos(\pi t/2)$$，$$\sigma_t = \sin(\pi t/2)$$。
+- **时间。** 论文里的时间步是离散的；本文按全站的连续写法 $$t \in [0, 1]$$，玩具实验用余弦形式的噪声调度（见[从零实现 DDPM 第 3 节](/deep-learning/ddpm-from-scratch/#3-噪声调度noise-schedule)）$$\alpha_t = \cos(\pi t/2)$$，$$\sigma_t = \sin(\pi t/2)$$。
 
 ## 2. 路线一：用 2D 扩散模型蒸馏出 3D
 
