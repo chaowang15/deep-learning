@@ -8,6 +8,7 @@ exclude:
   - README.md
   - PLAN.md
   - TRANSLATION.md
+  - HANDOFF.md
   - Gemfile
   - Gemfile.lock
   - code
