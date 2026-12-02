@@ -224,7 +224,16 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **Janus 问题** | Janus problem | 用二维先验优化三维物体时，各视角都被推向最典型的正面，背面也长出一张脸。 | [三维生成全景 · 3.6 Janus 问题](/deep-learning/3dgen-overview/#36-janus-问题) |
 | **多视角扩散** | multi-view diffusion | 在三维数据的渲染图上微调二维扩散模型，以相机为条件，一次生成同一物体的多个互相一致的视角。 | [三维生成全景 · 4. 路线二：多视角扩散](/deep-learning/3dgen-overview/#4-路线二多视角扩散) |
 | **前馈重建** | feed-forward reconstruction | 训练一个大网络，一次前向直接从一张或几张图像输出三维表示，不需要逐个物体优化。 | [三维生成全景 · 5. 路线三：前馈重建](/deep-learning/3dgen-overview/#5-路线三前馈重建) |
-| **FlexiCubes** |  | 可微的等值面提取方法：从网格上的 SDF 和可学习的权重得到 mesh，能直接光栅化并对顶点求梯度。 | [三维生成全景 · 5.2 InstantMesh：Zero123++ 加 FlexiCubes](/deep-learning/3dgen-overview/#52-instantmeshzero123-加-flexicubes) |
+| **FlexiCubes** |  | 可微的等值面提取方法：在 Dual Marching Cubes 上给每个格子加插值、顶点和切分权重，从网格上的 SDF 得到 mesh，能直接光栅化并对顶点求梯度。 | [从 mesh 到训练数据，再从场回到 mesh · 5.7 FlexiCubes](/deep-learning/3dgen-mesh/#57-flexicubes)<br>另见 [三维生成全景 · 5.2 InstantMesh：Zero123++ 加 FlexiCubes](/deep-learning/3dgen-overview/#52-instantmeshzero123-加-flexicubes) |
+| **SDF** | signed distance function | 空间中每个点到表面的距离，物体里面取负号；梯度的模长为 1，在表面上就是法线，零等值面是表面。 | [从 mesh 到训练数据，再从场回到 mesh · 3.4 SDF 和 TSDF](/deep-learning/3dgen-mesh/#34-sdf-和-tsdf) |
+| **TSDF** | truncated signed distance function | 截断到一个小范围内的 SDF：表面附近是精确距离，远处只剩内外信息。 | [从 mesh 到训练数据，再从场回到 mesh · 3.4 SDF 和 TSDF](/deep-learning/3dgen-mesh/#34-sdf-和-tsdf) |
+| **UDF** | unsigned distance function | 只算到表面的距离、不分内外的距离场，对任何 mesh 都有定义，但零点处没有符号变化，难以直接提取表面。 | [从 mesh 到训练数据，再从场回到 mesh · 3.5 UDF](/deep-learning/3dgen-mesh/#35-udf) |
+| **watertight** | watertight mesh | 表面没有洞、能分出明确内外的 mesh；SDF 和 occupancy 都需要封闭的数据。 | [从 mesh 到训练数据，再从场回到 mesh · 1.2 什么样的 mesh 算好](/deep-learning/3dgen-mesh/#12-什么样的-mesh-算好)<br>另见 [从 mesh 到训练数据，再从场回到 mesh · 4.3 封闭化：UDF 减偏移](/deep-learning/3dgen-mesh/#43-封闭化udf-减偏移) |
+| **Marching Cubes** |  | 按每个格子 8 个角点的符号查表、在网格边上线性插值放顶点，从网格上的场值得到封闭的三角形 mesh；不对齐网格的棱角会被磨圆。 | [从 mesh 到训练数据，再从场回到 mesh · 5.2 Marching Cubes](/deep-learning/3dgen-mesh/#52-marching-cubes) |
+| **Dual Contouring** |  | 每个和表面相交的格子放一个顶点，位置由交点和法线组成的 QEF 决定，再把相交边周围的顶点连成四边形；能保留尖锐的棱角。 | [从 mesh 到训练数据，再从场回到 mesh · 5.4 Dual Contouring 和 QEF](/deep-learning/3dgen-mesh/#54-dual-contouring-和-qef) |
+| **QEF** | quadratic error function | 点到一组切平面距离的平方和；Dual Contouring 用它放顶点，秩 1、2、3 分别对应平面、棱和角。 | [从 mesh 到训练数据，再从场回到 mesh · 5.4 Dual Contouring 和 QEF](/deep-learning/3dgen-mesh/#54-dual-contouring-和-qef) |
+| **DMTet** | Deep Marching Tetrahedra | 可形变的四面体网格加 Marching Tetrahedra：没有歧义、顶点对 SDF 可微，用于从 SDF 可微地得到 mesh。 | [从 mesh 到训练数据，再从场回到 mesh · 5.6 可微的表面提取：DMTet](/deep-learning/3dgen-mesh/#56-可微的表面提取dmtet) |
+| **O-Voxel** |  | TRELLIS.2 的稀疏体素表示：每个体素存对偶顶点、边相交标志和材质，直接从 mesh 计算，不经过任何场，能表示开放曲面。 | [从 mesh 到训练数据，再从场回到 mesh · 7.5 O-Voxel：Flexible Dual Grid](/deep-learning/3dgen-mesh/#75-o-voxelflexible-dual-grid) |
 | **原生 3D latent** | native 3D latent | 用三维 VAE 把形状（和外观）压成 latent，再在 latent 上直接训练扩散或 flow matching 模型的三维生成方式。 | [三维生成全景 · 6.1 两阶段管线的天花板](/deep-learning/3dgen-overview/#61-两阶段管线的天花板) |
 | **vecset** | vector set latent | 把形状编码成一组不带空间坐标的 latent 向量，查询点对它做交叉注意力得到 occupancy 或 SDF。 | [三维生成全景 · 6.2 Vecset 和稀疏体素](/deep-learning/3dgen-overview/#62-vecset-和稀疏体素) |
 | **Objaverse** |  | 最大的公开三维资产数据集（约 82 万个，XL 版约 1000 万个），质量参差，需要清洗。 | [三维生成全景 · 7.1 数据：Objaverse 和清洗](/deep-learning/3dgen-overview/#71-数据objaverse-和清洗) |
