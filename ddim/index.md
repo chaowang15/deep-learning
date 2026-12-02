@@ -395,7 +395,7 @@ def sample_ddim(model, shape, sched, device, num_steps=50, eta=0.0, x_T=None, cl
 > 2. **最后要跳到 $$\bar\alpha = 1$$。** 常见的写法只在选中的时间步之间跳（`for i in range(len(steps) - 1)`），最后停在下标 0，也就是论文的 $$t = 1$$，返回的还是带一点噪声的 $$x_1$$。本例里 $$\bar\alpha_1 = 0.9999$$，看不出差别，但 $$\beta_1$$ 更大或步数更少时就会留下残余噪声。
 > 3. **第一步必须从 $$T-1$$ 开始。** 采样的起点 $$x_T \sim \mathcal{N}(0, I)$$ 只在 $$t = T$$ 时成立。有的实现（例如 `arange(0, T, T // N)` 再反转）第一步是 $$T - T/N$$，等于把纯噪声当成噪声较少的 $$x_t$$，图像会偏灰、对比度不足。
 > 4. **根号里的 `1 - abar_s - sigma2` 要先 `clamp`。** $$\eta \le 1$$ 时它理论上非负，但跳到 $$\bar\alpha_s = 1$$ 时恰好是 0，浮点误差可能让它变成极小的负数；有的实现还允许 $$\eta > 1$$，那时它真的会变负。`sqrt` 一旦得到 `nan`，会一路传到最后。`clamp(min=0)` 再开根号。
-> 5. **裁剪 $$\hat x_0$$ 后要重新计算 $$\epsilon$$。** 只裁 $$\hat x_0$$、仍然用原来的 $$\epsilon_\theta$$ 算方向项，两项就对不上同一个 $$x_t$$ 了。`clip_x0` 默认关闭；像素空间、步数很少时打开会更稳，latent diffusion（见[LDM 篇第 3 节](/deep-learning/latent-diffusion/#3-论文的整体结构)）一般不裁。
+> 5. **裁剪 $$\hat x_0$$ 后要重新计算 $$\epsilon$$。** 只裁 $$\hat x_0$$、仍然用原来的 $$\epsilon_\theta$$ 算方向项，两项就对不上同一个 $$x_t$$ 了。`clip_x0` 默认关闭；像素空间、步数很少时打开会更稳，latent diffusion（见[LDM 篇第 4 节](/deep-learning/latent-diffusion/#4-论文的整体结构)）一般不裁。
 > 6. **步数太少时，最后一个选中的时间步是浪费的。** 等间隔选法总会选中下标 0，而从 0 跳到干净图像几乎什么都不做。例如 $$N = 2$$ 时选中的是 `[299, 0]`，实际只有第一步有用，效果和 $$N = 1$$ 一样（见 8.2）。改用“末端对齐”的选法（例如 $$N=2$$ 取 `[299, 149]`）可以缓解，$$N \ge 20$$ 时两种选法几乎没有区别。
 
 ### 5.4 总结：DDIM 采样的完整流程
@@ -579,7 +579,7 @@ $$
 | 常用步数 | $$T$$（几百到 1000） | 20～100 | 10～25 |
 | 同一个 $$x_T$$ | 每次结果不同 | 结果固定，可反演 | 结果固定 |
 
-Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流)）等库里的 `DDIMScheduler`、`EulerDiscreteScheduler`、`DPMSolverMultistepScheduler` 就是这张表里的不同列：U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)）是同一个，换的只是怎么从 $$\epsilon_\theta$$ 一步步走到 $$x_0$$。理解了 DDIM 的“预测 $$\hat x_0$$，再重新加噪”和它的 ODE 解释，其余采样器都是在此基础上提高精度。
+Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）等库里的 `DDIMScheduler`、`EulerDiscreteScheduler`、`DPMSolverMultistepScheduler` 就是这张表里的不同列：U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)）是同一个，换的只是怎么从 $$\epsilon_\theta$$ 一步步走到 $$x_0$$。理解了 DDIM 的“预测 $$\hat x_0$$，再重新加噪”和它的 ODE 解释，其余采样器都是在此基础上提高精度。
 
 ## 9. 总结
 

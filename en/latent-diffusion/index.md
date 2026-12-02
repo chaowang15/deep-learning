@@ -481,7 +481,7 @@ def autoencoder_loss(model, x, kl_weight=1e-6):
     return rec + kl_weight * kl, rec, kl
 ```
 
-Compared with the VAE of SD, the structure is the same (convolutions + ResBlocks + downsampling, with $$2 \times$$ channels at the exit for $$\mu, \log\sigma^2$$). The SD version is deeper and wider (channels 128/256/512/512, $$f = 8$$, one self-attention layer at the lowest resolution, about 84 million parameters) and is trained with the full L1 + LPIPS + PatchGAN loss. For how to call the SD VAE in Diffusers (`latent_dist`, `scaling_factor`), see [the Stable Diffusion post, Section 3.2](/deep-learning/en/stable-diffusion/#32-scaling-factor).
+Compared with the VAE of SD, the structure is the same (convolutions + ResBlocks + downsampling, with $$2 \times$$ channels at the exit for $$\mu, \log\sigma^2$$). The SD version is deeper and wider (channels 128/256/512/512, $$f = 8$$, one self-attention layer at the lowest resolution, about 84 million parameters) and is trained with the full L1 + LPIPS + PatchGAN loss. For how to call the SD VAE in Diffusers (`latent_dist`, `scaling_factor`), see [the Stable Diffusion post, Section 4.2](/deep-learning/en/stable-diffusion/#42-scaling-factor).
 
 > **Pitfalls (autoencoder)**
 >
@@ -672,7 +672,7 @@ $$
 
 With multiple heads, the $$d$$ dimensions are split into $$h$$ heads of $$d_h = d/h$$ dimensions each; each head computes the formula above, and the results are concatenated and projected back to $$d_\epsilon^{(i)}$$ dimensions. With a single head, $$d_h = d$$. The attention matrix is $$hw \times M$$. The paper writes the projection as a left multiplication $$W_Q^{(i)} \cdot \varphi_i(z_t)$$; here we write it as a right multiplication, as elsewhere on this site, and the two differ only by a transpose.
 
-**The query comes from the image features, and the key and value come from the condition**: every spatial position "looks up" the information it needs among the $$M$$ tokens of the condition. The output has the same shape as $$\varphi_i(z_t)$$ and is added back as a residual (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#9-residual-connections)). In actual implementations it is part of a Transformer block (self-attention → cross-attention → feed-forward); for the full code see [the Stable Diffusion post, Section 5.5](/deep-learning/en/stable-diffusion/#55-spatial-cross-attention-injecting-text-into-the-feature-map) and [Sections 6.2–6.4](/deep-learning/en/stable-diffusion/#62-multi-head-attention-self-and-cross-are-the-same-class).
+**The query comes from the image features, and the key and value come from the condition**: every spatial position "looks up" the information it needs among the $$M$$ tokens of the condition. The output has the same shape as $$\varphi_i(z_t)$$ and is added back as a residual (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#9-residual-connections)). In actual implementations it is part of a Transformer block (self-attention → cross-attention → feed-forward); for the full code see [the Stable Diffusion post, Section 6.5](/deep-learning/en/stable-diffusion/#65-spatial-cross-attention-injecting-text-into-the-feature-map) and [Sections 6.2–6.4](/deep-learning/en/stable-diffusion/#72-multi-head-attention-self-and-cross-are-the-same-class).
 
 $$\tau_\theta$$ varies with the task:
 
@@ -778,7 +778,7 @@ Decoding Gaussian noise directly gives only a meaningless blob of texture. The K
 
 > **Pitfalls (experiment)**
 >
-> 1. **Align the resolutions first.** Downsampling 28×28 twice gives 7×7, and the U-Net's own downsampling is then no longer divisible; so we first pad to 32×32 and then encode. The Tiny U-Net here requires the side of the latent to be divisible by its downsampling factor, so the side of the image must be an integer multiple of "the autoencoder's downsampling factor × the U-Net's downsampling factor". The SD U-Net in Diffusers aligns the upsampled features to the size of the skip connections, and the official pipeline only requires the image side to be a multiple of 8 (see [the Stable Diffusion post, Section 5.7](/deep-learning/en/stable-diffusion/#57-assembling-the-full-u-net)).
+> 1. **Align the resolutions first.** Downsampling 28×28 twice gives 7×7, and the U-Net's own downsampling is then no longer divisible; so we first pad to 32×32 and then encode. The Tiny U-Net here requires the side of the latent to be divisible by its downsampling factor, so the side of the image must be an integer multiple of "the autoencoder's downsampling factor × the U-Net's downsampling factor". The SD U-Net in Diffusers aligns the upsampled features to the size of the skip connections, and the official pipeline only requires the image side to be a multiple of 8 (see [the Stable Diffusion post, Section 6.7](/deep-learning/en/stable-diffusion/#67-assembling-the-full-u-net)).
 > 2. **Cache the latents; do not re-encode at every step.** Here the $$(\mu, \log\sigma^2)$$ of all 60 thousand images are computed and stored in advance, and training only does one reparameterized sample; otherwise every step would also run the encoder, and a big part of the speed advantage of the latent version would be eaten up.
 > 3. **Control the variables in the control group.** The same U-Net, the same number of steps and the same sampling settings, with only the input space changed; otherwise the differences in speed and quality prove nothing.
 
@@ -821,7 +821,7 @@ In short: **pixel-space diffusion models every pixel directly but is expensive; 
 ### 11.2 Later developments
 
 - **Better autoencoders**: SDXL retrained the VAE; SD 3 and FLUX increased the latent channels from 4 to 16, which markedly improved the reconstruction of text and details.
-- **Replacing the U-Net**: DiT (see [the DiT post, Section 2](/deep-learning/en/dit/#2-overall-structure-and-forward-pass)) and its successors (SD 3, FLUX, Sora-style video models) denoise with a Transformer in the same kind of latent space; the "compress first, then diffuse" framework is unchanged.
+- **Replacing the U-Net**: DiT (see [the DiT post, Section 3](/deep-learning/en/dit/#3-overall-structure-and-forward-pass)) and its successors (SD 3, FLUX, Sora-style video models) denoise with a Transformer in the same kind of latent space; the "compress first, then diffuse" framework is unchanged.
 - **Video**: a spatiotemporal autoencoder compresses video in time and space together, and diffusion then runs in a 3D latent.
 - **Back to pixel space**: some work uses better network architectures and training tricks to run high-resolution diffusion directly in pixel space, to avoid the bottleneck of the autoencoder.
 

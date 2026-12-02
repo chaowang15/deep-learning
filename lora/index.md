@@ -450,7 +450,7 @@ with torch.no_grad():
 
 ### 6.1 插在哪
 
-SD 社区最早（2022 年底）把 LoRA 用到扩散模型上时，沿用了论文“只适配注意力”的思路：给 U-Net 里**每个注意力模块的 $$W_q, W_k, W_v, W_{\text{out}}$$** 加 LoRA，self-attention 和 cross-attention（见[LDM 篇第 7.1 节](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)）都加。Diffusers 训练脚本的默认目标就是这四个（在 Diffusers 里叫 `to_q`、`to_k`、`to_v`、`to_out.0`）。
+SD 社区最早（2022 年底）把 LoRA 用到扩散模型上时，沿用了论文“只适配注意力”的思路：给 U-Net 里**每个注意力模块的 $$W_q, W_k, W_v, W_{\text{out}}$$** 加 LoRA，self-attention 和 cross-attention（见[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)）都加。Diffusers 训练脚本的默认目标就是这四个（在 Diffusers 里叫 `to_q`、`to_k`、`to_v`、`to_out.0`）。
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 250" role="img" aria-label="SD U-Net 的 Transformer block 中 LoRA 的位置">
@@ -478,7 +478,7 @@ SD 社区最早（2022 年底）把 LoRA 用到扩散模型上时，沿用了论
 <figcaption>红字是默认加 LoRA 的位置。cross-attention 的 k、v 直接作用在文本 token 上，所以 LoRA 在这里改变的是“文字 → 画面”的对应关系，这对学新概念、新风格最有效。</figcaption>
 </figure>
 
-用 [SD 篇第 6 节](/deep-learning/stable-diffusion/#6-精确的-sd-15-u-net逐模块实现)的 `SD15UNet` 实际数一下（只适配四个注意力投影，128 个线性层）：
+用 [SD 篇第 7 节](/deep-learning/stable-diffusion/#7-精确的-sd-15-u-net逐模块实现)的 `SD15UNet` 实际数一下（只适配四个注意力投影，128 个线性层）：
 
 ```python
 def inject_lora_by_name(model, names=("to_q", "to_k", "to_v", "to_out"), r=4, alpha=4.0):
@@ -507,7 +507,7 @@ print(sum(p.numel() for p in unet.parameters() if p.requires_grad))   # 797184
 
 ### 6.2 用 Diffusers 训练
 
-训练循环和 [SD 篇第 7 节](/deep-learning/stable-diffusion/#7-训练一步)的完整微调完全一样，只有三处不同：U-Net 冻结后挂上 LoRA、优化器只放 LoRA 参数、只保存 LoRA 权重。Diffusers 通过 PEFT 库实现 LoRA [[3]](#ref-3)：
+训练循环和 [SD 篇第 8 节](/deep-learning/stable-diffusion/#8-训练一步)的完整微调完全一样，只有三处不同：U-Net 冻结后挂上 LoRA、优化器只放 LoRA 参数、只保存 LoRA 权重。Diffusers 通过 PEFT 库实现 LoRA [[3]](#ref-3)：
 
 ```python
 from peft import LoraConfig

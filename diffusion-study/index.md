@@ -20,7 +20,7 @@ description: "Diffusion models and DDPM from first principles: forward process, 
 
 # 扩散模型原理：前向加噪、反向去噪与 ELBO
 
-扩散模型（Diffusion Model）是目前图像、视频生成的主流方法，Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流)）、DALL·E 2/3、Sora 等都建立在它之上。它的思路是：先定义一个**固定的**加噪过程，把真实图像一步步变成纯高斯噪声；再训练一个神经网络学习**反过来**的去噪过程。生成时从纯噪声出发，反复调用这个网络去噪，就得到一张新图像。
+扩散模型（Diffusion Model）是目前图像、视频生成的主流方法，Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）、DALL·E 2/3、Sora 等都建立在它之上。它的思路是：先定义一个**固定的**加噪过程，把真实图像一步步变成纯高斯噪声；再训练一个神经网络学习**反过来**的去噪过程。生成时从纯噪声出发，反复调用这个网络去噪，就得到一张新图像。
 
 本文是扩散模型的原理篇，也是本站 DDPM 推导（闭式的 $$q(x_t \mid x_0)$$、后验的均值和方差、ELBO）最完整的一篇，章节安排见[第 0 节](#0-全文路线)。
 

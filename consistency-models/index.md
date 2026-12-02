@@ -51,7 +51,7 @@ description: "Consistency models from scratch: the consistency function, consist
 
 ### 为什么要少步生成
 
-扩散模型的采样成本 = 步数 × 每步的网络调用次数 × 每次调用的计算量。以 Stable Diffusion 1.5（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流)）为例，50 步 DDIM 加上 CFG 是 100 次 U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)）调用；视频模型和实时数字人对延迟的要求更高，每一帧只能负担几次调用。减少步数大致有四条路线：
+扩散模型的采样成本 = 步数 × 每步的网络调用次数 × 每次调用的计算量。以 Stable Diffusion 1.5（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）为例，50 步 DDIM 加上 CFG 是 100 次 U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)）调用；视频模型和实时数字人对延迟的要求更高，每一帧只能负担几次调用。减少步数大致有四条路线：
 
 | 路线 | 做法 | 典型步数 | 代价 |
 |---|---|---|---|
@@ -490,7 +490,7 @@ def cm_sample(net, eps, y, taus=()):
 
 ### 8.2 FashionMNIST：从 Flow Matching 教师蒸馏
 
-**设置。** 教师是 [Flow Matching](/deep-learning/flow-matching/) 篇的类别条件 Tiny U-Net（0.46M 参数，在 [DiT 篇第 7.1 节](/deep-learning/dit/#71-dit-和-u-net)继续训练到 7500 步）；[Score SDE 篇第 9.4 节](/deep-learning/score-sde/#94-fashionmnist同一个网络ode-和-sde-两种采样)也用了它。学生和目标网络从教师复制，$$N = 20$$，$$\mu = 0.95$$，L2 距离，Adam 学习率 $$10^{-4}$$，batch 128，训练 1500 步（CPU 约 17 分钟）。不用 CFG（$$w = 1$$）。评估方式和 [Score SDE 篇第 9.4 节](/deep-learning/score-sde/#94-fashionmnist同一个网络ode-和-sde-两种采样)相同：每类 100 张，共 1000 张，用小分类器计算类别准确率和特征 FD（越低越好）。
+**设置。** 教师是 [Flow Matching](/deep-learning/flow-matching/) 篇的类别条件 Tiny U-Net（0.46M 参数，在 [DiT 篇第 8.1 节](/deep-learning/dit/#81-dit-和-u-net)继续训练到 7500 步）；[Score SDE 篇第 9.4 节](/deep-learning/score-sde/#94-fashionmnist同一个网络ode-和-sde-两种采样)也用了它。学生和目标网络从教师复制，$$N = 20$$，$$\mu = 0.95$$，L2 距离，Adam 学习率 $$10^{-4}$$，batch 128，训练 1500 步（CPU 约 17 分钟）。不用 CFG（$$w = 1$$）。评估方式和 [Score SDE 篇第 9.4 节](/deep-learning/score-sde/#94-fashionmnist同一个网络ode-和-sde-两种采样)相同：每类 100 张，共 1000 张，用小分类器计算类别准确率和特征 FD（越低越好）。
 
 ![FashionMNIST：教师 Euler 和一致性模型](/deep-learning/assets/consistency-models/fmnist_samples.png)
 

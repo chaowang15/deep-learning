@@ -889,7 +889,7 @@ Using the code of [Section 8.5](#85-likelihood), we integrate the probability fl
 
 ### 9.4 FashionMNIST: one network, sampled with an ODE and with an SDE
 
-[Section 6.3](#63-ddim-flow-matching-and-edm-are-all-probability-flow-odes) said that the velocity field trained by flow matching is also a score model. Here we **do not train a new network**; we take the class-conditional Tiny U-Net of [the flow matching post](/deep-learning/en/flow-matching/) (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)) directly and sample from it with the family of sampling processes of [Section 6.2](#62-a-family-of-sampling-processes-between-the-ode-and-the-sde). This network has 0.46M parameters and was trained further to 7500 steps in [the DiT post, Section 7.1](/deep-learning/en/dit/#71-dit-vs-u-net).
+[Section 6.3](#63-ddim-flow-matching-and-edm-are-all-probability-flow-odes) said that the velocity field trained by flow matching is also a score model. Here we **do not train a new network**; we take the class-conditional Tiny U-Net of [the flow matching post](/deep-learning/en/flow-matching/) (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)) directly and sample from it with the family of sampling processes of [Section 6.2](#62-a-family-of-sampling-processes-between-the-ode-and-the-sde). This network has 0.46M parameters and was trained further to 7500 steps in [the DiT post, Section 8.1](/deep-learning/en/dit/#81-dit-vs-u-net).
 
 **Conversion.** On the straight path, $$\hat\epsilon = x_t + (1-t)\hat v$$ and $$s_\theta = -\hat\epsilon/t$$. Taking the strength of the random term as $$\nu(t)^2 = 2\eta\,t$$, one step of [Eq. (11)](#eq-11) (from $$t$$ to $$t-h$$) simplifies to
 
@@ -914,7 +914,7 @@ def sample_eta(model, eps, labels, n, eta):
     return x.clamp(-1, 1)
 ```
 
-**Evaluation.** For each setting we generate 1000 images (100 per class, no CFG) and score them with a small CNN classifier (test accuracy 89.3%, [the DiT post, Section 7](/deep-learning/en/dit/#7-experiments-fashionmnist)): class accuracy, and the Fréchet distance on the classifier features ("feature FD", computed in the same way as FID, only with this small classifier in place of the Inception network, so the numbers cannot be compared with FIDs in papers). All 12 settings take about 15 minutes on a CPU.
+**Evaluation.** For each setting we generate 1000 images (100 per class, no CFG) and score them with a small CNN classifier (test accuracy 89.3%, [the DiT post, Section 8](/deep-learning/en/dit/#8-experiments-fashionmnist)): class accuracy, and the Fréchet distance on the classifier features ("feature FD", computed in the same way as FID, only with this small classifier in place of the Inception network, so the numbers cannot be compared with FIDs in papers). All 12 settings take about 15 minutes on a CPU.
 
 ![FashionMNIST: the same network, different η](/deep-learning/assets/score-sde/fmnist_eta.png)
 

@@ -257,7 +257,7 @@ $$
 
 Here $$x$$ is the input of this layer (one token or sample per row); $$W_a$$ and $$W_b$$ are two weight matrices of the same shape, each mapping $$x$$ to the hidden width (biases are omitted here); $$\sigma$$ is an activation function, and $$\sigma(xW_b)$$ is the "valve", where each component decides how much of the corresponding component of $$xW_a$$ passes; $$\odot$$ is the elementwise product.
 
-With GELU as $$\sigma$$ we get **GEGLU** (the feed-forward network in [the Stable Diffusion post, Section 6.3](/deep-learning/en/stable-diffusion/#63-feed-forward-network-geglu-and-basictransformerblock)), and with SiLU we get **SwiGLU** (LLMs such as LLaMA; why it is used, how to choose the hidden width and a full implementation are in [the Llama post, Section 5](/deep-learning/gpt2-to-llama/#5-swiglu)) [[10]](#ref-10).
+With GELU as $$\sigma$$ we get **GEGLU** (the feed-forward network in [the Stable Diffusion post, Section 7.3](/deep-learning/en/stable-diffusion/#73-feed-forward-network-geglu-and-basictransformerblock)), and with SiLU we get **SwiGLU** (LLMs such as LLaMA; why it is used, how to choose the hidden width and a full implementation are in [the Llama post, Section 5](/deep-learning/gpt2-to-llama/#5-swiglu)) [[10]](#ref-10).
 
 Below we write each activation function and SwiGLU in NumPy and compare them with the PyTorch built-ins. NumPy has no error function erf, so GELU uses the common tanh approximation, which differs from the exact $$z\,\Phi(z)$$ by at most about $$4 \times 10^{-4}$$; PyTorch selects this approximation with `F.gelu(x, approximate="tanh")`.
 
@@ -1371,7 +1371,7 @@ $$
 
 Here $$\hat x$$ is the standardized value from [Eq. (25)](#eq-25), $$c$$ is the condition vector (such as the embedding of the time step), and $$\gamma(c)$$ and $$\beta(c)$$ are the scale and shift computed from $$c$$ by a small network, and can differ for every sample.
 
-This trick appears again and again in generative models: AdaIN for style transfer, StyleGAN ($$c$$ is the style vector), time-step injection in the diffusion U-Net (some implementations use the time embedding to generate the scale and shift after GroupNorm), and adaLN in [the DiT post](/deep-learning/en/dit/) ($$c$$ is the time and class embedding; see [the DiT post, Section 4.3](/deep-learning/en/dit/#43-adaln-letting-the-condition-control-each-layers-normalization)).
+This trick appears again and again in generative models: AdaIN for style transfer, StyleGAN ($$c$$ is the style vector), time-step injection in the diffusion U-Net (some implementations use the time embedding to generate the scale and shift after GroupNorm), and adaLN in [the DiT post](/deep-learning/en/dit/) ($$c$$ is the time and class embedding; see [the DiT post, Section 5.3](/deep-learning/en/dit/#53-adaln-letting-the-condition-control-each-layers-normalization)).
 
 ## 11. Encoder-decoder structures
 
@@ -1470,7 +1470,7 @@ class TinyUNet(nn.Module):
 print(TinyUNet()(torch.randn(2, 1, 28, 28)).shape)   # torch.Size([2, 1, 28, 28])
 ```
 
-The full version with time embeddings and attention is in [the DDPM post, Section 6](/deep-learning/en/ddpm-from-scratch/#6-the-noise-prediction-network), and the real U-Net of Stable Diffusion 1.5 is in [the Stable Diffusion post, Section 5](/deep-learning/en/stable-diffusion/#5-u-net-the-denoising-network-with-time-and-text-conditions) and [Section 6](/deep-learning/en/stable-diffusion/#6-the-exact-sd-15-u-net-module-by-module).
+The full version with time embeddings and attention is in [the DDPM post, Section 6](/deep-learning/en/ddpm-from-scratch/#6-the-noise-prediction-network), and the real U-Net of Stable Diffusion 1.5 is in [the Stable Diffusion post, Section 6](/deep-learning/en/stable-diffusion/#6-u-net-the-denoising-network-with-time-and-text-conditions) and [Section 7](/deep-learning/en/stable-diffusion/#7-the-exact-sd-15-u-net-module-by-module).
 
 ## 12. Sequences and embeddings
 

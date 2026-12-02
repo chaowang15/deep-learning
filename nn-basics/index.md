@@ -256,7 +256,7 @@ $$
 
 其中 $$x$$ 是这一层的输入（每行一个 token 或样本）；$$W_a$$、$$W_b$$ 是两个形状相同的权重矩阵，各自把 $$x$$ 映射到隐藏层宽度（这里省略了偏置）；$$\sigma$$ 是激活函数，$$\sigma(xW_b)$$ 就是“阀门”，每个分量决定 $$xW_a$$ 对应分量通过多少；$$\odot$$ 是逐元素相乘。
 
-$$\sigma$$ 取 GELU 就是 **GEGLU**（[Stable Diffusion 第 6.3 节](/deep-learning/stable-diffusion/#63-前馈网络geglu和-basictransformerblock)的前馈网络），取 SiLU 就是 **SwiGLU**（LLaMA 等 LLM，为什么用它、隐藏层宽度怎么取以及完整实现见[Llama 篇第 5 节](/deep-learning/gpt2-to-llama/#5-swiglu)）[[10]](#ref-10)。
+$$\sigma$$ 取 GELU 就是 **GEGLU**（[Stable Diffusion 第 7.3 节](/deep-learning/stable-diffusion/#73-前馈网络geglu和-basictransformerblock)的前馈网络），取 SiLU 就是 **SwiGLU**（LLaMA 等 LLM，为什么用它、隐藏层宽度怎么取以及完整实现见[Llama 篇第 5 节](/deep-learning/gpt2-to-llama/#5-swiglu)）[[10]](#ref-10)。
 
 下面用 NumPy 写出各个激活函数和 SwiGLU，并和 PyTorch 的内置函数对照。NumPy 没有误差函数 erf，所以 GELU 用的是常见的 tanh 近似，它和精确的 $$z\,\Phi(z)$$ 最多相差约 $$4 \times 10^{-4}$$，PyTorch 用 `F.gelu(x, approximate="tanh")` 选择这个近似。
 
@@ -1245,7 +1245,7 @@ print(x_rec.shape, ((x_rec - x).norm() / x.norm()))       # 形状恢复成 (1,3
 **棋盘格伪影** [[7]](#ref-7)。当 kernel 大小不能被 stride 整除时，输出中不同位置被叠加的次数不同：用全 1 的 3×3 核、stride 2 作用在全 1 的输入上，输出内部的值在 1、2、4 之间交替，形成棋盘格。kernel 为 4、stride 为 2 时每个内部位置都被叠加 4 次，输出均匀。网络可以学着去抵消这种不均匀，但很难完全消除，生成的图像上常能看到细小的网格纹理。常用的解决办法：
 
 1. 让 kernel 能被 stride 整除，例如 $$k = 4, s = 2$$；
-2. **先插值放大，再接普通卷积**（最近邻或双线性放大 + 3×3 卷积）。Stable Diffusion 的 U-Net 和 VAE 解码器都采用这种做法（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流)）。
+2. **先插值放大，再接普通卷积**（最近邻或双线性放大 + 3×3 卷积）。Stable Diffusion 的 U-Net 和 VAE 解码器都采用这种做法（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）。
 
 <figure>
 <img src="/deep-learning/assets/nn-basics/checkerboard.png" alt="三种上采样方式作用在全 1 输入上的结果">
@@ -1368,7 +1368,7 @@ $$
 
 其中 $$\hat x$$ 是[式 (25)](#eq-25) 标准化后的值，$$c$$ 是条件向量（如时间步的嵌入），$$\gamma(c)$$、$$\beta(c)$$ 是由 $$c$$ 经过一个小网络算出的缩放和平移，每个样本可以不同。
 
-这一招在生成模型里反复出现：风格迁移的 AdaIN、StyleGAN（$$c$$ 是风格向量）、扩散 U-Net 的时间步注入（有的实现用时间嵌入生成 GroupNorm 之后的 scale 和 shift）、[DiT](/deep-learning/dit/) 的 adaLN（$$c$$ 是时间和类别嵌入，见 [DiT 第 4.3 节](/deep-learning/dit/#43-adaln让条件控制每一层的归一化)）。
+这一招在生成模型里反复出现：风格迁移的 AdaIN、StyleGAN（$$c$$ 是风格向量）、扩散 U-Net 的时间步注入（有的实现用时间嵌入生成 GroupNorm 之后的 scale 和 shift）、[DiT](/deep-learning/dit/) 的 adaLN（$$c$$ 是时间和类别嵌入，见 [DiT 第 5.3 节](/deep-learning/dit/#53-adaln让条件控制每一层的归一化)）。
 
 ## 11. 编码器-解码器结构
 
@@ -1465,7 +1465,7 @@ class TinyUNet(nn.Module):
 print(TinyUNet()(torch.randn(2, 1, 28, 28)).shape)   # torch.Size([2, 1, 28, 28])
 ```
 
-带时间嵌入和注意力的完整版本见 [DDPM 从零实现第 6 节](/deep-learning/ddpm-from-scratch/#6-噪声预测网络)，Stable Diffusion 1.5 的真实 U-Net 见 [Stable Diffusion 拆解第 5 节](/deep-learning/stable-diffusion/#5-u-net带时间和文本条件的去噪网络)和[第 6 节](/deep-learning/stable-diffusion/#6-精确的-sd-15-u-net逐模块实现)。
+带时间嵌入和注意力的完整版本见 [DDPM 从零实现第 6 节](/deep-learning/ddpm-from-scratch/#6-噪声预测网络)，Stable Diffusion 1.5 的真实 U-Net 见 [Stable Diffusion 拆解第 6 节](/deep-learning/stable-diffusion/#6-u-net带时间和文本条件的去噪网络)和[第 7 节](/deep-learning/stable-diffusion/#7-精确的-sd-15-u-net逐模块实现)。
 
 ## 12. 序列与嵌入
 

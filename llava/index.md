@@ -401,7 +401,7 @@ CLIP 的 ViT 只能处理固定尺寸（如 336 × 336）。LLaVA-NeXT [[5]](#re
 另一个方向是把 $$N$$ 个 patch 特征压缩成更少的 token：
 
 - **池化或合并相邻 patch。** 把 $$2 \times 2$$ 的相邻 patch 拼接或平均成一个（一些模型叫 pixel shuffle 或 token merging），token 数变成 1/4。
-- **可学习的查询。** 用 $$K$$ 个可学习的查询向量，通过交叉注意力（见[LDM 篇第 7.1 节](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)）从全部 patch 特征里“提取”信息，输出固定的 $$K$$ 个 token（$$K$$ 通常是 32 或 64）。BLIP-2 的 Q-Former、Flamingo 的 Perceiver Resampler 都是这种做法（[第 8 节](#8-和-flamingoblip-2-对比)）。不管输入多少个 patch，输出的 token 数都固定。
+- **可学习的查询。** 用 $$K$$ 个可学习的查询向量，通过交叉注意力（见[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)）从全部 patch 特征里“提取”信息，输出固定的 $$K$$ 个 token（$$K$$ 通常是 32 或 64）。BLIP-2 的 Q-Former、Flamingo 的 Perceiver Resampler 都是这种做法（[第 8 节](#8-和-flamingoblip-2-对比)）。不管输入多少个 patch，输出的 token 数都固定。
 
 本文的实验（[第 10.3 节](#103-投影层和视觉-token-的数量)）比较了 16 个 token、4 个查询 token 和 1 个平均 token 在需要空间信息的问题上的差别。
 

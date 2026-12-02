@@ -72,7 +72,7 @@ Stable Diffusion is assembled from several existing modules: a diffusion model, 
 |---|---|---|---|
 | Diffusion model (DDPM / DDIM) | The core of generation: denoise step by step from noise | Training is an MSE on the predicted noise; sampling calls the network in a loop starting from pure noise | [the DDPM post](/deep-learning/en/ddpm-from-scratch/), [the DDIM post](/deep-learning/en/ddim/) |
 | Latent Diffusion | The overall SD framework | Train an autoencoder first and freeze it; diffusion runs in its latent; the latent is multiplied by a scaling factor | [the LDM post](/deep-learning/en/latent-diffusion/) |
-| VAE | Compresses the image into a small latent | Encoder $$x \to z$$, decoder $$z \to x$$, both frozen | [the VAE post](/deep-learning/en/generative-models-1-vae/), [the LDM post, Section 4](/deep-learning/en/latent-diffusion/#4-stage-1-the-autoencoder-for-perceptual-compression) |
+| VAE | Compresses the image into a small latent | Encoder $$x \to z$$, decoder $$z \to x$$, both frozen | [the VAE post](/deep-learning/en/generative-models-1-vae/), [the LDM post, Section 5](/deep-learning/en/latent-diffusion/#5-stage-1-the-autoencoder-for-perceptual-compression) |
 | Attention | Lets image features "read" the text | $$\operatorname{softmax}(QK^\top/\sqrt{d_h})\,V$$; Q and K, V can come from different sequences | [the Transformer post, Section 3.4](/deep-learning/en/transformer-study/#34-scaled-dot-product-attention-single-head), [Section 3.8.3](/deep-learning/en/transformer-study/#383-cross-attention) |
 | CLIP | Turns the prompt into vectors | Its text vectors are aligned with image semantics | [Section 3.2](#32-clip-why-its-text-vectors-understand-the-picture) |
 
@@ -271,7 +271,7 @@ text_encoder(input_ids)  →  BaseModelOutputWithPooling
 
 ### 4.1 What it is and why
 
-Why we compress into a latent first, how the autoencoder is trained (L1 + LPIPS + PatchGAN + a very weak KL regularizer), and why it is frozen while the diffusion model is trained were all covered in [the LDM post, Sections 2 to 4](/deep-learning/en/latent-diffusion/#2-why-not-work-in-pixel-space) [[1]](#ref-1). The conclusion is: a separately trained autoencoder compresses the image into a much smaller latent that is perceptually almost lossless, and diffusion runs only in that latent. Here we list only the concrete settings of SD 1.x.
+Why we compress into a latent first, how the autoencoder is trained (L1 + LPIPS + PatchGAN + a very weak KL regularizer), and why it is frozen while the diffusion model is trained were all covered in [the LDM post, Sections 2 to 4](/deep-learning/en/latent-diffusion/#3-why-not-work-in-pixel-space) [[1]](#ref-1). The conclusion is: a separately trained autoencoder compresses the image into a much smaller latent that is perceptually almost lossless, and diffusion runs only in that latent. Here we list only the concrete settings of SD 1.x.
 
 The VAE of SD 1.x (KL-f8) shrinks the spatial size by 8 times, has 4 channels, and has about 84 million parameters:
 
@@ -283,7 +283,7 @@ The number of elements shrinks by 48 times. The VAE is frozen while the diffusio
 
 ### 4.2 Scaling factor
 
-The latent produced by the VAE has a standard deviation of about 5.5, while the forward process of diffusion assumes roughly unit-variance data, so we multiply by a constant when going between the VAE latent and the diffusion latent (for the rationale see [the LDM post, Section 6.2](/deep-learning/en/latent-diffusion/#62-the-latent-scaling-factor)):
+The latent produced by the VAE has a standard deviation of about 5.5, while the forward process of diffusion assumes roughly unit-variance data, so we multiply by a constant when going between the VAE latent and the diffusion latent (for the rationale see [the LDM post, Section 7.2](/deep-learning/en/latent-diffusion/#72-the-latent-scaling-factor)):
 
 $$
 z_0 = 0.18215 \cdot E(x),\qquad \hat x = D\big(z_0 / 0.18215\big)
@@ -291,7 +291,7 @@ $$
 
 $$0.18215 \approx 1/5.49$$ is the reciprocal of the latent standard deviation estimated on the training data. In code you should read `vae.config.scaling_factor` and not hard-code it (SDXL uses 0.13025).
 
-The `vae.encode(images).latent_dist` of Diffusers is not a tensor but a diagonal Gaussian distribution $$q(z \mid x) = \mathcal{N}(\mu, \operatorname{diag}(\sigma^2))$$. The convolutional encoder outputs 8 channels (`moments`, `[B, 8, 64, 64]`): the first 4 are $$\mu$$ and the last 4 are $$\log\sigma^2$$. `sample()` does one reparameterized (see [the math foundations post, Section 4.3](/deep-learning/en/math-foundation/#43-reparameterization)) draw $$z = \mu + \sigma \odot \xi$$, and `mode()` returns $$\mu$$ directly (for the KL regularization and how this distribution is written, see [the LDM post, Section 4.2](/deep-learning/en/latent-diffusion/#42-two-regularizers-kl-reg-and-vq-reg) and [Section 4.3](/deep-learning/en/latent-diffusion/#43-a-minimal-kl-autoencoder)).
+The `vae.encode(images).latent_dist` of Diffusers is not a tensor but a diagonal Gaussian distribution $$q(z \mid x) = \mathcal{N}(\mu, \operatorname{diag}(\sigma^2))$$. The convolutional encoder outputs 8 channels (`moments`, `[B, 8, 64, 64]`): the first 4 are $$\mu$$ and the last 4 are $$\log\sigma^2$$. `sample()` does one reparameterized (see [the math foundations post, Section 4.3](/deep-learning/en/math-foundation/#43-reparameterization)) draw $$z = \mu + \sigma \odot \xi$$, and `mode()` returns $$\mu$$ directly (for the KL regularization and how this distribution is written, see [the LDM post, Section 5.2](/deep-learning/en/latent-diffusion/#52-two-regularizers-kl-reg-and-vq-reg) and [Section 5.3](/deep-learning/en/latent-diffusion/#53-a-minimal-kl-autoencoder)).
 
 ```python
 @torch.no_grad()

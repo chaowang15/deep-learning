@@ -71,7 +71,7 @@ Stable Diffusion 由几个已有的模块组合而成：扩散模型、VAE、Tra
 |---|---|---|---|
 | 扩散模型（DDPM / DDIM） | 生成的核心：从噪声一步步去噪 | 训练是预测噪声的 MSE；采样是从纯噪声循环调用网络 | [DDPM 篇](/deep-learning/ddpm-from-scratch/)、[DDIM 篇](/deep-learning/ddim/) |
 | Latent Diffusion | SD 的整体框架 | 先训一个自编码器并冻结，扩散在它的 latent 里做；latent 要乘缩放因子 | [LDM 篇](/deep-learning/latent-diffusion/) |
-| VAE | 把图像压缩成小的 latent | 编码器 $$x \to z$$、解码器 $$z \to x$$，两者都冻结 | [VAE 篇](/deep-learning/generative-models-1-vae/)、[LDM 篇第 4 节](/deep-learning/latent-diffusion/#4-第一阶段感知压缩的自编码器) |
+| VAE | 把图像压缩成小的 latent | 编码器 $$x \to z$$、解码器 $$z \to x$$，两者都冻结 | [VAE 篇](/deep-learning/generative-models-1-vae/)、[LDM 篇第 5 节](/deep-learning/latent-diffusion/#5-第一阶段感知压缩的自编码器) |
 | 注意力（attention） | 让图像特征“读”文本 | $$\operatorname{softmax}(QK^\top/\sqrt{d_h})\,V$$；Q 和 K、V 可以来自不同的序列 | [Transformer 第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)、[第 3.8.3 节](/deep-learning/transformer-study/#383-交叉注意力) |
 | CLIP | 把 prompt 变成向量 | 它的文本向量和图像语义是对齐的 | [第 3.2 节](#32-clip为什么它的文本向量懂画面) |
 
@@ -270,7 +270,7 @@ text_encoder(input_ids)  →  BaseModelOutputWithPooling
 
 ### 4.1 是什么、为什么
 
-为什么要先压缩到 latent、自编码器怎么训练（L1 + LPIPS + PatchGAN + 极弱的 KL 正则）、为什么训练扩散时要冻结它，都在 [LDM 篇第 2～4 节](/deep-learning/latent-diffusion/#2-为什么不在像素空间做)讲过 [[1]](#ref-1)。结论是：先用一个单独训练好的自编码器把图像压缩成小得多、感知上几乎无损的 latent，扩散只在 latent 里做。这里只列 SD 1.x 的具体设置。
+为什么要先压缩到 latent、自编码器怎么训练（L1 + LPIPS + PatchGAN + 极弱的 KL 正则）、为什么训练扩散时要冻结它，都在 [LDM 篇第 3～4 节](/deep-learning/latent-diffusion/#3-为什么不在像素空间做)讲过 [[1]](#ref-1)。结论是：先用一个单独训练好的自编码器把图像压缩成小得多、感知上几乎无损的 latent，扩散只在 latent 里做。这里只列 SD 1.x 的具体设置。
 
 SD 1.x 的 VAE（KL-f8）在空间上缩小 8 倍，通道数为 4，约 8400 万参数：
 
@@ -282,7 +282,7 @@ $$
 
 ### 4.2 Scaling factor
 
-VAE 编码出来的 latent 标准差大约是 5.5，而扩散的前向过程假设数据大致是单位方差，所以在 VAE latent 和扩散 latent 之间乘一个常数（原理见 [LDM 篇第 6.2 节](/deep-learning/latent-diffusion/#62-latent-缩放因子)）：
+VAE 编码出来的 latent 标准差大约是 5.5，而扩散的前向过程假设数据大致是单位方差，所以在 VAE latent 和扩散 latent 之间乘一个常数（原理见 [LDM 篇第 7.2 节](/deep-learning/latent-diffusion/#72-latent-缩放因子)）：
 
 $$
 z_0 = 0.18215 \cdot E(x),\qquad \hat x = D\big(z_0 / 0.18215\big)
@@ -290,7 +290,7 @@ $$
 
 $$0.18215 \approx 1/5.49$$，是在训练数据上估计出来的 latent 标准差的倒数。代码里应该读 `vae.config.scaling_factor`，不要写死（SDXL 的是 0.13025）。
 
-Diffusers 的 `vae.encode(images).latent_dist` 不是一个 tensor，而是一个对角高斯分布 $$q(z \mid x) = \mathcal{N}(\mu, \operatorname{diag}(\sigma^2))$$：编码器的卷积网络输出 8 个通道（`moments`，`[B, 8, 64, 64]`），前 4 个是 $$\mu$$，后 4 个是 $$\log\sigma^2$$。`sample()` 做一次重参数化（见[数学基础第 4.3 节](/deep-learning/math-foundation/#43-重参数化)）采样 $$z = \mu + \sigma \odot \xi$$，`mode()` 直接返回 $$\mu$$（KL 正则和这个分布的写法见 [LDM 篇第 4.2 节](/deep-learning/latent-diffusion/#42-两种正则kl-reg-和-vq-reg)、[第 4.3 节](/deep-learning/latent-diffusion/#43-一个最小的-kl-自编码器)）。
+Diffusers 的 `vae.encode(images).latent_dist` 不是一个 tensor，而是一个对角高斯分布 $$q(z \mid x) = \mathcal{N}(\mu, \operatorname{diag}(\sigma^2))$$：编码器的卷积网络输出 8 个通道（`moments`，`[B, 8, 64, 64]`），前 4 个是 $$\mu$$，后 4 个是 $$\log\sigma^2$$。`sample()` 做一次重参数化（见[数学基础第 4.3 节](/deep-learning/math-foundation/#43-重参数化)）采样 $$z = \mu + \sigma \odot \xi$$，`mode()` 直接返回 $$\mu$$（KL 正则和这个分布的写法见 [LDM 篇第 5.2 节](/deep-learning/latent-diffusion/#52-两种正则kl-reg-和-vq-reg)、[第 5.3 节](/deep-learning/latent-diffusion/#53-一个最小的-kl-自编码器)）。
 
 ```python
 @torch.no_grad()

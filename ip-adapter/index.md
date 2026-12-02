@@ -26,7 +26,7 @@ description: "How IP-Adapter lets Stable Diffusion take an image as a prompt: CL
 [T2I-Adapter](/deep-learning/t2i-adapter/) 和 [ControlNet](/deep-learning/controlnet/) 给的是**空间**条件：条件图和输出像素对齐，管的是“画在哪、什么形状”。IP-Adapter 给的是**内容和风格**条件：参考图和输出不需要对齐，管的是“画成什么样子”。它的做法是：
 
 1. 用一个冻结的 CLIP 图像编码器（见[ViT 与 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）提取参考图的全局特征，投影成 **4 个图像 token**；
-2. 在 U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)）的每个 cross-attention（见[LDM 篇第 7.1 节](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)）里，**另加一对 K、V 投影**专门处理这 4 个 token，和原来的文本注意力**分开算、结果相加**；
+2. 在 U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)）的每个 cross-attention（见[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)）里，**另加一对 K、V 投影**专门处理这 4 个 token，和原来的文本注意力**分开算、结果相加**；
 3. 只训练投影层和新加的 K、V，共约 **2200 万参数**，U-Net 和两个编码器都冻结。
 
 训练完的 IP-Adapter 可以挂在同一底模的各种微调版本上，也可以和文本提示、ControlNet、T2I-Adapter 同时使用。
@@ -47,7 +47,7 @@ description: "How IP-Adapter lets Stable Diffusion take an image as a prompt: CL
 ### 前置知识
 
 - **CLIP 图像编码器**：把一张图编码成一个和文本对齐的向量，见 [ViT 与 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)。
-- **cross-attention**：U-Net 的每个位置用 query 去读文本 token 的 key / value，见 [Latent Diffusion 篇第 7.1 节](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)。
+- **cross-attention**：U-Net 的每个位置用 query 去读文本 token 的 key / value，见 [Latent Diffusion 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)。
 - **softmax**：注意力权重在所有 key 上归一化，和为 1，见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)。
 - **ControlNet 和 T2I-Adapter**：同为“冻结 SD、加一个小模块”的思路，但给的是空间条件，见 [ControlNet 篇](/deep-learning/controlnet/)、[T2I-Adapter 篇](/deep-learning/t2i-adapter/)。
 

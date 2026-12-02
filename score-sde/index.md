@@ -886,7 +886,7 @@ def ode_logp(sde, score, x, steps=400):
 
 ### 9.4 FashionMNIST：同一个网络，ODE 和 SDE 两种采样
 
-[第 6.3 节](#63-ddimflow-matching-和-edm-都是概率流-ode)说，Flow Matching 训练的速度场也是一个 score 模型。这里**不训练新网络**，直接拿 [Flow Matching](/deep-learning/flow-matching/) 篇的类别条件 Tiny U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)），用[第 6.2 节](#62-一族采样过程在-ode-和-sde-之间)的一族采样过程去采样。这个网络有 0.46M 参数，在 [DiT 篇第 7.1 节](/deep-learning/dit/#71-dit-和-u-net)里继续训练到了 7500 步。
+[第 6.3 节](#63-ddimflow-matching-和-edm-都是概率流-ode)说，Flow Matching 训练的速度场也是一个 score 模型。这里**不训练新网络**，直接拿 [Flow Matching](/deep-learning/flow-matching/) 篇的类别条件 Tiny U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)），用[第 6.2 节](#62-一族采样过程在-ode-和-sde-之间)的一族采样过程去采样。这个网络有 0.46M 参数，在 [DiT 篇第 8.1 节](/deep-learning/dit/#81-dit-和-u-net)里继续训练到了 7500 步。
 
 **换算。** 直线路径上 $$\hat\epsilon = x_t + (1-t)\hat v$$，$$s_\theta = -\hat\epsilon/t$$。取随机项强度 $$\nu(t)^2 = 2\eta\,t$$，[式 (11)](#eq-11) 的一步（从 $$t$$ 走到 $$t-h$$）化简为
 
@@ -911,7 +911,7 @@ def sample_eta(model, eps, labels, n, eta):
     return x.clamp(-1, 1)
 ```
 
-**评估。** 每种设置生成 1000 张图（每类 100 张，不用 CFG），用一个小 CNN 分类器（测试集准确率 89.3%，[DiT 篇第 7 节](/deep-learning/dit/#7-实验fashionmnist)）打分：类别准确率，以及分类器特征上的 Fréchet 距离（“特征 FD”，计算方式和 FID 相同，只是把 Inception 网络换成了这个小分类器，数值不能和论文里的 FID 比较）。全部 12 种设置在 CPU 上约 15 分钟。
+**评估。** 每种设置生成 1000 张图（每类 100 张，不用 CFG），用一个小 CNN 分类器（测试集准确率 89.3%，[DiT 篇第 8 节](/deep-learning/dit/#8-实验fashionmnist)）打分：类别准确率，以及分类器特征上的 Fréchet 距离（“特征 FD”，计算方式和 FID 相同，只是把 Inception 网络换成了这个小分类器，数值不能和论文里的 FID 比较）。全部 12 种设置在 CPU 上约 15 分钟。
 
 ![FashionMNIST：同一个网络，不同的 η](/deep-learning/assets/score-sde/fmnist_eta.png)
 
@@ -928,7 +928,7 @@ def sample_eta(model, eps, labels, n, eta):
 
 1. **步数少时 ODE 明显更好。** 10 步时 ODE 的特征 FD 是 38.6，η = 1 是 74.4，η = 2 是 309.5。样本图里 10 步的 SDE 带有明显的颗粒噪声：每一步注入的噪声没有足够的后续步骤去除。η 越大，需要的步数越多。
 2. **步数多时 SDE 略好。** 100 步时 η = 1 的 FD（24.3）和准确率（80.5%）都略好于 ODE（25.2、77.9%）。这符合[第 6.2 节](#62-一族采样过程在-ode-和-sde-之间)的分析：随机项可以纠正网络误差累积造成的偏离，但前提是步数足够把离散误差压下去。只有一个随机种子、1000 张图，FD 的差别在 1 左右，不能据此断定在更大的模型上也一样；SiT [[6]](#ref-6) 在 ImageNet 上报告的是同样的趋势（足够步数时 SDE 采样优于 ODE）。
-3. **网络完全没变。** 同一个“预测速度”的网络，既是 Flow Matching 的速度场，也是 score 模型；选 ODE 还是 SDE 只是采样时的决定。这也是为什么 Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流)）的 WebUI 里，同一个模型可以在 Euler、Euler a（ancestral，即 SDE 式采样）、DPM++ SDE 等采样器之间随意切换。
+3. **网络完全没变。** 同一个“预测速度”的网络，既是 Flow Matching 的速度场，也是 score 模型；选 ODE 还是 SDE 只是采样时的决定。这也是为什么 Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）的 WebUI 里，同一个模型可以在 Euler、Euler a（ancestral，即 SDE 式采样）、DPM++ SDE 等采样器之间随意切换。
 
 ## 10. 条件生成：score 可以相加
 

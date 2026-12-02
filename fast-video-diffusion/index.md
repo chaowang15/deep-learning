@@ -43,7 +43,7 @@ description: "Key techniques behind real-time video diffusion (e.g. Meta Muse re
 
 视频扩散模型的画质已经很好，但通常要几十步去噪，每一步还要为 CFG（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）多跑一两次网络，并且一次生成整段视频，必须等全部生成完才能播放。实时视频（例如对话式数字人）要求**边生成边播放**，每一帧只能负担几次网络调用。
 
-Meta 的 Muse 实时数字人（见 [Muse Realtime Avatar 技术解析](/deep-learning/muse-realtime-avatar/)）是一个典型例子：它把一个 40 步、三路 CFG 的双向视频模型（教师，teacher），蒸馏成 2 步、不用 CFG 的块因果模型（学生，student），再加上 4-bit 量化（见[高效推理第 5 节](/deep-learning/efficient-inference/#5-量化)）和 CUDA Graph，在一张 GB200 上跑到 25 fps。它的博客点名了 self-forcing、distribution matching distillation（DMD）、CFG、Diffusion Transformer（DiT，见[DiT 篇第 2 节](/deep-learning/dit/#2-整体结构和前向过程)）、4-bit 量化感知训练和 CUDA Graph，但没有引用论文。本文把这些技术逐个讲清楚：每一项解决什么问题、核心公式是什么、代价是什么。
+Meta 的 Muse 实时数字人（见 [Muse Realtime Avatar 技术解析](/deep-learning/muse-realtime-avatar/)）是一个典型例子：它把一个 40 步、三路 CFG 的双向视频模型（教师，teacher），蒸馏成 2 步、不用 CFG 的块因果模型（学生，student），再加上 4-bit 量化（见[高效推理第 5 节](/deep-learning/efficient-inference/#5-量化)）和 CUDA Graph，在一张 GB200 上跑到 25 fps。它的博客点名了 self-forcing、distribution matching distillation（DMD）、CFG、Diffusion Transformer（DiT，见[DiT 篇第 3 节](/deep-learning/dit/#3-整体结构和前向过程)）、4-bit 量化感知训练和 CUDA Graph，但没有引用论文。本文把这些技术逐个讲清楚：每一项解决什么问题、核心公式是什么、代价是什么。
 
 ## 参考资料
 
@@ -62,7 +62,7 @@ Meta 的 Muse 实时数字人（见 [Muse Realtime Avatar 技术解析](/deep-le
 
 ### 前置知识
 
-- **CFG**：$$\hat v = v_u + w(v_c - v_u)$$，每步要做有条件、无条件两次网络调用。见 [Flow Matching 第 7.3 节](/deep-learning/flow-matching/#73-采样eulerheun-和-cfg)、[Stable Diffusion 第 8 节](/deep-learning/stable-diffusion/#8-推理全流程与-cfg)。
+- **CFG**：$$\hat v = v_u + w(v_c - v_u)$$，每步要做有条件、无条件两次网络调用。见 [Flow Matching 第 7.3 节](/deep-learning/flow-matching/#73-采样eulerheun-和-cfg)、[Stable Diffusion 第 9 节](/deep-learning/stable-diffusion/#9-推理全流程与-cfg)。
 - **Score 和 Tweedie 公式**：去噪网络预测的干净样本 $$\hat x_0$$ 可以换算成 score $$\nabla_x\log p_t(x)$$。DMD 的梯度就是两个 score 之差。见 [数学基础第 9.4 节](/deep-learning/math-foundation/#94-tweedie-公式预测噪声等价于估计-score)、[Score SDE 第 3.2 节](/deep-learning/score-sde/#32-去噪-score-matching)。
 - **反向 KL**：$$\mathrm{KL}(q\,\Vert\,p)$$ 偏向“锁定”部分模式，生成清晰但多样性偏低。见 [数学基础第 6.3 节](/deep-learning/math-foundation/#63-前向-kl-与反向-kl)。
 - **沿轨迹的少步方法**：渐进式蒸馏、Reflow、一致性模型，见 [一致性模型](/deep-learning/consistency-models/)。DMD 走的是另一条路：不要求逐点对应，只匹配分布。
@@ -471,7 +471,7 @@ Self-Forcing 训练时只 rollout 几秒，生成更长的视频还是会退化�
 
 - **问题**：少步、小 batch 的推理里，一次前向由几千个小 kernel 组成，CPU 逐个下发 kernel 的开销（每个几微秒）会占到总时间的大头，GPU 反而在等待。
 - **CUDA Graph**：把整段前向录制成一张图，之后一次性提交，消除逐个 launch 的开销。它要求输入形状固定，正好和“每块固定 8 帧、固定长度 KV Cache”的设计吻合。入门见 NVIDIA 的 [Getting Started with CUDA Graphs](https://developer.nvidia.com/blog/cuda-graphs/)；PyTorch 的 `torch.compile(mode="reduce-overhead")` 会自动使用 CUDA Graph。
-- **融合 kernel**：把 LayerNorm（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）、adaLN（见[DiT 篇第 4.3 节](/deep-learning/dit/#43-adaln让条件控制每一层的归一化)）调制、激活函数、量化/反量化等逐元素操作合并成一个 kernel，减少显存读写。注意力部分用 FlashAttention 这类融合实现（[高效推理第 3 节](/deep-learning/efficient-inference/#3-flashattention)）。
+- **融合 kernel**：把 LayerNorm（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）、adaLN（见[DiT 篇第 5.3 节](/deep-learning/dit/#53-adaln让条件控制每一层的归一化)）调制、激活函数、量化/反量化等逐元素操作合并成一个 kernel，减少显存读写。注意力部分用 FlashAttention 这类融合实现（[高效推理第 3 节](/deep-learning/efficient-inference/#3-flashattention)）。
 
 > **易错点**
 >

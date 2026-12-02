@@ -28,7 +28,7 @@ $$
 x_t = (1-t)\,x_0 + t\,\epsilon,\qquad \mathcal{L} = \mathbb{E}\,\big\lVert v_\theta(x_t, t) - (\epsilon - x_0)\big\rVert^2
 $$
 
-即在数据和噪声之间连一条直线，让网络预测沿直线运动的速度。Stable Diffusion 3（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流)）、FLUX，以及 Movie Gen、Wan、HunyuanVideo 等视频模型都用这个目标训练。
+即在数据和噪声之间连一条直线，让网络预测沿直线运动的速度。Stable Diffusion 3（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）、FLUX，以及 Movie Gen、Wan、HunyuanVideo 等视频模型都用这个目标训练。
 
 本文的记号和前面的扩散系列一致：**$$t = 0$$ 是数据，$$t = 1$$ 是噪声**，生成时从 $$t = 1$$ 走到 $$t = 0$$。这和 SD3 论文相同，但和 Flow Matching、Rectified Flow 两篇原论文的方向相反，[第 2 节](#2-符号约定)给出对照表。
 
@@ -746,7 +746,7 @@ FLUX 用的是同一个函数，写法是 $$t' = e^{\mu}/(e^{\mu} + (1/t - 1))$$
 
 ### 9.3 其他
 
-- **主干网络。** SD3 和 FLUX 都把 U-Net 换成了 Transformer（MM-DiT，见[DiT 篇第 8 节](/deep-learning/dit/#8-后续发展)，见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)），文本 token 和图像 token 在同一个注意力里交互。Flow Matching 只决定训练目标和采样方式，和网络结构无关；本文的 Tiny U-Net 换成任意“输入 $$x_t, t$$、输出同形状速度”的网络都可以。
+- **主干网络。** SD3 和 FLUX 都把 U-Net 换成了 Transformer（MM-DiT，见[DiT 篇第 9 节](/deep-learning/dit/#9-后续发展)，见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)），文本 token 和图像 token 在同一个注意力里交互。Flow Matching 只决定训练目标和采样方式，和网络结构无关；本文的 Tiny U-Net 换成任意“输入 $$x_t, t$$、输出同形状速度”的网络都可以。
 - **latent 空间。** 和 [LDM](/deep-learning/latent-diffusion/) 一样，$$x_0$$ 是自编码器（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder)）的 latent，不是像素。SD3 的 latent 有 16 个通道（SD 1.5 是 4 个）。
 - **采样步数。** SD3 默认用 28 步 Euler；在线性路径上这就是 28 步 DDIM（[第 6.4 节](#64-线性路径上euler-一步就是-ddim-一步)）。
 - **引导蒸馏。** FLUX.1-dev 把 CFG 的 $$w$$ 当成一个输入（类似时间 $$t$$）蒸馏进网络，每步只需调用一次网络，不再需要两路；FLUX.1-schnell 进一步蒸馏到 1–4 步。

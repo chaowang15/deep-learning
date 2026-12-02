@@ -393,7 +393,7 @@ RoPE 虽然能算出任意位置的旋转，但**模型没有在超过训练长�
 
 ## 5. SwiGLU
 
-[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-常用激活函数)介绍过 GLU 门控和 SiLU 激活，Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流)）用的 GEGLU 也是同一类结构；这里讲 Llama 用的 SwiGLU。
+[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-常用激活函数)介绍过 GLU 门控和 SiLU 激活，Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）用的 GEGLU 也是同一类结构；这里讲 Llama 用的 SwiGLU。
 
 **GLU 的想法。** 普通 MLP 是 $$W_2\,\sigma(W_1 x)$$。门控线性单元（GLU）多一个矩阵，用它的输出经过激活函数当作“门”，逐元素地乘到另一路线性输出上，决定每一维放多少过去。Shazeer [[5]](#ref-5) 比较了多种激活函数的 GLU，发现用 Swish（也叫 SiLU，$$\mathrm{silu}(z) = z\,\sigma(z)$$，其中 $$\sigma(z) = 1/(1+e^{-z})$$ 是 sigmoid）的版本效果最好，称为 SwiGLU。SiLU 的形状和 GELU 很像：$$z$$ 很大时约等于 $$z$$，$$z$$ 很负时趋于 0，在 0 附近平滑过渡，负半轴有一个小小的下凹（最小值约 $$-0.28$$），不像 ReLU 那样在 0 处折断。公式是：
 

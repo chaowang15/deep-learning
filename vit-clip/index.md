@@ -54,8 +54,8 @@ ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer�
 ### 前置知识
 
 - **Transformer encoder**：self-attention、多头注意力、LayerNorm（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）、残差（见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)）和前馈网络。见 [Transformer](/deep-learning/transformer-study/)。ViT 只用 encoder；CLIP 的文本编码器也是 encoder 结构，但加了 causal mask（每个 token 只看自己和前面的 token，见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-因果掩码)）。
-- **Patchify**：把 $$p \times p$$ 的小块展平再线性映射成一个 token，等价于核大小和步长都为 $$p$$ 的卷积。见 [DiT 第 3.1 节](/deep-learning/dit/#31-patchify)。
-- **CLIP 在生成模型里的位置**：SD 1.x 用 CLIP ViT-L/14 的文本编码器把 prompt 变成 $$77 \times 768$$ 的向量，见 [Stable Diffusion 拆解第 2 节](/deep-learning/stable-diffusion/#2-文本编码tokenizer--clip)；IP-Adapter 用 CLIP 图像编码器提取参考图特征，见 [IP-Adapter 第 3 节](/deep-learning/ip-adapter/#3-结构和公式)。本文讲这两个编码器是怎样训练出来的、为什么它们的向量“懂画面”。
+- **Patchify**：把 $$p \times p$$ 的小块展平再线性映射成一个 token，等价于核大小和步长都为 $$p$$ 的卷积。见 [DiT 第 4.1 节](/deep-learning/dit/#41-patchify)。
+- **CLIP 在生成模型里的位置**：SD 1.x 用 CLIP ViT-L/14 的文本编码器把 prompt 变成 $$77 \times 768$$ 的向量，见 [Stable Diffusion 拆解第 3 节](/deep-learning/stable-diffusion/#3-文本编码tokenizer--clip)；IP-Adapter 用 CLIP 图像编码器提取参考图特征，见 [IP-Adapter 第 3 节](/deep-learning/ip-adapter/#3-结构和公式)。本文讲这两个编码器是怎样训练出来的、为什么它们的向量“懂画面”。
 - **交叉熵**（见[神经网络基础第 3.2 节](/deep-learning/nn-basics/#32-交叉熵与-one-hot)）**和 softmax**（见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)）：CLIP 的损失就是把相似度矩阵的每一行（和每一列）当作一个分类问题做交叉熵。
 
 ## 1. 背景
@@ -327,7 +327,7 @@ $$p$$ 的选择决定了 token 数：$$p$$ 减半，$$N$$ 变成 4 倍，注意�
 
 ViT 用的是**可学习的一维位置编码**：一个 $$(1+N) \times D$$ 的参数矩阵，随机初始化，和模型一起训练，直接加到 token 上。论文附录比较了四种方式：不加位置编码、一维可学习、二维可学习（行和列各一套，拼起来）、相对位置编码。不加位置编码明显更差（ImageNet 少样本评估约 61.4% 对 64.2%），而三种位置编码之间差别很小 [[1]](#ref-1)。论文的解释是：ViT 在 patch 的粒度上工作，$$14 \times 14$$ 的网格很小，模型从一维编码里也能学到二维的空间关系。[第 5.2 节](#52-位置编码学到了什么)会在小模型上看到这一点：学到的位置编码里，同一行、同一列的位置相似度更高。
 
-> **对比 DiT：** DiT 用的是**固定的**二维 sin-cos 位置编码（[DiT 第 3.2 节](/deep-learning/dit/#32-二维-sin-cos-位置编码)），不训练。生成模型经常要在不同分辨率之间切换，固定编码可以直接按新网格计算；现代 DiT（FLUX 等）进一步换成了二维 RoPE（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）。分类模型的 ViT 和 CLIP 用可学习编码。
+> **对比 DiT：** DiT 用的是**固定的**二维 sin-cos 位置编码（[DiT 第 4.2 节](/deep-learning/dit/#42-二维-sin-cos-位置编码)），不训练。生成模型经常要在不同分辨率之间切换，固定编码可以直接按新网格计算；现代 DiT（FLUX 等）进一步换成了二维 RoPE（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）。分类模型的 ViT 和 CLIP 用可学习编码。
 
 **换分辨率时的位置编码插值。** 可学习的位置编码和网格大小绑定：在 224 上训练的 ViT-B/16 有 $$14 \times 14$$ 个位置；在 384 上微调时网格变成 $$24 \times 24$$，原来的编码不够用。ViT 的做法是把 $$14 \times 14$$ 的编码当作一张 $$D$$ 通道的图，用二维插值放大到 $$24 \times 24$$（[CLS] 的编码单独保留）。这是 ViT 里除了切 patch 之外唯一用到二维结构的地方。CLIP ViT-L/14@336 也是这样从 224 的模型继续训练得到的。
 
@@ -545,7 +545,7 @@ class ImageEncoder(nn.Module):
 
 文本编码器是一个 12 层、宽度 512（ViT-L/14 版本为 768）、8 个头的 Transformer，结构和 GPT-2 类似 [[2]](#ref-2)：
 
-- **分词**：小写化的字节级 BPE（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-bpe-的训练)），词表 49408 个（包括起始符 `[SOT]` 和结束符 `[EOT]`），序列最长 77 个 token。超出截断；不足时 OpenAI 官方的 `clip.tokenize` 补 0，Hugging Face 的 `CLIPTokenizer`（SD 1.x 用的就是它，见[Stable Diffusion 拆解第 2.2 节](/deep-learning/stable-diffusion/#22-tokenizer77-个位置)）用 `[EOT]` 的 id 49407 补齐。`[EOT]` 是词表中下标最大的 token（49407）。
+- **分词**：小写化的字节级 BPE（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-bpe-的训练)），词表 49408 个（包括起始符 `[SOT]` 和结束符 `[EOT]`），序列最长 77 个 token。超出截断；不足时 OpenAI 官方的 `clip.tokenize` 补 0，Hugging Face 的 `CLIPTokenizer`（SD 1.x 用的就是它，见[Stable Diffusion 拆解第 3.3 节](/deep-learning/stable-diffusion/#33-tokenizer77-个位置)）用 `[EOT]` 的 id 49407 补齐。`[EOT]` 是词表中下标最大的 token（49407）。
 - **causal mask**：每个 token 只能看到自己和前面的 token。论文说保留它是为了以后可以加语言建模的目标；它带来的结果是，只有最后一个有效 token 看到了整句话。
 - **取 [EOT] 位置的输出**：经过最后的 LayerNorm（`ln_final`）后，取 `[EOT]` 位置的向量（因为 causal mask，只有它看到了全句），乘投影矩阵得到 $$E$$ 维的文本向量。
 
@@ -571,7 +571,7 @@ class TextEncoder(nn.Module):
 
 > **易错点：`ids.argmax(-1)` 找 [EOT] 的前提。** 官方代码用 `argmax` 找 `[EOT]` 的位置，依赖“`[EOT]` 是词表中下标最大的 token”。padding 也用 49407 时（Hugging Face 的分词器），`argmax` 返回第一个最大值的位置，仍然是真正的 `[EOT]`。自己换分词器（比如[第 5.3 节](#53-一个迷你-clip)的词级分词器）时，必须把 `[EOT]` 放在词表最后，否则取到的是别的 token 的输出，模型照样能训练，但效果变差，而且很难发现。
 
-> **易错点：Stable Diffusion 用的是逐 token 输出，不是这里的 $$E$$ 维向量。** SD 1.x 取的是 `ln_final` 之后全部 77 个位置的输出（$$77 \times 768$$），送给 U-Net 的 cross-attention（[Stable Diffusion 拆解第 2.3 节](/deep-learning/stable-diffusion/#23-clip-文本编码器保留全部-77-个向量)）；SD 2.x 用的是 OpenCLIP ViT-H 倒数第二层的输出。上面 `forward` 的最后一行（取 `[EOT]`、乘投影）只在对比训练和 SDXL 的 “pooled” 文本向量里用到。
+> **易错点：Stable Diffusion 用的是逐 token 输出，不是这里的 $$E$$ 维向量。** SD 1.x 取的是 `ln_final` 之后全部 77 个位置的输出（$$77 \times 768$$），送给 U-Net 的 cross-attention（[Stable Diffusion 拆解第 3.4 节](/deep-learning/stable-diffusion/#34-clip-文本编码器保留全部-77-个向量)）；SD 2.x 用的是 OpenCLIP ViT-H 倒数第二层的输出。上面 `forward` 的最后一行（取 `[EOT]`、乘投影）只在对比训练和 SDXL 的 “pooled” 文本向量里用到。
 
 ### 4.4 对称对比损失和可学习温度
 
@@ -710,7 +710,7 @@ CLIP 论文发现提示的写法影响很大 [[2]](#ref-2)：
 **结果：在所有数据量下 CNN 都更好，差距也没有随数据量缩小（约 5 个百分点）。** 这个实验没有复现 ViT 论文里“数据多了 ViT 追上并超过 CNN”的趋势，原因也很清楚：
 
 - **60k 张图离 ViT 的优势区间还差几个数量级。** ViT 论文里两者相当是在 ImageNet-21k（1400 万张）上，ViT 超过 ResNet 是在 JFT-300M（3 亿张）上。1k 到 60k 全部属于“数据少”的区间，在这个区间里卷积先验一直有用。
-- **ViT 不仅泛化差，而且没有训练充分。** 1k 张时，CNN 的训练准确率已经到 99.2%（几乎背下了训练集），测试仍有 83.9%；ViT 训练准确率只有 90.7%。6k、60k 时 ViT 的训练准确率（84%）也明显低于 CNN（90%–92%）。也就是说，同样 2000 步，ViT 连训练集都拟合得更慢：没有局部性先验，它需要先从数据中学会“相邻像素相关”，这本身就要花训练量。这和 [DiT 第 7.1 节](/deep-learning/dit/#71-dit-和-u-net)看到的现象一样：Transformer 起步慢，需要更多的训练。
+- **ViT 不仅泛化差，而且没有训练充分。** 1k 张时，CNN 的训练准确率已经到 99.2%（几乎背下了训练集），测试仍有 83.9%；ViT 训练准确率只有 90.7%。6k、60k 时 ViT 的训练准确率（84%）也明显低于 CNN（90%–92%）。也就是说，同样 2000 步，ViT 连训练集都拟合得更慢：没有局部性先验，它需要先从数据中学会“相邻像素相关”，这本身就要花训练量。这和 [DiT 第 8.1 节](/deep-learning/dit/#81-dit-和-u-net)看到的现象一样：Transformer 起步慢，需要更多的训练。
 - **ViT 每步更贵。** 在 CPU 上 ViT 每次运行约 250 秒，CNN 约 50 秒。
 
 所以这个实验能说明的是“数据少、训练短时 CNN 的先验是实打实的优势”，而不是 ViT 论文的主结论。要在 CPU 规模上看到 ViT 追上 CNN 是做不到的；论文的结论需要千万张以上的预训练数据。

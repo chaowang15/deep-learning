@@ -570,7 +570,7 @@ def sample_controlnet_ddim(model, cond, sched, num_steps=50, control_scale=1.0):
 
 ## 6. SD 1.5 上的精确 ControlNet
 
-Tiny 版和 SD 1.5 版只有三处不同：U-Net 是 latent 空间里 4 层的大 U-Net；条件图比 latent 大 8 倍，需要一个会下采样的条件编码器；残差不是 2 个，而是 12 + 1 个。下面的代码直接复用 [Stable Diffusion 篇第 6 节](/deep-learning/stable-diffusion/#6-精确的-sd-15-u-net逐模块实现)的 `SD15UNet` 和它的各个 block。 [[2]](#ref-2)
+Tiny 版和 SD 1.5 版只有三处不同：U-Net 是 latent 空间里 4 层的大 U-Net；条件图比 latent 大 8 倍，需要一个会下采样的条件编码器；残差不是 2 个，而是 12 + 1 个。下面的代码直接复用 [Stable Diffusion 篇第 7 节](/deep-learning/stable-diffusion/#7-精确的-sd-15-u-net逐模块实现)的 `SD15UNet` 和它的各个 block。 [[2]](#ref-2)
 
 ### 6.1 条件编码器：把 512×512 的条件图降到 64×64
 
@@ -606,7 +606,7 @@ class ControlNetConditioningEmbedding(nn.Module):
 
 ### 6.2 ControlNet 本体：13 个零卷积
 
-SD 1.5 的 U-Net 编码器往栈里压 12 条 skip（[SD 篇第 6.5 节](/deep-learning/stable-diffusion/#65-sd15downblock2-层存-23-条-skip)的表），ControlNet 就给每条 skip 配一个 1×1 零卷积，通道数一一对应，再给中间层配一个：
+SD 1.5 的 U-Net 编码器往栈里压 12 条 skip（[SD 篇第 7.5 节](/deep-learning/stable-diffusion/#75-sd15downblock2-层存-23-条-skip)的表），ControlNet 就给每条 skip 配一个 1×1 零卷积，通道数一一对应，再给中间层配一个：
 
 | 残差 | 来源（拷贝里的位置） | shape（512×512） |
 |---|---|---|
@@ -706,7 +706,7 @@ print(same)                                  # True：第 0 步和原 U-Net 完�
 > **易错点**
 >
 > 1. **条件图不进 VAE。** 条件图直接以像素形式（`[0, 1]`）进入 ControlNet 自己的条件编码器；只有目标图像要经过 VAE 编码成 latent。尺寸必须正好是 latent 的 8 倍，否则加到 `conv_in` 输出上时对不齐。
-> 2. **ControlNet 也看文本。** 拷贝里的 cross-attention（见[LDM 篇第 7.1 节](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)）照样接收 `encoder_hidden_states`。所以同一张边缘图，prompt 不同，残差也不同。
+> 2. **ControlNet 也看文本。** 拷贝里的 cross-attention（见[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)）照样接收 `encoder_hidden_states`。所以同一张边缘图，prompt 不同，残差也不同。
 > 3. **残差的个数、顺序、通道、分辨率必须和 U-Net 的 skip 一一对应。** 想换一个层数或通道不同的 base（例如 SDXL），ControlNet 必须从那个 base 重新复制、重新训练，不能只改 ControlNet 的配置。SD 1.5 的 ControlNet 也不能直接接到 SD 2.x 上（文本维度从 768 变成 1024）。
 > 4. **最低分辨率的 DownBlock 4 没有 attention，它的两个残差也来自 ResBlock**，这和 base U-Net 完全一致，因为拷贝就是照着它复制的。
 
@@ -826,7 +826,7 @@ out = pipe(
 
 ### 8.2 训练一步
 
-和 SD 的训练一步（[SD 篇第 7 节](/deep-learning/stable-diffusion/#7-训练一步)）相比，只多了 ControlNet 的前向，以及把它的输出传给冻结的 U-Net：
+和 SD 的训练一步（[SD 篇第 8 节](/deep-learning/stable-diffusion/#8-训练一步)）相比，只多了 ControlNet 的前向，以及把它的输出传给冻结的 U-Net：
 
 ```python
 import torch

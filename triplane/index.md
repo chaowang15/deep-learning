@@ -63,7 +63,7 @@ Triplane 是本文的重点之一：它把三维场景存成三张多通道的�
 - **位置编码和频谱偏置**：MLP 直接输入坐标学不到高频细节，NeRF 用正弦函数编码坐标，见[NeRF 篇第 4 节](/deep-learning/nerf/#4-位置编码)。[第 3.5 节](#35-和位置编码的关系)会把哈希编码和它对比。
 - **三维表示的总览**：点云、网格、体素、隐式表示、辐射场、Triplane、三维高斯的对比表见[三维基础篇第 6 节](/deep-learning/3d-basics/#6-三维场景的几种表示)。本文展开其中体素、Triplane 和介于两者之间的几种。
 - **低秩分解**：一个矩阵可以写成若干个秩一矩阵（列向量乘行向量）之和，截断 SVD 给出最好的低秩近似，见[数学基础第 11.4 节](/deep-learning/math-foundation/#114-svd-与低秩近似)。TensoRF 和 Triplane 都可以看成三维张量的低秩分解（[第 4 节](#4-张量分解tensorf)）。
-- **GAN 和 StyleGAN**：EG3D 是一个三维感知的 GAN，生成器是 StyleGAN2，见 [GAN 篇第 5.5 节](/deep-learning/generative-models-2-gan/#55-stylegan)。LRM 用 Transformer 的交叉注意力从图像特征生成 Triplane，见 [LDM 篇第 7.1 节](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)。
+- **GAN 和 StyleGAN**：EG3D 是一个三维感知的 GAN，生成器是 StyleGAN2，见 [GAN 篇第 5.5 节](/deep-learning/generative-models-2-gan/#55-stylegan)。LRM 用 Transformer 的交叉注意力从图像特征生成 Triplane，见 [LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)。
 
 ### 从“全存在 MLP 里”到“全存在网格里”
 

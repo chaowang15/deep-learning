@@ -472,7 +472,7 @@ def autoencoder_loss(model, x, kl_weight=1e-6):
     return rec + kl_weight * kl, rec, kl
 ```
 
-和 SD 的 VAE 对比：结构是一样的（卷积 + ResBlock + 下采样，出口给 $$2 \times$$ 通道的 $$\mu, \log\sigma^2$$），SD 的版本更深更宽（通道 128/256/512/512，$$f = 8$$，在最低分辨率还有一层自注意力，约 8400 万参数），并且用了完整的 L1 + LPIPS + PatchGAN 损失。在 Diffusers 里怎样调用 SD 的 VAE（`latent_dist`、`scaling_factor`）见 [SD 篇第 3.2 节](/deep-learning/stable-diffusion/#32-scaling-factor)。
+和 SD 的 VAE 对比：结构是一样的（卷积 + ResBlock + 下采样，出口给 $$2 \times$$ 通道的 $$\mu, \log\sigma^2$$），SD 的版本更深更宽（通道 128/256/512/512，$$f = 8$$，在最低分辨率还有一层自注意力，约 8400 万参数），并且用了完整的 L1 + LPIPS + PatchGAN 损失。在 Diffusers 里怎样调用 SD 的 VAE（`latent_dist`、`scaling_factor`）见 [SD 篇第 4.2 节](/deep-learning/stable-diffusion/#42-scaling-factor)。
 
 > **易错点（自编码器）**
 >
@@ -655,7 +655,7 @@ $$
 
 多头时把 $$d$$ 维拆成 $$h$$ 个头，每个头 $$d_h = d/h$$ 维，各自做上式再拼接、投影回 $$d_\epsilon^{(i)}$$ 维；单头时 $$d_h = d$$。注意力矩阵是 $$hw \times M$$。论文把投影写成左乘 $$W_Q^{(i)} \cdot \varphi_i(z_t)$$，这里按全站习惯写成右乘，两者只差一个转置。
 
-**Query 来自图像特征，Key 和 Value 来自条件**：每个空间位置去条件的 $$M$$ 个 token 里“查”自己需要的信息。输出和 $$\varphi_i(z_t)$$ 同形状，以残差（见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)）形式加回去。实际实现里它是 Transformer block 的一部分（self-attention → cross-attention → 前馈），完整代码见 [SD 篇第 5.5 节](/deep-learning/stable-diffusion/#55-spatial-cross-attention把文本注入特征图)和[第 6.2～6.4 节](/deep-learning/stable-diffusion/#62-多头注意力self-和-cross-是同一个类)。
+**Query 来自图像特征，Key 和 Value 来自条件**：每个空间位置去条件的 $$M$$ 个 token 里“查”自己需要的信息。输出和 $$\varphi_i(z_t)$$ 同形状，以残差（见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)）形式加回去。实际实现里它是 Transformer block 的一部分（self-attention → cross-attention → 前馈），完整代码见 [SD 篇第 6.5 节](/deep-learning/stable-diffusion/#65-spatial-cross-attention把文本注入特征图)和[第 7.2～6.4 节](/deep-learning/stable-diffusion/#72-多头注意力self-和-cross-是同一个类)。
 
 $$\tau_\theta$$ 随任务变化：
 
@@ -758,7 +758,7 @@ latent 不是什么抽象的语义向量：每个通道都是一张 $$8 \times 8
 
 > **易错点（实验）**
 >
-> 1. **分辨率要先对齐。** 28×28 下采样两次是 7×7，再进 U-Net 的下采样就不整除了；所以先补到 32×32 再编码。这里的 Tiny U-Net 要求 latent 边长能被它的下采样倍数整除，所以图像边长要是“自编码器下采样倍数 × U-Net 下采样倍数”的整数倍。Diffusers 里 SD 的 U-Net 上采样时按 skip 的尺寸对齐，官方 pipeline 只要求图像边长是 8 的倍数（见 [SD 篇第 5.7 节](/deep-learning/stable-diffusion/#57-拼成完整的-u-net)）。
+> 1. **分辨率要先对齐。** 28×28 下采样两次是 7×7，再进 U-Net 的下采样就不整除了；所以先补到 32×32 再编码。这里的 Tiny U-Net 要求 latent 边长能被它的下采样倍数整除，所以图像边长要是“自编码器下采样倍数 × U-Net 下采样倍数”的整数倍。Diffusers 里 SD 的 U-Net 上采样时按 skip 的尺寸对齐，官方 pipeline 只要求图像边长是 8 的倍数（见 [SD 篇第 6.7 节](/deep-learning/stable-diffusion/#67-拼成完整的-u-net)）。
 > 2. **latent 要缓存，不要每步重新编码。** 这里事先把 6 万张图的 $$(\mu, \log\sigma^2)$$ 算好存下来，训练时只做一次重参数化采样；否则每步都要过一次编码器，latent 版的速度优势会被吃掉一大块。
 > 3. **对照组要控制变量。** 同一个 U-Net、同样的步数、同样的采样设置，只换输入空间；否则速度和质量的差别说明不了问题。
 
@@ -801,7 +801,7 @@ LDM 的整条链路是 $$x \to z \to \tilde x$$。即使扩散模型完美地生
 ### 11.2 后来的发展
 
 - **更好的自编码器**：SDXL 重新训练了 VAE；SD 3、FLUX 把 latent 通道从 4 加到 16，显著改善了文字和细节的重建；
-- **换掉 U-Net**：DiT（见[DiT 篇第 2 节](/deep-learning/dit/#2-整体结构和前向过程)）及其后续（SD 3、FLUX、Sora 类视频模型）在同样的 latent 空间里用 Transformer 做去噪，“先压缩再扩散”的框架没变；
+- **换掉 U-Net**：DiT（见[DiT 篇第 3 节](/deep-learning/dit/#3-整体结构和前向过程)）及其后续（SD 3、FLUX、Sora 类视频模型）在同样的 latent 空间里用 Transformer 做去噪，“先压缩再扩散”的框架没变；
 - **视频**：时空自编码器把视频在时间和空间上一起压缩，再在 3D latent 里扩散；
 - **回到像素空间**：也有工作用更好的网络结构和训练技巧直接在像素空间做高分辨率扩散，以避开自编码器的瓶颈。
 

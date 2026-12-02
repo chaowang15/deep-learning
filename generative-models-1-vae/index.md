@@ -25,7 +25,7 @@ description: "VAE derivation (ELBO, reconstruction and KL terms), how the ELBO b
 
 # VAE 与 VQ-VAE：从推导到实现
 
-VAE 全称是 Variational AutoEncoder（变分自编码器），是针对普通 AutoEncoder（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder)）的改进：它让 latent code 服从一个已知的分布，从而既能重建输入，又能从这个分布里采样、生成新的数据。VQ-VAE 把连续的高斯 latent 换成一个离散的码本，是 VQGAN（见[GAN 篇第 5.6 节](/deep-learning/generative-models-2-gan/#56-vqgan)）、Latent Diffusion（见[LDM 篇第 3 节](/deep-learning/latent-diffusion/#3-论文的整体结构)）的 VQ 版本以及很多图像、视频 tokenizer 的基础。
+VAE 全称是 Variational AutoEncoder（变分自编码器），是针对普通 AutoEncoder（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder)）的改进：它让 latent code 服从一个已知的分布，从而既能重建输入，又能从这个分布里采样、生成新的数据。VQ-VAE 把连续的高斯 latent 换成一个离散的码本，是 VQGAN（见[GAN 篇第 5.6 节](/deep-learning/generative-models-2-gan/#56-vqgan)）、Latent Diffusion（见[LDM 篇第 4 节](/deep-learning/latent-diffusion/#4-论文的整体结构)）的 VQ 版本以及很多图像、视频 tokenizer 的基础。
 
 本文先从零讲 VAE 要解决什么问题、它的想法是什么（[第 1 节](#1-背景latent-空间的空白)），再从数学上说明为什么需要一个 Encoder（[第 3 节](#3-数学引子)），推导证据下界 ELBO（见[数学基础第 8.2 节](/deep-learning/math-foundation/#82-证据下界-elbo)）和最终的 loss（[第 4 节](#4-vae-原理推导)），然后给出完整的代码和实验（[第 5 节](#5-vae-代码实现)、[第 6 节](#6-vae-变种卷积-vae)），最后详细介绍 VQ-VAE（[第 7 节](#7-vq-vae离散的-latent)）和后续工作（[第 8 节](#8-后续工作)）。
 
@@ -732,7 +732,7 @@ class ConvVAE(nn.Module):
         return self.dec(self.fc_dec(z)), mu, logvar  # loss 与 5.3 节相同，像素求和时要先 flatten
 ```
 
-`ConvTranspose2d(k=4, s=2, p=1)` 正好把边长放大 2 倍，和 `Conv2d(k=4, s=2, p=1)` 的缩小一一对应。这里 latent 仍然是一个 $$d$$ 维向量：卷积只负责提取特征，最后仍要展平再经过全连接层得到 $$\mu, \log\sigma^2$$。Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流)）等模型里的 VAE 则把 latent 保留成一个小的特征图（例如 $$4 \times 64 \times 64$$），每个位置都有自己的 $$\mu, \log\sigma^2$$，KL 对所有位置和通道求和，见 [Latent Diffusion 篇](/deep-learning/latent-diffusion/)。
+`ConvTranspose2d(k=4, s=2, p=1)` 正好把边长放大 2 倍，和 `Conv2d(k=4, s=2, p=1)` 的缩小一一对应。这里 latent 仍然是一个 $$d$$ 维向量：卷积只负责提取特征，最后仍要展平再经过全连接层得到 $$\mu, \log\sigma^2$$。Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）等模型里的 VAE 则把 latent 保留成一个小的特征图（例如 $$4 \times 64 \times 64$$），每个位置都有自己的 $$\mu, \log\sigma^2$$，KL 对所有位置和通道求和，见 [Latent Diffusion 篇](/deep-learning/latent-diffusion/)。
 
 ## 7. VQ-VAE：离散的 latent
 
