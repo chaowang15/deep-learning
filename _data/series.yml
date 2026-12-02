@@ -109,6 +109,7 @@
   desc_en: "Generating textured 3D assets from text or a single image: from SDS distillation, multi-view diffusion and feed-forward reconstruction to native 3D latent generation trained directly on 3D data. Builds on the diffusion and 3D vision categories."
   posts:
     - /3dgen-overview/
+    - /3dgen-mesh/
 
 - name: "工程专题"
   name_en: "Engineering"

@@ -212,7 +212,16 @@
     - {term: "Janus 问题", en: "Janus problem", aka: ["Janus problem", "多面问题"], gloss: "用二维先验优化三维物体时，各视角都被推向最典型的正面，背面也长出一张脸。", home: "/3dgen-overview/#sec-3.6"}
     - {term: "多视角扩散", en: "multi-view diffusion", aka: ["multi-view diffusion"], gloss: "在三维数据的渲染图上微调二维扩散模型，以相机为条件，一次生成同一物体的多个互相一致的视角。", home: "/3dgen-overview/#sec-4"}
     - {term: "前馈重建", en: "feed-forward reconstruction", aka: ["feed-forward reconstruction"], gloss: "训练一个大网络，一次前向直接从一张或几张图像输出三维表示，不需要逐个物体优化。", home: "/3dgen-overview/#sec-5"}
-    - {term: "FlexiCubes", en: "", gloss: "可微的等值面提取方法：从网格上的 SDF 和可学习的权重得到 mesh，能直接光栅化并对顶点求梯度。", home: "/3dgen-overview/#sec-5.2"}
+    - {term: "FlexiCubes", en: "", gloss: "可微的等值面提取方法：在 Dual Marching Cubes 上给每个格子加插值、顶点和切分权重，从网格上的 SDF 得到 mesh，能直接光栅化并对顶点求梯度。", home: "/3dgen-mesh/#sec-5.7", also: ["/3dgen-overview/#sec-5.2"]}
+    - {term: "SDF", en: "signed distance function", aka: ["有符号距离函数", "signed distance function"], not_after: ["T"], gloss: "空间中每个点到表面的距离，物体里面取负号；梯度的模长为 1，在表面上就是法线，零等值面是表面。", home: "/3dgen-mesh/#sec-3.4"}
+    - {term: "TSDF", en: "truncated signed distance function", gloss: "截断到一个小范围内的 SDF：表面附近是精确距离，远处只剩内外信息。", home: "/3dgen-mesh/#sec-3.4"}
+    - {term: "UDF", en: "unsigned distance function", aka: ["无符号距离"], gloss: "只算到表面的距离、不分内外的距离场，对任何 mesh 都有定义，但零点处没有符号变化，难以直接提取表面。", home: "/3dgen-mesh/#sec-3.5"}
+    - {term: "watertight", en: "watertight mesh", aka: ["封闭化"], gloss: "表面没有洞、能分出明确内外的 mesh；SDF 和 occupancy 都需要封闭的数据。", home: "/3dgen-mesh/#sec-1.2", also: ["/3dgen-mesh/#sec-4.3"]}
+    - {term: "Marching Cubes", en: "", aka: ["marching cubes"], gloss: "按每个格子 8 个角点的符号查表、在网格边上线性插值放顶点，从网格上的场值得到封闭的三角形 mesh；不对齐网格的棱角会被磨圆。", home: "/3dgen-mesh/#sec-5.2"}
+    - {term: "Dual Contouring", en: "", aka: ["dual contouring"], gloss: "每个和表面相交的格子放一个顶点，位置由交点和法线组成的 QEF 决定，再把相交边周围的顶点连成四边形；能保留尖锐的棱角。", home: "/3dgen-mesh/#sec-5.4"}
+    - {term: "QEF", en: "quadratic error function", aka: ["二次误差函数"], gloss: "点到一组切平面距离的平方和；Dual Contouring 用它放顶点，秩 1、2、3 分别对应平面、棱和角。", home: "/3dgen-mesh/#sec-5.4"}
+    - {term: "DMTet", en: "Deep Marching Tetrahedra", gloss: "可形变的四面体网格加 Marching Tetrahedra：没有歧义、顶点对 SDF 可微，用于从 SDF 可微地得到 mesh。", home: "/3dgen-mesh/#sec-5.6"}
+    - {term: "O-Voxel", en: "", gloss: "TRELLIS.2 的稀疏体素表示：每个体素存对偶顶点、边相交标志和材质，直接从 mesh 计算，不经过任何场，能表示开放曲面。", home: "/3dgen-mesh/#sec-7.5"}
     - {term: "原生 3D latent", en: "native 3D latent", gloss: "用三维 VAE 把形状（和外观）压成 latent，再在 latent 上直接训练扩散或 flow matching 模型的三维生成方式。", home: "/3dgen-overview/#sec-6.1"}
     - {term: "vecset", en: "vector set latent", aka: ["VecSet"], gloss: "把形状编码成一组不带空间坐标的 latent 向量，查询点对它做交叉注意力得到 occupancy 或 SDF。", home: "/3dgen-overview/#sec-6.2"}
     - {term: "Objaverse", en: "", aka: ["Objaverse-XL"], gloss: "最大的公开三维资产数据集（约 82 万个，XL 版约 1000 万个），质量参差，需要清洗。", home: "/3dgen-overview/#sec-7.1"}
