@@ -329,3 +329,47 @@ $J build -q -d /tmp/site_en                              # 能构建、没有报
   - 代码里超过 95 字符的注释行改成上一行注释或缩短；ddpm-from-scratch 的 summary 缩短到 60 词以内；flow-matching 里几个 docstring 拆成两行，代码本身没有改。
   - 检查脚本：没有误报；`$$` 数量不一致都是我把公式符号写成了英文单词，已改正。
   - 我没有运行任何 Python 脚本或实验代码；只运行了 `check_translation.py`、`jekyll build`，以及对改过的画图脚本做 `ast.parse` 语法检查。
+
+### 批次 3b + 4（2026-12-01，分支 translate-batch-4）
+
+- 完成：score-sde, metrics, vit-clip, latent-diffusion, stable-diffusion, dit（各一个 `en: translate <slug>` 提交；`jekyll build` 无错误）。`check_translation.py` 除 stable-diffusion 外全部 ok；另有三个 `figs: FIG_LANG=en` 提交（score-sde、vit-clip、dit）。这批每篇由一个子代理翻译，主 agent 逐篇复查检查结果后提交。
+- 术语：
+  - 沿用 `_data/glossary.yml` 的 `en` 字段；表里没有的：预测-校正 predictor-corrector、方差爆炸/保持 variance exploding/preserving、转移核 transition kernel、概率流 ODE probability flow ODE、精确似然 exact likelihood、感知压缩/语义压缩 perceptual/semantic compression、缩放因子 scaling factor、对比损失 contrastive loss、双塔 two-tower / dual-encoder、提示集成 prompt ensembling、线性探针 linear probe、标签丢弃 label dropout、联合注意力 joint attention、双流/单流 double-stream/single-stream、门控 gate、空类别 null class。
+  - vit-clip 里“位置编码”译 position embedding（ViT 论文和 torchvision 的说法），和 transformer-study 的 positional encoding 不同。
+  - vit-clip 标题 “2020 年之前的视觉模型” 译成 “2020 and earlier: vision models before ViT”，因为检查脚本把开头的数字当节号，英文标题必须也以 “2020” 开头。
+  - “易错点”译 Pitfalls，“参考答案”译 Answers，其余栏目名同前几批。
+- SVG（都只按字符宽度估算，没有在浏览器里看，请重点看这些）：
+  - score-sde：图 2、图 3 的面板标题和右侧三个框的文字缩短过（如 “Reverse SDE: f − g²s, + noise”）。
+  - metrics：图 1、图 2 的面板标题缩短；“② Poor quality: off the data” 在 185 px 面板里最紧。
+  - vit-clip：第 2 张 SVG 底部图注约 150 字符，可能超出 760 的 viewBox；“+ position emb.” 在 x=-4 处可能偏紧；第 3 张（CLIP）的 “ViT, take [CLS] → proj.” 和底部说明靠近边缘。
+  - latent-diffusion：图 3 图例缩短、底部说明拆成两行（y≈460/470）；图 2 标签缩短。
+  - stable-diffusion：背景数据流图里 “divide by 0.18215 first”（110 px 宽的 VAE decoder 框）、“Two text conditions” 较紧，“CLIP text encoder”“Random latent noise”“Image caption” 靠近框边。
+  - dit：图 2 里 “split into β₁, γ₁, α₁, β₂, γ₂, α₂ (weights init. to 0)” 几乎填满 310 px 的框；“Input” 取代了 “输入 token”。
+- 含中文的图片文件（已加 `FIG_LANG=en` 开关，没有运行，只做 `ast.parse`；英文文章里的图片引用仍是 `xxx.png`，生成英文图后要改成 `xxx-en.png`）：
+
+  | 图片 | 脚本 | 类型 |
+  |---|---|---|
+  | assets/score-sde/toy_langevin.png, toy_score_error.png, toy_samplers.png, toy_paths.png | code/score/toy_figs.py | 需要训练产物：读 `/tmp/score_e1.pt`、`/tmp/score_paths.pt`（`toy_exp.py`）和 `toy_results.json` |
+  | assets/score-sde/fmnist_eta.png, fmnist_grid.png | code/score/fmnist_sde.py | 需要权重：读 `/tmp/unet_cont.pt`（`code/dit/train_unet_cont.py`）和 `/tmp/fmnist_clf.pt`；运行时会重写 `fmnist_results.json` |
+  | assets/vit-clip/data_size.png | code/vitclip/figs.py | 读已有结果：`data_size.json` |
+  | assets/vit-clip/clip_curves.png | code/vitclip/figs.py | 读已有结果：`clip_results.json` |
+  | assets/vit-clip/pos_embed_sim.png, clip_retrieval.png, clip_zeroshot_matrix.png | code/vitclip/figs.py | 需要权重：`/tmp/vit_60000.pt`、`/tmp/clip_tiny.pt`（`exp_data_size.py`、`exp_clip.py`，各约 4 分钟 CPU）；脚本会重写 `pos_embed_stats.json` |
+  | assets/dit/dit_vs_unet.png, dit_curves.png | code/dit/eval_figs.py | 需要权重：`/tmp/dit_*.pt`、`/tmp/flow_fmnist.pt`、`/tmp/fmnist_clf.pt`、`/tmp/unet_cont.pt`；脚本会重写 `eval_results.json` |
+  | assets/dit/dit_longer.png | code/dit/eval_longer.py | 同上（从 `eval_figs.py` 导入 `tr`/`figpath`） |
+  | assets/dit/dit_vs_unet_7500.png, dit_curves_7500.png | code/dit/eval_7500.py | 同上 |
+
+  - 没有中文的图：metrics 的 sets.png、sample_size.png、precision_recall.png 由 `code/metrics/metrics_exp.py` 生成，脚本里没有中文，不用改；latent-diffusion 的 4 张图由 `code/ldm/ldm.py` 生成，只用 `plt.imsave`，没有文字。
+  - 找不到脚本的图片：stable-diffusion 的 15 张（down_block、mid_block、up_block、schedule、time_res_block、spatial_cross_attention、unet_overview、sd15_*）都不是 `code/` 生成的；我只打开看了 schedule.png 和 time_res_block.png，两张都是英文。其余没有逐张打开。
+- 原文疑似有误（照原意翻译）：
+  - stable-diffusion 5.6 节：DownBlock/UpBlock 的图示描述和代码不一致（原文已说明以代码为准）；5.7 节 `unet_overview.png` 图注说图里 `x_skip4` 的 shape 画错（原文已说明）；6.5、6.6、6.8 节图注里有通道数和 UpBlock 编号对不上的说明（原文已说明）。
+  - stable-diffusion 4.2 节易错点 3 说“约 7%”（√ᾱ≈0.068），3.2 节易错点说方差大“30 倍”，实际 1/0.18215≈5.5 是标准差的倍数，答案 4 又说“5 倍”，几处数字口径不一致。
+  - metrics 8.2 节观察 5 说第一行所有指标“最好”，但那一行的 KID −0.07 和 precision 0.879 并不是严格最优；8.3 节说 KID 误差棒“约 0.5”，没有和数据核对。
+  - vit-clip 4.3 节 loss 下限约 2.96 只是估计值；2.7 节说论文的 L 参数量 307M 与实现差约 3M；4.1 节链到 “DiT 第 7.1 节”，没有核对该节存在。score-sde 8.4 节说 Tiny U-Net 训练到 7500 步引用 DiT 篇 7.1 节，也请核对。
+  - dit 7.1 节 “这个实验能说明什么” 与前一段 “这个对比的结论要打折扣” 内容有重复，两段都保留。
+- 其他：
+  - 检查脚本：stable-diffusion 有 4 个误报（代码块 3、5、18、20 是 ```` ```text ```` 块，里面是翻译过的说明文字/树状结构，脚本把它当代码改动）；已核对原文和译文，这几块只是翻译了文字。其余没有误报。
+  - 指向还没翻译的文章（ip-adapter、controlnet、llm-basics、llava、gpt2-to-llama、fast-video-diffusion、large-scale-training、consistency-models、glossary 等）的链接目前会 404，链接写成 `/deep-learning/en/<slug>/#sec-N`。
+  - 指向无编号标题的链接没有锚点：Stable Diffusion 篇“整体流程”、DDIM 篇和 DiT 篇的“背景”。
+  - latent-diffusion 里中文指向 SD 篇 6.2–6.4 节的链接合并成了一个 `#sec-6.2`。
+  - 代码里超过 95 字符的注释行已移到上一行或缩短，多个 docstring 拆成两行，代码本身没有改；`.permute(0, 3,\n 1, 2)` 的折行按原文保留。
+  - 我没有运行任何 Python 脚本或实验代码；只运行了 `check_translation.py`、`jekyll build`，以及对改过的画图脚本做 `ast.parse` 语法检查。
