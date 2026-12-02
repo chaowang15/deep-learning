@@ -23,7 +23,7 @@ description: "LLM fundamentals: next-token prediction, cross-entropy and perplex
 
 LLMs (large language models) such as ChatGPT, Claude and Llama do one thing, when you strip everything else away: **given the text so far, predict a probability distribution over the next token**. Sample one token from that distribution, append it to the input, predict the next one, and repeat. That loop produces an answer.
 
-The objective looks simple, but to predict well the model has to "know" grammar, facts, reasoning and the patterns of conversation. GPT-2 [[1]](#ref-1) and GPT-3 [[2]](#ref-2) found that if you apply this objective to a large enough Transformer (see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#sec-3.1)) and enough text, abilities such as translation, question answering and code writing appear, even though the model was never trained on any of them separately.
+The objective looks simple, but to predict well the model has to "know" grammar, facts, reasoning and the patterns of conversation. GPT-2 [[1]](#ref-1) and GPT-3 [[2]](#ref-2) found that if you apply this objective to a large enough Transformer (see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#31-the-transformer-flow-chart)) and enough text, abilities such as translation, question answering and code writing appear, even though the model was never trained on any of them separately.
 
 This post walks through every step of that route: how text becomes tokens, what the model looks like, how it is trained and sampled, how large the model and data should be, and how a model that "continues text" becomes an assistant that "follows instructions." The next post, [the GPT-2 post](/deep-learning/en/gpt2-from-scratch/), writes this model out in full and trains it.
 
@@ -55,10 +55,10 @@ This post is based mainly on the GPT-2 [[1]](#ref-1) and GPT-3 [[2]](#ref-2) pap
 
 ### Prerequisites
 
-- **Transformer**: self-attention, multi-head attention, encoder and decoder, masks during training. See [the Transformer post, Section 3](/deep-learning/en/transformer-study/#sec-3). This post uses the **decoder** part ([Section 3.8](/deep-learning/en/transformer-study/#sec-3.8)).
-- **Cross-entropy and softmax**: a classification network outputs logits, softmax turns them into probabilities, and cross-entropy is the training loss. See [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#sec-4).
-- **Maximum likelihood, entropy and KL divergence**: see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#sec-7) and [Section 8](/deep-learning/en/math-foundation/#sec-8).
-- **Residual connections, LayerNorm, AdamW**: see [the neural network basics post, Section 10](/deep-learning/en/nn-basics/#sec-10), [Section 11](/deep-learning/en/nn-basics/#sec-11) and [Section 7](/deep-learning/en/nn-basics/#sec-7).
+- **Transformer**: self-attention, multi-head attention, encoder and decoder, masks during training. See [the Transformer post, Section 3](/deep-learning/en/transformer-study/#3-the-transformer-architecture-and-its-flow). This post uses the **decoder** part ([Section 3.8](/deep-learning/en/transformer-study/#38-the-decoder-end-to-end)).
+- **Cross-entropy and softmax**: a classification network outputs logits, softmax turns them into probabilities, and cross-entropy is the training loss. See [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-output-layers-and-loss-functions).
+- **Maximum likelihood, entropy and KL divergence**: see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#7-information-theory-entropy-cross-entropy-and-kl-divergence) and [Section 8](/deep-learning/en/math-foundation/#8-maximum-likelihood-estimation).
+- **Residual connections, LayerNorm, AdamW**: see [the neural network basics post, Section 10](/deep-learning/en/nn-basics/#10-residual-connections), [Section 11](/deep-learning/en/nn-basics/#11-normalization) and [Section 7](/deep-learning/en/nn-basics/#7-optimizers-and-learning-rates).
 
 ## 1. Background
 
@@ -66,7 +66,7 @@ Type "the weather today" on a phone, and the keyboard's suggestion bar offers "i
 
 ### 1.1 What is a language model
 
-A **language model** assigns a probability $$p(x_1, \dots, x_T)$$ to a piece of text $$x_1, x_2, \dots, x_T$$. By the chain rule of probability (derived in [Section 3.1](#sec-3.1)), this probability can always be split into a product of "next token" conditional probabilities: the probability of the first token, times the probability of the second given the first, times the probability of the third given the first two, and so on.
+A **language model** assigns a probability $$p(x_1, \dots, x_T)$$ to a piece of text $$x_1, x_2, \dots, x_T$$. By the chain rule of probability (derived in [Section 3.1](#31-the-chain-rule)), this probability can always be split into a product of "next token" conditional probabilities: the probability of the first token, times the probability of the second given the first, times the probability of the third given the first two, and so on.
 
 So any model that can answer "given the context $$x_{<t}$$, what is the probability of the next token $$x_t$$" gives us two things at once:
 
@@ -101,15 +101,15 @@ So any model that can answer "given the context $$x_{<t}$$, what is the probabil
 <figcaption>Autoregressive generation. At each step the language model answers a single question: given the context, what is the probability distribution of the next token? Sample one token, append it to the context, and repeat.</figcaption>
 </figure>
 
-A token here is the basic unit of text. It can be a character, a word, or a "subword" in between ([Section 4](#sec-4)).
+A token here is the basic unit of text. It can be a character, a word, or a "subword" in between ([Section 4](#4-tokenization-turning-text-into-tokens)).
 
 ### 1.2 From n-grams to neural networks
 
-Early language models were **n-grams**: they look only at the previous $$n-1$$ tokens and estimate probabilities from counts in the training corpus. The problem is that as the context grows, most combinations never appear in the corpus, so their probabilities cannot be estimated (see the experiment in [Section 9.2](#sec-9.2)). Neural language models solve this with parameter sharing: similar contexts get similar representations, so combinations never seen before can still generalize. The Transformer lets the context grow to thousands or even millions of tokens.
+Early language models were **n-grams**: they look only at the previous $$n-1$$ tokens and estimate probabilities from counts in the training corpus. The problem is that as the context grows, most combinations never appear in the corpus, so their probabilities cannot be estimated (see the experiment in [Section 9.2](#92-n-gram-language-model)). Neural language models solve this with parameter sharing: similar contexts get similar representations, so combinations never seen before can still generalize. The Transformer lets the context grow to thousands or even millions of tokens.
 
 ### 1.3 How the post unfolds
 
-The whole route can be seen as a pipeline. Text is first **tokenized** into a token sequence ([Section 4](#sec-4)). The tokens go into a **decoder-only Transformer**, which outputs a distribution over the next token ([Section 5](#sec-5)). During training, cross-entropy maximizes the probability of real text ([Section 3](#sec-3)); during generation, we sample from the distribution ([Section 6](#sec-6)). On top of this, **scaling laws** answer how large the model and data should be ([Section 7](#sec-7)), and **SFT, RLHF and DPO** turn a model that "continues text" into an assistant that follows instructions ([Section 8](#sec-8)). Finally, a small tokenization and n-gram experiment on Tiny Shakespeare ([Section 9](#sec-9)) closes the post.
+The whole route can be seen as a pipeline. Text is first **tokenized** into a token sequence ([Section 4](#4-tokenization-turning-text-into-tokens)). The tokens go into a **decoder-only Transformer**, which outputs a distribution over the next token ([Section 5](#5-decoder-only-transformer)). During training, cross-entropy maximizes the probability of real text ([Section 3](#3-language-modeling-predicting-the-next-token)); during generation, we sample from the distribution ([Section 6](#6-generation-decoding-strategies)). On top of this, **scaling laws** answer how large the model and data should be ([Section 7](#7-scaling-laws-how-big-should-the-model-and-data-be)), and **SFT, RLHF and DPO** turn a model that "continues text" into an assistant that follows instructions ([Section 8](#8-from-a-pretrained-model-to-a-chat-assistant)). Finally, a small tokenization and n-gram experiment on Tiny Shakespeare ([Section 9](#9-experiments-tokenization-and-n-gram-language-models-on-tiny-shakespeare)) closes the post.
 
 After reading this post, you should be able to answer these questions: why the training loss of a language model is just the per-position cross-entropy, and what its initial value should be; how BPE splits text into tokens, and what quirks tokenization causes; how to estimate the parameter count and training compute of a GPT; how temperature, top-k and top-p change sampling; in what proportion model and data should grow; and how a pretrained model becomes a chat assistant step by step.
 
@@ -134,7 +134,7 @@ After reading this post, you should be able to answer these questions: why the t
 | $$C$$ | Training compute (FLOPs) | | |
 | $$\tau$$ | Sampling temperature | `temperature` | |
 
-**Indexing convention.** The output $$z_t$$ at position $$t$$ is used to predict the **next** token $$x_{t+1}$$. This is the easiest place to make a mistake when implementing a language model ([Section 3.3](#sec-3.3)). Before $$x_1$$ there is also a start token $$x_0$$ (BOS; GPT-2 uses `<|endoftext|>`), so for $$t = 1$$ we use its output $$z_0$$.
+**Indexing convention.** The output $$z_t$$ at position $$t$$ is used to predict the **next** token $$x_{t+1}$$. This is the easiest place to make a mistake when implementing a language model ([Section 3.3](#33-parallel-training-one-forward-pass-computes-t-losses)). Before $$x_1$$ there is also a start token $$x_0$$ (BOS; GPT-2 uses `<|endoftext|>`), so for $$t = 1$$ we use its output $$z_0$$.
 
 ## 3. Language modeling: predicting the next token
 
@@ -149,7 +149,7 @@ p_\theta(x_1, \dots, x_T) = \prod_{t=1}^{T} p_\theta(x_t \mid x_{<t})
 \tag{1}
 $$
 
-This step involves no approximation: any distribution over sequences can be factored this way. The model design only decides how the conditional probability $$p_\theta(x_t \mid x_{<t})$$ is computed. An n-gram looks only at the most recent $$n-1$$ tokens, an RNN (see [the neural network basics post, Section 13.2](/deep-learning/en/nn-basics/#sec-13.2)) compresses the context into a fixed-length vector, and a Transformer attends directly to all tokens in the context.
+This step involves no approximation: any distribution over sequences can be factored this way. The model design only decides how the conditional probability $$p_\theta(x_t \mid x_{<t})$$ is computed. An n-gram looks only at the most recent $$n-1$$ tokens, an RNN (see [the neural network basics post, Section 13.2](/deep-learning/en/nn-basics/#132-rnn)) compresses the context into a fixed-length vector, and a Transformer attends directly to all tokens in the context.
 
 ### 3.2 Training objective: cross-entropy and perplexity
 
@@ -175,7 +175,7 @@ $$
 $$
 
 - **Perplexity** (PPL): the equivalent "number of candidates per step."
-- **Bits per character** (bpc): converts the loss to bits and divides by the number of characters rather than tokens. Different tokenizers produce tokens of different lengths, so the per-token loss cannot be compared directly; once converted to a per-character figure, it can ([Section 9](#sec-9)).
+- **Bits per character** (bpc): converts the loss to bits and divides by the number of characters rather than tokens. Different tokenizers produce tokens of different lengths, so the per-token loss cannot be compared directly; once converted to a per-character figure, it can ([Section 9](#9-experiments-tokenization-and-n-gram-language-models-on-tiny-shakespeare)).
 
 #### Worked example
 
@@ -224,7 +224,7 @@ The loss is far below the uniform value $$\ln V$$, and the generated text looks 
 
 **Teacher forcing.** During training, the context $$x_{<t}$$ used to predict token $$t$$ consists of the **real** tokens from the training text, not tokens the model generated in earlier steps. It is as if a teacher stood beside the student and handed over the correct answer at every step, which is why this is called teacher forcing. Its advantage is that the input at every position is fixed, so there is no need to wait for the previous step to finish generating, and the loss at each position can be computed independently. The cost is that training and generation are not fully consistent: at generation time the context comes from the model itself, and once an earlier step goes wrong, the model faces a context it never saw in training, so errors can pile up (this is called exposure bias). In practice, when the model is large enough and the data is plentiful enough, the problem is not severe, so LLM pretraining all uses teacher forcing.
 
-An RNN (recurrent neural network) also uses teacher forcing during training, but its hidden state has to be updated step by step, so step $$t$$ must wait for step $$t-1$$ to finish. A Transformer uses the **causal mask** ([Section 5.2](#sec-5.2)) to guarantee that position $$t$$ can see only $$x_{\le t}$$, so a sequence of length $$T$$ yields $$T$$ predictions in one forward pass:
+An RNN (recurrent neural network) also uses teacher forcing during training, but its hidden state has to be updated step by step, so step $$t$$ must wait for step $$t-1$$ to finish. A Transformer uses the **causal mask** ([Section 5.2](#52-causal-mask)) to guarantee that position $$t$$ can see only $$x_{\le t}$$, so a sequence of length $$T$$ yields $$T$$ predictions in one forward pass:
 
 ```python
 # idx: a contiguous chunk of tokens, shape [B, T+1]
@@ -340,11 +340,11 @@ Tokenization is not an unimportant preprocessing step. Many "strange" LLM behavi
 
 ## 5. Decoder-only Transformer
 
-Almost all of today's LLMs are **decoder-only** Transformers: they keep only the decoder of the original Transformer, and drop the encoder and cross-attention (see [the Transformer post, Section 3.8.3](/deep-learning/en/transformer-study/#sec-3.8.3)). This section covers its structure, and how to estimate the parameter count and compute. For a complete code implementation, see the next post, [the GPT-2 post](/deep-learning/en/gpt2-from-scratch/).
+Almost all of today's LLMs are **decoder-only** Transformers: they keep only the decoder of the original Transformer, and drop the encoder and cross-attention (see [the Transformer post, Section 3.8.3](/deep-learning/en/transformer-study/#383-cross-attention)). This section covers its structure, and how to estimate the parameter count and compute. For a complete code implementation, see the next post, [the GPT-2 post](/deep-learning/en/gpt2-from-scratch/).
 
 ### 5.1 From encoder-decoder to decoder only
 
-The original Transformer ([the Transformer post, Section 3](/deep-learning/en/transformer-study/#sec-3)) was designed for machine translation: the encoder reads the source-language sentence, and the decoder generates the target language autoregressively while looking at the encoder's output (cross-attention).
+The original Transformer ([the Transformer post, Section 3](/deep-learning/en/transformer-study/#3-the-transformer-architecture-and-its-flow)) was designed for machine translation: the encoder reads the source-language sentence, and the decoder generates the target language autoregressively while looking at the encoder's output (cross-attention).
 
 A language model has no "source sentence," only a single sequence, so it needs only the decoder, and cross-attention goes away with the encoder. GPT (2018) was the first to do this. BERT ([Devlin et al., 2018](https://arxiv.org/abs/1810.04805)), released the same year, took another route: it keeps only the encoder, uses no causal mask, and is trained to guess words randomly masked out of a sentence (masked LM). Every position can see context on both the left and the right, which suits understanding tasks such as classification and extraction, but it does not model "the next token," so it cannot be used directly to generate text. What later experience showed is that the decoder-only structure is the simplest: any task can be written as "given the beginning, continue the rest," and it is the least troublesome to scale up.
 
@@ -404,7 +404,7 @@ $$
 
 ### 5.3 A block
 
-GPT-2's block is **pre-LN** (see [the GPT-2 post, Section 5.2](/deep-learning/en/gpt2-from-scratch/#sec-5.2)): LayerNorm goes before the sublayer, and the residual path has no normalization:
+GPT-2's block is **pre-LN** (see [the GPT-2 post, Section 5.2](/deep-learning/en/gpt2-from-scratch/#52-block-pre-ln-and-the-residual-stream)): LayerNorm goes before the sublayer, and the residual path has no normalization:
 
 <span id="eq-5"></span>
 
@@ -417,17 +417,17 @@ $$
 Here $$x$$ is the residual stream, with shape $$[B, T, d]$$ (no subscript, to distinguish it from the token $$x_t$$).
 
 - **Attention**: $$h$$ heads, each with dimension $$d_h = d/h$$, with the causal mask;
-- **MLP**: $$d \to 4d \to d$$, with GELU activation (see [the neural network basics post, Section 3.3](/deep-learning/en/nn-basics/#sec-3.3));
+- **MLP**: $$d \to 4d \to d$$, with GELU activation (see [the neural network basics post, Section 3.3](/deep-learning/en/nn-basics/#33-common-activation-functions));
 - After all blocks comes one more LayerNorm, followed by the output layer (LM head): $$z = \mathrm{LN}_f(x)\,W_E^\top$$, which maps hidden vectors to $$V$$-dimensional logits.
 
 **Why pre-LN rather than post-LN.** The original Transformer is post-LN: add first, then normalize, $$x \leftarrow \mathrm{LN}\big(x + \mathrm{Attn}(x)\big)$$. The two differ in whether there is a LayerNorm on the residual path:
 
 - **post-LN**: the output of every block goes through another LayerNorm, so from layer 1 to layer $$L$$ the signal and the backpropagated gradient must pass through $$L$$ LayerNorms in a row. With many layers, the gradient reaching layers near the input is small and training is very unstable early on. It requires careful learning-rate warmup to get started; otherwise the loss diverges.
-- **pre-LN**: LayerNorm acts only on the branch that feeds the sublayer, and the residual path itself is pure addition, $$x^{(L)} = x^{(0)} + \sum_\ell f_\ell(\cdot)$$. When we differentiate with respect to $$x^{(0)}$$, there is always an identity-matrix term, so the gradient can reach the bottom layers without decay (for this property of residual connections, see [the neural network basics post, Section 10](/deep-learning/en/nn-basics/#sec-10)). The price is that the magnitude of the residual stream grows with depth, so a final LayerNorm $$\mathrm{LN}_f$$ is added after all blocks.
+- **pre-LN**: LayerNorm acts only on the branch that feeds the sublayer, and the residual path itself is pure addition, $$x^{(L)} = x^{(0)} + \sum_\ell f_\ell(\cdot)$$. When we differentiate with respect to $$x^{(0)}$$, there is always an identity-matrix term, so the gradient can reach the bottom layers without decay (for this property of residual connections, see [the neural network basics post, Section 10](/deep-learning/en/nn-basics/#10-residual-connections)). The price is that the magnitude of the residual stream grows with depth, so a final LayerNorm $$\mathrm{LN}_f$$ is added after all blocks.
 
 Almost all LLMs since GPT-2 use pre-LN, because it remains easy to train at dozens or hundreds of layers.
 
-**Weight tying (see [the GPT-2 post, Section 6.1](/deep-learning/en/gpt2-from-scratch/#sec-6.1)).** The input token embedding $$W_E \in \mathbb{R}^{V \times d}$$ and the output layer use the same matrix: on input we take rows as vectors, and on output we take the inner product with each row to score tokens. In GPT-2 small it has 38.6 million parameters, 31% of the total. Sharing saves that many parameters, and usually works about as well.
+**Weight tying (see [the GPT-2 post, Section 6.1](/deep-learning/en/gpt2-from-scratch/#61-embeddings-weight-tying-and-the-forward-pass)).** The input token embedding $$W_E \in \mathbb{R}^{V \times d}$$ and the output layer use the same matrix: on input we take rows as vectors, and on output we take the inner product with each row to score tokens. In GPT-2 small it has 38.6 million parameters, 31% of the total. Sharing saves that many parameters, and usually works about as well.
 
 ### 5.4 Parameter count and compute
 
@@ -464,7 +464,7 @@ This is where "GPT-2 124M" comes from. Train it on 10 billion tokens, with $$N$$
 | GPT-2 XL | 2019 | 1.56 billion | 48 | 1600 | 1024 | WebText 40GB |
 | GPT-3 | 2020 | 175 billion | 96 | 12288 | 2048 | 300 billion |
 
-The four GPT-2 sizes (124 million, 355 million, 774 million and 1.56 billion parameters; for exact counts see [the background section of the GPT-2 post](/deep-learning/en/gpt2-from-scratch/#sec-1.2)) have exactly the same structure and differ only in $$L$$, $$d$$ and $$h$$. From GPT-2 to modern models such as Llama, the main structure has not changed; the changes are concentrated in a few components: RoPE position encoding, RMSNorm, the SwiGLU activation, grouped-query attention (GQA), and longer context. These are explained and implemented one by one in [From GPT-2 to Llama](/deep-learning/en/gpt2-to-llama/).
+The four GPT-2 sizes (124 million, 355 million, 774 million and 1.56 billion parameters; for exact counts see [the background section of the GPT-2 post](/deep-learning/en/gpt2-from-scratch/#12-what-gpt-2-is)) have exactly the same structure and differ only in $$L$$, $$d$$ and $$h$$. From GPT-2 to modern models such as Llama, the main structure has not changed; the changes are concentrated in a few components: RoPE position encoding, RMSNorm, the SwiGLU activation, grouped-query attention (GQA), and longer context. These are explained and implemented one by one in [From GPT-2 to Llama](/deep-learning/en/gpt2-to-llama/).
 
 ## 6. Generation: decoding strategies
 
@@ -623,7 +623,7 @@ $$
 
 - **The reward model** learns only the difference between the scores of two answers: people only need to compare rather than give absolute scores, and shifting all rewards by a constant does not change the result.
 - **PPO (see [the GRPO post, Section 4](/deep-learning/en/grpo/#sec-4))**: the reward is not differentiable with respect to the parameters, so we use the policy gradient **(see [the GRPO post, Section 3](/deep-learning/en/grpo/#sec-3))**, which raises the probability of answers scoring above a baseline and lowers it for those below. The baseline is estimated by a value network (from actor-critic methods); PPO's own contribution is **clipping**, which limits how much the policy can change in each update.
-- **The KL term** (for KL divergence see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#sec-7)): the reward model is reliable only near its training data, and without a constraint the policy exploits its loopholes (such as answers getting longer and longer). This is called **reward hacking**.
+- **The KL term** (for KL divergence see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#7-information-theory-entropy-cross-entropy-and-kl-divergence)): the reward model is reliable only near its training data, and without a constraint the policy exploits its loopholes (such as answers getting longer and longer). This is called **reward hacking**.
 
 The result for InstructGPT: people preferred the answers of the 1.3-billion-parameter RLHF model to those of the 175-billion-parameter GPT-3.
 
@@ -652,7 +652,7 @@ Almost all of the compute and knowledge comes from pretraining; post-training ch
 
 ## 9. Experiments: tokenization and n-gram language models on Tiny Shakespeare
 
-The data is Tiny Shakespeare (Shakespeare's plays, 1.115 million characters), with the first 90% for training and the last 10% for validation. The tokenizer is the byte-level BPE of Section 4 of this post (with GPT-2's regex pre-tokenization), learned on the training set up to 4096 tokens; smaller vocabularies take a prefix of the merge list. With a vocabulary of 1024, the training set is 411,158 tokens and the validation set is 49,416 tokens (this is the tokenization used in [Section 12 of the GPT-2 post](/deep-learning/en/gpt2-from-scratch/#sec-12)). All experiments take about 1 minute on a CPU.
+The data is Tiny Shakespeare (Shakespeare's plays, 1.115 million characters), with the first 90% for training and the last 10% for validation. The tokenizer is the byte-level BPE of Section 4 of this post (with GPT-2's regex pre-tokenization), learned on the training set up to 4096 tokens; smaller vocabularies take a prefix of the merge list. With a vocabulary of 1024, the training set is 411,158 tokens and the validation set is 49,416 tokens (this is the tokenization used in [Section 12 of the GPT-2 post](/deep-learning/en/gpt2-from-scratch/#12-experiments-training-a-small-gpt-on-tiny-shakespeare)). All experiments take about 1 minute on a CPU.
 
 ![BPE vocabulary size and sequence length; training and validation loss of n-gram language models](/deep-learning/assets/llm-basics/bpe_ngram.png)
 
@@ -678,8 +678,8 @@ Estimate the probability of the next token from counts of the previous $$n-1$$ t
 | BPE-1024, validation | 3.65 | **2.63** | 2.84 | 3.44 | 3.85 | 4.07 |
 
 1. **The longer the context, the lower the training loss, but the validation loss first falls and then rises.** The byte-level model is best on validation at $$n = 4$$ (looking at the previous 3 characters), and BPE is best at $$n = 2$$ (looking at the previous 1 token). For longer contexts, most combinations appear only once or twice in the training set; the model is just memorizing the training set, and on new combinations it can only guess through smoothing. This is the fundamental limitation of n-grams: **they cannot share statistics between similar contexts**.
-2. **BPE lets the same $$n$$ cover longer text**: a BPE token is about 2.3 characters on average, so BPE's 2-gram is already about as good as the byte-level 4-gram. But BPE also has many more combinations, so overfitting (see [the neural network basics post, Section 8.1](/deep-learning/en/nn-basics/#sec-8.1)) sets in earlier.
-3. **The best n-gram is about 2.6 bpc.** In [Section 12 of the GPT-2 post](/deep-learning/en/gpt2-from-scratch/#sec-12), a small GPT with 2.9 million parameters trained on the same data reaches 2.20 bpc on the validation set: a neural network generalizes from "contexts it has seen" to "similar contexts," which is exactly what an n-gram cannot do.
+2. **BPE lets the same $$n$$ cover longer text**: a BPE token is about 2.3 characters on average, so BPE's 2-gram is already about as good as the byte-level 4-gram. But BPE also has many more combinations, so overfitting (see [the neural network basics post, Section 8.1](/deep-learning/en/nn-basics/#81-underfitting-overfitting-and-generalization)) sets in earlier.
+3. **The best n-gram is about 2.6 bpc.** In [Section 12 of the GPT-2 post](/deep-learning/en/gpt2-from-scratch/#12-experiments-training-a-small-gpt-on-tiny-shakespeare), a small GPT with 2.9 million parameters trained on the same data reaches 2.20 bpc on the validation set: a neural network generalizes from "contexts it has seen" to "similar contexts," which is exactly what an n-gram cannot do.
 
 ### 9.3 Sampling
 
@@ -735,7 +735,7 @@ Each passage looks like Shakespeare locally but is incoherent as a whole; the lo
 6. Count all adjacent pairs, merge the most frequent pair into a new token, and record the rule. When encoding, apply the merges in the order they were learned; otherwise the split differs from the one in training, and the same text is encoded as a token sequence the model has never seen.
 7. Byte level guarantees that any text can be represented, with no out-of-vocabulary words, and the base vocabulary is only 256. Pre-tokenization keeps merges from crossing the boundaries of words, numbers and punctuation, avoiding redundant tokens such as `dog.` and `dog!`.
 8. Counting letters in a word (the model sees subword IDs, not letters); arithmetic (numbers are split into pieces of uneven length); other languages need more tokens; a trailing space in the prompt changes the split.
-9. pre-LN puts LayerNorm before the sublayer, so the residual path is a pure identity map; post-LN normalizes after the residual addition. In pre-LN the gradient can flow straight down to the bottom layers along the identity path, so deep networks train more stably and depend less on learning-rate warmup (see [the neural network basics post, Section 7.2](/deep-learning/en/nn-basics/#sec-7.2)).
+9. pre-LN puts LayerNorm before the sublayer, so the residual path is a pure identity map; post-LN normalizes after the residual addition. In pre-LN the gradient can flow straight down to the bottom layers along the identity path, so deep networks train more stably and depend less on learning-rate warmup (see [the neural network basics post, Section 7.2](/deep-learning/en/nn-basics/#72-learning-rate-schedules)).
 10. Attention has four $$d \times d$$ matrices $$W_Q, W_K, W_V, W_O$$, for $$4d^2$$; the MLP has two matrices, $$d \times 4d$$ and $$4d \times d$$, for $$8d^2$$. In the forward pass each parameter does one multiply-add per token, that is $$2N$$ FLOPs; the backward pass computes one gradient for the activations and one for the weights, about $$4N$$; the total is $$6N$$ per token, multiplied by $$D$$.
 11. Temperature scales the logits and controls how sharp the distribution is; top-k keeps only the $$k$$ most likely tokens; top-p keeps the smallest set whose cumulative probability reaches $$p$$. The number of candidates in top-p adapts to the distribution: when it is sharp only a few are kept, and when it is flat more are kept.
 12. The loss is multiplied by $$2^{-0.076} \approx 0.95$$, a drop of about 5%. A power law is a straight line on log-log axes; fitting the line with a batch of small models lets us predict the loss of a large model before training it, and so decide how much scale to invest.

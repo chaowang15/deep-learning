@@ -67,13 +67,16 @@
 
 - name: "视频与数字人"
   name_en: "Video and avatars"
-  desc: "实时视频扩散的关键技术、Meta Muse 案例解析，以及开源实时数字人架构与音频驱动口型同步的深度拆解。"
-  desc_en: "Key techniques for real-time video diffusion, a case study of Meta Muse, and deep dives into open-source streaming avatar architectures and audio-driven lip sync."
+  desc: "实时视频扩散的关键技术、Meta Muse 案例解析，以及从开源流式架构、音频口型同步、个人视频定制微调、半身手部动作到端到端实时交互系统的完整数字人路线。"
+  desc_en: "Key techniques for real-time video diffusion, a case study of Meta Muse, and a complete series on building personalized real-time avatars: open streaming architectures, audio-driven lip sync, personal video fine-tuning, upper-body gestures, and end-to-end systems."
   posts:
     - /fast-video-diffusion/
     - /muse-realtime-avatar/
     - /realtime-avatar-open-arch/
     - /audio-driven-lipsync/
+    - /personal-avatar-finetuning/
+    - /upper-body-hand-avatar/
+    - /realtime-avatar-system/
 
 - name: "LLM"
   name_en: "LLM"

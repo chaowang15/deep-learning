@@ -215,7 +215,7 @@ $J build -q -d /tmp/site_en                              # 能构建、没有报
 | 3b | score-sde, metrics（完成） |
 | 4 | vit-clip, latent-diffusion, stable-diffusion, dit（完成） |
 | 5 | lora, controlnet, t2i-adapter, ip-adapter, consistency-models（完成） |
-| 6 | fast-video-diffusion, muse-realtime-avatar, llm-basics, gpt2-from-scratch |
+| 6 | fast-video-diffusion, muse-realtime-avatar, llm-basics, gpt2-from-scratch（完成） |
 | 7 | gpt2-to-llama, sft-dpo, grpo, moe, llava |
 | 8 | 3d-basics, 3d-animation, nerf, 3dgs, triplane |
 | 9 | large-scale-training, efficient-inference |
@@ -399,4 +399,16 @@ $J build -q -d /tmp/site_en                              # 能构建、没有报
     - `assets/consistency-models/fmnist_samples.png`（`code/consistency/eval_fmnist.py`，需 `/tmp/cm_cd.pt` 等权重）
 - 原文小修：顺手修正了 `controlnet/index.md` 第 13 节自检第 10 题的笔误 “T3I-Adapter 篇” → “T2I-Adapter 篇”。
 - 剩余 404 链接（均指向尚未翻译的后续批次文章）：`fast-video-diffusion`（3 处）、`large-scale-training`（4 处）、`efficient-inference`（1 处）。
+
+### 批次 6（2026-12-02，独立 worktree 并行合并）
+
+- 完成：fast-video-diffusion, muse-realtime-avatar（HTML 版）, llm-basics, gpt2-from-scratch（各一个 `en: translate <slug>` 提交；`check_translation.py` 除 `llm-basics` 第 6 块上下文学习 prompt 示例误报外全部 ok；已运行 `resolve_section_links.py` 解析所有已翻译页面锚点）。
+- 含中文的图片文件：4 篇均无含中文的 matplotlib 图（`fast-video-diffusion`、`muse-realtime-avatar` 全为内联 SVG；`llm-basics` 的 `bpe_ngram.png` 和 `gpt2-from-scratch` 的 `train_curve.png` 标签本来就是英文）。
+- SVG（按字符宽度估算，待后续浏览器抽查）：
+  - fast-video-diffusion：图 3 说明句偏长。
+  - muse-realtime-avatar：图 1/2/4/5 部分框内文字偏紧，已缩短并拆行。
+  - llm-basics、gpt2-from-scratch：各两张 SVG，部分长标签偏紧。
+- 原文小修：修正了 `gpt2-from-scratch` 中英文前置知识里神经网络基础节号“5、6、9、10” → “6、7、10、11”（与锚点一致）。
+- 已知例外：`llm-basics` 第 8.1 节上下文学习示例（无语言标记的代码块 6）从英译中换成 GPT-3 论文原版英译法示例，触发 `check_translation.py` 单条误报。
+
 

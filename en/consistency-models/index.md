@@ -59,7 +59,7 @@ This post mainly follows the original consistency models paper [[1]](#ref-1), it
 - **Straight-line paths and velocity fields** $$x_t = (1-t)x_0 + t\epsilon$$ and $$dx/dt = v(x_t, t)$$, and how Reflow straightens trajectories to enable one-step generation: see [the flow matching post, Section 4](/deep-learning/en/flow-matching/#4-flow-matching) and [Section 5](/deep-learning/en/flow-matching/#5-rectified-flow-straight-paths-and-reflow). The experiments here use the network trained in the flow matching post as the teacher.
 - **DDIM**: deterministic ODE sampling cuts the number of steps from thousands to a few dozen. See [the DDIM post](/deep-learning/en/ddim/).
 - **CFG** (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg)): $$\hat v_u + w(\hat v_c - \hat v_u)$$, see [the flow matching post, Section 7.3](/deep-learning/en/flow-matching/#73-sampling-euler-heun-and-cfg). It makes every step cost two network calls.
-- **Another family of distillation methods, DMD** (distribution matching distillation): see [the real-time video diffusion post](/deep-learning/en/fast-video-diffusion/#sec-4).
+- **Another family of distillation methods, DMD** (distribution matching distillation): see [the real-time video diffusion post](/deep-learning/en/fast-video-diffusion/#4-dmd-distribution-matching-distillation).
 
 ## 1. Background
 
@@ -75,7 +75,7 @@ The sampling cost of a diffusion model = number of steps × network calls per st
 | **Consistency models** | Directly learn the map "any point → trajectory endpoint" | 1–4 | One-step quality is below the multistep teacher |
 | Distribution matching / adversarial | DMD, ADD (SDXL-Turbo): only require the student's output distribution to match the data, with no pointwise correspondence | 1–4 | More complex training; needs extra networks |
 
-The first three routes all try to "solve the same ODE faster", and so do consistency models: they still learn the endpoint map of the teacher's ODE, just without integrating step by step. The last route gives up pointwise correspondence and matches only distributions, so the student can even beat the teacher (see [the DMD section of the real-time video diffusion post](/deep-learning/en/fast-video-diffusion/#sec-4)).
+The first three routes all try to "solve the same ODE faster", and so do consistency models: they still learn the endpoint map of the teacher's ODE, just without integrating step by step. The last route gives up pointwise correspondence and matches only distributions, so the student can even beat the teacher (see [the DMD section of the real-time video diffusion post](/deep-learning/en/fast-video-diffusion/#4-dmd-distribution-matching-distillation)).
 
 ### 1.2 The consistency function
 
@@ -363,7 +363,7 @@ The teacher step in the FashionMNIST experiment of this post is also written in 
 | sCM [[5]](#ref-5) | Continuous-time ($$N \to \infty$$) consistency models | As $$\Delta t \to 0$$, the discrete loss becomes a constraint on the time derivative of $$f_\theta$$ along the trajectory. With a new path parameterization (TrigFlow) and several tricks for stable training, it scales to 1.5B parameters and reaches a two-step FID of 1.88 on ImageNet 512×512 |
 | Consistency trajectory models (CTM) | Learn jumps between arbitrary times $$t \to s$$, not only to the endpoint | Consistency models (jump only to 0) and ODE solvers (take only a small step) are its two extremes |
 | MeanFlow | Directly learn the average velocity over an interval | As [Section 3.2](#32-parameterization-making-the-boundary-condition-hold-automatically) noted, $$F_\theta$$ is the average velocity over $$[0, t]$$. MeanFlow generalizes it to any interval $$[r, t]$$ and replaces the target network with an identity |
-| Distribution matching (DMD), adversarial (ADD) | No pointwise correspondence | Only require the student's output distribution to match the teacher's (or the data's); see [the real-time video diffusion post](/deep-learning/en/fast-video-diffusion/#sec-4) |
+| Distribution matching (DMD), adversarial (ADD) | No pointwise correspondence | Only require the student's output distribution to match the teacher's (or the data's); see [the real-time video diffusion post](/deep-learning/en/fast-video-diffusion/#4-dmd-distribution-matching-distillation) |
 
 Real systems often combine these methods. For example, first run consistency distillation to get a few-step student, then fine-tune it with a distribution matching or adversarial loss to recover the detail lost in one-step generation.
 

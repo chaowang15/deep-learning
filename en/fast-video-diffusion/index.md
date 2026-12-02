@@ -42,9 +42,9 @@ description: "Key techniques behind real-time video diffusion (e.g. Meta Muse re
 
 # Real-time video diffusion: DMD, Self-Forcing and inference acceleration
 
-Video diffusion models already produce good quality, but they usually need dozens of denoising steps. Each step also costs one or two extra network calls for CFG (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#sec-10.2)), and the whole clip is generated at once, so playback cannot start until everything is finished. Real-time video (for example a conversational avatar) has to **play while it generates**, and each frame can only afford a few network calls.
+Video diffusion models already produce good quality, but they usually need dozens of denoising steps. Each step also costs one or two extra network calls for CFG (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg)), and the whole clip is generated at once, so playback cannot start until everything is finished. Real-time video (for example a conversational avatar) has to **play while it generates**, and each frame can only afford a few network calls.
 
-Meta's Muse realtime avatar (see [the Muse post](/deep-learning/en/muse-realtime-avatar/)) is a typical example. It distills a bidirectional video model with 40 steps and three-way CFG (the teacher) into a block-causal model with 2 steps and no CFG (the student), then adds 4-bit quantization (see [the efficient inference post, Section 6](/deep-learning/en/efficient-inference/#sec-6)) and CUDA Graph to reach 25 fps on a single GB200. Its blog post names self-forcing, distribution matching distillation (DMD), CFG, the Diffusion Transformer (DiT, see [the DiT post, Section 3](/deep-learning/en/dit/#sec-3)), 4-bit quantization-aware training and CUDA Graph, but cites no papers. This post explains these techniques one by one: what problem each solves, what the core formulas are, and what each costs.
+Meta's Muse realtime avatar (see [the Muse post](/deep-learning/en/muse-realtime-avatar/)) is a typical example. It distills a bidirectional video model with 40 steps and three-way CFG (the teacher) into a block-causal model with 2 steps and no CFG (the student), then adds 4-bit quantization (see [the efficient inference post, Section 6](/deep-learning/en/efficient-inference/#sec-6)) and CUDA Graph to reach 25 fps on a single GB200. Its blog post names self-forcing, distribution matching distillation (DMD), CFG, the Diffusion Transformer (DiT, see [the DiT post, Section 3](/deep-learning/en/dit/#3-overall-structure-and-forward-pass)), 4-bit quantization-aware training and CUDA Graph, but cites no papers. This post explains these techniques one by one: what problem each solves, what the core formulas are, and what each costs.
 
 ## References
 
@@ -104,11 +104,11 @@ This post mainly follows two papers on distribution matching distillation, DMD [
 
 ### Prerequisites
 
-- **CFG**: $$\hat v = v_u + w(v_c - v_u)$$, which needs two network calls per step, one conditional and one unconditional. See [the flow matching post, Section 7.3](/deep-learning/en/flow-matching/#sec-7.3) and [the Stable Diffusion post, Section 9](/deep-learning/en/stable-diffusion/#sec-9).
-- **Score and Tweedie's formula**: the clean sample $$\hat x_0$$ predicted by a denoising network can be converted into the score $$\nabla_x\log p_t(x)$$. The DMD gradient is exactly the difference of two scores. See [the math foundations post, Section 10.4](/deep-learning/en/math-foundation/#sec-10.4) and [the score SDE post, Section 3.2](/deep-learning/en/score-sde/#sec-3.2).
-- **Reverse KL**: $$\mathrm{KL}(q\,\Vert\,p)$$ tends to "lock onto" a few modes, giving sharp samples but lower diversity. See [the math foundations post, Section 7.3](/deep-learning/en/math-foundation/#sec-7.3).
+- **CFG**: $$\hat v = v_u + w(v_c - v_u)$$, which needs two network calls per step, one conditional and one unconditional. See [the flow matching post, Section 7.3](/deep-learning/en/flow-matching/#73-sampling-euler-heun-and-cfg) and [the Stable Diffusion post, Section 9](/deep-learning/en/stable-diffusion/#9-full-inference-and-cfg).
+- **Score and Tweedie's formula**: the clean sample $$\hat x_0$$ predicted by a denoising network can be converted into the score $$\nabla_x\log p_t(x)$$. The DMD gradient is exactly the difference of two scores. See [the math foundations post, Section 10.4](/deep-learning/en/math-foundation/#104-tweedies-formula-predicting-the-noise-is-equivalent-to-estimating-the-score) and [the score SDE post, Section 3.2](/deep-learning/en/score-sde/#32-denoising-score-matching).
+- **Reverse KL**: $$\mathrm{KL}(q\,\Vert\,p)$$ tends to "lock onto" a few modes, giving sharp samples but lower diversity. See [the math foundations post, Section 7.3](/deep-learning/en/math-foundation/#73-forward-kl-versus-reverse-kl).
 - **Few-step methods along the trajectory**: progressive distillation, Reflow and consistency models; see [the consistency models post](/deep-learning/en/consistency-models/). DMD takes a different route: it does not require pointwise correspondence and only matches distributions.
-- **Backbone**: video models are generally "spatiotemporal VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#sec-4)) + DiT + flow matching", for example Meta Movie Gen ([arXiv:2410.13720](https://arxiv.org/abs/2410.13720)) and Wan ([arXiv:2503.20314](https://arxiv.org/abs/2503.20314)). See [the DiT post](/deep-learning/en/dit/) and [the flow matching post](/deep-learning/en/flow-matching/).
+- **Backbone**: video models are generally "spatiotemporal VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#4-the-vae-derivation)) + DiT + flow matching", for example Meta Movie Gen ([arXiv:2410.13720](https://arxiv.org/abs/2410.13720)) and Wan ([arXiv:2503.20314](https://arxiv.org/abs/2503.20314)). See [the DiT post](/deep-learning/en/dit/) and [the flow matching post](/deep-learning/en/flow-matching/).
 - **KV cache and FlashAttention**: see [the efficient inference post, Section 3](/deep-learning/en/efficient-inference/#sec-3) and [Section 4](/deep-learning/en/efficient-inference/#sec-4). Causal video models bring the KV cache back into diffusion models.
 
 ## 1. Background
@@ -120,11 +120,11 @@ Take Muse as an example (the numbers come from its blog post). The output is 25 
 | | Teacher | Student |
 |---|---|---|
 | Denoising steps | 40 | 2 |
-| Network calls per step | 3 (three-way CFG, [Section 3.2](#sec-3.2)) | 1 (CFG is distilled into the model) |
+| Network calls per step | 3 (three-way CFG, [Section 3.2](#32-multi-condition-cfg)) | 1 (CFG is distilled into the model) |
 | Network calls per block | 120 | 2 |
 | Generation mode | Bidirectional: the whole clip is generated together, and playback waits for all of it | Block-causal: generate a block, play a block, with history in the KV cache |
 
-The number of network calls drops by 60 times; that is the contribution of distillation. The remaining question, how fast each call can be, is answered by 4-bit quantization, CUDA Graph and fused kernels ([Section 8](#sec-8)); Muse reports another 8 times higher throughput than a 2-step BF16 baseline (for BF16, see [the large-scale training post, Section 3.2](/deep-learning/en/large-scale-training/#sec-3.2)). Moving from bidirectional to causal generation is what allows the first-frame latency to drop below one second ([Section 6](#sec-6)).
+The number of network calls drops by 60 times; that is the contribution of distillation. The remaining question, how fast each call can be, is answered by 4-bit quantization, CUDA Graph and fused kernels ([Section 8](#8-inference-acceleration-4-bit-quantization-cuda-graph-and-fused-kernels)); Muse reports another 8 times higher throughput than a 2-step BF16 baseline (for BF16, see [the large-scale training post, Section 3.2](/deep-learning/en/large-scale-training/#sec-3.2)). Moving from bidirectional to causal generation is what allows the first-frame latency to drop below one second ([Section 6](#6-causal-video-diffusion-diffusion-forcing-and-causvid)).
 
 So real-time video has three problems to solve, and this post follows them in this order:
 
@@ -136,16 +136,16 @@ So real-time video has three problems to solve, and this post follows them in th
 
 The compute budget above has four terms we can save on: network calls per step, denoising steps, generation mode (whole clip or block by block), and the time per call. The sections of this post line up with these terms. Here is a one- or two-sentence summary of each, in the order of the text.
 
-- **CFG and CFG distillation** ([Section 3](#sec-3)): saves "network calls per step". Multi-condition CFG needs 3 calls per step; after the guidance is distilled into the model, the student needs only 1 call per step.
-- **DMD** ([Section 4](#sec-4)): saves "denoising steps". It does not ask the student to imitate the teacher pointwise, only to produce the same output distribution; the gradient comes from the difference of two scores, so 40 steps can be compressed to 2.
-- **DMD2 and related methods** ([Section 5](#sec-5)): also about "denoising steps", as an improvement on DMD. It removes the regression loss, which requires generating a large number of paired samples offline, so a few-step student trains more stably and can use 2–4 steps.
-- **Diffusion Forcing and CausVid** ([Section 6](#sec-6)): saves the waiting caused by the "generation mode". They turn a bidirectional model into a block-causal one, so a block can be played as soon as it is generated, with history in the KV cache; the first-frame latency drops from 219 seconds to about 1.3 seconds.
-- **Self-Forcing** ([Section 7](#sec-7)): does not save compute directly, but protects what has been saved. Errors accumulate during block-by-block generation, so we roll out the way inference does already during training; only then is a few-step causal model stable over a long time.
-- **Inference acceleration** ([Section 8](#sec-8)): saves the "time per call". 4-bit quantization, CUDA Graph and fused kernels make each call faster; Muse reports another 8 times higher throughput than a 2-step BF16 baseline.
+- **CFG and CFG distillation** ([Section 3](#3-cfg-and-cfg-distillation)): saves "network calls per step". Multi-condition CFG needs 3 calls per step; after the guidance is distilled into the model, the student needs only 1 call per step.
+- **DMD** ([Section 4](#4-dmd-distribution-matching-distillation)): saves "denoising steps". It does not ask the student to imitate the teacher pointwise, only to produce the same output distribution; the gradient comes from the difference of two scores, so 40 steps can be compressed to 2.
+- **DMD2 and related methods** ([Section 5](#5-dmd2-and-related-methods)): also about "denoising steps", as an improvement on DMD. It removes the regression loss, which requires generating a large number of paired samples offline, so a few-step student trains more stably and can use 2–4 steps.
+- **Diffusion Forcing and CausVid** ([Section 6](#6-causal-video-diffusion-diffusion-forcing-and-causvid)): saves the waiting caused by the "generation mode". They turn a bidirectional model into a block-causal one, so a block can be played as soon as it is generated, with history in the KV cache; the first-frame latency drops from 219 seconds to about 1.3 seconds.
+- **Self-Forcing** ([Section 7](#7-self-forcing-train-the-way-inference-runs)): does not save compute directly, but protects what has been saved. Errors accumulate during block-by-block generation, so we roll out the way inference does already during training; only then is a few-step causal model stable over a long time.
+- **Inference acceleration** ([Section 8](#8-inference-acceleration-4-bit-quantization-cuda-graph-and-fused-kernels)): saves the "time per call". 4-bit quantization, CUDA Graph and fused kernels make each call faster; Muse reports another 8 times higher throughput than a 2-step BF16 baseline.
 
 ### 1.3 What you should know after reading
 
-After reading this post, you should be able to explain: why multi-condition CFG needs 3 calls per step and how it becomes 1 after distillation; why the DMD gradient equals the difference of two scores, and why the fake score network must track the student online; what DMD2 changes; how a causal model achieves streaming generation, and what exposure bias, which Self-Forcing addresses, is; and where quantization, CUDA Graph and fused kernels each save time. The following sections go through these in order. [Section 2](#sec-2) fixes the notation first, and [Section 4.6](#sec-4.6) has a 1D distribution-matching example that you can run directly.
+After reading this post, you should be able to explain: why multi-condition CFG needs 3 calls per step and how it becomes 1 after distillation; why the DMD gradient equals the difference of two scores, and why the fake score network must track the student online; what DMD2 changes; how a causal model achieves streaming generation, and what exposure bias, which Self-Forcing addresses, is; and where quantization, CUDA Graph and fused kernels each save time. The following sections go through these in order. [Section 2](#2-notation) fixes the notation first, and [Section 4.6](#46-a-minimal-runnable-example-1d-distribution-matching) has a 1D distribution-matching example that you can run directly.
 
 ## 2. Notation
 
@@ -181,7 +181,7 @@ $$
 \tag{1}
 $$
 
-With $$w > 1$$, samples follow the condition more closely and look sharper, at the cost of lower diversity, oversaturated colors and double the computation per step. The paper is Ho & Salimans, [Classifier-Free Diffusion Guidance](https://arxiv.org/abs/2207.12598). For the derivation and implementation see [the flow matching post, Section 7.3](/deep-learning/en/flow-matching/#sec-7.3); for the view of CFG as adding scores see [the score SDE post, Section 10](/deep-learning/en/score-sde/#sec-10).
+With $$w > 1$$, samples follow the condition more closely and look sharper, at the cost of lower diversity, oversaturated colors and double the computation per step. The paper is Ho & Salimans, [Classifier-Free Diffusion Guidance](https://arxiv.org/abs/2207.12598). For the derivation and implementation see [the flow matching post, Section 7.3](/deep-learning/en/flow-matching/#73-sampling-euler-heun-and-cfg); for the view of CFG as adding scores see [the score SDE post, Section 10](/deep-learning/en/score-sde/#10-conditional-generation-scores-can-be-added).
 
 ### 3.2 Multi-condition CFG
 
@@ -205,18 +205,18 @@ Each of the three terms needs one network call; this is the "three-way CFG" in t
 
 There are two approaches:
 
-- **Guidance Distillation** [[6]](#ref-6): first train a student whose single call directly outputs the result after CFG ($$w$$ can be an input), then do step distillation. LCM likewise takes $$w$$ as an input; see [the consistency models post, Section 6](/deep-learning/en/consistency-models/#sec-6).
+- **Guidance Distillation** [[6]](#ref-6): first train a student whose single call directly outputs the result after CFG ($$w$$ can be an input), then do step distillation. LCM likewise takes $$w$$ as an input; see [the consistency models post, Section 6](/deep-learning/en/consistency-models/#6-lcm-applying-consistency-distillation-to-stable-diffusion).
 - **The DMD approach**: CFG is used only on the teacher side (the real score), and the student matches the "guided distribution", so no CFG is needed at inference after training. This is the "two unguided evaluations" in the Muse blog post: 2 steps with 1 call each. The cost is that the guidance strength is fixed during training and cannot be changed at inference.
 
 ## 4. DMD: distribution matching distillation
 
-DMD (Distribution Matching Distillation) [[1]](#ref-1) trains a one-step or few-step student generator whose **output distribution** matches the teacher's, without requiring each sample to match a teacher sample pointwise. The Muse student is trained with it (together with the Self-Forcing of [Section 7](#sec-7)). This section covers its core derivation and training procedure.
+DMD (Distribution Matching Distillation) [[1]](#ref-1) trains a one-step or few-step student generator whose **output distribution** matches the teacher's, without requiring each sample to match a teacher sample pointwise. The Muse student is trained with it (together with the Self-Forcing of [Section 7](#7-self-forcing-train-the-way-inference-runs)). This section covers its core derivation and training procedure.
 
 ### 4.1 The core idea
 
 Traditional distillation makes the student imitate the teacher pointwise: given the same input noise, the student's output should equal the teacher's result after solving the ODE (progressive distillation and consistency models are of this kind). This asks the student to learn the endpoint of a curved trajectory in one step, which is hard, and images tend to be blurry when the step count is very small.
 
-DMD changes the goal: **we do not require each sample to match the teacher's, only that the distribution of all the student's samples matches the teacher's distribution**. The gap between the two distributions is measured with the KL divergence (see [the math foundations post, Section 7.2](/deep-learning/en/math-foundation/#sec-7.2)), and the gradient of the KL divergence with respect to the student's parameters can be computed from the difference of two diffusion models (score functions).
+DMD changes the goal: **we do not require each sample to match the teacher's, only that the distribution of all the student's samples matches the teacher's distribution**. The gap between the two distributions is measured with the KL divergence (see [the math foundations post, Section 7.2](/deep-learning/en/math-foundation/#72-kl-divergence)), and the gradient of the KL divergence with respect to the student's parameters can be computed from the difference of two diffusion models (score functions).
 
 ### 4.2 The formulas
 
@@ -230,7 +230,7 @@ x_t = \alpha_t\,G_\theta(z) + \sigma_t\,\epsilon,\qquad
 \tag{3}
 $$
 
-Note that this is the **reverse KL**: the expectation is taken under the student distribution ([the math foundations post, Section 7.3](/deep-learning/en/math-foundation/#sec-7.3)). Differentiating with respect to $$\theta$$, the gradient of the KL divergence depends only on the difference of the two distributions' scores:
+Note that this is the **reverse KL**: the expectation is taken under the student distribution ([the math foundations post, Section 7.3](/deep-learning/en/math-foundation/#73-forward-kl-versus-reverse-kl)). Differentiating with respect to $$\theta$$, the gradient of the KL divergence depends only on the difference of the two distributions' scores:
 
 <span id="eq-4"></span>
 
@@ -250,7 +250,7 @@ s_{\text{fake}} - s_{\text{real}} = \frac{\alpha_t}{\sigma_t^2}\,\big(\mu_{\text
 \tag{5}
 $$
 
-**Intuition.** Noise the student's sample, then let the teacher and the "fake network" each denoise it. The teacher thinks it should turn into $$\mu_{\text{real}}$$, while the fake network thinks the student usually generates something that looks like $$\mu_{\text{fake}}$$. Their difference says "which way the student's sample should change": gradient descent moves the sample along $$-(\mu_{\text{fake}} - \mu_{\text{real}})$$, from "what the student looks like" toward "what the teacher looks like". The 1D example in [Section 4.6](#sec-4.6) is [Eq. (4)](#eq-4) in the case where both scores have closed forms.
+**Intuition.** Noise the student's sample, then let the teacher and the "fake network" each denoise it. The teacher thinks it should turn into $$\mu_{\text{real}}$$, while the fake network thinks the student usually generates something that looks like $$\mu_{\text{fake}}$$. Their difference says "which way the student's sample should change": gradient descent moves the sample along $$-(\mu_{\text{fake}} - \mu_{\text{real}})$$, from "what the student looks like" toward "what the teacher looks like". The 1D example in [Section 4.6](#46-a-minimal-runnable-example-1d-distribution-matching) is [Eq. (4)](#eq-4) in the case where both scores have closed forms.
 
 ### 4.3 The two score networks
 
@@ -322,7 +322,7 @@ for step in range(num_steps):
 > 1. **The gradient flows back to the student only through $$x_t$$, not through the two score networks.** Both `mu_real` and `mu_fake` are computed under `no_grad`. If the gradient passed through the fake network, the student would try to "change the fake network's judgment" instead of changing its own samples.
 > 2. **How the surrogate target is written.** `(x - grad).detach()` is a constant target, and the gradient of `0.5·||x − target||²` with respect to $$x$$ is exactly `grad`. This is a common trick for injecting a precomputed gradient into the computation graph.
 > 3. **The normalized weight.** DMD uses $$1/\operatorname{mean}\lvert x - \mu_{\text{real}}\rvert$$ to keep the gradient magnitude consistent across noise levels and samples; this is simplified here by averaging per sample.
-> 4. **Training can diverge if the fake score cannot keep up.** The fake score describes "the student's distribution right now"; if it lags too far behind, the gradient direction is wrong. DMD2's TTUR ([Section 5.1](#sec-5.1)) is designed to solve this problem.
+> 4. **Training can diverge if the fake score cannot keep up.** The fake score describes "the student's distribution right now"; if it lags too far behind, the gradient direction is wrong. DMD2's TTUR ([Section 5.1](#51-dmds-problem-and-dmd2s-four-improvements)) is designed to solve this problem.
 
 ### 4.5 Why the student can be better than the teacher
 
@@ -330,7 +330,7 @@ The Muse blog post reports that the 2-step student is preferred over the 40-step
 
 - The teacher is sharp only with a high CFG, but a high CFG causes oversaturation and stiff motion. DMD matches distributions, so it does not copy the multi-step sampling errors pointwise.
 - Reverse KL favors "locking onto" high-density modes, trading some diversity for cleaner individual samples. For an avatar, diversity matters little; being stable and good-looking matters more.
-- With a GAN loss added (see [the GAN post, Section 3](/deep-learning/en/generative-models-2-gan/#sec-3); [Section 5.1](#sec-5.1)), the student can learn from real data the details the teacher did not learn well.
+- With a GAN loss added (see [the GAN post, Section 3](/deep-learning/en/generative-models-2-gan/#3-gan-theory-and-derivation); [Section 5.1](#51-dmds-problem-and-dmd2s-four-improvements)), the student can learn from real data the details the teacher did not learn well.
 
 These are observations and explanations from the papers and the blog post, not guarantees: the student's upper bound is still limited by the quality of the teacher's score.
 
@@ -364,7 +364,7 @@ for step in range(2000):
 print(a.item(), b.item())                      # about 2.0 and 0.5: student matches teacher
 ```
 
-Here the student distribution's score (`s_fake`) is computed exactly from the current $$a, b$$. In real problems neither score has a closed form: the teacher's score comes from a pretrained diffusion model, and the student's score requires training another diffusion model on the student's samples. That is the "fake score network" of DMD ([Section 4.3](#sec-4.3)).
+Here the student distribution's score (`s_fake`) is computed exactly from the current $$a, b$$. In real problems neither score has a closed form: the teacher's score comes from a pretrained diffusion model, and the student's score requires training another diffusion model on the student's samples. That is the "fake score network" of DMD ([Section 4.3](#43-the-two-score-networks)).
 
 ## 5. DMD2 and related methods
 
@@ -377,7 +377,7 @@ DMD2 [[2]](#ref-2) makes four improvements:
 1. **Remove the regression loss**, so no offline paired data is needed.
 2. **Two time-scale update rule (TTUR)**: update the fake score 5 times for every 1 student update, so the fake score always keeps up with the student. This is the key to stable training once the regression loss is gone.
 3. **Add a GAN loss**: attach a discriminator head to the intermediate features of the fake score network and train it on **real images** and student samples. The student can then learn directly from real data and has a chance to surpass the teacher.
-4. **Multi-step student + backward simulation**: the student can have 2–4 steps. During training, the inputs of the intermediate steps are produced by running the student itself, rather than by noising real images, which removes the train-inference mismatch. This idea is closely related to the Self-Forcing of [Section 7](#sec-7).
+4. **Multi-step student + backward simulation**: the student can have 2–4 steps. During training, the inputs of the intermediate steps are produced by running the student itself, rather than by noising real images, which removes the train-inference mismatch. This idea is closely related to the Self-Forcing of [Section 7](#7-self-forcing-train-the-way-inference-runs).
 
 ### 5.2 Methods in the same family
 
@@ -399,7 +399,7 @@ The previous two sections solved "steps and CFG". This section solves "streaming
 
 Mainstream video diffusion models (Movie Gen, Wan and others) are **bidirectional**: they generate the whole clip at once, and every frame can attend to all other frames, including future ones. This gives good quality, but the whole clip must be finished before playback, so the first-frame latency is tens of seconds to minutes.
 
-Streaming generation needs a **causal** model: each block sees only the past, and blocks are generated one after another. The K and V of blocks that are already generated can be cached and reused, just like token-by-token generation in an LLM ([the efficient inference post, Section 3](/deep-learning/en/efficient-inference/#sec-3)). For Muse's block-causal attention and rolling KV cache, see [the Muse post, Section 6](/deep-learning/en/muse-realtime-avatar/#sec-6).
+Streaming generation needs a **causal** model: each block sees only the past, and blocks are generated one after another. The K and V of blocks that are already generated can be cached and reused, just like token-by-token generation in an LLM ([the efficient inference post, Section 3](/deep-learning/en/efficient-inference/#sec-3)). For Muse's block-causal attention and rolling KV cache, see [the Muse post, Section 6](/deep-learning/en/muse-realtime-avatar/#6-causal-blocks-kv-cache).
 
 ### 6.2 Diffusion Forcing
 
@@ -461,16 +461,16 @@ During training, an autoregressive model's context is real video (teacher forcin
 - **Saving memory**: within each block's few-step denoising, one step is chosen at random as the last step and keeps gradients only there; the other steps run under `no_grad`, and the gradient through history blocks is also cut. This keeps the training cost of a full rollout affordable.
 - **Rolling KV cache**: only the K and V of the most recent blocks are kept, so the model can generate videos longer than those seen in training.
 
-The Muse blog post says the student is trained "with self-forcing and distribution matching distillation", which is this section plus [Section 4](#sec-4): roll out the Self-Forcing way, and update with the DMD gradient.
+The Muse blog post says the student is trained "with self-forcing and distribution matching distillation", which is this section plus [Section 4](#4-dmd-distribution-matching-distillation): roll out the Self-Forcing way, and update with the DMD gradient.
 
 > **Pitfalls**
 >
 > 1. **Self-Forcing is not a new loss but a way of producing training samples.** The loss is still DMD (or SiD, GAN); what changes is that the context fed to the student comes from the student itself.
-> 2. **Training cost grows with the rollout length.** Training rolls out a few seconds, and generating long videos still degrades gradually; see [Section 7.3](#sec-7.3).
+> 2. **Training cost grows with the rollout length.** Training rolls out a few seconds, and generating long videos still degrades gradually; see [Section 7.3](#73-follow-up-longer-videos).
 
 ### 7.3 Follow-up: longer videos
 
-Self-Forcing rolls out only a few seconds during training, so longer videos still degrade. [Self-Forcing++](https://arxiv.org/abs/2510.02283) lets the student first generate videos far longer than the teacher's length, then cuts segments out of them for the teacher to correct, pushing stable generation to the minute scale. An avatar conversation may last tens of minutes, and Muse's "reference-image anchor + rolling window + memory-aware positional encoding" addresses the same problem. There are also many avatar-specific variants, such as [AvatarForcing](https://arxiv.org/abs/2603.14331) and [LiveTalk](https://arxiv.org/abs/2512.23576); for a comparison see [the Muse post, Section 9.6](/deep-learning/en/muse-realtime-avatar/#sec-9.6).
+Self-Forcing rolls out only a few seconds during training, so longer videos still degrade. [Self-Forcing++](https://arxiv.org/abs/2510.02283) lets the student first generate videos far longer than the teacher's length, then cuts segments out of them for the teacher to correct, pushing stable generation to the minute scale. An avatar conversation may last tens of minutes, and Muse's "reference-image anchor + rolling window + memory-aware positional encoding" addresses the same problem. There are also many avatar-specific variants, such as [AvatarForcing](https://arxiv.org/abs/2603.14331) and [LiveTalk](https://arxiv.org/abs/2512.23576); for a comparison see [the Muse post, Section 9.6](/deep-learning/en/muse-realtime-avatar/#96-comparison).
 
 ## 8. Inference acceleration: 4-bit quantization, CUDA Graph and fused kernels
 
@@ -487,7 +487,7 @@ Distillation reduces the number of network calls; this section discusses how to 
 
 - **The problem**: in few-step, small-batch inference, one forward pass consists of thousands of small kernels, and the CPU overhead of launching them one by one (a few microseconds each) can take most of the total time while the GPU sits idle.
 - **CUDA Graph**: record the whole forward pass as a graph and submit it in one go afterward, eliminating the per-launch overhead. It requires fixed input shapes, which matches the design of "a fixed 8 frames per block and a fixed-length KV cache". For an introduction, see NVIDIA's [Getting Started with CUDA Graphs](https://developer.nvidia.com/blog/cuda-graphs/); PyTorch's `torch.compile(mode="reduce-overhead")` uses CUDA Graph automatically.
-- **Fused kernels**: merge elementwise operations such as LayerNorm (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#sec-11.1)), adaLN modulation (see [the DiT post, Section 5.3](/deep-learning/en/dit/#sec-5.3)), activation functions and quantization / dequantization into one kernel to reduce memory reads and writes. For attention, use a fused implementation such as FlashAttention ([the efficient inference post, Section 4](/deep-learning/en/efficient-inference/#sec-4)).
+- **Fused kernels**: merge elementwise operations such as LayerNorm (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-four-kinds-of-normalization)), adaLN modulation (see [the DiT post, Section 5.3](/deep-learning/en/dit/#53-adaln-letting-the-condition-control-each-layers-normalization)), activation functions and quantization / dequantization into one kernel to reduce memory reads and writes. For attention, use a fused implementation such as FlashAttention ([the efficient inference post, Section 4](/deep-learning/en/efficient-inference/#sec-4)).
 
 > **Pitfalls**
 >
@@ -498,11 +498,11 @@ Distillation reduces the number of network calls; this section discusses how to 
 
 | Problem | Technique | Method | Cost | Role in Muse |
 |---|---|---|---|---|
-| Multiple calls per step | CFG distillation ([Section 3](#sec-3)) | CFG on the teacher side; the student directly learns the guided distribution | Guidance strength is fixed at training time | Three-way CFG → no CFG |
-| Too many steps | DMD / DMD2 ([Section 4](#sec-4), [Section 5](#sec-5)) | Reverse-KL gradient = fake score − real score | Three networks in training; the fake score must keep up with the student | 40 steps → 2 steps |
-| Must generate the whole clip | Diffusion Forcing, CausVid ([Section 6](#sec-6)) | Independent noise per frame; bidirectional teacher → causal student | A causal model cannot see the future | Bidirectional → block-causal + KV cache |
-| Errors accumulate block by block | Self-Forcing ([Section 7](#sec-7)) | Roll out block by block during training, loss on the whole video | Training cost grows with rollout length | Long-run stability |
-| Each call is too slow | 4-bit QAT, CUDA Graph, fused kernels ([Section 8](#sec-8)) | Low-bit computation; no launch overhead; fewer memory reads and writes | Needs hardware support; fixed input shapes | Another 8 times throughput |
+| Multiple calls per step | CFG distillation ([Section 3](#3-cfg-and-cfg-distillation)) | CFG on the teacher side; the student directly learns the guided distribution | Guidance strength is fixed at training time | Three-way CFG → no CFG |
+| Too many steps | DMD / DMD2 ([Section 4](#4-dmd-distribution-matching-distillation), [Section 5](#5-dmd2-and-related-methods)) | Reverse-KL gradient = fake score − real score | Three networks in training; the fake score must keep up with the student | 40 steps → 2 steps |
+| Must generate the whole clip | Diffusion Forcing, CausVid ([Section 6](#6-causal-video-diffusion-diffusion-forcing-and-causvid)) | Independent noise per frame; bidirectional teacher → causal student | A causal model cannot see the future | Bidirectional → block-causal + KV cache |
+| Errors accumulate block by block | Self-Forcing ([Section 7](#7-self-forcing-train-the-way-inference-runs)) | Roll out block by block during training, loss on the whole video | Training cost grows with rollout length | Long-run stability |
+| Each call is too slow | 4-bit QAT, CUDA Graph, fused kernels ([Section 8](#8-inference-acceleration-4-bit-quantization-cuda-graph-and-fused-kernels)) | Low-bit computation; no launch overhead; fewer memory reads and writes | Needs hardware support; fixed input shapes | Another 8 times throughput |
 
 ## 10. Self-check
 
@@ -524,7 +524,7 @@ Distillation reduces the number of network calls; this section discusses how to 
 1. Steps and CFG (DMD distillation, with CFG only on the teacher side); streaming (Diffusion Forcing and CausVid, block-causal + KV cache); long-run stability (Self-Forcing). In addition, each call must be fast enough (quantization, CUDA Graph).
 2. 3 calls: $$v(\varnothing, \varnothing)$$, $$v(r, \varnothing)$$ and $$v(r, a)$$. During training, we must drop only the audio with some probability, and drop both audio and reference image with some probability, so that all three condition combinations are trained.
 3. Both distributions are concentrated on a very thin layer of a high-dimensional space and barely overlap, so the KL divergence is meaningless and the gradient unusable. Noising spreads the two distributions out so they overlap, and the score after noising is exactly what a diffusion model can estimate.
-4. [Eq. (4)](#eq-4): $$\nabla_\theta\mathcal{L} = \mathbb{E}[\lambda_t(s_{\text{fake}} - s_{\text{real}})^\top\partial x_t/\partial\theta]$$. Differentiate the reverse KL with the reparameterization trick (see [the math foundations post, Section 5.3](/deep-learning/en/math-foundation/#sec-5.3)). The expectation of the direct derivative of $$\log p_\theta$$ with respect to the parameters is $$\nabla_\theta\int p_\theta = 0$$, which leaves only the $$\nabla_x(\log p_{\text{fake}} - \log p_{\text{real}})$$ term.
+4. [Eq. (4)](#eq-4): $$\nabla_\theta\mathcal{L} = \mathbb{E}[\lambda_t(s_{\text{fake}} - s_{\text{real}})^\top\partial x_t/\partial\theta]$$. Differentiate the reverse KL with the reparameterization trick (see [the math foundations post, Section 5.3](/deep-learning/en/math-foundation/#53-reparameterization)). The expectation of the direct derivative of $$\log p_\theta$$ with respect to the parameters is $$\nabla_\theta\int p_\theta = 0$$, which leaves only the $$\nabla_x(\log p_{\text{fake}} - \log p_{\text{real}})$$ term.
 5. The score of the student's current output distribution (after noising). The student changes at every step, so the fake score must be updated along with it; otherwise it gives the score of an outdated distribution and the gradient direction is wrong.
 6. The student should change its own samples to make them look more like the teacher distribution. If the gradient passed through the fake network, the student would instead influence "the estimate of the student distribution", and the optimization target would be broken. Both scores are treated as constants in this step.
 7. TTUR (the fake score is updated 5 times per step, so it always tracks the student accurately), and the GAN loss (real images provide extra supervision).

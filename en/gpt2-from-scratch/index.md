@@ -22,7 +22,7 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 
 # GPT-2 from scratch: building and training the 124M model module by module
 
-[The LLM basics post](/deep-learning/en/llm-basics/) gave the overall picture of LLMs: next-token prediction, BPE tokenization, the decoder-only Transformer (see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#sec-3.1)), and decoding strategies. This post writes out the model in full. We use OpenAI's 2019 **GPT-2** [[1]](#ref-1), for three reasons:
+[The LLM basics post](/deep-learning/en/llm-basics/) gave the overall picture of LLMs: next-token prediction, BPE tokenization, the decoder-only Transformer (see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#31-the-transformer-flow-chart)), and decoding strategies. This post writes out the model in full. We use OpenAI's 2019 **GPT-2** [[1]](#ref-1), for three reasons:
 
 1. **It is the skeleton of modern LLMs.** Llama, Qwen and similar models share its main structure and only replace a few components: the positional encoding (see [the Llama post, Section 5](/deep-learning/en/gpt2-to-llama/#sec-5)), the normalization, the activation function, and so on.
 2. **The weights are public.** Our own implementation can load the official weights, so we can check it number by number.
@@ -63,9 +63,9 @@ This post mainly follows the GPT-2 paper [[1]](#ref-1) and Karpathy's reproducti
 
 ### Prerequisites
 
-- **Basic LLM concepts**: next-token prediction, inputs and targets offset by one, BPE, the causal mask, pre-LN, weight tying, estimating the parameter count, decoding strategies. See [the LLM basics post](/deep-learning/en/llm-basics/), especially [Section 3](/deep-learning/en/llm-basics/#sec-3) and [Section 5](/deep-learning/en/llm-basics/#sec-5).
-- **The details of multi-head attention**: the Q, K and V projections, splitting into heads, scaled dot-product, concatenation. See [the Transformer post, Section 3.4](/deep-learning/en/transformer-study/#sec-3.4) and [Section 3.5](/deep-learning/en/transformer-study/#sec-3.5).
-- **LayerNorm, residual connections, initialization, AdamW and learning rate schedules**: see [the neural network basics post](/deep-learning/en/nn-basics/), Sections [5](/deep-learning/en/nn-basics/#sec-5), [6](/deep-learning/en/nn-basics/#sec-6), [9](/deep-learning/en/nn-basics/#sec-9) and [10](/deep-learning/en/nn-basics/#sec-10).
+- **Basic LLM concepts**: next-token prediction, inputs and targets offset by one, BPE, the causal mask, pre-LN, weight tying, estimating the parameter count, decoding strategies. See [the LLM basics post](/deep-learning/en/llm-basics/), especially [Section 3](/deep-learning/en/llm-basics/#3-language-modeling-predicting-the-next-token) and [Section 5](/deep-learning/en/llm-basics/#5-decoder-only-transformer).
+- **The details of multi-head attention**: the Q, K and V projections, splitting into heads, scaled dot-product, concatenation. See [the Transformer post, Section 3.4](/deep-learning/en/transformer-study/#34-scaled-dot-product-attention-single-head) and [Section 3.5](/deep-learning/en/transformer-study/#35-multi-head-attention).
+- **LayerNorm, residual connections, initialization, AdamW and learning rate schedules**: see [the neural network basics post](/deep-learning/en/nn-basics/), Sections [6](/deep-learning/en/nn-basics/#6-parameter-initialization), [7](/deep-learning/en/nn-basics/#7-optimizers-and-learning-rates), [10](/deep-learning/en/nn-basics/#10-residual-connections) and [11](/deep-learning/en/nn-basics/#11-normalization).
 
 ## 1. Background
 
@@ -92,12 +92,12 @@ The four sizes have exactly the same structure, with a vocabulary of 50257 and a
 
 From a piece of raw text to a model that continues text, there are roughly these steps:
 
-1. **Data ([Section 8](#sec-8)).** Use GPT-2's own BPE tokenizer to split the text into tokens, and concatenate all documents into one long token stream. Each time we take a segment, with the input $$x$$ and the target $$y$$ offset by one position, so the target is "the next token".
-2. **Model ([Section 3](#sec-3) to [Section 6](#sec-6)).** Each token looks up its embedding, gets position information added, and enters a residual stream of fixed width. It passes through a stack of identical blocks (causal self-attention plus an MLP), and finally a LayerNorm and the output layer turn each position into a score over the whole vocabulary (logits).
-3. **Training ([Section 7](#sec-7), [Section 9](#sec-9)).** Cross-entropy (see [the neural network basics post, Section 4.2](/deep-learning/en/nn-basics/#sec-4.2)) measures the gap between prediction and target, backpropagation gives the gradients, and AdamW updates the parameters. Good initialization and a good learning rate schedule decide whether training is stable.
-4. **Use ([Section 10](#sec-10), [Section 11](#sec-11)).** The trained model samples one token at a time and appends it to the context to predict the next one. Or we can skip training and load the official weights directly.
+1. **Data ([Section 8](#8-data-from-raw-text-to-training-batches)).** Use GPT-2's own BPE tokenizer to split the text into tokens, and concatenate all documents into one long token stream. Each time we take a segment, with the input $$x$$ and the target $$y$$ offset by one position, so the target is "the next token".
+2. **Model ([Section 3](#3-overall-structure) to [Section 6](#6-the-gpt-model)).** Each token looks up its embedding, gets position information added, and enters a residual stream of fixed width. It passes through a stack of identical blocks (causal self-attention plus an MLP), and finally a LayerNorm and the output layer turn each position into a score over the whole vocabulary (logits).
+3. **Training ([Section 7](#7-initialization), [Section 9](#9-training)).** Cross-entropy (see [the neural network basics post, Section 4.2](/deep-learning/en/nn-basics/#42-cross-entropy-and-one-hot)) measures the gap between prediction and target, backpropagation gives the gradients, and AdamW updates the parameters. Good initialization and a good learning rate schedule decide whether training is stable.
+4. **Use ([Section 10](#10-generation), [Section 11](#11-loading-the-official-weights)).** The trained model samples one token at a time and appends it to the context to predict the next one. Or we can skip training and load the official weights directly.
 
-Finally, [Section 12](#sec-12) runs one complete training on a small dataset, and [Section 13](#sec-13) works out the resources needed to reproduce the full 124M model. To derive and write the backward pass of every layer by hand without autograd, continue with the next post, [GPT-2 backprop by hand](/deep-learning/en/gpt2-backprop/).
+Finally, [Section 12](#12-experiments-training-a-small-gpt-on-tiny-shakespeare) runs one complete training on a small dataset, and [Section 13](#13-reproducing-the-full-gpt-2-124m) works out the resources needed to reproduce the full 124M model. To derive and write the backward pass of every layer by hand without autograd, continue with the next post, [GPT-2 backprop by hand](/deep-learning/en/gpt2-backprop/).
 
 ### 1.4 What you should know after reading
 
@@ -129,7 +129,7 @@ After reading this post, you should be able to:
 
 ## 3. Overall structure
 
-The forward pass of GPT-2 has only four steps: look up the embeddings, pass through $$L$$ blocks, apply a final LayerNorm, and multiply by the transpose of the embedding matrix to get the logits (see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#sec-4.1)).
+The forward pass of GPT-2 has only four steps: look up the embeddings, pass through $$L$$ blocks, apply a final LayerNorm, and multiply by the transpose of the embedding matrix to get the logits (see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#41-logits-and-softmax)).
 
 <span id="eq-1"></span>
 
@@ -182,7 +182,7 @@ Take GPT-2 small, batch size $$B = 2$$ and sequence length $$T = 8$$:
 | After 12 blocks | `x` | `[2, 8, 768]` (blocks do not change the shape) |
 | Output logits | `logits` | `[2, 8, 50257]` |
 
-The shape changes only inside attention, in the MLP hidden layer, and at the final logits (see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#sec-4.1)). Everywhere else we just add things on the **residual stream** of width 768.
+The shape changes only inside attention, in the MLP hidden layer, and at the final logits (see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#41-logits-and-softmax)). Everywhere else we just add things on the **residual stream** of width 768.
 
 ## 4. Causal self-attention
 
@@ -216,13 +216,13 @@ print((y3[:, :, :-1] - y1[:, :, :-1]).abs().max())   # 0: earlier outputs are un
 
 The second check is the reason a language model can train all positions in one forward pass: the output at position $$t$$ depends only on $$x_{\le t}$$, so using it to predict $$x_{t+1}$$ does not leak the answer.
 
-**What attention does.** Attention is the only place in a block where different positions exchange information. Each position $$i$$ computes three things from its own vector: a query $$q_i$$ ("what information am I looking for"), a key $$k_j$$ ("what information do I have here") and a value $$v_j$$ ("the content you take away if you pick me"). Position $$i$$ takes the inner product of $$q_i$$ with the key $$k_j$$ of every position to get a "relevance" score, turns the scores into weights that sum to 1 with a softmax (see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#sec-4.1)), and then takes the weighted average of the values $$v_j$$ with those weights as its output. For example, when reading the "it" in "The cat ... it", the model can learn to make the inner product between its query and the key of "cat" the largest, and so move the information of "cat" over.
+**What attention does.** Attention is the only place in a block where different positions exchange information. Each position $$i$$ computes three things from its own vector: a query $$q_i$$ ("what information am I looking for"), a key $$k_j$$ ("what information do I have here") and a value $$v_j$$ ("the content you take away if you pick me"). Position $$i$$ takes the inner product of $$q_i$$ with the key $$k_j$$ of every position to get a "relevance" score, turns the scores into weights that sum to 1 with a softmax (see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#41-logits-and-softmax)), and then takes the weighted average of the values $$v_j$$ with those weights as its output. For example, when reading the "it" in "The cat ... it", the model can learn to make the inner product between its query and the key of "cat" the largest, and so move the information of "cat" over.
 
 **The causal mask $$M$$.** When a language model predicts $$x_{t+1}$$, it must not peek at later tokens, so position $$i$$ can only attend to positions $$j \le i$$. We do this by adding $$-\infty$$ to the "future" scores before the softmax: $$M_{ij} = 0$$ ($$j \le i$$) and $$M_{ij} = -\infty$$ ($$j > i$$). Since $$e^{-\infty} = 0$$, the weights at those positions are exactly 0. For $$T = 3$$, row 1 sees only position 1, row 2 sees 1 and 2, row 3 sees 1, 2 and 3, and the whole upper triangle of the score matrix is masked out.
 
 **Why multiple heads.** One head computes only one set of weights, so it can express only one pattern of "whom to attend to". Splitting the width $$d$$ into $$h$$ heads of width $$d_h = d/h$$, each with its own Q, K and V, lets the heads attend to different things at the same time: some look at the previous token, some look for the subject of the sentence, some match brackets. After the split, the total computation is the same as one head of width $$d$$.
 
-**Why divide by $$\sqrt{d_h}$$.** The variance of the inner product of two random $$d_h$$-dimensional vectors grows linearly with $$d_h$$. If the scores are too large, the softmax gets close to one-hot and the gradient is almost zero. Dividing by $$\sqrt{d_h}$$ brings the variance of the scores back to about 1 (for the derivation see [the Transformer post, Section 3.4](/deep-learning/en/transformer-study/#sec-3.4)).
+**Why divide by $$\sqrt{d_h}$$.** The variance of the inner product of two random $$d_h$$-dimensional vectors grows linearly with $$d_h$$. If the scores are too large, the softmax gets close to one-hot and the gradient is almost zero. Dividing by $$\sqrt{d_h}$$ brings the variance of the scores back to about 1 (for the derivation see [the Transformer post, Section 3.4](/deep-learning/en/transformer-study/#34-scaled-dot-product-attention-single-head)).
 
 **Implementation.** The attention layer first uses **one** linear layer `c_attn` to compute Q, K and V together ($$d \to 3d$$), then splits them into $$h$$ heads. Each head independently runs scaled dot-product attention with a causal mask in dimension $$d_h$$. Finally the heads are concatenated and projected back to $$d$$ with `c_proj`:
 
@@ -264,7 +264,7 @@ class CausalSelfAttention(nn.Module):
 > 1. **Splitting into heads is `view` and then `transpose`, and the order cannot be reversed.** In the output of `c_attn`, the 64 dimensions of one head are contiguous, so we first `view(B, T, h, C/h)` to cut out the heads and then move the head dimension to the front. Calling `view(B, h, T, C/h)` directly gives the right shape, but each "head" gets scrambled data.
 > 2. **Call `contiguous()` before concatenating.** After `transpose` the memory is not contiguous, and `view` raises an error; `reshape` also works.
 > 3. **The scaling factor uses the width of each head**, $$\sqrt{d_h} = 8$$, not $$\sqrt{d}$$.
-> 4. **Dropout** (see [the neural network basics post, Section 8](/deep-learning/en/nn-basics/#sec-8)) **is active only during training.** `F.scaled_dot_product_attention` does not know whether the model is in training or evaluation mode, so you must set `dropout_p` yourself based on `self.training`.
+> 4. **Dropout** (see [the neural network basics post, Section 8](/deep-learning/en/nn-basics/#8-regularization-and-train--eval-modes)) **is active only during training.** `F.scaled_dot_product_attention` does not know whether the model is in training or evaluation mode, so you must set `dropout_p` yourself based on `self.training`.
 
 ## 5. MLP and Block
 
@@ -272,7 +272,7 @@ class CausalSelfAttention(nn.Module):
 
 **What the MLP does.** Attention moves information between positions, but it is essentially a weighted average of the values $$v_j$$ of all positions, and applies only a linear transformation to the vector at each position. The MLP applies a nonlinear transformation to each position **independently** (the same parameters are used at all positions), which gives the model the ability to "process" information. The large amount of factual knowledge a model memorizes is generally believed to be stored mainly in the MLP parameters: in each block of GPT-2 small, the MLP accounts for two thirds of the parameters ($$8d^2$$ against $$4d^2$$ for attention). The hidden width $$4d$$ is a rule of thumb inherited from the original Transformer: expand first, then project back, so that the nonlinearity works in a wider space.
 
-**Structure.** Two fully connected layers with hidden width $$4d$$ and the GELU activation (see [the neural network basics post, Section 3.3](/deep-learning/en/nn-basics/#sec-3.3)). GPT-2 used the tanh approximation of GELU, and to load the official weights we must use the same one:
+**Structure.** Two fully connected layers with hidden width $$4d$$ and the GELU activation (see [the neural network basics post, Section 3.3](/deep-learning/en/nn-basics/#33-common-activation-functions)). GPT-2 used the tanh approximation of GELU, and to load the official weights we must use the same one:
 
 $$
 \mathrm{MLP}(x) = \mathrm{GELU}(x W_1 + b_1)\,W_2 + b_2,\qquad
@@ -324,7 +324,7 @@ class Block(nn.Module):
 
 ### 6.1 Embeddings, weight tying and the forward pass
 
-**An embedding is a table lookup.** `nn.Embedding(V, d)` is just a $$V \times d$$ matrix: given the token id $$j$$, the output is row $$j$$ (see [the neural network basics post, Section 13.1](/deep-learning/en/nn-basics/#sec-13.1)). It is equivalent to "a one-hot vector times the matrix", but we never need to build the $$V$$-dimensional one-hot vector. This matrix is a trainable parameter: after training, tokens that are used in similar ways get similar row vectors.
+**An embedding is a table lookup.** `nn.Embedding(V, d)` is just a $$V \times d$$ matrix: given the token id $$j$$, the output is row $$j$$ (see [the neural network basics post, Section 13.1](/deep-learning/en/nn-basics/#131-embedding)). It is equivalent to "a one-hot vector times the matrix", but we never need to build the $$V$$-dimensional one-hot vector. This matrix is a trainable parameter: after training, tokens that are used in similar ways get similar row vectors.
 
 **Position embedding.** Attention is insensitive to the order of its input: if we shuffle the sequence, the weighted average at each position stays the same (it just moves with the position). So the information of "which position" must be added. The original Transformer used fixed sine and cosine functions; GPT-2 is simpler and learns one vector `wpe` for each of the 1024 positions, added to the token embedding. The price is that the length cannot exceed 1024 and the model cannot extrapolate to longer sequences; Llama later switched to RoPE to solve this ([From GPT-2 to Llama, Section 5](/deep-learning/en/gpt2-to-llama/#sec-5)).
 
@@ -379,13 +379,13 @@ n = sum(p.numel() for p in model.parameters())   # a shared tensor is counted on
 print(f"{n:,}")                                   # 124,439,808
 ```
 
-This matches the hand calculation in [the LLM basics post, Section 5.4](/deep-learning/en/llm-basics/#sec-5.4) exactly. The token embedding accounts for 38.6M (31%), and the 12 blocks account for 85.05M. `model.parameters()` returns a shared tensor only once; if we add up `wte.weight` and `lm_head.weight` separately by hand, we count 38.6M too many and get 163M.
+This matches the hand calculation in [the LLM basics post, Section 5.4](/deep-learning/en/llm-basics/#54-parameter-count-and-compute) exactly. The token embedding accounts for 38.6M (31%), and the 12 blocks account for 85.05M. `model.parameters()` returns a shared tensor only once; if we add up `wte.weight` and `lm_head.weight` separately by hand, we count 38.6M too many and get 163M.
 
 > **Pitfalls**
 >
 > 1. **Weight tying must share the same `Parameter`, not copy the values.** `wte.weight = lm_head.weight` makes the two point to the same tensor, and gradients from both the input and output paths accumulate on it. If you copy the values with `copy_`, the two drift apart once training starts.
 > 2. **Use `reshape` rather than `view` in the loss.** The targets are often a slice such as `idx[:, 1:]`, which is not contiguous in memory, and `view` raises an error.
-> 3. **The position embedding is learned, and there are only $$T_{\max}$$ of them.** An input longer than 1024 goes out of range, so generation must truncate the context ([Section 10](#sec-10)).
+> 3. **The position embedding is learned, and there are only $$T_{\max}$$ of them.** An input longer than 1024 goes out of range, so generation must truncate the context ([Section 10](#10-generation)).
 
 ## 7. Initialization
 
@@ -408,7 +408,7 @@ def _init_weights(self, m):
         nn.init.normal_(m.weight, mean=0.0, std=0.02)
 ```
 
-0.02 is roughly on the order of $$1/\sqrt{d}$$ ($$1/\sqrt{768} = 0.036$$). This follows the idea of Xavier initialization: keep the variance of each layer's output from changing with the width ([the neural network basics post, Section 6](/deep-learning/en/nn-basics/#sec-6)).
+0.02 is roughly on the order of $$1/\sqrt{d}$$ ($$1/\sqrt{768} = 0.036$$). This follows the idea of Xavier initialization: keep the variance of each layer's output from changing with the width ([the neural network basics post, Section 6](/deep-learning/en/nn-basics/#6-parameter-initialization)).
 
 ### 7.2 Checking the initial loss
 
@@ -476,7 +476,7 @@ The previous sections wrote the model, whose input is an integer tensor of shape
 | Content | Excerpts of Shakespeare's plays, a single text file | Web pages linked from Reddit posts with at least 3 upvotes, deduplicated, Wikipedia removed | "Educational" English web pages filtered from Common Crawl |
 | Size | 1,115,394 characters (1.1 MB) | About 8 million documents, 40 GB | About 10 billion GPT-2 tokens |
 | Availability | Public, one link | Not released | Public, a dataset on Hugging Face |
-| Use in this post | The CPU experiment in [Section 12](#sec-12) | None | The full reproduction in [Section 13](#sec-13) |
+| Use in this post | The CPU experiment in [Section 12](#12-experiments-training-a-small-gpt-on-tiny-shakespeare) | None | The full reproduction in [Section 13](#13-reproducing-the-full-gpt-2-124m) |
 
 The beginning of Tiny Shakespeare looks like this:
 
@@ -492,7 +492,7 @@ FineWeb-Edu [[7]](#ref-7) was built as follows: first use Llama-3-70B to rate th
 
 ### 8.2 Tokenization: GPT-2's own tokenizer
 
-GPT-2's tokenizer is byte-level BPE (for the principle and code see [the LLM basics post, Section 4](/deep-learning/en/llm-basics/#sec-4)), and its vocabulary 50257 = 256 bytes + 50000 merges + 1 special token `<|endoftext|>` (id 50256). To load the official weights or compare with the official model, we must use the same tokenizer. OpenAI's `tiktoken` library provides it:
+GPT-2's tokenizer is byte-level BPE (for the principle and code see [the LLM basics post, Section 4](/deep-learning/en/llm-basics/#4-tokenization-turning-text-into-tokens)), and its vocabulary 50257 = 256 bytes + 50000 merges + 1 special token `<|endoftext|>` (id 50256). To load the official weights or compare with the official model, we must use the same tokenizer. OpenAI's `tiktoken` library provides it:
 
 ```python
 import tiktoken
@@ -507,7 +507,7 @@ enc.encode_ordinary("ROMEO:\nBut, soft!")  # [33676, 4720, 25, 198, 1537, 11, 27
 
 Two things are worth noticing. The space belongs to the word after it (`' world'` is one token), so "Hello" with and without a leading space are two different tokens. And ROMEO, an uppercase word that is rare on the web, is split into two pieces. With GPT-2's tokenizer, the Tiny Shakespeare training part has 301,967 tokens and the validation part has 36,060 (each including one `<|endoftext|>` at the beginning), about 3.3 characters per token on average. In a 1-million-token shard of FineWeb-Edu there are 881 `<|endoftext|>`, so each document has about 1100 tokens on average.
 
-The small experiment in [Section 12](#sec-12) does not use GPT-2's tokenizer but a BPE with a vocabulary of 1024 that we train ourselves. The reason is the size of the embedding: with a vocabulary of 50257 and a width of 192, the `wte` matrix alone has 9.65M parameters, more than three times the rest of the model (about 2.7M); and Tiny Shakespeare has only about 340,000 tokens after GPT-2 tokenization, so most vocabulary entries never appear. `prepare_data.py` supports both:
+The small experiment in [Section 12](#12-experiments-training-a-small-gpt-on-tiny-shakespeare) does not use GPT-2's tokenizer but a BPE with a vocabulary of 1024 that we train ourselves. The reason is the size of the embedding: with a vocabulary of 50257 and a width of 192, the `wte` matrix alone has 9.65M parameters, more than three times the rest of the model (about 2.7M); and Tiny Shakespeare has only about 340,000 tokens after GPT-2 tokenization, so most vocabulary entries never appear. `prepare_data.py` supports both:
 
 ```bash
 python prepare_data.py shakespeare                      # GPT-2 tokenizer (tiktoken)
@@ -544,7 +544,7 @@ These lines contain four design choices:
 3. **Shards.** Each shard has 100M tokens (200 MB). During training only one shard is read into memory at a time, and the next one is read when we switch shards.
 4. **The validation set does not overlap with the training set.** The documents of FineWeb-Edu are already shuffled, so using shard 0 as the validation set is enough. Tiny Shakespeare is one whole play script, so we split by position: the first 90% of the characters for training and the last 10% for validation. Our own BPE is also trained only on the training part, so the validation set is unseen text for the tokenizer as well.
 
-Finally we write a `meta.json` that records the tokenizer, the vocabulary size, the id of `<|endoftext|>` and the number of tokens in each shard, and the training script reads it to set `vocab_size`. The result of tokenizing Tiny Shakespeare with BPE-1024: 411,158 tokens for training and 49,416 tokens for validation; it is the same tokenization as used in [the LLM basics post, Section 9](/deep-learning/en/llm-basics/#sec-9).
+Finally we write a `meta.json` that records the tokenizer, the vocabulary size, the id of `<|endoftext|>` and the number of tokens in each shard, and the training script reads it to set `vocab_size`. The result of tokenizing Tiny Shakespeare with BPE-1024: 411,158 tokens for training and 49,416 tokens for validation; it is the same tokenization as used in [the LLM basics post, Section 9](/deep-learning/en/llm-basics/#9-experiments-tokenization-and-n-gram-language-models-on-tiny-shakespeare).
 
 ### 8.4 DataLoader: taking one batch per step
 
@@ -572,7 +572,7 @@ Take $$B = 2$$ and $$T = 4$$: `buf` is 9 tokens $$t_0, \dots, t_8$$; the two row
 | Sequential reading | 4.91 | 4.58 | 4.46 |
 | Random windows | 4.74 | 4.32 | **4.21** |
 
-The numbers are the loss (nats / token) on the whole validation set. The experiment in [Section 12](#sec-12) uses random windows.
+The numbers are the loss (nats / token) on the whole validation set. The experiment in [Section 12](#12-experiments-training-a-small-gpt-on-tiny-shakespeare) uses random windows.
 
 > **Pitfalls**
 >
@@ -580,7 +580,7 @@ The numbers are the loss (nats / token) on the whole validation set. The experim
 > 2. **Convert uint16 to int64 after reading.** `nn.Embedding` and `F.cross_entropy` require long indices; doing arithmetic such as subtraction directly on uint16 can also overflow.
 > 3. **The validation set must not overlap with the training set.** If you take random windows from the same text for both training and validation, the validation loss is too low because the content has been seen.
 > 4. **Use `encode_ordinary` rather than `encode`.** The string `<|endoftext|>` may really appear in a web page; `encode_ordinary` tokenizes it as ordinary text and does not turn it into the special token.
-> 5. **After padding the vocabulary to 50304 ([Section 9.3](#sec-9.3)), the 47 extra ids never appear in the training data.** After training their probabilities are close to zero, but if one is sampled during generation, the tokenizer cannot find a corresponding byte, so they must be filtered out.
+> 5. **After padding the vocabulary to 50304 ([Section 9.3](#93-speedups-on-gpu)), the 47 extra ids never appear in the training data.** After training their probabilities are close to zero, but if one is sampled during generation, the tokenizer cannot find a corresponding byte, so they must be filtered out.
 
 ## 9. Training
 
@@ -623,18 +623,18 @@ for step in range(STEPS):
     opt.step()
 ```
 
-This is the smallest training loop, and [Section 9.2](#sec-9.2) extends it into a complete training script.
+This is the smallest training loop, and [Section 9.2](#92-the-complete-training-loop) extends it into a complete training script.
 
 **What each item in the recipe does.**
 
-- **AdamW**: it keeps a moving average of the gradient (first moment) and a moving average of the squared gradient (second moment) for each parameter, and uses their ratio as the update direction, so the step size of each parameter adapts automatically to the size of its own gradients; weight decay and the gradient update are done separately. See [the neural network basics post, Section 7.1](/deep-learning/en/nn-basics/#sec-7.1).
+- **AdamW**: it keeps a moving average of the gradient (first moment) and a moving average of the squared gradient (second moment) for each parameter, and uses their ratio as the update direction, so the step size of each parameter adapts automatically to the size of its own gradients; weight decay and the gradient update are done separately. See [the neural network basics post, Section 7.1](/deep-learning/en/nn-basics/#71-from-sgd-to-adamw).
 - **Weight decay**: each step pulls the weights a little toward 0 to keep individual weights from growing too large; it is a form of regularization.
 - **Learning rate warmup**: at the start of training the parameters are random, the gradient directions are very unreliable, and AdamW's second-moment estimate is not accurate yet. A large learning rate then easily pushes the model into a very bad region in one step and makes the loss diverge. Warmup raises the learning rate linearly from near 0 to the peak.
-- **Cosine decay**: late in training, the learning rate is gradually lowered so that the parameters settle in the valley of the loss instead of bouncing back and forth near the bottom. The curves of both are in [the neural network basics post, Section 7.2](/deep-learning/en/nn-basics/#sec-7.2).
+- **Cosine decay**: late in training, the learning rate is gradually lowered so that the parameters settle in the valley of the loss instead of bouncing back and forth near the bottom. The curves of both are in [the neural network basics post, Section 7.2](/deep-learning/en/nn-basics/#72-learning-rate-schedules).
 - **Gradient clipping**: compute the norm of the one big vector formed by concatenating the gradients of all parameters (the global norm), and if it exceeds 1.0, scale the whole gradient down proportionally to 1.0. When an unusual batch occasionally produces a suddenly huge gradient, clipping keeps this step from ruining the model; the direction is unchanged and only the step size is limited.
 - **Batch size**: the number of tokens used at each step to estimate the gradient. The larger it is, the less noisy the gradient and the larger the learning rate we can use, but the more expensive each step.
 
-**Why $$\beta_2 = 0.95$$.** The default 0.999 makes the second-moment estimate remember gradients from a long time ago, so after the occasional gradient spike in large-model training, the update size is off for a long time; 0.95 lets it adapt faster. **Why not decay biases and LayerNorm.** They are one-dimensional scales and shifts with very few parameters, and decaying them only weakens the expressiveness of the model without acting as regularization (see [the neural network basics post, Section 8.2](/deep-learning/en/nn-basics/#sec-8.2)).
+**Why $$\beta_2 = 0.95$$.** The default 0.999 makes the second-moment estimate remember gradients from a long time ago, so after the occasional gradient spike in large-model training, the update size is off for a long time; 0.95 lets it adapt faster. **Why not decay biases and LayerNorm.** They are one-dimensional scales and shifts with very few parameters, and decaying them only weakens the expressiveness of the model without acting as regularization (see [the neural network basics post, Section 8.2](/deep-learning/en/nn-basics/#82-regularization-l2-and-l1)).
 
 ### 9.2 The complete training loop
 
@@ -698,9 +698,9 @@ During training these are the main numbers to watch:
 
 | Number | What normal looks like | What to check first when abnormal |
 |---|---|---|
-| Loss at step 0 | About $$\ln V$$ ([Section 7.2](#sec-7.2)) | Initialization, the missing offset |
+| Loss at step 0 | About $$\ln V$$ ([Section 7.2](#72-checking-the-initial-loss)) | Initialization, the missing offset |
 | Training loss | Decreases steadily, with occasional small spikes | The learning rate is too large; the data has lots of repetition or garbage |
-| Gap between training and validation loss | Almost zero when there is plenty of data | A growing gap is overfitting; if the validation loss is far lower than the training loss, check for data leakage or the mask ([Section 12.3](#sec-12.3)) |
+| Gap between training and validation loss | Almost zero when there is plenty of data | A growing gap is overfitting; if the validation loss is far lower than the training loss, check for data leakage or the mask ([Section 12.3](#123-a-counterexample-removing-the-causal-mask)) |
 | Gradient norm `norm` | Around 1 or below after warmup, changing slowly | Persistently large or jumping wildly means training is unstable |
 | Tokens per second | Stable | A sudden slowdown is most likely slow data loading or shard switching |
 
@@ -712,7 +712,7 @@ python prepare_data.py shakespeare --tokenizer bpe1024
 python train_gpt2.py --data ../data/shakespeare_bpe1024 --preset tiny --random_windows
 ```
 
-`--preset tiny` is the small configuration of [Section 12](#sec-12), and `--preset gpt2-124m` is the full 124M recipe ([Section 13](#sec-13)); any item can be overridden with command-line arguments.
+`--preset tiny` is the small configuration of [Section 12](#12-experiments-training-a-small-gpt-on-tiny-shakespeare), and `--preset gpt2-124m` is the full 124M recipe ([Section 13](#13-reproducing-the-full-gpt-2-124m)); any item can be overridden with command-line arguments.
 
 ### 9.3 Speedups on GPU
 
@@ -729,7 +729,7 @@ When training the real 124M model on a GPU, build-nanogpt adds the following mea
 
 > **Pitfalls**
 >
-> 1. **With gradient accumulation, divide the loss by the number of accumulation steps.** `F.cross_entropy` averages by default; if you simply call `backward()` on the losses of $$k$$ small batches, the gradient is $$k$$ times that of the large batch (exactly 4.000 times in the check in [Section 9.2](#sec-9.2)).
+> 1. **With gradient accumulation, divide the loss by the number of accumulation steps.** `F.cross_entropy` averages by default; if you simply call `backward()` on the losses of $$k$$ small batches, the gradient is $$k$$ times that of the large batch (exactly 4.000 times in the check in [Section 9.2](#92-the-complete-training-loop)).
 > 2. **A tied parameter must appear in only one optimizer group.** When grouping by `dim()` it appears only once; if you group by module name, the same tensor may end up in two groups, and PyTorch raises an error.
 > 3. **Call `model.eval()` during evaluation**, otherwise dropout is still active and the validation loss is too high; call `model.train()` again afterward.
 
@@ -754,7 +754,7 @@ def generate(self, idx, max_new_tokens, temperature=1.0, top_k=None, top_p=None)
     return idx
 ```
 
-For the meaning of each decoding strategy see [the LLM basics post, Section 6](/deep-learning/en/llm-basics/#sec-6). This implementation recomputes the whole preceding text at every step, so generating $$n$$ tokens costs $$O(n^2)$$ token forward passes. Real systems use a KV cache to store the K and V of the preceding text and compute only the new token at each step; for the implementation see [From GPT-2 to Llama, Section 7.1](/deep-learning/en/gpt2-to-llama/#sec-7.1).
+For the meaning of each decoding strategy see [the LLM basics post, Section 6](/deep-learning/en/llm-basics/#6-generation-decoding-strategies). This implementation recomputes the whole preceding text at every step, so generating $$n$$ tokens costs $$O(n^2)$$ token forward passes. Real systems use a KV cache to store the K and V of the preceding text and compute only the new token at each step; for the implementation see [From GPT-2 to Llama, Section 7.1](/deep-learning/en/gpt2-to-llama/#sec-7.1).
 
 ## 11. Loading the official weights
 
@@ -813,13 +813,13 @@ Bit-for-bit identical logits show that the structure, the module order, the appr
 
 ### 12.1 Setup
 
-For how the data is prepared see [Section 8](#sec-8). The data and the tokenizer are exactly the same as in [the LLM basics post, Section 9](/deep-learning/en/llm-basics/#sec-9): Tiny Shakespeare, the first 90% for training (411,000 tokens) and the last 10% for validation (49,000 tokens), a byte-level BPE we trained ourselves, with a vocabulary of 1024. The model is the `GPT` class above, just with a small configuration:
+For how the data is prepared see [Section 8](#8-data-from-raw-text-to-training-batches). The data and the tokenizer are exactly the same as in [the LLM basics post, Section 9](/deep-learning/en/llm-basics/#9-experiments-tokenization-and-n-gram-language-models-on-tiny-shakespeare): Tiny Shakespeare, the first 90% for training (411,000 tokens) and the last 10% for validation (49,000 tokens), a byte-level BPE we trained ourselves, with a vocabulary of 1024. The model is the `GPT` class above, just with a small configuration:
 
 | $$L$$ | $$h$$ | $$d$$ | $$T_{\max}$$ | Parameters | Batch | Steps | Dropout |
 |---|---|---|---|---|---|---|---|
 | 6 | 6 | 192 | 128 | 2.89M | 32 × 128 tokens | 2000 | 0.2 |
 
-For the training recipe see [Section 9.1](#sec-9.1), and batches are taken with random windows ([Section 8.4](#sec-8.4)); it takes about 18 minutes on a CPU (4 threads). The validation loss is computed on the whole validation set and converted to bits per character (bpc), so it can be compared directly with the n-gram model from the previous post.
+For the training recipe see [Section 9.1](#91-the-training-recipe), and batches are taken with random windows ([Section 8.4](#84-dataloader-taking-one-batch-per-step)); it takes about 18 minutes on a CPU (4 threads). The validation loss is computed on the whole validation set and converted to bits per character (bpc), so it can be compared directly with the n-gram model from the previous post.
 
 ![Training curves of the small GPT on Tiny Shakespeare](/deep-learning/assets/gpt2-from-scratch/train_curve.png)
 
@@ -828,18 +828,18 @@ For the training recipe see [Section 9.1](#sec-9.1), and batches are taken with 
 | Model | Parameters | Validation loss (nats / token) | Validation bpc |
 |---|---|---|---|
 | Uniform distribution ($$\ln 1024$$) | 0 | 6.93 | 4.44 |
-| Best n-gram (BPE 2-gram, [the LLM basics post, Section 9.2](/deep-learning/en/llm-basics/#sec-9.2)) | Count table | | 2.63 |
+| Best n-gram (BPE 2-gram, [the LLM basics post, Section 9.2](/deep-learning/en/llm-basics/#92-n-gram-language-model)) | Count table | | 2.63 |
 | **Small GPT, 2000 steps** | 2.89M | **3.44** | **2.20** |
 
-Rerunning with the complete script of [Section 9.2](#sec-9.2), `train_gpt2.py --preset tiny --random_windows`, the validation loss at step 2000 is 3.437 (2.20 bpc), consistent with the table. This run was unexpectedly interrupted around step 1040, and we continued training from the checkpoint at step 1000 with `--resume`: the validation loss at step 1000 after resuming is exactly the same as before the interruption (3.6537), and then it decreases normally.
+Rerunning with the complete script of [Section 9.2](#92-the-complete-training-loop), `train_gpt2.py --preset tiny --random_windows`, the validation loss at step 2000 is 3.437 (2.20 bpc), consistent with the table. This run was unexpectedly interrupted around step 1040, and we continued training from the checkpoint at step 1000 with `--resume`: the validation loss at step 1000 after resuming is exactly the same as before the interruption (3.6537), and then it decreases normally.
 
-1. **The GPT overtakes the best n-gram between steps 300 and 400** (evaluated every 100 steps; the validation bpc is 2.65 at step 300 and 2.55 at step 400), and finally lowers the bits per character from 2.63 to 2.20, using about 16% fewer bits for the same text. An n-gram overfits as soon as it looks at a longer context (see [the neural network basics post, Section 8.1](/deep-learning/en/nn-basics/#sec-8.1)); the GPT uses a context of 128 tokens, and its validation loss still keeps dropping. The difference is parameter sharing: similar contexts get similar representations, and combinations that never appeared in the training set can still get reasonable predictions.
+1. **The GPT overtakes the best n-gram between steps 300 and 400** (evaluated every 100 steps; the validation bpc is 2.65 at step 300 and 2.55 at step 400), and finally lowers the bits per character from 2.63 to 2.20, using about 16% fewer bits for the same text. An n-gram overfits as soon as it looks at a longer context (see [the neural network basics post, Section 8.1](/deep-learning/en/nn-basics/#81-underfitting-overfitting-and-generalization)); the GPT uses a context of 128 tokens, and its validation loss still keeps dropping. The difference is parameter sharing: similar contexts get similar representations, and combinations that never appeared in the training set can still get reasonable predictions.
 2. **The training and validation losses are close** (about 3.26 and 3.44 at the end). The data is only 410,000 tokens, and the model went through it about 20 times; dropout 0.2 keeps overfitting small.
 3. **It has not converged yet.** The validation loss is still slowly decreasing over the last few hundred steps, and more steps or a larger model could improve it further; here it stops at 2000 steps because of the CPU time limit.
 
 Generating 150 tokens starting from "ROMEO:\n" (the beginning is shown):
 
-**Temperature** (see [the LLM basics post, Section 6.3](/deep-learning/en/llm-basics/#sec-6.3)) **0.8:**
+**Temperature** (see [the LLM basics post, Section 6.3](/deep-learning/en/llm-basics/#63-temperature)) **0.8:**
 
 ```
 ROMEO:
@@ -854,7 +854,7 @@ Sir, I will contraw thy servant!
 Are you a gentlemen, I am a power,
 ```
 
-**Temperature 1.0, top-p** (see [the LLM basics post, Section 6.4](/deep-learning/en/llm-basics/#sec-6.4)) **0.9:**
+**Temperature 1.0, top-p** (see [the LLM basics post, Section 6.4](/deep-learning/en/llm-basics/#64-top-k-and-top-p)) **0.9:**
 
 ```
 ROMEO:
@@ -901,7 +901,7 @@ The small experiment in this post only shows that "the code is correct and it ca
 
 | Item | What build-nanogpt / llm.c do |
 |---|---|
-| Data | FineWeb-Edu sample-10BT, cut with GPT-2's tokenizer into 100 shards of 100M tokens each ([Section 8](#sec-8)) |
+| Data | FineWeb-Edu sample-10BT, cut with GPT-2's tokenizer into 100 shards of 100M tokens each ([Section 8](#8-data-from-raw-text-to-training-batches)) |
 | Training amount | $$2^{19} \approx 520{,}000$$ tokens per step, 19073 steps in total, exactly one pass over 10 billion tokens |
 | Learning rate | Peak $$6\times10^{-4}$$, 715 warmup steps, cosine decay to $$6\times10^{-5}$$ |
 | Compute | $$6ND \approx 6 \times 1.24\times10^8 \times 10^{10} \approx 7.5\times10^{18}$$ FLOPs ([Eq. (6) in the LLM basics post](/deep-learning/en/llm-basics/#eq-6)) |
@@ -922,7 +922,7 @@ python train_gpt2.py --data ../data/fineweb_gpt2 --preset gpt2-124m --B 8 --comp
 
 A few estimates:
 
-1. **GPU memory.** The parameters, gradients and the two AdamW moments are all fp32, in total $$124\text{M} \times 16$$ bytes ≈ 2 GB. Activations grow linearly with $$B$$. A rough estimate: the activations of the 12 blocks are about 5 GB at $$B = 16$$; the logits have $$B \times T \times V = 16 \times 1024 \times 50304 \approx 8.2\times10^8$$ numbers, so the bf16 logits themselves take about 1.6 GB at 2 bytes each, the fp32 copy made when computing the cross-entropy (see [the neural network basics post, Section 4.2](/deep-learning/en/nn-basics/#sec-4.2)) takes about 3.3 GB at 4 bytes each, and the fp32 gradient of the same size in the backward pass is another 3.3 GB. These items come to about 8 GB, for a total of about 13 GB, which exceeds the memory of a 3080. At $$B = 8$$ it is about 7 GB, which together with the 2 GB of state just fits. If it does not fit, use `--B 4`, and the number of gradient accumulation steps doubles automatically (64 at $$B = 8$$, 128 at $$B = 4$$); the effective batch of each step and the training result stay the same, just slower.
+1. **GPU memory.** The parameters, gradients and the two AdamW moments are all fp32, in total $$124\text{M} \times 16$$ bytes ≈ 2 GB. Activations grow linearly with $$B$$. A rough estimate: the activations of the 12 blocks are about 5 GB at $$B = 16$$; the logits have $$B \times T \times V = 16 \times 1024 \times 50304 \approx 8.2\times10^8$$ numbers, so the bf16 logits themselves take about 1.6 GB at 2 bytes each, the fp32 copy made when computing the cross-entropy (see [the neural network basics post, Section 4.2](/deep-learning/en/nn-basics/#42-cross-entropy-and-one-hot)) takes about 3.3 GB at 4 bytes each, and the fp32 gradient of the same size in the backward pass is another 3.3 GB. These items come to about 8 GB, for a total of about 13 GB, which exceeds the memory of a 3080. At $$B = 8$$ it is about 7 GB, which together with the 2 GB of state just fits. If it does not fit, use `--B 4`, and the number of gradient accumulation steps doubles automatically (64 at $$B = 8$$, 128 at $$B = 4$$); the effective batch of each step and the training result stay the same, just slower.
 2. **Disk.** The token files are 10 billion × 2 bytes = 20 GB, and the Hugging Face download cache takes tens of GB more, which can be deleted after tokenization.
 3. **Time.** The bf16 throughput of a 3080 is about one fifth of an A100's. Extrapolating from about 1.5 hours on 8 A100s, one 3080 needs two to three days to go through 10 billion tokens. Running only a tenth of it (`--max_steps 1900`) gives, in a few hours, a small model that can write fluent English.
 
@@ -968,7 +968,7 @@ Two things this post's script does not include: multi-GPU data parallelism (DDP,
 
 1. Inside attention (split into heads as $$[B, h, T, d_h]$$, attention scores $$[B, h, T, T]$$), the MLP hidden layer ($$4d$$), and the final logits ($$V$$). The output of every other sublayer is added back to the residual stream, so it must keep width $$d$$.
 2. In the output of `c_attn`, the $$d_h$$ dimensions of one head are adjacent, so we must `view` first to cut them into a group, and then move the head dimension to the front. Calling `view(B, h, T, d_h)` directly gives the right shape, but mixes data from different positions and different heads.
-3. The variance of the dot product $$q^\top k$$ is proportional to the vector dimension, and here the vectors are the $$d_h$$-dimensional vectors of each head; dividing by $$\sqrt{d_h}$$ keeps the variance of the scores near 1, so the softmax (see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#sec-4.1)) does not saturate too early.
+3. The variance of the dot product $$q^\top k$$ is proportional to the vector dimension, and here the vectors are the $$d_h$$-dimensional vectors of each head; dividing by $$\sqrt{d_h}$$ keeps the variance of the scores near 1, so the softmax (see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#41-logits-and-softmax)) does not saturate too early.
 4. It acts only on the input of the sublayers (attention and MLP); from the input up to the last LayerNorm the residual stream is never normalized, and is a pure addition path.
 5. The input embedding and the output layer are both $$V \times d$$, and after sharing only one copy is stored (GPT-2 small saves 38.6M). In code, make the `weight` of the two modules point to the same `Parameter`; when counting parameters, use `model.parameters()`, which returns a shared tensor only once.
 6. Each block adds two terms to the residual stream, so $$L$$ layers add $$2L$$ terms, and the variance accumulates linearly with depth; shrinking the initial weights of these layers by a factor of $$\sqrt{2L}$$ makes the variance after summing independent of the number of layers.
@@ -978,7 +978,7 @@ Two things this post's script does not include: multi-GPU data parallelism (DDP,
 10. Tiny Shakespeare is one whole play script in order, and a step of the small experiment has only 4096 tokens, so with sequential reading a batch comes entirely from the same scene and the gradients of neighboring steps are highly correlated (validation loss 4.46 at step 300, against 4.21 with random windows). The documents of FineWeb-Edu are already shuffled, and a step of about 500,000 tokens covers several hundred documents, so a sequentially read batch is already diverse enough, and it also guarantees that every token is trained on exactly once per epoch.
 11. Biases and LayerNorm parameters are one-dimensional and few, and decaying them only limits the model's ability to shift and scale, without acting as regularization. $$\beta_2 = 0.95$$ lets the second-moment estimate forget old gradients faster, so the update size returns to normal faster after a gradient spike, and large-model training is more stable.
 12. Divide the loss of each small batch by the number of accumulation steps before `backward()`, so that the accumulated gradient equals the average gradient of the large batch (if we forget to divide, the gradient is $$k$$ times as large). bf16 has as many exponent bits as fp32, so the same numeric range, and small gradients do not underflow to zero; fp16 has a small exponent range, which is why it needs a `GradScaler` to scale the loss up and back down.
-13. The optimizer state (AdamW's first and second moments), the current step (the learning rate schedule must continue from it), the DataLoader position and RNG state (so we do not repeat data already seen), and the global RNG state. If we store only the weights, resuming is like switching to a different optimizer and warming up again (see [the neural network basics post, Section 7.2](/deep-learning/en/nn-basics/#sec-7.2)).
+13. The optimizer state (AdamW's first and second moments), the current step (the learning rate schedule must continue from it), the DataLoader position and RNG state (so we do not repeat data already seen), and the global RNG state. If we store only the weights, resuming is like switching to a different optimizer and warming up again (see [the neural network basics post, Section 7.2](/deep-learning/en/nn-basics/#72-learning-rate-schedules)).
 14. The weights of `attn.c_attn`, `attn.c_proj`, `mlp.c_fc` and `mlp.c_proj` (the original implementation uses Conv1D, with shape `[in, out]`). `attn.c_proj` is a square matrix, and not transposing it raises no error but gives wrong outputs, so we must transpose by name.
 15. The validation set goes from 2.63 bpc down to 2.20 bpc. An n-gram can only count contexts it has seen, and overfits once the context gets long; the GPT maps similar contexts to similar representations through parameter sharing, can use a context of 128 tokens without overfitting, and learns long-range formats such as character names and verse lines.
 16. The first few hundred steps are normal, and then the training and validation losses suddenly drop to nearly zero: the target $$x_{t+1}$$ is in the input, and the model learns to copy it directly. There is no mask during validation either, so the validation loss is also low. At generation time the last position has no next token to copy, and the model only outputs repeated fragments.

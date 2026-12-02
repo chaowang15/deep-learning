@@ -64,7 +64,7 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 
 - **LLM 的基本概念**：下一个 token 预测、输入和目标错开一位、BPE、因果掩码、pre-LN、权重共享、参数量估算、解码策略。见 [LLM 基础](/deep-learning/llm-basics/)，特别是[第 3 节](/deep-learning/llm-basics/#3-语言模型预测下一个-token)和[第 5 节](/deep-learning/llm-basics/#5-decoder-only-transformer)。
 - **多头注意力的计算细节**：Q、K、V 的投影、分头、缩放点积、拼接。见 [Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)、[第 3.5 节](/deep-learning/transformer-study/#35-多头注意力)。
-- **LayerNorm、残差连接、初始化、AdamW 和学习率调度**：见 [神经网络基础](/deep-learning/nn-basics/)第 [5](/deep-learning/nn-basics/#6-参数初始化)、[6](/deep-learning/nn-basics/#7-优化器与学习率)、[9](/deep-learning/nn-basics/#10-残差连接)、[10](/deep-learning/nn-basics/#11-归一化) 节。
+- **LayerNorm、残差连接、初始化、AdamW 和学习率调度**：见 [神经网络基础](/deep-learning/nn-basics/)第 [6](/deep-learning/nn-basics/#6-参数初始化)、[7](/deep-learning/nn-basics/#7-优化器与学习率)、[10](/deep-learning/nn-basics/#10-残差连接)、[11](/deep-learning/nn-basics/#11-归一化) 节。
 
 ## 1. 背景
 
