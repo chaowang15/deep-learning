@@ -80,6 +80,7 @@
   posts:
     - /llm-basics/
     - /gpt2-from-scratch/
+    - /gpt2-backprop/
     - /gpt2-to-llama/
     - /sft-dpo/
     - /grpo/

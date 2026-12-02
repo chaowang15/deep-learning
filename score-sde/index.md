@@ -612,7 +612,7 @@ $$
 
 计算方法：从数据 $$x_0$$ 出发，把[式 (10)](#eq-10) 从 $$t = 0$$ **正向**积分到 $$t = 1$$，同时累加速度场的散度 $$\nabla\cdot u = \sum_i \partial u_i/\partial x_i$$，最后加上先验的对数密度 $$\log p_1(x_1)$$。
 
-- **散度。** $$D$$ 维时精确计算需要 $$D$$ 次反向传播**（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）**。高维数据用 **Hutchinson 估计**：$$\nabla\cdot u = \mathbb{E}_z\big[z^\top (\partial u/\partial x)\,z\big]$$，$$z$$ 取标准高斯或 Rademacher 向量，每次只需要一次向量-雅可比积（见[GPT-2 篇第 13.2 节](/deep-learning/gpt2-from-scratch/#132-每一层的接口前向存缓存反向收梯度)）。
+- **散度。** $$D$$ 维时精确计算需要 $$D$$ 次反向传播**（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）**。高维数据用 **Hutchinson 估计**：$$\nabla\cdot u = \mathbb{E}_z\big[z^\top (\partial u/\partial x)\,z\big]$$，$$z$$ 取标准高斯或 Rademacher 向量，每次只需要一次向量-雅可比积（见[GPT-2 手写反向传播篇第 3 节](/deep-learning/gpt2-backprop/#3-每一层的接口前向存缓存反向收梯度)）。
 - **意义。** 扩散模型原本只能算似然的下界（DDPM 的 ELBO），概率流 ODE 让它可以算精确似然（相对于这个 ODE 定义的模型），原论文在 CIFAR-10 上得到了 2.99 bits/dim [[1]](#ref-1)。[第 9.3 节](#93-似然)在二维数据上验证了[式 (13)](#eq-13)。
 
 > **易错点**

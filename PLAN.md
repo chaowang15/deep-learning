@@ -7,20 +7,20 @@
 - [x] 三维视觉系列：NeRF、3D Gaussian Splatting、显式与混合表示（体素、哈希网格、Triplane）已完成，实验结果待在 GPU 上补，见下面“GPU 待跑实验”。
 - [x] 三维动画基础（骨骼、蒙皮、IK、retargeting）：`3d-animation/`、`code/anim/`，已完成。可以补的：以后写神经网络 avatar 时把第 12.3 节展开。
 - [ ] 三维生成系列（新分类“三维生成”，排在“三维视觉”之后；每篇中英文一起写；调研笔记在 `_notes/3d-generation-survey.md`）：
-  1. ~~全景：从 SDS 到多视角重建~~（已完成：`3dgen-overview/`、`en/3dgen-overview/`、`code/3dgen/`；第 8.4 节的 GPU 实验待跑，见下面）
+  1. ~~全景：从 SDS 到多视角重建~~（已完成：`3dgen-overview/`、`en/3dgen-overview/`、`code/3dgen/`；第 9.4 节的 GPU 实验待跑，见下面）
   2. ~~从场到 mesh：SDF、watertight 化与表面提取~~（已完成：`3dgen-mesh/`、`code/3dgen/contour.py`，只有中文版；标题《从 mesh 到训练数据，再从场回到 mesh》）
   3. ~~Vecset 路线~~（已完成：`3dgen-vecset/`、`code/3dgen/vecset2d.py`）
   4. ~~稀疏体素路线~~（已完成：`3dgen-sparse/`、`code/3dgen/sparse_voxels.py`）
   5. ~~纹理与 PBR 材质~~（已完成，拆成两篇：`3dgen-texture-mv/`（`code/3dgen/texture_bake.py`）和 `3dgen-pbr/`（`code/3dgen/pbr_shading.py`）；只有中文版。没细读的：CLAY 材质模型、Paint3D、RomanTex、DreamMat、TEXTRIX，Hunyuan3D 2.1 的 PBR 结构来自摘要式阅读）
   6. 艺术家风格的 mesh 和可用资产（自回归 mesh、部件、UV；绑定只综述）
-- [ ] “快速生成”分类目前只有一致性模型一篇；DMD 等蒸馏方法在“视频与数字人”的 fast-video-diffusion 里。考虑补一篇蒸馏方法，或调整分类。
-- [ ] 考虑把 gpt2-from-scratch 第 12 节“手写反向传播”（约 440 行）拆成独立的一篇。
+- [x] “快速生成”分类目前只有一致性模型一篇；DMD 等蒸馏方法在“视频与数字人”的 fast-video-diffusion 里。已调整分类：把 `consistency-models` 并入“扩散模型核心”，删掉单篇分类。
+- [x] 把 `gpt2-from-scratch` 原第 13 节“手写反向传播”（约 440 行）拆成独立一篇：`gpt2-backprop/`，并同步更新 `gpt2-from-scratch/`、`_data/series.yml`、`_data/glossary.yml` 与站内链接。
 
 ## GPU 待跑实验
 
 本机（笔记本）不跑训练。下面的实验代码已写完，需要在有 GPU 的机器上运行，跑完后按“更新文章”一栏改文章。
 
-### NeRF（`nerf/index.md` 第 8 节）
+### NeRF（`nerf/index.md` 第 9 节）
 
 - 命令（在 `code/nerf/` 下）：
   ```bash
@@ -42,7 +42,7 @@
   - 第 8.6 节局限、第 10 节总结表、第 12 节要点回顾里加上实验结论；`code/README.md` 和 `code/nerf/README.md` 里的耗时改成实测值。
   - 本机冒烟测试（`--preset cpu`，48×48、60 张训练图、3000 步，4 线程 CPU 191 秒）完整模型测试 PSNR 24.50 dB，写在第 8.3 节；GPU 结果出来后可以删掉这句。
 
-### 3D Gaussian Splatting（`3dgs/index.md` 第 7 节）
+### 3D Gaussian Splatting（`3dgs/index.md` 第 8 节）
 
 - 命令（在 `code/gs/` 下）：
   ```bash
@@ -62,7 +62,7 @@
   - 第 7.4 节：`figs.py results` 打印的表、`renders.png`、`curves.png`（写 figcaption）；如果 PSNR 和高斯个数异常（比如增密几乎不发生），先检查 100×100 分辨率下的梯度阈值，在文中说明是否调过。
   - 第 7.5 节：NeRF 对比表（PSNR、训练时间、渲染时间、模型大小）；`full_torch.json` 和 gsplat 的差别写一句。
   - 第 9 节总结、第 11 节要点回顾加实验结论；`code/README.md`、`code/gs/README.md` 的耗时改成实测值。
-### 显式与混合表示：体素、哈希网格与 Triplane（`triplane/index.md` 第 8 节）
+### 显式与混合表示：体素、哈希网格与 Triplane（`triplane/index.md` 第 9 节）
 
 - 命令（在 `code/grids/` 下；先在 `code/nerf/` 下生成 NeRF 篇的场景）：
   ```bash
@@ -82,7 +82,7 @@
   - 第 8.5 节局限、第 10 节总结、第 12 节要点回顾里加上实验结论；`code/README.md` 和 `code/grids/README.md` 里的耗时改成实测值。
   - 如果 `mlp` 和 NeRF 篇 `no_hier` 的结果差别很大，检查包围盒的影响并在第 8.3 节说明。
 
-### 三维生成全景（`3dgen-overview/index.md` 第 8.4 节，英文版同节）
+### 三维生成全景（`3dgen-overview/index.md` 第 9.4 节，英文版同节）
 
 - 命令（在 [InstantMesh](https://github.com/TencentARC/InstantMesh) 仓库的根目录下，先按它的 README 装好依赖；权重第一次运行时从 HuggingFace 自动下载）：
   ```bash
@@ -99,7 +99,7 @@
   - 第 8.5 节局限、第 9 节总结、第 11 节要点回顾里加上实验结论；`code/README.md` 和 `code/3dgen/README.md` 里的耗时改成实测值。
   - 如果 `forward_geometry` 渲染出的图和生成视角的朝向对不上（mask IoU 普遍很低），先检查 `spherical_camera_pose` 和 Zero123++ 视角顺序是否一致，在文中说明。
 
-- [ ] 手机宽度（390px）下，文章页会因为宽表格、代码块和长公式横向滚动（中英文页都一样，例如 nn-basics、3d-basics 约 759px）。考虑给表格和 MathJax 公式加横向滚动容器，让页面本身不溢出。
+- [x] 手机宽度（390px）下，文章页会因为宽表格、代码块和长公式横向滚动。已修复：给表格加 `.note-table-wrap` 横向滚动容器，给 display/inline MathJax、代码块、`<figure>`/`<svg>` 加 `max-width: 100%` 与横向滚动，并在 `html, body` 上加 `overflow-x: clip`（不破坏 `position: sticky`）。
 
 ### 英文版的实验图（需要重新训练）
 
@@ -122,14 +122,14 @@
 
 文字已经按正确的内容改过，图注里也说明了问题，图本身还没动。
 
-画错的：
+画错的（已全部重画并更新中英文图注，2026-12-02）：
 
-- [ ] `assets/diffusion-study/reverse-process-steps.png`：图中写“第一步只减一小部分，后面越减越多”“because beta increases”。实际采样时 β 递减，系数在采样初期更大（t = 1000 时 0.020，t = 10 时 0.006）；√(1 − ᾱ) 缺下标 t。
-- [ ] `assets/diffusion-study/forward-process-steps.png`：从 t = 0 数到 t = 10，正文是 x₀ 为原图、T = 1000。
-- [ ] `assets/diffusion-study/beta-schedule-linear-vs-scaled.png`：图例写 “Non-linear Beta”，正文叫 scaled linear。可以按文中两段代码直接重画。
-- [ ] `assets/transformer-study/rnn-single-layer.png`、`rnn-two-layer.png`：上一时刻隐状态的权重标成了 b_i，应为 u_i；缺偏置和 tanh。
-- [ ] `assets/transformer-study/qk-scores-phi.png`：Q 和 K 的形状画反了（Q 应为 4×3，乘 3×4 的 Kᵀ）。
-- [ ] `assets/generative-models/vae-full-picture.png`：“Probilistic Decoder” 拼写错误。
+- [x] `assets/diffusion-study/reverse-process-steps.png`
+- [x] `assets/diffusion-study/forward-process-steps.png`
+- [x] `assets/diffusion-study/beta-schedule-linear-vs-scaled.png`
+- [x] `assets/transformer-study/rnn-single-layer.png`、`rnn-two-layer.png`
+- [x] `assets/transformer-study/qk-scores-phi.png`
+- [x] `assets/generative-models/vae-full-picture.png`
 
 建议重画成本站风格的（内容没错，是课件截图或第三方图）：
 
@@ -138,12 +138,12 @@
 
 来源待确认：
 
-- [ ] `assets/diffusion-study/sunflower-example.png`、`beta-schedule-linear-vs-scaled.png`、`assets/transformer-study/padding-mask.png`：没有找到原始出处，图注里写了“来源未确认”。
-- [ ] `assets/generative-models/vae-full-picture.png` 图注写的是 Lilian Weng 的博客，待核对。
+- [ ] `assets/diffusion-study/sunflower-example.png`、`assets/transformer-study/padding-mask.png`：没有找到原始出处，图注里写了“来源未确认”。
+- [x] `assets/generative-models/vae-full-picture.png` 与 `beta-schedule-linear-vs-scaled.png` 已重画自绘，不再依赖外部来源。
 
 ## 待确认
 
-- [ ] metrics 篇实验表里 KID 一列按“原始值，未乘 10³”标注（代码里没有乘 10³），需要重跑确认。
+- [x] metrics 篇实验表里 KID 一列按“原始值，未乘 10³”标注：已核对 `code/metrics/metrics.py` 与 `assets/metrics/*.json`，确为原始 MMD² 未乘 10³。
 - [ ] gpt2-from-scratch 第 13 节“logits 相关约 8 GB”的拆分（bf16 logits + fp32 副本 + fp32 梯度）是按总数反推的，没有实测。
-- [ ] 本机没有 PyTorch，这次修改中新增或改动的 PyTorch 代码块没有运行过；NumPy 和纯 Python 的例子运行过。下次在有 torch 的环境里把各篇的“代码检查”小节跑一遍。
+- [x] 用本机 `/Users/chaowang/Develop/venv_aas` 跑完了 14 个轻量 `*_checks.py`（`math/geom3d/anim/nerf/gs/grids/llama/train/moe/tp/vit/clip/dit/pixelcnn` 全部 OK；`nn_checks.py` 含小训练超时未在本机跑完）。
 

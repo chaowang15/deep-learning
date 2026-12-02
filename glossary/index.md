@@ -45,9 +45,9 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **SwiGLU** | Swish-gated linear unit | 用 SiLU 做门的门控 MLP，Llama 等现代 LLM 的标准 MLP。 | [从 GPT-2 到 Llama · 6. SwiGLU](/deep-learning/gpt2-to-llama/#6-swiglu)<br>另见 [神经网络基础 · 3.3 常用激活函数](/deep-learning/nn-basics/#33-常用激活函数) |
 | **softmax** |  | 把一组实数变成和为 1 的概率。 | [神经网络基础 · 4.1 logits 与 softmax](/deep-learning/nn-basics/#41-logits-与-softmax) |
 | **logits** |  | softmax 之前的原始分数。 | [神经网络基础 · 4.1 logits 与 softmax](/deep-learning/nn-basics/#41-logits-与-softmax) |
-| **autograd** | automatic differentiation | 按链式法则自动计算梯度。 | [神经网络基础 · 5. 反向传播与 autograd](/deep-learning/nn-basics/#5-反向传播与-autograd)<br>另见 [GPT-2 从零实现 · 13. 手写反向传播：不用 autograd 训练 GPT](/deep-learning/gpt2-from-scratch/#13-手写反向传播不用-autograd-训练-gpt) |
-| **梯度检查** | gradient check | 用有限差分或另一套实现核对手写梯度是否正确。 | [神经网络基础 · 5.1 计算图和链式法则](/deep-learning/nn-basics/#51-计算图和链式法则)<br>另见 [GPT-2 从零实现 · 13.8 拼成整个 GPT，和 autograd 对照](/deep-learning/gpt2-from-scratch/#138-拼成整个-gpt和-autograd-对照) |
-| **向量-雅可比积** | vector-Jacobian product | 上游梯度乘以雅可比矩阵；反向传播每一层只算这个乘积，不构造雅可比本身。 | [GPT-2 从零实现 · 13.2 每一层的接口：前向存缓存，反向收梯度](/deep-learning/gpt2-from-scratch/#132-每一层的接口前向存缓存反向收梯度) |
+| **autograd** | automatic differentiation | 按链式法则自动计算梯度。 | [神经网络基础 · 5. 反向传播与 autograd](/deep-learning/nn-basics/#5-反向传播与-autograd)<br>另见 [GPT-2 手写反向传播 · 1. 背景](/deep-learning/gpt2-backprop/#1-背景) |
+| **梯度检查** | gradient check | 用有限差分或另一套实现核对手写梯度是否正确。 | [神经网络基础 · 5.1 计算图和链式法则](/deep-learning/nn-basics/#51-计算图和链式法则)<br>另见 [GPT-2 手写反向传播 · 9. 拼成整个 GPT，和 autograd 对照](/deep-learning/gpt2-backprop/#9-拼成整个-gpt和-autograd-对照) |
+| **向量-雅可比积** | vector-Jacobian product | 上游梯度乘以雅可比矩阵；反向传播每一层只算这个乘积，不构造雅可比本身。 | [GPT-2 手写反向传播 · 3. 每一层的接口：前向存缓存，反向收梯度](/deep-learning/gpt2-backprop/#3-每一层的接口前向存缓存反向收梯度) |
 | **零初始化** | zero initialization | 把新加模块的最后一层初始化为 0，让它一开始什么都不做。 | [神经网络基础 · 6.2 零初始化：让新模块从“什么都不做”开始](/deep-learning/nn-basics/#62-零初始化让新模块从什么都不做开始)<br>另见 [ControlNet · 4.3 为什么要零初始化](/deep-learning/controlnet/#43-为什么要零初始化)；[DiT · 5.4 adaLN-Zero：每个 block 从恒等映射开始](/deep-learning/dit/#54-adaln-zero每个-block-从恒等映射开始) |
 | **交叉熵** | cross-entropy | 真实类别的负对数概率，分类和语言模型的标准损失。 | [神经网络基础 · 4.2 交叉熵与 one-hot](/deep-learning/nn-basics/#42-交叉熵与-one-hot) |
 | **梯度消失** | vanishing gradients | 梯度在深层网络里逐层连乘后变得极小，前面的层几乎学不动；反过来变得极大叫梯度爆炸。 | [神经网络基础 · 5.3 梯度消失与爆炸](/deep-learning/nn-basics/#53-梯度消失与爆炸) |
