@@ -27,11 +27,11 @@ ViT cuts an image into patches and feeds each patch to a Transformer as a token 
 - **ViT** (Vision Transformer, Dosovitskiy et al., 2021) [[1]](#ref-1): applies the NLP Transformer encoder to image classification almost without modification. It showed that convolution is not required for vision models: given enough data, a Transformer beats a CNN.
 - **CLIP** (Contrastive Language-Image Pre-training, Radford et al., 2021) [[2]](#ref-2): an image encoder (a ViT or a ResNet) plus a text encoder (a Transformer), trained with contrastive learning on 400 million web image-text pairs so that the vectors of matching images and texts end up close together. After training, no labeled examples are needed: you write down the class names and classify (zero-shot classification). Both of its encoders are also widely reused in generative and multimodal models.
 
-This post follows the notation of the ViT paper: patch size $$p$$, number of tokens $$N$$, hidden dimension $$D$$, number of layers $$L$$, batch size $$B$$ (see [Section 1](#1-notation) for the correspondence). The later [DiT](/deep-learning/en/dit/) post follows the notation used here.
+This post follows the notation of the ViT paper: patch size $$p$$, number of tokens $$N$$, hidden dimension $$D$$, number of layers $$L$$, batch size $$B$$ (see [Section 2](#2-notation) for the correspondence). The later [DiT](/deep-learning/en/dit/) post follows the notation used here.
 
 ## References
 
-This post mainly follows the original ViT paper [1] and the original CLIP paper [2]; for CLIP's implementation details we check against the official code [3]. DeiT [4] is used to explain how to train ViT on small data, and the OpenCLIP scaling study [5] and SigLIP [6] are used for the follow-up work in [Section 5](#5-further-developments). Specific sources are cited in the text as [n].
+This post mainly follows the original ViT paper [1] and the original CLIP paper [2]; for CLIP's implementation details we check against the official code [3]. DeiT [4] is used to explain how to train ViT on small data, and the OpenCLIP scaling study [5] and SigLIP [6] are used for the follow-up work in [Section 6](#6-further-developments). Specific sources are cited in the text as [n].
 
 - <a id="ref-1"></a>**[1] ViT**: Dosovitskiy et al. *An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale*. ICLR 2021. [arxiv.org/abs/2010.11929](https://arxiv.org/abs/2010.11929). Patch embedding, [CLS], position embeddings, model configurations and the data-size experiments all come from this paper.
 - <a id="ref-2"></a>**[2] CLIP**: Radford et al. *Learning Transferable Visual Models From Natural Language Supervision*. ICML 2021. [arxiv.org/abs/2103.00020](https://arxiv.org/abs/2103.00020). The two-tower structure, the contrastive loss, zero-shot classification, prompt engineering and the robustness experiments all come from this paper.
@@ -40,9 +40,17 @@ This post mainly follows the original ViT paper [1] and the original CLIP paper 
 - <a id="ref-5"></a>**[5] OpenCLIP scaling**: Cherti et al. *Reproducible scaling laws for contrastive language-image learning*. CVPR 2023. [arxiv.org/abs/2212.07143](https://arxiv.org/abs/2212.07143). Reproduces and scales up CLIP on the public LAION data; the code is [mlfoundations/open_clip](https://github.com/mlfoundations/open_clip).
 - <a id="ref-6"></a>**[6] SigLIP**: Zhai et al. *Sigmoid Loss for Language Image Pre-Training*. ICCV 2023. [arxiv.org/abs/2303.15343](https://arxiv.org/abs/2303.15343). Replaces the softmax contrastive loss with a pairwise sigmoid loss.
 
-## Background
+## 0. Roadmap
 
-This section covers the background knowledge used later, and the problem that ViT and CLIP each set out to solve. Readers who already know both models can go straight to [Section 0](#0-roadmap).
+| Section | Content | Key points |
+|---|---|---|
+| 1 | Background: the problems ViT and CLIP set out to solve | From vision models before 2020 to supervising with natural language, and where both sit in generative models |
+| 2 | Notation | Follows the ViT paper's $$D$$ and $$N$$, and how they map to the site-wide notation |
+| 3 | ViT: patch embedding, [CLS], position embeddings, the Transformer block, full code and verification, model configurations | Patch embedding is just a convolution with $$k = s = p$$; the implementation matches torchvision's output exactly |
+| 4 | CLIP: two-tower structure, text encoder, symmetric contrastive loss, learnable temperature, zero-shot classification and prompt ensembling, code and verification | Symmetric InfoNCE, $$1/\tau \le 100$$; parameter counts match the official model |
+| 5 | Experiments (FashionMNIST): ViT versus CNN across data sizes, what the position embeddings learn, a mini CLIP | CNN is better on small data; 1D position embeddings learn 2D structure; classification is learned from image-text pairing alone |
+| 6 | Further developments: OpenCLIP, SigLIP, EVA-CLIP, and how CLIP is used in generative models | SigLIP uses a pairwise sigmoid loss; SD, IP-Adapter and LLaVA use different outputs of CLIP |
+| 7–9 | Summary, self-check, key takeaways | |
 
 ### Prerequisites
 
@@ -51,9 +59,12 @@ This section covers the background knowledge used later, and the problem that Vi
 - **Where CLIP sits in generative models**: SD 1.x uses the text encoder of CLIP ViT-L/14 to turn a prompt into a $$77 \times 768$$ array of vectors (see [the Stable Diffusion post, Section 2](/deep-learning/en/stable-diffusion/#2-text-encoding-tokenizer--clip)); IP-Adapter uses the CLIP image encoder to extract features from a reference image (see [the IP-Adapter post, Section 3](/deep-learning/ip-adapter/#3-结构和公式)). This post explains how these two encoders are trained and why their vectors "understand" what is in a picture.
 - **Cross-entropy** (see [the neural network basics post, Section 3.2](/deep-learning/en/nn-basics/#32-cross-entropy-and-one-hot)) **and softmax** (see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax)): CLIP's loss treats each row (and each column) of the similarity matrix as a classification problem and applies cross-entropy.
 
-### Why ViT exists
+## 1. Background
+This section covers the problem that ViT and CLIP each set out to solve, and what each does about it. Readers who already know both models can go straight to [Section 0](#0-roadmap) and start from the notation in [Section 2](#2-notation).
 
-#### 2020 and earlier: vision models before ViT
+### 1.1 Why ViT exists
+
+#### 1.1.1 Vision models before ViT
 
 From AlexNet in 2012 to 2020, the backbone of almost every image classification, detection and segmentation model was a CNN (VGG, ResNet, EfficientNet and so on). Over the same period, NLP switched entirely to the Transformer after 2017, and the BERT and GPT paradigm appeared: pretrain on huge amounts of data, then transfer to downstream tasks, with larger models giving better results.
 
@@ -62,7 +73,7 @@ Vision also tried to bring attention in, in roughly two ways:
 - **Adding attention modules to a CNN**: for example Non-local Networks, SENet, or replacing some of ResNet's convolutions with self-attention. The backbone is still a CNN.
 - **Self-attention directly on pixels**: treat every pixel as a token. A $$224 \times 224$$ image has 50176 pixels, so the global attention matrix has about 2.5 billion entries, which is too expensive to compute. So one can only use local-window or sparse attention (such as Stand-Alone Self-Attention and Axial Attention), which needs specialized implementations, runs slowly on hardware and does not scale well.
 
-#### What ViT does
+#### 1.1.2 What ViT does
 
 ViT [[1]](#ref-1) starts from the idea of **changing the Transformer as little as possible**, and reusing NLP's models and training infrastructure directly:
 
@@ -72,7 +83,7 @@ ViT [[1]](#ref-1) starts from the idea of **changing the Transformer as little a
 
 Apart from the patch-cutting step, nothing in the model is designed specifically for images.
 
-#### Inductive bias and data size
+#### 1.1.3 Inductive bias and data size
 
 A CNN's structure builds in two priors about images (**inductive biases**):
 
@@ -126,9 +137,9 @@ This leads to the most important experimental conclusion of the ViT paper [[1]](
 - **Pretraining on ImageNet-21k (14 million images)**: the two are comparable.
 - **Pretraining on JFT-300M (300 million images)**: ViT beats ResNet. ViT-H/14 reaches 88.55% top-1 on ImageNet, higher than the best BiT-L at the time (87.54%), while using about a quarter of the pretraining compute (2.5k versus 9.9k TPUv3 core-days).
 
-The paper's conclusion: **with little data, the inductive biases of convolution are very useful; with enough data, learning these regularities from data is sufficient, and what is learned is more flexible.** [Section 4.1](#41-vit-versus-cnn-the-effect-of-data-size) runs a small experiment on FashionMNIST with 1k, 6k and 60k images to see how the two architectures differ at this "little data" scale.
+The paper's conclusion: **with little data, the inductive biases of convolution are very useful; with enough data, learning these regularities from data is sufficient, and what is learned is more flexible.** [Section 5.1](#51-vit-versus-cnn-the-effect-of-data-size) runs a small experiment on FashionMNIST with 1k, 6k and 60k images to see how the two architectures differ at this "little data" scale.
 
-#### Making ViT work on small data
+#### 1.1.4 Making ViT work on small data
 
 ViT's conclusion was for a while read as "ViT must be pretrained on 300 million images." Later work showed that the problem lies mainly in the training recipe:
 
@@ -138,7 +149,7 @@ ViT's conclusion was for a while read as "ViT must be pretrained on 300 million 
 
 Conversely, once ConvNeXt (2022) "modernized" a CNN with ViT's training recipe and some structural details, it tied with Swin at ImageNet scale. So at the ImageNet scale, a large part of the gap between the two architectures comes from the training recipe; ViT's clear advantages show up at larger scale and in multimodal settings.
 
-#### When to use ViT
+#### 1.1.5 When to use ViT
 
 | Scenario | Better choice | Why |
 |---|---|---|
@@ -151,9 +162,9 @@ Conversely, once ConvNeXt (2022) "modernized" a CNN with ViT's training recipe a
 
 Today ViT is the backbone of most vision foundation models: CLIP, DINOv2, the SAM image encoder (an MAE-pretrained ViT-H), the vision part of multimodal LLMs such as LLaVA (see [the LLaVA post, Section 2](/deep-learning/llava/#2-整体结构)), and the DiT family of generative models.
 
-### Why CLIP exists
+### 1.2 Why CLIP exists
 
-#### Limits of supervised classification
+#### 1.2.1 Limits of supervised classification
 
 Before 2021, vision models were mostly pretrained on labeled classification datasets: ImageNet-1k has 1000 classes and 1.28 million images, and JFT-300M has about 18 thousand classes. This approach has three limits:
 
@@ -161,7 +172,7 @@ Before 2021, vision models were mostly pretrained on labeled classification data
 2. **Labels are expensive.** ImageNet took years of crowdsourced labeling. Scaling the data up another 100 times by hand is nearly impossible.
 3. **A class label carries little information.** An image gets a single class index, and every other object, color, action, style and piece of text in the image is thrown away. A description such as "a black cat sitting on a red sofa" carries far more information than the label "cat".
 
-#### Supervising with natural language
+#### 1.2.2 Supervising with natural language
 
 The internet has a huge supply of ready-made "image + text" pairs (alt text, titles and captions on web pages). If we could supervise a vision model directly with this text, all three problems above would be solved at once: no manual labeling is needed, so the scale can be huge; text can describe any concept, not just a fixed set of classes; and one sentence carries far more information than a class index.
 
@@ -170,7 +181,7 @@ There was work along these lines before CLIP (VirTex and ICMLM generate captions
 - **Data**: 400 million image-text pairs collected from the internet (called WIT, WebImageText, in the paper), using about 500 thousand query terms to ensure coverage.
 - **Training objective: contrastive learning, not caption generation.** The paper compares three objectives [[2]](#ref-2): generating the caption word by word with a Transformer language model, predicting the bag of words of the caption, and contrastive learning (deciding which text goes with which image). At equal compute, zero-shot ImageNet accuracy improves 3 times faster when predicting the bag of words than when generating captions, and contrastive learning is another 4 times faster than predicting the bag of words. The reason: the same image has countless reasonable descriptions, so generating word by word requires the model to guess the exact wording, which is too hard; contrastive learning only asks the model to recognize "which text was paired with this image" within a batch, which is a suitable difficulty and gives a more direct signal.
 
-#### Zero-shot classification: replacing the classifier with text
+#### 1.2.3 Zero-shot classification: replacing the classifier with text
 
 After training, CLIP has an image encoder and a text encoder whose outputs live in the same vector space. Classification needs no classification head:
 
@@ -180,7 +191,7 @@ After training, CLIP has an image encoder and a text encoder whose outputs live 
 
 The text vectors play the role of "classifier weights", and new classes can be defined with text at any time. CLIP's largest model (ViT-L/14@336px) reaches 76.2% top-1 on ImageNet this way, on par with a ResNet-50 trained entirely on the 1.28 million labeled ImageNet images, without using a single ImageNet training image [[2]](#ref-2). More important is robustness: on distribution-shifted versions of ImageNet (sketches, cartoons, adversarially filtered images, such as ImageNet-R, ImageNet-Sketch and ImageNet-A), zero-shot CLIP's accuracy drops far less than that of models trained with supervision on ImageNet.
 
-#### Limits of CLIP
+#### 1.2.4 Limits of CLIP
 
 The CLIP paper itself lists quite a few limitations [[2]](#ref-2), and understanding them helps in understanding the follow-up work:
 
@@ -189,7 +200,7 @@ The CLIP paper itself lists quite a few limitations [[2]](#ref-2), and understan
 - **Biased data**: web image-text pairs carry social biases, and the text and image often do not fully correspond.
 - **Needs a very large batch and a lot of compute**: the original CLIP used a batch of 32768, and the largest ViT-L/14 trained for 12 days on 256 V100s.
 
-#### Why CLIP matters for generative models
+#### 1.2.5 Why CLIP matters for generative models
 
 A large part of CLIP's value is that other models reuse it:
 
@@ -203,67 +214,11 @@ A large part of CLIP's value is that other models reuse it:
 
 Its text vectors suit guiding image generation because they were trained together with images: two texts with nearby vectors describe nearby pictures, not just texts that use similar words.
 
-### Worked example
+### 1.3 What you should know after reading
 
-**ViT-B/16 processing a 224×224 image:**
+After this section you should know why ViT cuts an image into patches and feeds them to a standard Transformer, and why it falls behind CNNs on small data; why CLIP supervises with natural language, how zero-shot classification works, and where CLIP is used in generative models. [Section 2](#2-notation) fixes the notation, [Section 3](#3-vit) derives and implements ViT, [Section 4](#4-clip) covers CLIP, and [Section 5](#5-experiments-fashionmnist) runs experiments on FashionMNIST.
 
-| Step | Tensor shape | Notes |
-|---|---|---|
-| Input | $$B \times 3 \times 224 \times 224$$ | |
-| Cut into patches and map linearly | $$B \times 196 \times 768$$ | $$14 \times 14$$ patches, each $$16 \cdot 16 \cdot 3 = 768$$-dimensional, mapped to $$D = 768$$ |
-| Add [CLS] and position embeddings | $$B \times 197 \times 768$$ | The position embeddings are also $$197 \times 768$$ learnable parameters |
-| 12 Transformer blocks | $$B \times 197 \times 768$$ | Each head's attention matrix is $$197 \times 197$$ |
-| Take [CLS], apply the classification head | $$B \times 1000$$ | About 86.6 million parameters, about 17.5 billion multiply-adds per image |
-
-**CLIP's similarity matrix:** suppose a batch has $$B = 3$$ image-text pairs. The dot products (cosine similarities) between every normalized image vector and every normalized text vector are
-
-$$
-\begin{bmatrix} 0.30 & 0.10 & 0.05 \\ 0.12 & 0.25 & 0.08 \\ 0.02 & 0.06 & 0.28 \end{bmatrix}
-$$
-
-Row $$i$$, column $$j$$ is the similarity between image $$i$$ and text $$j$$; the diagonal holds the matching pairs. Cosine similarity lies only in $$[-1, 1]$$ and the differences are small, so a softmax applied directly gives an almost uniform distribution. CLIP multiplies it by $$1/\tau$$ (initially $$\tau = 0.07$$, i.e. a factor of about 14.3) before the softmax. The first row becomes $$[4.29, 1.43, 0.71]$$, the diagonal probability after softmax is 0.92, and the cross-entropy loss of this row is $$-\log 0.92 = 0.08$$. Without the factor $$1/\tau$$, the probability would be only 0.39 and the loss 0.95. The temperature determines how sensitive the loss is to differences in similarity, and [Section 3.4](#34-the-symmetric-contrastive-loss-and-the-learnable-temperature) discusses it in detail.
-
-### A minimal runnable example
-
-The code below cuts an image into patches, adds [CLS] and position embeddings, and then uses the similarity matrix above to compute CLIP's symmetric contrastive loss:
-
-```python
-import torch, torch.nn as nn, torch.nn.functional as F
-
-B, C, H, p, D = 2, 3, 224, 16, 768
-x = torch.randn(B, C, H, H)
-# equivalent to flattening p*p*C and applying a Linear
-patch_embed = nn.Conv2d(C, D, kernel_size=p, stride=p)
-tok = patch_embed(x).flatten(2).transpose(1, 2)          # (B, 196, 768)
-# a learnable parameter; zeros stand in for it here
-cls = torch.zeros(1, 1, D).expand(B, -1, -1)
-# learnable position embeddings
-pos = torch.randn(1, 1 + tok.shape[1], D) * 0.02
-z0 = torch.cat([cls, tok], dim=1) + pos
-print(z0.shape)                                          # torch.Size([2, 197, 768])
-
-sim = torch.tensor([[0.30, 0.10, 0.05],
-                    [0.12, 0.25, 0.08],
-                    [0.02, 0.06, 0.28]])                 # dot products of normalized vectors
-logits = sim / 0.07                                      # multiply by 1/tau
-y = torch.arange(3)                                      # image i is paired with text i
-loss = (F.cross_entropy(logits, y) + F.cross_entropy(logits.t(), y)) / 2
-print(logits.softmax(1)[0].round(decimals=2), round(loss.item(), 3))
-# tensor([0.9200, 0.0500, 0.0300]) 0.119
-```
-
-## 0. Roadmap
-
-| Section | Content | Key points |
-|---|---|---|
-| 1 | Notation | Follows the ViT paper's $$D$$ and $$N$$, and how they map to the site-wide notation |
-| 2 | ViT: patch embedding, [CLS], position embeddings, the Transformer block, full code and verification, model configurations | Patch embedding is just a convolution with $$k = s = p$$; the implementation matches torchvision's output exactly |
-| 3 | CLIP: two-tower structure, text encoder, symmetric contrastive loss, learnable temperature, zero-shot classification and prompt ensembling, code and verification | Symmetric InfoNCE, $$1/\tau \le 100$$; parameter counts match the official model |
-| 4 | Experiments (FashionMNIST): ViT versus CNN across data sizes, what the position embeddings learn, a mini CLIP | CNN is better on small data; 1D position embeddings learn 2D structure; classification is learned from image-text pairing alone |
-| 5 | Further developments: OpenCLIP, SigLIP, EVA-CLIP, and how CLIP is used in generative models | SigLIP uses a pairwise sigmoid loss; SD, IP-Adapter and LLaVA use different outputs of CLIP |
-| 6–8 | Summary, self-check, key takeaways | |
-
-## 1. Notation
+## 2. Notation
 
 | Symbol | Meaning | Code variable | Shape or value (ViT-B/16) |
 |---|---|---|---|
@@ -282,9 +237,9 @@ print(logits.softmax(1)[0].round(decimals=2), round(loss.item(), 3))
 
 How this maps to the site-wide notation: this post follows the ViT paper, so $$D$$ is the site-wide Transformer width $$d$$, and $$N$$ (or $$1+N$$ with [CLS]) is the sequence length $$T$$; $$h$$, $$d_h = D/h$$ and $$B$$ are the same as elsewhere on the site, and the attention scaling denominator is $$\sqrt{d_h}$$. The [DiT](/deep-learning/en/dit/) post uses the same $$p$$, $$N$$, $$D$$ and $$L$$ as this post. The ViT paper writes the patch side length as $$P$$, which differs from this post only in case.
 
-## 2. ViT
+## 3. ViT
 
-### 2.1 Overall structure
+### 3.1 Overall structure
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ViT structure: cut patches, linear projection, add CLS and position embeddings, L Transformer blocks, classify from the CLS output">
@@ -348,7 +303,7 @@ $$
 
 Here $$\mathbf{x}_p^i \in \mathbb{R}^{p^2 C}$$ is the flattened vector of the $$i$$-th patch, $$\mathbf{z}_L^0$$ is the output at the [CLS] position of the last layer, and the classification head is a linear layer applied to $$\mathbf{y}$$ (during pretraining the paper uses an MLP with one hidden layer, and at fine-tuning time it is replaced by a single linear layer).
 
-### 2.2 Patch embedding
+### 3.2 Patch embedding
 
 "Flatten a $$p \times p \times C$$ block and multiply by the matrix $$\mathbf{E}$$" and "a convolution with kernel size and stride both equal to $$p$$" are the same operation: the kernel takes one dot product on each non-overlapping block, and the number of output channels is $$D$$. All implementations (including torchvision and OpenAI CLIP) write it as a convolution because it needs no manual reshape.
 
@@ -363,17 +318,17 @@ x = x.flatten(2).transpose(1, 2)     # (B, N, D)
 
 The choice of $$p$$ determines the number of tokens: halving $$p$$ makes $$N$$ four times larger, and the attention cost about 16 times larger. ViT-B/16 and ViT-B/32 have almost the same number of parameters (86.6M and 88.2M), but B/16 takes about 17.5 billion multiply-adds per image and B/32 about 4.4 billion, so B/16 costs about 4 times as much, and is also more accurate. This matches the conclusion in DiT that "smaller patches are better, at the price of compute".
 
-### 2.3 The [CLS] token
+### 3.3 The [CLS] token
 
 [CLS] is a learnable $$D$$-dimensional vector prepended to the patch tokens. It does not correspond to any position in the image. After $$L$$ layers of attention, its output summarizes the information of all the patches and is used for classification. The design comes straight from BERT.
 
 An alternative is to average the outputs of all patch tokens (global average pooling, GAP), which is the common choice in CNNs. The appendix of the ViT paper compares the two and finds them comparable, but they need different learning rates [[1]](#ref-1). Many later models (such as MAE fine-tuning, some uses of DINOv2, and SigLIP's attention pooling) use averaging or attention pooling in place of [CLS]. CLIP's ViT image encoder uses [CLS].
 
-### 2.4 Position embeddings
+### 3.4 Position embeddings
 
 Self-attention is permutation-equivariant with respect to the input order: if you shuffle the tokens, the output is simply shuffled in the same way. Without position embeddings, the model cannot tell which patch is where, and the image becomes a "set of patches".
 
-ViT uses **learnable 1D position embeddings**: a parameter matrix of size $$(1+N) \times D$$, randomly initialized, trained together with the model and added directly to the tokens. The appendix of the paper compares four variants: no position embedding, learnable 1D, learnable 2D (separate row and column embeddings, concatenated) and relative position embeddings. Having no position embedding is clearly worse (about 61.4% versus 64.2% in ImageNet few-shot evaluation), while the three kinds of position embeddings differ very little [[1]](#ref-1). The paper's explanation is that ViT works at the patch level, the $$14 \times 14$$ grid is small, and the model can learn 2D spatial relations even from a 1D embedding. [Section 4.2](#42-what-the-position-embeddings-learn) shows this on a small model: in the learned position embeddings, positions in the same row or column have higher similarity.
+ViT uses **learnable 1D position embeddings**: a parameter matrix of size $$(1+N) \times D$$, randomly initialized, trained together with the model and added directly to the tokens. The appendix of the paper compares four variants: no position embedding, learnable 1D, learnable 2D (separate row and column embeddings, concatenated) and relative position embeddings. Having no position embedding is clearly worse (about 61.4% versus 64.2% in ImageNet few-shot evaluation), while the three kinds of position embeddings differ very little [[1]](#ref-1). The paper's explanation is that ViT works at the patch level, the $$14 \times 14$$ grid is small, and the model can learn 2D spatial relations even from a 1D embedding. [Section 5.2](#52-what-the-position-embeddings-learn) shows this on a small model: in the learned position embeddings, positions in the same row or column have higher similarity.
 
 > **Compared with DiT:** DiT uses **fixed** 2D sin-cos position embeddings ([the DiT post, Section 3.2](/deep-learning/en/dit/#32-2d-sin-cos-position-encoding)), which are not trained. Generative models often switch between resolutions, and a fixed embedding can be computed directly for the new grid; modern DiTs (FLUX and others) go further and use 2D RoPE (see [the Llama post, Section 4](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)). The ViT and CLIP used for classification use learnable embeddings.
 
@@ -389,7 +344,7 @@ def interpolate_pos(pos, new_grid):            # pos: (1, 1+g*g, D)
     return torch.cat([cls, grid.permute(0, 2, 3, 1).reshape(1, new_grid * new_grid, -1)], 1)
 ```
 
-### 2.5 The Transformer block
+### 3.5 The Transformer block
 
 ViT's block uses the **Pre-LN** structure: LayerNorm comes before attention and before the MLP, and the residual connects the input directly to the output. The original Transformer ([the Transformer post, Section 3.6](/deep-learning/en/transformer-study/#36-operations-after-attention-in-the-encoder)) is Post-LN, with LayerNorm after the residual addition. In Pre-LN there is no normalization on the residual path, so gradients flow straight to the shallow layers, deep models train more easily, and a long learning-rate warmup is not needed (see [the neural network basics post, Section 6.2](/deep-learning/en/nn-basics/#62-learning-rate-schedules)). GPT-2, CLIP and DiT all use Pre-LN afterward.
 
@@ -430,7 +385,7 @@ class Block(nn.Module):
         return x + self.mlp(self.ln2(x))
 ```
 
-ViT does not use the `mask` argument; it is kept for CLIP's text encoder (causal mask) in [Section 3](#3-clip).
+ViT does not use the `mask` argument; it is kept for CLIP's text encoder (causal mask) in [Section 4](#4-clip).
 
 | Equation | Code |
 |---|---|
@@ -441,7 +396,29 @@ ViT does not use the `mask` argument; it is kept for CLIP's text encoder (causal
 
 > **Pitfall: the LayerNorm eps.** The ViT in torchvision and the original JAX implementation use `eps=1e-6`, while OpenAI CLIP uses PyTorch's default `1e-5`. If eps is wrong when you load pretrained weights, the output shows small deviations that grow gradually through the deep layers. The `Block` in this post takes eps as an argument: 1e-6 for ViT and 1e-5 for CLIP.
 
-### 2.6 The full model and verification
+### 3.6 The full model and verification
+
+#### A minimal version
+
+First, the shortest code for ViT's input side: cut an image into patches and add [CLS] and position embeddings (shapes are in the hand-worked example at the end of this section).
+
+```python
+import torch, torch.nn as nn, torch.nn.functional as F
+
+B, C, H, p, D = 2, 3, 224, 16, 768
+x = torch.randn(B, C, H, H)
+# equivalent to flattening p*p*C and applying a Linear
+patch_embed = nn.Conv2d(C, D, kernel_size=p, stride=p)
+tok = patch_embed(x).flatten(2).transpose(1, 2)          # (B, 196, 768)
+# a learnable parameter; zeros stand in for it here
+cls = torch.zeros(1, 1, D).expand(B, -1, -1)
+# learnable position embeddings
+pos = torch.randn(1, 1 + tok.shape[1], D) * 0.02
+z0 = torch.cat([cls, tok], dim=1) + pos
+print(z0.shape)                                          # torch.Size([2, 197, 768])
+```
+
+#### Full implementation and verification
 
 ```python
 class ViT(nn.Module):
@@ -472,7 +449,19 @@ max |ours - torchvision| = 0.0
 
 The two match exactly. The weight-name correspondence: `conv_proj` → `patch_embed`, `class_token` → `cls`, `encoder.pos_embedding` → `pos`, `encoder.layers.encoder_layer_i.self_attention.in_proj_weight` → `blocks.i.attn.qkv.weight`, `mlp.0 / mlp.3` → `mlp.0 / mlp.2`, `heads.head` → `head`.
 
-### 2.7 Model configurations
+#### Working it by hand: tensor shapes of ViT-B/16
+
+**ViT-B/16 processing a 224×224 image:**
+
+| Step | Tensor shape | Notes |
+|---|---|---|
+| Input | $$B \times 3 \times 224 \times 224$$ | |
+| Cut into patches and map linearly | $$B \times 196 \times 768$$ | $$14 \times 14$$ patches, each $$16 \cdot 16 \cdot 3 = 768$$-dimensional, mapped to $$D = 768$$ |
+| Add [CLS] and position embeddings | $$B \times 197 \times 768$$ | The position embeddings are also $$197 \times 768$$ learnable parameters |
+| 12 Transformer blocks | $$B \times 197 \times 768$$ | Each head's attention matrix is $$197 \times 197$$ |
+| Take [CLS], apply the classification head | $$B \times 1000$$ | About 86.6 million parameters, about 17.5 billion multiply-adds per image |
+
+### 3.7 Model configurations
 
 | Model | $$L$$ | $$D$$ | MLP dimension | Heads | Parameters in the paper | This post's implementation (224 input, 1000 classes) |
 |---|---|---|---|---|---|---|
@@ -484,9 +473,9 @@ The two match exactly. The weight-name correspondence: `conv_proj` → `patch_em
 
 Table 1 of the paper gives only Base, Large and Huge [[1]](#ref-1); Tiny and Small come from DeiT [[4]](#ref-4). The parameter counts for B and H match the paper; the paper's value of 307M for L is about 3M higher than this post's implementation, and since the paper does not say how it counts parameters, we cannot tell where the gap comes from. The "/16" in a model name is the patch size, and the same model can be paired with different patch sizes.
 
-## 3. CLIP
+## 4. CLIP
 
-### 3.1 Overall structure
+### 4.1 Overall structure
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="CLIP structure: the image encoder and text encoder each output vectors; after normalization all pairwise dot products give a B×B similarity matrix whose diagonal holds the positive pairs">
@@ -528,9 +517,9 @@ Table 1 of the paper gives only Base, Large and Huge [[1]](#ref-1); Tiny and Sma
 
 CLIP is a **dual-encoder** (two-tower) model: images and text each have an encoder, the two do not interact, and they are compared only at the end through a dot product. This differs from later multimodal LLMs, where image tokens and text tokens interact inside the same Transformer. The benefit of two towers is that the vectors of all images and all texts can be precomputed separately, and retrieval needs only one matrix multiplication.
 
-### 3.2 The image encoder
+### 4.2 The image encoder
 
-CLIP trained five ResNet and three ViT versions [[2]](#ref-2), and the ViT versions work best and became widely used. They differ from the ViT of [Section 2](#2-vit) in four small ways (checked against the official code [[3]](#ref-3)):
+CLIP trained five ResNet and three ViT versions [[2]](#ref-2), and the ViT versions work best and became widely used. They differ from the ViT of [Section 3](#3-vit) in four small ways (checked against the official code [[3]](#ref-3)):
 
 1. The convolution in patch embedding has **no bias**;
 2. After adding the position embeddings and before entering the Transformer, there is an extra LayerNorm (`ln_pre`);
@@ -560,7 +549,7 @@ class ImageEncoder(nn.Module):
 
 > **Pitfall: IP-Adapter and LLaVA do not use the same output.** The `forward` above returns the projected global vector ($$E$$-dimensional), which is what CLIP uses for contrastive training. IP-Adapter (the base version) uses this global vector; IP-Adapter Plus and LLaVA **(see [the LLaVA post, Section 3.2](/deep-learning/llava/#32-取哪些特征倒数第二层的全部-patch))** use the outputs of **all patch tokens** from the second-to-last layer ($$N \times D$$, without `ln_post` or the projection), because they need spatial detail.
 
-### 3.3 The text encoder
+### 4.3 The text encoder
 
 The text encoder is a Transformer with 12 layers, width 512 (768 for the ViT-L/14 version) and 8 heads, similar in structure to GPT-2 [[2]](#ref-2):
 
@@ -588,11 +577,11 @@ class TextEncoder(nn.Module):
         return x[torch.arange(len(x)), eot] @ self.proj
 ```
 
-> **Pitfall: what `ids.argmax(-1)` relies on to find [EOT].** The official code uses `argmax` to find the position of `[EOT]`, which relies on "`[EOT]` is the token with the largest index in the vocabulary". When padding also uses 49407 (Hugging Face's tokenizer), `argmax` returns the position of the first maximum, which is still the real `[EOT]`. If you swap in your own tokenizer (for example the word-level tokenizer in [Section 4.3](#43-a-mini-clip)), you must put `[EOT]` last in the vocabulary. Otherwise you pick up the output of some other token; the model still trains, but works worse, and the problem is hard to notice.
+> **Pitfall: what `ids.argmax(-1)` relies on to find [EOT].** The official code uses `argmax` to find the position of `[EOT]`, which relies on "`[EOT]` is the token with the largest index in the vocabulary". When padding also uses 49407 (Hugging Face's tokenizer), `argmax` returns the position of the first maximum, which is still the real `[EOT]`. If you swap in your own tokenizer (for example the word-level tokenizer in [Section 5.3](#53-a-mini-clip)), you must put `[EOT]` last in the vocabulary. Otherwise you pick up the output of some other token; the model still trains, but works worse, and the problem is hard to notice.
 
 > **Pitfall: Stable Diffusion uses the per-token outputs, not the $$E$$-dimensional vector here.** SD 1.x takes the outputs at all 77 positions after `ln_final` ($$77 \times 768$$) and feeds them to the U-Net's cross-attention ([the Stable Diffusion post, Section 2.3](/deep-learning/en/stable-diffusion/#23-the-clip-text-encoder-keeping-all-77-vectors)); SD 2.x uses the second-to-last layer's output of OpenCLIP ViT-H. The last line of `forward` above (take `[EOT]`, multiply by the projection) is used only in contrastive training and in SDXL's "pooled" text vector.
 
-### 3.4 The symmetric contrastive loss and the learnable temperature
+### 4.4 The symmetric contrastive loss and the learnable temperature
 
 A batch has $$B$$ image-text pairs. Normalize the outputs of the two encoders into unit vectors $$\mathbf{u}_i, \mathbf{v}_j$$; the similarity matrix is
 
@@ -637,11 +626,36 @@ def clip_loss(logits):
 
 **Why the temperature is learned, and why it has a cap.** After normalization, dot products lie only in $$[-1, 1]$$. If $$s = 1$$, the logits differ by at most 2, the softmax is almost uniform, and the loss cannot go down (in the worked example in the Background section the loss is 0.95 instead of 0.08). The larger $$s$$ is, the "sharper" the softmax, and the more the model focuses on the hardest negatives. CLIP makes $$\log s$$ a learnable parameter, with initial $$\tau = 0.07$$ ($$s \approx 14.3$$), and $$s$$ keeps growing during training; to avoid unstable training, $$s$$ is capped at 100 [[2]](#ref-2). By the end of training, $$s$$ reached 100 in the official CLIP models. Parameterizing as $$\log s$$ instead of $$s$$ guarantees that $$s$$ stays positive, and a multiplicative change becomes an additive one in log space, which is easier to optimize.
 
-**Why the batch size matters.** Each image has $$B-1$$ negatives. The more negatives, the harder the task and the finer the learned representation. CLIP used $$B = 32768$$: the similarity matrix has a billion entries, and the vectors from all GPUs must be gathered (all-gather) before computing it. This is one of the main reasons CLIP is expensive to train, and it is the problem SigLIP sets out to solve ([Section 5](#5-further-developments)).
+**Why the batch size matters.** Each image has $$B-1$$ negatives. The more negatives, the harder the task and the finer the learned representation. CLIP used $$B = 32768$$: the similarity matrix has a billion entries, and the vectors from all GPUs must be gathered (all-gather) before computing it. This is one of the main reasons CLIP is expensive to train, and it is the problem SigLIP sets out to solve ([Section 6](#6-further-developments)).
 
-> **Pitfall: "false negatives" within a batch.** The loss assumes that only the diagonal entries in a batch are matching pairs. But if a batch contains two images that both show "a dog", with similar captions, they are also pushed apart as negatives. Web data is large and varied, so this happens rarely; on data with very few classes (for example FashionMNIST in [Section 4.3](#43-a-mini-clip), which has only 10 classes), many samples in a batch belong to the same class, and the loss has a clear lower bound, which [Section 4.3](#43-a-mini-clip) computes.
+> **Pitfall: "false negatives" within a batch.** The loss assumes that only the diagonal entries in a batch are matching pairs. But if a batch contains two images that both show "a dog", with similar captions, they are also pushed apart as negatives. Web data is large and varied, so this happens rarely; on data with very few classes (for example FashionMNIST in [Section 5.3](#53-a-mini-clip), which has only 10 classes), many samples in a batch belong to the same class, and the loss has a clear lower bound, which [Section 5.3](#53-a-mini-clip) computes.
 
-### 3.5 Verifying the parameter counts
+#### A minimal version
+
+CLIP's loss takes only a few lines. Below, a $$3 \times 3$$ similarity matrix (the same numbers as in the hand-worked example that follows) gives the symmetric contrastive loss:
+
+```python
+sim = torch.tensor([[0.30, 0.10, 0.05],
+                    [0.12, 0.25, 0.08],
+                    [0.02, 0.06, 0.28]])                 # dot products of normalized vectors
+logits = sim / 0.07                                      # multiply by 1/tau
+y = torch.arange(3)                                      # image i is paired with text i
+loss = (F.cross_entropy(logits, y) + F.cross_entropy(logits.t(), y)) / 2
+print(logits.softmax(1)[0].round(decimals=2), round(loss.item(), 3))
+# tensor([0.9200, 0.0500, 0.0300]) 0.119
+```
+
+#### Working it by hand: a similarity matrix of three image-text pairs
+
+**CLIP's similarity matrix:** suppose a batch has $$B = 3$$ image-text pairs. The dot products (cosine similarities) between every normalized image vector and every normalized text vector are
+
+$$
+\begin{bmatrix} 0.30 & 0.10 & 0.05 \\ 0.12 & 0.25 & 0.08 \\ 0.02 & 0.06 & 0.28 \end{bmatrix}
+$$
+
+Row $$i$$, column $$j$$ is the similarity between image $$i$$ and text $$j$$; the diagonal holds the matching pairs. Cosine similarity lies only in $$[-1, 1]$$ and the differences are small, so a softmax applied directly gives an almost uniform distribution. CLIP multiplies it by $$1/\tau$$ (initially $$\tau = 0.07$$, i.e. a factor of about 14.3) before the softmax. The first row becomes $$[4.29, 1.43, 0.71]$$, the diagonal probability after softmax is 0.92, and the cross-entropy loss of this row is $$-\log 0.92 = 0.08$$. Without the factor $$1/\tau$$, the probability would be only 0.39 and the loss 0.95. The temperature determines how sensitive the loss is to differences in similarity, and [Section 4.4](#44-the-symmetric-contrastive-loss-and-the-learnable-temperature) discusses it in detail.
+
+### 4.5 Verifying the parameter counts
 
 | Model | Image encoder | Text encoder | $$E$$ | This post's implementation: total / image / text |
 |---|---|---|---|---|
@@ -652,7 +666,7 @@ def clip_loss(logits):
 
 These match the parameter counts of the models released by the official `openai/CLIP` (about 151.3M for ViT-B/32 and about 427.6M for ViT-L/14). The text encoder of ViT-L/14 has about 120 million parameters; it is the text encoder that SD 1.x uses frozen. One more check: at random initialization all the logits are almost equal, so the loss should be about $$\log B$$; with $$B = 256$$ the measured value is 5.545, and $$\log 256 = 5.545$$.
 
-### 3.6 Zero-shot classification and prompt engineering
+### 4.6 Zero-shot classification and prompt engineering
 
 Zero-shot classification turns the class names into text vectors and uses them as the weights of a classifier:
 
@@ -678,13 +692,13 @@ The CLIP paper found that how the prompt is written matters a lot [[2]](#ref-2):
 
 The ensemble is done in the vector space (averaging the text vectors) rather than on the probabilities, so the inference cost is the same as with a single prompt: each class has just one vector.
 
-**Zero-shot versus linear probe.** Another way to evaluate is to freeze the image encoder and train a linear classifier on its outputs with labeled data (a linear probe). The CLIP paper found that zero-shot CLIP performs roughly like a linear probe trained with 4 examples per class; with enough labeled data, the linear probe is better. The mini CLIP in [Section 4.3](#43-a-mini-clip) reports both numbers.
+**Zero-shot versus linear probe.** Another way to evaluate is to freeze the image encoder and train a linear classifier on its outputs with labeled data (a linear probe). The CLIP paper found that zero-shot CLIP performs roughly like a linear probe trained with 4 examples per class; with enough labeled data, the linear probe is better. The mini CLIP in [Section 5.3](#53-a-mini-clip) reports both numbers.
 
-## 4. Experiments: FashionMNIST
+## 5. Experiments: FashionMNIST
 
 Three small experiments, all run on a 4-core CPU, with code in [`code/vitclip/`](https://github.com/chaowang15/deep-learning/tree/main/code/vitclip).
 
-### 4.1 ViT versus CNN: the effect of data size
+### 5.1 ViT versus CNN: the effect of data size
 
 Under the same training setup, compare the test accuracy of a small CNN and a small ViT at different training set sizes (`exp_data_size.py`):
 
@@ -710,9 +724,9 @@ Under the same training setup, compare the test accuracy of a small CNN and a sm
 
 So what this experiment shows is that "with little data and short training, the CNN's prior is a real advantage", not the main conclusion of the ViT paper. Seeing ViT catch up with the CNN is not possible at CPU scale; the paper's conclusion needs tens of millions of pretraining images or more.
 
-### 4.2 What the position embeddings learn
+### 5.2 What the position embeddings learn
 
-Take the ViT trained on 60k images in [Section 4.1](#41-vit-versus-cnn-the-effect-of-data-size) and compute the pairwise cosine similarities between the 49 patch position embeddings. The small panel at row $$r$$ and column $$c$$ in the figure below shows the similarity between the embedding at position $$(r, c)$$ and all 49 positions (brighter means more similar):
+Take the ViT trained on 60k images in [Section 5.1](#51-vit-versus-cnn-the-effect-of-data-size) and compute the pairwise cosine similarities between the 49 patch position embeddings. The small panel at row $$r$$ and column $$c$$ in the figure below shows the similarity between the embedding at position $$(r, c)$$ and all 49 positions (brighter means more similar):
 
 ![Position embedding similarity](/deep-learning/assets/vit-clip/pos_embed_sim.png)
 
@@ -729,9 +743,9 @@ The position embeddings are randomly initialized and added as a 1D sequence, so 
 - **It learned the 2D structure.** Adjacent positions have the most similar embeddings, then positions in the same row or column, and the remaining positions are close to orthogonal. This agrees with the visualization in the appendix of the ViT paper [[1]](#ref-1): the 1D learnable embedding finds the row and column structure on its own, which is why 1D and 2D embeddings perform about equally.
 - **It learned left-right symmetry.** The similarity of mirrored positions is even higher than that of adjacent ones. This comes from the **horizontal flip** augmentation used in training: after a flip, the content of column $$c$$ appears in column $$6-c$$, the two positions are interchangeable for classification, and the model makes their embeddings similar. The position embeddings learn not just geometric position but also the symmetries in the data (and the augmentation).
 
-### 4.3 A mini CLIP
+### 5.3 A mini CLIP
 
-The real CLIP needs hundreds of millions of image-text pairs. Here we use FashionMNIST with **synthetic captions** to build a version that trains in a few minutes on a CPU (`exp_clip.py`), with the goal of actually running every component of [Section 3](#3-clip).
+The real CLIP needs hundreds of millions of image-text pairs. Here we use FashionMNIST with **synthetic captions** to build a version that trains in a few minutes on a CPU (`exp_clip.py`), with the goal of actually running every component of [Section 4](#4-clip).
 
 **Data.** Each time a training image is sampled, a caption is generated at random:
 
@@ -741,7 +755,7 @@ The real CLIP needs hundreds of millions of image-text pairs. Here we use Fashio
 
 For example, for the same image of trousers, the caption this time is "a picture of a dark jeans" and next time it might be "this is a pants". **Training does not use the class labels**, only the image-text pairing.
 
-**Model.** The image tower is the `ImageEncoder` from [Section 3.2](#32-the-image-encoder) ($$p = 4$$, $$D = 64$$, $$L = 4$$, 4 heads); the text tower is the `TextEncoder` from [Section 3.3](#33-the-text-encoder) (word-level tokenizer, 44 words, at most 12 tokens, $$D = 64$$, $$L = 2$$, with causal mask, `[EOT]` placed last in the vocabulary); the shared space has $$E = 64$$, for 320 thousand parameters in total. Batch size 256, 1500 training steps, AdamW (learning rate $$10^{-3}$$, cosine decay), initial $$\tau = 0.07$$. It takes about 4 minutes on a 4-core CPU.
+**Model.** The image tower is the `ImageEncoder` from [Section 4.2](#42-the-image-encoder) ($$p = 4$$, $$D = 64$$, $$L = 4$$, 4 heads); the text tower is the `TextEncoder` from [Section 4.3](#43-the-text-encoder) (word-level tokenizer, 44 words, at most 12 tokens, $$D = 64$$, $$L = 2$$, with causal mask, `[EOT]` placed last in the vocabulary); the shared space has $$E = 64$$, for 320 thousand parameters in total. Batch size 256, 1500 training steps, AdamW (learning rate $$10^{-3}$$, cosine decay), initial $$\tau = 0.07$$. It takes about 4 minutes on a 4-core CPU.
 
 **Training curves and temperature:**
 
@@ -766,15 +780,15 @@ One test image per class, with the softmax probabilities over the 10 class promp
 
 Results and analysis:
 
-- **Classification is learned from image-text pairing alone.** Zero-shot accuracy is 88.7%, almost the same as the linear probe trained with labels (88.7%), and close to the supervised CNN in [Section 4.1](#41-vit-versus-cnn-the-effect-of-data-size) (60k images, 89.1%). In the CLIP paper, zero-shot performance is about that of a linear probe with 4 examples per class; here the two are tied because in this task the captions carry exactly the same class information as the labels, while real web image-text pairs are far noisier. The confusion is mainly among shirt, t-shirt, pullover and coat (only 63% of shirts are classified correctly, and 14% are classified as t-shirt), with a little confusion among the three kinds of shoes, consistent with the usual errors of supervised classifiers on FashionMNIST.
+- **Classification is learned from image-text pairing alone.** Zero-shot accuracy is 88.7%, almost the same as the linear probe trained with labels (88.7%), and close to the supervised CNN in [Section 5.1](#51-vit-versus-cnn-the-effect-of-data-size) (60k images, 89.1%). In the CLIP paper, zero-shot performance is about that of a linear probe with 4 examples per class; here the two are tied because in this task the captions carry exactly the same class information as the labels, while real web image-text pairs are far noisier. The confusion is mainly among shirt, t-shirt, pullover and coat (only 63% of shirts are classified correctly, and 14% are classified as t-shirt), with a little confusion among the three kinds of shoes, consistent with the usual errors of supervised classifiers on FashionMNIST.
 - **It learned attributes beyond the class.** Within each class, choosing between "a photo of a dark X" and "a photo of a light X" to decide whether the image belongs to the darker or lighter half gives an average accuracy of 94.4% (sandals and sneakers are lowest, at about 88%–90%, because they have few pixels and a less stable brightness estimate). In the retrieval results, "dark bag" and "light bag" return clearly different images. This is the benefit of supervising with text rather than class labels: whatever the caption contains, the model learns.
 - **Prompt ensembling brings no improvement here.** The training templates and synonyms are few, so the class vector from each prompt is already almost the same, and averaging adds no new information. Prompt ensembling works in the real CLIP because the training text is written in endlessly varied ways, a single prompt's vector carries an accidental bias, and averaging cancels it out. The unseen template "a photo of the ..." gives almost the same accuracy, which shows that the text tower does not memorize whole sentences and relies mainly on the class word.
-- **The loss stalls at about 3.2, far above 0.** This is the "false negatives" problem described in [Section 3.4](#34-the-symmetric-contrastive-loss-and-the-learnable-temperature): with 10 classes and batch size 256, each image has on average $$k = 26.5$$ images of the same class in the batch (including itself). Captions of images in the same class differ only in the template, synonym and brightness word, and the template and synonym carry no information about the image, so the model cannot possibly tell "which of these 26 images of trousers does the caption 'a picture of a pants' belong to". Assuming the model perfectly distinguishes the class and the brightness and nothing else, we can estimate the loss lower bound: for image-to-text, about $$0.75k$$ captions fit equally well (the half of captions without adjectives, plus a quarter with the right adjective); for text-to-image, a caption without an adjective matches $$k$$ images and one with an adjective matches $$k/2$$. The lower bound is about $$\tfrac{1}{2}\log(0.75k) + \tfrac{1}{4}[\log k + \log(k/2)] \approx 2.96$$. The actual 3.2 is not far from this bound.
+- **The loss stalls at about 3.2, far above 0.** This is the "false negatives" problem described in [Section 4.4](#44-the-symmetric-contrastive-loss-and-the-learnable-temperature): with 10 classes and batch size 256, each image has on average $$k = 26.5$$ images of the same class in the batch (including itself). Captions of images in the same class differ only in the template, synonym and brightness word, and the template and synonym carry no information about the image, so the model cannot possibly tell "which of these 26 images of trousers does the caption 'a picture of a pants' belong to". Assuming the model perfectly distinguishes the class and the brightness and nothing else, we can estimate the loss lower bound: for image-to-text, about $$0.75k$$ captions fit equally well (the half of captions without adjectives, plus a quarter with the right adjective); for text-to-image, a caption without an adjective matches $$k$$ images and one with an adjective matches $$k/2$$. The lower bound is about $$\tfrac{1}{2}\log(0.75k) + \tfrac{1}{4}[\log k + \log(k/2)] \approx 2.96$$. The actual 3.2 is not far from this bound.
 - **The temperature barely changes** ($$1/\tau$$ goes from 14.3 to 14.9), whereas in the real CLIP $$1/\tau$$ rises all the way to 100. The reason is the same: when samples of the same class cannot be told apart, sharpening the softmax further cannot reduce the loss, and only makes the errors among same-class samples more "confident", so the temperature stays in the middle. In real data almost every caption is unique, the correct pairing can be separated from all negatives, and raising $$1/\tau$$ keeps reducing the loss. The contrast shows that how large the temperature gets depends on how well positives and negatives in the data can be told apart.
 
 > **Pitfall: do not apply weight decay to logit_scale.** As in OpenCLIP, in this experiment `logit_scale`, biases and LayerNorm parameters get no weight decay. If weight decay of 0.05 is applied to all parameters, `logit_scale` is pulled toward 0 ($$1/\tau$$ is pulled toward 1); in this experiment the final $$1/\tau$$ is 14.0 (14.9 without decay), and the zero-shot accuracy barely changes (88.6% versus 88.7%). In real-scale training, the temperature has to rise all the way to 100, so the effect of decaying it would be much larger.
 
-### 4.4 What these experiments do and do not show
+### 5.4 What these experiments do and do not show
 
 | Experiment | What it shows | What it does not show |
 |---|---|---|
@@ -784,7 +798,7 @@ Results and analysis:
 
 The last point deserves emphasis: "zero-shot" here means **no classifier was trained and no labels were used**, not "the class was never seen". The same holds for the real CLIP's zero-shot: most ImageNet class names appear in web text, and CLIP's ability comes from the training data covering enough concepts.
 
-## 5. Further developments
+## 6. Further developments
 
 | Model | Year | Main change relative to CLIP |
 |---|---|---|
@@ -803,7 +817,7 @@ $$
 
 $$b$$ is a learnable bias initialized to $$-10$$, because negatives far outnumber positives, so at the start the model should lean toward "not a match". Each term involves only one pair, so the computation can be split into blocks across devices without all-gathering the whole matrix; at small batch sizes it works clearly better than the softmax loss, and beyond a batch of about 32 thousand the two differ little. SigLIP's image encoder was later used by multimodal models such as PaliGemma.
 
-**How CLIP is used in generative models in detail** (supplementing the table in the Background section):
+**How CLIP is used in generative models in detail** (supplementing the table in [Section 1.2](#12-why-clip-exists)):
 
 - **SD 1.x**: the text encoder of OpenAI CLIP ViT-L/14, taking the per-token output of the last layer, $$77 \times 768$$.
 - **SD 2.x**: switches to the text encoder of OpenCLIP ViT-H/14, taking the second-to-last layer's output ($$77 \times 1024$$).
@@ -813,7 +827,7 @@ $$b$$ is a learnable bias initialized to $$-10$$, because negatives far outnumbe
 - **IP-Adapter**: the CLIP image vector is projected into a few tokens, and an extra cross-attention branch is added ([IP-Adapter](/deep-learning/ip-adapter/)).
 - **LLaVA**: LLaVA-1.5 takes the 576 patch tokens from the second-to-last layer of CLIP ViT-L/14@336 (LLaVA v1 uses ViT-L/14 with 224 input, 256 tokens) and, after an MLP projection, feeds them to the language model as input tokens; see [the LLaVA post](/deep-learning/llava/) for details.
 
-## 6. Summary
+## 7. Summary
 
 | | ViT | CLIP |
 |---|---|---|
@@ -826,7 +840,7 @@ $$b$$ is a learnable bias initialized to $$-10$$, because negatives far outnumbe
 | Main limitations | Needs big data or strong augmentation; a single resolution | Weak at fine-grained tasks, counting and compositional relations; high batch and compute requirements |
 | In generative models | The backbone structure of DiT | SD's text encoder, IP-Adapter's image encoder, CLIP score |
 
-## 7. Self-check
+## 8. Self-check
 
 1. ViT-B/16 and ViT-B/32 have almost the same number of parameters. Why is the compute of B/16 much larger?
 2. Can ViT still work without position embeddings?
@@ -855,7 +869,7 @@ $$b$$ is a learnable bias initialized to $$-10$$, because negatives far outnumbe
 
 </details>
 
-## 8. Key takeaways
+## 9. Key takeaways
 
 - **ViT cuts an image into $$p \times p$$ patches and treats them as tokens**, adds [CLS] and learnable position embeddings, and classifies with a standard Pre-LN Transformer encoder; patch embedding is just a convolution with kernel size and stride $$p$$.
 - **ViT has almost no inductive bias for images**: worse than CNN with little data, better than CNN with a lot of data (JFT-300M); DeiT trained it well on ImageNet-1k too, with strong augmentation and distillation. On FashionMNIST from 1k to 60k images, the CNN is about 5 percentage points above a ViT of similar size, and ViT fits even the training set more slowly.
