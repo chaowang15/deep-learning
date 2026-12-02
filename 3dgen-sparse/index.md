@@ -374,7 +374,7 @@ O-Voxel 的几何部分（Flexible Dual Grid）在[从场到 mesh 篇第 7.5 节
 
 **O-Voxel 到 mesh**：每条相交的边周围的 4 个对偶顶点连成一个四边形，按 $$\gamma$$ 切成两个三角形，耗时几十毫秒 [[2]](#ref-2)。
 
-**材质的转换**：把每个活跃体素的中心投影到相交的三角形上，按 UV 和 mipmap 层级在原始贴图里采样，按距离加权平均；反过来，从 O-Voxel 得到贴图或顶点颜色时，用三线性插值 [[2]](#ref-2)。材质的 PBR 含义（base color、metallic、roughness 各是什么）在[PBR 篇第 3 节](/deep-learning/3dgen-pbr/#3-pbr-基础)讲。
+**材质的转换**：把每个活跃体素的中心投影到相交的三角形上，按 UV 和 mipmap（见[UV 和贴图篇第 5.2 节](/deep-learning/uv-texture/#52-paddinggutter和-mipmap)） 层级在原始贴图里采样，按距离加权平均；反过来，从 O-Voxel 得到贴图或顶点颜色时，用三线性插值 [[2]](#ref-2)。材质的 PBR 含义（base color、metallic、roughness 各是什么）在[PBR 篇第 3 节](/deep-learning/3dgen-pbr/#3-pbr-基础)讲。
 
 O-Voxel 和 mesh 之间的转换又快又几乎无损，所以它既可以当训练数据的格式，也可以当网络的输出格式。
 
