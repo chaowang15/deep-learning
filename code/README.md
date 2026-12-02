@@ -26,6 +26,7 @@
 | [`nerf/`](nerf/) | NeRF：合成场景、位置编码、体渲染、分层和逆 CDF 采样、四组对照实验 |
 | [`gs/`](gs/) | 3D Gaussian Splatting：纯 PyTorch 的可微光栅化器、自适应密度控制、四组对照实验（可选 gsplat 后端） |
 | [`grids/`](grids/) | 体素、多分辨率哈希编码、Triplane、TensoRF 的 VM 分解（纯 PyTorch），接到 NeRF 的体渲染上的对比实验和二维拟合实验 |
+| [`3dgen/`](3dgen/) | 三维生成：二维玩具上的 SDS 和粒子版 VSD（NumPy），Zero123++ + InstantMesh 的多视角不一致实验（GPU） |
 | [`systems/`](systems/) | 大规模训练与高效推理的示例代码 |
 | [`tools/`](tools/) | 站点维护脚本：章节链接、术语表、术语首次出现检查 |
 | [`_template/`](_template/) | 新论文 / 新主题学习项目的骨架，复制后改名即可 |
@@ -57,6 +58,7 @@
 | NeRF | [`nerf/`](nerf/) | `nerf_checks.py`；`scene.py` → `nerf.py all --preset gpu --device cuda` → `pe_fit.py` → `figs.py` | 检查几秒；实验需要 GPU，每个设置估计 20–60 分钟（未实测，见 `PLAN.md`） |
 | 3D Gaussian Splatting | [`gs/`](gs/) | `gs_checks.py`、`figs.py schematic`；`train_gs.py all --backend gsplat --device cuda` → `train_gs.py compare` → `figs.py results` | 检查约 1 秒；实验需要 GPU，每个设置估计 3–10 分钟（gsplat，未实测，见 `PLAN.md`） |
 | 显式与混合表示（体素、哈希网格、Triplane） | [`grids/`](grids/) | `grids_checks.py`；`../nerf/scene.py` → `train.py all --device cuda` → `fit2d.py` → `figs.py` | 检查约 1 秒；实验需要 GPU，每个设置估计 10–30 分钟（未实测，见 `PLAN.md`） |
+| 三维生成全景 | [`3dgen/`](3dgen/) | `toy2d.py check`、`toy2d.py run` → `figs.py`；GPU 实验 `mv_inconsistency.py gen` → `recon` → `summary`（在 InstantMesh 仓库里运行） | 玩具实验约 10 秒；GPU 实验估计 15–30 分钟（未实测，见 `PLAN.md`） |
 | LLM 基础 | [`llm/`](llm/) | `basics_exp.py` | 约 1 分钟 |
 | GPT-2 从零实现 | [`llm/`](llm/) | `gpt2.py`、`train_shakespeare.py`、`verify_pretrained.py`；数据和完整训练脚本 `prepare_data.py` → `train_gpt2.py`、`train_checks.py`；手写反向传播 `gpt2_numpy.py check`、`gpt2_numpy.py train`（约 2 分钟） | 约 18 分钟（`train_gpt2.py --preset tiny` 约 20 分钟） |
 | 从 GPT-2 到 Llama | [`llm/`](llm/) | `llama.py`、`llama_checks.py`、`llama_exp.py ladder / extrap / kvcache` | 约 40 分钟 |
