@@ -103,6 +103,13 @@
     - /3dgs/
     - /triplane/
 
+- name: "三维生成"
+  name_en: "3D generation"
+  desc: "从文本或一张图生成带贴图的三维资产：从 SDS 蒸馏、多视角扩散和前馈重建，到在三维数据上直接训练的原生 3D latent 生成。前置是扩散模型核心和三维视觉两类。"
+  desc_en: "Generating textured 3D assets from text or a single image: from SDS distillation, multi-view diffusion and feed-forward reconstruction to native 3D latent generation trained directly on 3D data. Builds on the diffusion and 3D vision categories."
+  posts:
+    - /3dgen-overview/
+
 - name: "工程专题"
   name_en: "Engineering"
   desc: "多卡训练和推理加速，不依赖前面的内容，可以随时阅读。"

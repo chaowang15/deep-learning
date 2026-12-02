@@ -98,8 +98,8 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **Rectified Flow** |  | 用直线路径的 Flow Matching，并用 Reflow 把生成轨迹拉直。 | [Flow Matching 与 Rectified Flow · 4. Rectified Flow：直线路径与 Reflow](/deep-learning/flow-matching/#4-rectified-flow直线路径与-reflow) |
 | **概率流 ODE** | probability flow ODE | 和扩散 SDE 有相同边缘分布的确定性 ODE。 | [Score-based 生成模型与 SDE · 5. 概率流 ODE](/deep-learning/score-sde/#5-概率流-ode) |
 | **NCSN** | noise conditional score network | 在多个噪声级别上学 score、用退火 Langevin 采样的模型。 | [Score-based 生成模型与 SDE · 3. NCSN：多个噪声级别](/deep-learning/score-sde/#3-ncsn多个噪声级别) |
-| **LDM** | latent diffusion model | 先用自编码器压缩图像，在 latent 空间里做扩散。 | [Latent Diffusion（LDM）· 3. 论文的整体结构](/deep-learning/latent-diffusion/#3-论文的整体结构) |
-| **交叉注意力** | cross-attention | Q 来自图像特征、K 和 V 来自条件（如文本）的注意力，把条件注入网络。 | [Latent Diffusion（LDM）· 7.1 cross-attention：通用的条件接口](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)<br>另见 [Stable Diffusion 拆解 · 5.5 Spatial cross-attention：把文本注入特征图](/deep-learning/stable-diffusion/#55-spatial-cross-attention把文本注入特征图)；[Transformer · 4.8 Decoder 全流程](/deep-learning/transformer-study/#48-decoder-全流程) |
+| **LDM** | latent diffusion model | 先用自编码器压缩图像，在 latent 空间里做扩散。 | [Latent Diffusion（LDM） · 3. 论文的整体结构](/deep-learning/latent-diffusion/#3-论文的整体结构) |
+| **交叉注意力** | cross-attention | Q 来自图像特征、K 和 V 来自条件（如文本）的注意力，把条件注入网络。 | [Latent Diffusion（LDM） · 7.1 cross-attention：通用的条件接口](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)<br>另见 [Stable Diffusion 拆解 · 5.5 Spatial cross-attention：把文本注入特征图](/deep-learning/stable-diffusion/#55-spatial-cross-attention把文本注入特征图)；[Transformer · 4.8 Decoder 全流程](/deep-learning/transformer-study/#48-decoder-全流程) |
 | **Stable Diffusion** |  | 开源的文本到图像 latent diffusion 模型。 | [Stable Diffusion 拆解 · 整体流程：训练和推理两条数据流](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流) |
 | **DiT** | Diffusion Transformer | 用 Transformer 代替 U-Net 做去噪网络的扩散模型。 | [DiT · 2. 整体结构和前向过程](/deep-learning/dit/#2-整体结构和前向过程) |
 | **adaLN-Zero** | adaLN with zero-initialized gates | adaLN 加上初始化为零的门控，让每个 block 从恒等映射开始。 | [DiT · 4.4 adaLN-Zero：每个 block 从恒等映射开始](/deep-learning/dit/#44-adaln-zero每个-block-从恒等映射开始) |
@@ -219,6 +219,15 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **EWA splatting** | elliptical weighted average splatting | 把三维高斯核经过透视投影的局部线性近似变成屏幕上的二维高斯，Σ' = J W Σ Wᵀ Jᵀ，再加一个低通滤波。 | [3D Gaussian Splatting · 3.3 二维协方差](/deep-learning/3dgs/#33-二维协方差) |
 | **分块光栅化** | tile-based rasterization | 把图像切成 16×16 的图块，高斯按覆盖的图块复制、按“图块编号加深度”的键一次排序，每个图块交给一个线程块。 | [3D Gaussian Splatting · 4.2 分块光栅化](/deep-learning/3dgs/#42-分块光栅化) |
 | **自适应密度控制** | adaptive density control | 3DGS 训练中按视图空间位置梯度克隆小高斯、分裂大高斯，剪掉几乎透明的，并周期性重置不透明度。 | [3D Gaussian Splatting · 5.3 自适应密度控制](/deep-learning/3dgs/#53-自适应密度控制) |
+| **SDS** | score distillation sampling | 把渲染图加噪交给冻结的二维扩散模型，用预测噪声减去注入噪声作为渲染图的梯度来优化三维参数；等价于一个反向 KL 的梯度，会塌缩到峰值。 | [三维生成全景 · 2.2 SDS 的推导](/deep-learning/3dgen-overview/#22-sds-的推导)<br>另见 [三维生成全景 · 2.3 SDS 在优化什么：一个反向 KL](/deep-learning/3dgen-overview/#23-sds-在优化什么一个反向-kl) |
+| **VSD** | variational score distillation | 把三维参数看成分布、用一组粒子表示，以预训练模型和拟合当前粒子分布的 LoRA 的噪声预测之差更新粒子；SDS 是它只有一个点的特例。 | [三维生成全景 · 2.7 VSD：把三维参数看成一个分布](/deep-learning/3dgen-overview/#27-vsd把三维参数看成一个分布) |
+| **Janus 问题** | Janus problem | 用二维先验优化三维物体时，各视角都被推向最典型的正面，背面也长出一张脸。 | [三维生成全景 · 2.5 Janus 问题](/deep-learning/3dgen-overview/#25-janus-问题) |
+| **多视角扩散** | multi-view diffusion | 在三维数据的渲染图上微调二维扩散模型，以相机为条件，一次生成同一物体的多个互相一致的视角。 | [三维生成全景 · 3. 路线二：多视角扩散](/deep-learning/3dgen-overview/#3-路线二多视角扩散) |
+| **前馈重建** | feed-forward reconstruction | 训练一个大网络，一次前向直接从一张或几张图像输出三维表示，不需要逐个物体优化。 | [三维生成全景 · 4. 路线三：前馈重建](/deep-learning/3dgen-overview/#4-路线三前馈重建) |
+| **FlexiCubes** |  | 可微的等值面提取方法：从网格上的 SDF 和可学习的权重得到 mesh，能直接光栅化并对顶点求梯度。 | [三维生成全景 · 4.2 InstantMesh：Zero123++ 加 FlexiCubes](/deep-learning/3dgen-overview/#42-instantmeshzero123-加-flexicubes) |
+| **原生 3D latent** | native 3D latent | 用三维 VAE 把形状（和外观）压成 latent，再在 latent 上直接训练扩散或 flow matching 模型的三维生成方式。 | [三维生成全景 · 5.1 两阶段管线的天花板](/deep-learning/3dgen-overview/#51-两阶段管线的天花板) |
+| **vecset** | vector set latent | 把形状编码成一组不带空间坐标的 latent 向量，查询点对它做交叉注意力得到 occupancy 或 SDF。 | [三维生成全景 · 5.2 Vecset 和稀疏体素](/deep-learning/3dgen-overview/#52-vecset-和稀疏体素) |
+| **Objaverse** |  | 最大的公开三维资产数据集（约 82 万个，XL 版约 1000 万个），质量参差，需要清洗。 | [三维生成全景 · 6.1 数据：Objaverse 和清洗](/deep-learning/3dgen-overview/#61-数据objaverse-和清洗) |
 
 ## 训练与推理工程
 

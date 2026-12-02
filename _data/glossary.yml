@@ -55,7 +55,7 @@
     - {term: "dropout", en: "", gloss: "训练时随机把一部分激活置零的正则化方法。", home: "/nn-basics/#sec-7.3"}
     - {term: "感受野", en: "receptive field", aka: ["receptive field"], gloss: "输出的一个位置能看到的输入区域大小。", home: "/nn-basics/#sec-8.2"}
     - {term: "转置卷积", en: "transposed convolution", gloss: "把特征图放大的可学习上采样层。", home: "/nn-basics/#sec-8.3"}
-    - {term: "残差连接", en: "residual connection", aka: ["残差"], skip: ["t2i-adapter", "controlnet"], gloss: "输出等于输入加上一个分支，让深层网络容易训练。", home: "/nn-basics/#sec-9"}
+    - {term: "残差连接", en: "residual connection", aka: ["残差"], skip: ["t2i-adapter", "controlnet", "3dgen-overview"], gloss: "输出等于输入加上一个分支，让深层网络容易训练。", home: "/nn-basics/#sec-9"}
     - {term: "BatchNorm", en: "batch normalization", gloss: "在 batch 维上做归一化。", home: "/nn-basics/#sec-10.1"}
     - {term: "LayerNorm", en: "layer normalization", gloss: "对每个样本的特征维减均值、除以标准差，Transformer 的标准归一化。", home: "/nn-basics/#sec-10.1"}
     - {term: "GroupNorm", en: "group normalization", gloss: "把通道分组后在组内归一化，U-Net 常用。", home: "/nn-basics/#sec-10.1"}
@@ -207,6 +207,15 @@
     - {term: "EWA splatting", en: "elliptical weighted average splatting", aka: ["EWA"], gloss: "把三维高斯核经过透视投影的局部线性近似变成屏幕上的二维高斯，Σ' = J W Σ Wᵀ Jᵀ，再加一个低通滤波。", home: "/3dgs/#sec-3.3"}
     - {term: "分块光栅化", en: "tile-based rasterization", aka: ["tile-based rasterization"], gloss: "把图像切成 16×16 的图块，高斯按覆盖的图块复制、按“图块编号加深度”的键一次排序，每个图块交给一个线程块。", home: "/3dgs/#sec-4.2"}
     - {term: "自适应密度控制", en: "adaptive density control", aka: ["adaptive density control", "densification"], gloss: "3DGS 训练中按视图空间位置梯度克隆小高斯、分裂大高斯，剪掉几乎透明的，并周期性重置不透明度。", home: "/3dgs/#sec-5.3"}
+    - {term: "SDS", en: "score distillation sampling", aka: ["分数蒸馏采样", "score distillation sampling", "Score Distillation Sampling"], gloss: "把渲染图加噪交给冻结的二维扩散模型，用预测噪声减去注入噪声作为渲染图的梯度来优化三维参数；等价于一个反向 KL 的梯度，会塌缩到峰值。", home: "/3dgen-overview/#sec-2.2", also: ["/3dgen-overview/#sec-2.3"]}
+    - {term: "VSD", en: "variational score distillation", aka: ["变分分数蒸馏"], gloss: "把三维参数看成分布、用一组粒子表示，以预训练模型和拟合当前粒子分布的 LoRA 的噪声预测之差更新粒子；SDS 是它只有一个点的特例。", home: "/3dgen-overview/#sec-2.7"}
+    - {term: "Janus 问题", en: "Janus problem", aka: ["Janus problem", "多面问题"], gloss: "用二维先验优化三维物体时，各视角都被推向最典型的正面，背面也长出一张脸。", home: "/3dgen-overview/#sec-2.5"}
+    - {term: "多视角扩散", en: "multi-view diffusion", aka: ["multi-view diffusion"], gloss: "在三维数据的渲染图上微调二维扩散模型，以相机为条件，一次生成同一物体的多个互相一致的视角。", home: "/3dgen-overview/#sec-3"}
+    - {term: "前馈重建", en: "feed-forward reconstruction", aka: ["feed-forward reconstruction"], gloss: "训练一个大网络，一次前向直接从一张或几张图像输出三维表示，不需要逐个物体优化。", home: "/3dgen-overview/#sec-4"}
+    - {term: "FlexiCubes", en: "", gloss: "可微的等值面提取方法：从网格上的 SDF 和可学习的权重得到 mesh，能直接光栅化并对顶点求梯度。", home: "/3dgen-overview/#sec-4.2"}
+    - {term: "原生 3D latent", en: "native 3D latent", gloss: "用三维 VAE 把形状（和外观）压成 latent，再在 latent 上直接训练扩散或 flow matching 模型的三维生成方式。", home: "/3dgen-overview/#sec-5.1"}
+    - {term: "vecset", en: "vector set latent", aka: ["VecSet"], gloss: "把形状编码成一组不带空间坐标的 latent 向量，查询点对它做交叉注意力得到 occupancy 或 SDF。", home: "/3dgen-overview/#sec-5.2"}
+    - {term: "Objaverse", en: "", aka: ["Objaverse-XL"], gloss: "最大的公开三维资产数据集（约 82 万个，XL 版约 1000 万个），质量参差，需要清洗。", home: "/3dgen-overview/#sec-6.1"}
 
 - group: "训练与推理工程"
   terms:
@@ -223,6 +232,6 @@
     - {term: "FlashAttention", en: "", gloss: "分块计算注意力、不把 T×T 矩阵写回显存的算法。", home: "/efficient-inference/#sec-3"}
     - {term: "连续批处理", en: "continuous batching", aka: ["continuous batching"], gloss: "每生成一步就把完成的请求换成新请求，让 GPU 始终满载。", home: "/efficient-inference/#sec-4.2"}
     - {term: "PagedAttention", en: "", gloss: "像操作系统分页一样管理 KV Cache 的显存。", home: "/efficient-inference/#sec-4.3"}
-    - {term: "量化", en: "quantization", aka: ["quantization"], not_after: ["向量", "矢量", "来", "以", "可", "去", "反"], skip: ["generative-models-1-vae", "generative-models-2-gan", "latent-diffusion"], gloss: "用更少比特表示权重或激活，省显存、提速度。", home: "/efficient-inference/#sec-5"}
+    - {term: "量化", en: "quantization", aka: ["quantization"], not_after: ["向量", "矢量", "来", "以", "可", "去", "反"], skip: ["3dgen-overview", "generative-models-1-vae", "generative-models-2-gan", "latent-diffusion"], gloss: "用更少比特表示权重或激活，省显存、提速度。", home: "/efficient-inference/#sec-5"}
     - {term: "投机解码", en: "speculative decoding", aka: ["speculative decoding"], gloss: "小模型先猜几个 token，大模型一次验证，输出分布不变。", home: "/efficient-inference/#sec-6"}
     - {term: "QAT", en: "quantization-aware training", aka: ["量化感知训练"], gloss: "训练时模拟量化误差，让模型适应低比特。", home: "/fast-video-diffusion/#sec-7.1"}

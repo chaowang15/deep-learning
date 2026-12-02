@@ -1,5 +1,5 @@
 ---
-date: 2026-12-01 18:00:00 -0800
+date: 2026-12-01 16:31:00 -0800
 tags: [Diffusion, 3D Generation, 3D]
 keywords: >-
   3D generation, text-to-3D, image-to-3D, 3D asset generation, textured mesh, score distillation sampling, SDS, DreamFusion, probability density distillation, U-Net Jacobian, classifier-free guidance, mode seeking, over-saturation, Janus problem, view-dependent prompt, Magic3D, coarse-to-fine, DMTet, variational score distillation, VSD, ProlificDreamer, particle-based variational inference, Wasserstein gradient flow, LoRA, Score Jacobian Chaining, DMD, Zero-1-to-3, Zero123, Zero123++, MVDream, SyncDreamer, Wonder3D, multi-view diffusion, cross-view attention, Plücker ray, feed-forward reconstruction, LRM, Instant3D, InstantMesh, FlexiCubes, LGM, CRM, canonical coordinate map, native 3D latent, vecset, 3DShape2VecSet, CLAY, Hunyuan3D, TripoSG, sparse voxel, TRELLIS, TRELLIS.2, autoregressive mesh, MeshGPT, PBR texture, Objaverse, Objaverse-XL, Chamfer distance, F-score, ULIP, Uni3D.
@@ -61,12 +61,12 @@ description: "An overview of 3D asset generation, the first post of a series: wh
 
 ### 前置知识
 
-- **扩散模型和预测噪声**：前向加噪 $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$、去噪网络预测噪声 $$\hat\epsilon$$ 的训练目标，见 [DDPM 篇第 6 节](/deep-learning/ddpm-from-scratch/#sec-6)。本文用连续时间的写法（[Score SDE 篇第 4 节](/deep-learning/score-sde/#sec-4)）。
-- **score 和 Tweedie 公式**：预测噪声等价于估计 score，$$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t(x_t)$$，见[数学基础第 9.4 节](/deep-learning/math-foundation/#sec-9.4)和 [Score SDE 篇的“什么是 score”](/deep-learning/score-sde/#什么是-score)。SDS 的推导全靠这个关系。
-- **CFG**：$$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$，$$w = 1$$ 是普通的条件生成，见 [DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#sec-9.2)。论文写成 $$(1+\omega)\hat\epsilon_c - \omega\hat\epsilon_u$$ 时要换算成 $$w = 1 + \omega$$。
-- **前向 KL 和反向 KL**：反向 KL 会“锁定”一个峰（mode seeking），见[数学基础第 6.3 节](/deep-learning/math-foundation/#sec-6.3)。
-- **三维表示和可微渲染**：NeRF 和体渲染（[NeRF 篇](/deep-learning/nerf/)）、3D Gaussian Splatting（[3DGS 篇](/deep-learning/3dgs/)）、Triplane 和 LRM（[Triplane 篇第 5.6 节](/deep-learning/triplane/#sec-5.6)）。本文把它们都当作“一个可微的渲染器 $$g(\theta, c)$$”来用，不再重讲。
-- **相机**：内参、外参和球面上的相机位姿，见[三维基础篇第 5 节](/deep-learning/3d-basics/#sec-5)。
+- **扩散模型和预测噪声**：前向加噪 $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$、去噪网络预测噪声 $$\hat\epsilon$$ 的训练目标，见 [DDPM 篇第 6 节](/deep-learning/ddpm-from-scratch/#6-训练)。本文用连续时间的写法（[Score SDE 篇第 4 节](/deep-learning/score-sde/#4-连续时间sde)）。
+- **score 和 Tweedie 公式**：预测噪声等价于估计 score，$$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t(x_t)$$，见[数学基础第 9.4 节](/deep-learning/math-foundation/#94-tweedie-公式预测噪声等价于估计-score)和 [Score SDE 篇的“什么是 score”](/deep-learning/score-sde/#什么是-score)。SDS 的推导全靠这个关系。
+- **CFG**：$$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$，$$w = 1$$ 是普通的条件生成，见 [DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)。论文写成 $$(1+\omega)\hat\epsilon_c - \omega\hat\epsilon_u$$ 时要换算成 $$w = 1 + \omega$$。
+- **前向 KL 和反向 KL**：反向 KL 会“锁定”一个峰（mode seeking），见[数学基础第 6.3 节](/deep-learning/math-foundation/#63-前向-kl-与反向-kl)。
+- **三维表示和可微渲染**：NeRF 和体渲染（[NeRF 篇](/deep-learning/nerf/)）、3D Gaussian Splatting（[3DGS 篇](/deep-learning/3dgs/)）、Triplane 和 LRM（[Triplane 篇第 5.6 节](/deep-learning/triplane/#56-前馈重建和生成里的-triplane)）。本文把它们都当作“一个可微的渲染器 $$g(\theta, c)$$”来用，不再重讲。
+- **相机**：内参、外参和球面上的相机位姿，见[三维基础篇第 5 节](/deep-learning/3d-basics/#5-相机模型)。
 - **LoRA**：VSD 用一个 LoRA 去拟合当前三维物体的渲染分布，见 [LoRA 篇](/deep-learning/lora/)。
 
 ### 三维资产生成要解决什么
@@ -81,7 +81,7 @@ description: "An overview of 3D asset generation, the first post of a series: wh
 
 ### 为什么比图像生成难
 
-**数据少，而且杂。** 训练 Stable Diffusion 用的 LAION-5B 有约 58.5 亿个图文对；最大的公开三维数据集 Objaverse 有约 81.8 万个物体 [[16]](#ref-16)，扩展版 Objaverse-XL 约 1020 万个 [[17]](#ref-17)，差了两到三个数量级。而且三维数据的质量参差不齐：大量扫描件、整个场景、没有贴图的白模、低面数的玩具、重复的物体，清洗之后能用来训练生成模型的通常只有几十万到两百万个（第 6.1 节）。
+**数据少，而且杂。** 训练 Stable Diffusion（见[SD 篇](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流)）用的 LAION-5B 有约 58.5 亿个图文对；最大的公开三维数据集 Objaverse 有约 81.8 万个物体 [[16]](#ref-16)，扩展版 Objaverse-XL 约 1020 万个 [[17]](#ref-17)，差了两到三个数量级。而且三维数据的质量参差不齐：大量扫描件、整个场景、没有贴图的白模、低面数的玩具、重复的物体，清洗之后能用来训练生成模型的通常只有几十万到两百万个（第 6.1 节）。
 
 **表示不统一。** 图像就是一个像素网格，三维却有很多种表示：mesh（顶点数和面数都不固定，是一个不规则的图）、点云、体素、SDF、NeRF、3D 高斯、Triplane……没有一种是“又规则、又紧凑、又能直接用”的。神经网络擅长处理规则的张量，mesh 却是最不规则的那种。所以每一条技术路线首先要回答“在什么表示上生成”。
 
@@ -154,10 +154,10 @@ description: "An overview of 3D asset generation, the first post of a series: wh
 
 五条路线各自的想法：
 
-1. **蒸馏优化**（第 2 节）：没有三维数据，就借一个训练好的文生图扩散模型当“裁判”。对一个物体随机初始化一个 NeRF，从随机角度渲染，让扩散模型告诉我们“这张渲染图往哪里改才更像这句话描述的东西”，把这个方向反向传播到 NeRF 的参数上。代表工作是 DreamFusion 的 SDS [[1]](#ref-1)、先粗后精的 Magic3D [[2]](#ref-2) 和把三维参数看成分布的 VSD [[3]](#ref-3)。每个物体都要从头优化几十分钟到几个小时。
+1. **蒸馏优化**（第 2 节）：没有三维数据，就借一个训练好的文生图扩散模型当“裁判”。对一个物体随机初始化一个 NeRF，从随机角度渲染，让扩散模型告诉我们“这张渲染图往哪里改才更像这句话描述的东西”，把这个方向反向传播（见[神经网络基础第 4 节](/deep-learning/nn-basics/#4-反向传播与-autograd)）到 NeRF 的参数上。代表工作是 DreamFusion 的 SDS [[1]](#ref-1)、先粗后精的 Magic3D [[2]](#ref-2) 和把三维参数看成分布的 VSD [[3]](#ref-3)。每个物体都要从头优化几十分钟到几个小时。
 2. **多视角扩散**（第 3 节）：在 Objaverse 的渲染图上微调二维扩散模型，让它学会“给定一张图和一个相机位姿，画出从那里看到的样子”（Zero123 [[5]](#ref-5)），再进一步一次生成同一个物体的多个视角，并让这些视角彼此一致（Zero123++、MVDream、SyncDreamer、Wonder3D）。
 3. **前馈重建**（第 4 节）：训练一个大网络，输入一张或几张图，一次前向直接输出三维表示（LRM [[10]](#ref-10)）。和 ② 接起来就是 2023–2024 年最流行的两阶段管线：先用多视角扩散生成几张视角图，再用重建网络在几秒内得到 mesh 或 3D 高斯（Instant3D、InstantMesh、LGM、CRM）。
-4. **原生 3D latent**（第 5 节简介，本系列第 3、4 篇详细讲）：数据清洗到几十万、上百万个可用资产之后，直接在三维数据上训练：先用 VAE 把形状压到一个 latent，再在 latent 上训练 DiT（扩散或 flow matching）。按 latent 的形状又分成 vecset（一组不带坐标的向量）和稀疏体素两支。
+4. **原生 3D latent**（第 5 节简介，本系列第 3、4 篇详细讲）：数据清洗到几十万、上百万个可用资产之后，直接在三维数据上训练：先用 VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）把形状压到一个 latent，再在 latent 上训练 DiT（扩散或 flow matching，见[DiT 篇第 2 节](/deep-learning/dit/#2-整体结构和前向过程)）。按 latent 的形状又分成 vecset（一组不带坐标的向量）和稀疏体素两支。
 5. **自回归 mesh**（本系列第 6 篇）：把 mesh 的顶点和面写成 token 序列，用 GPT 式的模型逐个生成，得到面数少、布线规整、接近艺术家手工建模的结果；目前主要被当作“重拓扑器”，以 ④ 生成的稠密 mesh 为条件重新布线。
 
 纹理和几何的关系是另一个维度：可以先生成白模再贴图（贴图本身又是一个生成问题，常用以几何为条件的多视角扩散），也可以让几何和外观在同一个三维表示里一起生成。
@@ -220,21 +220,21 @@ print(theta.round(2))
 # [-0.89 -0.86 -0.91 -0.91 -0.92 -0.93  1.74  1.77  1.72  1.71  1.74]
 ```
 
-11 个初始值全部塌缩到两个点附近：左边 6 个、右边 5 个，而真实分布左右的权重是 0.7 和 0.3，每个峰的宽度是 0.3。落到哪个峰只取决于初始值在哪个“盆地”里，和峰的权重无关；而且两个点都被往中间拉了一点（$$-0.9$$ 而不是 $$-1$$，$$1.74$$ 而不是 $$2$$），第 2.4 节会解释这是噪声很大的时间步把两个峰“抹平”的结果。完整的二维实验在[第 8 节](#sec-8)，代码在 [`code/3dgen/`](https://github.com/chaowang15/deep-learning/blob/main/code/3dgen/)。
+11 个初始值全部塌缩到两个点附近：左边 6 个、右边 5 个，而真实分布左右的权重是 0.7 和 0.3，每个峰的宽度是 0.3。落到哪个峰只取决于初始值在哪个“盆地”里，和峰的权重无关；而且两个点都被往中间拉了一点（$$-0.9$$ 而不是 $$-1$$，$$1.74$$ 而不是 $$2$$），第 2.4 节会解释这是噪声很大的时间步把两个峰“抹平”的结果。完整的二维实验在[第 8 节](#8-实验)，代码在 [`code/3dgen/`](https://github.com/chaowang15/deep-learning/blob/main/code/3dgen/)。
 
 ## 0. 全文路线
 
 | 节 | 内容 | 要点 |
 |---|---|---|
-| [1](#sec-1) | 符号约定 | 渲染器 $$g(\theta, c)$$、扩散记号、CFG 的两种写法 |
-| [2](#sec-2) | 路线一：蒸馏优化 | SDS 的推导；它是反向 KL 的梯度；大 CFG、mode seeking、过饱和；Janus 问题；Magic3D；VSD 和 SDS 的关系 |
-| [3](#sec-3) | 路线二：多视角扩散 | Zero123 的相机条件；拼图和跨视角注意力；SyncDreamer 的三维特征体；Wonder3D 的法线；一致性从哪里来 |
-| [4](#sec-4) | 路线三：前馈重建 | LRM 回顾；InstantMesh、LGM、CRM；两阶段管线的误差来源 |
-| [5](#sec-5) | 为什么转向原生 3D latent | 两阶段的天花板；vecset 和稀疏体素；纹理、自回归 mesh；五条路线的对比表 |
-| [6](#sec-6) | 数据与评测 | Objaverse 和清洗；常用指标和它们的局限 |
-| [7](#sec-7) | 实现 | 解析的扩散先验、SDS、粒子版 VSD，代码检查 |
-| [8](#sec-8) | 实验 | 二维玩具上的 CFG 和多样性；图生 3D 的 GPU 实验设计（结果待补） |
-| [9–11](#sec-9) | 总结、自检、要点回顾 | |
+| [1](#1-符号约定) | 符号约定 | 渲染器 $$g(\theta, c)$$、扩散记号、CFG 的两种写法 |
+| [2](#2-路线一用-2d-扩散模型蒸馏出-3d) | 路线一：蒸馏优化 | SDS 的推导；它是反向 KL 的梯度；大 CFG、mode seeking、过饱和；Janus 问题；Magic3D；VSD 和 SDS 的关系 |
+| [3](#3-路线二多视角扩散) | 路线二：多视角扩散 | Zero123 的相机条件；拼图和跨视角注意力；SyncDreamer 的三维特征体；Wonder3D 的法线；一致性从哪里来 |
+| [4](#4-路线三前馈重建) | 路线三：前馈重建 | LRM 回顾；InstantMesh、LGM、CRM；两阶段管线的误差来源 |
+| [5](#5-为什么转向原生-3d-latent) | 为什么转向原生 3D latent | 两阶段的天花板；vecset 和稀疏体素；纹理、自回归 mesh；五条路线的对比表 |
+| [6](#6-数据与评测) | 数据与评测 | Objaverse 和清洗；常用指标和它们的局限 |
+| [7](#7-实现二维玩具上的-sds-和-vsd) | 实现 | 解析的扩散先验、SDS、粒子版 VSD，代码检查 |
+| [8](#8-实验) | 实验 | 二维玩具上的 CFG 和多样性；图生 3D 的 GPU 实验设计（结果待补） |
+| [9–11](#9-总结) | 总结、自检、要点回顾 | |
 
 ## 1. 符号约定
 
@@ -257,7 +257,7 @@ print(theta.round(2))
 
 - **和论文记号的对应。** DreamFusion 把预训练模型记作 $$\hat\epsilon_\phi$$、时间权重记作 $$w(t)$$；ProlificDreamer 把预训练模型记作 $$\epsilon_{\text{pretrain}}$$、LoRA 记作 $$\epsilon_\phi$$。本文统一用 $$\hat\epsilon_\phi$$ 表示预训练模型、$$\hat\epsilon_\psi$$ 表示 LoRA，时间权重写成 $$\omega(t)$$，把 $$w$$ 留给 CFG。
 - **CFG 的换算。** DreamFusion 写成 $$(1+\omega)\hat\epsilon_c - \omega\hat\epsilon_u$$ 并取 $$\omega = 100$$，换成全站写法是 $$w = 101$$；ProlificDreamer 的 7.5 用的是 Stable Diffusion 的写法，就是全站的 $$w = 7.5$$。本文提到具体数值时都换算成全站写法，差 1 的地方不影响结论。
-- **时间。** 论文里的时间步是离散的；本文按全站的连续写法 $$t \in [0, 1]$$，玩具实验用余弦调度 $$\alpha_t = \cos(\pi t/2)$$，$$\sigma_t = \sin(\pi t/2)$$。
+- **时间。** 论文里的时间步是离散的；本文按全站的连续写法 $$t \in [0, 1]$$，玩具实验用余弦调度（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-学习率调度)）$$\alpha_t = \cos(\pi t/2)$$，$$\sigma_t = \sin(\pi t/2)$$。
 
 ## 2. 路线一：用 2D 扩散模型蒸馏出 3D
 
@@ -318,7 +318,7 @@ $$
 \tag{2}
 $$
 
-中间那一项是扩散模型的输出对输入的 Jacobian。DreamFusion 发现它有两个问题 [[1]](#ref-1)：要对整个 U-Net 反向传播，很贵；而且在噪声很小的时间步上条件数很差（它近似的是缩放过的边缘密度的 Hessian），去掉它反而得到了有效的梯度。把它去掉，再把 $$\alpha_t$$ 并入 $$\omega(t)$$，就得到**分数蒸馏采样**（Score Distillation Sampling，SDS）的梯度：
+中间那一项是扩散模型的输出对输入的 Jacobian（见[数学基础第 5 节](/deep-learning/math-foundation/#5-变量替换与-jacobian)）。DreamFusion 发现它有两个问题 [[1]](#ref-1)：要对整个 U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)）反向传播，很贵；而且在噪声很小的时间步上条件数很差（它近似的是缩放过的边缘密度的 Hessian），去掉它反而得到了有效的梯度。把它去掉，再把 $$\alpha_t$$ 并入 $$\omega(t)$$，就得到**分数蒸馏采样**（Score Distillation Sampling，SDS）的梯度：
 
 <span id="eq-3"></span>
 
@@ -333,7 +333,7 @@ $$\hat\epsilon_\phi$$ 前面减掉的 $$\epsilon$$ 是什么？$$\epsilon$$ 和 
 
 ### 2.3 SDS 在优化什么：一个反向 KL
 
-去掉 U-Net Jacobian 听起来像一个粗暴的近似，其实不是：式 (3) 恰好是另一个目标的**精确**梯度。设 $$q(x_t \mid x) = \mathcal N(\alpha_t x, \sigma_t^2 I)$$ 是把渲染图 $$x$$ 加噪后的分布，$$p_\phi(x_t; y, t)$$ 是扩散模型在时间 $$t$$ 表示的分布。DreamFusion 证明了 [[1]](#ref-1)：
+去掉 U-Net Jacobian 听起来像一个粗暴的近似，其实不是：式 (3) 恰好是一个 KL 散度（见[数学基础第 6.2 节](/deep-learning/math-foundation/#62-kl-散度)）的**精确**梯度。设 $$q(x_t \mid x) = \mathcal N(\alpha_t x, \sigma_t^2 I)$$ 是把渲染图 $$x$$ 加噪后的分布，$$p_\phi(x_t; y, t)$$ 是扩散模型在时间 $$t$$ 表示的分布。DreamFusion 证明了 [[1]](#ref-1)：
 
 <span id="eq-4"></span>
 
@@ -342,7 +342,7 @@ $$
 \tag{4}
 $$
 
-推导只有三步。把 KL 写成 $$\mathbb E_{x_t \sim q}[\log q(x_t \mid x) - \log p_\phi(x_t)]$$，再用重参数化 $$x_t = \alpha_t x + \sigma_t\epsilon$$（见[数学基础第 4.3 节](/deep-learning/math-foundation/#sec-4.3)）：
+推导只有三步。把 KL 写成 $$\mathbb E_{x_t \sim q}[\log q(x_t \mid x) - \log p_\phi(x_t)]$$，再用重参数化 $$x_t = \alpha_t x + \sigma_t\epsilon$$（见[数学基础第 4.3 节](/deep-learning/math-foundation/#43-重参数化)）：
 
 1. **第一项和 $$\theta$$ 无关。** $$\log q(\alpha_t x + \sigma_t\epsilon \mid x) = -\Vert\epsilon\Vert^2/2 + \text{常数}$$：一个高斯平移之后熵不变，$$x$$ 在哪里都一样。
 2. **第二项只需要 score 本身。** $$\nabla_\theta[-\log p_\phi(x_t)] = -\nabla_{x_t}\log p_\phi(x_t)\cdot\alpha_t\,\partial x/\partial\theta$$。由 Tweedie 公式 $$\nabla_{x_t}\log p_\phi = -\hat\epsilon_\phi/\sigma_t$$，它等于 $$(\alpha_t/\sigma_t)\,\hat\epsilon_\phi\,\partial x/\partial\theta$$。这里只用到 $$\log p$$ 的一阶导数，也就是网络的输出，**不需要网络输出对输入的导数**。
@@ -350,7 +350,7 @@ $$
 
 所以“去掉 U-Net Jacobian”的真正理由是：式 (1) 本来就不是我们想优化的东西。它衡量的是“网络预测这张图上的噪声预测得准不准”，对 $$\theta$$ 最小化它，会去找让网络好预测的图，而不是概率高的图；式 (4) 才是“让渲染图在扩散模型下概率高”。DreamFusion 把这个过程叫**概率密度蒸馏**（probability density distillation）：把扩散模型表示的密度“蒸馏”进一个参数化的图像生成器 $$g(\theta, \cdot)$$。同期的 SJC [[4]](#ref-4) 从另一个方向得到了几乎相同的更新：把 score 看成 $$\nabla_x\log p$$，用链式法则乘上渲染器的 Jacobian，就是三维参数的“score”（score Jacobian chaining）。
 
-式 (4) 还揭示了 SDS 的行为。KL 的期望在 $$q$$ 下取，这是**反向 KL**（见[数学基础第 6.3 节](/deep-learning/math-foundation/#sec-6.3)）；而且 $$q$$ 是一个以 $$\alpha_t x$$ 为中心、宽度**固定**为 $$\sigma_t$$ 的高斯，能动的只有中心。最小化它等于最大化 $$\mathbb E_{q}[\log p_\phi(x_t)]$$：把渲染图推到“平滑过的 log 密度”的一个局部最大值上。对比 [Langevin 动力学](/deep-learning/math-foundation/#sec-9.2)：它的每一步也沿 score 走，但还加了一项随机噪声，所以最后得到的是**样本**；SDS 没有这一项，得到的是**峰值**。这就是背景里手算的结论（$$\theta$$ 一定收敛到 2），也是下面几个问题的根源。
+式 (4) 还揭示了 SDS 的行为。KL 的期望在 $$q$$ 下取，这是**反向 KL**（见[数学基础第 6.3 节](/deep-learning/math-foundation/#63-前向-kl-与反向-kl)）；而且 $$q$$ 是一个以 $$\alpha_t x$$ 为中心、宽度**固定**为 $$\sigma_t$$ 的高斯，能动的只有中心。最小化它等于最大化 $$\mathbb E_{q}[\log p_\phi(x_t)]$$：把渲染图推到“平滑过的 log 密度”的一个局部最大值上。对比 [Langevin 动力学](/deep-learning/math-foundation/#92-langevin-采样只用-score-就能采样)：它的每一步也沿 score 走，但还加了一项随机噪声，所以最后得到的是**样本**；SDS 没有这一项，得到的是**峰值**。这就是背景里手算的结论（$$\theta$$ 一定收敛到 2），也是下面几个问题的根源。
 
 ### 2.4 为什么需要很大的 CFG：mode seeking 和过饱和
 
@@ -411,9 +411,9 @@ DreamFusion 的缓解办法是**视角相关的提示词**：按随机相机的�
 
 ### 2.6 Magic3D：先粗后精
 
-DreamFusion 的质量受两点限制：Imagen 的基础模型只有 $$64 \times 64$$，NeRF 的体渲染在高分辨率下又很贵（每个像素要沿射线查询几十到几百次 MLP，见 [NeRF 篇第 9.3 节](/deep-learning/nerf/#sec-9.3)）。Magic3D [[2]](#ref-2) 把优化分成两个阶段：
+DreamFusion 的质量受两点限制：Imagen 的基础模型只有 $$64 \times 64$$，NeRF 的体渲染在高分辨率下又很贵（每个像素要沿射线查询几十到几百次 MLP，见 [NeRF 篇第 9.3 节](/deep-learning/nerf/#93-nerf-的弱点和-3d-gaussian-splatting)）。Magic3D [[2]](#ref-2) 把优化分成两个阶段：
 
-1. **粗阶段**：用低分辨率的扩散先验（eDiff-I 的 $$64 \times 64$$ 基础模型）优化一个基于哈希网格的神经场（见 [Triplane 篇第 3 节](/deep-learning/triplane/#sec-3)），配合稀疏的占据结构加速，得到大致的形状和颜色。
+1. **粗阶段**：用低分辨率的扩散先验（eDiff-I 的 $$64 \times 64$$ 基础模型）优化一个基于哈希网格的神经场（见 [Triplane 篇第 3 节](/deep-learning/triplane/#3-多分辨率哈希编码instant-ngp)），配合稀疏的占据结构加速，得到大致的形状和颜色。
 2. **精阶段**：把粗结果转成一个带贴图的 mesh（用可微的四面体网格表示 DMTet，从粗阶段的密度场初始化），改用光栅化渲染。光栅化比体渲染便宜得多，于是可以渲染到 $$512 \times 512$$，用高分辨率的 latent 扩散模型（Stable Diffusion）做 SDS。
 
 Magic3D 每个物体约 40 分钟，比 DreamFusion 报告的 1.5 小时快一倍；在 DreamFusion 公开的 397 个提示词上做用户研究，61.7% 的评分者更喜欢 Magic3D 的结果 [[2]](#ref-2)。“先用场表示得到大致形状，再转成 mesh 精修”这个套路后来被反复使用；从场到 mesh 的这一步（DMTet、FlexiCubes 等）是本系列第 2 篇的内容。
@@ -455,7 +455,7 @@ $$
 
 **实际效果。** 因为 VSD 是在采样而不是找峰，它可以用正常的 CFG（$$w = 7.5$$），不需要 100 这样的值，过饱和和过平滑都明显改善；即使只用一个粒子（$$n = 1$$），LoRA 估计的 score 也比“注入的噪声”泛化得好，结果比 SDS 好 [[3]](#ref-3)。论文附录在 100 个提示词上比较了渲染图和扩散模型直接采样的图之间的 FID：SDS（CFG 100）是 118.92，VSD（一个粒子，CFG 7.5）是 107.02；用户研究里约 94% 的比较更喜欢 ProlificDreamer 的结果 [[3]](#ref-3)。ProlificDreamer 还整理了一套设计选择：渲染分辨率提高到 512，时间先在 $$\mathcal U(0.02, 0.98)$$ 里取，5000 步后退火到 $$\mathcal U(0.02, 0.5)$$，以及 NeRF、几何、贴图三阶段的优化。代价是更慢：单张 A100 上每个粒子要几个小时 [[3]](#ref-3)。
 
-**和 DMD 的关系。** “用真实分布的 score 减去当前分布的 score 作为样本的梯度”这个结构，后来被用在把多步扩散模型蒸馏成一步生成器上：DMD 训练一个生成器，用一个在线训练的“fake score”网络代替 VSD 的 LoRA，两者的梯度形式相同（见[实时视频扩散篇第 3.2 节](/deep-learning/fast-video-diffusion/#sec-3.2)和[第 4.2 节](/deep-learning/fast-video-diffusion/#sec-4.2)）。VSD 优化的是 $$n$$ 个三维物体，DMD 优化的是一个生成器的参数。
+**和 DMD 的关系。** “用真实分布的 score 减去当前分布的 score 作为样本的梯度”这个结构，后来被用在把多步扩散模型蒸馏成一步生成器上：DMD 训练一个生成器，用一个在线训练的“fake score”网络代替 VSD 的 LoRA，两者的梯度形式相同（见[实时视频扩散篇第 3.2 节](/deep-learning/fast-video-diffusion/#32-公式)和[第 4.2 节](/deep-learning/fast-video-diffusion/#42-同一家族的方法)）。VSD 优化的是 $$n$$ 个三维物体，DMD 优化的是一个生成器的参数。
 
 ### 2.8 优化法的代价
 
@@ -465,7 +465,7 @@ $$
 - **几何差**：先验只在二维图像上监督，几何只是“让所有渲染图看起来对”的副产品，表面常有噪声、凹凸不平，Janus 和内容漂移很难根除；
 - **不稳定**：结果对随机种子、提示词、超参数都很敏感，同一句话跑几次质量差别很大。
 
-它留下的遗产也很多：SDS 作为一个“用二维模型给任意可微表示提供梯度”的损失，被用在 3D 高斯（DreamGaussian，见 [3DGS 篇第 8.6 节](/deep-learning/3dgs/#sec-8.6)）、贴图精修和各种编辑任务里；“先粗后精”“场转 mesh”成了标准套路；VSD 的分布匹配思想在 DMD 里继续发展。而解决 Janus 问题的需求，直接催生了下一条路线：让二维扩散模型懂相机、懂多视角。
+它留下的遗产也很多：SDS 作为一个“用二维模型给任意可微表示提供梯度”的损失，被用在 3D 高斯（DreamGaussian，见 [3DGS 篇第 8.6 节](/deep-learning/3dgs/#86-生成)）、贴图精修和各种编辑任务里；“先粗后精”“场转 mesh”成了标准套路；VSD 的分布匹配思想在 DMD 里继续发展。而解决 Janus 问题的需求，直接催生了下一条路线：让二维扩散模型懂相机、懂多视角。
 
 ## 3. 路线二：多视角扩散
 
@@ -473,11 +473,11 @@ $$
 
 ### 3.1 Zero123：以相机位姿为条件的新视角生成
 
-Zero-1-to-3（常写作 Zero123）[[5]](#ref-5) 解决的是单张图的新视角合成：给一张物体的图像 $$x$$ 和一个相对的相机变换 $$(R, T)$$，生成从新位置看到的图像 $$x_{R,T}$$。
+Zero-1-to-3（常写作 Zero123）[[5]](#ref-5) 解决的是单张图的新视角合成（见[NeRF 篇](/deep-learning/nerf/)）：给一张物体的图像 $$x$$ 和一个相对的相机变换 $$(R, T)$$，生成从新位置看到的图像 $$x_{R,T}$$。
 
 - **数据**：Objaverse 的 80 多万个物体，每个随机取 12 个看向物体中心的相机渲染，训练时从同一个物体里取两张，组成（输入图、目标图、相对位姿）三元组 [[5]](#ref-5)。
-- **相机怎样输入**：以物体中心为原点，用球坐标（极角、方位角、半径）描述相机，相对位姿写成一个 4 维向量（极角差、方位角差的 sin 和 cos、半径差），和输入图的 CLIP 图像 embedding（768 维）拼接，经过一个 $$772 \to 768$$ 的线性层，作为交叉注意力的条件 [[5]](#ref-5)。
-- **输入图怎样输入**：除了 CLIP embedding 提供的语义，输入图的 latent 还和正在去噪的 latent 在通道上拼接，提供像素级的细节（和 [LDM 篇第 7.2 节](/deep-learning/latent-diffusion/#sec-7.2) 的拼接条件相同）。
+- **相机怎样输入**：以物体中心为原点，用球坐标（极角、方位角、半径）描述相机，相对位姿写成一个 4 维向量（极角差、方位角差的 sin 和 cos、半径差），和输入图的 CLIP（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)）图像 embedding（768 维）拼接，经过一个 $$772 \to 768$$ 的线性层，作为交叉注意力的条件 [[5]](#ref-5)。
+- **输入图怎样输入**：除了 CLIP embedding 提供的语义，输入图的 latent 还和正在去噪的 latent 在通道上拼接，提供像素级的细节（和 [LDM 篇第 7.2 节](/deep-learning/latent-diffusion/#72-拼接空间对齐的条件) 的拼接条件相同）。
 - **初始化**：从一个以图像为条件的 Stable Diffusion（Image Variations）微调，训练时分辨率降到 $$256 \times 256$$。
 
 有了它，单图转三维可以用 SDS 来做：把 DreamFusion 里的文生图模型换成 Zero123，“这张渲染图像不像 $$y$$”就变成了“这张渲染图像不像从这个相机看输入物体的样子”。Zero123 原文就是这样做的（基于 SJC [[4]](#ref-4)）。因为先验知道相机，Janus 问题大大缓解。
@@ -488,10 +488,10 @@ Zero-1-to-3（常写作 Zero123）[[5]](#ref-5) 解决的是单张图的新视�
 
 要让几个视角彼此一致，最直接的办法是**一次生成全部视角**，让它们在去噪过程中互相看到。两个代表工作用了两种不同的做法。
 
-**Zero123++：把六个视角拼成一张图** [[6]](#ref-6)。把一个物体周围六个视角的图像排成 $$3 \times 2$$ 的网格，当成一张大图来生成。在一张图里，U-Net 的自注意力天然覆盖所有位置，于是六个视角在每一层都能互相参考，模型直接学的是六张图的**联合分布**。其他几个关键设计：
+**Zero123++：把六个视角拼成一张图** [[6]](#ref-6)。把一个物体周围六个视角的图像排成 $$3 \times 2$$ 的网格，当成一张大图来生成。在一张图里，U-Net 的自注意力（见[Transformer 篇第 4.4 节](/deep-learning/transformer-study/#44-缩放点积注意力单头)）天然覆盖所有位置，于是六个视角在每一层都能互相参考，模型直接学的是六张图的**联合分布**。其他几个关键设计：
 
 - **固定的相机**：六个视角用固定的绝对仰角和相对方位角（论文的版本是仰角向下 30° 和向上 20° 交替、方位角从 30° 开始每次加 60°；InstantMesh 用的 v1.2 改成了 20° 和 −10° [[12]](#ref-12)）。这样不需要知道输入图的仰角，也避免了绝对位姿下“物体朝向”的歧义。
-- **噪声调度**：作者发现 Stable Diffusion 默认的 scaled-linear 调度在高噪声区的步数太少，而全局结构正是在那里决定的；换成 linear 调度、以 SD2 的 v-prediction 模型为底座，多视角的全局一致性明显变好 [[6]](#ref-6)。
+- **噪声调度**（见[DDPM 篇第 3 节](/deep-learning/ddpm-from-scratch/#3-噪声调度noise-schedule)）：作者发现 Stable Diffusion 默认的 scaled-linear 调度在高噪声区的步数太少，而全局结构正是在那里决定的；换成 linear 调度、以 SD2 的 v-prediction（见[DDPM 篇第 10.1 节](/deep-learning/ddpm-from-scratch/#101-三种预测目标)）模型为底座，多视角的全局一致性明显变好 [[6]](#ref-6)。
 - **输入图的条件**：用缩放过的 reference attention 提供局部细节（把输入图也过一遍 U-Net，把它的自注意力 K、V 拼到生成图的自注意力里），再把 CLIP 图像 embedding 乘上可学习的权重加到文本 token 上提供全局语义。
 
 **MVDream：把二维自注意力“膨胀”成三维** [[7]](#ref-7)。MVDream 做的是文本到多视角：同时生成同一仰角、方位角相隔 90° 的 4 个视角（256 分辨率，从 Stable Diffusion 2.1 微调）。
@@ -548,10 +548,10 @@ MVDream 本身只出 4 张图，它的主要用途是当作**多视角 SDS** 的
 
 ### 4.1 LRM 回顾
 
-LRM [[10]](#ref-10) 已经在 [Triplane 篇第 5.6 节](/deep-learning/triplane/#sec-5.6)详细介绍过：DINO ViT 把输入图编码成 token，一个 16 层的 Transformer 以可学习的 Triplane token 为查询、通过交叉注意力从图像 token 里取信息，输出一个 Triplane NeRF，用渲染图和真实图之间的 MSE 加 LPIPS 损失训练；约 5 亿参数，在约 100 万个物体上训练，推理约 5 秒。这里只补充本文需要的两点：
+LRM [[10]](#ref-10) 已经在 [Triplane 篇第 5.6 节](/deep-learning/triplane/#56-前馈重建和生成里的-triplane)详细介绍过：DINO ViT（见[ViT 和 CLIP 篇第 2 节](/deep-learning/vit-clip/#2-vit)）把输入图编码成 token，一个 16 层的 Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）以可学习的 Triplane token 为查询、通过交叉注意力从图像 token 里取信息，输出一个 Triplane NeRF，用渲染图和真实图之间的 MSE 加 LPIPS 损失训练；约 5 亿参数，在约 100 万个物体上训练，推理约 5 秒。这里只补充本文需要的两点：
 
 - **它是回归模型。** 单张图的背面有很多种合理的可能，回归模型在训练里学到的是这些可能的“平均”（MSE 的最优解是条件期望），所以 LRM 从单张图重建的背面往往是模糊的。这正是生成模型（扩散）能补上的部分。
-- **它是两阶段管线的第二阶段。** Instant3D [[11]](#ref-11) 把 LRM 改成稀疏视角输入：先让一个微调过的文生图模型一次生成 $$2 \times 2$$ 网格里的 4 个视角，再用重建网络从这 4 张图输出 Triplane，相机信息改为注入图像编码器，全过程约 20 秒（见 [Triplane 篇第 5.6 节](/deep-learning/triplane/#sec-5.6)）。从单图的“回归一切”变成多视角的“重建看得见的东西”，重建网络要猜的东西少了很多。
+- **它是两阶段管线的第二阶段。** Instant3D [[11]](#ref-11) 把 LRM 改成稀疏视角输入：先让一个微调过的文生图模型一次生成 $$2 \times 2$$ 网格里的 4 个视角，再用重建网络从这 4 张图输出 Triplane，相机信息改为注入图像编码器，全过程约 20 秒（见 [Triplane 篇第 5.6 节](/deep-learning/triplane/#56-前馈重建和生成里的-triplane)）。从单图的“回归一切”变成多视角的“重建看得见的东西”，重建网络要猜的东西少了很多。
 
 下面三个工作都是这个“多视角扩散 + 前馈重建”的两阶段管线，区别在于用什么多视角模型、什么网络结构、输出什么三维表示。
 
@@ -560,7 +560,7 @@ LRM [[10]](#ref-10) 已经在 [Triplane 篇第 5.6 节](/deep-learning/triplane/
 InstantMesh [[12]](#ref-12) 是这条管线里使用最广的开源实现之一，第 8 节的 GPU 实验用的就是它。
 
 - **第一阶段**：Zero123++ 生成六个视角。作者把它微调成生成**白色背景**的图：原始模型生成的灰色背景在各视角间不一致，会在重建里变成漂浮物，而另用分割模型去背景又不能保证各视角一致 [[12]](#ref-12)。六张图各 $$320 \times 320$$。
-- **第二阶段**：一个基于 LRM 的稀疏视角重建模型。ViT 图像编码器里加了 AdaLN 的相机调制，让每个视角的 token 知道自己的位姿（沿用 Instant3D）；Transformer 输出 Triplane。
+- **第二阶段**：一个基于 LRM 的稀疏视角重建模型。ViT 图像编码器里加了 AdaLN（见[DiT 篇第 4.3 节](/deep-learning/dit/#43-adaln让条件控制每一层的归一化)）的相机调制，让每个视角的 token 知道自己的位姿（沿用 Instant3D）；Transformer 输出 Triplane。
 - **输出 mesh 而不是 NeRF**：从 Triplane 解码出 SDF，用 **FlexiCubes** [[15]](#ref-15) 提取 mesh。FlexiCubes 是一种可微的等值面提取方法，提取出的 mesh 可以直接光栅化渲染、对顶点位置求梯度（细节在本系列第 2 篇）。光栅化比体渲染省显存，所以训练时可以用全分辨率的图像，再加上深度图和法线图的监督 [[12]](#ref-12)。
 - **两阶段训练**：先在 NeRF 表示上训练（从开源的 OpenLRM 初始化），再切换到 mesh 表示加几何监督。训练数据是 Objaverse 筛选后的子集，每个物体渲染 32 个视角的图像、深度和法线 [[12]](#ref-12)。
 - **对不一致的容忍**：考虑到 Zero123++ 生成的图未必和预设的相机完全吻合，训练时给相机参数加了随机噪声。
@@ -650,9 +650,9 @@ CRM 的 CCM 和 Wonder3D 的法线图是同一类想法：在二维图像里多�
 
 原生 3D latent 按 latent 的形状分成两支，分别是本系列第 3、4 篇的内容。
 
-**Vecset：一组不带坐标的向量。** 3DShape2VecSet [[18]](#ref-18) 从输入点云里用最远点采样取出 $$M$$ 个点作为查询，通过交叉注意力把整个形状编码成 $$M$$ 个 latent 向量（论文推荐 $$M = 512$$、每个向量 32 维）；解码时，空间中任意一点作为查询对这组 latent 做交叉注意力，输出这一点的 occupancy，再用 Marching Cubes 取出 mesh。latent 只是一个集合，向量本身不带空间坐标，所以这种表示紧凑、结构简单，生成模型就是一个不加位置编码的 Transformer。之后 [CLAY](https://arxiv.org/abs/2406.13897) 把 vecset 加 DiT 扩到 15 亿参数、在 52.7 万个物体上训练，[Hunyuan3D 2.0](https://arxiv.org/abs/2501.12202)、[TripoSG](https://arxiv.org/abs/2502.06608) 等开源模型沿用了这条路，token 数增加到几千个。它的局限是细节受 token 数限制，而且 latent 没有位置，难以做局部编辑。
+**Vecset：一组不带坐标的向量。** 3DShape2VecSet [[18]](#ref-18) 从输入点云里用最远点采样取出 $$M$$ 个点作为查询，通过交叉注意力把整个形状编码成 $$M$$ 个 latent 向量（论文推荐 $$M = 512$$、每个向量 32 维）；解码时，空间中任意一点作为查询对这组 latent 做交叉注意力，输出这一点的 occupancy，再用 Marching Cubes 取出 mesh。latent 只是一个集合，向量本身不带空间坐标，所以这种表示紧凑、结构简单，生成模型就是一个不加位置编码（见[Transformer 篇第 4.2.2 节](/deep-learning/transformer-study/#422-位置编码)）的 Transformer。之后 [CLAY](https://arxiv.org/abs/2406.13897) 把 vecset 加 DiT 扩到 15 亿参数、在 52.7 万个物体上训练，[Hunyuan3D 2.0](https://arxiv.org/abs/2501.12202)、[TripoSG](https://arxiv.org/abs/2502.06608) 等开源模型沿用了这条路，token 数增加到几千个。它的局限是细节受 token 数限制，而且 latent 没有位置，难以做局部编辑。
 
-**稀疏体素：latent 挂在表面经过的体素上。** TRELLIS [[19]](#ref-19) 在 $$64^3$$ 的网格里只保留表面经过的体素（平均约 2 万个），每个体素挂一个 8 维的局部 latent，同一个 latent 可以解码成 3D 高斯、辐射场或 mesh；生成分两步，先用一个 rectified flow 模型生成“哪些体素是活跃的”，再生成这些体素上的 latent。TRELLIS.2 [[20]](#ref-20) 换成了不依赖等值面场的 O-Voxel 表示，能处理开放曲面和非流形结构，几何和 PBR 材质都在稀疏体素里生成，$$1024^3$$ 的资产压缩成约 9600 个 token，三个阶段共约 40 亿参数，在 H100 上生成 $$512^3$$、$$1024^3$$、$$1536^3$$ 分别约 3 秒、17 秒、60 秒；它被 CVPR 2026 接收，并获得最佳学生论文。latent 带空间位置，分辨率高、可以局部编辑，代价是要多阶段生成。
+**稀疏体素：latent 挂在表面经过的体素上。** TRELLIS [[19]](#ref-19) 在 $$64^3$$ 的网格里只保留表面经过的体素（平均约 2 万个），每个体素挂一个 8 维的局部 latent，同一个 latent 可以解码成 3D 高斯、辐射场（见[NeRF 篇第 2.1 节](/deep-learning/nerf/#21-输入和输出)）或 mesh；生成分两步，先用一个 rectified flow 模型生成“哪些体素是活跃的”，再生成这些体素上的 latent。TRELLIS.2 [[20]](#ref-20) 换成了不依赖等值面场的 O-Voxel 表示，能处理开放曲面和非流形结构，几何和 PBR 材质都在稀疏体素里生成，$$1024^3$$ 的资产压缩成约 9600 个 token，三个阶段共约 40 亿参数，在 H100 上生成 $$512^3$$、$$1024^3$$、$$1536^3$$ 分别约 3 秒、17 秒、60 秒；它被 CVPR 2026 接收，并获得最佳学生论文。latent 带空间位置，分辨率高、可以局部编辑，代价是要多阶段生成。
 
 ### 5.3 纹理、自回归 mesh 和可用资产
 
@@ -698,13 +698,13 @@ Objaverse 系列的数量大，但很杂：有大量扫描件、整个场景、�
 **有真实三维物体时**（重建类评测，例如在 GSO 上从一张图重建）：
 
 - **Chamfer 距离**：在生成的表面和真实表面上各采样一组点，算每个点到另一组点的最近距离，再平均。越小越好。
-- **F-score**：给定一个距离阈值，“生成的点有多少落在真实表面附近”（精确率）和“真实的点有多少被覆盖”（召回率）的调和平均，和[评测指标篇第 6 节](/deep-learning/metrics/#sec-6)的精确率、召回率是同一个思路，只是用在点集上。
+- **F-score**：给定一个距离阈值，“生成的点有多少落在真实表面附近”（精确率）和“真实的点有多少被覆盖”（召回率）的调和平均，和[评测指标篇第 6 节](/deep-learning/metrics/#6-精确率与召回率)的精确率、召回率是同一个思路，只是用在点集上。
 - **Volume IoU**：两个形状体积的交并比，要求形状封闭。
 - **新视角的 PSNR、SSIM、LPIPS**：在没见过的视角上渲染，和真实渲染图比较。
 
 **没有真实三维物体时**（文生 3D、开放域的图生 3D）：
 
-- **CLIP score**：渲染图和提示词（或输入图）的 CLIP 相似度（见[评测指标篇第 7 节](/deep-learning/metrics/#sec-7)）；
+- **CLIP score**：渲染图和提示词（或输入图）的 CLIP 相似度（见[评测指标篇第 7 节](/deep-learning/metrics/#7-条件生成clip-score)）；
 - **渲染图上的 FID / KID**：比如 ProlificDreamer 把渲染图和扩散模型直接采样的图比较；
 - **三维的 CLIP 类指标**：ULIP-2、Uni3D 把三维物体采样成带颜色的点云，和文本或图像算相似度；
 - **用户研究**：几十个人对两两比较的结果投票，例如 Magic3D 对 DreamFusion 的 61.7%（第 2.6 节）。
@@ -714,6 +714,246 @@ Objaverse 系列的数量大，但很杂：有大量扫描件、整个场景、�
 - **从一张图重建本来就有歧义。** 背面有很多种合理的答案，Chamfer 距离只认真实的那一种，生成了另一种合理的背面也会被扣分，反而是模糊的“平均”背面分数可能更好。
 - **基于渲染图的指标看不到渲染不到的东西**：内部结构、拓扑、UV 是否合理、贴图里是否烘焙了光照，这些决定资产能不能用的性质都不在指标里。
 - **CLIP、ULIP 这类指标太粗。** 它们衡量的是“大致是不是这个东西”，对几何细节不敏感；多篇论文（例如 Hunyuan3D 2.5 的报告）都承认 ULIP / Uni3D 反映不出模型之间真实的差距。
-- **样本少。** 三维评测集通常只有几十到几百个物体，FID 在这样的样本数下偏差很大（见[评测指标篇第 4.3 节](/deep-learning/metrics/#sec-4.3)）。
+- **样本少。** 三维评测集通常只有几十到几百个物体，FID 在这样的样本数下偏差很大（见[评测指标篇第 4.3 节](/deep-learning/metrics/#43-样本数带来的偏差)）。
 
 所以目前比较可靠的做法，是重建指标、CLIP 类指标和用户研究一起看，并且一定要看渲染出的实际结果。
+
+## 7. 实现：二维玩具上的 SDS 和 VSD
+
+真实的 SDS 需要一个文生图扩散模型和一个 NeRF，本机跑不动。但第 2 节的所有结论都只依赖“扩散模型给出的 score”和“更新规则”，和三维表示无关。ProlificDreamer 论文里就有一个二维实验：把渲染器设成恒等映射 $$g(\theta) = \theta$$，单独研究优化算法 [[3]](#ref-3)。本文照这个思路，再把扩散模型也换成**精确**的：数据是二维的高斯混合，加噪之后的每个 $$p_t$$ 仍然是高斯混合，score 有闭式解。这样实验里只剩下 SDS 和 VSD 本身的行为。完整代码在 [`code/3dgen/toy2d.py`](https://github.com/chaowang15/deep-learning/blob/main/code/3dgen/toy2d.py)，只用 NumPy。
+
+### 7.1 解析的扩散先验
+
+“提示词 $$y$$”对应的条件分布 $$p(x \mid y)$$ 是半径 1.6 的圆环上的三个高斯，方向 90°、210°、330°，权重 0.5、0.3、0.2，标准差 0.3；“其他所有提示词”是原点处一个标准差 0.5 的高斯。无条件分布是两者各占一半，CFG 需要它。每个分量 $$\mathcal N(m_k, s_k^2 I)$$ 加噪到时间 $$t$$ 后变成 $$\mathcal N(\alpha_t m_k, (\alpha_t^2 s_k^2 + \sigma_t^2) I)$$，混合分布的 score 是各分量 score 按后验概率加权：
+
+```python
+def log_prob_t(x, mix, a, s):
+    """log p_t(x) 和它的梯度；数据分布是高斯混合，x: (N, 2)，a、s: α_t、σ_t。
+    每个分量变成 N(a m_k, (a² s_k² + s²) I)。"""
+    a = np.broadcast_to(np.asarray(a, float), (len(x),))[:, None]
+    s = np.broadcast_to(np.asarray(s, float), (len(x),))[:, None]
+    var = a ** 2 * mix["s"][None, :] ** 2 + s ** 2                        # (N, K)
+    d = x[:, None, :] - a[:, :, None] * mix["mu"][None]                   # (N, K, 2)
+    logc = np.log(mix["pi"])[None] - (d ** 2).sum(-1) / (2 * var) - np.log(2 * np.pi * var)
+    m = logc.max(1, keepdims=True)
+    w = np.exp(logc - m)
+    lp = m[:, 0] + np.log(w.sum(1))
+    r = w / w.sum(1, keepdims=True)                                       # 后验概率
+    grad = -(r[:, :, None] * d / var[:, :, None]).sum(1)
+    return lp, grad
+
+
+def eps_hat(x, a, s, w_cfg):
+    """精确模型的噪声预测 ε = −σ · score，带 CFG：ε_u + w (ε_c − ε_u)。
+    w = 1 是普通的条件生成。"""
+    s_col = np.broadcast_to(np.asarray(s, float), (len(x),))[:, None]
+    _, gc = log_prob_t(x, PRIOR_C, a, s)
+    _, gu = log_prob_t(x, PRIOR_U, a, s)
+    eu, ec = -s_col * gu, -s_col * gc
+    return eu + w_cfg * (ec - eu)
+```
+
+### 7.2 SDS 和粒子版 VSD
+
+VSD 的 $$\hat\epsilon_\psi$$ 在论文里是一个在线训练的 LoRA。玩具里可以直接算出它的“理想值”：当前粒子的分布用以每个粒子为中心、宽度 $$h$$ 的高斯核表示，加噪后仍是高斯混合，它的 score 和上面用同一个函数算。这相当于一个训练到完美的 LoRA。只有一个粒子、$$h = 0$$ 时，它恰好等于注入的噪声 $$\epsilon$$，也就是 SDS（第 2.7 节）：
+
+```python
+def eps_particles(x, theta, a, s, h):
+    """粒子分布 q_t 的噪声预测：以粒子 theta_j 为中心、宽度 h 的高斯核，加噪到时间 t。
+    相当于训练到完美的 VSD LoRA；一个粒子、h = 0 时就是注入的噪声（SDS）。"""
+    n = len(theta)
+    mix = mixture(theta, np.full(n, 1.0 / n), np.full(n, h))
+    s_col = np.broadcast_to(np.asarray(s, float), (len(x),))[:, None]
+    return -s_col * log_prob_t(x, mix, a, s)[1]
+
+
+def optimize(method, w_cfg, n=128, steps=1500, lr=(0.05, 0.002), h=0.1, n_eps=2,
+             t_range=(0.02, 0.98), seed=0, init=None):
+    rng = np.random.default_rng(seed)
+    theta = rng.uniform(-2.5, 2.5, (n, 2)) if init is None else np.array(init, float)
+    n = len(theta)
+    for k in range(steps):
+        eta = lr[0] * (lr[1] / lr[0]) ** (k / max(steps - 1, 1))   # 学习率几何衰减
+        g = np.zeros_like(theta)
+        frozen = theta.copy()                      # ε_ψ 看到的粒子，不对它求导
+        for _ in range(n_eps):
+            t = rng.uniform(*t_range, n)
+            a, s = alpha_sigma(t)
+            eps = rng.standard_normal((n, 2))
+            x_t = a[:, None] * theta + s[:, None] * eps            # 渲染（恒等）并加噪
+            e_pre = eps_hat(x_t, a, s, w_cfg)                       # 冻结的“扩散模型”
+            e_ref = eps if method == "sds" else eps_particles(x_t, frozen, a, s, h)
+            g += a[:, None] * (e_pre - e_ref)                       # 式 (3) / 式 (7)
+        theta = theta - eta * g / n_eps
+    return theta
+```
+
+两种方法只差 `e_ref` 这一行。SDS 的 128 个粒子彼此无关，相当于用 128 个随机种子各优化一个物体；VSD 的 128 个粒子通过 `eps_particles` 互相影响，共同表示一个分布。
+
+### 7.3 代码检查
+
+`python toy2d.py check` 运行下面的检查，不到 1 秒：
+
+```text
+# 1. log_prob_t 的解析梯度 == 有限差分（条件、无条件两个先验，5 个不同的 t），误差 < 1e-6
+# 2. w = 1 时 eps_hat 等于条件预测，w = 0 时等于无条件预测
+# 3. Tweedie：单个高斯时，eps_hat(x_t) 等于“x_t 附近的样本里注入噪声的平均值”
+#    （100 万个样本）
+# 4. 一个粒子、h = 0：eps_particles 恰好等于注入的噪声；同一随机种子下 VSD 和 SDS 跑 200 步，
+#    结果的差 < 1e-12（第 2.7 节“SDS 是 VSD 的单点特例”）
+# 5. 孤立高斯的峰值是 SDS 期望梯度的不动点（对 t 的 2001 个取值都是 0）
+# 6. 背景里的手算例子：x_t = 0.3 时 ε̂ = −1.5
+all checks passed
+```
+
+## 8. 实验
+
+本节有两部分：二维玩具上的 SDS / VSD 实验在本机 CPU 上实际运行过，下面的数字和图都来自它；图生 3D 的实验需要 GPU，代码已经写完，结果待补。
+
+### 8.1 二维玩具：设置
+
+| 项 | 设置 |
+|---|---|
+| 先验 | 第 7.1 节的解析高斯混合；余弦调度；时间 $$t \sim \mathcal U(0.02, 0.98)$$ |
+| 粒子 | 128 个，初始化为原点附近标准差 0.05 的一小团（类比 NeRF 从中心的一团密度开始），所有设置用同一组初始值 |
+| 优化 | 1500 步，每步 2 次噪声采样取平均，学习率从 0.05 几何衰减到 0.002 |
+| VSD | 核宽度 $$h = 0.1$$ |
+| 指标 | 每个粒子归到最近的峰，三个峰的占比（真实 0.5 / 0.3 / 0.2）；峰内标准差（真实 0.3）；平均径向偏移（到原点的距离减 1.6，正数表示被推到圆环外）；离最近的峰超过 $$3 \times 0.3$$ 的比例；和 2000 个真实样本的能量距离 |
+| 耗时 | SDS 每个设置约 0.24 秒，VSD 约 1.6 秒；全部 8 个设置加 CFG 扫描共 10.5 秒（2 线程 CPU） |
+
+运行：`python toy2d.py run`（写 `assets/3dgen-overview/toy2d.json`），然后 `python figs.py` 画图。
+
+### 8.2 SDS：CFG、mode seeking 和过饱和
+
+<figure class="g3-fig">
+<img src="/deep-learning/assets/3dgen-overview/toy2d_particles.png" alt="二维玩具上 SDS 和 VSD 在不同 CFG 下的最终粒子">
+<figcaption>二维玩具上 128 个粒子的最终位置。蓝色等高线是条件分布 p(x | y)（圆环上三个峰，点线是半径 1.6 的圆），灰色虚线是“其他提示词”的分布。左上是真实分布的 128 个样本；橙色是 SDS（每个粒子独立优化），绿色是 VSD（粒子共同表示一个分布）。左下角的框里是三个峰的占比、峰内标准差和径向偏移。</figcaption>
+</figure>
+
+| 设置 | 三个峰的占比 | 峰内标准差 | 平均径向偏移 | 支撑集外的比例 | 能量距离 |
+|---|---|---|---|---|---|
+| 真实样本（128 个） | 0.48 / 0.32 / 0.20 | 0.279 | −0.01 | 0.01 | 0.009 |
+| SDS，$$w = 1$$ | 0.72 / 0.20 / 0.09 | 0.020 | −0.20 | 0 | 0.303 |
+| SDS，$$w = 7.5$$ | 0.55 / 0.27 / 0.18 | 0.023 | +0.59 | 0 | 0.351 |
+| SDS，$$w = 30$$ | 0.51 / 0.30 / 0.19 | 0.047 | +1.63 | 1.00 | 1.149 |
+| SDS，$$w = 100$$ | 0.49 / 0.30 / 0.21 | 0.048 | +2.38 | 1.00 | 1.764 |
+| SDS，$$w = 1$$，$$t \le 0.5$$ | 0.64 / 0.24 / 0.12 | 0.015 | −0.07 | 0 | 0.171 |
+| VSD，$$w = 1$$ | 0.52 / 0.28 / 0.20 | 0.275 | +0.02 | 0 | 0.002 |
+| VSD，$$w = 7.5$$ | 0.54 / 0.28 / 0.18 | 0.212 | +0.70 | 0.13 | 0.313 |
+| VSD，$$w = 1$$，均匀初始化 | 0.37 / 0.29 / 0.34 | 0.280 | +0.02 | 0 | 0.080 |
+
+真实样本那一行的能量距离 0.009 是“128 个独立样本对 2000 个独立样本”的抽样误差，可以当作基准。
+
+<figure class="g3-fig">
+<img src="/deep-learning/assets/3dgen-overview/toy2d_cfg.png" alt="SDS 和 VSD 的径向偏移、峰内标准差随 CFG 尺度的变化">
+<figcaption>CFG 尺度的扫描（横轴对数刻度，全站写法）。左：平均径向偏移，0 表示粒子平均落在圆环上，正数表示被推到数据范围之外。右：峰内标准差，虚线是真实值 0.3。SDS 测了 8 个尺度，VSD 测了 4 个。</figcaption>
+</figure>
+
+**SDS 塌缩到点（mode seeking）。** 所有 SDS 设置的峰内标准差都只有 0.015–0.048，而真实值是 0.3：每个粒子都收敛到一个点，128 个“物体”只有三种结果。这就是背景里手算的结论在多峰分布上的样子。峰的占比也不对：$$w = 1$$ 时是 0.72 / 0.20 / 0.09，取决于粒子在优化初期被随机梯度推进了哪个“盆地”，和真实的权重 0.5 / 0.3 / 0.2 无关。
+
+**小 CFG 被拉向中间，大 CFG 被推出范围。** $$w = 1$$ 时平均径向偏移是 −0.20：粒子落在峰的内侧，被往三个峰的“平均”方向拉，这就是第 2.4 节说的大 $$t$$ 把分布抹平造成的偏差，对应图像里的模糊、过平滑。把时间限制在 $$t \le 0.5$$（相当于 ProlificDreamer 的时间退火，第 2.7 节），偏移缩小到 −0.07，印证了这个解释。$$w$$ 增大，粒子一路被推到圆环外：$$w = 7.5$$ 时 +0.59，$$w = 30$$ 时 +1.63，$$w = 100$$ 时 +2.38，从 $$w = 15$$ 开始全部粒子都离开了数据的支撑集（右上图里的粒子到了半径约 4 的地方）。这里“其他提示词”在原点，CFG 的隐式分类器项（式 (5)）把粒子推离原点；在图像里，对应的是把颜色和对比度推向极端，也就是过饱和。在这个玩具里两种偏差在 $$w = 2$$ 附近正好抵消（径向偏移 +0.01），但塌缩到点的问题和 CFG 无关，任何 $$w$$ 下都存在。
+
+要注意，这个玩具没有复现“为什么 3D 里必须用大 CFG”的另一半原因：真实的提示词分布极宽、不同视角给出的梯度互相矛盾，小 CFG 下的平均方向会让物体整体模糊。玩具里只有三个峰、没有视角，小 CFG 的代价只表现为向内的偏移。
+
+### 8.3 VSD：粒子之间的“排斥”带来多样性
+
+**VSD 恢复了分布。** 从同一团初始值出发，$$w = 1$$ 的 VSD 峰内标准差 0.275（真实 0.3；核宽度 $$h = 0.1$$ 让粒子分布略窄，预期约 $$\sqrt{0.3^2 - 0.1^2} = 0.283$$），三个峰的占比 0.52 / 0.28 / 0.20，径向偏移 +0.02，能量距离 0.002，比 128 个独立真实样本的 0.009 还小（粒子是“优化出来的”样本，分布比独立抽样更均匀）。粒子从原点附近出发，被 $$\hat\epsilon_\psi$$ 推散、被先验拉向三个峰，最后按正确的比例铺满了每个峰。
+
+**CFG 改变的是目标分布本身。** $$w = 7.5$$ 的 VSD 同样不塌缩（峰内标准差 0.212），但整体被推到圆环外 +0.70，13% 的粒子离开了支撑集：VSD 忠实地采样的是 CFG 之后的分布 $$p(x \mid y)\,p(y \mid x)^{w-1}$$，它本来就比 $$p(x \mid y)$$ 更窄、更远离“其他提示词”。ProlificDreamer 用 $$w = 7.5$$，得到的也是这种“带 guidance 的”分布，只是它比 SDS 的 $$w = 100$$ 温和得多。
+
+**VSD 也有它的局限：粒子很难跨越峰之间的低谷。** 换成在 $$[-2.5, 2.5]^2$$ 上均匀初始化，VSD 的峰内标准差依然正确（0.280），但三个峰的占比变成 0.37 / 0.29 / 0.34：每个峰里的粒子数基本由初始化时它所在的盆地大小决定，权重 0.2 的峰分到了 34% 的粒子。原因是 VSD 每个时间步优化的仍然是反向 KL，在峰之间密度很低的地方梯度很小，粒子分配好之后就很难再迁移。在三维里，这意味着 VSD 的多样性也受初始化影响，粒子数又很少（论文里通常是 1–4 个），所以它主要改善的是每个物体的质量，而不是保证覆盖所有的模式。
+
+### 8.4 GPU 实验：多视角不一致造成的几何缺陷
+
+这个实验要量化第 4.5 节的结论：两阶段管线里，几何的质量受多视角图像一致性的限制。它用开源的 Zero123++ v1.2（InstantMesh 微调过的白色背景版本）加 InstantMesh large [[12]](#ref-12)，对几张输入图做图生 3D。代码 [`code/3dgen/mv_inconsistency.py`](https://github.com/chaowang15/deep-learning/blob/main/code/3dgen/mv_inconsistency.py) 已经写完，但没有运行过（本机没有 GPU）。
+
+> **实验结果待补。** 需要在 GPU 机器上运行下面的命令（单卡，估计 24 GB 显存足够，8 张输入图、每张 4 个种子共约 15–30 分钟；都是估算，未实测）。运行步骤和跑完后要更新的地方见 `PLAN.md` 的“GPU 待跑实验”一节。本节目前只有实验设计和预期，没有任何结果数字。
+>
+> ```bash
+> git clone https://github.com/TencentARC/InstantMesh && cd InstantMesh   # 按它的 README 装依赖
+> python <本仓库>/code/3dgen/mv_inconsistency.py gen --inputs examples --seeds 0 1 2 3
+> python <本仓库>/code/3dgen/mv_inconsistency.py recon     # -> mv_exp/results.json
+> python <本仓库>/code/3dgen/mv_inconsistency.py summary   # -> assets/3dgen-overview/mv_*
+> ```
+
+**设计。** 对每张输入图，用 4 个随机种子各生成一组 6 个视角（方位角 30°、90°、…、330°，仰角 20° 和 −10° 交替），然后：
+
+| 测量 | 做法 | 回答的问题 |
+|---|---|---|
+| 各视角的不确定性 | 同一视角在 4 个种子之间的像素标准差（只算前景） | 扩散模型在哪些视角上“猜”得最多 |
+| 重投影误差 | 把重建出的 mesh 在 6 个输入相机下渲染，和生成的视角比较前景 PSNR 和 mask IoU | 重建网络有多少内容没法同时解释所有视角 |
+| 换掉一个视角 | 种子 0 的 6 个视角里，把第 $$j$$ 个换成种子 1 的同一视角，重建，算到种子 0 的 mesh 的 Chamfer 距离 | 一个视角的不一致会让几何变多少；和两个种子的完整重建之间的距离对比 |
+| 4 个视角对 6 个视角 | InstantMesh 的 4 视角模式（用第 0、2、4、5 个视角） | 少用一两个视角是否反而更一致 |
+
+**预期**（不是结果）：
+
+- 背面附近的两个视角（方位角 150° 和 210°）在种子之间的标准差最大，因为输入图看不到背面；
+- 重投影的 mask IoU 在这两个视角上最低，重建出的轮廓和生成的轮廓对不上；
+- 换掉一个背面视角带来的 Chamfer 距离明显大于换掉一个正面附近的视角，可能达到两个种子完整重建之间距离的一大部分：几何被这一张图“拽”向另一个答案，或者出现双层表面；
+- 4 视角和 6 视角的差别取决于物体，对背面复杂的物体可能更明显。
+
+### 8.5 局限
+
+- 二维玩具没有视角、没有渲染器，也没有神经网络近似 score 的误差，只能检验优化算法本身的行为；“过饱和”在这里只是一个类比（粒子被推离“其他提示词”所在的原点）。
+- VSD 的 $$\hat\epsilon_\psi$$ 用核密度精确算出，相当于一个完美的 LoRA；真实的 LoRA 要在线训练、会滞后，这正是 VSD 慢而且难调的原因之一。
+- 每个设置只跑了一个随机种子。峰的占比这类量受初始阶段的随机梯度影响很大，差别在 0.05 以内的不要下结论。
+- GPU 实验没有真实的三维物体作参照，只能衡量“一致性”和“对扰动的敏感度”，不能衡量和真实物体的误差；要衡量后者，需要在 GSO 这样的数据集上用真实渲染图替代生成的视角做对照。
+
+## 9. 总结
+
+| 路线 / 方法 | 用什么先验 | 核心公式或机制 | 主要问题 | 后来怎样解决 |
+|---|---|---|---|---|
+| SDS（DreamFusion） | 冻结的文生图扩散模型 | $$\omega(t)(\hat\epsilon_\phi - \epsilon)\,\partial x/\partial\theta$$，等于反向 KL 的梯度 | 找峰而不是采样：要很大的 CFG，过饱和、过平滑、多样性低；Janus；慢 | VSD；多视角先验；前馈和原生 3D |
+| Magic3D | 低分辨率 + 高分辨率两个扩散模型 | 先用哈希网格场，再转 mesh、光栅化、512 分辨率的 SDS | 仍是逐物体优化 | 前馈重建 |
+| VSD（ProlificDreamer） | 预训练模型 + 在线训练的 LoRA | $$\hat\epsilon_\phi - \hat\epsilon_\psi$$，粒子沿 Wasserstein 梯度流；SDS 是单点特例 | 更慢；粒子难以跨峰 | 同样的结构用在 DMD 上 |
+| Zero123 | 在 Objaverse 渲染图上微调的扩散模型 | 相对相机位姿作条件 | 各视角独立采样，不一致 | 一次生成多个视角 |
+| Zero123++ / MVDream / SyncDreamer / Wonder3D | 同上 | 拼图、跨视角注意力、三维特征体、法线 | 一致性是软约束；分辨率 256–320 | 原生 3D latent |
+| LRM / InstantMesh / LGM / CRM | 三维数据上训练的重建网络 | 图像 token → Triplane / 3D 高斯；FlexiCubes 取 mesh | 误差来自多视角不一致、背面、分辨率，回归把矛盾平均掉 | 原生 3D latent |
+| 原生 3D latent | 三维数据上训练的 VAE + DiT | vecset 或稀疏体素上的 latent 扩散 / flow matching | 需要大量清洗过的三维数据 | 本系列第 3、4 篇 |
+
+几句话的结论：二维扩散模型里有关于外观的大量知识，三维生成的前两代方法都在想办法把这些知识“搬”到三维里。SDS 用梯度搬，代价是找峰而不是采样；多视角扩散加前馈重建用图像搬，代价是几何质量被二维图像的一致性卡住。三维数据规模上来之后，领域转向在三维里直接生成，二维先验主要退回到条件编码和贴图生成里去。
+
+## 10. 自检
+
+1. 三维资产生成的输出“能用”指什么？为什么一个渲染得很好看的 NeRF 还不够？
+2. 三维生成比图像生成难在哪几个方面？
+3. 从扩散模型的训练损失出发推导 SDS 的梯度。去掉的是哪一项？DreamFusion 给出的理由是什么？
+4. 证明 SDS 的梯度等于一个 KL 散度的梯度。为什么这个推导里不需要 U-Net 的 Jacobian？减去注入的噪声 $$\epsilon$$ 有什么作用？
+5. 在背景的一维例子里，SDS 为什么一定收敛到 2？它和 Langevin 动力学的区别在哪里？
+6. 为什么 SDS 需要很大的 CFG？大 CFG 又带来了什么问题？用式 (5) 解释。
+7. 什么是 Janus 问题？它的成因有哪几层？视角相关的提示词和多视角先验分别怎样缓解它？
+8. VSD 优化的对象是什么？写出粒子的更新公式，说明 $$\hat\epsilon_\psi$$ 是什么、怎样得到。为什么说 SDS 是 VSD 的单点特例？
+9. Zero123 怎样把相机位姿和输入图交给扩散模型？为什么它生成的多个视角之间不一致？
+10. Zero123++ 的拼图和 MVDream 的跨视角注意力在本质上有什么相同之处？SyncDreamer 和它们有什么不同？
+11. 两阶段管线（多视角扩散 + 前馈重建）的误差来自哪几处？为什么说几何质量的上限由多视角一致性决定？
+12. 在二维玩具实验里，SDS 和 VSD 的结果有哪些主要区别？均匀初始化的 VSD 暴露了什么局限？
+
+<details markdown="1">
+<summary>参考答案</summary>
+
+1. 一个封闭、没有漂浮碎片、从各个角度都合理的三角形 mesh，有 UV 和不带烘焙光照的贴图（最好是 PBR 材质），面数和布线适合编辑、绑定。NeRF 的几何是隐式的，要额外提取 mesh；外观里混着光照，也没有 UV；从训练视角渲染好看不代表背面、内部和拓扑都对。
+2. 数据少而且杂（Objaverse 约 82 万、XL 约 1000 万，对比几十亿张图，清洗后只剩几十万到两百万）；表示不统一，mesh 不规则，没有一个又规则又紧凑又能直接用的表示；输出要从所有角度都对，还要满足工程要求，评测也没有公认的指标。
+3. 对 $$\mathbb E[\omega(t)\Vert\hat\epsilon_\phi(\alpha_t g(\theta) + \sigma_t\epsilon) - \epsilon\Vert^2]$$ 求导，得到噪声残差 × U-Net Jacobian × $$\alpha_t$$ × 渲染器 Jacobian（式 (2)）。去掉 U-Net Jacobian 就是 SDS（式 (3)）。理由：它要对整个 U-Net 反向传播，很贵；在小噪声时条件数很差；去掉之后反而得到有效的梯度。
+4. $$\mathrm{KL}(q(x_t \mid x)\Vert p_\phi) = \mathbb E[\log q - \log p_\phi]$$。重参数化后第一项是 $$-\Vert\epsilon\Vert^2/2$$ 加常数，和 $$\theta$$ 无关；第二项的梯度是 $$-\nabla\log p_\phi \cdot \alpha_t\,\partial x/\partial\theta = (\alpha_t/\sigma_t)\hat\epsilon_\phi\,\partial x/\partial\theta$$，乘上 $$\omega(t)\sigma_t/\alpha_t$$ 就是 SDS。这里只用到 $$\log p$$ 的一阶导数（score，即网络的输出），不需要网络输出对输入的导数。$$\epsilon$$ 和 $$\theta$$ 无关、均值为 0，减掉它不改变期望，但它和 $$\hat\epsilon_\phi$$ 高度相关，作为控制变量大大降低方差。
+5. 单个高斯时 $$\mathbb E_\epsilon[\hat\epsilon] = \sigma_t\alpha_t(\theta - 2)/(\alpha_t^2 s^2 + \sigma_t^2)$$，期望梯度正比于 $$\theta - 2$$，对所有 $$t$$ 都在 $$\theta = 2$$ 处为 0，所以 SDS 的不动点就是峰值，没有任何宽度。Langevin 每步也沿 score 走，但还加 $$\sqrt{2\eta}\,z$$ 的随机噪声，所以得到的是样本；SDS 没有这一项（也没有 $$q$$ 的熵可以优化），得到的是峰。
+6. 提示词对应的图像分布很宽，SDS 在每个 $$t$$ 上找平滑后密度的峰，大 $$t$$ 把各个模式抹平，加上不同视角、不同噪声的梯度互相矛盾，平均方向指向模糊的“平均图像”。式 (5) 把 CFG 写成条件 score 加 $$(w - 1)$$ 倍隐式分类器的梯度；$$w$$ 大时后者主导，等价于在尖锐得多的 $$p(x \mid y)p(y \mid x)^{w-1}$$ 上找峰，方向一致了，但峰在真实图像的范围之外：颜色过饱和、表面过光滑、不同种子结果几乎相同。
+7. 生成的物体从背面看也是一张脸（多面）。成因：二维先验对每个视角单独打分、不知道视角之间的关系；数据里正面照最多，mode seeking 把每个视角都推向最典型的正面；NeRF 足够灵活，可以在每个方向各画一张脸。视角相关的提示词按相机位置在提示词后加“front / side / back view”，告诉先验这是哪个视角，但二维模型对背面的理解本身很弱，只能部分缓解；多视角先验（MVDream 的多视角 SDS、以相机为条件的 Zero123）在一次评判里看到多个视角的关系，基本消除了这个问题。
+8. 优化三维参数的分布 $$\mu(\theta \mid y)$$，目标是让加噪渲染图的分布 $$q_t^\mu$$ 和扩散模型的 $$p_t$$ 的 KL 最小（式 (6)）。粒子更新 $$\omega(t)(\hat\epsilon_\phi - \hat\epsilon_\psi)\,\partial g/\partial\theta$$（式 (7)），$$\hat\epsilon_\psi$$ 是当前粒子渲染图分布的噪声预测，用一个以相机为额外条件的 LoRA 在粒子的渲染图上在线训练（式 (8)）。$$\mu$$ 是单点 Dirac 时，$$q_t = \mathcal N(\alpha_t g(\theta), \sigma_t^2 I)$$，它的噪声预测恰好是注入的 $$\epsilon$$，式 (7) 退化为 SDS。
+9. 相对位姿写成 4 维向量（极角差、方位角差的 sin 和 cos、半径差），和输入图的 CLIP embedding 拼接、线性映射后作为交叉注意力的条件；输入图的 latent 还和去噪中的 latent 在通道上拼接。每次只生成一个视角，各视角独立采样，看不到的部分每次都可能猜成不同的样子。
+10. 都让不同视角的 token 在注意力里相遇：拼成一张图时 U-Net 的自注意力天然覆盖所有视角，MVDream 则把二维自注意力显式扩展到所有视角的 token 上，并用相机 embedding 区分视角。SyncDreamer 在每一步去噪时用所有视角构造一个三维特征体，各视角通过深度方向注意力从同一个三维体积里取信息，是更接近“三维约束”的同步方式。
+11. 相机假设和真实输入不符；视角之间不一致（背面、遮挡处各猜各的，细节对不齐）；每个视角分辨率低；重建是回归，把矛盾的证据平均成模糊、双层表面或漂浮物，表示本身的分辨率也有限；光照被烘焙进颜色。重建网络只能把多视角图里已有的信息合起来，矛盾它只能容忍、不能消除，而一致性又只是二维模型学到的软约束，所以几何质量的上限由它决定。
+12. SDS 的粒子全部塌缩到点（峰内标准差 0.015–0.048，真实 0.3），峰的占比由盆地决定；$$w = 1$$ 时被往中间拉（−0.20），$$w$$ 增大后被推到圆环外（$$w = 100$$ 时 +2.38，$$w \ge 15$$ 时全部离开支撑集）。VSD（$$w = 1$$）恢复了峰内宽度（0.275）、正确的占比（0.52 / 0.28 / 0.20）和位置，能量距离 0.002。均匀初始化时 VSD 的峰内宽度仍然对，但占比变成 0.37 / 0.29 / 0.34：粒子很难跨越峰之间的低谷，模式的权重受初始化影响。
+
+</details>
+
+## 11. 要点回顾
+
+- 三维生成要输出能直接用的资产：封闭的 mesh、不带光照的贴图、合理的拓扑。它比图像生成难在数据少而杂、表示不统一、要求从所有角度都对。
+- 领域大致有五条路线：蒸馏优化、多视角扩散、前馈重建、原生 3D latent、自回归 mesh；几何和纹理可以分开生成，也可以在同一个三维表示里联合生成。2024 年之后原生 3D latent 是主流。
+- SDS：渲染、加噪，用冻结的扩散模型预测噪声，以 $$\omega(t)(\hat\epsilon_\phi - \epsilon)$$ 作为渲染图的梯度，只经过渲染器反向传播。它是“加噪渲染图和扩散模型分布之间反向 KL”的精确梯度，去掉 U-Net Jacobian 不是近似。
+- SDS 找峰而不是采样：小 CFG 被大 $$t$$ 的平滑拉向模糊的平均，大 CFG（DreamFusion 用 $$w = 101$$）方向一致了但过饱和、多样性低。二维先验不懂视角，加上数据偏向正面，导致 Janus 问题。
+- Magic3D 先用场、再转 mesh 用高分辨率的 latent 扩散精修；VSD 把三维参数看成分布，用 LoRA 估计当前分布的 score，$$\hat\epsilon_\phi - \hat\epsilon_\psi$$ 让粒子散开，正常的 CFG 就够；SDS 是它的单点特例，DMD 用的是同样的结构。
+- 多视角扩散在三维数据的渲染图上微调二维模型：Zero123 以相机为条件，Zero123++ 拼图、MVDream 跨视角注意力、SyncDreamer 三维特征体、Wonder3D 加法线，让多个视角一起生成。一致性是学出来的软约束。
+- 前馈重建（LRM、InstantMesh、LGM、CRM）几秒内从多视角图得到 mesh 或 3D 高斯，但几何受限于多视角的一致性、背面的猜测和分辨率；数据增强只能让网络容忍不一致。
+- 评测：有真值时用 Chamfer、F-score、新视角 PSNR / LPIPS；没有时用 CLIP 类指标、渲染图 FID 和用户研究。单图重建有歧义，渲染指标看不到拓扑和 UV，CLIP / ULIP 太粗。
+- **易错点**：CFG 的两种写法差 1（DreamFusion 的 $$\omega = 100$$ 是全站的 $$w = 101$$）；SDS 里 $$\hat\epsilon - \epsilon$$ 要在 no_grad 下算，不能对扩散模型反向传播；SDS 的结果是峰不是样本，换随机种子也得不到多样性；VSD 的 LoRA 要以相机为条件、和粒子交替训练；VSD 的 CFG 改变的是目标分布本身；多视角模型的相机布局是固定的（Zero123++ v1.1 和 v1.2 的仰角不同），重建时要用对应的相机；重建指标在单图任务上会惩罚合理但不同的背面。
