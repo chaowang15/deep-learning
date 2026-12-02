@@ -9,6 +9,17 @@ from cd_fmnist import load_teacher, consistency_fn, OUT, ROOT
 sys.path.insert(0, str(ROOT / "dit"))
 from eval_figs import frechet, Classifier, load_fmnist, sample  # noqa: E402
 
+# FIG_LANG=en writes English versions of the figures that have Chinese labels, as <name>-en.png.
+FIG_EN = os.environ.get("FIG_LANG") == "en"
+
+
+def tr(zh, en):
+    return en if FIG_EN else zh
+
+
+def figpath(name):
+    return os.path.join(OUT, name.replace(".png", "-en.png") if FIG_EN else name)
+
 plt.rcParams["font.family"] = ["DejaVu Sans", "WenQuanYi Zen Hei"]
 torch.set_num_threads(4)
 
@@ -58,11 +69,12 @@ if __name__ == "__main__":
     json.dump(res, open(OUT / f"eval_{tag}.json", "w"), indent=1)
 
     fig, axs = plt.subplots(2, 3, figsize=(10.5, 3.9))
-    for ax, key, title in [(axs[0, 0], ("teacher", 1), "教师 Euler 1 步"), (axs[0, 1], ("teacher", 2), "教师 Euler 2 步"),
-                           (axs[0, 2], ("teacher", 50), "教师 Euler 50 步"), (axs[1, 0], ("cm", 1), "一致性模型 1 步"),
-                           (axs[1, 1], ("cm", 2), "一致性模型 2 步"), (axs[1, 2], ("cm", 4), "一致性模型 4 步")]:
+    for ax, key, title in [(axs[0, 0], ("teacher", 1), tr("教师 Euler 1 步", "Teacher Euler, 1 step")),
+                           (axs[0, 1], ("teacher", 2), tr("教师 Euler 2 步", "Teacher Euler, 2 steps")),
+                           (axs[0, 2], ("teacher", 50), tr("教师 Euler 50 步", "Teacher Euler, 50 steps")), (axs[1, 0], ("cm", 1), tr("一致性模型 1 步", "Consistency model, 1 step")),
+                           (axs[1, 1], ("cm", 2), tr("一致性模型 2 步", "Consistency model, 2 steps")), (axs[1, 2], ("cm", 4), tr("一致性模型 4 步", "Consistency model, 4 steps"))]:
         g = grids[key].view(4, 10, 28, 28).permute(0, 2, 1, 3).reshape(112, 280)
         ax.imshow((g + 1) / 2, cmap="gray", vmin=0, vmax=1); ax.set_xticks([]); ax.set_yticks([])
         r = res[f"teacher_euler_{key[1]}" if key[0] == "teacher" else f"cm_{key[1]}"]
-        ax.set_title(f"{title}（FD {r['fd']:.1f}）", fontsize=10)
-    plt.tight_layout(); plt.savefig(OUT / "fmnist_samples.png", dpi=120); plt.close()
+        ax.set_title(tr(f"{title}（FD {r['fd']:.1f}）", f"{title} (FD {r['fd']:.1f})"), fontsize=10)
+    plt.tight_layout(); plt.savefig(figpath("fmnist_samples.png"), dpi=120); plt.close()
