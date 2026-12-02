@@ -155,7 +155,6 @@ In other words, $$\hat\epsilon - \epsilon$$ is proportional to the difference be
 
 1. **It is where the field started.** It was the first demonstration that 2D image priors alone can generate 3D, and the later work in the distillation line (Magic3D, VSD and others, Section 3) all improves on it.
 2. **It is a general tool.** Any differentiably renderable representation (NeRF, mesh, 3D Gaussians) and any 2D diffusion model can be plugged in. It was later used for 3D Gaussian generation, texture refinement and 3D editing, and the same idea was extended to distilling multi-step diffusion models into one-step generators (DMD, at the end of Section 3.8).
-3. **The problems it exposed shaped the later lines.** Over-saturation, the multi-faced Janus problem and the long per-object optimization led to VSD, multi-view diffusion and feed-forward reconstruction respectively (Sections 3.5–3.9 and 4–5). Understanding why SDS falls short is what makes each later generation of methods make sense.
 
 ### 1.5 Where the idea ran into trouble, and the lines that followed
 
