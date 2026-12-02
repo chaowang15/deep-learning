@@ -9,9 +9,9 @@
 - [ ] 三维生成系列（新分类“三维生成”，排在“三维视觉”之后；每篇中英文一起写；调研笔记在 `_notes/3d-generation-survey.md`）：
   1. ~~全景：从 SDS 到多视角重建~~（已完成：`3dgen-overview/`、`en/3dgen-overview/`、`code/3dgen/`；第 8.4 节的 GPU 实验待跑，见下面）
   2. ~~从场到 mesh：SDF、watertight 化与表面提取~~（已完成：`3dgen-mesh/`、`code/3dgen/contour.py`，只有中文版；标题《从 mesh 到训练数据，再从场回到 mesh》）
-  3. Vecset 路线：3DShape2VecSet、CLAY、Hunyuan3D、TripoSG
-  4. 稀疏体素路线：TRELLIS、TRELLIS.2 与相关工作（Direct3D-S2、SparseFlex、Sparc3D、SAM 3D、Direct3D-V3 等）
-  5. 纹理与 PBR 材质（2026-12-02 调整：拆成 5a 多视角贴图和 UV 烘焙、5b PBR 材质和原生 3D 纹理；英文翻译暂停，新文章只写中文）
+  3. ~~Vecset 路线~~（已完成：`3dgen-vecset/`、`code/3dgen/vecset2d.py`）
+  4. ~~稀疏体素路线~~（已完成：`3dgen-sparse/`、`code/3dgen/sparse_voxels.py`）
+  5. ~~纹理与 PBR 材质~~（已完成，拆成两篇：`3dgen-texture-mv/`（`code/3dgen/texture_bake.py`）和 `3dgen-pbr/`（`code/3dgen/pbr_shading.py`）；只有中文版。没细读的：CLAY 材质模型、Paint3D、RomanTex、DreamMat、TEXTRIX，Hunyuan3D 2.1 的 PBR 结构来自摘要式阅读）
   6. 艺术家风格的 mesh 和可用资产（自回归 mesh、部件、UV；绑定只综述）
 - [ ] “快速生成”分类目前只有一致性模型一篇；DMD 等蒸馏方法在“视频与数字人”的 fast-video-diffusion 里。考虑补一篇蒸馏方法，或调整分类。
 - [ ] 考虑把 gpt2-from-scratch 第 12 节“手写反向传播”（约 440 行）拆成独立的一篇。
