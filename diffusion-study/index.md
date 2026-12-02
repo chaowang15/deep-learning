@@ -32,25 +32,139 @@ description: "Diffusion models and DDPM from first principles: forward process, 
 
 - <a id="ref-1"></a>**[1] DDPM 主论文**：Ho, Jain, Abbeel. *Denoising Diffusion Probabilistic Models*. NeurIPS 2020. [arxiv.org/abs/2006.11239](https://arxiv.org/abs/2006.11239)。前向过程的参数化、简化损失 $$L_\text{simple}$$、训练和采样算法都来自这篇。
 - <a id="ref-2"></a>**[2] 扩散模型的起点**：Sohl-Dickstein et al. *Deep Unsupervised Learning using Nonequilibrium Thermodynamics*. ICML 2015. [arxiv.org/abs/1503.03585](https://arxiv.org/abs/1503.03585)。最早提出“逐步加噪、学习逆过程”的扩散概率模型（DPM）。
-- <a id="ref-3"></a>**[3] 写得最清楚的综述博客**：Lilian Weng. [What are Diffusion Models?](https://lilianweng.github.io/posts/2021-07-11-diffusion-models/) 2021。推导完整，[第 2 节](#2-前向过程逐步加噪)、[第 3 节](#3-反向过程与训练目标)的大部分公式可以和它对照。
-- <a id="ref-4"></a>**[4] 推导最细的长文**：Calvin Luo. *Understanding Diffusion Models: A Unified Perspective*. 2022. [arxiv.org/abs/2208.11970](https://arxiv.org/abs/2208.11970)。ELBO 的两种分解（[3.2 节](#32-证据下界-elbo)）按这篇的思路展开。
+- <a id="ref-3"></a>**[3] 写得最清楚的综述博客**：Lilian Weng. [What are Diffusion Models?](https://lilianweng.github.io/posts/2021-07-11-diffusion-models/) 2021。推导完整，[第 3 节](#3-前向过程逐步加噪)、[第 4 节](#4-反向过程与训练目标)的大部分公式可以和它对照。
+- <a id="ref-4"></a>**[4] 推导最细的长文**：Calvin Luo. *Understanding Diffusion Models: A Unified Perspective*. 2022. [arxiv.org/abs/2208.11970](https://arxiv.org/abs/2208.11970)。ELBO 的两种分解（[4.2 节](#42-证据下界-elbo)）按这篇的思路展开。
 - <a id="ref-5"></a>**[5] 入门教程**：LearnOpenCV. [An In-Depth Guide to Denoising Diffusion Probabilistic Models](https://learnopencv.com/denoising-diffusion-probabilistic-models/)；以及 Kemal Erdem. [Step by Step Visual Introduction to Diffusion Models](https://erdem.pl/2023/11/step-by-step-visual-introduction-to-diffusion-models)。前者讲动机和整体流程，后者每一步都配了图和最终公式，适合先看。
-- <a id="ref-6"></a>**[6] 中文推导**：张振虎. [扩散概率模型](https://www.zhangzhenhu.com/aigc/%E6%89%A9%E6%95%A3%E6%A6%82%E7%8E%87%E6%A8%A1%E5%9E%8B.html)。中文里公式推导最详细的一篇，背景中[整体结构](#整体结构前向过程与反向过程)一节的部分表述参考了它。
-- <a id="ref-7"></a>**[7] Improved DDPM**：Nichol, Dhariwal. *Improved Denoising Diffusion Probabilistic Models*. ICML 2021. [arxiv.org/abs/2102.09672](https://arxiv.org/abs/2102.09672)。余弦噪声调度（[2.4 节](#24-noise-schedule-的选择)）和学习反向方差（[3.4 节](#34-从-kl-到预测噪声)）出自这篇。
+- <a id="ref-6"></a>**[6] 中文推导**：张振虎. [扩散概率模型](https://www.zhangzhenhu.com/aigc/%E6%89%A9%E6%95%A3%E6%A6%82%E7%8E%87%E6%A8%A1%E5%9E%8B.html)。中文里公式推导最详细的一篇，[第 1.1 节](#11-扩散模型在做什么)对前向、反向过程的部分表述参考了它。
+- <a id="ref-7"></a>**[7] Improved DDPM**：Nichol, Dhariwal. *Improved Denoising Diffusion Probabilistic Models*. ICML 2021. [arxiv.org/abs/2102.09672](https://arxiv.org/abs/2102.09672)。余弦噪声调度（[3.5 节](#35-noise-schedule-的选择)）和学习反向方差（[4.4 节](#44-从-kl-到预测噪声)）出自这篇。
 
 建议的阅读顺序：先看 [5] 建立直观，再读本文或 [3] 跟一遍推导，[4] 用来查推导细节，最后读 [1] 原文和 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/) 的代码。
 
-## 背景
+## 0. 全文路线
 
-本节介绍后文用到的基础知识和基本概念：生成模型要解决的问题、推导里反复用到的概率工具、扩散模型的整体结构，最后用一个像素的数值例子和几行代码演示前向加噪。熟悉这些内容的读者可以直接阅读[第 0 节](#0-全文路线)。
+全文围绕四个问题：前向加噪怎么定义、反向去噪为什么可以学、训练目标从哪来、怎么训练和采样。
 
-### 生成模型要解决什么问题
+| 节 | 内容 | 要点 |
+|---|---|---|
+| 1 | 背景 | 代码里的系数和损失需要推导来解释；推导主线：前向闭式解 → 反向一步用高斯近似 → ELBO → 已知 $$x_0$$ 的后验 → 预测噪声 |
+| 2 | 符号约定 | $$t$$ 从 1 编号，$$T = 1000$$；单步噪声 $$\epsilon_t$$ 和合并后的噪声 $$\epsilon$$ 不同 |
+| 3 | 前向过程：逐步加噪 | 单步是 $$\sqrt{\alpha_t}\,x_{t-1}$$ 加噪声；闭式解 $$q(x_t \mid x_0)$$ 让训练时一步得到任意 $$x_t$$；一个像素的手算和验证代码；系数带根号是为了保持方差；noise schedule 的选择 |
+| 4 | 反向过程与训练目标 | 小步时反向一步近似高斯；从最大似然（见[数学基础第 7 节](/deep-learning/math-foundation/#7-最大似然估计)）推出 ELBO 的两种分解；后验 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差；化简成预测噪声的 MSE |
+| 5 | 训练与采样 | DDPM 的算法 1、2；每一步只去掉约 0.6%～2% 的噪声估计；一个可运行的二维小例子 |
+| 6–8 | 总结、自检、要点回顾 | |
+
+### 前置知识
+
+推导只用到概率论的基础知识，下面几条会反复出现，更详细的推导见[数学基础篇](/deep-learning/math-foundation/)。[第 4.2 节](#42-证据下界-elbo)的 ELBO 和 [VAE](/deep-learning/generative-models-1-vae/) 的推导思路相同，读过 VAE 篇会更容易，但不是必须的。
+
+**1. 高斯分布与重参数化**（见[数学基础第 4.3 节](/deep-learning/math-foundation/#43-重参数化)）**。** 若 $$x \sim \mathcal{N}(\mu, \sigma^2 I)$$，则可以写成
+
+$$
+x = \mu + \sigma \epsilon, \qquad \epsilon \sim \mathcal{N}(0, I).
+$$
+
+这样“从分布中采样”就变成了“对一个标准噪声做确定的线性变换”。
+
+**2. 方差的缩放。** $$\mathrm{Var}(a x) = a^2 \mathrm{Var}(x)$$；独立变量之和的方差等于方差之和。
+
+**3. 贝叶斯公式。** $$p(a \mid b) = \dfrac{p(b \mid a)\,p(a)}{p(b)}$$，加上条件 $$c$$ 时同样成立：$$p(a \mid b, c) = \dfrac{p(b \mid a, c)\,p(a \mid c)}{p(b \mid c)}$$。
+
+**4. 马尔可夫链**（见[数学基础第 2.5 节](/deep-learning/math-foundation/#25-马尔可夫链)）**。** 若 $$x_t$$ 只依赖 $$x_{t-1}$$，联合分布可以写成相邻两步条件分布的连乘：$$q(x_{0:T}) = q(x_0)\prod_{t=1}^{T} q(x_t \mid x_{t-1})$$。这里 $$x_{0:T}$$ 是 $$x_0, x_1, \dots, x_T$$ 的简写。
+
+**5. KL 散度**（见[数学基础第 6.2 节](/deep-learning/math-foundation/#62-kl-散度)）**。** 衡量两个分布 $$q$$、$$p$$ 的差异，$$\mathrm{KL}(q \,\Vert\, p) = \mathbb{E}_{q}\big[\log \frac{q}{p}\big] \ge 0$$，两者相等时为 0。两个高斯之间的 KL 有闭式解，[第 4.4 节](#44-从-kl-到预测噪声)用到时再给出。
+
+## 1. 背景
+
+这一章不推公式，只说明这篇推导要回答什么问题、推导的主线是什么。扩散模型“先加噪、再学着去噪”的直观想法，[DDPM 从零实现第 1 节](/deep-learning/ddpm-from-scratch/#1-背景)已经讲过，这里只简要回顾，重点放在理论这一侧。
+
+### 1.1 扩散模型在做什么
 
 一张 $$256 \times 256$$ 的彩色图像可以看成 $$256 \times 256 \times 3 \approx 20$$ 万维空间中的一个点。在这个巨大的空间里，绝大多数点只是杂乱的噪声，“看起来像向日葵”的图像只占极小的一块区域。
 
 <figure><img src="/deep-learning/assets/diffusion-study/sunflower-example.png" alt="一张向日葵照片"><figcaption>一张 500×400 的彩色照片就是 60 万维空间里的一个点；所有“像向日葵”的点只占这个空间里极小的一块。示例照片，原始出处未记录。</figcaption></figure>
 
-我们可以把真实图像看成从某个分布 $$p_\text{data}(x)$$ 中采样得到的样本。如果知道这个分布的概率密度函数并且能从中采样，就能直接生成新图像；问题在于这个分布未知，而且极其复杂，无法写出解析式。**生成模型**要做的，就是只根据一批样本 $$x^{(1)}, \dots, x^{(N)}$$，学到一个能采样的模型 $$p_\theta(x) \approx p_\text{data}(x)$$。
+我们可以把真实图像看成从某个未知分布 $$p_\text{data}(x)$$ 中采样得到的样本。**生成模型**要做的，就是只根据一批样本 $$x^{(1)}, \dots, x^{(N)}$$，学到一个能采样的模型 $$p_\theta(x) \approx p_\text{data}(x)$$，$$\theta$$ 是网络的参数。这个分布极其复杂，无法写出解析式；让网络一步把随机噪声变成图像（GAN、VAE 的做法）各有难处，见 [DDPM 从零实现第 1.2 节](/deep-learning/ddpm-from-scratch/#12-一步生成为什么难)。
+
+扩散模型换了一种做法，它由两个方向相反的马尔可夫链组成 [[1]](#ref-1)：
+
+- **前向过程（forward / diffusion process）**：$$x_0 \to x_1 \to \dots \to x_T$$，从真实图像 $$x_0$$ 出发，每一步给上一步加一点高斯噪声，$$T$$ 步之后变成纯噪声 $$x_T$$。每一步记为 $$q(x_t \mid x_{t-1})$$，是人为固定的，**没有可训练参数**。
+- **反向过程（reverse process）**：$$x_T \to x_{T-1} \to \dots \to x_0$$，每一步去掉一点噪声，记为 $$p_\theta(x_{t-1} \mid x_t)$$，由神经网络学习。生成新图像就是从一张随机噪声出发运行反向过程，所以它也叫**采样过程**。
+
+<figure><img src="/deep-learning/assets/diffusion-study/ddpm-markov-chain.png" alt="DDPM 的前向和反向马尔可夫链"><figcaption>DDPM 的两条马尔可夫链。标着 q(x_t | x_{t-1}) 的箭头从左往右，是前向加噪；标着 p(x_{t-1} | x_t) 的箭头从右往左，是反向去噪（图中省略了下标 θ）。下面三张图分别是 x₀、中间某个 x_t 和 x_T。图源：DDPM [1] 图 2。</figcaption></figure>
+
+为什么拆成很多小步就容易学、为什么训练时有现成的“标准答案”，[DDPM 从零实现第 1.3 节](/deep-learning/ddpm-from-scratch/#13-核心想法把加噪反过来)用墨水在清水里扩散的类比讲过，这里不再重复。
+
+### 1.2 为什么要推导
+
+读过 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/) 的代码会发现，训练只有几行：拿一张原图 $$x_0$$ 和一份随机噪声，用一个带根号的公式直接造出第 $$t$$ 步的带噪图 $$x_t$$；让网络猜加进去的是什么噪声，用均方误差（MSE）打分。采样时，每一步按一个由 $$\beta_t$$（第 $$t$$ 步加入的噪声方差）算出的系数，从当前图像里减去一部分预测的噪声，再加回一点随机噪声。
+
+代码能跑，但几乎每一行都藏着一个“为什么”：
+
+- 加噪公式里的系数为什么带根号？（[第 3.4 节](#34-为什么是这样的系数)）
+- 加噪明明是一步一步做的，训练时为什么可以从 $$x_0$$ 直接跳到任意一步 $$x_t$$？（[第 3.2 节](#32-任意时刻的闭式解)）
+- 生成模型的本意是让 $$p_\theta$$ 尽量接近 $$p_\text{data}$$，也就是最大化真实数据的似然；为什么最后训练的却是一个“猜噪声”的 MSE？两者是什么关系？（[第 4.2 节](#42-证据下界-elbo)到[第 4.4 节](#44-从-kl-到预测噪声)）
+- 网络为什么预测噪声，而不是直接预测干净的图像？（[第 4.4 节](#44-从-kl-到预测噪声)）
+- 采样时减去噪声的那个系数、每步加回的随机噪声的大小，又是从哪里来的？（[第 4.3 节](#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差)、[第 4.4 节](#44-从-kl-到预测噪声)）
+
+本文就是逐个回答这些问题。弄清楚它们不只是为了“知道为什么”：后面不少方法直接建立在这里推出的式子上。例如 [DDIM](/deep-learning/ddim/) 的跳步采样用到了从 $$x_t$$ 一步估计 $$x_0$$ 的公式；让网络改为预测 $$x_0$$ 或速度 $$v$$，也要靠这些式子互相换算。
+
+### 1.3 推导的主线
+
+整条推导是一条链，每一步解决上一步留下的问题：
+
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 290" role="img" aria-label="推导主线的流程图">
+  <defs><marker id="dfa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475467"/></marker></defs>
+  <rect x="15" y="45" width="160" height="76" rx="8" fill="#eef4ff" stroke="#2a6fdb"/>
+  <text x="95" y="72" text-anchor="middle" style="font-weight:600">前向单步</text>
+  <text x="95" y="93" text-anchor="middle" class="sm">缩小一点，加一点噪声</text>
+  <text x="95" y="111" text-anchor="middle" class="sm">3.1 节</text>
+  <rect x="205" y="45" width="160" height="76" rx="8" fill="#eef4ff" stroke="#2a6fdb"/>
+  <text x="285" y="72" text-anchor="middle" style="font-weight:600">闭式解 q(x<tspan baseline-shift="sub" font-size="10">t</tspan> | x<tspan baseline-shift="sub" font-size="10">0</tspan>)</text>
+  <text x="285" y="93" text-anchor="middle" class="sm">从 x₀ 一步得到任意 x<tspan baseline-shift="sub" font-size="9">t</tspan></text>
+  <text x="285" y="111" text-anchor="middle" class="sm">3.2 节</text>
+  <rect x="395" y="45" width="160" height="76" rx="8" fill="#fff1f0" stroke="#d92d20"/>
+  <text x="475" y="72" text-anchor="middle" style="font-weight:600">反向一步</text>
+  <text x="475" y="93" text-anchor="middle" class="sm">用高斯 p<tspan baseline-shift="sub" font-size="9">θ</tspan> 近似</text>
+  <text x="475" y="111" text-anchor="middle" class="sm">4.1 节</text>
+  <rect x="585" y="45" width="160" height="76" rx="8" fill="#fff1f0" stroke="#d92d20"/>
+  <text x="665" y="72" text-anchor="middle" style="font-weight:600">训练目标</text>
+  <text x="665" y="93" text-anchor="middle" class="sm">最大似然 → ELBO</text>
+  <text x="665" y="111" text-anchor="middle" class="sm">4.2 节</text>
+  <line x1="175" y1="83" x2="203" y2="83" stroke="#475467" marker-end="url(#dfa)"/>
+  <line x1="365" y1="83" x2="393" y2="83" stroke="#475467" marker-end="url(#dfa)"/>
+  <line x1="555" y1="83" x2="583" y2="83" stroke="#475467" marker-end="url(#dfa)"/>
+  <path d="M665,121 L665,152 L95,152 L95,183" fill="none" stroke="#475467" marker-end="url(#dfa)"/>
+  <rect x="15" y="185" width="160" height="76" rx="8" fill="#fff1f0" stroke="#d92d20"/>
+  <text x="95" y="212" text-anchor="middle" style="font-weight:600">后验 q(x<tspan baseline-shift="sub" font-size="10">t−1</tspan> | x<tspan baseline-shift="sub" font-size="10">t</tspan>, x<tspan baseline-shift="sub" font-size="10">0</tspan>)</text>
+  <text x="95" y="233" text-anchor="middle" class="sm">已知 x₀ 时的“标准答案”</text>
+  <text x="95" y="251" text-anchor="middle" class="sm">4.3 节</text>
+  <rect x="205" y="185" width="160" height="76" rx="8" fill="#fff1f0" stroke="#d92d20"/>
+  <text x="285" y="212" text-anchor="middle" style="font-weight:600">化简 KL</text>
+  <text x="285" y="233" text-anchor="middle" class="sm">变成预测噪声的 MSE</text>
+  <text x="285" y="251" text-anchor="middle" class="sm">4.4 节</text>
+  <rect x="395" y="185" width="160" height="76" rx="8" fill="#f2f4f7" stroke="#475467"/>
+  <text x="475" y="212" text-anchor="middle" style="font-weight:600">训练与采样</text>
+  <text x="475" y="233" text-anchor="middle" class="sm">两个算法和二维小例子</text>
+  <text x="475" y="251" text-anchor="middle" class="sm">第 5 节</text>
+  <line x1="175" y1="223" x2="203" y2="223" stroke="#475467" marker-end="url(#dfa)"/>
+  <line x1="365" y1="223" x2="393" y2="223" stroke="#475467" marker-end="url(#dfa)"/>
+  <text x="380" y="284" text-anchor="middle" class="sm">蓝：前向过程（固定、无参数）　红：反向过程与训练目标　灰：最后得到的算法</text>
+</svg>
+<figcaption>推导的主线。每个框是一个结论，框里最后一行是推导它的章节；箭头表示后一个结论要用到前一个。</figcaption>
+</figure>
+
+1. **前向过程有闭式解。** 每一步加噪都是“把上一步缩小一点，再加一点高斯噪声”。各步的噪声互相独立，而独立的高斯噪声可以合并成一个，所以不管隔了多少步，$$x_t$$ 都能由 $$x_0$$ 和一份噪声一步写出来。训练时因此可以随机抽一个 $$t$$，直接构造 $$x_t$$。
+2. **反向一步用高斯近似。** 真实的反向一步要用到整个数据分布，算不出来；但每一步加的噪声足够小时，它非常接近高斯，所以让网络给出一个高斯 $$p_\theta(x_{t-1} \mid x_t)$$ 来近似它。
+3. **用 ELBO 代替似然。** 直接计算数据的对数似然 $$\log p_\theta(x_0)$$，要对所有中间步 $$x_1, \dots, x_T$$ 积分，同样算不出来。和 VAE 一样，改为最大化一个能计算的下界，即证据下界 ELBO；下界提高了，似然也跟着被推高。
+4. **已知 $$x_0$$ 时，反向一步有“标准答案”。** 把 ELBO 适当拆开后，主体变成一系列比较：网络给出的反向一步，和“已知原图 $$x_0$$ 时真实的反向一步” $$q(x_{t-1} \mid x_t, x_0)$$。后者是严格的高斯，均值和方差都有闭式解。
+5. **比较化简成猜噪声。** 两个高斯的方差都是固定的，比较只剩均值之差；而“标准答案”的均值里唯一未知的量就是当初加进去的噪声，于是网络只需要猜这份噪声，损失化简成噪声的 MSE。
+
+第 4、5 步可以想成老师批改作业。出题的人（前向过程）知道原图 $$x_0$$，能精确算出“从 $$x_t$$ 应该退回到哪里”；学生（网络）看不到 $$x_0$$，只看到带噪的 $$x_t$$，要学着给出同样的答案。ELBO 把每一步“学生和老师的差距”加起来作为总分；化简之后会发现，两人的答案只差在“加进去的噪声”这一项上，所以批改时只需要看噪声猜得准不准。
+
+最后，[第 5 节](#5-训练与采样)把这些结论组装成 DDPM 的训练和采样算法，并在一个二维的小例子上完整跑一遍。
+
+### 1.4 它大致相当于什么
 
 常见的几类生成模型思路不同：
 
@@ -61,57 +175,114 @@ description: "Diffusion models and DDPM from first principles: forward process, 
 - **归一化流（Normalizing Flow）**：用一串可逆变换把数据分布变成简单分布，生成时反过来做。
 - **扩散模型**：把“数据 → 噪声”拆成很多个小步，每一步只加一点噪声；网络只需学会“去掉一点噪声”这件简单的事，反复做很多次就能从噪声得到数据。
 
-扩散模型和 VAE 的结构很像，都可以看成“编码到隐变量、再解码回来”，ELBO 的推导思路也相同。区别在于：扩散模型的“编码器”（加噪过程）是固定的、没有参数；隐变量 $$x_1, \dots, x_T$$ 和原图尺寸相同；编码和解码都分成很多步。
+从推导的角度看，扩散模型和 VAE 最接近：两者都可以看成“编码到隐变量、再解码回来”，训练目标都是 ELBO。区别在于：扩散模型的“编码器”（加噪过程）是固定的、没有参数；隐变量 $$x_1, \dots, x_T$$ 和原图尺寸相同；编码和解码都分成很多步。所以[第 4.2 节](#42-证据下界-elbo)的推导和 VAE 的 ELBO 推导思路一致，只是 VAE 的 ELBO 分成重建和 KL 两项，扩散模型的分成 $$T + 1$$ 项。
 
-### 需要的概率工具
+### 1.5 读完本章应该知道什么
 
-下面几条在推导里会反复用到，更详细的推导见 [数学基础篇](/deep-learning/math-foundation/)。
+扩散模型代码里的系数和那个 MSE 损失，都可以从“最大化真实数据的似然”一步步推出来。推导的主线是：前向过程有闭式解 → 反向一步用高斯近似 → 用 ELBO 代替似然 → 已知 $$x_0$$ 的后验给出每一步的“标准答案” → 和标准答案的比较化简成预测噪声的 MSE。
 
-**1. 高斯分布与重参数化**（见[数学基础第 4.3 节](/deep-learning/math-foundation/#43-重参数化)）**。** 若 $$x \sim \mathcal{N}(\mu, \sigma^2 I)$$，则可以写成
+后面各章按这条主线展开：[第 2 节](#2-符号约定)约定符号；[第 3 节](#3-前向过程逐步加噪)是前向过程，包括闭式解、一个像素的手算和验证代码、系数为什么带根号以及 noise schedule 的选择；[第 4 节](#4-反向过程与训练目标)是反向过程与训练目标，依次是高斯近似、ELBO 的两种分解、后验的均值和方差、化简成预测噪声；[第 5 节](#5-训练与采样)是训练和采样算法以及一个可运行的二维小例子。
+
+## 2. 符号约定
+
+本文沿用 DDPM 论文 [[1]](#ref-1) 的记号，也就是全站的默认记号。代码变量一列对应 [5.2 节](#52-一个可运行的小例子)的小例子。
+
+| 公式符号 | 含义 | 代码变量 | shape |
+|---|---|---|---|
+| $$T$$ | 总步数。本文的推导和数值按 DDPM 取 $$T = 1000$$；5.2 节的小例子取 200；从 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/) 开始的实验改用 $$T = 300$$ | `T` | 标量 |
+| $$t \in \{1, \dots, T\}$$ | 时间步，从 1 编号；$$t = 0$$ 表示原图 $$x_0$$ | `t`、`i`（0-based 下标，等于 $$t-1$$） | `(N,)` |
+| $$x_0$$ | 原图（真实数据） | `x0` | `(N, 2)` |
+| $$x_t$$ | 第 $$t$$ 步的带噪样本；$$x_{0:T}$$ 是 $$x_0, \dots, x_T$$ 的简写 | `x_t` | `(N, 2)` |
+| $$\beta_t$$ | 前向第 $$t$$ 步加入的噪声方差（noise schedule） | `betas[t-1]` | `(T,)` |
+| $$\alpha_t = 1 - \beta_t$$ | 单步信号保留比例 | `alphas[t-1]` | `(T,)` |
+| $$\bar\alpha_t = \prod_{i=1}^{t} \alpha_i$$ | 累计信号保留比例，约定 $$\bar\alpha_0 = 1$$ | `alpha_bars[t-1]` | `(T,)` |
+| $$\epsilon_t$$ | 前向第 $$t$$ 步（从 $$x_{t-1}$$ 到 $$x_t$$）新加的标准高斯噪声，各步独立 | 无 | |
+| $$\epsilon$$ | 闭式解 $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ 里合并后的噪声，也是网络要预测的目标 | `eps` | `(N, 2)` |
+| $$\epsilon_\theta(x_t, t)$$ | 网络预测的噪声 | `model(x_t, t)` | `(N, 2)` |
+| $$q(\cdot)$$、$$p_\theta(\cdot)$$ | 前向过程（固定、无参数）和反向过程（网络） | 无 | |
+| $$\tilde\mu_t,\ \tilde\beta_t$$ | 已知 $$x_0$$ 时反向一步的后验 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差（[4.3 节](#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差)） | 无 | |
+| $$\mu_\theta,\ \sigma_t^2$$ | 网络的反向一步 $$p_\theta(x_{t-1} \mid x_t)$$ 的均值和方差。$$\sigma_t^2$$ 是**方差**，不学习，取 $$\beta_t$$ 或 $$\tilde\beta_t$$ | `mean`、`betas[i]`（小例子取 $$\sigma_t^2 = \beta_t$$） | |
+| $$z$$ | 采样时每一步新抽的标准高斯噪声 | `z` | `(N, 2)` |
+
+其中 $$N$$ 是 batch 大小，小例子的数据是二维点；图像数据的 shape 是 $$[B, C, H, W]$$。前置知识里的 $$x = \mu + \sigma\epsilon$$ 是一般的重参数化写法，那里的 $$\sigma$$ 是任意高斯的标准差，和反向过程的 $$\sigma_t$$ 无关。
+
+## 3. 前向过程：逐步加噪
+
+### 3.1 单步定义
+
+DDPM 把每一步定义为一个线性高斯变换 [[1]](#ref-1)：
 
 $$
-x = \mu + \sigma \epsilon, \qquad \epsilon \sim \mathcal{N}(0, I).
+q(x_t \mid x_{t-1}) = \mathcal{N}\big(x_t;\ \sqrt{1 - \beta_t}\, x_{t-1},\ \beta_t I\big),
 $$
 
-这样“从分布中采样”就变成了“对一个标准噪声做确定的线性变换”。
+用重参数化写成采样的形式就是
 
-**2. 独立高斯相加仍是高斯，方差相加。** 若 $$\epsilon_1, \epsilon_2 \sim \mathcal{N}(0, I)$$ 独立，则
+$$
+x_t = \sqrt{1 - \beta_t}\, x_{t-1} + \sqrt{\beta_t}\, \epsilon_t, \qquad \epsilon_t \sim \mathcal{N}(0, I).
+$$
+
+- $$\beta_t \in (0, 1)$$ 是第 $$t$$ 步加入噪声的方差，是人为设定的超参数，称为 **noise schedule**。通常随 $$t$$ 增大：前期加噪少，后期加噪多。DDPM 用 $$T = 1000$$，$$\beta_t$$ 从 $$10^{-4}$$ 线性增加到 $$0.02$$。
+- 均值 $$\sqrt{1 - \beta_t}\, x_{t-1}$$ 是上一步按比例缩小，方差 $$\beta_t$$ 和 $$x_{t-1}$$ 无关。
+
+为了书写简洁，定义
+
+$$
+\alpha_t = 1 - \beta_t, \qquad \bar\alpha_t = \prod_{i=1}^{t} \alpha_i .
+$$
+
+$$\bar\alpha_t$$ 是累计乘积，从 $$\bar\alpha_1 \approx 1$$ 单调减小到 $$\bar\alpha_T \approx 0$$。
+
+### 3.2 任意时刻的闭式解
+
+前向过程有一个重要性质：**不需要一步步迭代，可以从 $$x_0$$ 直接算出任意 $$x_t$$** [[1]](#ref-1)[[3]](#ref-3)。推导只需要高斯分布的一个性质：**独立高斯相加仍是高斯，方差相加。** 若 $$\epsilon_1, \epsilon_2 \sim \mathcal{N}(0, I)$$ 独立，则
 
 $$
 a\,\epsilon_1 + b\,\epsilon_2 \sim \mathcal{N}\big(0, (a^2 + b^2) I\big),
 $$
 
-也就是说它等价于一个噪声 $$\sqrt{a^2 + b^2}\,\epsilon$$。
-
-**3. 方差的缩放。** $$\mathrm{Var}(a x) = a^2 \mathrm{Var}(x)$$；独立变量之和的方差等于方差之和。
-
-**4. 贝叶斯公式。** $$p(a \mid b) = \dfrac{p(b \mid a)\,p(a)}{p(b)}$$，加上条件 $$c$$ 时同样成立：$$p(a \mid b, c) = \dfrac{p(b \mid a, c)\,p(a \mid c)}{p(b \mid c)}$$。
-
-**5. 马尔可夫链**（见[数学基础第 2.5 节](/deep-learning/math-foundation/#25-马尔可夫链)）**。** 若 $$x_t$$ 只依赖 $$x_{t-1}$$，联合分布可以写成相邻两步条件分布的连乘：$$q(x_{0:T}) = q(x_0)\prod_{t=1}^{T} q(x_t \mid x_{t-1})$$。这里 $$x_{0:T}$$ 是 $$x_0, x_1, \dots, x_T$$ 的简写。
-
-**6. KL 散度**（见[数学基础第 6.2 节](/deep-learning/math-foundation/#62-kl-散度)）**。** 衡量两个分布 $$q$$、$$p$$ 的差异，$$\mathrm{KL}(q \,\Vert\, p) = \mathbb{E}_{q}\big[\log \frac{q}{p}\big] \ge 0$$，两者相等时为 0。两个高斯之间的 KL 有闭式解；当两边的方差相同时，它和两个均值之差的平方成正比：$$\mathrm{KL}\big(\mathcal{N}(\mu_1, \sigma^2 I) \,\Vert\, \mathcal{N}(\mu_2, \sigma^2 I)\big) = \frac{\Vert \mu_1 - \mu_2 \Vert^2}{2\sigma^2}$$。两边方差不同但都固定时，KL 是均值差的平方乘一个系数、再加一个常数。
-
-### 整体结构：前向过程与反向过程
-
-扩散模型由两个方向相反的马尔可夫链组成 [[1]](#ref-1)：
-
-- **前向过程（forward / diffusion process）**：$$x_0 \to x_1 \to \dots \to x_T$$，每一步给上一步加一点高斯噪声，记为 $$q(x_t \mid x_{t-1})$$。这一过程是人为固定的，**没有可训练参数**。
-- **反向过程（reverse process）**：$$x_T \to x_{T-1} \to \dots \to x_0$$，每一步去掉一点噪声，记为 $$p_\theta(x_{t-1} \mid x_t)$$，由神经网络学习。生成新图像就是运行反向过程，所以它也叫**采样过程**。
-
-<figure><img src="/deep-learning/assets/diffusion-study/ddpm-markov-chain.png" alt="DDPM 的前向和反向马尔可夫链"><figcaption>DDPM 的两条马尔可夫链。标着 q(x_t | x_{t-1}) 的箭头从左往右，是前向加噪；标着 p(x_{t-1} | x_t) 的箭头从右往左，是反向去噪（图中省略了下标 θ）。下面三张图分别是 x₀、中间某个 x_t 和 x_T。图源：DDPM [1] 图 2。</figcaption></figure>
-
-两个过程的联合分布分别是
+也就是说它等价于一个噪声 $$\sqrt{a^2 + b^2}\,\epsilon$$。把单步公式反复代入：
 
 $$
-q(x_{0:T}) = q(x_0) \prod_{t=1}^{T} q(x_t \mid x_{t-1}), \qquad
-p_\theta(x_{0:T}) = p(x_T) \prod_{t=1}^{T} p_\theta(x_{t-1} \mid x_t),
+\begin{aligned}
+x_t &= \sqrt{\alpha_t}\, x_{t-1} + \sqrt{1 - \alpha_t}\, \epsilon_{t} \\
+&= \sqrt{\alpha_t}\big(\sqrt{\alpha_{t-1}}\, x_{t-2} + \sqrt{1 - \alpha_{t-1}}\, \epsilon_{t-1}\big) + \sqrt{1 - \alpha_t}\, \epsilon_{t} \\
+&= \sqrt{\alpha_t \alpha_{t-1}}\, x_{t-2} + \underbrace{\sqrt{\alpha_t (1 - \alpha_{t-1})}\, \epsilon_{t-1} + \sqrt{1 - \alpha_t}\, \epsilon_{t}}_{\text{两个独立高斯之和}} \\
+&= \sqrt{\alpha_t \alpha_{t-1}}\, x_{t-2} + \sqrt{1 - \alpha_t \alpha_{t-1}}\, \bar\epsilon \\
+&= \dots \\
+&= \sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon .
+\end{aligned}
 $$
 
-其中 $$q(x_0)$$ 就是真实数据分布，$$p(x_T) = \mathcal{N}(0, I)$$ 是反向过程的起点。时间步的编号和代码下标的对应见[第 1 节](#1-符号约定)。
+第 3 到 4 行用的就是这个性质：两个噪声项的方差之和是 $$\alpha_t(1 - \alpha_{t-1}) + (1 - \alpha_t) = 1 - \alpha_t \alpha_{t-1}$$，合并成一个噪声 $$\bar\epsilon$$。继续展开到 $$x_0$$，系数的规律不变。于是
 
-### 数值例子：一个像素的加噪
+$$
+\boxed{\ q(x_t \mid x_0) = \mathcal{N}\big(x_t;\ \sqrt{\bar\alpha_t}\, x_0,\ (1 - \bar\alpha_t) I\big), \qquad x_t = \sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon\ }
+$$
 
-把一张图归一化到 $$[-1, 1]$$ 后，看其中一个像素值 $$x_0 = 0.6$$（和 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/)、[DDIM](/deep-learning/ddim/) 背景里的例子是同一个像素）。设每一步 $$\beta = 0.1$$（真实模型里 $$\beta_t$$ 要小得多，这里只为看清变化），每一步做
+这个式子是训练的基础：训练时随机抽一个 $$t$$，直接用它构造 $$x_t$$，不用把前面 $$t-1$$ 步都跑一遍。$$\sqrt{\bar\alpha_t}$$ 叫信号系数，$$\sqrt{1 - \bar\alpha_t}$$ 叫噪声系数，两者的平方和恒为 1。
+
+下图是逐步加噪的示意：每一步把上一步的输出和一份新的高斯噪声相加，作为下一步的输入，几步之后原图的信息就被噪声淹没。
+
+<figure><img src="/deep-learning/assets/diffusion-study/forward-process-steps.png" alt="前向过程逐步加噪的示意图"><figcaption>前向过程的几步示意。图中为了演示只取了 10 步，并且从 t = 0 开始数、到 t = 10 结束（图里的“t = 0”一格就是第一次加噪），和本文的约定不同：本文里 x₀ 是原图，第一次加噪得到 x₁，DDPM 取 T = 1000。图源：Kemal Erdem [5]。</figcaption></figure>
+
+<div class="note-callout" markdown="1">
+**前向过程小结**
+
+$$
+\begin{aligned}
+q(x_t \mid x_{t-1}) &= \mathcal{N}\big(x_t;\ \sqrt{\alpha_t}\, x_{t-1},\ (1 - \alpha_t) I\big) \\
+q(x_t \mid x_0) &= \mathcal{N}\big(x_t;\ \sqrt{\bar\alpha_t}\, x_0,\ (1 - \bar\alpha_t) I\big) \\
+x_t &= \sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon, \qquad \epsilon \sim \mathcal{N}(0, I) \\
+\alpha_t &= 1 - \beta_t, \qquad \bar\alpha_t = \textstyle\prod_{i=1}^{t} \alpha_i
+\end{aligned}
+$$
+
+</div>
+
+### 3.3 手算一遍：一个像素的加噪
+
+用一个像素的具体数字，把逐步加噪和上面的闭式解各算一遍。把一张图归一化到 $$[-1, 1]$$ 后，看其中一个像素值 $$x_0 = 0.6$$（和 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/)、[DDIM](/deep-learning/ddim/) 里手算例子用的是同一个像素）。设每一步 $$\beta = 0.1$$（真实模型里 $$\beta_t$$ 要小得多，这里只为看清变化），每一步做
 
 $$
 x_t = \sqrt{1 - \beta}\, x_{t-1} + \sqrt{\beta}\, \epsilon_t .
@@ -125,11 +296,9 @@ $$
 | $$x_2$$ | $$0.949 \times 0.727 - 0.316 \times 1.2$$ | 0.311 |
 | $$x_3$$ | $$0.949 \times 0.311 + 0.316 \times 0.3$$ | 0.389 |
 
-原信号 0.6 前面的系数每步乘以 0.949，三步后剩 $$0.949^3 \approx 0.854$$；噪声的方差逐步累积，三步后是 $$1 - 0.9^3 = 0.271$$。所以把三步的噪声都看成随机变量时，$$x_3$$ 服从 $$\mathcal{N}(0.854 \times 0.6,\ 0.271) = \mathcal{N}(0.512,\ 0.271)$$，也就可以写成一步：$$x_3 = 0.854 \times 0.6 + \sqrt{0.271}\,\epsilon$$。例如合并后的噪声恰好是 $$\epsilon = -1.2$$ 时，$$x_3 = 0.512 + 0.521 \times (-1.2) = -0.112$$。步数足够多时原信号的系数趋近 0，噪声方差趋近 1，$$x_T$$ 就变成标准高斯噪声。[第 2 节](#2-前向过程逐步加噪)会推导这个一步算出 $$x_t$$ 的闭式解。
+原信号 0.6 前面的系数每步乘以 0.949，三步后剩 $$0.949^3 \approx 0.854$$；噪声的方差逐步累积，三步后是 $$1 - 0.9^3 = 0.271$$。这正是闭式解在 $$\bar\alpha_3 = 0.9^3 = 0.729$$ 时的两个系数：$$\sqrt{\bar\alpha_3} \approx 0.854$$，$$1 - \bar\alpha_3 = 0.271$$。所以把三步的噪声都看成随机变量时，$$x_3$$ 服从 $$\mathcal{N}(0.854 \times 0.6,\ 0.271) = \mathcal{N}(0.512,\ 0.271)$$，也就可以写成一步：$$x_3 = 0.854 \times 0.6 + \sqrt{0.271}\,\epsilon$$。例如合并后的噪声恰好是 $$\epsilon = -1.2$$ 时，$$x_3 = 0.512 + 0.521 \times (-1.2) = -0.112$$。步数足够多时原信号的系数趋近 0，噪声方差趋近 1，$$x_T$$ 就变成标准高斯噪声。
 
-### 最小代码
-
-下面几行（只用 Python 标准库）先按上表逐步加噪，再把三步加噪重复 20 万次，检查 $$x_3$$ 的均值和方差是否和闭式解一致：
+**用代码验证。** 下面几行（只用 Python 标准库）先按上表逐步加噪，再把三步加噪重复 20 万次，检查 $$x_3$$ 的均值和方差是否和闭式解一致：
 
 ```python
 import math
@@ -159,110 +328,7 @@ print(f"模拟：均值 {mean:.3f}，方差 {var:.3f}")             # 约 0.512�
 print(f"闭式解：均值 {math.sqrt(abar) * x0:.3f}，方差 {1 - abar:.3f}")  # 0.512、0.271
 ```
 
-## 0. 全文路线
-
-全文围绕四个问题：前向加噪怎么定义、反向去噪为什么可以学、训练目标从哪来、怎么训练和采样。
-
-| 节 | 内容 | 要点 |
-|---|---|---|
-| 1 | 符号约定 | $$t$$ 从 1 编号，$$T = 1000$$；单步噪声 $$\epsilon_t$$ 和合并后的噪声 $$\epsilon$$ 不同 |
-| 2 | 前向过程：逐步加噪 | 单步是 $$\sqrt{\alpha_t}\,x_{t-1}$$ 加噪声；闭式解 $$q(x_t \mid x_0)$$ 让训练时一步得到任意 $$x_t$$；系数带根号是为了保持方差；noise schedule 的选择 |
-| 3 | 反向过程与训练目标 | 小步时反向一步近似高斯；从最大似然（见[数学基础第 7 节](/deep-learning/math-foundation/#7-最大似然估计)）推出 ELBO 的两种分解；后验 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差；化简成预测噪声的 MSE |
-| 4 | 训练与采样 | DDPM 的算法 1、2；每一步只去掉约 0.6%～2% 的噪声估计；一个可运行的二维小例子 |
-| 5–7 | 总结、自检、要点回顾 | |
-
-## 1. 符号约定
-
-本文沿用 DDPM 论文 [[1]](#ref-1) 的记号，也就是全站的默认记号。代码变量一列对应 [4.2 节](#42-一个可运行的小例子)的小例子。
-
-| 公式符号 | 含义 | 代码变量 | shape |
-|---|---|---|---|
-| $$T$$ | 总步数。本文的推导和数值按 DDPM 取 $$T = 1000$$；4.2 节的小例子取 200；从 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/) 开始的实验改用 $$T = 300$$ | `T` | 标量 |
-| $$t \in \{1, \dots, T\}$$ | 时间步，从 1 编号；$$t = 0$$ 表示原图 $$x_0$$ | `t`、`i`（0-based 下标，等于 $$t-1$$） | `(N,)` |
-| $$x_0$$ | 原图（真实数据） | `x0` | `(N, 2)` |
-| $$x_t$$ | 第 $$t$$ 步的带噪样本；$$x_{0:T}$$ 是 $$x_0, \dots, x_T$$ 的简写 | `x_t` | `(N, 2)` |
-| $$\beta_t$$ | 前向第 $$t$$ 步加入的噪声方差（noise schedule） | `betas[t-1]` | `(T,)` |
-| $$\alpha_t = 1 - \beta_t$$ | 单步信号保留比例 | `alphas[t-1]` | `(T,)` |
-| $$\bar\alpha_t = \prod_{i=1}^{t} \alpha_i$$ | 累计信号保留比例，约定 $$\bar\alpha_0 = 1$$ | `alpha_bars[t-1]` | `(T,)` |
-| $$\epsilon_t$$ | 前向第 $$t$$ 步（从 $$x_{t-1}$$ 到 $$x_t$$）新加的标准高斯噪声，各步独立 | 无 | |
-| $$\epsilon$$ | 闭式解 $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ 里合并后的噪声，也是网络要预测的目标 | `eps` | `(N, 2)` |
-| $$\epsilon_\theta(x_t, t)$$ | 网络预测的噪声 | `model(x_t, t)` | `(N, 2)` |
-| $$q(\cdot)$$、$$p_\theta(\cdot)$$ | 前向过程（固定、无参数）和反向过程（网络） | 无 | |
-| $$\tilde\mu_t,\ \tilde\beta_t$$ | 已知 $$x_0$$ 时反向一步的后验 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差（[3.3 节](#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差)） | 无 | |
-| $$\mu_\theta,\ \sigma_t^2$$ | 网络的反向一步 $$p_\theta(x_{t-1} \mid x_t)$$ 的均值和方差。$$\sigma_t^2$$ 是**方差**，不学习，取 $$\beta_t$$ 或 $$\tilde\beta_t$$ | `mean`、`betas[i]`（小例子取 $$\sigma_t^2 = \beta_t$$） | |
-| $$z$$ | 采样时每一步新抽的标准高斯噪声 | `z` | `(N, 2)` |
-
-其中 $$N$$ 是 batch 大小，小例子的数据是二维点；图像数据的 shape 是 $$[B, C, H, W]$$。背景里的 $$x = \mu + \sigma\epsilon$$ 是一般的重参数化写法，那里的 $$\sigma$$ 是任意高斯的标准差，和反向过程的 $$\sigma_t$$ 无关。
-
-## 2. 前向过程：逐步加噪
-
-### 2.1 单步定义
-
-DDPM 把每一步定义为一个线性高斯变换 [[1]](#ref-1)：
-
-$$
-q(x_t \mid x_{t-1}) = \mathcal{N}\big(x_t;\ \sqrt{1 - \beta_t}\, x_{t-1},\ \beta_t I\big),
-$$
-
-用重参数化写成采样的形式就是
-
-$$
-x_t = \sqrt{1 - \beta_t}\, x_{t-1} + \sqrt{\beta_t}\, \epsilon_t, \qquad \epsilon_t \sim \mathcal{N}(0, I).
-$$
-
-- $$\beta_t \in (0, 1)$$ 是第 $$t$$ 步加入噪声的方差，是人为设定的超参数，称为 **noise schedule**。通常随 $$t$$ 增大：前期加噪少，后期加噪多。DDPM 用 $$T = 1000$$，$$\beta_t$$ 从 $$10^{-4}$$ 线性增加到 $$0.02$$。
-- 均值 $$\sqrt{1 - \beta_t}\, x_{t-1}$$ 是上一步按比例缩小，方差 $$\beta_t$$ 和 $$x_{t-1}$$ 无关。
-
-为了书写简洁，定义
-
-$$
-\alpha_t = 1 - \beta_t, \qquad \bar\alpha_t = \prod_{i=1}^{t} \alpha_i .
-$$
-
-$$\bar\alpha_t$$ 是累计乘积，从 $$\bar\alpha_1 \approx 1$$ 单调减小到 $$\bar\alpha_T \approx 0$$。
-
-### 2.2 任意时刻的闭式解
-
-前向过程有一个重要性质：**不需要一步步迭代，可以从 $$x_0$$ 直接算出任意 $$x_t$$** [[1]](#ref-1)[[3]](#ref-3)。把单步公式反复代入：
-
-$$
-\begin{aligned}
-x_t &= \sqrt{\alpha_t}\, x_{t-1} + \sqrt{1 - \alpha_t}\, \epsilon_{t} \\
-&= \sqrt{\alpha_t}\big(\sqrt{\alpha_{t-1}}\, x_{t-2} + \sqrt{1 - \alpha_{t-1}}\, \epsilon_{t-1}\big) + \sqrt{1 - \alpha_t}\, \epsilon_{t} \\
-&= \sqrt{\alpha_t \alpha_{t-1}}\, x_{t-2} + \underbrace{\sqrt{\alpha_t (1 - \alpha_{t-1})}\, \epsilon_{t-1} + \sqrt{1 - \alpha_t}\, \epsilon_{t}}_{\text{两个独立高斯之和}} \\
-&= \sqrt{\alpha_t \alpha_{t-1}}\, x_{t-2} + \sqrt{1 - \alpha_t \alpha_{t-1}}\, \bar\epsilon \\
-&= \dots \\
-&= \sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon .
-\end{aligned}
-$$
-
-第 3 到 4 行用了背景里的性质 2：两个噪声项的方差之和是 $$\alpha_t(1 - \alpha_{t-1}) + (1 - \alpha_t) = 1 - \alpha_t \alpha_{t-1}$$，合并成一个噪声 $$\bar\epsilon$$。继续展开到 $$x_0$$，系数的规律不变。于是
-
-$$
-\boxed{\ q(x_t \mid x_0) = \mathcal{N}\big(x_t;\ \sqrt{\bar\alpha_t}\, x_0,\ (1 - \bar\alpha_t) I\big), \qquad x_t = \sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon\ }
-$$
-
-这个式子是训练的基础：训练时随机抽一个 $$t$$，直接用它构造 $$x_t$$，不用把前面 $$t-1$$ 步都跑一遍。$$\sqrt{\bar\alpha_t}$$ 叫信号系数，$$\sqrt{1 - \bar\alpha_t}$$ 叫噪声系数，两者的平方和恒为 1。
-
-下图是逐步加噪的示意：每一步把上一步的输出和一份新的高斯噪声相加，作为下一步的输入，几步之后原图的信息就被噪声淹没。
-
-<figure><img src="/deep-learning/assets/diffusion-study/forward-process-steps.png" alt="前向过程逐步加噪的示意图"><figcaption>前向过程的几步示意。图中为了演示只取了 10 步，并且从 t = 0 开始数、到 t = 10 结束（图里的“t = 0”一格就是第一次加噪），和本文的约定不同：本文里 x₀ 是原图，第一次加噪得到 x₁，DDPM 取 T = 1000。图源：Kemal Erdem [5]。</figcaption></figure>
-
-<div class="note-callout" markdown="1">
-**前向过程小结**
-
-$$
-\begin{aligned}
-q(x_t \mid x_{t-1}) &= \mathcal{N}\big(x_t;\ \sqrt{\alpha_t}\, x_{t-1},\ (1 - \alpha_t) I\big) \\
-q(x_t \mid x_0) &= \mathcal{N}\big(x_t;\ \sqrt{\bar\alpha_t}\, x_0,\ (1 - \bar\alpha_t) I\big) \\
-x_t &= \sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon, \qquad \epsilon \sim \mathcal{N}(0, I) \\
-\alpha_t &= 1 - \beta_t, \qquad \bar\alpha_t = \textstyle\prod_{i=1}^{t} \alpha_i
-\end{aligned}
-$$
-
-</div>
-
-### 2.3 为什么是这样的系数
+### 3.4 为什么是这样的系数
 
 **为什么 $$x_{t-1}$$ 前面要乘一个小于 1 的系数？** 我们希望 $$T$$ 步之后 $$x_T$$ 和原图无关，并且服从标准高斯 $$\mathcal{N}(0, I)$$，这样生成时才能从标准高斯出发。只有每一步都把上一步缩小一点，原图的成分 $$\sqrt{\bar\alpha_t}\, x_0$$ 才会随 $$t$$ 增大逐渐趋于 0。
 
@@ -274,7 +340,7 @@ $$
 
 每一步方差都是 1，最后 $$x_T$$ 正好是方差为 1 的标准高斯。如果去掉根号，写成 $$x_t = (1 - \beta_t)\, x_{t-1} + \sqrt{\beta_t}\, \epsilon_t$$，方差就变成 $$(1 - \beta_t)^2 + \beta_t < 1$$，每一步都在缩小。用 DDPM 的线性 schedule 实际算一下，1000 步后方差只剩约 0.50，$$x_T$$ 不再是标准高斯，和采样起点 $$\mathcal{N}(0, I)$$ 对不上。同时信号系数从 $$\sqrt{\bar\alpha_t}$$ 变成了 $$\bar\alpha_t$$：例如 $$\bar\alpha_t = 0.01$$ 时，带根号的信号系数是 0.1，不带根号只有 0.01，原图的信息消失得过快，后面大部分时间步都只剩噪声，可学习的信号很少。
 
-### 2.4 noise schedule 的选择
+### 3.5 noise schedule 的选择
 
 DDPM 的 $$\beta_t$$ 是在 $$[10^{-4}, 0.02]$$ 上线性均匀取 $$T = 1000$$ 个值 [[1]](#ref-1)：
 
@@ -300,9 +366,9 @@ betas = torch.linspace(beta_start ** 0.5, beta_end ** 0.5, T, dtype=torch.float6
 
 后来 Improved DDPM [[7]](#ref-7) 提出了余弦噪声调度（noise 的 cosine schedule，和训练时学习率的余弦调度不是一回事），让 $$\bar\alpha_t$$ 按 $$\cos^2$$ 曲线从 1 平滑降到 0，避免线性 schedule 在最后几百步几乎全是噪声的问题；Stable Diffusion 3、FLUX 等则改用 [Flow Matching](/deep-learning/flow-matching/) 的线性插值路径。schedule 的选择会影响训练效率和画质，但不改变本文的推导。
 
-## 3. 反向过程与训练目标
+## 4. 反向过程与训练目标
 
-### 3.1 反向过程用高斯近似
+### 4.1 反向过程用高斯近似
 
 生成时要从 $$x_T$$ 一步步得到 $$x_0$$，需要知道真实的反向分布 $$q(x_{t-1} \mid x_t)$$。按贝叶斯公式它等于 $$q(x_t \mid x_{t-1})\, q(x_{t-1}) / q(x_t)$$，其中 $$q(x_{t-1})$$、$$q(x_t)$$ 要对整个数据分布积分，无法计算。
 
@@ -318,7 +384,16 @@ $$
 
 <figure><img src="/deep-learning/assets/diffusion-study/swiss-roll-forward-reverse.png" alt="二维螺旋数据上的前向轨迹、反向轨迹和漂移方向"><figcaption>二维螺旋数据上的扩散模型，三列分别是 t = 0、T/2、T。第一行是前向过程 q(x_{0:T})，螺旋逐渐变成噪声；第二行是学到的反向过程 p_θ(x_{0:T})，从噪声还原出螺旋；第三行是网络学到的漂移方向 μ_θ(x_t, t) − x_t。图源：Sohl-Dickstein et al. [2] 图 1。</figcaption></figure>
 
-### 3.2 证据下界 ELBO
+把每一步连起来，前向和反向两个过程的联合分布分别是
+
+$$
+q(x_{0:T}) = q(x_0) \prod_{t=1}^{T} q(x_t \mid x_{t-1}), \qquad
+p_\theta(x_{0:T}) = p(x_T) \prod_{t=1}^{T} p_\theta(x_{t-1} \mid x_t),
+$$
+
+其中 $$q(x_0)$$ 就是真实数据分布，$$p(x_T) = \mathcal{N}(0, I)$$ 是反向过程的起点。下一节的 ELBO 就从这两个连乘出发。
+
+### 4.2 证据下界 ELBO
 
 训练的目标是最大化数据的对数似然 $$\log p_\theta(x_0)$$。只有 $$x_0$$ 是观测到的，$$x_{1:T}$$ 都是隐变量，所以
 
@@ -424,12 +499,12 @@ $$
 三项的含义：
 
 - **$$L_T$$** 比较前向过程的终点和标准高斯，两者都没有可训练参数，是常数，训练时忽略。
-- **$$L_{t-1}$$** 要求网络的反向一步 $$p_\theta(x_{t-1} \mid x_t)$$ 去逼近“已知 $$x_0$$ 时的真实反向一步” $$q(x_{t-1} \mid x_t, x_0)$$。现在每一项只对**一个**随机变量 $$x_t$$ 求期望，而 $$x_t$$ 可以用 [2.2 节](#22-任意时刻的闭式解)的闭式解一步采样。这是训练的主体。
+- **$$L_{t-1}$$** 要求网络的反向一步 $$p_\theta(x_{t-1} \mid x_t)$$ 去逼近“已知 $$x_0$$ 时的真实反向一步” $$q(x_{t-1} \mid x_t, x_0)$$。现在每一项只对**一个**随机变量 $$x_t$$ 求期望，而 $$x_t$$ 可以用 [3.2 节](#32-任意时刻的闭式解)的闭式解一步采样。这是训练的主体。
 - **$$L_0$$** 是最后一步的重建项，DDPM 用一个离散的解码器处理；简化损失里它和 $$L_{t-1}$$ 合并成同一个形式。
 
 $$q(x_{t-1} \mid x_t)$$ 无法计算，但加上条件 $$x_0$$ 后的 $$q(x_{t-1} \mid x_t, x_0)$$ 可以算出闭式解，这正是第二种分解可行的原因。下一节推导它。
 
-### 3.3 后验 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差
+### 4.3 后验 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差
 
 由上面的贝叶斯公式，右边三个分布都已知而且都是高斯：
 
@@ -474,7 +549,7 @@ $$
 \end{aligned}
 $$
 
-均值是 $$x_t$$ 和 $$x_0$$ 的加权组合。再用 [2.2 节](#22-任意时刻的闭式解)的闭式解把 $$x_0$$ 用 $$x_t$$ 和噪声表示：
+均值是 $$x_t$$ 和 $$x_0$$ 的加权组合。再用 [3.2 节](#32-任意时刻的闭式解)的闭式解把 $$x_0$$ 用 $$x_t$$ 和噪声表示：
 
 $$
 x_0 = \frac{1}{\sqrt{\bar\alpha_t}}\big(x_t - \sqrt{1 - \bar\alpha_t}\, \epsilon\big),
@@ -502,15 +577,21 @@ $$
 
 </div>
 
-### 3.4 从 KL 到“预测噪声”
+### 4.4 从 KL 到“预测噪声”
 
-$$L_{t-1}$$ 是两个高斯之间的 KL。DDPM 把反向过程的方差固定为常数 $$\Sigma_\theta = \sigma_t^2 I$$（不学习）。后验的方差 $$\tilde\beta_t$$ 也是常数，两边方差都固定，由背景里的性质 6，KL 中和参数有关的只剩均值之差 [[1]](#ref-1)：
+$$L_{t-1}$$ 是两个高斯之间的 KL。DDPM 把反向过程的方差固定为常数 $$\Sigma_\theta = \sigma_t^2 I$$（不学习）。后验的方差 $$\tilde\beta_t$$ 也是常数，两边方差都固定。两个高斯之间的 KL 有闭式解；当两边的方差相同时，它和两个均值之差的平方成正比：
+
+$$
+\mathrm{KL}\big(\mathcal{N}(\mu_1, \sigma^2 I) \,\Vert\, \mathcal{N}(\mu_2, \sigma^2 I)\big) = \frac{\Vert \mu_1 - \mu_2 \Vert^2}{2\sigma^2} .
+$$
+
+两边方差不同但都固定时，KL 是均值差的平方乘一个系数、再加一个常数。所以 KL 中和参数有关的只剩均值之差 [[1]](#ref-1)：
 
 $$
 L_{t-1} = \mathbb{E}_{q}\Big[\frac{1}{2\sigma_t^2}\big\Vert \tilde\mu_t(x_t, x_0) - \mu_\theta(x_t, t)\big\Vert^2\Big] + C .
 $$
 
-网络可以直接输出 $$\mu_\theta$$，但 [3.3 节](#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差)已经说明真实均值的形式是 $$\frac{1}{\sqrt{\alpha_t}}\big(x_t - \frac{\beta_t}{\sqrt{1 - \bar\alpha_t}}\, \epsilon\big)$$，其中 $$x_t$$ 是网络的输入、已知，唯一未知的是噪声 $$\epsilon$$。所以让网络 $$\epsilon_\theta(x_t, t)$$ 预测噪声，再按同样的形式组装均值：
+网络可以直接输出 $$\mu_\theta$$，但 [4.3 节](#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差)已经说明真实均值的形式是 $$\frac{1}{\sqrt{\alpha_t}}\big(x_t - \frac{\beta_t}{\sqrt{1 - \bar\alpha_t}}\, \epsilon\big)$$，其中 $$x_t$$ 是网络的输入、已知，唯一未知的是噪声 $$\epsilon$$。所以让网络 $$\epsilon_\theta(x_t, t)$$ 预测噪声，再按同样的形式组装均值：
 
 $$
 \mu_\theta(x_t, t) = \frac{1}{\sqrt{\alpha_t}}\Big(x_t - \frac{\beta_t}{\sqrt{1 - \bar\alpha_t}}\, \epsilon_\theta(x_t, t)\Big).
@@ -534,9 +615,9 @@ $$
 
 除了预测噪声 $$\epsilon$$，网络也可以预测 $$x_0$$ 或速度 $$v = \sqrt{\bar\alpha_t}\, \epsilon - \sqrt{1 - \bar\alpha_t}\, x_0$$，三者可以互相换算，见 [DDPM 从零实现第 11 节](/deep-learning/ddpm-from-scratch/#11-网络到底该预测什么εx-还是-v)。
 
-## 4. 训练与采样
+## 5. 训练与采样
 
-### 4.1 两个算法
+### 5.1 两个算法
 
 DDPM 论文的算法 1 和算法 2 [[1]](#ref-1)：
 
@@ -566,9 +647,9 @@ $$
 
 <figure><img src="/deep-learning/assets/diffusion-study/reverse-process-steps.png" alt="反向过程逐步去噪的示意图"><figcaption>反向过程的几步示意，每格是一步：网络从当前图像预测出全部噪声，按公式减去其中一部分，再加回 √β_t·ε（最后一步不加）。图里的 t 按采样的先后编号（t = 10 是第一步），和本文的 t 方向相反。图中的文字说法和本文的计算不符：图里写“第一步只减去一小部分，后面越减越多”“because beta increases”，但采样时 t 从 T 往 1 走，β_t 是递减的；按下一段的计算，每步减去的比例在采样初期（t = 1000 时约 0.020）反而比后期（t = 10 时约 0.006）大。此外图中公式的分母 √(1 − ᾱ) 漏了下标 t。图源：Kemal Erdem [5]。</figcaption></figure>
 
-**每一步去掉多少噪声？** 网络预测的 $$\epsilon_\theta$$ 是从 $$x_0$$ 到 $$x_t$$ 累积的**全部**噪声，但每一步只减去它的一小部分，系数是 $$\frac{\beta_t}{\sqrt{\alpha_t}\sqrt{1 - \bar\alpha_t}}$$。用 DDPM 的线性 schedule 计算，这个系数在 $$t = 1000$$ 时约 0.020，在 $$t = 500$$ 时约 0.011，在 $$t = 100$$ 到 $$t = 10$$ 之间约 0.006 到 0.007，在 $$t = 1$$ 时约 0.010。也就是每一步只去掉约 0.6% 到 2% 的噪声估计，所以需要上千步；直接 $$x_t - \epsilon_\theta$$ 并不会得到 $$x_0$$，因为 $$x_t$$ 里的噪声乘了系数 $$\sqrt{1 - \bar\alpha_t}$$，信号也乘了 $$\sqrt{\bar\alpha_t}$$。从 $$x_t$$ 一步估计 $$x_0$$ 的正确公式是 [3.3 节](#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差)的 $$\hat x_0 = (x_t - \sqrt{1 - \bar\alpha_t}\, \epsilon_\theta) / \sqrt{\bar\alpha_t}$$，[DDIM](/deep-learning/ddim/) 正是利用这个估计实现了跳步采样。
+**每一步去掉多少噪声？** 网络预测的 $$\epsilon_\theta$$ 是从 $$x_0$$ 到 $$x_t$$ 累积的**全部**噪声，但每一步只减去它的一小部分，系数是 $$\frac{\beta_t}{\sqrt{\alpha_t}\sqrt{1 - \bar\alpha_t}}$$。用 DDPM 的线性 schedule 计算，这个系数在 $$t = 1000$$ 时约 0.020，在 $$t = 500$$ 时约 0.011，在 $$t = 100$$ 到 $$t = 10$$ 之间约 0.006 到 0.007，在 $$t = 1$$ 时约 0.010。也就是每一步只去掉约 0.6% 到 2% 的噪声估计，所以需要上千步；直接 $$x_t - \epsilon_\theta$$ 并不会得到 $$x_0$$，因为 $$x_t$$ 里的噪声乘了系数 $$\sqrt{1 - \bar\alpha_t}$$，信号也乘了 $$\sqrt{\bar\alpha_t}$$。从 $$x_t$$ 一步估计 $$x_0$$ 的正确公式是 [4.3 节](#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差)的 $$\hat x_0 = (x_t - \sqrt{1 - \bar\alpha_t}\, \epsilon_\theta) / \sqrt{\bar\alpha_t}$$，[DDIM](/deep-learning/ddim/) 正是利用这个估计实现了跳步采样。
 
-### 4.2 一个可运行的小例子
+### 5.2 一个可运行的小例子
 
 下面在二维数据（单位圆上的点）上完整地训练并采样一个扩散模型，用一个小 MLP 代替 U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)），CPU 上约 15 秒。代码和上面两个算法逐行对应。
 
@@ -654,7 +735,7 @@ print(f"final loss {loss.item():.3f}, "
 
 </blockquote>
 
-## 5. 总结
+## 6. 总结
 
 | 步骤 | 公式 | 说明 |
 |---|---|---|
@@ -667,11 +748,11 @@ print(f"final loss {loss.item():.3f}, "
 | 训练目标 | $$\mathbb{E}\Vert \epsilon - \epsilon_\theta(x_t, t)\Vert^2$$ | ELBO 去掉权重后的 $$L_\text{simple}$$ |
 | 采样一步 | $$x_{t-1} = \mu_\theta + \sigma_t z$$，$$t = 1$$ 时 $$z = 0$$ | 从 $$x_T \sim \mathcal{N}(0, I)$$ 循环 $$T$$ 步 |
 
-## 6. 自检
+## 7. 自检
 
 1. 前向过程单步为什么写成 $$x_t = \sqrt{1 - \beta_t}\, x_{t-1} + \sqrt{\beta_t}\, \epsilon_t$$，而不是直接 $$x_{t-1} + \sqrt{\beta_t}\, \epsilon_t$$？
 2. 推导 $$x_t = \sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon$$。用到了高斯的什么性质？
-3. 背景里一个像素的例子：$$x_0 = 0.6$$、每步 $$\beta = 0.1$$，三步后 $$x_3$$ 的分布是什么？（不看具体的噪声取值）
+3. [3.3 节](#33-手算一遍一个像素的加噪)一个像素的例子：$$x_0 = 0.6$$、每步 $$\beta = 0.1$$，三步后 $$x_3$$ 的分布是什么？（不看具体的噪声取值）
 4. 为什么真实的反向一步 $$q(x_{t-1} \mid x_t)$$ 算不出来，而 $$q(x_{t-1} \mid x_t, x_0)$$ 可以？
 5. ELBO 分解后有哪几项？哪一项和网络参数无关？
 6. 为什么“预测均值”可以改写成“预测噪声”？写出 $$\mu_\theta$$ 和 $$\epsilon_\theta$$ 的关系。
@@ -700,7 +781,7 @@ print(f"final loss {loss.item():.3f}, "
 
 </details>
 
-## 7. 要点回顾
+## 8. 要点回顾
 
 - **扩散模型做什么？** 把“噪声 → 数据”拆成很多小步，网络每一步只学去掉一点噪声。
 - **前向过程为什么要 $$\sqrt{1 - \beta_t}$$？** 保持方差为 1，使 $$x_T$$ 正好是标准高斯，同时原图信息不会过早消失。
