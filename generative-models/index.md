@@ -26,13 +26,13 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 
 **生成模型**（generative model）从一批训练数据中学习数据的分布，学好之后可以从这个分布中采样，得到训练集里没有、但看起来和训练数据“同一类”的新数据。本站后面的 VAE、GAN、扩散模型、Flow Matching，以及预测下一个 token 的 LLM，都是生成模型。
 
-本文是生成模型系列的第一篇：先说明生成模型要学什么、怎么衡量学得好不好（[第 2 节](#2-生成模型要学什么)），再把主要的几类生成模型放在一起分类、对比（[第 3 节](#3-生成模型的分类)）；然后详细讲第一类能精确计算似然的模型，自回归模型 PixelRNN 和 PixelCNN，附代码和实验（[第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)）；最后介绍 AutoEncoder，说明它为什么不能直接用来生成，从而引出下一篇的 VAE（[第 5 节](#5-autoencoder从压缩到生成的桥)）。
+本文是生成模型系列的第一篇：先说明生成模型要学什么、怎么衡量学得好不好（[第 1 节](#1-背景)），再把主要的几类生成模型放在一起分类、对比（[第 3 节](#3-生成模型的分类)）；然后详细讲第一类能精确计算似然的模型，自回归模型 PixelRNN 和 PixelCNN，附代码和实验（[第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)）；最后介绍 AutoEncoder，说明它为什么不能直接用来生成，从而引出下一篇的 VAE（[第 5 节](#5-autoencoder从压缩到生成的桥)）。
 
 ## 参考资料
 
 本文的分类和 PixelRNN / PixelCNN 部分主要参考 Stanford CS231n 的生成模型一讲 [1] 和 Goodfellow 的 GAN 教程 [2]，PixelCNN 的细节参考原论文 [3][4][5]，AutoEncoder 部分参考 [6][7][8]。正文中用 [n] 标注具体出处。
 
-- <a id="ref-1"></a>**[1] Stanford CS231n Lecture 12: Generative Models**：[视频（从 VAE 之前的部分开始）](https://youtu.be/5WoItGTWV54?t=26m32s)，[课件](http://cs231n.stanford.edu/slides/2021/lecture_12.pdf)。本文第 2、4、5 节的几张图来自这份课件。
+- <a id="ref-1"></a>**[1] Stanford CS231n Lecture 12: Generative Models**：[视频（从 VAE 之前的部分开始）](https://youtu.be/5WoItGTWV54?t=26m32s)，[课件](http://cs231n.stanford.edu/slides/2021/lecture_12.pdf)。本文第 1、4、5 节的几张图来自这份课件。
 - <a id="ref-2"></a>**[2] 生成模型的分类**：Goodfellow. *NIPS 2016 Tutorial: Generative Adversarial Networks*. [arxiv.org/abs/1701.00160](https://arxiv.org/abs/1701.00160)。第 3 节“显式 / 隐式密度”的分类树出自这里。
 - <a id="ref-3"></a>**[3] PixelRNN 和 PixelCNN**：van den Oord, Kalchbrenner, Kavukcuoglu. *Pixel Recurrent Neural Networks*. ICML 2016. [arxiv.org/abs/1601.06759](https://arxiv.org/abs/1601.06759)。masked convolution 的 A / B 两种 mask 出自这篇。
 - <a id="ref-4"></a>**[4] Gated PixelCNN**：van den Oord et al. *Conditional Image Generation with PixelCNN Decoders*. NeurIPS 2016. [arxiv.org/abs/1606.05328](https://arxiv.org/abs/1606.05328)。解决了盲区（blind spot）问题，并加入了条件。
@@ -42,19 +42,28 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 - <a id="ref-8"></a>**[8] 图解 AutoEncoder 的博客**：Naresh Nagabushan. *A Wizard's Guide to Adversarial Autoencoders: Part 1, Autoencoder?* [towardsdatascience.com](https://towardsdatascience.com/a-wizards-guide-to-adversarial-autoencoders-part-1-autoencoder-d9a5f8795af4)；同一作者的另一篇 [Auto-Encoder: What Is It? And What Is It Used For?](https://towardsdatascience.com/auto-encoder-what-is-it-and-what-is-it-used-for-part-1-3e5c6f017726)。[第 5.1 节](#51-结构编码器和解码器)的结构图来自这里。
 - <a id="ref-9"></a>**[9] Normalizing Flow**：Dinh, Sohl-Dickstein, Bengio. *Density Estimation using Real NVP*. ICLR 2017. [arxiv.org/abs/1605.08803](https://arxiv.org/abs/1605.08803)；Kingma, Dhariwal. *Glow*. NeurIPS 2018. [arxiv.org/abs/1807.03039](https://arxiv.org/abs/1807.03039)。
 
-## 背景
+## 0. 全文路线
 
-本节介绍后文用到的基础知识和基本概念，并用一个两像素的例子说明生成模型在学什么。熟悉这些内容的读者可以直接阅读[第 0 节](#0-全文路线)。
+| 节 | 内容 | 要点 |
+|---|---|---|
+| [1](#1-背景) | 背景：生成模型学的是一个分布、怎么衡量学得好不好（最大似然和 KL 散度）、后面各类方法各自在解决什么问题 | 最大似然等价于最小化 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$ |
+| [2](#2-符号约定) | 符号约定 | |
+| [3](#3-生成模型的分类) | 分类：显式密度（精确 / 近似）、隐式密度、学习向量场；各类方法的对比 | 各类在“似然能不能算”和“采样快不快”之间取舍 |
+| [4](#4-自回归模型pixelrnn-与-pixelcnn) | 自回归模型：链式法则、PixelRNN、PixelCNN 的 masked convolution、代码和实验 | 似然精确；训练并行，生成串行 |
+| [5](#5-autoencoder从压缩到生成的桥) | AutoEncoder：结构、重建损失、和 PCA 的关系、为什么不能直接生成 | 不约束 latent（隐变量）的分布，引出 VAE |
+| [6](#6-本站的生成模型文章) | 本站各类生成模型文章的导航 | |
+| [7](#7-总结)–[9](#9-要点回顾) | 总结、自检、要点回顾 | |
 
 ### 前置知识
 
 | 内容 | 用在哪里 | 详细讲解 |
 |---|---|---|
 | 条件概率、链式法则 | [第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)的分解 | [数学基础第 2.2 节](/deep-learning/math-foundation/#22-联合边缘和条件分布) |
-| 最大似然、KL 散度 | [第 2 节](#2-生成模型要学什么)的训练目标 | [数学基础第 7 节](/deep-learning/math-foundation/#7-最大似然估计)、[第 6.2 节](/deep-learning/math-foundation/#62-kl-散度) |
+| 最大似然、KL 散度 | [第 1 节](#1-背景)的训练目标 | [数学基础第 7 节](/deep-learning/math-foundation/#7-最大似然估计)、[第 6.2 节](/deep-learning/math-foundation/#62-kl-散度) |
 | 卷积、交叉熵、BCE | [第 4 节](#4-自回归模型pixelrnn-与-pixelcnn) PixelCNN、[第 5 节](#5-autoencoder从压缩到生成的桥)的重建损失 | [神经网络基础第 8 节](/deep-learning/nn-basics/#8-卷积神经网络)、[第 3.3 节](/deep-learning/nn-basics/#33-bce-和回归损失) |
 
-### 生成模型学的是一个分布
+
+## 1. 背景
 
 分类模型学的是 $$p(y \mid x)$$：给一张图，说它是什么。生成模型学的是 $$p(x)$$ 本身：哪些图“常见”、哪些图“不可能”，学好之后再从中采样。最简单的情形是只有两个像素的二值图像：一共只有 4 种图，$$p(x)$$ 就是 4 个概率。
 
@@ -94,74 +103,6 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 <figcaption>两像素二值图像（横轴是 x₁x₂）。数据里两个像素通常相同。只学每个像素各自为 1 的概率（中），4 种图一样常见；用链式法则多学一个 p(x₂ | x₁)（右），就能完全还原数据分布。</figcaption>
 </figure>
 
-### 数值示例：最大似然在比较什么
-
-上图的数据里，00 和 11 各占 40%，01 和 10 各占 10%。用平均负对数似然（NLL，[式 (1)](#eq-1) 取负再除以样本数）比较两个模型：
-
-- **每个像素独立**：每个像素为 1 的概率都是 0.5，每种图的概率都是 0.25，NLL $$= -\ln 0.25 = 1.386$$ nats。从它采样，一半的样本是数据里少见的 01 或 10。
-- **自回归**：$$p(x_1 = 1) = 0.5$$，$$p(x_2 = 1 \mid x_1 = 0) = 0.2$$，$$p(x_2 = 1 \mid x_1 = 1) = 0.8$$，于是 $$p(00) = 0.5 \times 0.8 = 0.4$$，和数据一致。NLL $$= -(2 \times 0.4\ln 0.4 + 2 \times 0.1\ln 0.1) = 1.194$$ nats，等于数据分布自己的熵，不可能再低。
-
-NLL 越低，模型越接近数据分布（[式 (2)](#eq-2)）。[第 4.5 节](#45-实验二值化-fashionmnist)在 784 个像素的图像上做的是同一件事：独立像素基线和 PixelCNN 的差别，就是“学没学像素之间的依赖”。
-
-### 一个可以运行的最小例子
-
-用计数估计两个模型的参数（这就是这两个模型的最大似然解），再算 NLL、采样：
-
-```python
-import numpy as np
-
-rng = np.random.default_rng(0)
-imgs = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
-data = imgs[rng.choice(4, size=10_000, p=[0.4, 0.1, 0.1, 0.4])]   # 训练数据
-
-# 模型 1：每个像素独立
-p1 = data.mean(0)                                                  # 每个像素为 1 的比例
-nll_ind = -np.mean(np.log(np.where(data, p1, 1 - p1)).sum(1))
-
-# 模型 2：自回归，p(x1) p(x2 | x1)
-q1 = data[:, 0].mean()
-q2 = np.array([data[data[:, 0] == v, 1].mean() for v in (0, 1)])  # p(x2 = 1 | x1 = 0 / 1)
-px1 = np.where(data[:, 0], q1, 1 - q1)
-px2 = np.where(data[:, 1], q2[data[:, 0]], 1 - q2[data[:, 0]])
-nll_ar = -np.mean(np.log(px1 * px2))
-print(round(nll_ind, 3), round(nll_ar, 3))                         # 约 1.386 和 1.194
-
-x1 = rng.random(1000) < q1                                         # 自回归采样：先 x1，再 x2
-x2 = rng.random(1000) < q2[x1.astype(int)]
-print(np.mean(x1 == x2))  # 约 0.8：两个像素相同的比例和数据一致
-```
-
-像素多了以后，条件概率 $$p(x_i \mid x_{<i})$$ 没法再靠计数，于是用神经网络表示它，这就是[第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)的 PixelCNN。
-
-## 0. 全文路线
-
-| 节 | 内容 | 要点 |
-|---|---|---|
-| [2](#2-生成模型要学什么) | 生成模型要学什么：数据分布、最大似然、和 KL 散度的关系 | 最大似然等价于最小化 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$ |
-| [3](#3-生成模型的分类) | 分类：显式密度（精确 / 近似）、隐式密度、学习向量场；各类方法的对比 | 各类在“似然能不能算”和“采样快不快”之间取舍 |
-| [4](#4-自回归模型pixelrnn-与-pixelcnn) | 自回归模型：链式法则、PixelRNN、PixelCNN 的 masked convolution、代码和实验 | 似然精确；训练并行，生成串行 |
-| [5](#5-autoencoder从压缩到生成的桥) | AutoEncoder：结构、重建损失、和 PCA 的关系、为什么不能直接生成 | 不约束 latent（隐变量）的分布，引出 VAE |
-| [6](#6-本站的生成模型文章) | 本站各类生成模型文章的导航 | |
-| [7](#7-总结)–[9](#9-要点回顾) | 总结、自检、要点回顾 | |
-
-## 1. 符号约定
-
-| 公式符号 | 含义 | 代码变量 | shape（[第 4.5 节](#45-实验二值化-fashionmnist)的实验） |
-|---|---|---|---|
-| $$x = (x_1, \dots, x_n)$$ | 一个数据样本，例如一张图片的 $$n$$ 个像素 | `x` | `[B, 1, 28, 28]`，$$n = 784$$ |
-| $$x^{(j)}$$、$$N$$ | 第 $$j$$ 个训练样本、训练样本数 | — | — |
-| $$p_{\text{data}}(x)$$ | 真实的数据分布，只能通过训练样本看到 | — | — |
-| $$p_\theta(x)$$ | 模型表示的分布，参数为 $$\theta$$ | `model` | — |
-| $$x_{<i}$$ | 第 $$i$$ 个像素之前的所有像素 $$(x_1, \dots, x_{i-1})$$ | — | — |
-| $$p(x_i = 1 \mid x_{<i})$$ | PixelCNN 预测的条件概率 | `torch.sigmoid(model(x))` | `[B, 1, 28, 28]` |
-| $$z$$ | latent：AutoEncoder 的编码、VAE 的 latent | — | 第 5.1 节的 MLP AutoEncoder 中是 2 维 |
-| $$f_\phi$$、$$g_\theta$$ | AutoEncoder 的编码器、解码器 | — | — |
-| $$\hat x$$ | 重建结果 | — | 同 $$x$$ |
-
-其中 $$B$$ 是 batch 大小。正文中“式 (n)”指本文第 n 个编号公式。
-
-## 2. 生成模型要学什么
-
 给定从某个未知分布 $$p_{\text{data}}$$ 中采出的训练数据，生成模型要学一个分布 $$p_\theta$$，让它尽可能接近 $$p_{\text{data}}$$ [[1]](#ref-1)。学好之后，从 $$p_\theta$$ 中采样就能得到新的数据。
 
 <figure class="sd-img">
@@ -195,6 +136,40 @@ $$
 不同的生成模型，就是在这两个条件之间做了不同的取舍。下一节按这个角度给它们分类。
 
 除了采样，生成模型还有两个常见用途：**估计密度**（判断一个样本在数据分布下是否“常见”，例如异常检测），以及**学表示**（训练好的 latent 可以作为特征用于下游任务）。
+
+**读完本章应该知道什么。** 生成模型要学的是 $$p_{\text{data}}$$，用最大似然训练，同时要能算 $$\log p_\theta(x)$$、能高效采样。后面各类方法就是围绕这两点各自取舍，各自在解决上一类方法留下的问题：
+
+- **自回归模型**（[第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)）用链式法则把似然拆成精确可算的条件概率，解决“似然怎么算”，代价是采样串行、很慢；
+- **AutoEncoder**（[第 5 节](#5-autoencoder从压缩到生成的桥)）本身不能采样，但它的 latent 引出 **VAE**：用 ELBO（见[数学基础第 8.2 节](/deep-learning/math-foundation/#82-证据下界-elbo)）近似似然，换来一次前向就能采样；
+- **GAN** 干脆不写出 $$p(x)$$，用对抗训练直接得到快速采样的生成器；
+- **扩散模型**和 **Flow Matching** 用多步采样换来稳定的训练和高质量的样本。
+
+[第 3 节](#3-生成模型的分类)把它们放在一张分类图里对比，[第 6 节](#6-本站的生成模型文章)是各篇文章的导航。
+
+### 1.1 数值示例：最大似然在比较什么
+
+前面两像素图的数据里，00 和 11 各占 40%，01 和 10 各占 10%。用平均负对数似然（NLL，[式 (1)](#eq-1) 取负再除以样本数）比较两个模型：
+
+- **每个像素独立**：每个像素为 1 的概率都是 0.5，每种图的概率都是 0.25，NLL $$= -\ln 0.25 = 1.386$$ nats。从它采样，一半的样本是数据里少见的 01 或 10。
+- **自回归**：$$p(x_1 = 1) = 0.5$$，$$p(x_2 = 1 \mid x_1 = 0) = 0.2$$，$$p(x_2 = 1 \mid x_1 = 1) = 0.8$$，于是 $$p(00) = 0.5 \times 0.8 = 0.4$$，和数据一致。NLL $$= -(2 \times 0.4\ln 0.4 + 2 \times 0.1\ln 0.1) = 1.194$$ nats，等于数据分布自己的熵，不可能再低。
+
+NLL 越低，模型越接近数据分布（[式 (2)](#eq-2)）。[第 4.5 节](#45-实验二值化-fashionmnist)在 784 个像素的图像上做的是同一件事：独立像素基线和 PixelCNN 的差别，就是“学没学像素之间的依赖”。
+
+## 2. 符号约定
+
+| 公式符号 | 含义 | 代码变量 | shape（[第 4.5 节](#45-实验二值化-fashionmnist)的实验） |
+|---|---|---|---|
+| $$x = (x_1, \dots, x_n)$$ | 一个数据样本，例如一张图片的 $$n$$ 个像素 | `x` | `[B, 1, 28, 28]`，$$n = 784$$ |
+| $$x^{(j)}$$、$$N$$ | 第 $$j$$ 个训练样本、训练样本数 | — | — |
+| $$p_{\text{data}}(x)$$ | 真实的数据分布，只能通过训练样本看到 | — | — |
+| $$p_\theta(x)$$ | 模型表示的分布，参数为 $$\theta$$ | `model` | — |
+| $$x_{<i}$$ | 第 $$i$$ 个像素之前的所有像素 $$(x_1, \dots, x_{i-1})$$ | — | — |
+| $$p(x_i = 1 \mid x_{<i})$$ | PixelCNN 预测的条件概率 | `torch.sigmoid(model(x))` | `[B, 1, 28, 28]` |
+| $$z$$ | latent：AutoEncoder 的编码、VAE 的 latent | — | 第 5.1 节的 MLP AutoEncoder 中是 2 维 |
+| $$f_\phi$$、$$g_\theta$$ | AutoEncoder 的编码器、解码器 | — | — |
+| $$\hat x$$ | 重建结果 | — | 同 $$x$$ |
+
+其中 $$B$$ 是 batch 大小。正文中“式 (n)”指本文第 n 个编号公式。
 
 ## 3. 生成模型的分类
 
@@ -349,6 +324,38 @@ PixelRNN 和 PixelCNN 的优缺点可以总结如下 [[1]](#ref-1)：
 | 能精确计算似然 $$p(x)$$；训练数据的似然可以直接作为评价指标；样本质量不错 | 生成是串行的，很慢 | 门控卷积、跨层连接、离散化 logistic 损失、多尺度、训练技巧，见 Gated PixelCNN [[4]](#ref-4) 和 PixelCNN++ [[5]](#ref-5) |
 
 ### 4.4 代码实现
+
+#### 最小版本：两个像素
+
+先用[第 1.1 节](#11-数值示例最大似然在比较什么)的两像素例子写一个最小版本：用计数估计两个模型的参数（这就是这两个模型的最大似然解），再算 NLL、采样：
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+imgs = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
+data = imgs[rng.choice(4, size=10_000, p=[0.4, 0.1, 0.1, 0.4])]   # 训练数据
+
+# 模型 1：每个像素独立
+p1 = data.mean(0)                                                  # 每个像素为 1 的比例
+nll_ind = -np.mean(np.log(np.where(data, p1, 1 - p1)).sum(1))
+
+# 模型 2：自回归，p(x1) p(x2 | x1)
+q1 = data[:, 0].mean()
+q2 = np.array([data[data[:, 0] == v, 1].mean() for v in (0, 1)])  # p(x2 = 1 | x1 = 0 / 1)
+px1 = np.where(data[:, 0], q1, 1 - q1)
+px2 = np.where(data[:, 1], q2[data[:, 0]], 1 - q2[data[:, 0]])
+nll_ar = -np.mean(np.log(px1 * px2))
+print(round(nll_ind, 3), round(nll_ar, 3))                         # 约 1.386 和 1.194
+
+x1 = rng.random(1000) < q1                                         # 自回归采样：先 x1，再 x2
+x2 = rng.random(1000) < q2[x1.astype(int)]
+print(np.mean(x1 == x2))  # 约 0.8：两个像素相同的比例和数据一致
+```
+
+像素多了以后，条件概率 $$p(x_i \mid x_{<i})$$ 没法再靠计数，于是用神经网络表示它，这就是[第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)的 PixelCNN。
+
+#### PixelCNN
 
 下面是一个最小的 PixelCNN（完整代码见 [code/pixelcnn/](https://github.com/chaowang15/deep-learning/tree/main/code/pixelcnn)）。输入是二值图像，每个位置输出一个 logit，表示该像素为 1 的概率。
 

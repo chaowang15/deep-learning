@@ -27,7 +27,7 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 
 A **generative model** learns the distribution of a set of training data. Once it has learned that distribution, we can sample from it and get new data that is not in the training set but looks like it belongs to the same "kind" as the training data. The VAE, GAN, diffusion models and flow matching later in this series, and LLMs that predict the next token, are all generative models.
 
-This is the first post in the generative models series. It first explains what a generative model learns and how to tell whether it has learned it well ([Section 2](#2-what-generative-models-learn)), and then puts the main families of generative models side by side to classify and compare them ([Section 3](#3-a-taxonomy-of-generative-models)). After that it covers in detail the first family, which can compute the likelihood exactly: the autoregressive models PixelRNN and PixelCNN, with code and an experiment ([Section 4](#4-autoregressive-models-pixelrnn-and-pixelcnn)). Finally it introduces the AutoEncoder and explains why it cannot be used to generate directly, which leads to the VAE in the next post ([Section 5](#5-autoencoder-a-bridge-from-compression-to-generation)).
+This is the first post in the generative models series. It first explains what a generative model learns and how to tell whether it has learned it well ([Section 1](#1-background)), and then puts the main families of generative models side by side to classify and compare them ([Section 3](#3-a-taxonomy-of-generative-models)). After that it covers in detail the first family, which can compute the likelihood exactly: the autoregressive models PixelRNN and PixelCNN, with code and an experiment ([Section 4](#4-autoregressive-models-pixelrnn-and-pixelcnn)). Finally it introduces the AutoEncoder and explains why it cannot be used to generate directly, which leads to the VAE in the next post ([Section 5](#5-autoencoder-a-bridge-from-compression-to-generation)).
 
 ## References
 
@@ -43,19 +43,28 @@ The taxonomy and the PixelRNN / PixelCNN parts mainly follow the generative mode
 - <a id="ref-8"></a>**[8] A blog that illustrates AutoEncoders**: Naresh Nagabushan. *A Wizard's Guide to Adversarial Autoencoders: Part 1, Autoencoder?* [towardsdatascience.com](https://towardsdatascience.com/a-wizards-guide-to-adversarial-autoencoders-part-1-autoencoder-d9a5f8795af4); another post by the same author, [Auto-Encoder: What Is It? And What Is It Used For?](https://towardsdatascience.com/auto-encoder-what-is-it-and-what-is-it-used-for-part-1-3e5c6f017726). The structure diagrams in [Section 5.1](#51-structure-encoder-and-decoder) come from here.
 - <a id="ref-9"></a>**[9] Normalizing flow**: Dinh, Sohl-Dickstein, Bengio. *Density Estimation using Real NVP*. ICLR 2017. [arxiv.org/abs/1605.08803](https://arxiv.org/abs/1605.08803); Kingma, Dhariwal. *Glow*. NeurIPS 2018. [arxiv.org/abs/1807.03039](https://arxiv.org/abs/1807.03039).
 
-## Background
+## 0. Roadmap
 
-This section introduces the background knowledge and basic concepts used later, and uses a two-pixel example to show what a generative model learns. Readers who are familiar with this material can go straight to [Section 0](#0-roadmap).
+| Section | Content | Key points |
+|---|---|---|
+| [1](#1-background) | Background: generative models learn a distribution, how to tell whether it is learned well (maximum likelihood and KL divergence), and which problem each later family addresses | Maximum likelihood is equivalent to minimizing $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$ |
+| [2](#2-notation) | Notation | |
+| [3](#3-a-taxonomy-of-generative-models) | Taxonomy: explicit density (exact / approximate), implicit density, learned vector fields; a comparison of the methods | Each family trades off "can the likelihood be computed" against "is sampling fast" |
+| [4](#4-autoregressive-models-pixelrnn-and-pixelcnn) | Autoregressive models: the chain rule, PixelRNN, masked convolution in PixelCNN, code and an experiment | Exact likelihood; training is parallel and generation is serial |
+| [5](#5-autoencoder-a-bridge-from-compression-to-generation) | AutoEncoder: structure, reconstruction loss, the relation to PCA, why it cannot generate directly | The latent distribution is not constrained, which leads to the VAE |
+| [6](#6-generative-model-posts-on-this-site) | A guide to the generative model posts on this site | |
+| [7](#7-summary)–[9](#9-key-takeaways) | Summary, self-check, key takeaways | |
 
 ### Prerequisites
 
 | Topic | Where it is used | Detailed explanation |
 |---|---|---|
 | Conditional probability, the chain rule | The factorization in [Section 4](#4-autoregressive-models-pixelrnn-and-pixelcnn) | [The math foundations post, Section 2.2](/deep-learning/en/math-foundation/#22-joint-marginal-and-conditional-distributions) |
-| Maximum likelihood, KL divergence | The training objective in [Section 2](#2-what-generative-models-learn) | [The math foundations post, Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation), [Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence) |
+| Maximum likelihood, KL divergence | The training objective in [Section 1](#1-background) | [The math foundations post, Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation), [Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence) |
 | Convolution, cross-entropy, BCE | PixelCNN in [Section 4](#4-autoregressive-models-pixelrnn-and-pixelcnn), the reconstruction loss in [Section 5](#5-autoencoder-a-bridge-from-compression-to-generation) | [The neural network basics post, Section 8](/deep-learning/en/nn-basics/#8-convolutional-neural-networks), [Section 3.3](/deep-learning/en/nn-basics/#33-bce-and-regression-losses) |
 
-### Generative models learn a distribution
+
+## 1. Background
 
 A classification model learns $$p(y \mid x)$$: given an image, it says what the image is. A generative model learns $$p(x)$$ itself: which images are "common" and which are "impossible", and then we sample from it. The simplest case is a binary image with only two pixels: there are only 4 possible images, so $$p(x)$$ is just 4 probabilities.
 
@@ -95,74 +104,6 @@ A classification model learns $$p(y \mid x)$$: given an image, it says what the 
 <figcaption>Two-pixel binary images (the horizontal axis is x₁x₂). In the data the two pixels usually match. Learning only the probability that each pixel is 1 (middle) makes all 4 images equally likely; learning one more factor p(x₂ | x₁) with the chain rule (right) recovers the data distribution exactly.</figcaption>
 </figure>
 
-### Worked example: what maximum likelihood compares
-
-In the data above, 00 and 11 account for 40% each, and 01 and 10 for 10% each. We compare two models using the average negative log-likelihood (NLL, [Eq. (1)](#eq-1) negated and divided by the number of samples):
-
-- **Independent pixels**: the probability that each pixel is 1 is 0.5, so every image has probability 0.25, and NLL $$= -\ln 0.25 = 1.386$$ nats. Half of the samples drawn from it are 01 or 10, which are rare in the data.
-- **Autoregressive**: $$p(x_1 = 1) = 0.5$$, $$p(x_2 = 1 \mid x_1 = 0) = 0.2$$ and $$p(x_2 = 1 \mid x_1 = 1) = 0.8$$, so $$p(00) = 0.5 \times 0.8 = 0.4$$, which matches the data. NLL $$= -(2 \times 0.4\ln 0.4 + 2 \times 0.1\ln 0.1) = 1.194$$ nats, which equals the entropy of the data distribution itself and cannot go any lower.
-
-The lower the NLL, the closer the model is to the data distribution ([Eq. (2)](#eq-2)). [Section 4.5](#45-experiment-binarized-fashionmnist) does the same thing on images of 784 pixels: the difference between the independent-pixel baseline and PixelCNN is whether the model learns the dependencies between pixels.
-
-### A minimal runnable example
-
-We estimate the parameters of the two models by counting (these are the maximum likelihood solutions of the two models), then compute the NLL and sample:
-
-```python
-import numpy as np
-
-rng = np.random.default_rng(0)
-imgs = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
-data = imgs[rng.choice(4, size=10_000, p=[0.4, 0.1, 0.1, 0.4])]   # training data
-
-# Model 1: independent pixels
-p1 = data.mean(0)                                                  # fraction of 1s per pixel
-nll_ind = -np.mean(np.log(np.where(data, p1, 1 - p1)).sum(1))
-
-# Model 2: autoregressive, p(x1) p(x2 | x1)
-q1 = data[:, 0].mean()
-q2 = np.array([data[data[:, 0] == v, 1].mean() for v in (0, 1)])  # p(x2 = 1 | x1 = 0 / 1)
-px1 = np.where(data[:, 0], q1, 1 - q1)
-px2 = np.where(data[:, 1], q2[data[:, 0]], 1 - q2[data[:, 0]])
-nll_ar = -np.mean(np.log(px1 * px2))
-print(round(nll_ind, 3), round(nll_ar, 3))                         # about 1.386 and 1.194
-
-x1 = rng.random(1000) < q1                                         # autoregressive sampling
-x2 = rng.random(1000) < q2[x1.astype(int)]                         # x1 first, then x2
-print(np.mean(x1 == x2))  # about 0.8: the fraction of matching pixels equals the data's
-```
-
-With more pixels, the conditional probabilities $$p(x_i \mid x_{<i})$$ can no longer be estimated by counting, so we represent them with a neural network. That is the PixelCNN of [Section 4](#4-autoregressive-models-pixelrnn-and-pixelcnn).
-
-## 0. Roadmap
-
-| Section | Content | Key points |
-|---|---|---|
-| [2](#2-what-generative-models-learn) | What generative models learn: the data distribution, maximum likelihood, and the link to KL divergence | Maximum likelihood is equivalent to minimizing $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$ |
-| [3](#3-a-taxonomy-of-generative-models) | Taxonomy: explicit density (exact / approximate), implicit density, learned vector fields; a comparison of the methods | Each family trades off "can the likelihood be computed" against "is sampling fast" |
-| [4](#4-autoregressive-models-pixelrnn-and-pixelcnn) | Autoregressive models: the chain rule, PixelRNN, masked convolution in PixelCNN, code and an experiment | Exact likelihood; training is parallel and generation is serial |
-| [5](#5-autoencoder-a-bridge-from-compression-to-generation) | AutoEncoder: structure, reconstruction loss, the relation to PCA, why it cannot generate directly | The latent distribution is not constrained, which leads to the VAE |
-| [6](#6-generative-model-posts-on-this-site) | A guide to the generative model posts on this site | |
-| [7](#7-summary)–[9](#9-key-takeaways) | Summary, self-check, key takeaways | |
-
-## 1. Notation
-
-| Symbol | Meaning | Code variable | Shape (the experiment in [Section 4.5](#45-experiment-binarized-fashionmnist)) |
-|---|---|---|---|
-| $$x = (x_1, \dots, x_n)$$ | A data sample, for example the $$n$$ pixels of an image | `x` | `[B, 1, 28, 28]`, $$n = 784$$ |
-| $$x^{(j)}$$, $$N$$ | The $$j$$-th training sample, the number of training samples | — | — |
-| $$p_{\text{data}}(x)$$ | The true data distribution, seen only through the training samples | — | — |
-| $$p_\theta(x)$$ | The distribution represented by the model, with parameters $$\theta$$ | `model` | — |
-| $$x_{<i}$$ | All pixels before pixel $$i$$, $$(x_1, \dots, x_{i-1})$$ | — | — |
-| $$p(x_i = 1 \mid x_{<i})$$ | The conditional probability predicted by PixelCNN | `torch.sigmoid(model(x))` | `[B, 1, 28, 28]` |
-| $$z$$ | The latent: the code of an AutoEncoder, the latent of a VAE | — | 2-dimensional in the MLP AutoEncoder of Section 5.1 |
-| $$f_\phi$$, $$g_\theta$$ | The encoder and decoder of an AutoEncoder | — | — |
-| $$\hat x$$ | The reconstruction | — | Same as $$x$$ |
-
-Here $$B$$ is the batch size. In the text, "Eq. (n)" means the n-th numbered equation of this post.
-
-## 2. What generative models learn
-
 Given training data drawn from some unknown distribution $$p_{\text{data}}$$, a generative model learns a distribution $$p_\theta$$ that is as close to $$p_{\text{data}}$$ as possible [[1]](#ref-1). Once it has learned this, sampling from $$p_\theta$$ gives new data.
 
 <figure class="sd-img">
@@ -196,6 +137,40 @@ So "making the model give the training data higher probability" and "making the 
 Different generative models make different trade-offs between these two requirements. The next section classifies them from this angle.
 
 Besides sampling, generative models have two other common uses: **density estimation** (judging whether a sample is "common" under the data distribution, for example for anomaly detection) and **representation learning** (a trained latent can be used as a feature for downstream tasks).
+
+**What you should know after this section.** A generative model learns $$p_{\text{data}}$$, is trained by maximum likelihood, and needs to be able to compute $$\log p_\theta(x)$$ and to sample efficiently. The families that follow differ in how they trade off these two requirements, and each one tries to fix a problem left by the previous one:
+
+- **Autoregressive models** ([Section 4](#4-autoregressive-models-pixelrnn-and-pixelcnn)) use the chain rule to split the likelihood into exactly computable conditionals. They solve "how do we compute the likelihood", at the price of serial, slow sampling;
+- The **AutoEncoder** ([Section 5](#5-autoencoder-a-bridge-from-compression-to-generation)) cannot sample by itself, but its latent leads to the **VAE**, which approximates the likelihood with the ELBO (see [the math foundations post, Section 8.2](/deep-learning/en/math-foundation/#82-the-evidence-lower-bound-elbo)) and gets sampling in one forward pass;
+- **GAN** does not write down $$p(x)$$ at all and uses adversarial training to get a generator that samples fast;
+- **Diffusion models** and **flow matching** trade multi-step sampling for stable training and high-quality samples.
+
+[Section 3](#3-a-taxonomy-of-generative-models) puts them side by side in one taxonomy, and [Section 6](#6-generative-model-posts-on-this-site) is a guide to the individual posts.
+
+### 1.1 Worked example: what maximum likelihood compares
+
+In the data of the two-pixel figure above, 00 and 11 account for 40% each, and 01 and 10 for 10% each. We compare two models using the average negative log-likelihood (NLL, [Eq. (1)](#eq-1) negated and divided by the number of samples):
+
+- **Independent pixels**: the probability that each pixel is 1 is 0.5, so every image has probability 0.25, and NLL $$= -\ln 0.25 = 1.386$$ nats. Half of the samples drawn from it are 01 or 10, which are rare in the data.
+- **Autoregressive**: $$p(x_1 = 1) = 0.5$$, $$p(x_2 = 1 \mid x_1 = 0) = 0.2$$ and $$p(x_2 = 1 \mid x_1 = 1) = 0.8$$, so $$p(00) = 0.5 \times 0.8 = 0.4$$, which matches the data. NLL $$= -(2 \times 0.4\ln 0.4 + 2 \times 0.1\ln 0.1) = 1.194$$ nats, which equals the entropy of the data distribution itself and cannot go any lower.
+
+The lower the NLL, the closer the model is to the data distribution ([Eq. (2)](#eq-2)). [Section 4.5](#45-experiment-binarized-fashionmnist) does the same thing on images of 784 pixels: the difference between the independent-pixel baseline and PixelCNN is whether the model learns the dependencies between pixels.
+
+## 2. Notation
+
+| Symbol | Meaning | Code variable | Shape (the experiment in [Section 4.5](#45-experiment-binarized-fashionmnist)) |
+|---|---|---|---|
+| $$x = (x_1, \dots, x_n)$$ | A data sample, for example the $$n$$ pixels of an image | `x` | `[B, 1, 28, 28]`, $$n = 784$$ |
+| $$x^{(j)}$$, $$N$$ | The $$j$$-th training sample, the number of training samples | — | — |
+| $$p_{\text{data}}(x)$$ | The true data distribution, seen only through the training samples | — | — |
+| $$p_\theta(x)$$ | The distribution represented by the model, with parameters $$\theta$$ | `model` | — |
+| $$x_{<i}$$ | All pixels before pixel $$i$$, $$(x_1, \dots, x_{i-1})$$ | — | — |
+| $$p(x_i = 1 \mid x_{<i})$$ | The conditional probability predicted by PixelCNN | `torch.sigmoid(model(x))` | `[B, 1, 28, 28]` |
+| $$z$$ | The latent: the code of an AutoEncoder, the latent of a VAE | — | 2-dimensional in the MLP AutoEncoder of Section 5.1 |
+| $$f_\phi$$, $$g_\theta$$ | The encoder and decoder of an AutoEncoder | — | — |
+| $$\hat x$$ | The reconstruction | — | Same as $$x$$ |
+
+Here $$B$$ is the batch size. In the text, "Eq. (n)" means the n-th numbered equation of this post.
 
 ## 3. A taxonomy of generative models
 
@@ -350,6 +325,38 @@ The strengths and weaknesses of PixelRNN and PixelCNN can be summarized as follo
 | The likelihood $$p(x)$$ can be computed exactly; the likelihood of the data can be used directly as an evaluation metric; sample quality is decent | Generation is serial and very slow | Gated convolutions, skip connections, discretized logistic loss, multiple scales, training tricks; see Gated PixelCNN [[4]](#ref-4) and PixelCNN++ [[5]](#ref-5) |
 
 ### 4.4 Code
+
+#### Minimal version: two pixels
+
+We first write a minimal version with the two-pixel example of [Section 1.1](#11-worked-example-what-maximum-likelihood-compares): estimate the parameters of the two models by counting (this is the maximum likelihood solution of both), then compute the NLL and sample:
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+imgs = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
+data = imgs[rng.choice(4, size=10_000, p=[0.4, 0.1, 0.1, 0.4])]   # training data
+
+# Model 1: independent pixels
+p1 = data.mean(0)                                                  # fraction of 1s per pixel
+nll_ind = -np.mean(np.log(np.where(data, p1, 1 - p1)).sum(1))
+
+# Model 2: autoregressive, p(x1) p(x2 | x1)
+q1 = data[:, 0].mean()
+q2 = np.array([data[data[:, 0] == v, 1].mean() for v in (0, 1)])  # p(x2 = 1 | x1 = 0 / 1)
+px1 = np.where(data[:, 0], q1, 1 - q1)
+px2 = np.where(data[:, 1], q2[data[:, 0]], 1 - q2[data[:, 0]])
+nll_ar = -np.mean(np.log(px1 * px2))
+print(round(nll_ind, 3), round(nll_ar, 3))                         # about 1.386 and 1.194
+
+x1 = rng.random(1000) < q1                                         # autoregressive sampling
+x2 = rng.random(1000) < q2[x1.astype(int)]                         # x1 first, then x2
+print(np.mean(x1 == x2))  # about 0.8: the fraction of matching pixels equals the data's
+```
+
+With more pixels, the conditional probabilities $$p(x_i \mid x_{<i})$$ can no longer be estimated by counting, so we represent them with a neural network. That is the PixelCNN of [Section 4](#4-autoregressive-models-pixelrnn-and-pixelcnn).
+
+#### PixelCNN
 
 Below is a minimal PixelCNN (the full code is in [code/pixelcnn/](https://github.com/chaowang15/deep-learning/tree/main/code/pixelcnn)). The input is a binary image, and each position outputs one logit, which represents the probability that the pixel is 1.
 
