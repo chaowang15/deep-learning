@@ -28,35 +28,27 @@ description: "VAE derivation (ELBO, reconstruction and KL terms), how the ELBO b
 
 VAE stands for Variational AutoEncoder. It improves on the plain AutoEncoder (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)) by making the latent code follow a known distribution, so that the model can both reconstruct its input and sample from this distribution to generate new data. VQ-VAE replaces the continuous Gaussian latent with a discrete codebook, and is the basis of VQGAN (see [the GAN post, Section 5.6](/deep-learning/en/generative-models-2-gan/#56-vqgan)), of the VQ version of Latent Diffusion (see [the LDM post, Section 3](/deep-learning/en/latent-diffusion/#3-the-papers-overall-architecture)), and of many image and video tokenizers.
 
-This post starts from intuitive examples of why the VAE is built the way it is ([Section 2](#2-motivation-the-gaps-in-the-latent-space), [Section 3](#3-a-mathematical-primer)), then derives the evidence lower bound ELBO (see [the math foundations post, Section 8.2](/deep-learning/en/math-foundation/#82-the-evidence-lower-bound-elbo)) and the final loss ([Section 4](#4-the-vae-derivation)), then gives complete code and experiments ([Section 5](#5-vae-implementation), [Section 6](#6-a-vae-variant-the-convolutional-vae)), and finally covers VQ-VAE in detail ([Section 7](#7-vq-vae-discrete-latents)) and the follow-up work ([Section 8](#8-follow-up-work)). The prerequisites are:
-
-| Topic | Where it is used | Detailed explanation |
-|---|---|---|
-| The taxonomy of generative models, FVBN | The starting point in [Section 3](#3-a-mathematical-primer) | [The generative models overview](/deep-learning/en/generative-models/) |
-| AutoEncoder | [Background](#background), [Section 2](#2-motivation-the-gaps-in-the-latent-space) | [The neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder) |
-| Jensen's inequality, ELBO | [Section 4.1](#41-deriving-the-vae-and-the-evidence-lower-bound-elbo) | [The math foundations post, Section 8](/deep-learning/en/math-foundation/#8-jensens-inequality-and-the-elbo) |
-| Gaussian distribution, KL divergence, KL between two Gaussians | [Section 4.2](#42-computing-the-vae-loss) | [The math foundations post, Section 6](/deep-learning/en/math-foundation/#6-information-theory-entropy-cross-entropy-and-kl-divergence) |
-| Convolution, transposed convolution | [Section 6](#6-a-vae-variant-the-convolutional-vae), [Section 7](#7-vq-vae-discrete-latents) | [The neural network basics post, Section 8](/deep-learning/en/nn-basics/#8-convolutional-neural-networks) |
+This post starts from scratch with the problem the VAE solves and the idea behind it ([Section 1](#1-background-from-the-autoencoder-to-the-vae)), then explains mathematically why an Encoder is needed ([Section 3](#3-a-mathematical-primer)), derives the evidence lower bound ELBO (see [the math foundations post, Section 8.2](/deep-learning/en/math-foundation/#82-the-evidence-lower-bound-elbo)) and the final loss ([Section 4](#4-the-vae-derivation)), then gives complete code and experiments ([Section 5](#5-vae-implementation), [Section 6](#6-a-vae-variant-the-convolutional-vae)), and finally covers VQ-VAE in detail ([Section 7](#7-vq-vae-discrete-latents)) and the follow-up work ([Section 8](#8-follow-up-work)).
 
 ## References
 
 The derivation mainly follows the original VAE paper [1], Doersch's tutorial [2] and Stanford CS231n [3]; the VQ-VAE part mainly follows the original paper [17]. Specific sources are cited in the text as [n].
 
 - <a id="ref-1"></a>**[1] The original VAE paper**: Kingma, Welling. *Auto-Encoding Variational Bayes*. ICLR 2014. [arxiv.org/abs/1312.6114](https://arxiv.org/abs/1312.6114). The ELBO, reparameterization and the closed-form Gaussian KL in Appendix B all come from this paper.
-- <a id="ref-2"></a>**[2] The clearest tutorial paper**: Doersch. *Tutorial on Variational Autoencoders*. 2016. [arxiv.org/abs/1606.05908](https://arxiv.org/abs/1606.05908). It is long, but the first half explains the motivation and derivation of the VAE very clearly; the distribution-mapping figure in [Section 2](#2-motivation-the-gaps-in-the-latent-space) is its Figure 2.
-- <a id="ref-3"></a>**[3] Stanford CS231n Lecture 12**: [video (starting from the VAE part)](https://youtu.be/5WoItGTWV54?t=26m32s), [slides](http://cs231n.stanford.edu/slides/2021/lecture_12.pdf). Several figures in [Section 3](#3-a-mathematical-primer) and [Section 4.4](#44-reparameterization) come from these slides.
+- <a id="ref-2"></a>**[2] The clearest tutorial paper**: Doersch. *Tutorial on Variational Autoencoders*. 2016. [arxiv.org/abs/1606.05908](https://arxiv.org/abs/1606.05908). It is long, but the first half explains the motivation and derivation of the VAE very clearly; the distribution-mapping figure in [Section 1.5](#15-generation-sample-from-the-prior-and-hand-it-to-the-decoder) is its Figure 2.
+- <a id="ref-3"></a>**[3] Stanford CS231n Lecture 12**: [video (starting from the VAE part)](https://youtu.be/5WoItGTWV54?t=26m32s), [slides](http://cs231n.stanford.edu/slides/2021/lecture_12.pdf). Several figures in [Section 3](#3-a-mathematical-primer) and [Section 4.5](#45-reparameterization) come from these slides.
 - <a id="ref-4"></a>**[4] A video with a very detailed derivation**: Ali Ghodsi, *Deep Learning, Variational Autoencoder*. [YouTube](https://www.youtube.com/watch?v=gErs0bAM63E).
-- <a id="ref-5"></a>**[5] A comprehensive blog post**: Lilian Weng. *From Autoencoder to Beta-VAE*. [lilianweng.github.io/posts/2018-08-12-vae/](https://lilianweng.github.io/posts/2018-08-12-vae/). It also covers β-VAE, VQ-VAE and VQ-VAE-2; the flow chart in [Section 4.5](#45-the-final-flow-chart-of-the-vae) comes from here.
+- <a id="ref-5"></a>**[5] A comprehensive blog post**: Lilian Weng. *From Autoencoder to Beta-VAE*. [lilianweng.github.io/posts/2018-08-12-vae/](https://lilianweng.github.io/posts/2018-08-12-vae/). It also covers β-VAE, VQ-VAE and VQ-VAE-2; the flow chart in [Section 4.6](#46-the-final-flow-chart-of-the-vae) comes from here.
 - <a id="ref-6"></a>**[6] A tutorial in Chinese**: Zhang Zhenhu, *Variational Autoencoder* (in Chinese). [zhangzhenhu.com](https://www.zhangzhenhu.com/aigc/%E5%8F%98%E5%88%86%E8%87%AA%E7%BC%96%E7%A0%81%E5%99%A8.html). Comprehensive, and it goes on to diffusion models; the derivation in [Section 4.1](#41-deriving-the-vae-and-the-evidence-lower-bound-elbo) follows it in part.
 - <a id="ref-7"></a>**[7] An introductory blog post on variational inference**: Eric Jang. *A Beginner's Guide to Variational Methods: Mean-Field Approximation*. [blog.evjang.com](https://blog.evjang.com/2016/08/variational-bayes.html). Shows the derivation of the KL divergence and the ELBO with figures.
 - <a id="ref-8"></a>**[8] A blog post**: *The Variational Autoencoder*. [dfdazac.github.io/01-vae.html](https://dfdazac.github.io/01-vae.html).
-- <a id="ref-9"></a>**[9] A blog post with many intuitive examples**: Jeremy Jordan. *Variational autoencoders*. [jeremyjordan.me/variational-autoencoders/](https://www.jeremyjordan.me/variational-autoencoders/). The attribute distribution figures in [Section 2](#2-motivation-the-gaps-in-the-latent-space) come from here.
-- <a id="ref-10"></a>**[10] A blog post**: *Intuitively Understanding Variational Autoencoders*. [towardsdatascience.com](https://towardsdatascience.com/intuitively-understanding-variational-autoencoders-1bfe67eb5daf). The latent distribution examples in [Section 2](#2-motivation-the-gaps-in-the-latent-space) come from here.
+- <a id="ref-9"></a>**[9] A blog post with many intuitive examples**: Jeremy Jordan. *Variational autoencoders*. [jeremyjordan.me/variational-autoencoders/](https://www.jeremyjordan.me/variational-autoencoders/). The attribute distribution figures in [Section 1.2](#12-the-autoencoder-it-compresses-and-it-reconstructs) and [Section 1.4](#14-the-idea-of-the-vae-represent-attributes-with-distributions-then-pull-the-distributions-toward-a-prior) come from here.
+- <a id="ref-10"></a>**[10] A blog post**: *Intuitively Understanding Variational Autoencoders*. [towardsdatascience.com](https://towardsdatascience.com/intuitively-understanding-variational-autoencoders-1bfe67eb5daf). The latent distribution examples in [Section 1.3](#13-why-the-autoencoder-cannot-generate-directly-the-latent-has-gaps) come from here.
 - <a id="ref-11"></a>**[11] A blog post**: *A Wizard's Guide to Adversarial Autoencoders, Part 2*. [towardsdatascience.com](https://towardsdatascience.com/a-wizards-guide-to-adversarial-autoencoders-part-2-exploring-latent-space-with-adversarial-2d53a6f8a4f9). A post about GANs whose opening part introduces the principle of the VAE.
 - <a id="ref-12"></a>**[12] A tutorial in Chinese**: *An introduction to the variational autoencoder, its derivation and implementation* (in Chinese). [zhuanlan.zhihu.com/p/83865427](https://zhuanlan.zhihu.com/p/83865427). Basically a write-up of the derivation in [4], with somewhat inconsistent notation.
 - <a id="ref-13"></a>**[13] Why the reconstruction term is MSE / BCE**: two Q&As on Stack Exchange: [Help understanding reconstruction loss in VAE](https://stats.stackexchange.com/questions/323568/help-understanding-reconstruction-loss-in-variational-autoencoder) and [Why reconstruction term is same to square loss?](https://stats.stackexchange.com/questions/347378/variational-autoencoder-why-reconstruction-term-is-same-to-square-loss). There is also a derivation of the KL between two Gaussians: [KL divergence between two univariate Gaussians](https://stats.stackexchange.com/questions/7440/kl-divergence-between-two-univariate-gaussians).
 - <a id="ref-14"></a>**[14] The multivariate Bernoulli distribution**: Dai et al. *Multivariate Bernoulli distribution*. [arxiv.org/abs/1206.1874](https://arxiv.org/abs/1206.1874). For a rigorous treatment of using BCE on grayscale images see Loaiza-Ganem, Cunningham. *The continuous Bernoulli*. NeurIPS 2019. [arxiv.org/abs/1907.06845](https://arxiv.org/abs/1907.06845).
-- <a id="ref-15"></a>**[15] Code**: the official PyTorch example [pytorch/examples/vae](https://github.com/pytorch/examples/tree/main/vae), a reproduction of the original VAE paper; the code in [Section 5.1](#51-core-code) comes from here. Another implementation, [LiUzHiAn/VAE-Pytorch](https://github.com/LiUzHiAn/VAE-Pytorch), is almost identical to the official example.
+- <a id="ref-15"></a>**[15] Code**: the official PyTorch example [pytorch/examples/vae](https://github.com/pytorch/examples/tree/main/vae), a reproduction of the original VAE paper; the code in [Section 5.2](#52-core-code) comes from here. Another implementation, [LiUzHiAn/VAE-Pytorch](https://github.com/LiUzHiAn/VAE-Pytorch), is almost identical to the official example.
 - <a id="ref-16"></a>**[16] A Conv-VAE blog post**: *Building a Convolutional VAE in PyTorch*. [towardsdatascience.com](https://towardsdatascience.com/building-a-convolutional-vae-in-pytorch-a0f54c947f71). The structure diagram in [Section 6](#6-a-vae-variant-the-convolutional-vae) comes from here.
 - <a id="ref-17"></a>**[17] The original VQ-VAE paper**: van den Oord, Vinyals, Kavukcuoglu. *Neural Discrete Representation Learning*. NeurIPS 2017. [arxiv.org/abs/1711.00937](https://arxiv.org/abs/1711.00937). Quantization, the three loss terms, straight-through gradients, the PixelCNN prior and the EMA codebook update (in the appendix) all come from this paper.
 - <a id="ref-18"></a>**[18] VQ-VAE-2**: Razavi, van den Oord, Vinyals. *Generating Diverse High-Fidelity Images with VQ-VAE-2*. NeurIPS 2019. [arxiv.org/abs/1906.00446](https://arxiv.org/abs/1906.00446).
@@ -64,13 +56,104 @@ The derivation mainly follows the original VAE paper [1], Doersch's tutorial [2]
 - <a id="ref-20"></a>**[20] Later visual tokenizers**: VideoGPT [arxiv.org/abs/2104.10157](https://arxiv.org/abs/2104.10157); MAGVIT-v2 (*Language Model Beats Diffusion: Tokenizer is Key to Visual Generation*) [arxiv.org/abs/2310.05737](https://arxiv.org/abs/2310.05737); FSQ (*Finite Scalar Quantization: VQ-VAE Made Simple*) [arxiv.org/abs/2309.15505](https://arxiv.org/abs/2309.15505).
 - <a id="ref-21"></a>**[21] β-VAE**: Higgins et al. *β-VAE: Learning Basic Visual Concepts with a Constrained Variational Framework*. ICLR 2017. [openreview.net/forum?id=Sy2fzU9gl](https://openreview.net/forum?id=Sy2fzU9gl).
 
-## Background
+## 0. Roadmap
 
-This section introduces the background knowledge and basic concepts used later. For the prerequisites, see the table at the beginning of this post.
+| Section | Content | Key points |
+|---|---|---|
+| 1 | Background: we want to generate new images; why the AutoEncoder falls short and how the VAE changes it | The Encoder outputs a distribution, a KL term pulls the distributions toward the prior $$\mathcal N(0, I)$$, the gaps in the latent get filled, and generation samples from the prior |
+| 2 | Notation | How the formula symbols map to code variables |
+| 3 | A mathematical primer: why the integral for $$p(x)$$ cannot be computed | The posterior $$p(z \mid x)$$ cannot be computed either, so we introduce an Encoder $$q_\phi(z \mid x)$$ to approximate it |
+| 4 | The ELBO derivation, the reconstruction and KL terms, from the ELBO to the actual loss, the KL by hand, reparameterization | $$\log p_\theta(x) = \mathrm{ELBO} + \mathrm{KL}$$; the reconstruction and KL terms must both be summed per image |
+| 5 | A minimal example, code, full training, experiments | A wrongly scaled loss (taking the mean for MSE) leads to posterior collapse |
+| 6 | Convolutional VAE | Only the network changes; the loss stays the same |
+| 7 | VQ-VAE: discrete latents, the three loss terms, straight-through gradients, the prior, experiments | No KL term; the prior is learned separately in a second stage |
+| 8 | Follow-up work: β-VAE, VQ-VAE-2, VQGAN, FSQ, video tokenizers | |
+| 9–11 | Summary, self-check, key takeaways | |
 
-### AutoEncoder latents have gaps, and the VAE fills them
+### Prerequisites
 
-[The generative models overview, Section 5.4](/deep-learning/en/generative-models/#54-why-a-plain-autoencoder-cannot-generate-directly) explained why a plain AutoEncoder cannot generate directly: it encodes each image as a point in the latent space, these points may be squeezed into a few small regions, and between the regions are gaps the Decoder has never seen. The VAE makes two changes: the Encoder outputs a distribution $$q_\phi(z \mid x)$$ instead of a point, and at training time a KL term pulls these distributions toward the standard Gaussian prior $$\mathcal N(0, I)$$. The distributions of the individual images then overlap, and together they cover the high-probability region of the prior, so at generation time we only need to draw a $$z$$ from $$\mathcal N(0, I)$$ and feed it to the Decoder.
+[Section 1](#1-background-from-the-autoencoder-to-the-vae) only needs to know what a generative model is trying to do, what an AutoEncoder is, and that the KL divergence (see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence)) is "a measure of how different two distributions are"; the other items are needed only for the derivation and the implementation.
+
+| Topic | Where it is used | Detailed explanation |
+|---|---|---|
+| What generative models learn, the taxonomy of generative models, FVBN | [Section 1.1](#11-what-we-want-generating-new-images), the starting point in [Section 3](#3-a-mathematical-primer) | [The generative models overview](/deep-learning/en/generative-models/) |
+| AutoEncoder | [Section 1](#1-background-from-the-autoencoder-to-the-vae) | [The neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder) |
+| Jensen's inequality, ELBO | [Section 4.1](#41-deriving-the-vae-and-the-evidence-lower-bound-elbo) | [The math foundations post, Section 8](/deep-learning/en/math-foundation/#8-jensens-inequality-and-the-elbo) |
+| Gaussian distribution, KL divergence, KL between two Gaussians | [Section 1.4](#14-the-idea-of-the-vae-represent-attributes-with-distributions-then-pull-the-distributions-toward-a-prior), [Section 4.2](#42-computing-the-vae-loss) | [The math foundations post, Section 6](/deep-learning/en/math-foundation/#6-information-theory-entropy-cross-entropy-and-kl-divergence) |
+| Convolution, transposed convolution | [Section 6](#6-a-vae-variant-the-convolutional-vae), [Section 7](#7-vq-vae-discrete-latents) | [The neural network basics post, Section 8](/deep-learning/en/nn-basics/#8-convolutional-neural-networks) |
+
+## 1. Background: from the AutoEncoder to the VAE
+
+### 1.1 What we want: generating new images
+
+Suppose we have tens of thousands of face photos, or the clothing and shoe images of FashionMNIST. We want a model that draws **new** images: images that are not in the training set but look just as real as the ones that are. This is what a generative model does: it learns from the training data the distribution of "what real images look like", and then samples from it. What a generative model learns, why that is hard, and what families of methods exist are covered in [the generative models overview](/deep-learning/en/generative-models/), so we will not repeat them here.
+
+For this post, one point is enough: the distribution of "all real faces" is very complicated, and we do not know how to sample from it directly, but sampling from a simple distribution such as the standard normal is easy. So an ideal generator works like this: **draw a handful of simple random numbers, pass them through a network, and get an image**. The VAE is one way to train such a network.
+
+### 1.2 The AutoEncoder: it compresses and it reconstructs
+
+A natural starting point is the AutoEncoder (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)). It has two parts: the Encoder compresses an image $$x$$ into a much shorter vector $$z$$, called the latent or latent code, and the Decoder reconstructs an image $$\hat x$$ from $$z$$. There is only one training objective: $$\hat x$$ should be as close to $$x$$ as possible. A 28×28 image has 784 pixels, while $$z$$ often has only a few dozen dimensions or even 2, so the network cannot simply "copy" its input; it has to learn to squeeze the most important information into $$z$$.
+
+You can think of $$z$$ as an "attribute sheet" [[9]](#ref-9). Ideally each of its dimensions corresponds to one core attribute of the image, for example smile, skin tone, gender, beard, glasses and hair color, and the Decoder draws the image from this sheet:
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/vae-attributes-point.png" alt="An AutoEncoder encodes a face into a set of attribute values and decodes it back">
+<figcaption>A plain AutoEncoder: the Encoder encodes a face into a set of fixed attribute values (Smile 0.99, Beard 0.85 and so on), and the Decoder reconstructs it. Source: <a href="#ref-9">[9]</a>.</figcaption>
+</figure>
+
+Seen this way, the Decoder already looks a lot like the generator we want: give it a set of attribute values and it draws a face. So can we fill in an arbitrary set of attribute values and have it draw a new face?
+
+### 1.3 Why the AutoEncoder cannot generate directly: the latent has gaps
+
+The trouble is the word "arbitrary". AutoEncoder training only asks that each training image be reconstructed after encoding and decoding; it never says where the latents should lie or what overall shape they should form. As a result, the latents of the training images are often squeezed into a few small regions of the space, separated by large gaps the Decoder has never seen (the generative models overview also discusses this in [Section 5.4](/deep-learning/en/generative-models/#54-why-a-plain-autoencoder-cannot-generate-directly)).
+
+The figure below shows the actual distribution of one latent dimension while a plain AutoEncoder is trained on MNIST [[10]](#ref-10) (a different training run may give a different distribution):
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/ae-latent-histogram.png" alt="How the distribution of one latent dimension of an AutoEncoder changes during training">
+<figcaption>Right: how the values of this dimension change with the training step (horizontal axis); early in training they are roughly centered at 0 with more negative values, and later drift increasingly toward negative numbers. Left: histograms at several times; most of the values are squeezed into one small region of negative numbers, leaving large gaps in the range of values. Source: <a href="#ref-10">[10]</a>.</figcaption>
+</figure>
+
+Generating by sampling from such a latent runs into two problems:
+
+1. **We do not know where to draw values from.** The latent follows no known distribution; the range and center of each dimension shift during training, so there is nothing to sample from.
+2. **A drawn value will probably land in a gap.** Even if we pick a value somewhere in the rough range, it will likely fall between two clusters of codes. The Decoder was never trained there, and what it decodes is usually not a sensible image.
+
+When the latent is two-dimensional we can plot it directly. What we want looks like the left of the figure below: similar inputs are encoded to nearby positions, and the codes of all the data cover one region continuously. A latent like the one on the right, with gaps between the classes, has the problems above:
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/latent-good-vs-bad.png" alt="Two kinds of two-dimensional latent distributions compared">
+<figcaption>Two-dimensional latents of MNIST, with color showing the class. Left (Good): the classes sit next to each other and together cover a circular region continuously. Right (Bad): the classes are scattered in different directions with gaps between them. Source: <a href="#ref-10">[10]</a>.</figcaption>
+</figure>
+
+### 1.4 The idea of the VAE: represent attributes with distributions, then pull the distributions toward a prior
+
+The VAE makes two changes to the AutoEncoder, one for each of the two problems above.
+
+**First change: encode each image as a distribution rather than a point** [[9]](#ref-9). Back to the attribute sheet: an image's smile does not have to be recorded as one exact number; it is better represented by **a range**. An image with an unmistakable smile gets a narrow range; an image with an ambiguous expression gets a wider one.
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/vae-smile-point-vs-distribution.png" alt="The smile attribute of four images: a single value and a probability distribution">
+<figcaption>The smile attribute of four images. Left column: represented by a single value; right column: represented by a probability distribution, which is narrower the more clearly the image smiles. Source: <a href="#ref-9">[9]</a>.</figcaption>
+</figure>
+
+So the Encoder outputs a distribution for each attribute (for example a Gaussian, described by two numbers, a mean and a variance) rather than a value:
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/vae-attributes-distribution.png" alt="The Encoder outputs a distribution for each attribute">
+<figcaption>The Encoder of a VAE outputs a distribution for each attribute rather than a value. Source: <a href="#ref-9">[9]</a>.</figcaption>
+</figure>
+
+During training we draw a random set of attribute values from these distributions, hand them to the Decoder, and still require the decoded image to be close to the original. Since different values drawn from the same distributions must all reconstruct similar images, the Decoder cannot work well only at a few isolated points; it has to give sensible outputs over the whole region each distribution covers:
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/vae-attributes-sample-decode.png" alt="Sampling twice from the attribute distributions and decoding each sample">
+<figcaption>Sampling twice from the distribution of each attribute (yellow and red) gives two different sets of attribute values, and the decoded images should both be close to the original. Source: <a href="#ref-9">[9]</a>.</figcaption>
+</figure>
+
+**Second change: pull every distribution toward the same prior.** The first change alone is not enough: the Encoder is free to place the distributions of different images far apart and shrink their variances, so that they degenerate back into isolated points; the gaps remain, and we still do not know where to sample. So the VAE also fixes a "standard location" shared by all images, the **prior distribution**, chosen to be the standard normal $$\mathcal N(0, I)$$ (mean 0 and variance 1 in every dimension, with the dimensions independent), and adds a term to the loss that penalizes each image's distribution for being far from the prior. "How far" is measured with the KL divergence (a measure of how different two distributions are; see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence)); the exact form of this term is derived in [Section 4.2](#42-computing-the-vae-loss).
+
+The two requirements pull against each other. Reconstruction wants different images encoded to different places with narrow distributions, otherwise the Decoder cannot tell them apart; the KL term wants every distribution close to $$\mathcal N(0, I)$$. The compromise is that each image's distribution still carries information about that image, but the distributions of different images overlap and together cover the high-probability region of the prior, so the gaps get filled. The figure below compares the two with a one-dimensional latent:
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 300" role="img" aria-label="One-dimensional latents of an AutoEncoder and a VAE compared">
@@ -115,63 +198,26 @@ This section introduces the background knowledge and basic concepts used later. 
 <figcaption>An illustration of a one-dimensional latent; the three colors are three kinds of images. Top: the AutoEncoder's code points leave large gaps between them. Bottom: each VAE code is a Gaussian, and the KL term pulls them toward the prior so that they overlap.</figcaption>
 </figure>
 
-### Worked example: the KL term for one image
+### 1.5 Generation: sample from the prior and hand it to the Decoder
 
-The VAE loss is "reconstruction error + KL" ([Section 4.3](#43-the-final-form-of-the-vae-loss)). The KL term is the KL divergence from the code distribution $$\mathcal N(\mu, \sigma^2)$$ of each image to the prior $$\mathcal N(0, 1)$$, which has a closed form in one dimension (Eq. (23) of [the math foundations post, Section 6.4](/deep-learning/en/math-foundation/#64-kl-between-two-gaussians) with $$d = 1$$, where $$\log$$ is the natural logarithm):
+Once training is done, generating a new image takes two steps: draw a $$z$$ from the prior $$\mathcal N(0, I)$$ and decode it with the Decoder. The Encoder is not used at generation time. This works because training has made sure that the high-probability region of the prior is covered by the distributions of some training images; the Decoder has seen and learned that region, so the $$z$$ we draw decodes into a reasonable image. This is exactly the ideal generator of [Section 1.1](#11-what-we-want-generating-new-images): draw a handful of simple random numbers, pass them through a network, and get an image.
 
-$$
-\mathrm{KL}\big(\mathcal N(\mu, \sigma^2)\,\Vert\,\mathcal N(0, 1)\big) = \tfrac12\big(\mu^2 + \sigma^2 - 1 - \log\sigma^2\big)
-$$
+From another angle, what the Decoder of a VAE learns is **a mapping from the standard normal distribution to the data distribution**. That sounds hard, but a single deterministic function can already turn a simple distribution into one of a completely different shape:
 
-Suppose the Encoder outputs $$\mu = 1$$ and $$\sigma = 0.5$$ for some image: KL $$= \tfrac12(1 + 0.25 - 1 + 1.386) = 0.818$$ nats. Two extremes:
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/doersch-gaussian-to-ring.png" alt="A deterministic function maps two-dimensional Gaussian samples to a ring">
+<figcaption>Left: samples of a two-dimensional Gaussian. Right: the same samples after the function g(z) = z/10 + z/‖z‖ form a ring. A deterministic function can turn a simple distribution into a distribution of a completely different shape; the Decoder of a VAE is such a function, learned from data. Source: Figure 2 of Doersch's tutorial <a href="#ref-2">[2]</a>.</figcaption>
+</figure>
 
-- $$\mu = 0$$, $$\sigma = 1$$: KL = 0, but the code is independent of the input, $$z$$ carries no information, and the Decoder can only output the "average image". This is the posterior collapse in the experiment of [Section 5.3](#53-experiment-the-correct-loss-and-a-wrongly-scaled-loss).
-- $$\sigma \to 0$$: the code degenerates to a point, which is the plain AutoEncoder again, and the KL goes to infinity.
+So the VAE is roughly **an AutoEncoder with randomness in the encoding and a constraint on the latent**. The structure is still Encoder + Decoder; the Encoder outputs a distribution and we sample from it, and besides the reconstruction error the loss has a KL term that constrains the overall distribution of the latent to $$\mathcal N(0, I)$$. After training, the Decoder on its own is a generator that takes standard normal noise as input.
 
-Training is a trade-off between "reconstruct accurately" (which wants different $$\mu$$ and small $$\sigma$$) and "small KL" (which wants to stay close to the prior).
+### 1.6 Chapter summary and what comes next
 
-### A minimal runnable example
+After this chapter you should know: the VAE addresses the problem that an AutoEncoder can reconstruct but cannot generate by sampling; its solution is to let the Encoder output distributions and to pull them toward $$\mathcal N(0, I)$$ with a KL term, so that training trades off "reconstruct accurately" against "stay close to the prior"; and generation uses only the Decoder, fed with a $$z$$ sampled from the prior.
 
-This checks the closed form above and demonstrates reparameterization ([Section 4.4](#44-reparameterization)): once the sampling is written as $$z = \mu + \sigma\epsilon$$, the gradient can flow through the sampling back to $$\mu$$ and $$\sigma$$:
+The following chapters turn these intuitive statements into precise math and code. [Section 2](#2-notation) fixes the notation. [Section 3](#3-a-mathematical-primer) starts from "maximize the probability of the data" and explains why we need an Encoder to approximate a posterior distribution that cannot be computed. [Section 4](#4-the-vae-derivation) derives the ELBO, which gives the "reconstruction + KL" loss and the reparameterization trick, and works out one KL value by hand. [Section 5](#5-vae-implementation) and [Section 6](#6-a-vae-variant-the-convolutional-vae) give the code and experiments, including the posterior collapse that happens when the loss is scaled wrongly and the KL term overwhelms the reconstruction term. [Section 7](#7-vq-vae-discrete-latents) replaces the continuous Gaussian latent with a discrete codebook, which gives VQ-VAE.
 
-```python
-import torch
-
-torch.manual_seed(0)
-mu = torch.tensor(1.0, requires_grad=True)
-log_sigma = torch.tensor(0.5).log().requires_grad_()       # sigma = 0.5
-sigma = log_sigma.exp()
-
-# closed form of KL(N(mu, sigma^2) || N(0, 1))
-kl = 0.5 * (mu ** 2 + sigma ** 2 - 1 - 2 * log_sigma)
-print(round(kl.item(), 3))                                 # 0.818
-
-eps = torch.randn(200_000)
-z = mu + sigma * eps                                       # reparameterization: noise in eps
-log_q = torch.distributions.Normal(mu, sigma).log_prob(z)
-log_p = torch.distributions.Normal(0.0, 1.0).log_prob(z)
-print(round((log_q - log_p).mean().item(), 3))             # about 0.818, matches closed form
-
-(z ** 2).mean().backward()                                 # E[z^2] = mu^2 + sigma^2
-# about 2.0 and 0.5, that is, 2*mu and 2*sigma^2
-print(round(mu.grad.item(), 2), round(log_sigma.grad.item(), 2))
-```
-
-## 0. Roadmap
-
-| Section | Content | Key points |
-|---|---|---|
-| 1 | Notation | How the formula symbols map to code variables |
-| 2 | Motivation: what is wrong with the latent of a plain AutoEncoder | The latent must follow a known distribution so that we can sample from it to generate |
-| 3 | A mathematical primer: why the integral for $$p(x)$$ cannot be computed | The posterior $$p(z \mid x)$$ cannot be computed either, so we introduce an Encoder $$q_\phi(z \mid x)$$ to approximate it |
-| 4 | The ELBO derivation, the reconstruction and KL terms, from the ELBO to the actual loss, reparameterization | $$\log p_\theta(x) = \mathrm{ELBO} + \mathrm{KL}$$; the reconstruction and KL terms must both be summed per image |
-| 5 | Code, full training, experiments | A wrongly scaled loss (taking the mean for MSE) leads to posterior collapse |
-| 6 | Convolutional VAE | Only the network changes; the loss stays the same |
-| 7 | VQ-VAE: discrete latents, the three loss terms, straight-through gradients, the prior, experiments | No KL term; the prior is learned separately in a second stage |
-| 8 | Follow-up work: β-VAE, VQ-VAE-2, VQGAN, FSQ, video tokenizers | |
-| 9–11 | Summary, self-check, key takeaways | |
-
-## 1. Notation
+## 2. Notation
 
 The table below gives the VAE notation of [Section 4](#4-the-vae-derivation) and [Section 5](#5-vae-implementation); the VQ-VAE notation of [Section 7](#7-vq-vae-discrete-latents) is listed separately in [Section 7.2](#72-structure-and-formulas).
 
@@ -190,64 +236,11 @@ The table below gives the VAE notation of [Section 4](#4-the-vae-derivation) and
 
 The Decoder's parameters are $$\theta$$ and the Encoder's parameters are $$\phi$$ throughout (following the CS231n slides). When [Section 3](#3-a-mathematical-primer) explains the concepts it uses capital letters $$X, Z$$ for random variables and $$P, Q$$ for distributions; from [Section 4](#4-the-vae-derivation) on it uses lowercase throughout and no longer distinguishes a random variable from its value.
 
-## 2. Motivation: the gaps in the latent space
-
-The [Background](#background) used a one-dimensional illustration to show that the latent of a plain AutoEncoder has gaps. This section uses two more concrete sets of examples to show what kind of latent the VAE wants.
-
-**Represent an attribute with a distribution rather than a single value** [[9]](#ref-9). An "ideal" latent code would represent the core attributes of an image, with each value corresponding to one attribute, for example smile, skin tone, gender, beard, glasses and hair color, and the Decoder would reconstruct the image from these attribute values:
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/vae-attributes-point.png" alt="An AutoEncoder encodes a face into a set of attribute values and decodes it back">
-<figcaption>A plain AutoEncoder: the Encoder encodes a face into a set of fixed attribute values (Smile 0.99, Beard 0.85 and so on), and the Decoder reconstructs it. Source: <a href="#ref-9">[9]</a>.</figcaption>
-</figure>
-
-Each attribute is recorded with a single value. But an attribute is better represented by **a range**: taking the smile as an example, each image corresponds to a distribution on the smile axis rather than a point.
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/vae-smile-point-vs-distribution.png" alt="The smile attribute of four images: a single value and a probability distribution">
-<figcaption>The smile attribute of four images. Left column: represented by a single value; right column: represented by a probability distribution, which is narrower the more clearly the image smiles. Source: <a href="#ref-9">[9]</a>.</figcaption>
-</figure>
-
-So the Encoder outputs a distribution (for example a Gaussian) for each attribute:
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/vae-attributes-distribution.png" alt="The Encoder outputs a distribution for each attribute">
-<figcaption>The Encoder of a VAE outputs a distribution for each attribute rather than a value. Source: <a href="#ref-9">[9]</a>.</figcaption>
-</figure>
-
-When decoding, we sample a set of attribute values from these distributions and hand them to the Decoder. Different values drawn from the same set of distributions should all reconstruct similar images, which requires the Decoder to work well on the whole region the distributions cover, not just at a few isolated points.
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/vae-attributes-sample-decode.png" alt="Sampling twice from the attribute distributions and decoding each sample">
-<figcaption>Sampling twice from the distribution of each attribute (yellow and red) gives two different sets of attribute values, and the decoded images should both be close to the original. Source: <a href="#ref-9">[9]</a>.</figcaption>
-</figure>
-
-**What the latent of a plain AutoEncoder actually looks like** [[10]](#ref-10). The figure below shows the distribution of one latent dimension while a plain AutoEncoder is trained on MNIST (a different training run may give a different distribution):
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/ae-latent-histogram.png" alt="How the distribution of one latent dimension of an AutoEncoder changes during training">
-<figcaption>Right: how the values of this dimension change with the training step (horizontal axis); early in training they are roughly centered at 0 with more negative values, and later drift increasingly toward negative numbers. Left: histograms at several times; most of the values are squeezed into one small region of negative numbers, leaving large gaps in the range of values. Source: <a href="#ref-10">[10]</a>.</figcaption>
-</figure>
-
-For a latent code that falls in a gap, the Decoder will probably reconstruct something strange. We want similar inputs to be encoded to nearby positions, and the codes of all the data to cover the whole space continuously:
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/latent-good-vs-bad.png" alt="Two kinds of two-dimensional latent distributions compared">
-<figcaption>Two-dimensional latents of MNIST, with color showing the class. Left (Good): the classes sit next to each other and together cover a circular region continuously. Right (Bad): the classes are scattered in different directions with gaps between them. Source: <a href="#ref-10">[10]</a>.</figcaption>
-</figure>
-
-So the VAE has to do two things at once: the latent code must be able to reconstruct the input (which the plain AutoEncoder already does), and the distribution of the latent must follow a prior, for example the standard normal distribution. Once the second is achieved, we can **draw a $$z$$ from the prior, hand it to the Decoder, and generate a new image**. From another angle, what the Decoder of a VAE learns is a mapping from the standard normal distribution to the data distribution:
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/doersch-gaussian-to-ring.png" alt="A deterministic function maps two-dimensional Gaussian samples to a ring">
-<figcaption>Left: samples of a two-dimensional Gaussian. Right: the same samples after the function g(z) = z/10 + z/‖z‖ form a ring. A deterministic function can turn a simple distribution into a distribution of a completely different shape; the Decoder of a VAE is such a function, learned from data. Source: Figure 2 of Doersch's tutorial <a href="#ref-2">[2]</a>.</figcaption>
-</figure>
-
 ## 3. A mathematical primer
 
 Like the FVBN introduced in [the generative models overview](/deep-learning/en/generative-models/), the VAE also wants to **estimate an explicit probability distribution** $$P(X)$$, but it starts from a different place [[3]](#ref-3). This section uses capital letters for random variables and lowercase letters for their values.
 
-The starting point is a reasonable assumption: **the training data $$X$$ is generated from a latent, unobserved variable $$Z$$**. For example, when $$X$$ is a face image, $$Z$$ could be attributes such as hair, expression, age and orientation, as in the examples of [Section 2](#2-motivation-the-gaps-in-the-latent-space).
+The starting point is a reasonable assumption: **the training data $$X$$ is generated from a latent, unobserved variable $$Z$$**. For example, when $$X$$ is a face image, $$Z$$ could be attributes such as hair, expression, age and orientation, as in the attribute sheet of [Section 1.2](#12-the-autoencoder-it-compresses-and-it-reconstructs).
 
 Suppose $$Z$$ has a prior distribution $$P(Z)$$. A reasonable choice is the standard normal distribution $$\mathcal{N}(0, I)$$, which describes continuous attributes such as hair length, age and the size of a smile. The process that generates $$X$$ is: first sample a value $$z$$ from the prior, then feed it into a Decoder with parameters $$\theta$$ to get $$X$$.
 
@@ -295,7 +288,7 @@ $$
 p(x) = \int_z p(x,z)\, dz
 $$
 
-The notation follows [Section 1](#1-notation):
+The notation follows [Section 2](#2-notation):
 
 - The Decoder's parameters are $$\theta$$. The Decoder decodes from $$z$$ to $$x$$, which corresponds to the likelihood $$p_\theta(x \mid z)$$;
 - The Encoder's parameters are $$\phi$$. The Encoder encodes from $$x$$ to $$z$$, which corresponds to the approximate posterior $$q_\phi(z \mid x)$$.
@@ -399,7 +392,7 @@ $$
 \mu_x = \mu_{\theta}(z) = \operatorname{decoder}_{\theta}(z)
 $$
 
-Here $$\mu_x$$ is the mean parameter of $$x$$, and $$\mu_\theta(z)$$ is the mapping from $$z$$ to $$\mu_x$$. (In the first CS231n figure of [Section 4.4](#44-reparameterization), the Decoder outputs both $$\mu_{x \mid z}$$ and $$\Sigma_{x \mid z}$$, which is the more general form; in practice almost everyone outputs only the mean.) Maximizing $$\log p_\theta(x \mid z)$$ is therefore the same as making the Decoder's output, the mean $$\hat{x}$$, close to the actual observation $$x$$, that is, minimizing a reconstruction loss.
+Here $$\mu_x$$ is the mean parameter of $$x$$, and $$\mu_\theta(z)$$ is the mapping from $$z$$ to $$\mu_x$$. (In the first CS231n figure of [Section 4.5](#45-reparameterization), the Decoder outputs both $$\mu_{x \mid z}$$ and $$\Sigma_{x \mid z}$$, which is the more general form; in practice almost everyone outputs only the mean.) Maximizing $$\log p_\theta(x \mid z)$$ is therefore the same as making the Decoder's output, the mean $$\hat{x}$$, close to the actual observation $$x$$, that is, minimizing a reconstruction loss.
 
 The concrete form of the reconstruction loss depends on the assumed likelihood distribution. Let $$\hat{x}$$ be the Decoder's output, $$x$$ the observation, and $$x_i$$ the $$i$$-th pixel. The VAE paper [[1]](#ref-1) gives two common forms (consistent with the table at the end of [the math foundations post, Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation)):
 
@@ -473,7 +466,7 @@ $$
 \mathbb{E}_{z \sim q_\phi(z \mid x)}\big[\log p_\theta(x \mid z)\big] \approx \frac{1}{L}\sum_{l=1}^{L}\log p_\theta(x \mid z^{(l)}), \qquad z^{(l)} = \mu + \sigma \odot \epsilon^{(l)},\ \ \epsilon^{(l)} \sim \mathcal{N}(0, I)
 $$
 
-The paper points out that $$L = 1$$ is enough when the batch is large enough (for example 100), so the code draws just **one** $$z$$ per image and computes the reconstruction loss once. The sampling uses the reparameterization of [Section 4.4](#44-reparameterization). The KL term has a closed form and needs no sampling.
+The paper points out that $$L = 1$$ is enough when the batch is large enough (for example 100), so the code draws just **one** $$z$$ per image and computes the reconstruction loss once. The sampling uses the reparameterization of [Section 4.5](#45-reparameterization). The KL term has a closed form and needs no sampling.
 
 **(2) The form and coefficient of the reconstruction loss are set by the likelihood.** From [Section 4.2](#42-computing-the-vae-loss):
 
@@ -490,12 +483,12 @@ $$
 
 That is, "squared error + KL" is only the special case $$\sigma^2 = \frac12$$. The larger $$\sigma^2$$ is, the noisier the data is assumed to be, the larger the weight of the KL, and the less willing the model is to write information into $$z$$. This is exactly the form of β-VAE [[21]](#ref-21), $$\text{reconstruction} + \beta \cdot \mathrm{KL}$$, with $$\beta = 2\sigma^2$$.
 
-**(3) Sum over pixels and latent dimensions rather than averaging.** The ELBO is a lower bound on the log-likelihood of **one sample**: the reconstruction term sums over all the pixels of $$x$$ (784 here) and the KL term sums over all $$d$$ dimensions of $$z$$. Summing or averaging over the batch are both fine (they differ only by a constant factor, which amounts to changing the learning rate), but the reconstruction and KL terms must use the same way. The PyTorch `F.mse_loss` and `F.binary_cross_entropy` default to `reduction='mean'`, which also averages over pixels. If the KL still sums over the $$d$$ dimensions per image, the reconstruction term is shrunk by a factor of 784 relative to it, which is equivalent to $$\sigma^2 = 784 / 2 = 392$$: the model believes that the variance of the image noise is 392 (while pixel values lie only in $$[0, 1]$$), so it gives up reconstruction entirely and only satisfies the KL. The experiment in [Section 5.3](#53-experiment-the-correct-loss-and-a-wrongly-scaled-loss) shows that the KL then drops to 0, none of the latent dimensions carries any information, and the Decoder outputs the same "average image" for every input. This phenomenon is called **posterior collapse**.
+**(3) Sum over pixels and latent dimensions rather than averaging.** The ELBO is a lower bound on the log-likelihood of **one sample**: the reconstruction term sums over all the pixels of $$x$$ (784 here) and the KL term sums over all $$d$$ dimensions of $$z$$. Summing or averaging over the batch are both fine (they differ only by a constant factor, which amounts to changing the learning rate), but the reconstruction and KL terms must use the same way. The PyTorch `F.mse_loss` and `F.binary_cross_entropy` default to `reduction='mean'`, which also averages over pixels. If the KL still sums over the $$d$$ dimensions per image, the reconstruction term is shrunk by a factor of 784 relative to it, which is equivalent to $$\sigma^2 = 784 / 2 = 392$$: the model believes that the variance of the image noise is 392 (while pixel values lie only in $$[0, 1]$$), so it gives up reconstruction entirely and only satisfies the KL. The experiment in [Section 5.4](#54-experiment-the-correct-loss-and-a-wrongly-scaled-loss) shows that the KL then drops to 0, none of the latent dimensions carries any information, and the Decoder outputs the same "average image" for every input. This phenomenon is called **posterior collapse**.
 
 **The two decompositions do not contradict each other.** Besides the three details above, there is another common question: the first form in [Section 4.1](#41-deriving-the-vae-and-the-evidence-lower-bound-elbo) says that maximizing the ELBO makes $$q_\phi(z \mid x)$$ close to the **true posterior** $$p_\theta(z \mid x)$$, while the second form has a term that makes $$q_\phi(z \mid x)$$ close to the **prior** $$p(z)$$. The two seem to conflict, but the KL term in the second form is never minimized on its own:
 
 - If we minimized only $$\mathrm{KL}(q_\phi(z \mid x)\Vert p(z))$$, the optimum would be $$q_\phi(z \mid x) = p(z)$$ for all $$x$$, $$z$$ would be independent of $$x$$, and the reconstruction term would become very poor. This is exactly the posterior collapse above;
-- If we maximized only the reconstruction term, the Encoder would squeeze the variance close to 0 and degenerate into a plain AutoEncoder, the latent space would develop the gaps described in [Section 2](#2-motivation-the-gaps-in-the-latent-space), and a $$z$$ sampled from the prior would decode into something strange;
+- If we maximized only the reconstruction term, the Encoder would squeeze the variance close to 0 and degenerate into a plain AutoEncoder, the latent space would develop the gaps described in [Section 1.3](#13-why-the-autoencoder-cannot-generate-directly-the-latent-has-gaps), and a $$z$$ sampled from the prior would decode into something strange;
 - Only the sum of the two terms equals $$\log p_\theta(x) - \mathrm{KL}(q_\phi(z \mid x)\Vert p_\theta(z \mid x))$$ of the first form. The optimal $$q_\phi(z \mid x)$$ is the true posterior: for each $$x$$ it is "narrower" than the prior and carries information about $$x$$; but averaged over all the data, $$\int q_\phi(z \mid x)\,p_{\text{data}}(x)\,dx$$ is close to the prior $$\mathcal{N}(0, I)$$, which is why we can sample from the prior to generate.
 
 **The final form.** For a Bernoulli Decoder (which is what the code in this post uses), the loss of a batch is
@@ -508,7 +501,22 @@ $$
 
 The official PyTorch example [[15]](#ref-15) also sums over the batch (without dividing by $$B$$); the two differ only by a constant factor. The value of this loss has a meaning of its own: it is an upper bound on $$-\log p_\theta(x)$$, in nats (natural logarithm).
 
-### 4.4 Reparameterization
+### 4.4 Worked example: the KL term for one image
+
+The KL term in [Eq. (5)](#eq-vae-5) is the KL divergence from each image's code distribution $$\mathcal N(\mu, \sigma^2)$$ to the prior. Take the one-dimensional case and use the one-dimensional formula of [Section 4.2](#42-computing-the-vae-loss) (which is Eq. (23) of [the math foundations post, Section 6.4](/deep-learning/en/math-foundation/#64-kl-between-two-gaussians) with $$d = 1$$, where $$\log$$ is the natural logarithm):
+
+$$
+\mathrm{KL}\big(\mathcal N(\mu, \sigma^2)\,\Vert\,\mathcal N(0, 1)\big) = \tfrac12\big(\mu^2 + \sigma^2 - 1 - \log\sigma^2\big)
+$$
+
+Suppose the Encoder outputs $$\mu = 1$$ and $$\sigma = 0.5$$ for some image: KL $$= \tfrac12(1 + 0.25 - 1 + 1.386) = 0.818$$ nats. Two extremes:
+
+- $$\mu = 0$$, $$\sigma = 1$$: KL = 0, but the code is independent of the input, $$z$$ carries no information, and the Decoder can only output the "average image". This is the posterior collapse in the experiment of [Section 5.4](#54-experiment-the-correct-loss-and-a-wrongly-scaled-loss).
+- $$\sigma \to 0$$: the code degenerates to a point, which is the plain AutoEncoder again, and the KL goes to infinity.
+
+Training is a trade-off between "reconstruct accurately" (which wants different $$\mu$$ and small $$\sigma$$) and "small KL" (which wants to stay close to the prior); these are the two requirements pulling against each other in [Section 1.4](#14-the-idea-of-the-vae-represent-attributes-with-distributions-then-pull-the-distributions-toward-a-prior).
+
+### 4.5 Reparameterization
 
 The flow of the VAE's Encoder + Decoder in code is:
 
@@ -537,14 +545,14 @@ In fact, the standard way to sample from any Gaussian $$\mathcal{N} (\mu,\sigma^
 <figcaption>Reparameterization: first sample ε ~ N(0, I), then compute z = μ<sub>z|x</sub> + ε σ<sub>z|x</sub>. The μ and σ in the blue box are part of the computation graph and can be differentiated; the ε in the red box is an input of the graph and needs no derivative. Source: CS231n slides <a href="#ref-3">[3]</a>.</figcaption>
 </figure>
 
-### 4.5 The final flow chart of the VAE
+### 4.6 The final flow chart of the VAE
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/vae-full-picture.png" alt="The whole VAE pipeline: probabilistic Encoder, reparameterized sampling, probabilistic Decoder">
 <figcaption>The whole VAE pipeline: the probabilistic Encoder q<sub>φ</sub>(z | x) outputs the mean μ and standard deviation σ, the latent is sampled as z = μ + σ ⊙ ε, and the probabilistic Decoder p<sub>θ</sub>(x | z) outputs the reconstruction x′; training wants x′ ≈ x. The "Probilistic Decoder" in the figure should read "Probabilistic Decoder". Source: Lilian Weng's blog <a href="#ref-5">[5]</a>.</figcaption>
 </figure>
 
-### 4.6 Summary: training and generation of the VAE
+### 4.7 Summary: training and generation of the VAE
 
 | | Training (each batch) | Generation |
 |---|---|---|
@@ -559,7 +567,36 @@ Generation does not need the Encoder. The Encoder is used only at training time 
 
 ## 5. VAE implementation
 
-### 5.1 Core code
+### 5.1 A minimal version: the closed-form KL and reparameterization
+
+We start with a few lines that check the KL computed by hand in [Section 4.4](#44-worked-example-the-kl-term-for-one-image) and demonstrate the reparameterization of [Section 4.5](#45-reparameterization): once the sampling is written as $$z = \mu + \sigma\epsilon$$, the gradient can flow through the sampling back to $$\mu$$ and $$\sigma$$:
+
+```python
+import torch
+
+torch.manual_seed(0)
+mu = torch.tensor(1.0, requires_grad=True)
+log_sigma = torch.tensor(0.5).log().requires_grad_()       # sigma = 0.5
+sigma = log_sigma.exp()
+
+# closed form of KL(N(mu, sigma^2) || N(0, 1))
+kl = 0.5 * (mu ** 2 + sigma ** 2 - 1 - 2 * log_sigma)
+print(round(kl.item(), 3))                                 # 0.818
+
+eps = torch.randn(200_000)
+z = mu + sigma * eps                                       # reparameterization: noise in eps
+log_q = torch.distributions.Normal(mu, sigma).log_prob(z)
+log_p = torch.distributions.Normal(0.0, 1.0).log_prob(z)
+print(round((log_q - log_p).mean().item(), 3))             # about 0.818, matches closed form
+
+(z ** 2).mean().backward()                                 # E[z^2] = mu^2 + sigma^2
+# about 2.0 and 0.5, that is, 2*mu and 2*sigma^2
+print(round(mu.grad.item(), 2), round(log_sigma.grad.item(), 2))
+```
+
+The following sections give the full model, training and experiments.
+
+### 5.2 Core code
 
 Below are the core code of the VAE class and the VAE loss from the official PyTorch example [[15]](#ref-15); the comments mark the formula that each line corresponds to:
 
@@ -616,9 +653,9 @@ A few points to note:
     2. **It is numerically more stable and makes the loss easier to compute.** The KL term already contains $$\log\sigma^2$$, so the network output can be used directly, without taking the log of a $$\sigma^2$$ that may be very close to 0; when $$\sigma^2$$ is needed, use `logvar.exp()`.
 - Once the Encoder has predicted $$\log \sigma^2$$, the standard deviation is $$e^{0.5\cdot \log{\sigma^2}}=e^{\log (\sigma^2)^{0.5}}=\sigma$$, which is the `torch.exp(0.5 * logvar)` in the code.
 
-### 5.2 Full training and generation
+### 5.3 Full training and generation
 
-Below we train this VAE on FashionMNIST. The only difference from Section 5.1 is that the Decoder returns logits (without the sigmoid, see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax)) and the loss uses `binary_cross_entropy_with_logits`, which is numerically more stable (when the sigmoid output is close to 0 or 1, the $$\log$$ inside `binary_cross_entropy` can easily overflow):
+Below we train this VAE on FashionMNIST. The only difference from [Section 5.2](#52-core-code) is that the Decoder returns logits (without the sigmoid, see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax)) and the loss uses `binary_cross_entropy_with_logits`, which is numerically more stable (when the sigmoid output is close to 0 or 1, the $$\log$$ inside `binary_cross_entropy` can easily overflow):
 
 ```python
 def vae_loss(logits, x, mu, logvar):
@@ -650,16 +687,16 @@ with torch.no_grad():
 
 > **Pitfalls**
 >
-> 1. **Use `reduction='sum'`.** The reconstruction term must be summed over pixels (point 3 of [Section 4.3](#43-the-final-form-of-the-vae-loss)). The default `'mean'` shrinks the reconstruction term by a factor of 784 and the model immediately suffers posterior collapse, see [Section 5.3](#53-experiment-the-correct-loss-and-a-wrongly-scaled-loss). If you want to use averages, divide both the reconstruction term and the KL term by the same number (for example the batch size); do not average only one of them.
+> 1. **Use `reduction='sum'`.** The reconstruction term must be summed over pixels (point 3 of [Section 4.3](#43-the-final-form-of-the-vae-loss)). The default `'mean'` shrinks the reconstruction term by a factor of 784 and the model immediately suffers posterior collapse, see [Section 5.4](#54-experiment-the-correct-loss-and-a-wrongly-scaled-loss). If you want to use averages, divide both the reconstruction term and the KL term by the same number (for example the batch size); do not average only one of them.
 > 2. **The KL sums over the latent dimensions.** `torch.sum` adds up the $$d$$ dimensions and the batch. Writing `torch.mean` also changes the ratio of the two terms.
 > 3. **`logvar` is $$\log\sigma^2$$, not $$\log\sigma$$.** The standard deviation is `exp(0.5 * logvar)`. Writing `exp(logvar)` raises no error, but the variance used for sampling will not match the variance used in the KL.
 > 4. **At generation time, add no noise and do not use the Encoder.** Sample $$z$$ from $$\mathcal{N}(0, I)$$ and decode it directly; the output $$\hat x$$ is the mean of the Bernoulli distribution. Some implementations sample the pixels once more from the Bernoulli distribution, which gives noisy binary images and is generally not needed.
 > 5. **Use $$\mu$$ for reconstruction.** To see "what this image is reconstructed as", use `decode(mu)` rather than `decode(z)`; the latter carries sampling noise, and the result differs slightly every time.
 > 6. **`F.binary_cross_entropy` requires inputs in $$[0, 1]$$.** If the data goes through `Normalize((0.5,), (0.5,))`, the range becomes $$[-1, 1]$$ and the BCE formula no longer holds (PyTorch raises an error directly). When using BCE for a VAE, use only `ToTensor()`.
 
-### 5.3 Experiment: the correct loss and a wrongly scaled loss
+### 5.4 Experiment: the correct loss and a wrongly scaled loss
 
-We train the model of [Section 5.2](#52-full-training-and-generation) on FashionMNIST ($$d = 20$$, batch size 128, Adam with learning rate $$10^{-3}$$, 15 epochs, less than 1 minute on a CPU) and compare two losses:
+We train the model of [Section 5.3](#53-full-training-and-generation) on FashionMNIST ($$d = 20$$, batch size 128, Adam with learning rate $$10^{-3}$$, 15 epochs, less than 1 minute on a CPU) and compare two losses:
 
 - **BCE(sum) + KL**: [Eq. (5)](#eq-vae-5), the correct $$-\mathrm{ELBO}$$;
 - **MSE(mean) + KL**: the way many implementations write it. The reconstruction term uses the default `reduction='mean'` of `F.mse_loss(recon_x, x)`, which averages over the batch and the 784 pixels together; the KL is first summed over the $$d$$ dimensions of each image and then averaged over the batch. The loss per image is therefore equivalent to $$\frac{1}{784}\sum_i (x_i - \hat x_i)^2 + \mathrm{KL}$$, which is the Gaussian likelihood with $$\sigma^2 = 392$$ from [Section 4.3](#43-the-final-form-of-the-vae-loss).
@@ -694,7 +731,7 @@ Finally, setting the latent dimension to $$d = 2$$ lets us plot the latent space
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models-1-vae/vae_latent2d.png" alt="The two-dimensional latent space">
-<figcaption>Left: the code mean μ(x) of every test image, colored by class. Images of the same class cluster together, and together they roughly fill the high-probability region of N(0, I), without the large gaps of <a href="#2-motivation-the-gaps-in-the-latent-space">Section 2</a>. Right: decoding on a grid in the z plane (the coordinates are quantiles of the standard normal). Neighboring positions change smoothly: footwear at the bottom, tops at the top, trousers on the left and bags on the right, consistent with the class distribution in the left plot.</figcaption>
+<figcaption>Left: the code mean μ(x) of every test image, colored by class. Images of the same class cluster together, and together they roughly fill the high-probability region of N(0, I), without the large gaps of <a href="#13-why-the-autoencoder-cannot-generate-directly-the-latent-has-gaps">Section 1.3</a>. Right: decoding on a grid in the z plane (the coordinates are quantiles of the standard normal). Neighboring positions change smoothly: footwear at the bottom, tops at the top, trousers on the left and bags on the right, consistent with the class distribution in the left plot.</figcaption>
 </figure>
 
 ## 6. A VAE variant: the convolutional VAE
@@ -728,7 +765,7 @@ class ConvVAE(nn.Module):
         h = self.enc(x)
         mu, logvar = self.fc_mu(h), self.fc_logvar(h)
         z = mu + torch.randn_like(mu) * torch.exp(0.5 * logvar)
-        # the loss is the same as in Section 5.2; flatten before summing over pixels
+        # the loss is the same as in Section 5.3; flatten before summing over pixels
         return self.dec(self.fc_dec(z)), mu, logvar
 ```
 
@@ -1021,11 +1058,11 @@ Some numbers for comparison:
 
 - The raw size of an 8-bit $$28 \times 28$$ grayscale image is 6272 bits; VQ-VAE represents it as 49 indices, each $$\log_2 64 = 6$$ bits, 294 bits in total, a compression of about 21 times;
 - The cross-entropy of the prior on the test set is 1.80 nats / token, that is, about 127 bits per image. In other words, the learned prior compresses the "combination of indices" further, to less than half of the uniform code (294 bits): it has learned which index combinations look like a garment;
-- The reconstruction BCE of 205.1 is lower than the VAE's 227.0 in [Section 5.3](#53-experiment-the-correct-loss-and-a-wrongly-scaled-loss). But the comparison is not fair: the 20-dimensional latent of the VAE carries only the 16 nats of the KL term (about 23 bits), while the latent of VQ-VAE can carry up to 294 bits. The point here is that a discrete token grid preserves spatial structure and can represent far more detail than a single vector.
+- The reconstruction BCE of 205.1 is lower than the VAE's 227.0 in [Section 5.4](#54-experiment-the-correct-loss-and-a-wrongly-scaled-loss). But the comparison is not fair: the 20-dimensional latent of the VAE carries only the 16 nats of the KL term (about 23 bits), while the latent of VQ-VAE can carry up to 294 bits. The point here is that a discrete token grid preserves spatial structure and can represent far more detail than a single vector.
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models-1-vae/vq_recon.png" alt="Reconstruction comparison of VAE and VQ-VAE">
-<figcaption>Row 1: test images. Row 2: the VAE of <a href="#53-experiment-the-correct-loss-and-a-wrongly-scaled-loss">Section 5.3</a> reconstructing with the code mean μ; it keeps only the rough class and outline, so the sandal becomes a solid shoe and the print disappears. Row 3: VQ-VAE reconstructing with 7×7 indices; the open-work sandal, the pattern on the sweater and the handle of the bag are all preserved.</figcaption>
+<figcaption>Row 1: test images. Row 2: the VAE of <a href="#54-experiment-the-correct-loss-and-a-wrongly-scaled-loss">Section 5.4</a> reconstructing with the code mean μ; it keeps only the rough class and outline, so the sandal becomes a solid shoe and the print disappears. Row 3: VQ-VAE reconstructing with 7×7 indices; the open-work sandal, the pattern on the sweater and the handle of the bag are all preserved.</figcaption>
 </figure>
 
 <figure class="sd-img">
@@ -1099,7 +1136,7 @@ MAGVIT-v2 [[20]](#ref-20) summarizes visual tokenizers within the VQ-VAE framewo
 1. Why can't a plain AutoEncoder generate by sampling directly from the latent space? Which loss term of the VAE solves this problem?
 2. Why can't $$p_\theta(x) = \int p(z)\,p_\theta(x \mid z)\,dz$$ be computed? Why can't we simply sample from $$p(z)$$ and do Monte Carlo (see [the math foundations post, Section 3.4](/deep-learning/en/math-foundation/#34-monte-carlo-estimation))?
 3. Write down the difference between $$\log p_\theta(x)$$ and the ELBO. When is the lower bound tight?
-4. In the Background section, what is the KL for $$\mu = 1$$, $$\sigma = 0.5$$? And for $$\mu = 0$$, $$\sigma = 1$$? What is the problem with the latter?
+4. In [Section 4.4](#44-worked-example-the-kl-term-for-one-image), what is the KL for $$\mu = 1$$, $$\sigma = 0.5$$? And for $$\mu = 0$$, $$\sigma = 1$$? What is the problem with the latter?
 5. Why does reparameterization let the gradient flow back to the Encoder?
 6. Why does `F.mse_loss(recon_x, x)` (mean by default) plus a summed KL make all latent dimensions carry no information? What is the corresponding $$\sigma^2$$?
 7. What are the benefit and the cost of $$\beta > 1$$ in β-VAE?
