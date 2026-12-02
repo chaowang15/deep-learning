@@ -51,7 +51,20 @@ description: "How trained large models are served efficiently: prefill and decod
 - <a id="ref-10"></a>**[10] MLA（DeepSeek-V2）**：DeepSeek-AI. *DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model*. 2024. [arxiv.org/abs/2405.04434](https://arxiv.org/abs/2405.04434)。Multi-head Latent Attention，把 K、V 压缩成低维潜在向量缓存。
 - <a id="ref-11"></a>**[11] MQA**：Noam Shazeer. *Fast Transformer Decoding: One Write-Head is All You Need*. 2019. [arxiv.org/abs/1911.02150](https://arxiv.org/abs/1911.02150)。所有 query 头共享一组 K、V。
 
-## 背景
+## 0. 全文路线
+
+| 节 | 内容 | 要点 |
+|---|---|---|
+| 1 | 背景 | 推理的两个阶段；为什么 decode 卡在显存带宽上；各条优化路线分别缓解哪个瓶颈 |
+| 2 | 符号约定 | 和全站的 Transformer 记号一致 |
+| 3 | KV Cache | 原理回顾；显存 $$2 L h_{kv} d_h T B$$ × 字节数；MQA、GQA、MLA 怎样缩小它 |
+| 4 | FlashAttention | 显存层级；分块和在线 softmax，结果精确，显存 $$O(T)$$ |
+| 5 | 批处理和显存管理 | 连续批处理按 token 调度；PagedAttention 按块分配 KV Cache；前缀缓存 |
+| 6 | 量化 | 仅权重量化减少 decode 读的字节数；离群值；GPTQ、AWQ、KV Cache 量化 |
+| 7 | 投机解码 | 草稿起草、大模型一次验证；接受 / 拒绝规则让输出分布不变 |
+| 8 | 推理时的并行、指标和工具 | 张量并行降延迟，多副本提吞吐；TTFT、TPOT、吞吐量 |
+| 9 | 对照：扩散模型的推理加速 | 没有 KV Cache，靠减少步数和每步计算 |
+| 10–12 | 总结、自检、要点回顾 | |
 
 ### 前置知识
 
@@ -60,14 +73,16 @@ description: "How trained large models are served efficiently: prefill and decod
 - **显存账本和硬件带宽**：见[大规模训练第 2.1 节](/deep-learning/large-scale-training/#21-显存账本)和[第 3.3 节](/deep-learning/large-scale-training/#33-硬件和带宽)。本文会用到 A100 的两个数字：bf16 算力约 312 TFLOPS，显存（HBM）带宽约 2 TB/s。
 - **softmax 的数值稳定写法**：$$\mathrm{softmax}(x)_i = e^{x_i - \max x} / \sum_j e^{x_j - \max x}$$（softmax 见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)）。FlashAttention 的在线 softmax 就是在这个写法上做的。
 
-### 自回归生成的两个阶段
+## 1. 背景
+
+### 1.1 自回归生成的两个阶段
 
 语言模型生成文本时，一次只能生成一个 token：把已有的序列送进模型，得到下一个 token 的概率分布，采样出一个 token，接到序列后面，再重复。用户发来一段 1000 个 token 的 prompt，要模型回答 500 个 token，推理分成两个阶段：
 
 1. **prefill（预填充）**：把 1000 个 token 的 prompt 一次性送进模型，算出第一个输出 token。这一步和训练时的前向类似，所有 token 并行计算，矩阵乘法很大，**算力是瓶颈**。
 2. **decode（解码）**：之后每一步只新增 1 个 token，要做 500 步。每一步的矩阵乘法只有一行（batch 为 1 时），计算量很小，但模型的全部权重都要从显存里读一遍，**显存带宽是瓶颈**。
 
-### 为什么 decode 卡在显存带宽上
+### 1.2 为什么 decode 卡在显存带宽上
 
 以 7B 模型、bf16、batch 为 1 为例，生成一个 token：
 
@@ -82,56 +97,28 @@ description: "How trained large models are served efficiently: prefill and decod
 
 | 方向 | 做法 | 本文 |
 |---|---|---|
-| 少读权重 | 一次读取服务更多请求（批处理），或者权重变小（量化） | [第 4 节](#4-批处理和显存管理)、[第 5 节](#5-量化) |
-| 少读、少存 KV | KV Cache 不重复计算；MQA / GQA 让 KV 更小；分页管理避免浪费 | [第 2 节](#2-kv-cache)、[第 4 节](#4-批处理和显存管理) |
-| 少读写中间结果 | 注意力不把 $$T \times T$$ 矩阵写回显存（FlashAttention） | [第 3 节](#3-flashattention) |
-| 一次读取多生成几个 token | 投机解码 | [第 6 节](#6-投机解码) |
+| 少读权重 | 一次读取服务更多请求（批处理），或者权重变小（量化） | [第 5 节](#5-批处理和显存管理)、[第 6 节](#6-量化) |
+| 少读、少存 KV | KV Cache 不重复计算；MQA / GQA 让 KV 更小；分页管理避免浪费 | [第 3 节](#3-kv-cache)、[第 5 节](#5-批处理和显存管理) |
+| 少读写中间结果 | 注意力不把 $$T \times T$$ 矩阵写回显存（FlashAttention） | [第 4 节](#4-flashattention) |
+| 一次读取多生成几个 token | 投机解码 | [第 7 节](#7-投机解码) |
 
-### 数值示例：KV Cache 有多大
+### 1.3 各条优化路线缓解哪个瓶颈
 
-Llama 2 7B（$$L = 32$$ 层，宽度 $$d = 4096$$，32 个头，每层的 K、V 都是 4096 维），bf16：
+后面各节按下面的顺序展开，每一条缓解的瓶颈不同：
 
-$$
-\text{每个 token 的 KV Cache} = 2\ (\text{K 和 V}) \times 32\ (\text{层}) \times 4096 \times 2\ \text{字节} = 524288\ \text{字节} = 512\ \text{KiB}
-$$
+- **KV Cache（[第 3 节](#3-kv-cache)）**：缓存算过的 K、V，让每一步只为新 token 计算，省掉重复计算。代价是缓存占显存，decode 每步还要读一遍缓存；MQA、GQA、MLA 通过减少 K、V 的头数或压缩 K、V 来缩小它。
+- **FlashAttention（[第 4 节](#4-flashattention)）**：针对读写中间结果的开销。分块计算注意力，$$T \times T$$ 的矩阵不再写回显存，既省带宽也省显存。
+- **批处理和显存管理（[第 5 节](#5-批处理和显存管理)）**：针对读权重的开销。把多个请求放在一起 decode，权重只读一次、被 $$B$$ 个 token 共用；连续批处理让 batch 始终是满的，PagedAttention 按块分配 KV Cache、减少浪费，前缀缓存避免相同前缀反复 prefill。
+- **量化（[第 6 节](#6-量化)）**：权重存得更小，decode 每步要读的字节数随之减少。
+- **投机解码（[第 7 节](#7-投机解码)）**：针对“每读一遍权重只生成一个 token”：让草稿模型先起草几个 token，大模型一次验证，输出分布不变。
+- **并行、指标和工具（[第 8 节](#8-推理时的并行指标和工具)）**：把模型切到多张卡上降低单个请求的延迟，多副本提高总吞吐量；并给出评价这些优化的指标。
+- **对照：扩散模型（[第 9 节](#9-对照扩散模型的推理加速)）**：扩散模型没有 KV Cache，加速靠减少步数和每步的计算。
 
-一个 4096 token 的对话就是 2 GiB。如果同时服务 32 个这样的请求，KV Cache 有 64 GiB，比权重（14 GB，约 13 GiB）还大得多。**推理时能同时服务多少请求，往往由 KV Cache 的显存决定。** 这就是为什么后来的模型用 GQA（[第 2.3 节](#23-kv-cache-的显存以及-mqagqamla)）：Llama 2 70B 每层只有 8 组 K、V（每组 128 维），每个 token 的 KV Cache 为 $$2 \times 80 \times 8 \times 128 \times 2$$ 字节 $$= 320$$ KiB，如果用普通的多头注意力（64 组，见[Transformer 篇第 3.5 节](/deep-learning/transformer-study/#35-多头注意力)）则是 2.5 MiB。
+### 1.4 读完应该知道什么
 
-（本文的显存单位：KiB、MiB、GiB 分别是 $$2^{10}$$、$$2^{20}$$、$$2^{30}$$ 字节；GB 是 $$10^9$$ 字节，只用于权重这类按“参数量 × 字节数”直接算的量。）
+读完应该能回答：为什么 decode 的速度主要由读权重和读缓存的字节数决定而不是算力；KV Cache 有多大、怎样缩小；FlashAttention、批处理、量化、投机解码各自针对哪一部分开销，又各自付出什么代价。
 
-### 一个可以运行的最小例子
-
-下面的代码估算 decode 的速度上限和 KV Cache 大小：
-
-```python
-def decode_tokens_per_s(params, bytes_per_param=2, hbm_tb_s=2.0):
-    return hbm_tb_s * 1e12 / (params * bytes_per_param)        # batch=1：每个 token 读一遍权重
-
-def kv_cache_kib_per_token(layers, kv_heads, head_dim, bytes_per=2):
-    return 2 * layers * kv_heads * head_dim * bytes_per / 2**10  # K 和 V，单位 KiB
-
-print(round(decode_tokens_per_s(7e9)))     # 143：A100 上 7B 模型 batch=1 的上限
-print(round(decode_tokens_per_s(7e9, bytes_per_param=0.5)))  # 571：4 位量化后
-print(kv_cache_kib_per_token(32, 32, 128))   # 512.0：Llama 2 7B
-print(kv_cache_kib_per_token(80, 8, 128),    # 320.0：Llama 2 70B（GQA）
-      kv_cache_kib_per_token(80, 64, 128))   # 2560.0（2.5 MiB）：如果是普通多头注意力
-```
-
-## 0. 全文路线
-
-| 节 | 内容 | 要点 |
-|---|---|---|
-| 1 | 符号约定 | 和全站的 Transformer 记号一致 |
-| 2 | KV Cache | 原理回顾；显存 $$2 L h_{kv} d_h T B$$ × 字节数；MQA、GQA、MLA 怎样缩小它 |
-| 3 | FlashAttention | 显存层级；分块和在线 softmax，结果精确，显存 $$O(T)$$ |
-| 4 | 批处理和显存管理 | 连续批处理按 token 调度；PagedAttention 按块分配 KV Cache；前缀缓存 |
-| 5 | 量化 | 仅权重量化减少 decode 读的字节数；离群值；GPTQ、AWQ、KV Cache 量化 |
-| 6 | 投机解码 | 草稿起草、大模型一次验证；接受 / 拒绝规则让输出分布不变 |
-| 7 | 推理时的并行、指标和工具 | 张量并行降延迟，多副本提吞吐；TTFT、TPOT、吞吐量 |
-| 8 | 对照：扩散模型的推理加速 | 没有 KV Cache，靠减少步数和每步计算 |
-| 9–11 | 总结、自检、要点回顾 | |
-
-## 1. 符号约定
+## 2. 符号约定
 
 | 公式符号 | 含义 | 例子（Llama 2 7B） |
 |---|---|---|
@@ -145,11 +132,12 @@ print(kv_cache_kib_per_token(80, 8, 128),    # 320.0：Llama 2 70B（GQA）
 | $$B$$ | 同时处理的请求数（batch） | |
 | $$k$$ | 投机解码中一次起草的 token 数 | |
 
-这些记号和全站一致。[大规模训练篇](/deep-learning/large-scale-training/#1-符号约定)沿用 ZeRO 和 Megatron 论文的记号：用 $$\Psi$$ 表示参数量、$$N$$ 表示 GPU 数，用 $$h, a, s, b$$ 表示宽度、头数、序列长度、micro-batch；本文的 $$N$$ 是参数量（如每个 token $$2N$$ 次运算）。只有[第 3.3 节](#33-分块和在线-softmax)的示例代码沿用 FlashAttention 论文的写法，用 `N` 表示序列长度。
+这些记号和全站一致。[大规模训练篇](/deep-learning/large-scale-training/#1-符号约定)沿用 ZeRO 和 Megatron 论文的记号：用 $$\Psi$$ 表示参数量、$$N$$ 表示 GPU 数，用 $$h, a, s, b$$ 表示宽度、头数、序列长度、micro-batch；本文的 $$N$$ 是参数量（如每个 token $$2N$$ 次运算）。只有[第 4.3 节](#43-分块和在线-softmax)的示例代码沿用 FlashAttention 论文的写法，用 `N` 表示序列长度。
 
-## 2. KV Cache
 
-### 2.1 为什么要缓存
+## 3. KV Cache
+
+### 3.1 为什么要缓存
 
 KV Cache 的原理和实现在[从 GPT-2 到 Llama 第 7 节](/deep-learning/gpt2-to-llama/#7-kv-cache-和-gqa)讲过，这里只回顾结论。decode 的第 $$t$$ 步，新 token 的 query $$q_t$$ 要和前面所有 token 的 key、value 做注意力：
 
@@ -157,7 +145,7 @@ $$
 o_t = \mathrm{softmax}\!\left(\frac{q_t\,[k_1, \dots, k_t]^\top}{\sqrt{d_h}}\right)[v_1, \dots, v_t]
 $$
 
-因为有因果掩码，$$k_1, \dots, k_{t-1}$$ 和 $$v_1, \dots, v_{t-1}$$ 在之前的步骤里已经算过，而且之后不会再变。把每一层算过的 K、V 存起来，每一步只为新 token 算 Q、K、V，生成 $$n$$ 个 token 的前向就从 $$O(n^2)$$ 个 token 降到 $$O(n)$$ 个。代价是两件事，也是本节和[第 4 节](#4-批处理和显存管理)关心的：缓存要占显存，而且 decode 的每一步都要把整个缓存从显存读一遍。
+因为有因果掩码，$$k_1, \dots, k_{t-1}$$ 和 $$v_1, \dots, v_{t-1}$$ 在之前的步骤里已经算过，而且之后不会再变。把每一层算过的 K、V 存起来，每一步只为新 token 算 Q、K、V，生成 $$n$$ 个 token 的前向就从 $$O(n^2)$$ 个 token 降到 $$O(n)$$ 个。代价是两件事，也是本节和[第 5 节](#5-批处理和显存管理)关心的：缓存要占显存，而且 decode 的每一步都要把整个缓存从显存读一遍。
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 280" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="KV Cache：prefill 一次算出 prompt 所有 token 的 K、V 并存入缓存；decode 每步只算新 token，把它的 K、V 追加到缓存">
@@ -189,11 +177,11 @@ $$
 <figcaption>KV Cache。prefill 是计算密集的大矩阵乘法；decode 每步只处理一个新 token，主要时间花在读权重和读缓存上。</figcaption>
 </figure>
 
-### 2.2 实现
+### 3.2 实现
 
 prefill 填满缓存、decode 每步追加一个 token，掩码按右下角对齐（$$T_{\text{new}} \times S$$ 的下三角，对角线偏移 $$S - T_{\text{new}}$$），RoPE 用新 token 在整条序列里的绝对位置 `start_pos`：这些细节和两个最常见的错误见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)。本文的 [`kv_cache.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems) 用一个随机初始化的 2 层小模型做贪心解码 200 步，有缓存和没缓存生成的 token 完全相同，CPU 上用时从 0.45 秒降到 0.13 秒。序列越长，差距越大。
 
-### 2.3 KV Cache 的显存，以及 MQA、GQA、MLA
+### 3.3 KV Cache 的显存，以及 MQA、GQA、MLA
 
 KV Cache 的大小为
 
@@ -215,22 +203,52 @@ $$
 
 长上下文、高并发时，KV Cache 很容易超过权重本身。它对推理系统有两方面的影响：
 
-- **决定并发数。** 显存减去权重之后剩下的部分，基本都用来放 KV Cache，能同时服务多少请求、每个请求能有多长的上下文，由它决定。KV Cache 缩小 4 倍，同样的显存就能多放约 4 倍的请求，吞吐量随之提高（[第 4.1 节](#41-为什么要批处理)）。
+- **决定并发数。** 显存减去权重之后剩下的部分，基本都用来放 KV Cache，能同时服务多少请求、每个请求能有多长的上下文，由它决定。KV Cache 缩小 4 倍，同样的显存就能多放约 4 倍的请求，吞吐量随之提高（[第 5.1 节](#51-为什么要批处理)）。
 - **决定 decode 的带宽开销。** 每一步除了读一遍权重，还要读一遍这个请求的整个缓存。batch 大、上下文长时，读缓存的字节数会超过读权重，成为新的瓶颈；而且权重可以被 batch 里所有请求共用，缓存却是每个请求各自一份，批处理摊不薄它。
 
 减小它的办法是减少 K、V 的头数，或者压缩 K、V：
 
 - **MQA**（Multi-Query Attention）[[11]](#ref-11)：所有 query 头共享**同一组** K、V，$$h_{kv} = 1$$。KV Cache 缩小 $$h$$ 倍，但模型质量会有所下降。
-- **GQA**（Grouped-Query Attention）[[4]](#ref-4)：折中方案，$$h$$ 个 query 头分成 $$h_{kv}$$ 组，每组共享一组 K、V。Llama 2 70B 用 $$h = 64$$、$$h_{kv} = 8$$，KV Cache 缩小 8 倍，质量接近多头注意力。现在 Llama 3、Mistral、Qwen 等主流模型基本都用 GQA。结构、代码和从多头注意力转换的方法见[从 GPT-2 到 Llama 第 7.2 节](/deep-learning/gpt2-to-llama/#72-mhamqagqa)。
+- **GQA**（Grouped-Query Attention）[[4]](#ref-4)：折中方案，$$h$$ 个 query 头分成 $$h_{kv}$$ 组，每组共享一组 K、V。Llama 2 70B 用 $$h = 64$$、$$h_{kv} = 8$$，KV Cache 缩小 8 倍，质量接近[多头注意力](/deep-learning/transformer-study/#35-多头注意力)。现在 Llama 3、Mistral、Qwen 等主流模型基本都用 GQA。结构、代码和从多头注意力转换的方法见[从 GPT-2 到 Llama 第 7.2 节](/deep-learning/gpt2-to-llama/#72-mhamqagqa)。
 - **MLA**（Multi-head Latent Attention）[[10]](#ref-10)：把 K、V 压缩成一个低维的潜在向量缓存起来，用的时候再投影回去。DeepSeek-V2 报告 KV Cache 比 DeepSeek 67B（稠密模型）减少了 93.3%。
 
 GQA 在计算时把每组 K、V 复制给组里的 query 头，但缓存里只存 $$h_{kv}$$ 组；高效的 kernel（如 FlashAttention）直接按组索引，连复制都省掉。所以 GQA 省下的既是缓存的显存，也是 decode 时读缓存的带宽，计算量基本不变。
 
 另一个思路是**滑动窗口注意力**（Mistral 7B 等）：每个 token 只看最近 $$w$$ 个 token，KV Cache 只需保留最近 $$w$$ 个，大小不再随序列增长。
 
-## 3. FlashAttention
+#### 数值示例：KV Cache 有多大
 
-### 3.1 GPU 的显存层级
+Llama 2 7B（$$L = 32$$ 层，宽度 $$d = 4096$$，32 个头，每层的 K、V 都是 4096 维），bf16：
+
+$$
+\text{每个 token 的 KV Cache} = 2\ (\text{K 和 V}) \times 32\ (\text{层}) \times 4096 \times 2\ \text{字节} = 524288\ \text{字节} = 512\ \text{KiB}
+$$
+
+一个 4096 token 的对话就是 2 GiB。如果同时服务 32 个这样的请求，KV Cache 有 64 GiB，比权重（14 GB，约 13 GiB）还大得多。**推理时能同时服务多少请求，往往由 KV Cache 的显存决定。** 这就是为什么后来的模型用 GQA（见上面的 MQA、GQA、MLA）：Llama 2 70B 每层只有 8 组 K、V（每组 128 维），每个 token 的 KV Cache 为 $$2 \times 80 \times 8 \times 128 \times 2$$ 字节 $$= 320$$ KiB，如果用普通的多头注意力（64 组，见[Transformer 篇第 3.5 节](/deep-learning/transformer-study/#35-多头注意力)）则是 2.5 MiB。
+
+（本文的显存单位：KiB、MiB、GiB 分别是 $$2^{10}$$、$$2^{20}$$、$$2^{30}$$ 字节；GB 是 $$10^9$$ 字节，只用于权重这类按“参数量 × 字节数”直接算的量。）
+
+#### 一个可以运行的最小例子
+
+下面的代码估算 decode 的速度上限和 KV Cache 大小：
+
+```python
+def decode_tokens_per_s(params, bytes_per_param=2, hbm_tb_s=2.0):
+    return hbm_tb_s * 1e12 / (params * bytes_per_param)        # batch=1：每个 token 读一遍权重
+
+def kv_cache_kib_per_token(layers, kv_heads, head_dim, bytes_per=2):
+    return 2 * layers * kv_heads * head_dim * bytes_per / 2**10  # K 和 V，单位 KiB
+
+print(round(decode_tokens_per_s(7e9)))     # 143：A100 上 7B 模型 batch=1 的上限
+print(round(decode_tokens_per_s(7e9, bytes_per_param=0.5)))  # 571：4 位量化后
+print(kv_cache_kib_per_token(32, 32, 128))   # 512.0：Llama 2 7B
+print(kv_cache_kib_per_token(80, 8, 128),    # 320.0：Llama 2 70B（GQA）
+      kv_cache_kib_per_token(80, 64, 128))   # 2560.0（2.5 MiB）：如果是普通多头注意力
+```
+
+## 4. FlashAttention
+
+### 4.1 GPU 的显存层级
 
 GPU 的存储分两级：
 
@@ -239,7 +257,7 @@ GPU 的存储分两级：
 
 计算只能在 SRAM 里的数据上进行。一个运算的耗时，很多时候不取决于计算量，而取决于在 HBM 和 SRAM 之间搬运了多少数据。
 
-### 3.2 标准注意力的问题
+### 4.2 标准注意力的问题
 
 标准实现分三步，每一步都要读写 HBM：
 
@@ -249,7 +267,7 @@ GPU 的存储分两级：
 
 $$T = 4096$$、32 个头时，一层的 $$S$$ 和 $$P$$ 各有 5 亿多个数。注意力的计算量其实不大（相对 MLP），时间主要花在反复读写这两个大矩阵上；训练时还要把 $$P$$ 存下来给反向用，激活值显存随 $$T^2$$ 增长（[大规模训练第 2.1 节](/deep-learning/large-scale-training/#21-显存账本)激活值公式里的 $$5as^2b$$ 项，那篇用 $$a$$、$$s$$、$$b$$ 表示头数、序列长度和 micro-batch）。
 
-### 3.3 分块和在线 softmax
+### 4.3 分块和在线 softmax
 
 FlashAttention [[1]](#ref-1) 的做法是**分块**：把 $$K, V$$ 切成小块，每次把一块 $$Q$$ 和一块 $$K, V$$ 读进 SRAM，在 SRAM 里算完这一块对输出的贡献，累加到输出上，**$$T \times T$$ 的矩阵从来不写回 HBM**。
 
@@ -314,7 +332,7 @@ for j in range(0, N, Bc):                 # 每次只处理一块 K、V
 print((o / l - ref).abs().max().item())   # 5e-07
 ```
 
-### 3.4 效果和后续版本
+### 4.4 效果和后续版本
 
 - **显存**：不再存 $$T \times T$$ 的矩阵，注意力的额外显存从 $$O(T^2)$$ 降到 $$O(T)$$。训练时反向需要的注意力矩阵，用保存下来的 $$m$$、$$l$$ 在反向时按块重新计算（又一次“用计算换显存”，但因为少读写 HBM，总体反而更快）。
 - **速度**：FlashAttention 论文报告 GPT-2（序列长度 1K）训练提速 3 倍，BERT-large 端到端提速 15% [[1]](#ref-1)。
@@ -323,19 +341,19 @@ print((o / l - ref).abs().max().item())   # 5e-07
 
 FlashAttention 在训练和推理中都有用：训练时省下激活值显存、支持更长序列；推理的 prefill 阶段也是长序列的大注意力。decode 阶段 query 只有一个，瓶颈变成读 KV Cache，有专门的 Flash-Decoding 等实现把长序列的 KV Cache 切开并行读取。
 
-## 4. 批处理和显存管理
+## 5. 批处理和显存管理
 
-### 4.1 为什么要批处理
+### 5.1 为什么要批处理
 
-背景一节算过：batch 为 1 时，decode 的算术强度约为 1，GPU 算力几乎全部闲置。把 $$B$$ 个请求放在一起 decode，权重只读一次，被 $$B$$ 个 token 共用，吞吐量几乎提高 $$B$$ 倍，直到算术强度接近平衡点（A100 上 $$B$$ 约 150）、读 KV Cache 的开销追上读权重的开销，或者 KV Cache 把显存占满（[第 2.3 节](#23-kv-cache-的显存以及-mqagqamla)）。所以**服务端推理的核心问题是：怎样让尽可能多的请求同时在 GPU 上跑。**
+[第 1.2 节](#12-为什么-decode-卡在显存带宽上)算过：batch 为 1 时，decode 的算术强度约为 1，GPU 算力几乎全部闲置。把 $$B$$ 个请求放在一起 decode，权重只读一次，被 $$B$$ 个 token 共用，吞吐量几乎提高 $$B$$ 倍，直到算术强度接近平衡点（A100 上 $$B$$ 约 150）、读 KV Cache 的开销追上读权重的开销，或者 KV Cache 把显存占满（[第 3.3 节](#33-kv-cache-的显存以及-mqagqamla)）。所以**服务端推理的核心问题是：怎样让尽可能多的请求同时在 GPU 上跑。**
 
-### 4.2 静态批处理和连续批处理
+### 5.2 静态批处理和连续批处理
 
 **静态批处理**：凑齐一批请求，一起 prefill、一起 decode，等这一批全部生成完毕再换下一批。问题是请求的输出长度差别很大：有的回答 10 个 token 就结束了，有的要 1000 个，先结束的请求只能空等，新请求也只能排队。
 
 **连续批处理**（continuous batching，Orca [[8]](#ref-8) 提出的 iteration-level scheduling）：以“生成一个 token”为调度单位。每一步之后，已经结束的请求立刻移出，排队的新请求立刻加入（新请求先做 prefill）。GPU 上的 batch 始终是满的。这是今天所有推理框架的标准做法。
 
-### 4.3 PagedAttention
+### 5.3 PagedAttention
 
 连续批处理之后，瓶颈变成 KV Cache 的显存管理。早期的系统给每个请求按“最大可能长度”预先分配一块连续显存来放 KV Cache。设一个请求最多可能生成 2048 个 token，实际生成了 100 个，vLLM 论文 [[2]](#ref-2) 把这块显存的浪费分成三类：
 
@@ -380,19 +398,19 @@ vLLM 论文 [[2]](#ref-2) 测量发现，已有系统中实际用于存放 token
 - **几乎没有浪费**：块按需一块一块地申请，不再为将来的 token 预留，也不按最大长度分配；所有块大小相同，没有外部碎片。浪费只剩每个请求最后一块里的空位。vLLM 报告浪费降到 4% 以下，同样延迟下吞吐量是之前系统的 2–4 倍 [[2]](#ref-2)；
 - **共享**：多个请求有相同的前缀（同一个系统提示词、并行采样多个回答、束搜索），它们的块表可以指向同一批物理块，写的时候再复制（copy-on-write）。
 
-### 4.4 前缀缓存
+### 5.4 前缀缓存
 
 很多请求有相同的开头：同一个系统提示词、同一篇长文档上的多次提问、多轮对话的历史。**前缀缓存**（prefix caching）把已经算过的前缀的 KV Cache 保留下来，新请求的前缀命中时直接复用，跳过这部分 prefill。SGLang 的 RadixAttention 用基数树管理这些前缀。对长系统提示词或多轮对话，首 token 延迟可以大幅下降。
 
-## 5. 量化
+## 6. 量化
 
-### 5.1 为什么量化对推理特别有用
+### 6.1 为什么量化对推理特别有用
 
 decode 卡在读权重上（背景一节）。权重从 bf16（2 字节）变成 int8（1 字节），读的数据减半，速度上限翻倍；变成 4 位，再翻倍。同时显存占用也成比例下降，能放下更大的模型或更多的 KV Cache。
 
 最常用的是**仅权重量化**（weight-only）：权重以低精度存储，计算时在 kernel 里临时反量化成 bf16 再做乘法。激活值保持 bf16。因为 decode 是带宽瓶颈，计算多出的反量化几乎不影响速度。
 
-### 5.2 对称量化
+### 6.2 对称量化
 
 最简单的 int8 量化：对权重矩阵的每一行（每个输出通道）找出最大绝对值，按它缩放到 $$[-127, 127]$$ 再取整：
 
@@ -420,7 +438,7 @@ print(((y2 - x @ W2.T).norm() / (x @ W2.T).norm()).item())   # 0.56：误差变�
 
 完整的脚本在 [`quant_int8.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems)。第二个例子说明了量化的核心困难：**离群值**。只要有一个数特别大，scale 就被拉大，其他所有数都被量化得很粗（大部分直接变成 0）。所以实际量化都是按通道、甚至按更小的组（如每 128 个数一个 scale）来做。
 
-### 5.3 大模型量化的难点和主要方法
+### 6.3 大模型量化的难点和主要方法
 
 - **激活值的离群特征**：LLM.int8() [[9]](#ref-9) 发现，模型规模超过约 67 亿参数后，激活值中会出现少数几个数值特别大的维度，直接把激活值量化到 int8 效果会明显变差。它的做法是把这些离群维度单独用 fp16 计算，其余用 int8。
 - **GPTQ** [[5]](#ref-5)：逐层量化，每量化一列权重，就用二阶信息（基于这一层输入的 Hessian 近似）调整还没量化的列，补偿量化误差。可以把 1750 亿参数的模型量化到 3–4 位，单张 GPU 几个小时完成。
@@ -430,9 +448,9 @@ print(((y2 - x @ W2.T).norm() / (x @ W2.T).norm()).item())   # 0.56：误差变�
 
 > **易错点：量化不一定变快。** 仅权重量化在 decode（带宽瓶颈）时效果明显；但在 prefill 或大 batch（算力瓶颈）时，反量化的额外计算可能抵消掉收益，甚至变慢。是否加速要看具体的 batch 大小和 kernel 实现。
 
-## 6. 投机解码
+## 7. 投机解码
 
-### 6.1 思路
+### 7.1 思路
 
 decode 每步只生成一个 token，而大模型读一遍权重的时间几乎不随“这一步处理几个 token”变化（带宽瓶颈）。如果能**一次让大模型验证好几个 token**，读一遍权重就能前进好几步。
 
@@ -444,7 +462,7 @@ decode 每步只生成一个 token，而大模型读一遍权重的时间几乎�
 
 每一轮大模型只做一次前向，却能生成 1 到 $$k + 1$$ 个 token。
 
-### 6.2 为什么输出分布不变
+### 7.2 为什么输出分布不变
 
 接受和拒绝的规则保证了最终的输出**和直接用大模型采样的分布完全相同**，不是近似。设大模型在某个位置的分布是 $$p$$，草稿模型是 $$q$$，草稿给出的 token 是 $$x \sim q$$：
 
@@ -476,7 +494,7 @@ print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700
 
 即使草稿模型很不准，输出分布也和目标模型一样，只是接受率低、加速少。
 
-### 6.3 加速比和变体
+### 7.3 加速比和变体
 
 设每个候选被接受的概率约为 $$\alpha$$，一轮平均生成 $$\frac{1 - \alpha^{k+1}}{1 - \alpha}$$ 个 token [[3]](#ref-3)。$$\alpha = 0.8$$、$$k = 4$$ 时约为 3.4 个。扣掉草稿模型的开销，实际加速通常在 2–3 倍。Leviathan 等人在 T5-XXL 上报告了 2–3 倍的加速，DeepMind 同期的工作 [[7]](#ref-7) 在 Chinchilla（见[LLM 基础第 7.2 节](/deep-learning/llm-basics/#72-chinchilla算力最优的配比)）70B 上报告了 2–2.5 倍。
 
@@ -486,9 +504,9 @@ print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700
 - **EAGLE**：用一个很小的网络在大模型的特征层面上做预测，接受率更高；
 - **Lookahead / n-gram**：从 prompt 或已生成的文本中查找重复的片段作为草稿，在代码补全、文档改写这类输出和输入重复多的任务上很有效。
 
-## 7. 推理时的并行、指标和工具
+## 8. 推理时的并行、指标和工具
 
-### 7.1 并行
+### 8.1 并行
 
 [大规模训练](/deep-learning/large-scale-training/)中的并行方式在推理中也用，但目标不同：
 
@@ -498,7 +516,7 @@ print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700
 - **专家并行**：MoE 模型（见 [MoE 篇](/deep-learning/moe/)）把不同专家放在不同卡上。
 - **prefill / decode 分离**：prefill 是算力瓶颈，decode 是带宽瓶颈，放在同一组 GPU 上会互相干扰（一个长 prompt 的 prefill 会卡住所有正在 decode 的请求）。一些系统把两者放在不同的 GPU 上，prefill 完成后把 KV Cache 传给 decode 节点。
 
-### 7.2 指标
+### 8.2 指标
 
 | 指标 | 含义 | 主要受什么影响 |
 |---|---|---|
@@ -509,7 +527,7 @@ print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700
 
 延迟和吞吐量之间是**权衡**：batch 越大，吞吐量越高、每个 token 越便宜，但每个请求的 TPOT 会变长。在线聊天要求低延迟，离线批量处理（如数据合成）追求高吞吐。
 
-### 7.3 工具
+### 8.3 工具
 
 | 工具 | 特点 |
 |---|---|
@@ -519,7 +537,7 @@ print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700
 | llama.cpp / Ollama | CPU、Mac、消费级显卡上的本地推理，GGUF 量化格式 |
 | Hugging Face Transformers | `model.generate` 内置 KV Cache，方便实验，但不是为高并发服务设计的 |
 
-## 8. 对照：扩散模型的推理加速
+## 9. 对照：扩散模型的推理加速
 
 扩散模型（[DDPM](/deep-learning/ddpm-from-scratch/)、[DiT](/deep-learning/dit/)）不是自回归的：每一步把整张图（所有 latent token）一起去噪，没有“前面的 token 算过就不再变”的结构，所以**没有 KV Cache**。它的推理代价是“采样步数 × 每步网络的计算量”，并且每步处理大量 token，通常是**算力瓶颈**。优化方向因此不同：
 
@@ -533,7 +551,7 @@ print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700
 
 实时视频和数字人场景（[实时视频扩散](/deep-learning/fast-video-diffusion/)）中，逐帧或逐块生成的视频模型重新带回了自回归结构，KV Cache 也随之回到扩散模型中：已经生成的帧的 K、V 被缓存下来，供后面的帧做注意力。
 
-## 9. 总结
+## 10. 总结
 
 | 方法 | 解决什么 | 原理 | 代价 |
 |---|---|---|---|
@@ -546,7 +564,7 @@ print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700
 | 权重量化 | decode 读权重慢、显存不够 | 低位存储，计算时反量化 | 精度损失；大 batch 时未必加速 |
 | 投机解码 | 每次读权重只生成一个 token | 草稿模型起草、大模型并行验证，输出分布不变 | 需要草稿模型或额外的头；接受率低时收益小 |
 
-## 10. 自检
+## 11. 自检
 
 1. 为什么说 decode 是显存带宽瓶颈？batch 为 1 时 7B 模型在 A100 上每秒最多生成多少个 token？
 2. KV Cache 为什么可行？它依赖了模型的什么性质？
@@ -575,7 +593,7 @@ print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700
 
 </details>
 
-## 11. 要点回顾
+## 12. 要点回顾
 
 - **推理分 prefill 和 decode 两个阶段**：prefill 并行处理 prompt，算力瓶颈；decode 每步一个 token，显存带宽瓶颈（算术强度约等于 batch 大小）。
 - **KV Cache** 利用因果掩码，把之前 token 的 K、V 缓存起来，每步只算新 token；它的大小是 $$2Lh_{kv}d_h T B$$ × 字节数，长上下文、高并发时比权重还大，决定了并发数和 decode 读缓存的带宽。实现细节见从 GPT-2 到 Llama 篇。
