@@ -16,11 +16,11 @@
 
 新骨架见 `README.md`“文章骨架”：`0. 全文路线`（下面 `### 前置知识`）→ `1. 背景`（从问题出发的科普式导读）→ `2. 符号约定` → 正文；手算例子放在它验证的结论之后，最小代码放在实现一节开头。
 
-- **已完成（12 篇，中英文）**：3dgen-overview、ddpm-from-scratch、generative-models-1-vae、transformer-study、generative-models-2-gan、diffusion-study、generative-models、ddim、flow-matching、score-sde、metrics、vit-clip。
-- **待做（25 篇）**：latent-diffusion、stable-diffusion、dit、lora、controlnet、t2i-adapter、ip-adapter、consistency-models、fast-video-diffusion、llm-basics、gpt2-from-scratch、gpt2-to-llama、sft-dpo、grpo、moe、llava、3d-basics、3d-animation、nerf、3dgs、triplane、large-scale-training、efficient-inference，以及参考型的 math-foundation、nn-basics（最后做，背景不好写，可以只做最小的挪动）。作者建议由浅入深、先做基础的；后面一篇讲多种方法的文章，背景按“这个方向要解决什么问题”来写。
+- **已完成（15 篇，中英文）**：3dgen-overview、ddpm-from-scratch、generative-models-1-vae、transformer-study、generative-models-2-gan、diffusion-study、generative-models、ddim、flow-matching、score-sde、metrics、vit-clip、latent-diffusion、stable-diffusion、dit。
+- **待做（22 篇）**：lora、controlnet、t2i-adapter、ip-adapter、consistency-models、fast-video-diffusion、llm-basics、gpt2-from-scratch、gpt2-to-llama、sft-dpo、grpo、moe、llava、3d-basics、3d-animation、nerf、3dgs、triplane、large-scale-training、efficient-inference，以及参考型的 math-foundation、nn-basics（最后做，背景不好写，可以只做最小的挪动）。作者建议由浅入深、先做基础的；后面一篇讲多种方法的文章，背景按“这个方向要解决什么问题”来写。
 - 有英文版的文章（`en/<slug>/`）中英文一起改；没有英文版的只改中文。
 
-### 每批的流程（已经跑通 3 批）
+### 每批的流程（已经跑通 4 批）
 
 1. 先给当前站点拍快照（修链要用旧锚点）：
    `J=$(ls -d /opt/homebrew/lib/ruby/gems/*/bin | head -1)/jekyll; $J build -q -d /tmp/site_old`
@@ -30,6 +30,7 @@
 4. 全部合并到 main 后，每篇**只跑一次**：
    `python3 code/tools/remap_section_links.py /tmp/site_old <slug> /tmp/skeleton_map_<slug>.json`
    然后 build → `git diff --name-only | rg 'index.md$' | rg -v '^glossary/' | xargs python3 code/tools/resolve_section_links.py <site>` → build → `python3 code/tools/build_glossary.py <site>` → build → `python3 code/tools/linkcheck.py <site>`（必须没有失效链接），每篇再跑 `check_translation.py <slug>`、`check_first_mentions.py <slug>`。
+   跑 remap 前检查映射值都是纯节号（子 agent 偶尔写成“6.1/手算一遍”）。remap 只扫 `*/index.md`，手写的 `.html` 页（如 `muse-realtime-avatar/index.html`）里的旧锚点靠 linkcheck 发现、手动改。
 5. 有交互组件（`data-viz`）的文章，组件 JS（`assets/viz/*.js`）里按节号找章节，编号变了要改（transformer.js 已改过）。
 6. 提交、删 worktree 和分支；攒够一批再推送。
 

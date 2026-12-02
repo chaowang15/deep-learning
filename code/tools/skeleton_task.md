@@ -19,7 +19,8 @@
    - `python3 code/tools/resolve_section_links.py /tmp/site_<slug> <slug>/index.md en/<slug>/index.md`，再 build 一次
    - `python3 code/tools/check_translation.py <slug>` 必须 ok；`python3 code/tools/check_first_mentions.py <slug>` 必须 0
    - 不需要跑 linkcheck（其他文章指过来的旧锚点由主 agent 统一修），不截图，不开浏览器
-5. 写编号映射 `/tmp/skeleton_map_<slug>.json`：`{"旧编号": "新编号"}`，覆盖每个有编号的旧标题；原背景及其小节用 `"背景"`、`"背景/<小节标题>"` 作键。
+5. 写编号映射 `/tmp/skeleton_map_<slug>.json`：`{"旧编号": "新编号"}`，覆盖每个有编号的旧标题；原背景及其小节用 `"背景"`、`"背景/<小节标题>"` 作键。**值只能是纯节号**（如 `"3.1"`、`"0"`），不写注释或小节名；挪进某节当 `####` 小节的，写那一节的编号。
+   第 1 章下的 `###` 小节要编号（1.1、1.2 …）；`####` 级的“手算一遍”“最小版本”可以不编号。
 6. 在你的 worktree 分支上 commit 一次，**不要 push**，不要改其他文章、`_data/`、README、JS。
 
 ## 回复（中文，不超过 15 行）
