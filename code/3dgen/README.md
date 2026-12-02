@@ -15,6 +15,8 @@
 | `texture_bake.py` | 第 5 篇上《多视角贴图》：圆环的 UV 图集、多视角渲染、按入射角加权烘焙、UV 补洞和表面补洞对比 |
 | `texture_bake_figs.py` | 第 5 篇上的三张图 |
 | `pbr_shading.py` | 第 5 篇下《PBR 材质》：glTF 金属度-粗糙度 BRDF（GGX、Schlick、Smith），材质球、烤进光照的贴图换光、朴素去光照；`check` 做 BRDF 检查，`run` 约 3 秒并出图 |
+| `uv_atlas.py` | 《UV 和贴图》：LSCM 展开、xatlas 图集（`max_cost` 和噪声扫描）、重新打包（整数/亚像素平移、缩放、旋转）、往返重采样误差、顶点色和点云烘焙、扩边对 mipmap 的影响、高模到低模的法线烘焙（cage 扫描）；`check` 做数值检查，`run` 约 45 秒，需要 trimesh、xatlas、SciPy |
+| `uv_atlas_figs.py` | 《UV 和贴图》的七张图，读 `/tmp/uv_atlas_figs.pkl` |
 | `mv_inconsistency.py` | GPU 实验：Zero123++ v1.2 加 InstantMesh large 做图生 3D，量化多视角不一致（种子间的像素标准差、重投影误差、换掉一个视角后的 Chamfer 距离、4 视角对 6 视角）；**未运行过** |
 
 ```bash

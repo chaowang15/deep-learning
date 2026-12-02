@@ -233,10 +233,16 @@
     - {term: "space-to-channel", en: "", gloss: "把 2×2×2 个相邻体素的特征拼成一个 token 的通道，token 数减到约 1/4（表面上），用于压缩稀疏体素的 token。", home: "/3dgen-sparse/#sec-3.5"}
     - {term: "SLAT", en: "structured latent", aka: ["结构化 latent"], gloss: "TRELLIS 的表示：64³ 网格上的活跃体素，每个体素带一个局部 latent，可解码成高斯、辐射场或 mesh。", home: "/3dgen-sparse/#sec-4.1"}
     - {term: "SC-VAE", en: "sparse compression VAE", gloss: "TRELLIS.2 的全稀疏卷积 VAE：逐级下采样并用 space-to-channel 打包，把 1024³ 的 O-Voxel 压到 64³ 左右的稀疏 latent。", home: "/3dgen-sparse/#sec-5.3"}
-    - {term: "UV 展开", en: "UV unwrapping", aka: ["UV", "UV 坐标", "贴图集"], gloss: "把三维表面切开、摊平到二维的 [0,1]² 里，每个顶点得到一个 UV 坐标，贴图按 UV 贴回表面。", home: "/3dgen-texture-mv/#sec-3.1"}
-    - {term: "接缝", en: "seam", gloss: "UV 展开时切开的边：同一条三维边在贴图里出现两次，两侧的 texel 不相邻，容易出现颜色断裂。", home: "/3dgen-texture-mv/#sec-3.1"}
-    - {term: "texel", en: "texture element", gloss: "贴图上的一个像素；它对应表面上的一小块区域。", home: "/3dgen-texture-mv/#sec-3.1"}
-    - {term: "烘焙", en: "baking", aka: ["反投影", "back-projection"], gloss: "把多视角图像按可见性和入射角加权写回 UV 贴图的过程。", home: "/3dgen-texture-mv/#sec-3.3"}
+    - {term: "UV 展开", en: "UV unwrapping", aka: ["UV", "UV 坐标", "贴图集"], gloss: "把三维表面切开、摊平到二维的 [0,1]² 里，每个三角形的每个角得到一个 UV 坐标，贴图按 UV 贴回表面。", home: "/uv-texture/#sec-3.1", also: ["/3dgen-texture-mv/#sec-3.1"]}
+    - {term: "接缝", en: "seam", gloss: "UV 展开时切开的边：同一条三维边在贴图里出现两次，两侧的 texel 不相邻，容易出现颜色断裂；顶点在接缝处要拆分。", home: "/uv-texture/#sec-3.1", also: ["/3dgen-texture-mv/#sec-3.1"]}
+    - {term: "texel", en: "texture element", gloss: "贴图上的一个像素；它对应表面上的一小块区域。", aka: ["texel 密度"], home: "/uv-texture/#sec-3.4", also: ["/3dgen-texture-mv/#sec-3.1"]}
+    - {term: "烘焙", en: "baking", aka: ["反投影", "back-projection"], gloss: "把某种来源（三维颜色场、顶点色、点云、高模、多视角图像）的信息写进贴图：每个 texel 找到对应的表面点，再查询来源。", home: "/uv-texture/#sec-6.1", also: ["/3dgen-texture-mv/#sec-3.3"]}
+    - {term: "LSCM", en: "least squares conformal maps", aka: ["最小二乘共形映射"], gloss: "按面积加权最小化每个三角形违反 Cauchy-Riemann 方程的平方误差，固定两点后解一个稀疏线性方程组得到 UV；保角，面积失真可能大。", home: "/uv-texture/#sec-4.2"}
+    - {term: "图块", en: "UV chart / island", aka: ["UV island", "chart", "图集", "atlas"], gloss: "UV 里连在一起的一块三角形；所有图块打包进一张图就是图集。", home: "/uv-texture/#sec-4.4"}
+    - {term: "扩边", en: "dilation / edge padding", aka: ["padding", "gutter", "dilation"], gloss: "烘焙后把每个图块的颜色向外扩几个 texel，避免双线性插值、mipmap 和压缩把背景色带进图块；扩 2^L 个 texel 保护前 L 级 mipmap。", home: "/uv-texture/#sec-5.2"}
+    - {term: "mipmap", en: "", gloss: "贴图的多级缩小版本，第 L 级每边缩小 2^L 倍，远处的表面用低级别采样。", home: "/uv-texture/#sec-5.2"}
+    - {term: "法线贴图", en: "normal map", aka: ["normal map", "高模到低模烘焙"], gloss: "把高模的表面法线烘焙进低模的贴图，渲染时代替插值法线，让平的几何表现出凹凸。", home: "/uv-texture/#sec-6.3"}
+    - {term: "切线空间", en: "tangent space", aka: ["TBN", "MikkTSpace"], gloss: "由法线、沿 u 的切线、沿 v 的副切线组成的局部坐标系；切线空间法线贴图的切线计算要和渲染器一致（MikkTSpace）。", home: "/uv-texture/#sec-6.4"}
     - {term: "CCM", en: "canonical coordinate map", aka: ["规范坐标图", "位置图"], gloss: "每个像素存它对应的表面点在物体坐标系下的三维坐标，与视角无关，作多视角贴图模型的几何条件。", home: "/3dgen-texture-mv/#sec-3.6"}
     - {term: "PBR", en: "physically based rendering", aka: ["基于物理的渲染", "PBR 材质"], gloss: "按物理规律计算表面反射的渲染方式；材质用 base color、metallic、roughness 描述，渲染器在任何光照下重新计算颜色。", home: "/3dgen-pbr/#sec-1.2"}
     - {term: "BRDF", en: "bidirectional reflectance distribution function", aka: ["双向反射分布函数"], gloss: "从一个方向来的光有多少被反射到另一个方向；PBR 里写成 Lambert 漫反射加微表面镜面反射。", home: "/3dgen-pbr/#sec-3.2"}

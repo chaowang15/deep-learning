@@ -98,6 +98,7 @@
   desc_en: "The geometry behind 3D vision: rotation representations, coordinate transforms and the camera model; the basics of character animation: skeletons, skinning (LBS, DQS), IK and retargeting; and scene representations built on them: NeRF, 3D Gaussian Splatting and triplanes. Builds on Foundations."
   posts:
     - /3d-basics/
+    - /uv-texture/
     - /3d-animation/
     - /nerf/
     - /3dgs/
