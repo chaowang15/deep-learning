@@ -1,4 +1,4 @@
-/* Transformer 结构浏览器（transformer-study 第 4.1 节）。
+/* Transformer 结构浏览器（transformer-study 第 3.1 节）。
    点选模块查看输入输出 shape、公式、代码和对应小节；带 + 的模块可以展开内部；
    “下一步”按数据流动的顺序走完一次前向：Encoder → Decoder → Generator。
    记号和代码名都以文章为准：B、S、T、d、h、d_h、d_ff、|V|，参考实现 [5] 的类名。 */
@@ -194,19 +194,19 @@
   // ---------- 文章小节链接 ----------
   // 链接文字；锚点在运行时按节号找（中英文页的节号相同，标题 id 不同）
   const SEC = {
-    "4.1": t("4.1 节 Transformer 流程图", "Section 4.1: The Transformer flow chart"),
-    "4.2.1": t("4.2.1 节 输入 Embedding", "Section 4.2.1: Input embedding"),
-    "4.2.2": t("4.2.2 节 位置编码", "Section 4.2.2: Positional encoding"),
-    "4.4": t("4.4 节 缩放点积注意力", "Section 4.4: Scaled dot-product attention"),
-    "4.5": t("4.5 节 多头注意力", "Section 4.5: Multi-head attention"),
-    "4.6": t("4.6 节 注意力之后的操作", "Section 4.6: Operations after attention"),
-    "4.7.3": t("4.7.3 节 EncoderLayer 和 Encoder", "Section 4.7.3: EncoderLayer and Encoder"),
-    "4.8.2": t("4.8.2 节 带 mask 的自注意力", "Section 4.8.2: Masked self-attention"),
-    "4.8.3": t("4.8.3 节 交叉注意力", "Section 4.8.3: Cross-attention"),
-    "4.8.4": t("4.8.4 节 Decoder 的实现", "Section 4.8.4: The Decoder implementation"),
-    "4.9": t("4.9 节 完整的 Transformer", "Section 4.9: The complete Transformer"),
-    "4.10.2": t("4.10.2 节 损失", "Section 4.10.2: The loss"),
-    "4.11": t("4.11 节 推理", "Section 4.11: Inference")
+    "3.1": t("3.1 节 Transformer 流程图", "Section 3.1: The Transformer flow chart"),
+    "3.2.1": t("3.2.1 节 输入 Embedding", "Section 3.2.1: Input embedding"),
+    "3.2.2": t("3.2.2 节 位置编码", "Section 3.2.2: Positional encoding"),
+    "3.4": t("3.4 节 缩放点积注意力", "Section 3.4: Scaled dot-product attention"),
+    "3.5": t("3.5 节 多头注意力", "Section 3.5: Multi-head attention"),
+    "3.6": t("3.6 节 注意力之后的操作", "Section 3.6: Operations after attention"),
+    "3.7.3": t("3.7.3 节 EncoderLayer 和 Encoder", "Section 3.7.3: EncoderLayer and Encoder"),
+    "3.8.2": t("3.8.2 节 带 mask 的自注意力", "Section 3.8.2: Masked self-attention"),
+    "3.8.3": t("3.8.3 节 交叉注意力", "Section 3.8.3: Cross-attention"),
+    "3.8.4": t("3.8.4 节 Decoder 的实现", "Section 3.8.4: The Decoder implementation"),
+    "3.9": t("3.9 节 完整的 Transformer", "Section 3.9: The complete Transformer"),
+    "3.10.2": t("3.10.2 节 损失", "Section 3.10.2: The loss"),
+    "3.11": t("3.11 节 推理", "Section 3.11: Inference")
   };
 
   const secIds = {};
@@ -250,7 +250,7 @@
             "The English source sentence, split into tokens and looked up in the vocabulary as integer ids. Sentences in a batch are padded to the same length with pad (id 0). Here S = 7, and the last token is a pad."),
           ins: [], outs: [{ name: "src", shape: ["B", "S"], kind: "ids", ctx: "src", tokens: SRC }],
           tex: String.raw`\text{src}\in\{0,1,\dots,|\mathcal V|-1\}^{B\times S}`,
-          code: "batch.src", sec: "4.2.1"
+          code: "batch.src", sec: "3.2.1"
         };
       case "tgt_ids":
         return {
@@ -260,7 +260,7 @@
           ins: [], outs: [{ name: "tgt", shape: ["B", "T"], kind: "ids", ctx: "tgt", tokens: TGT }],
           tex: t(String.raw`\begin{aligned}\text{输入}&:\ \texttt{tgt[:, :-1]}\\\text{目标}&:\ \texttt{tgt[:, 1:]}\end{aligned}`,
             String.raw`\begin{aligned}\text{input}&:\ \texttt{tgt[:, :-1]}\\\text{target}&:\ \texttt{tgt[:, 1:]}\end{aligned}`),
-          code: t("batch.tgt，batch.tgt_y", "batch.tgt, batch.tgt_y"), sec: "4.10.2"
+          code: t("batch.tgt，batch.tgt_y", "batch.tgt, batch.tgt_y"), sec: "3.10.2"
         };
       case "src_emb":
       case "tgt_emb":
@@ -272,7 +272,7 @@
           outs: [act("X", L)],
           tex: String.raw`X=\text{Embed}(\text{ids})\cdot\sqrt{d}`,
           code: t("Embeddings.forward：", "Embeddings.forward: ") + "self.lut(x) * math.sqrt(self.d_model)",
-          params: `|𝒱|·d = ${fmtCount(D.V * D.d)}`, sec: "4.2.1"
+          params: `|𝒱|·d = ${fmtCount(D.V * D.d)}`, sec: "3.2.1"
         };
       case "src_pe":
       case "tgt_pe":
@@ -283,7 +283,7 @@
           ins: [act("X", L)], outs: [act("X + PE", L)],
           tex: String.raw`\begin{aligned}X&=X+PE_{[:${L}]}\\PE_{(pos,2i)}&=\sin\big(pos/10000^{2i/d}\big)\\PE_{(pos,2i+1)}&=\cos\big(pos/10000^{2i/d}\big)\end{aligned}`,
           code: "PositionalEncoding.forward",
-          params: t("0（pe 是 buffer，不训练）", "0 (pe is a buffer, not trained)"), sec: "4.2.2"
+          params: t("0（pe 是 buffer，不训练）", "0 (pe is a buffer, not trained)"), sec: "3.2.2"
         };
       case "enc_layer":
         return {
@@ -296,7 +296,7 @@
           code: t("EncoderLayer、Encoder", "EncoderLayer, Encoder"),
           params: t(`每层 ${fmtCount(4 * D.d * D.d + 4 * D.d + 2 * D.d * D.d_ff + D.d_ff + D.d + 4 * D.d)}（注意力 + FFN + 2 个 LayerNorm）`,
             `${fmtCount(4 * D.d * D.d + 4 * D.d + 2 * D.d * D.d_ff + D.d_ff + D.d + 4 * D.d)} per layer (attention + FFN + 2 LayerNorms)`),
-          sec: "4.7.3"
+          sec: "3.7.3"
         };
       case "dec_layer":
         return {
@@ -309,7 +309,7 @@
           code: t("DecoderLayer、Decoder", "DecoderLayer, Decoder"),
           params: t(`每层 ${fmtCount(2 * (4 * D.d * D.d + 4 * D.d) + 2 * D.d * D.d_ff + D.d_ff + D.d + 6 * D.d)}`,
             `${fmtCount(2 * (4 * D.d * D.d + 4 * D.d) + 2 * D.d * D.d_ff + D.d_ff + D.d + 6 * D.d)} per layer`),
-          sec: "4.8.4"
+          sec: "3.8.4"
         };
       case "enc_attn":
       case "dec_attn":
@@ -325,7 +325,7 @@
           outs: [act("MultiHead(X)", L)],
           tex: String.raw`\begin{aligned}\text{MultiHead}(X)&=\text{Concat}(\text{head}_1,\dots,\text{head}_h)\,W^O\\\text{head}_i&=\text{softmax}\Big(\frac{Q_iK_i^\top}{\sqrt{d_h}}+M\Big)V_i\end{aligned}`,
           code: t("MultiHeadedAttention.forward；在层里调用 ", "MultiHeadedAttention.forward; called in the layer as ") + `self_attn(x, x, x, ${ctx === "enc" ? "mask" : "tgt_mask"})`,
-          params: mhaParams, sec: ctx === "enc" ? "4.5" : "4.8.2", expand: `attn:${ctx}`
+          params: mhaParams, sec: ctx === "enc" ? "3.5" : "3.8.2", expand: `attn:${ctx}`
         };
       case "dec_cross":
         return {
@@ -336,7 +336,7 @@
           outs: [act(t("输出", "Output"), "T")],
           tex: String.raw`\begin{aligned}Q&=xW^Q\\K&=\text{mem}\,W^K,\quad V=\text{mem}\,W^V\\\text{head}_i&=\text{softmax}\Big(\frac{Q_iK_i^\top}{\sqrt{d_h}}+M\Big)V_i\end{aligned}`,
           code: "self.src_attn(x, memory, memory, src_mask)",
-          params: mhaParams, sec: "4.8.3", expand: "attn:cross"
+          params: mhaParams, sec: "3.8.3", expand: "attn:cross"
         };
       case "enc_an1":
       case "enc_an2":
@@ -350,7 +350,7 @@
           ins: [act("X", L), act("Sublayer(X)", L)], outs: [act("LayerNorm(X + Sublayer(X))", L)],
           tex: String.raw`X=\text{LayerNorm}\big(X+\text{Sublayer}(X)\big)`,
           code: "SublayerConnection.forward",
-          params: "2d = " + fmtCount(2 * D.d) + t("（LayerNorm 的 γ、β）", " (LayerNorm γ and β)"), sec: "4.6", expand: `addnorm:${ctx}`
+          params: "2d = " + fmtCount(2 * D.d) + t("（LayerNorm 的 γ、β）", " (LayerNorm γ and β)"), sec: "3.6", expand: `addnorm:${ctx}`
         };
       case "enc_ffn":
       case "dec_ffn":
@@ -361,7 +361,7 @@
           ins: [act("X", L)], outs: [act("FFN(X)", L)],
           tex: String.raw`\text{FFN}(x)=\max(0,\,xW_1+b_1)\,W_2+b_2`,
           code: t("PositionwiseFeedForward.forward：", "PositionwiseFeedForward.forward: ") + "self.w_2(self.dropout(self.w_1(x).relu()))",
-          params: ffnParams, sec: "4.6", expand: `ffn:${ctx}`
+          params: ffnParams, sec: "3.6", expand: `ffn:${ctx}`
         };
       case "enc_norm":
         return {
@@ -370,7 +370,7 @@
             "The reference implementation is Pre-LN, so the sum after each residual connection is not normalized; one more LayerNorm is added after the L layers. Its output is called memory, and the cross-attention in every Decoder layer computes K and V from it."),
           ins: [act("X", "S")], outs: [act("memory", "S")],
           tex: String.raw`\text{memory}=\text{LayerNorm}(X)`,
-          code: t("Encoder.forward 末尾的 self.norm(x)", "self.norm(x) at the end of Encoder.forward"), params: "2d = " + fmtCount(2 * D.d), sec: "4.7.3"
+          code: t("Encoder.forward 末尾的 self.norm(x)", "self.norm(x) at the end of Encoder.forward"), params: "2d = " + fmtCount(2 * D.d), sec: "3.7.3"
         };
       case "dec_norm":
         return {
@@ -378,7 +378,7 @@
           desc: t("和 Encoder 一样，Pre-LN 需要在 L 层之后补一层 LayerNorm。", "As in the Encoder, Pre-LN needs one more LayerNorm after the L layers."),
           ins: [act("x", "T")], outs: [act("x", "T")],
           tex: String.raw`x=\text{LayerNorm}(x)`,
-          code: t("Decoder.forward 末尾的 self.norm(x)", "self.norm(x) at the end of Decoder.forward"), params: "2d = " + fmtCount(2 * D.d), sec: "4.8.4"
+          code: t("Decoder.forward 末尾的 self.norm(x)", "self.norm(x) at the end of Decoder.forward"), params: "2d = " + fmtCount(2 * D.d), sec: "3.8.4"
         };
       case "gen_proj":
         return {
@@ -388,17 +388,17 @@
           ins: [act("x", "T")], outs: [{ name: "logits", shape: ["B", "T", "V"], kind: "probs" }],
           tex: String.raw`\text{logits}=x\,W_{\text{proj}}+b`,
           code: t("Generator：", "Generator: ") + "self.proj = nn.Linear(d_model, vocab)",
-          params: `d·|𝒱| + |𝒱| = ${fmtCount(D.d * D.V + D.V)}`, sec: "4.9"
+          params: `d·|𝒱| + |𝒱| = ${fmtCount(D.d * D.V + D.V)}`, sec: "3.9"
         };
       case "gen_softmax":
         return {
           title: "log_softmax", en: "Generator", kind: "softmax",
-          desc: t("在词表维上做 log_softmax，得到每个位置在整个词表上的 log 概率。训练时它和 label smoothing 后的目标分布算 KL 散度（4.10 节）。",
-            "log_softmax over the vocabulary dimension gives each position's log probabilities over the whole vocabulary. During training, the loss is the KL divergence between them and the label-smoothed target distribution (Section 4.10)."),
+          desc: t("在词表维上做 log_softmax，得到每个位置在整个词表上的 log 概率。训练时它和 label smoothing 后的目标分布算 KL 散度（3.10 节）。",
+            "log_softmax over the vocabulary dimension gives each position's log probabilities over the whole vocabulary. During training, the loss is the KL divergence between them and the label-smoothed target distribution (Section 3.10)."),
           ins: [{ name: "logits", shape: ["B", "T", "V"], kind: "probs" }],
           outs: [{ name: t("log 概率", "log probs"), shape: ["B", "T", "V"], kind: "probs" }],
           tex: String.raw`\begin{aligned}&\log p(y_{t+1}\mid y_{\le t},\text{src})\\&\quad=\log\text{softmax}(\text{logits})\end{aligned}`,
-          code: "F.log_softmax(self.proj(x), dim=-1)", params: "0", sec: "4.9"
+          code: "F.log_softmax(self.proj(x), dim=-1)", params: "0", sec: "3.9"
         };
       case "out":
         return {
@@ -409,16 +409,16 @@
           outs: [{ name: t("目标 tgt[:, 1:]", "target tgt[:, 1:]"), shape: ["B", "T"], kind: "ids", ctx: "tgt", tokens: NEXT }],
           tex: t(String.raw`\begin{aligned}\text{训练}&:\ \mathcal L=\textstyle\sum_t \mathrm{KL}\big(y'_t\,\Vert\,p_t\big)\\\text{推理}&:\ \hat y=\arg\max\, p_{\text{last}}\end{aligned}`,
             String.raw`\begin{aligned}\text{training}&:\ \mathcal L=\textstyle\sum_t \mathrm{KL}\big(y'_t\,\Vert\,p_t\big)\\\text{inference}&:\ \hat y=\arg\max\, p_{\text{last}}\end{aligned}`),
-          code: t("SimpleLossCompute、evaluate", "SimpleLossCompute, evaluate"), sec: "4.11"
+          code: t("SimpleLossCompute、evaluate", "SimpleLossCompute, evaluate"), sec: "3.11"
         };
 
       // ----- 注意力内部（ctx = enc / dec / cross） -----
       case "in_x":
         return ctx === "cross"
-          ? { title: t("x：Decoder 一侧", "x: the Decoder side"), en: t("query 的来源", "source of the query"), kind: "io", desc: t("Decoder 上一个子层（带 mask 的自注意力 + Add & Norm）的输出，只用来算 Q。", "The output of the previous Decoder sublayer (masked self-attention + Add & Norm); it is used only to compute Q."), ins: [], outs: [act("x", "T")], tex: String.raw`x\in\mathbb R^{B\times T\times d}`, code: t("src_attn(x, memory, memory, src_mask) 的第一个参数", "first argument of src_attn(x, memory, memory, src_mask)"), sec: "4.8.3" }
-          : { title: t("X：子层的输入", "X: input to the sublayer"), en: "query = key = value", kind: "io", desc: t(`自注意力里 Q、K、V 来自同一个张量：${side} 上一层的输出（第 1 层是 embedding 加位置编码）。`, `In self-attention, Q, K and V come from the same tensor: the output of the previous ${side} layer (for layer 1, the embedding plus positional encoding).`), ins: [], outs: [act("X", L)], tex: String.raw`X\in\mathbb R^{B\times ${L}\times d}`, code: `self_attn(x, x, x, ${ctx === "enc" ? "mask" : "tgt_mask"})`, sec: "4.4" };
+          ? { title: t("x：Decoder 一侧", "x: the Decoder side"), en: t("query 的来源", "source of the query"), kind: "io", desc: t("Decoder 上一个子层（带 mask 的自注意力 + Add & Norm）的输出，只用来算 Q。", "The output of the previous Decoder sublayer (masked self-attention + Add & Norm); it is used only to compute Q."), ins: [], outs: [act("x", "T")], tex: String.raw`x\in\mathbb R^{B\times T\times d}`, code: t("src_attn(x, memory, memory, src_mask) 的第一个参数", "first argument of src_attn(x, memory, memory, src_mask)"), sec: "3.8.3" }
+          : { title: t("X：子层的输入", "X: input to the sublayer"), en: "query = key = value", kind: "io", desc: t(`自注意力里 Q、K、V 来自同一个张量：${side} 上一层的输出（第 1 层是 embedding 加位置编码）。`, `In self-attention, Q, K and V come from the same tensor: the output of the previous ${side} layer (for layer 1, the embedding plus positional encoding).`), ins: [], outs: [act("X", L)], tex: String.raw`X\in\mathbb R^{B\times ${L}\times d}`, code: `self_attn(x, x, x, ${ctx === "enc" ? "mask" : "tgt_mask"})`, sec: "3.4" };
       case "in_mem":
-        return { title: t("memory：Encoder 的输出", "memory: the Encoder output"), en: t("key、value 的来源", "source of the keys and values"), kind: "io", desc: t("Encoder 最后一层 LayerNorm 的输出。每一层 Decoder 的交叉注意力都用同一个 memory，Encoder 只算一次。", "The output of the Encoder's final LayerNorm. The cross-attention in every Decoder layer uses the same memory, so the Encoder runs only once."), ins: [], outs: [act("memory", "S")], tex: String.raw`\text{memory}\in\mathbb R^{B\times S\times d}`, code: "Transformer.encode(src, src_mask)", sec: "4.8.3" };
+        return { title: t("memory：Encoder 的输出", "memory: the Encoder output"), en: t("key、value 的来源", "source of the keys and values"), kind: "io", desc: t("Encoder 最后一层 LayerNorm 的输出。每一层 Decoder 的交叉注意力都用同一个 memory，Encoder 只算一次。", "The output of the Encoder's final LayerNorm. The cross-attention in every Decoder layer uses the same memory, so the Encoder runs only once."), ins: [], outs: [act("memory", "S")], tex: String.raw`\text{memory}\in\mathbb R^{B\times S\times d}`, code: "Transformer.encode(src, src_mask)", sec: "3.8.3" };
       case "q_proj":
       case "k_proj":
       case "v_proj": {
@@ -433,7 +433,7 @@
           ins: [act(from, len)], outs: [act(which, len)],
           tex: String.raw`${which}=${from === "memory" ? String.raw`\text{memory}\,` : from}W^{${which}},\qquad W^{${which}}\in\mathbb R^{d\times d}`,
           code: `self.linears[${idx}](${which === "Q" ? "query" : which === "K" ? "key" : "value"})`,
-          params: `d² + d = ${fmtCount(D.d * D.d + D.d)}`, sec: "4.4"
+          params: `d² + d = ${fmtCount(D.d * D.d + D.d)}`, sec: "3.4"
         };
       }
       case "q_split":
@@ -448,7 +448,7 @@
           ins: [act(which, len)],
           outs: [{ name: t(`${which}（多头）`, `${which} (heads)`), shape: ["B", "h", len, "d_h"], kind: "heads" }],
           tex: String.raw`(B,${len},d)\to(B,${len},h,d_h)\to(B,h,${len},d_h)`,
-          code: ".view(batch_size, -1, self.h, self.d_k).transpose(1, 2)", params: "0", sec: "4.5"
+          code: ".view(batch_size, -1, self.h, self.d_k).transpose(1, 2)", params: "0", sec: "3.5"
         };
       }
       case "qk":
@@ -459,7 +459,7 @@
           ins: [{ name: "Q", shape: ["B", "h", L, "d_h"], kind: "heads" }, { name: "K", shape: ["B", "h", Lk, "d_h"], kind: "heads" }],
           outs: [{ name: "Scores", shape: ["B", "h", L, Lk], kind: "scores", ctx }],
           tex: String.raw`\text{Scores}=QK^\top`,
-          code: "torch.matmul(query, key.transpose(-2, -1))", params: "0", sec: "4.4"
+          code: "torch.matmul(query, key.transpose(-2, -1))", params: "0", sec: "3.4"
         };
       case "scale":
         return {
@@ -469,7 +469,7 @@
           ins: [{ name: "Scores", shape: ["B", "h", L, Lk], kind: "scores", ctx }],
           outs: [{ name: "Scores / √dₕ", shape: ["B", "h", L, Lk], kind: "scores", ctx }],
           tex: String.raw`\text{Scores}=\frac{QK^\top}{\sqrt{d_h}}`,
-          code: "/ math.sqrt(d_k)", params: "0", sec: "4.4"
+          code: "/ math.sqrt(d_k)", params: "0", sec: "3.4"
         };
       case "mask":
       case "mask_in":
@@ -485,7 +485,7 @@
           tex: t(String.raw`\text{Scores}+M,\qquad M_{ij}=\begin{cases}0 & \text{允许}\\-\infty & \text{屏蔽}\end{cases}`,
             String.raw`\text{Scores}+M,\qquad M_{ij}=\begin{cases}0 & \text{allowed}\\-\infty & \text{masked}\end{cases}`),
           code: "scores.masked_fill(mask == 0, -1e9)" + (ctx === "dec" ? t("；mask 来自 make_std_mask", "; mask comes from make_std_mask") : t("；", "; ") + "src_mask = (src != pad).unsqueeze(-2)"),
-          params: "0", sec: ctx === "dec" ? "4.8.2" : "4.4"
+          params: "0", sec: ctx === "dec" ? "3.8.2" : "3.4"
         };
       case "softmax":
         return {
@@ -495,7 +495,7 @@
           ins: [{ name: "Scores + M", shape: ["B", "h", L, Lk], kind: "masked", ctx }],
           outs: [{ name: "A", shape: ["B", "h", L, Lk], kind: "attn", ctx }],
           tex: String.raw`A=\text{softmax}(\text{Scores}+M),\qquad \textstyle\sum_j A_{ij}=1`,
-          code: "p_attn = scores.softmax(dim=-1)", params: "0", sec: "4.4"
+          code: "p_attn = scores.softmax(dim=-1)", params: "0", sec: "3.4"
         };
       case "av":
         return {
@@ -505,7 +505,7 @@
           ins: [{ name: "A", shape: ["B", "h", L, Lk], kind: "attn", ctx }, { name: "V", shape: ["B", "h", Lk, "d_h"], kind: "heads" }],
           outs: [{ name: "head₁ … headₕ", shape: ["B", "h", L, "d_h"], kind: "heads" }],
           tex: String.raw`\text{head}_i=A_iV_i`,
-          code: "torch.matmul(p_attn, value)", params: "0", sec: "4.4"
+          code: "torch.matmul(p_attn, value)", params: "0", sec: "3.4"
         };
       case "concat":
         return {
@@ -515,7 +515,7 @@
           ins: [{ name: "head₁ … headₕ", shape: ["B", "h", L, "d_h"], kind: "heads" }],
           outs: [act("Concat", L)],
           tex: String.raw`(B,h,${L},d_h)\to(B,${L},h,d_h)\to(B,${L},d)`,
-          code: "x.transpose(1, 2).contiguous().view(batch_size, -1, self.h * self.d_k)", params: "0", sec: "4.5"
+          code: "x.transpose(1, 2).contiguous().view(batch_size, -1, self.h * self.d_k)", params: "0", sec: "3.5"
         };
       case "o_proj":
         return {
@@ -524,34 +524,34 @@
             "A d×d Linear that mixes information across the heads; the output has the same shape as the attention input, so the residual addition works."),
           ins: [act("Concat", L)], outs: [act("MultiHead", L)],
           tex: String.raw`\begin{aligned}&\text{Concat}(\text{head}_1,\dots,\text{head}_h)\,W^O\\&W^O\in\mathbb R^{d\times d}\end{aligned}`,
-          code: "self.linears[-1](x)", params: `d² + d = ${fmtCount(D.d * D.d + D.d)}`, sec: "4.5"
+          code: "self.linears[-1](x)", params: `d² + d = ${fmtCount(D.d * D.d + D.d)}`, sec: "3.5"
         };
       case "a_out":
-        return { title: t("注意力的输出", "Attention output"), en: "output", kind: "io", desc: t("形状和输入 X 相同，接下来进入 Add & Norm。", "Same shape as the input X; next comes Add & Norm."), ins: [], outs: [act("MultiHead", L)], tex: String.raw`\in\mathbb R^{B\times ${L}\times d}`, code: t("MultiHeadedAttention.forward 的返回值", "return value of MultiHeadedAttention.forward"), sec: "4.5" };
+        return { title: t("注意力的输出", "Attention output"), en: "output", kind: "io", desc: t("形状和输入 X 相同，接下来进入 Add & Norm。", "Same shape as the input X; next comes Add & Norm."), ins: [], outs: [act("MultiHead", L)], tex: String.raw`\in\mathbb R^{B\times ${L}\times d}`, code: t("MultiHeadedAttention.forward 的返回值", "return value of MultiHeadedAttention.forward"), sec: "3.5" };
 
       // ----- FFN 内部 -----
       case "f_in":
-        return { title: t("FFN 的输入", "FFN input"), en: "x", kind: "io", desc: t("上一个 Add & Norm 的输出，每个 token 一个 d 维向量。", "The output of the previous Add & Norm: one d-dimensional vector per token."), ins: [], outs: [act("x", L)], tex: String.raw`x\in\mathbb R^{B\times ${L}\times d}`, code: "PositionwiseFeedForward.forward(x)", sec: "4.6" };
+        return { title: t("FFN 的输入", "FFN input"), en: "x", kind: "io", desc: t("上一个 Add & Norm 的输出，每个 token 一个 d 维向量。", "The output of the previous Add & Norm: one d-dimensional vector per token."), ins: [], outs: [act("x", L)], tex: String.raw`x\in\mathbb R^{B\times ${L}\times d}`, code: "PositionwiseFeedForward.forward(x)", sec: "3.6" };
       case "w1":
-        return { title: t("Linear W₁：升维", "Linear W₁: expand"), en: "w_1", kind: "linear", desc: t(`把每个 token 从 d = ${D.d} 维升到 d<sub>ff</sub> = 4d = ${D.d_ff} 维，给逐位置的非线性变换更大的容量。`, `Expands each token from d = ${D.d} to d<sub>ff</sub> = 4d = ${D.d_ff} dimensions, giving the position-wise nonlinear transform more capacity.`), ins: [act("x", L)], outs: [{ name: "xW₁ + b₁", shape: ["B", L, "d_ff"], kind: "wide" }], tex: String.raw`xW_1+b_1,\qquad W_1\in\mathbb R^{d\times d_{ff}}`, code: "self.w_1 = nn.Linear(d_model, d_ff)", params: `d·d<sub>ff</sub> + d<sub>ff</sub> = ${fmtCount(D.d * D.d_ff + D.d_ff)}`, sec: "4.6" };
+        return { title: t("Linear W₁：升维", "Linear W₁: expand"), en: "w_1", kind: "linear", desc: t(`把每个 token 从 d = ${D.d} 维升到 d<sub>ff</sub> = 4d = ${D.d_ff} 维，给逐位置的非线性变换更大的容量。`, `Expands each token from d = ${D.d} to d<sub>ff</sub> = 4d = ${D.d_ff} dimensions, giving the position-wise nonlinear transform more capacity.`), ins: [act("x", L)], outs: [{ name: "xW₁ + b₁", shape: ["B", L, "d_ff"], kind: "wide" }], tex: String.raw`xW_1+b_1,\qquad W_1\in\mathbb R^{d\times d_{ff}}`, code: "self.w_1 = nn.Linear(d_model, d_ff)", params: `d·d<sub>ff</sub> + d<sub>ff</sub> = ${fmtCount(D.d * D.d_ff + D.d_ff)}`, sec: "3.6" };
       case "relu":
-        return { title: t("ReLU（+ dropout）", "ReLU (+ dropout)"), en: "relu", kind: "op", desc: t("逐元素 max(0, ·)。参考实现在 ReLU 之后还有一个 dropout，图里省略。", "Element-wise max(0, ·). The reference implementation also applies a dropout after the ReLU, omitted in the diagram."), ins: [{ name: "xW₁ + b₁", shape: ["B", L, "d_ff"], kind: "wide" }], outs: [{ name: "max(0, ·)", shape: ["B", L, "d_ff"], kind: "wide" }], tex: String.raw`\max(0,\,xW_1+b_1)`, code: t("self.w_1(x).relu()，self.dropout(...)", "self.w_1(x).relu(), self.dropout(...)"), params: "0", sec: "4.6" };
+        return { title: t("ReLU（+ dropout）", "ReLU (+ dropout)"), en: "relu", kind: "op", desc: t("逐元素 max(0, ·)。参考实现在 ReLU 之后还有一个 dropout，图里省略。", "Element-wise max(0, ·). The reference implementation also applies a dropout after the ReLU, omitted in the diagram."), ins: [{ name: "xW₁ + b₁", shape: ["B", L, "d_ff"], kind: "wide" }], outs: [{ name: "max(0, ·)", shape: ["B", L, "d_ff"], kind: "wide" }], tex: String.raw`\max(0,\,xW_1+b_1)`, code: t("self.w_1(x).relu()，self.dropout(...)", "self.w_1(x).relu(), self.dropout(...)"), params: "0", sec: "3.6" };
       case "w2":
-        return { title: t("Linear W₂：降回 d 维", "Linear W₂: back to d"), en: "w_2", kind: "linear", desc: t("降回 d 维，FFN 的输出和输入形状相同，可以做残差相加。", "Projects back to d dimensions, so the FFN output has the same shape as its input and the residual addition works."), ins: [{ name: "max(0, ·)", shape: ["B", L, "d_ff"], kind: "wide" }], outs: [act("FFN(x)", L)], tex: String.raw`\begin{aligned}&\max(0,\,xW_1+b_1)\,W_2+b_2\\&W_2\in\mathbb R^{d_{ff}\times d}\end{aligned}`, code: "self.w_2 = nn.Linear(d_ff, d_model)", params: `d<sub>ff</sub>·d + d = ${fmtCount(D.d_ff * D.d + D.d)}`, sec: "4.6" };
+        return { title: t("Linear W₂：降回 d 维", "Linear W₂: back to d"), en: "w_2", kind: "linear", desc: t("降回 d 维，FFN 的输出和输入形状相同，可以做残差相加。", "Projects back to d dimensions, so the FFN output has the same shape as its input and the residual addition works."), ins: [{ name: "max(0, ·)", shape: ["B", L, "d_ff"], kind: "wide" }], outs: [act("FFN(x)", L)], tex: String.raw`\begin{aligned}&\max(0,\,xW_1+b_1)\,W_2+b_2\\&W_2\in\mathbb R^{d_{ff}\times d}\end{aligned}`, code: "self.w_2 = nn.Linear(d_ff, d_model)", params: `d<sub>ff</sub>·d + d = ${fmtCount(D.d_ff * D.d + D.d)}`, sec: "3.6" };
       case "f_out":
-        return { title: t("FFN 的输出", "FFN output"), en: "output", kind: "io", desc: t("接下来进入 Add & Norm。", "Next comes Add & Norm."), ins: [], outs: [act("FFN(x)", L)], tex: String.raw`\in\mathbb R^{B\times ${L}\times d}`, code: t("PositionwiseFeedForward.forward 的返回值", "return value of PositionwiseFeedForward.forward"), sec: "4.6" };
+        return { title: t("FFN 的输出", "FFN output"), en: "output", kind: "io", desc: t("接下来进入 Add & Norm。", "Next comes Add & Norm."), ins: [], outs: [act("FFN(x)", L)], tex: String.raw`\in\mathbb R^{B\times ${L}\times d}`, code: t("PositionwiseFeedForward.forward 的返回值", "return value of PositionwiseFeedForward.forward"), sec: "3.6" };
 
       // ----- Add & Norm 内部 -----
       case "n_res":
-        return { title: t("残差：子层的输入 X", "Residual: the sublayer input X"), en: "residual", kind: "io", desc: t("子层的输入不经过任何变换，直接送到加号（残差连接）。", "The sublayer input goes straight to the addition without any transform (residual connection)."), ins: [], outs: [act("X", L)], tex: "X", code: t("SublayerConnection.forward 的参数 x", "argument x of SublayerConnection.forward"), sec: "4.6" };
+        return { title: t("残差：子层的输入 X", "Residual: the sublayer input X"), en: "residual", kind: "io", desc: t("子层的输入不经过任何变换，直接送到加号（残差连接）。", "The sublayer input goes straight to the addition without any transform (residual connection)."), ins: [], outs: [act("X", L)], tex: "X", code: t("SublayerConnection.forward 的参数 x", "argument x of SublayerConnection.forward"), sec: "3.6" };
       case "n_sub":
-        return { title: t("子层的输出", "Sublayer output"), en: "Sublayer(X)", kind: "io", desc: t("多头注意力或 FFN 的输出，形状和 X 相同。参考实现在相加之前还有一个 dropout。", "The output of multi-head attention or the FFN, with the same shape as X. The reference implementation applies a dropout before the addition."), ins: [], outs: [act("Sublayer(X)", L)], tex: String.raw`\text{Sublayer}(X)`, code: "self.dropout(sublayer(...))", sec: "4.6" };
+        return { title: t("子层的输出", "Sublayer output"), en: "Sublayer(X)", kind: "io", desc: t("多头注意力或 FFN 的输出，形状和 X 相同。参考实现在相加之前还有一个 dropout。", "The output of multi-head attention or the FFN, with the same shape as X. The reference implementation applies a dropout before the addition."), ins: [], outs: [act("Sublayer(X)", L)], tex: String.raw`\text{Sublayer}(X)`, code: "self.dropout(sublayer(...))", sec: "3.6" };
       case "add":
-        return { title: t("残差相加", "Residual addition"), en: "Add", kind: "op", desc: t("逐元素相加。梯度可以沿这条“捷径”直接传回前面的层。", "Element-wise addition. Gradients can flow straight back to earlier layers along this shortcut."), ins: [act("X", L), act("Sublayer(X)", L)], outs: [act("X + Sublayer(X)", L)], tex: String.raw`X+\text{Sublayer}(X)`, code: "x + self.dropout(sublayer(self.norm(x)))", params: "0", sec: "4.6" };
+        return { title: t("残差相加", "Residual addition"), en: "Add", kind: "op", desc: t("逐元素相加。梯度可以沿这条“捷径”直接传回前面的层。", "Element-wise addition. Gradients can flow straight back to earlier layers along this shortcut."), ins: [act("X", L), act("Sublayer(X)", L)], outs: [act("X + Sublayer(X)", L)], tex: String.raw`X+\text{Sublayer}(X)`, code: "x + self.dropout(sublayer(self.norm(x)))", params: "0", sec: "3.6" };
       case "ln":
-        return { title: "LayerNorm", en: "Norm", kind: "norm", desc: t(`对每个 token 的 d 维向量单独减均值、除以标准差，再乘 γ 加 β。统计量不依赖 batch，训练和推理一致（四种归一化的对比见<a href='${NN_NORM_HREF}'>神经网络基础第 10.1 节</a>的交互图）。`, `Subtracts the mean of each token's d-dimensional vector, divides by its standard deviation, then multiplies by γ and adds β. The statistics do not depend on the batch, so training and inference behave the same (four kinds of normalization are compared in the interactive figure in <a href='${NN_NORM_HREF}'>Section 10.1 of the neural network basics post</a>).`), ins: [act("X + Sublayer(X)", L)], outs: [act(t("输出", "Output"), L)], tex: t(String.raw`\begin{aligned}&\text{LN}(x)=\gamma\odot\frac{x-\mu}{\sqrt{\sigma^2+\epsilon}}+\beta\\&\mu,\sigma^2\ \text{在每个 token 的 } d \text{ 维上统计}\end{aligned}`, String.raw`\begin{aligned}&\text{LN}(x)=\gamma\odot\frac{x-\mu}{\sqrt{\sigma^2+\epsilon}}+\beta\\&\mu,\sigma^2\ \text{over the } d \text{ dims of each token}\end{aligned}`), code: t("LayerNorm（参考实现自己写的类，作用同 nn.LayerNorm(d)）", "LayerNorm (the reference implementation's own class, same as nn.LayerNorm(d))"), params: "2d = " + fmtCount(2 * D.d), sec: "4.6" };
+        return { title: "LayerNorm", en: "Norm", kind: "norm", desc: t(`对每个 token 的 d 维向量单独减均值、除以标准差，再乘 γ 加 β。统计量不依赖 batch，训练和推理一致（四种归一化的对比见<a href='${NN_NORM_HREF}'>神经网络基础第 10.1 节</a>的交互图）。`, `Subtracts the mean of each token's d-dimensional vector, divides by its standard deviation, then multiplies by γ and adds β. The statistics do not depend on the batch, so training and inference behave the same (four kinds of normalization are compared in the interactive figure in <a href='${NN_NORM_HREF}'>Section 10.1 of the neural network basics post</a>).`), ins: [act("X + Sublayer(X)", L)], outs: [act(t("输出", "Output"), L)], tex: t(String.raw`\begin{aligned}&\text{LN}(x)=\gamma\odot\frac{x-\mu}{\sqrt{\sigma^2+\epsilon}}+\beta\\&\mu,\sigma^2\ \text{在每个 token 的 } d \text{ 维上统计}\end{aligned}`, String.raw`\begin{aligned}&\text{LN}(x)=\gamma\odot\frac{x-\mu}{\sqrt{\sigma^2+\epsilon}}+\beta\\&\mu,\sigma^2\ \text{over the } d \text{ dims of each token}\end{aligned}`), code: t("LayerNorm（参考实现自己写的类，作用同 nn.LayerNorm(d)）", "LayerNorm (the reference implementation's own class, same as nn.LayerNorm(d))"), params: "2d = " + fmtCount(2 * D.d), sec: "3.6" };
       case "n_out":
-        return { title: t("Add & Norm 的输出", "Add & Norm output"), en: "output", kind: "io", desc: t("送进下一个子层或下一层。", "Goes to the next sublayer or the next layer."), ins: [], outs: [act(t("输出", "Output"), L)], tex: String.raw`\in\mathbb R^{B\times ${L}\times d}`, code: t("SublayerConnection.forward 的返回值", "return value of SublayerConnection.forward"), sec: "4.6" };
+        return { title: t("Add & Norm 的输出", "Add & Norm output"), en: "output", kind: "io", desc: t("送进下一个子层或下一层。", "Goes to the next sublayer or the next layer."), ins: [], outs: [act(t("输出", "Output"), L)], tex: String.raw`\in\mathbb R^{B\times ${L}\times d}`, code: t("SublayerConnection.forward 的返回值", "return value of SublayerConnection.forward"), sec: "3.6" };
       default:
         return null;
     }
