@@ -29,7 +29,7 @@ $$
 x_t = (1-t)\,x_0 + t\,\epsilon,\qquad \mathcal{L} = \mathbb{E}\,\big\lVert v_\theta(x_t, t) - (\epsilon - x_0)\big\rVert^2
 $$
 
-That is, draw a straight line between the data and the noise, and have the network predict the velocity of motion along the line. Stable Diffusion 3 (see [the overall flow in the Stable Diffusion post](/deep-learning/stable-diffusion/)), FLUX, and video models such as Movie Gen, Wan and HunyuanVideo are all trained with this objective.
+That is, draw a straight line between the data and the noise, and have the network predict the velocity of motion along the line. Stable Diffusion 3 (see [the overall flow in the Stable Diffusion post](/deep-learning/en/stable-diffusion/)), FLUX, and video models such as Movie Gen, Wan and HunyuanVideo are all trained with this objective.
 
 The notation in this post is consistent with the earlier diffusion series: **$$t = 0$$ is data and $$t = 1$$ is noise**, and generation goes from $$t = 1$$ to $$t = 0$$. This is the same as the SD3 paper, but the opposite direction to the two original papers on flow matching and rectified flow; [Section 1](#1-notation) gives a comparison table.
 
@@ -706,8 +706,8 @@ FLUX uses the same function, written $$t' = e^{\mu}/(e^{\mu} + (1/t - 1))$$, i.e
 
 ### 8.3 Other points
 
-- **Backbone.** SD3 and FLUX both replace the U-Net with a Transformer (MM-DiT, see [the DiT post, Section 8](/deep-learning/dit/#8-后续发展) and [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#41-the-transformer-flow-chart)), where text tokens and image tokens interact in the same attention. Flow matching decides only the training objective and the sampling method, and is independent of the network architecture; the Tiny U-Net of this post can be replaced by any network that takes $$x_t, t$$ and outputs a velocity of the same shape.
-- **Latent space.** As in [LDM](/deep-learning/latent-diffusion/), $$x_0$$ is the latent of an autoencoder (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)), not pixels. The latent of SD3 has 16 channels (SD 1.5 has 4).
+- **Backbone.** SD3 and FLUX both replace the U-Net with a Transformer (MM-DiT, see [the DiT post, Section 8](/deep-learning/en/dit/#8-further-developments) and [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#41-the-transformer-flow-chart)), where text tokens and image tokens interact in the same attention. Flow matching decides only the training objective and the sampling method, and is independent of the network architecture; the Tiny U-Net of this post can be replaced by any network that takes $$x_t, t$$ and outputs a velocity of the same shape.
+- **Latent space.** As in [LDM](/deep-learning/en/latent-diffusion/), $$x_0$$ is the latent of an autoencoder (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)), not pixels. The latent of SD3 has 16 channels (SD 1.5 has 4).
 - **Sampling steps.** SD3 uses 28 Euler steps by default; on a linear path this is 28 DDIM steps ([Section 5.4](#54-on-a-linear-path-one-euler-step-is-one-ddim-step)).
 - **Guidance distillation.** FLUX.1-dev distills the CFG $$w$$ into the network as an input (like the time $$t$$), so only one network call per step is needed instead of two; FLUX.1-schnell is distilled further to 1–4 steps.
 

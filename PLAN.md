@@ -113,6 +113,10 @@
 | generative-models-2-gan | `toy_8gaussians.png` | 图在 `code/gan/toy_exp.py` 末尾顺带画出 | `FIG_LANG=en python code/gan/toy_exp.py`；它会重写 `assets/generative-models-2-gan/toy_results.json`，跑完用 `git checkout` 还原 json |
 | flow-matching | `toy_paths.png`、`toy_steps.png` | `code/flow/toy_exp.py`（二维玩具实验，读 `/tmp/flow_toy.pt`） | `FIG_LANG=en python code/flow/toy_figs.py` |
 | flow-matching | `fmnist_steps.png`、`fmnist_solvers.png`、`fmnist_curve.png` | `code/flow/fmnist_fm.py`（读 `/tmp/flow_fmnist.pt`；`fmnist_curve` 只读 `fmnist_train.json`，但在同一个脚本里） | `FIG_LANG=en python code/flow/fmnist_figs.py`；它会重写 `assets/flow-matching/fmnist_results.json`，跑完用 `git checkout` 还原 |
+| score-sde | `toy_langevin.png`、`toy_score_error.png`、`toy_samplers.png`、`toy_paths.png` | `code/score/toy_exp.py`（写 `/tmp/score_e1.pt`、`/tmp/score_paths.pt`） | `FIG_LANG=en python code/score/toy_figs.py` |
+| score-sde | `fmnist_eta.png`、`fmnist_grid.png` | `code/dit/train_unet_cont.py`（`/tmp/unet_cont.pt`）和 FashionMNIST 分类器（`/tmp/fmnist_clf.pt`） | `FIG_LANG=en python code/score/fmnist_sde.py`；它会重写 `fmnist_results.json`，跑完用 `git checkout` 还原 |
+| vit-clip | `pos_embed_sim.png`、`clip_retrieval.png`、`clip_zeroshot_matrix.png` | `code/vitclip/exp_data_size.py`、`exp_clip.py`（各约 4 分钟 CPU，写 `/tmp/vit_60000.pt`、`/tmp/clip_tiny.pt`） | `FIG_LANG=en python code/vitclip/figs.py`；它会重写 `pos_embed_stats.json`，跑完用 `git checkout` 还原。`data_size`、`clip_curves` 的英文版已生成 |
+| dit | `dit_vs_unet.png`、`dit_curves.png`、`dit_longer.png`、`dit_vs_unet_7500.png`、`dit_curves_7500.png` | `code/dit/` 的训练脚本（`/tmp/dit_*.pt`），以及上面的 `unet_cont.pt`、`flow_fmnist.pt`、`fmnist_clf.pt` | `FIG_LANG=en python code/dit/eval_figs.py`、`eval_longer.py`、`eval_7500.py`；会重写 `eval_results.json`，跑完用 `git checkout` 还原 |
 
 ## 需要重画或替换的图
 

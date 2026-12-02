@@ -21,7 +21,7 @@ description: "How generative models are evaluated: Inception Score, FID, KID, im
 
 # Evaluating generative models: FID, IS, precision and recall
 
-Earlier posts kept citing one number when comparing generative models: FID. [The GAN post](/deep-learning/en/generative-models-2-gan/) uses it to compare GAN variants, [the LDM post](/deep-learning/en/latent-diffusion/) uses it to pick the downsampling factor, [the DiT post](/deep-learning/en/dit/) uses it to draw scaling curves, and [the consistency models post](/deep-learning/en/consistency-models/) uses it to compare one-step generation quality. This post is about those metrics themselves: what they measure, where the formulas come from, how to code them, and when they give misleading conclusions.
+Earlier posts kept citing one number when comparing generative models: FID. [The GAN post](/deep-learning/en/generative-models-2-gan/) uses it to compare GAN variants, [the LDM post](/deep-learning/en/latent-diffusion/) uses it to pick the downsampling factor, [the DiT post](/deep-learning/en/dit/) uses it to draw scaling curves, and [the consistency models post](/deep-learning/consistency-models/) uses it to compare one-step generation quality. This post is about those metrics themselves: what they measure, where the formulas come from, how to code them, and when they give misleading conclusions.
 
 | Metric | Compares | Better | In one sentence |
 |---|---|---|---|
@@ -57,11 +57,11 @@ This section introduces the basic concepts used in the rest of the post.
 
 ### Prerequisites
 
-- **Expectation, covariance and the Gaussian distribution**: see [the math foundations post, Section 3](/deep-learning/en/math-foundation/#sec-3) and [Section 4](/deep-learning/en/math-foundation/#sec-4).
-- **KL divergence**: see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#sec-6.2).
-- **Softmax and classifiers**: see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#sec-3.1).
-- **Wasserstein distance**: the minimum cost of "moving" one distribution into another; see [the GAN post, Section 5.2](/deep-learning/en/generative-models-2-gan/#sec-5.2).
-- **CLIP**: a dual encoder that maps images and text into the same vector space; see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#sec-3).
+- **Expectation, covariance and the Gaussian distribution**: see [the math foundations post, Section 3](/deep-learning/en/math-foundation/#3-expectation-variance-and-covariance) and [Section 4](/deep-learning/en/math-foundation/#4-the-gaussian-distribution).
+- **KL divergence**: see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence).
+- **Softmax and classifiers**: see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax).
+- **Wasserstein distance**: the minimum cost of "moving" one distribution into another; see [the GAN post, Section 5.2](/deep-learning/en/generative-models-2-gan/#52-wgan-and-wgan-gp).
+- **CLIP**: a dual encoder that maps images and text into the same vector space; see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#3-clip).
 
 ### Why evaluating generative models is hard
 
@@ -70,7 +70,7 @@ A classifier has a ground truth: compute accuracy on a test set and you are done
 - **Quality (fidelity)**: every generated image looks real;
 - **Diversity**: taken together, the generated images cover the variety of the real data instead of producing only a few kinds.
 
-Another route is to compute the likelihood the model assigns to a test set (see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#sec-7)); the ELBO of a VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#sec-4)) is compared this way. But a GAN has no likelihood. A diffusion model's likelihood can be computed (see [the score SDE post](/deep-learning/en/score-sde/)), yet a high likelihood does not mean good-looking samples: the likelihood is dominated by pixel-level details the human eye does not care about. So in practice we compare samples directly.
+Another route is to compute the likelihood the model assigns to a test set (see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation)); the ELBO of a VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#4-the-vae-derivation)) is compared this way. But a GAN has no likelihood. A diffusion model's likelihood can be computed (see [the score SDE post](/deep-learning/en/score-sde/)), yet a high likelihood does not mean good-looking samples: the likelihood is dominated by pixel-level details the human eye does not care about. So in practice we compare samples directly.
 
 <figure class="lm-fig">
 <svg viewBox="0 0 780 235" xmlns="http://www.w3.org/2000/svg">
@@ -306,7 +306,7 @@ Another route is to compute the likelihood the model assigns to a test set (see 
 <figcaption>Figure 1: Gray dots are real data and orange circles are generated samples. In ②, no sample looks real; in ③, the samples all look real but cluster in a few places; in ④, the samples all look real but one cluster is missing. A single number (such as FID) can only say "how far off" the generator is, while precision P and recall R say where it goes wrong.</figcaption>
 </figure>
 
-Figure 1 shows three typical failures. Precision and recall in Section 6 are designed to tell them apart: low precision means the samples do not look real (②), and low recall means the diversity is insufficient or modes are missing (③, ④). The mode collapse of a GAN (see [the GAN post, Section 3.7](/deep-learning/en/generative-models-2-gan/#sec-3.7)) belongs to the ③, ④ type.
+Figure 1 shows three typical failures. Precision and recall in Section 6 are designed to tell them apart: low precision means the samples do not look real (②), and low recall means the diversity is insufficient or modes are missing (③, ④). The mode collapse of a GAN (see [the GAN post, Section 3.7](/deep-learning/en/generative-models-2-gan/#37-difficulties-in-training)) belongs to the ③, ④ type.
 
 ### Worked example: FID in one dimension
 
@@ -316,11 +316,11 @@ $$
 \text{FID} = (\mu_1 - \mu_2)^2 + (\sigma_1 - \sigma_2)^2
 $$
 
-For example, with real data $$\mathcal N(0, 1)$$ and generated data $$\mathcal N(0.5, 0.8^2)$$, the mean difference contributes $$0.5^2 = 0.25$$ and the standard deviation difference contributes $$(1 - 0.8)^2 = 0.04$$, so FID = 0.29. The mean difference means "the generated data is shifted as a whole", and the standard deviation difference means "the spread is wrong" ($$\sigma_2 < \sigma_1$$ means not enough diversity). In high dimensions the mean becomes a vector and the standard deviation becomes a covariance matrix; see [Section 4](#sec-4).
+For example, with real data $$\mathcal N(0, 1)$$ and generated data $$\mathcal N(0.5, 0.8^2)$$, the mean difference contributes $$0.5^2 = 0.25$$ and the standard deviation difference contributes $$(1 - 0.8)^2 = 0.04$$, so FID = 0.29. The mean difference means "the generated data is shifted as a whole", and the standard deviation difference means "the spread is wrong" ($$\sigma_2 < \sigma_1$$ means not enough diversity). In high dimensions the mean becomes a vector and the standard deviation becomes a covariance matrix; see [Section 4](#4-fid).
 
 ### A minimal runnable example
 
-Below we verify the 1D FID with NumPy and compute IS on three classes ([Section 3](#sec-3)):
+Below we verify the 1D FID with NumPy and compute IS on three classes ([Section 3](#3-inception-score)):
 
 ```python
 import numpy as np
@@ -668,7 +668,7 @@ def precision_recall(real, fake, k=3):
 
 ### 6.3 The trade-off between quality and diversity
 
-Many generative models have a knob that trades diversity for quality: the truncation trick of GANs (sampling only near the center of the latent distribution), the guidance strength of CFG in diffusion models (see [the DDPM post, Section 9.2](/deep-learning/en/ddpm-from-scratch/#sec-9.2)), and the sampling temperature of language models (see [the LLM basics post, Section 5.3](/deep-learning/en/llm-basics/#sec-5.3)). Turn it in one direction and precision rises while recall falls. FID is lowest somewhere in the middle, and FID alone can only find that point; to see the whole trade-off, plot the precision-recall curve.
+Many generative models have a knob that trades diversity for quality: the truncation trick of GANs (sampling only near the center of the latent distribution), the guidance strength of CFG in diffusion models (see [the DDPM post, Section 9.2](/deep-learning/en/ddpm-from-scratch/#92-classifier-free-guidance-cfg)), and the sampling temperature of language models (see [the LLM basics post, Section 5.3](/deep-learning/llm-basics/#53-温度)). Turn it in one direction and precision rises while recall falls. FID is lowest somewhere in the middle, and FID alone can only find that point; to see the whole trade-off, plot the precision-recall curve.
 
 ## 7. Conditional generation: CLIP score
 
@@ -735,7 +735,7 @@ A few observations:
 2. **Noise and blur: all metrics get worse, with roughly consistent monotonicity.** FID is sensitive even to very small degradations: noise with σ = 0.05 is almost invisible to the eye, yet FID already rises from 0.28 to 3.84. Recall drops faster than precision: the degraded images move to the edge of the real data manifold as a whole; some are still inside the real balls (precision is still acceptable), but their own balls do not cover most of the real data. Precision is not strictly monotonic (0.586 for noise 0.4 is slightly higher than 0.558 for noise 0.2); this is the outlier problem of k-nearest-neighbor balls (Section 6.2).
 3. **5 of 10 classes: FID is very bad (261, about the same as blur 1.5), but precision is high (0.889) and recall is about half (0.555).** From FID alone you would think the image quality is poor; precision and recall show that the images themselves are fine and half of the classes are missing. IS also drops to 3.92 (the upper limit becomes 5).
 4. **50 distinct images: IS is almost the same as for real data (7.12), FID is only moderate (22.1), and recall is 0.** Every class is present and every image is clear, so IS sees no problem; FID is about the same as blur 0.5 and equally cannot tell which problem it is; recall points straight at it: the diversity is gone.
-5. **No metric can detect "copying the training set".** The first row is training images output directly, and every metric is at its best.
+5. **No metric can detect "copying the training set".** The first row is training images output directly: FID, KID, IS and recall are the best in the table, and precision (0.879) is only slightly below the highest value, 0.899.
 
 ### 8.3 The effect of sample size
 
@@ -749,7 +749,7 @@ Use the same "perfect generator" (training images) and vary the sample size $$N$
 | KID (raw) | −0.43 | −0.64 | −0.31 | −0.02 | −0.05 | −0.05 | −0.08 |
 
 - FID falls roughly as $$1/N$$ with $$N$$, consistent with Section 4.3: for $$N \le 10000$$, $$N \cdot \text{FID}$$ stays roughly between 1200 and 1900. At $$N = 20000$$, $$N \cdot \text{FID}$$ rises to 2800 and FID only drops from 0.18 to 0.14: the reference set is fixed at 10,000 test images, its own estimation error leaves FID a floor that does not fall with $$N$$, and once $$N$$ is as large as the reference set, this floor starts to dominate. At $$N = 250$$ the FID of the perfect generator (7.01) is higher than the FID of noise 0.05 at $$N = 5000$$ (3.84): FIDs cannot be compared across different sample sizes.
-- KID is near 0 at every $$N$$, and the error bars (standard deviation over 20 subsets, about 0.5) all include 0. For $$N \ge 1000$$ the subset size is fixed at 1000, so the error bars no longer shrink. The feature dimension here is only 128; Inception's 2048-dimensional features need more samples to estimate the covariance well, which is where FID-50k comes from.
+- KID is near 0 at every $$N$$, and the error bars (standard deviation over 20 subsets: about 0.5 for $$N \ge 500$$, about 1.4 for $$N = 250$$) all include 0. For $$N \ge 1000$$ the subset size is fixed at 1000, so the error bars no longer shrink. The feature dimension here is only 128; Inception's 2048-dimensional features need more samples to estimate the covariance well, which is where FID-50k comes from.
 
 ## 9. When reporting metrics in practice
 

@@ -24,13 +24,13 @@ description: "Diffusion Transformers from scratch: why replace the U-Net, patchi
 
 The previous posts covered how diffusion models are trained and sampled: [DDPM](/deep-learning/en/ddpm-from-scratch/) predicts the noise, [DDIM](/deep-learning/en/ddim/) solves an ODE, and [flow matching](/deep-learning/en/flow-matching/) predicts a velocity. These methods place only one requirement on the network: **take a noisy image $$z_t$$ and a condition (time $$t$$, a class, or text), and output a tensor of the same size**. From DDPM through Stable Diffusion 1.5 (see the overall flow in [the Stable Diffusion post](/deep-learning/en/stable-diffusion/)), 2 and XL, that network has been a U-Net.
 
-DiT (Diffusion Transformer, Peebles and Xie, 2023) [[1]](#ref-1) replaces the U-Net with an almost unmodified standard Transformer (see [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#sec-4.1)). It shows that the convolutional structure of the U-Net is not essential for diffusion models, and that the generation quality of a Transformer backbone improves steadily with compute. Since then, the backbones of leading image and video generation models, such as Sora, Stable Diffusion 3, FLUX, Movie Gen and Wan, have all been variants of DiT.
+DiT (Diffusion Transformer, Peebles and Xie, 2023) [[1]](#ref-1) replaces the U-Net with an almost unmodified standard Transformer (see [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#41-the-transformer-flow-chart)). It shows that the convolutional structure of the U-Net is not essential for diffusion models, and that the generation quality of a Transformer backbone improves steadily with compute. Since then, the backbones of leading image and video generation models, such as Sora, Stable Diffusion 3, FLUX, Movie Gen and Wan, have all been variants of DiT.
 
 The notation in this post matches the earlier posts: when diffusion runs in latent space, the input is written $$z_t$$ (as in [the Stable Diffusion post](/deep-learning/en/stable-diffusion/) and [the LDM post](/deep-learning/en/latent-diffusion/)); the DiT paper writes it as $$x_t$$. In pixel-space experiments, $$z_t$$ is just the image itself.
 
 ## References
 
-This post mainly follows the original DiT paper [1] and the official code [2]; the ViT background comes from [3]; the follow-up work in [Section 8](#sec-8) draws on SiT [4], PixArt-α [5] and SD3 [6]. Specific sources are cited in the text as [n].
+This post mainly follows the original DiT paper [1] and the official code [2]; the ViT background comes from [3]; the follow-up work in [Section 8](#8-further-developments) draws on SiT [4], PixArt-α [5] and SD3 [6]. Specific sources are cited in the text as [n].
 
 - <a id="ref-1"></a>**[1] Main paper**: Peebles, Xie. *Scalable Diffusion Models with Transformers*. ICCV 2023. [arxiv.org/abs/2212.09748](https://arxiv.org/abs/2212.09748). The model structure, the comparison of four conditioning methods, the configuration table and the scaling experiments all come from this paper.
 - <a id="ref-2"></a>**[2] Official code**: [facebookresearch/DiT](https://github.com/facebookresearch/DiT). It is only a few hundred lines, and `models.py` is the whole model. The implementation in this post follows it module by module, with the same initialization.
@@ -41,14 +41,14 @@ This post mainly follows the original DiT paper [1] and the official code [2]; t
 
 ## Background
 
-This section introduces the foundations and basic concepts used later. Readers who are familiar with ViT (see [the ViT and CLIP post, Section 2](/deep-learning/en/vit-clip/#sec-2)) and the Stable Diffusion U-Net can go straight to [Section 0](#sec-0).
+This section introduces the foundations and basic concepts used later. Readers who are familiar with ViT (see [the ViT and CLIP post, Section 2](/deep-learning/en/vit-clip/#2-vit)) and the Stable Diffusion U-Net can go straight to [Section 0](#0-roadmap).
 
 ### Prerequisites
 
-- **Transformer**: self-attention, multi-head attention, LayerNorm (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#sec-10.1)), residual connections (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#sec-9)) and feed-forward networks. See [the Transformer post](/deep-learning/en/transformer-study/). DiT uses only the encoder part (no causal mask and no decoder).
-- **U-Net backbone**: time embedding, ResBlock, downsampling/upsampling, skip connections, cross-attention. See [the Stable Diffusion post, Section 5](/deep-learning/en/stable-diffusion/#sec-5), [Section 6](/deep-learning/en/stable-diffusion/#sec-6) and [the DDPM post, Section 5](/deep-learning/en/ddpm-from-scratch/#sec-5).
-- **Latent space**: an autoencoder (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#sec-11.1)) compresses a $$256 \times 256 \times 3$$ image into a $$32 \times 32 \times 4$$ latent, and diffusion runs in that latent. See [the LDM post](/deep-learning/en/latent-diffusion/).
-- **Training objective**: the DiT paper uses DDPM (predict the noise $$\epsilon$$, plus a learned variance); the experiments in this post use [flow matching](/deep-learning/en/flow-matching/) (predict the velocity $$\epsilon - z_0$$). The backbone and the training objective are two independent choices; [Section 6](#sec-6) shows that switching objectives only requires changing the number of output channels.
+- **Transformer**: self-attention, multi-head attention, LayerNorm (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#101-four-kinds-of-normalization)), residual connections (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#9-residual-connections)) and feed-forward networks. See [the Transformer post](/deep-learning/en/transformer-study/). DiT uses only the encoder part (no causal mask and no decoder).
+- **U-Net backbone**: time embedding, ResBlock, downsampling/upsampling, skip connections, cross-attention. See [the Stable Diffusion post, Section 5](/deep-learning/en/stable-diffusion/#5-u-net-the-denoising-network-with-time-and-text-conditions), [Section 6](/deep-learning/en/stable-diffusion/#6-the-exact-sd-15-u-net-module-by-module) and [the DDPM post, Section 5](/deep-learning/en/ddpm-from-scratch/#5-the-noise-prediction-network).
+- **Latent space**: an autoencoder (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)) compresses a $$256 \times 256 \times 3$$ image into a $$32 \times 32 \times 4$$ latent, and diffusion runs in that latent. See [the LDM post](/deep-learning/en/latent-diffusion/).
+- **Training objective**: the DiT paper uses DDPM (predict the noise $$\epsilon$$, plus a learned variance); the experiments in this post use [flow matching](/deep-learning/en/flow-matching/) (predict the velocity $$\epsilon - z_0$$). The backbone and the training objective are two independent choices; [Section 6](#6-training-and-sampling) shows that switching objectives only requires changing the number of output channels.
 
 ### Why use DiT
 
@@ -81,7 +81,7 @@ But as models and datasets grow, its limitations become more and more obvious:
 
 1. **A large design space, guided only by experience.** The number of channels at each level, the number of residual blocks per level, which levels get attention, the number of heads, and how the condition is injected are all hyperparameters to tune. Most of the ADM paper is devoted to such ablations, and SDXL tuned them all over again. When the model size changes, the old optimal configuration may no longer be optimal.
 2. **No clear scaling law.** If you want to train a better model with 10 times the compute, a U-Net gives no clear answer about which direction to grow: more channels, more layers, or attention at a higher resolution all behave differently and are hard to predict.
-3. **Limited global interaction.** The receptive field of convolution (see [the neural network basics post, Section 8.2](/deep-learning/en/nn-basics/#sec-8.2)) is local, and the cost of self-attention grows quadratically with the number of positions, so a U-Net adds attention only at low-resolution levels. Pixels at high-resolution levels cannot exchange information directly, and global consistency has to be obtained indirectly through repeated downsampling.
+3. **Limited global interaction.** The receptive field of convolution (see [the neural network basics post, Section 8.2](/deep-learning/en/nn-basics/#82-downsampling-and-receptive-fields)) is local, and the cost of self-attention grows quadratically with the number of positions, so a U-Net adds attention only at low-resolution levels. Pixels at high-resolution levels cannot exchange information directly, and global consistency has to be obtained indirectly through repeated downsampling.
 4. **Hard to unify with other modalities.** Text, audio and video frames are all sequences. A U-Net can only "read" text in one direction through cross-attention; for video, temporal convolutions and temporal attention layers must be added on top of the spatial convolutions, and the structure gets more and more complicated.
 5. **A separate engineering ecosystem.** Since 2020, the infrastructure for large-scale training (FlashAttention, tensor and sequence parallelism, mixed precision, various inference optimizations) has been developed almost entirely around Transformers. The convolutions and multi-resolution structure of a U-Net can hardly use these tools directly.
 
@@ -99,9 +99,9 @@ In addition, a Transformer is **the same block repeated $$L$$ times**, and every
 Before DiT, some work had tried using ViT directly as the diffusion backbone (such as GenViT), but its generation quality was clearly worse than that of a U-Net, and the contemporaneous U-ViT kept U-Net-style long skip connections. DiT [[1]](#ref-1) systematically studies the design choices and scaling behavior of a Transformer backbone and answers two questions:
 
 - **Is the convolutional inductive bias of the U-Net necessary for diffusion models?** Conclusion: no. A standard Transformer working on latents, at sufficient training scale, outperformed all U-Net diffusion models at the time.
-- **Can a diffusion model keep improving steadily as the Transformer grows, as language models do?** Conclusion: yes. Generation quality measured by FID (see [the evaluation metrics post, Section 4](/deep-learning/en/metrics/#sec-4)) is strongly correlated with the compute of the network (Gflops), whether the compute comes from a deeper and wider network or from more tokens (a smaller patch).
+- **Can a diffusion model keep improving steadily as the Transformer grows, as language models do?** Conclusion: yes. Generation quality measured by FID (see [the evaluation metrics post, Section 4](/deep-learning/en/metrics/#4-fid)) is strongly correlated with the compute of the network (Gflops), whether the compute comes from a deeper and wider network or from more tokens (a smaller patch).
 
-Note the phrase "at sufficient training scale" in the first conclusion: the DiT experiments train on ImageNet for 400K to 7M steps. As with ViT, the advantage of a Transformer backbone shows up only when there is enough data and compute; with little data and short training, a U-Net that carries image priors is actually easier to train well. The small-scale experiments in [Section 7](#sec-7) let us see exactly this.
+Note the phrase "at sufficient training scale" in the first conclusion: the DiT experiments train on ImageNet for 400K to 7M steps. As with ViT, the advantage of a Transformer backbone shows up only when there is enough data and compute; with little data and short training, a U-Net that carries image priors is actually easier to train well. The small-scale experiments in [Section 7](#7-experiments-fashionmnist) let us see exactly this.
 
 #### U-Net vs. DiT
 
@@ -125,9 +125,9 @@ Taking the trade-offs above together, the advantages of DiT are most obvious und
 - **A need to keep scaling the model.** There is a scaling law to follow: you can train small models first, estimate the performance of a large model from the trend, and decide how much compute to invest.
 - **Long sequences or multimodal inputs.** In text-to-image generation, text tokens and image tokens can share one attention (SD3, FLUX); in video generation, the spatiotemporal patches of all frames form one sequence, and each token can see any position in the other frames directly, with no separate temporal layers to design.
 
-So the typical applications of DiT are **large-scale text-to-image generation** (PixArt-α, SD3, FLUX) and **video generation** (Sora, Movie Gen, Wan, HunyuanVideo and others, see [Section 8](#sec-8)). Video is one of the scenarios where a Transformer backbone gains the most: the data volume is huge, the number of tokens is large, long-range dependencies in both time and space matter, and large-model engineering techniques such as sequence parallelism can be used directly to handle very long token sequences.
+So the typical applications of DiT are **large-scale text-to-image generation** (PixArt-α, SD3, FLUX) and **video generation** (Sora, Movie Gen, Wan, HunyuanVideo and others, see [Section 8](#8-further-developments)). Video is one of the scenarios where a Transformer backbone gains the most: the data volume is huge, the number of tokens is large, long-range dependencies in both time and space matter, and large-model engineering techniques such as sequence parallelism can be used directly to handle very long token sequences.
 
-Conversely, with **little data, limited compute and small images** (for example tens of thousands of $$28 \times 28$$ images trained for a few thousand steps), a U-Net is usually easier to train well: the convolutional prior gives the model part of its knowledge "for free". The small experiments on FashionMNIST in [Section 7](#sec-7) are of this kind. They can be used to verify that the implementation is correct and to observe the effect of adaLN-Zero, but **they cannot be used to prove that DiT is better than a U-Net**; the advantage of DiT only shows at the scale of large data and long training.
+Conversely, with **little data, limited compute and small images** (for example tens of thousands of $$28 \times 28$$ images trained for a few thousand steps), a U-Net is usually easier to train well: the convolutional prior gives the model part of its knowledge "for free". The small experiments on FashionMNIST in [Section 7](#7-experiments-fashionmnist) are of this kind. They can be used to verify that the implementation is correct and to observe the effect of adaLN-Zero, but **they cannot be used to prove that DiT is better than a U-Net**; the advantage of DiT only shows at the scale of large data and long training.
 
 #### Three concrete problems in using a Transformer for generation
 
@@ -136,20 +136,20 @@ Using a Transformer for diffusion requires solving three concrete problems, whic
 
 | Problem | Reason | What DiT does |
 |---|---|---|
-| Too many tokens | A 256×256 pixel image has 65536 pixels, and the cost of attention is proportional to the square of the number of tokens | Work on the LDM $$32\times32\times4$$ latent, and merge each $$p \times p$$ block into one token (patchify), [Section 3](#sec-3) |
-| How to inject time and class | A U-Net adds the time embedding to the features of every ResBlock; a Transformer has no such ready-made place | Compare four methods and choose adaLN-Zero: the condition produces the scale, shift and residual gate of each layer's LayerNorm, and the gate is initialized to 0, [Section 4](#sec-4) |
-| The output must be an image | A Transformer outputs a token sequence | Map each token linearly back to predictions for $$p \times p$$ positions, then put them back by position (unpatchify), [Section 4.6](#sec-4.6) |
+| Too many tokens | A 256×256 pixel image has 65536 pixels, and the cost of attention is proportional to the square of the number of tokens | Work on the LDM $$32\times32\times4$$ latent, and merge each $$p \times p$$ block into one token (patchify), [Section 3](#3-patchify-and-position-encoding) |
+| How to inject time and class | A U-Net adds the time embedding to the features of every ResBlock; a Transformer has no such ready-made place | Compare four methods and choose adaLN-Zero: the condition produces the scale, shift and residual gate of each layer's LayerNorm, and the gate is initialized to 0, [Section 4](#4-conditioning) |
+| The output must be an image | A Transformer outputs a token sequence | Map each token linearly back to predictions for $$p \times p$$ positions, then put them back by position (unpatchify), [Section 4.6](#46-final-layer-and-unpatchify) |
 
 ### ViT: treating an image as a token sequence
 
-The input part of DiT comes directly from ViT [[3]](#ref-3): cut the image into $$p \times p$$ patches, map each patch linearly to a token, add position encodings, and feed the tokens to a standard Transformer encoder. The structure of ViT, the [CLS] token and position encoding were covered in detail earlier in [the ViT and CLIP post, Section 2](/deep-learning/en/vit-clip/#sec-2), so here we list only how DiT differs:
+The input part of DiT comes directly from ViT [[3]](#ref-3): cut the image into $$p \times p$$ patches, map each patch linearly to a token, add position encodings, and feed the tokens to a standard Transformer encoder. The structure of ViT, the [CLS] token and position encoding were covered in detail earlier in [the ViT and CLIP post, Section 2](/deep-learning/en/vit-clip/#2-vit), so here we list only how DiT differs:
 
 | | ViT (classification) | DiT (diffusion) |
 |---|---|---|
 | Input | $$224 \times 224 \times 3$$ pixel image, $$p = 16$$, 196 tokens | $$32 \times 32 \times 4$$ latent, $$p = 2$$, 256 tokens |
 | [CLS] token | Yes, its output is used for classification | None: diffusion needs a prediction at **every position**, so the output of every token is used |
-| Position encoding | Learnable 1D encoding | Fixed 2D sin-cos encoding ([Section 3.2](#sec-3.2)) |
-| Condition | None | Time and class enter every layer through adaLN-Zero ([Section 4](#sec-4)) |
+| Position encoding | Learnable 1D encoding | Fixed 2D sin-cos encoding ([Section 3.2](#32-2d-sin-cos-position-encoding)) |
+| Condition | None | Time and class enter every layer through adaLN-Zero ([Section 4](#4-conditioning)) |
 | Output | [CLS] through a classification head | Each token is mapped back to $$p \times p$$ positions and assembled into an image (unpatchify) |
 
 <figure class="ddpm-fig">
@@ -192,7 +192,7 @@ The input part of DiT comes directly from ViT [[3]](#ref-3): cut the image into 
 
 1. **Encode to a latent.** The SD autoencoder downsamples by a factor of 8: $$256 \times 256 \times 3 \to 32 \times 32 \times 4$$, that is, $$I = 32$$ and $$C = 4$$.
 2. **Patchify.** With patch side $$p = 2$$, every $$2 \times 2 \times 4 = 16$$ numbers form one token, giving $$N = (32/2)^2 = 256$$ tokens. A linear layer maps the 16 dimensions to $$D = 1152$$ dimensions.
-3. **28 DiT blocks.** Each layer applies self-attention and an MLP to the 256 tokens, and modulates them with the condition vector $$c$$. The whole network has about 675 million parameters, and one forward pass takes about 118.6 GFLOPs ([Section 5](#sec-5) verifies both numbers with code).
+3. **28 DiT blocks.** Each layer applies self-attention and an MLP to the 256 tokens, and modulates them with the condition vector $$c$$. The whole network has about 675 million parameters, and one forward pass takes about 118.6 GFLOPs ([Section 5](#5-configurations-compute-and-scaling-laws) verifies both numbers with code).
 4. **Output.** The final layer maps each token from 1152 dimensions to $$p \times p \times 2C = 2 \times 2 \times 8 = 32$$ dimensions, which are assembled into $$32 \times 32 \times 8$$: the first 4 channels are the predicted noise $$\epsilon$$, and the last 4 channels are for the variance $$\Sigma$$.
 
 With $$p = 4$$ instead, the number of tokens becomes 64, the compute drops to about 1/4 (29.1 GFLOPs), and the parameter count barely changes: the patch size only affects the input and output linear layers.
@@ -283,7 +283,7 @@ h^{(\ell)} &= \mathrm{Block}_\ell\big(h^{(\ell-1)},\ c\big), \quad \ell = 1, \do
 \tag{1}
 $$
 
-The corresponding code (the full model is in [Section 4.7](#sec-4.7)):
+The corresponding code (the full model is in [Section 4.7](#47-the-full-model-and-initialization)):
 
 ```python
 def forward(self, z_t, t, y):
@@ -343,13 +343,13 @@ In the model it is stored with `register_buffer` as `[1, N, D]` and added direct
 > **Pitfalls**
 >
 > 1. **The encoding must match the token order.** After `flatten(2)`, the convolution output lists tokens in row-major order (all columns of row 0 first), and the grid from `meshgrid(..., indexing="xy")` is also row-major, so token $$k$$ sits in row $$\lfloor k / (I/p) \rfloor$$ and column $$k \bmod (I/p)$$. Switching to `indexing="ij"` swaps rows and columns.
-> 2. **A learnable position encoding cannot change resolution directly; a fixed one can simply be recomputed.** A learnable encoding is tied to the grid size used in training, so changing the resolution requires interpolation (see [the ViT and CLIP post, Section 2.4](/deep-learning/en/vit-clip/#sec-2.4)). One benefit of DiT's fixed encoding is that for a new resolution the table only needs to be recomputed on the new grid; later models such as SD3 and FLUX switched to RoPE (see [the Llama post, Section 4](/deep-learning/en/gpt2-to-llama/#sec-4)) or interpolatable encodings to support multiple resolutions and aspect ratios.
+> 2. **A learnable position encoding cannot change resolution directly; a fixed one can simply be recomputed.** A learnable encoding is tied to the grid size used in training, so changing the resolution requires interpolation (see [the ViT and CLIP post, Section 2.4](/deep-learning/en/vit-clip/#24-position-embeddings)). One benefit of DiT's fixed encoding is that for a new resolution the table only needs to be recomputed on the new grid; later models such as SD3 and FLUX switched to RoPE (see [the Llama post, Section 4](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)) or interpolatable encodings to support multiple resolutions and aspect ratios.
 
 ## 4. Conditioning
 
 ### 4.1 Embedding time and class
 
-The time $$t$$ is first given a 256-dimensional sinusoidal encoding (the same as in [the DDPM post, Section 5.2](/deep-learning/en/ddpm-from-scratch/#sec-5.2)), then mapped to $$D$$ dimensions by a two-layer MLP; the class $$y$$ looks up a $$(K + 1) \times D$$ embedding table, where the extra row is the null class. During training, the label is replaced by the null class with 10% probability, which is used for classifier-free guidance (the same as in [the DDPM post, Section 9](/deep-learning/en/ddpm-from-scratch/#sec-9)).
+The time $$t$$ is first given a 256-dimensional sinusoidal encoding (the same as in [the DDPM post, Section 5.2](/deep-learning/en/ddpm-from-scratch/#52-timestep-encoding-sinusoidal-timestep-embedding)), then mapped to $$D$$ dimensions by a two-layer MLP; the class $$y$$ looks up a $$(K + 1) \times D$$ embedding table, where the extra row is the null class. During training, the label is replaced by the null class with 10% probability, which is used for classifier-free guidance (the same as in [the DDPM post, Section 9](/deep-learning/en/ddpm-from-scratch/#9-conditional-generation-and-classifier-free-guidance)).
 
 ```python
 class TimestepEmbedder(nn.Module):
@@ -386,7 +386,7 @@ class LabelEmbedder(nn.Module):
         return self.table(y)
 ```
 
-Adding the two gives $$c = \mathrm{Emb}_t(t) + \mathrm{Emb}_y(y)$$. A text condition ([Section 8](#sec-8)) cannot be squeezed into a single vector this way and needs another approach.
+Adding the two gives $$c = \mathrm{Emb}_t(t) + \mathrm{Emb}_y(y)$$. A text condition ([Section 8](#8-further-developments)) cannot be squeezed into a single vector this way and needs another approach.
 
 ### 4.2 Four ways to inject the condition
 
@@ -399,7 +399,7 @@ How do we feed $$c$$ into the Transformer? The paper compares four block designs
 | **adaLN** | Replace the scale and shift of LayerNorm with $$\gamma, \beta$$ regressed from $$c$$ | Very little |
 | **adaLN-Zero** | On top of adaLN, multiply each residual branch by a gate $$\alpha$$ regressed from $$c$$, and initialize the regression layer to 0 | Very little |
 
-In the paper's comparison on DiT-XL/2 trained for 400K steps, **adaLN-Zero has clearly the lowest FID**, in-context is the worst, and cross-attention and adaLN are in between; the compute of adaLN-Zero is also on par with the cheapest method. So the final models all use adaLN-Zero. [Section 7.2](#sec-7.2) repeats this comparison at small scale.
+In the paper's comparison on DiT-XL/2 trained for 400K steps, **adaLN-Zero has clearly the lowest FID**, in-context is the worst, and cross-attention and adaLN are in between; the compute of adaLN-Zero is also on par with the cheapest method. So the final models all use adaLN-Zero. [Section 7.2](#72-four-ways-to-inject-the-condition) repeats this comparison at small scale.
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 360" role="img" aria-label="Structure of an adaLN-Zero DiT block">
@@ -444,7 +444,7 @@ $$
 \tag{2}
 $$
 
-Here $$\mathrm{LN}$$ has no learnable parameters (`elementwise_affine=False`), and $$\gamma(c), \beta(c) \in \mathbb{R}^D$$ are the same for all tokens of one image. The idea comes from AdaIN in style transfer and StyleGAN (see [the GAN post, Section 5.5](/deep-learning/en/generative-models-2-gan/#sec-5.5)) and from FiLM, and it is the same kind of approach as the U-Net's "project the time embedding and add it to the features" ([the DDPM post, Section 5.3](/deep-learning/en/ddpm-from-scratch/#sec-5.3)): **the condition changes the feature distribution of the whole layer through per-channel scaling and shifting**.
+Here $$\mathrm{LN}$$ has no learnable parameters (`elementwise_affine=False`), and $$\gamma(c), \beta(c) \in \mathbb{R}^D$$ are the same for all tokens of one image. The idea comes from AdaIN in style transfer and StyleGAN (see [the GAN post, Section 5.5](/deep-learning/en/generative-models-2-gan/#55-stylegan)) and from FiLM, and it is the same kind of approach as the U-Net's "project the time embedding and add it to the features" ([the DDPM post, Section 5.3](/deep-learning/en/ddpm-from-scratch/#53-residual-block-conditioned-on-time-timeresblock)): **the condition changes the feature distribution of the whole layer through per-channel scaling and shifting**.
 
 It suits $$t$$ and $$y$$ better than cross-attention: the condition is just one vector, so there is no need to "query" it token by token. It is also more direct than in-context conditioning: the condition acts on every layer, instead of being slowly read out of two extra tokens by attention.
 
@@ -470,9 +470,9 @@ At initialization the whole network is equivalent to "patchify → final layer d
 
 Why is this good?
 
-- **Deep networks are easier to train.** If every branch of a residual network outputs 0 at initialization, signals and gradients pass through all layers without loss, and early training is not destabilized by dozens of stacked random transformations. This is the same idea as initializing the scale of the last BN in each residual block to 0 (zero-γ) when training ResNets, and as the zero convolutions of [ControlNet](/deep-learning/en/controlnet/).
+- **Deep networks are easier to train.** If every branch of a residual network outputs 0 at initialization, signals and gradients pass through all layers without loss, and early training is not destabilized by dozens of stacked random transformations. This is the same idea as initializing the scale of the last BN in each residual block to 0 (zero-γ) when training ResNets, and as the zero convolutions of [ControlNet](/deep-learning/controlnet/).
 - **The gate itself is controlled by the condition.** $$\alpha(c)$$ changes with time and class, so the network can learn that "at certain time steps, the attention branch of a certain layer matters more".
-- **Zero initialization does not stall training.** When the weights of the gate's linear layer are 0, its gradient with respect to its own weights is $$\partial \mathcal{L} / \partial \alpha \cdot \mathrm{SiLU}(c)^\top$$, which is nonzero as long as the gradient reaching $$\alpha$$ is nonzero. In the first step the final output layer is also 0, so no gradient reaches the blocks yet; the first step updates only the output layer, and from the second step on the gates start to leave 0 and the branches gradually take effect (item 5 of [Section 4.9](#sec-4.9) verifies this). [Section 7.3](#sec-7.3) measures the size of the gates after training.
+- **Zero initialization does not stall training.** When the weights of the gate's linear layer are 0, its gradient with respect to its own weights is $$\partial \mathcal{L} / \partial \alpha \cdot \mathrm{SiLU}(c)^\top$$, which is nonzero as long as the gradient reaching $$\alpha$$ is nonzero. In the first step the final output layer is also 0, so no gradient reaches the blocks yet; the first step updates only the output layer, and from the second step on the gates start to leave 0 and the branches gradually take effect (item 5 of [Section 4.9](#49-code-checks) verifies this). [Section 7.3](#73-what-the-gates-learned) measures the size of the gates after training.
 
 ### 4.5 Code: the DiT block
 
@@ -606,7 +606,7 @@ class DiT(nn.Module):
     # forward: see Section 2; unpatchify: see Section 4.6
 ```
 
-The version in the experiment code has one more parameter, `cond_mode`, which switches among the four block designs of [Section 4.2](#sec-4.2); the default `adaln_zero` is exactly the same as above.
+The version in the experiment code has one more parameter, `cond_mode`, which switches among the four block designs of [Section 4.2](#42-four-ways-to-inject-the-condition); the default `adaln_zero` is exactly the same as above.
 
 > **Pitfalls**
 >
@@ -671,7 +671,7 @@ assert m2.blocks[0].adaLN_modulation[-1].weight.abs().sum() > 0
 print("all checks passed")
 ```
 
-Item 5 deserves an explanation: at initialization the final output linear layer is 0, so in the first backward pass (see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#sec-4)) the gradient cannot reach the earlier layers (the output layer's weights are 0, so the gradient passed back to the tokens is 0); after the first update the output layer is no longer 0, and only in the second step do the gates of the blocks receive nonzero gradients. This is normal behavior for a zero-initialized network and does not hurt training.
+Item 5 deserves an explanation: at initialization the final output linear layer is 0, so in the first backward pass (see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd)) the gradient cannot reach the earlier layers (the output layer's weights are 0, so the gradient passed back to the tokens is 0); after the first update the output layer is no longer 0, and only in the second step do the gates of the blocks receive nonzero gradients. This is normal behavior for a zero-initialized network and does not hurt training.
 
 ## 5. Configurations, compute and scaling laws
 
@@ -715,14 +715,14 @@ The final DiT-XL/2, trained for 7 million steps, reaches an FID of 2.27 on Image
 
 DiT itself is only a network architecture; the training recipe follows existing practice entirely [[1]](#ref-1):
 
-- **Latent**: use the Stable Diffusion autoencoder, which encodes a 256 image into $$32 \times 32 \times 4$$, multiplied by the scaling factor 0.18215 (see [the Stable Diffusion post, Section 3.2](/deep-learning/en/stable-diffusion/#sec-3.2)).
+- **Latent**: use the Stable Diffusion autoencoder, which encodes a 256 image into $$32 \times 32 \times 4$$, multiplied by the scaling factor 0.18215 (see [the Stable Diffusion post, Section 3.2](/deep-learning/en/stable-diffusion/#32-scaling-factor)).
 - **Diffusion process**: DDPM, $$T = 1000$$, linear $$\beta$$ schedule ($$10^{-4}$$ to $$0.02$$); the network predicts the noise $$\epsilon$$ and also **learns the variance** following Improved DDPM: the last $$C$$ output channels $$v$$ interpolate between two candidate variances, $$\Sigma_\theta = \exp\big(v \log\beta_t + (1-v)\log\tilde\beta_t\big)$$, trained with the variational lower bound term. So the number of output channels is $$2C = 8$$.
-- **Optimization**: AdamW (see [the neural network basics post, Section 6.1](/deep-learning/en/nn-basics/#sec-6.1)), a constant learning rate of $$10^{-4}$$, no weight decay, no warmup (see [the neural network basics post, Section 6.2](/deep-learning/en/nn-basics/#sec-6.2)), batch size 256, EMA (see [the neural network basics post, Section 6.3](/deep-learning/en/nn-basics/#sec-6.3)) with decay 0.9999; the only data augmentation is horizontal flipping. The paper points out that training is stable without learning-rate warmup or extra regularization, which it credits largely to the adaLN-Zero initialization.
+- **Optimization**: AdamW (see [the neural network basics post, Section 6.1](/deep-learning/en/nn-basics/#61-from-sgd-to-adamw)), a constant learning rate of $$10^{-4}$$, no weight decay, no warmup (see [the neural network basics post, Section 6.2](/deep-learning/en/nn-basics/#62-learning-rate-schedules)), batch size 256, EMA (see [the neural network basics post, Section 6.3](/deep-learning/en/nn-basics/#63-ema-a-moving-average-of-the-parameters)) with decay 0.9999; the only data augmentation is horizontal flipping. The paper points out that training is stable without learning-rate warmup or extra regularization, which it credits largely to the adaLN-Zero initialization.
 - **Sampling**: 250-step DDPM, with CFG.
 
 ### 6.2 Switching to flow matching
 
-The training objective is decoupled from the network: the training and sampling code in [the flow matching post, Section 6](/deep-learning/en/flow-matching/#sec-6) can be used directly once the Tiny U-Net is replaced by a DiT. Only two things need to change:
+The training objective is decoupled from the network: the training and sampling code in [the flow matching post, Section 6](/deep-learning/en/flow-matching/#6-implementation) can be used directly once the Tiny U-Net is replaced by a DiT. Only two things need to change:
 
 1. **Output channels**: predict only the velocity and do not learn the variance, `learn_sigma=False`, $$C_{\text{out}} = C$$;
 2. **Time input**: $$t \in [0, 1]$$ is multiplied by 1000 before the sinusoidal encoding (the same as how the flow matching post handles the U-Net).
@@ -752,9 +752,9 @@ The official code's `forward_with_cfg` applies guidance only to the **first 3 ch
 
 ## 7. Experiments: FashionMNIST
 
-Using the flow matching loss of [Section 6.2](#sec-6.2), we train a small class-conditional DiT on FashionMNIST ($$28 \times 28 \times 1$$, in pixel space): $$p = 4$$ (49 tokens), $$D = 192$$, $$L = 6$$, 3 heads, about 4.2M parameters. The optimizer is AdamW with learning rate $$3 \times 10^{-4}$$ (constant after 100 warmup steps), batch size 128, EMA 0.999, and 2500 training steps, which take about 23 minutes on a 4-core CPU. We also trained a $$p = 2$$ version (196 tokens, $$D = 128$$, $$L = 6$$, 4 heads, about 1.9M parameters, 2500 steps in about 60 minutes), and continued training the $$p = 4$$ model from 2500 to 7500 steps (another 41 minutes or so, with the optimizer state re-initialized). To compare at the same number of steps, the U-Net was continued from 2500 to 7500 steps in exactly the same way (about 39 minutes).
+Using the flow matching loss of [Section 6.2](#62-switching-to-flow-matching), we train a small class-conditional DiT on FashionMNIST ($$28 \times 28 \times 1$$, in pixel space): $$p = 4$$ (49 tokens), $$D = 192$$, $$L = 6$$, 3 heads, about 4.2M parameters. The optimizer is AdamW with learning rate $$3 \times 10^{-4}$$ (constant after 100 warmup steps), batch size 128, EMA 0.999, and 2500 training steps, which take about 23 minutes on a 4-core CPU. We also trained a $$p = 2$$ version (196 tokens, $$D = 128$$, $$L = 6$$, 4 heads, about 1.9M parameters, 2500 steps in about 60 minutes), and continued training the $$p = 4$$ model from 2500 to 7500 steps (another 41 minutes or so, with the optimizer state re-initialized). To compare at the same number of steps, the U-Net was continued from 2500 to 7500 steps in exactly the same way (about 39 minutes).
 
-The baseline is the Tiny U-Net trained in [the flow matching post, Section 7](/deep-learning/en/flow-matching/#sec-7): the same loss, batch size, number of steps and sampler. The U-Net and the $$p = 4$$ DiT have almost the same compute per image for one forward pass (0.131 and 0.137 G multiply-adds) and similar time per training step (about 0.5 seconds), so at 2500 steps this is a comparison at **equal compute**; the $$p = 2$$ DiT has fewer parameters but 4 times as many tokens, and its compute is about 0.29 G multiply-adds.
+The baseline is the Tiny U-Net trained in [the flow matching post, Section 7](/deep-learning/en/flow-matching/#7-experiments-fashionmnist): the same loss, batch size, number of steps and sampler. The U-Net and the $$p = 4$$ DiT have almost the same compute per image for one forward pass (0.131 and 0.137 G multiply-adds) and similar time per training step (about 0.5 seconds), so at 2500 steps this is a comparison at **equal compute**; the $$p = 2$$ DiT has fewer parameters but 4 times as many tokens, and its compute is about 0.29 G multiply-adds.
 
 For a quantitative comparison, we also trained a small FashionMNIST classifier (test accuracy 89.3%), generated 1000 images for each model (100 per class, 50 Euler steps), and computed:
 
@@ -775,7 +775,7 @@ Each row is one class, the three models use the same initial noise, CFG $$w = 3$
 | U-Net | 0.46M | 0.131 | 7500 | 78.4% / 97.4% | 26.1 / 26.9 |
 | DiT $$p=4$$ | 4.17M | 0.137 | 7500 | 83.9% / 99.3% | 9.7 / 25.3 |
 
-**At 2500 training steps, DiT is clearly worse than the U-Net.** The outlines and classes of the images are roughly right, but the surfaces are covered with speckle-like noise, and with $$p=4$$ you can also see $$4 \times 4$$ block boundaries. This is not an implementation error: the parameter counts and compute in [Section 5](#sec-5) match the paper exactly, and the training loss falls normally. Measuring the velocity error on the test set separately for each time step shows where DiT falls behind:
+**At 2500 training steps, DiT is clearly worse than the U-Net.** The outlines and classes of the images are roughly right, but the surfaces are covered with speckle-like noise, and with $$p=4$$ you can also see $$4 \times 4$$ block boundaries. This is not an implementation error: the parameter counts and compute in [Section 5](#5-configurations-compute-and-scaling-laws) match the paper exactly, and the training loss falls normally. Measuring the velocity error on the test set separately for each time step shows where DiT falls behind:
 
 | $$t$$ | 0.02 | 0.05 | 0.1 | 0.3 | 0.5 | 0.8 | 0.95 |
 |---|---|---|---|---|---|---|---|
@@ -811,13 +811,13 @@ At 2500 steps, DiT's error is mainly larger in the range $$t = 0.05 \sim 0.5$$, 
 
 So the conclusion we can draw is: **on this small dataset, once the amount of training is sufficient, DiT can at least catch up with a U-Net of the same compute, and is slightly better on the generation metrics without CFG and on the error at the high-noise end; early in training the U-Net is clearly better.** This agrees with the Background: the convolutional prior gives the U-Net a faster start, and this advantage gradually disappears as training grows. But the result does not show that DiT is better at large scale, nor that it is necessarily better on this dataset.
 
-**What this experiment can and cannot show.** FashionMNIST has only 60,000 grayscale images of $$28 \times 28$$, trained for a few thousand steps, which is exactly the "little data, short training" case from the Background: the U-Net's convolutional prior gives it a clear lead early in training, and DiT catches up as training grows, consistent with the analysis in the Background. The advantage of DiT over the U-Net (quality improving steadily with compute, and surpassing the U-Net at large scale) was established on ImageNet at the scale of hundreds of thousands to millions of steps; this small experiment cannot reproduce it and should not be used to judge which architecture is better. What it can verify is that the implementation is correct, that adaLN-Zero converges faster ([Section 7.2](#sec-7.2)), and that the gates change with the time step ([Section 7.3](#sec-7.3)).
+**What this experiment can and cannot show.** FashionMNIST has only 60,000 grayscale images of $$28 \times 28$$, trained for a few thousand steps, which is exactly the "little data, short training" case from the Background: the U-Net's convolutional prior gives it a clear lead early in training, and DiT catches up as training grows, consistent with the analysis in the Background. The advantage of DiT over the U-Net (quality improving steadily with compute, and surpassing the U-Net at large scale) was established on ImageNet at the scale of hundreds of thousands to millions of steps; this small experiment cannot reproduce it and should not be used to judge which architecture is better. What it can verify is that the implementation is correct, that adaLN-Zero converges faster ([Section 7.2](#72-four-ways-to-inject-the-condition)), and that the gates change with the time step ([Section 7.3](#73-what-the-gates-learned)).
 
-**$$p = 2$$ vs. $$p = 4$$.** The $$p = 2$$ model has less than half the parameters but 4 times the tokens and about twice the compute; it has a lower training loss (the figure in [Section 7.2](#sec-7.2)), a clearly smaller error at the lowest noise end ($$t \le 0.05$$), and the block boundaries are gone; but at 2500 steps its error in the middle time range is on par with $$p = 4$$, and its generation metrics are slightly worse. At this scale, "a smaller patch is better" shows up only in the training loss and the details; seeing a conclusion as clear as the paper's would require longer training.
+**$$p = 2$$ vs. $$p = 4$$.** The $$p = 2$$ model has less than half the parameters but 4 times the tokens and about twice the compute; it has a lower training loss (the figure in [Section 7.2](#72-four-ways-to-inject-the-condition)), a clearly smaller error at the lowest noise end ($$t \le 0.05$$), and the block boundaries are gone; but at 2500 steps its error in the middle time range is on par with $$p = 4$$, and its generation metrics are slightly worse. At this scale, "a smaller patch is better" shows up only in the training loss and the details; seeing a conclusion as clear as the paper's would require longer training.
 
 ### 7.2 Four ways to inject the condition
 
-We replace the block with the other three designs from [Section 4.2](#sec-4.2), keep everything else identical, and train each for 400 steps (adaLN-Zero uses the first 400 steps of the main experiment), then compare the training losses (right panel; the left panel is the 2500-step training loss of the three models in [Section 7.1](#sec-7.1)):
+We replace the block with the other three designs from [Section 4.2](#42-four-ways-to-inject-the-condition), keep everything else identical, and train each for 400 steps (adaLN-Zero uses the first 400 steps of the main experiment), then compare the training losses (right panel; the left panel is the 2500-step training loss of the three models in [Section 7.1](#71-dit-vs-u-net)):
 
 ![Training loss curves](/deep-learning/assets/dit/dit_curves.png)
 
@@ -855,7 +855,7 @@ After DiT, almost all large-scale image and video generation models switched to 
 | PixArt-α [[5]](#ref-5) | 2023 | Text-to-image: every block gets a cross-attention that reads T5 text tokens; adaLN-single lets all blocks share one MLP that computes the modulation parameters from $$t$$, with only a learnable offset per layer, cutting the parameter count by about 27% |
 | SD3 (MM-DiT) [[6]](#ref-6) | 2024 | Text tokens and image tokens each have their own weights (two streams) and are concatenated inside attention for joint attention; $$t$$ and the pooled text vector are injected through adaLN; trained with rectified flow |
 | FLUX.1 | 2024 | The first several layers are MM-DiT-style double-stream blocks, followed by single-stream blocks with shared weights for text and image; position encoding switches to 2D RoPE; about 12B parameters |
-| Video DiT | 2024– | The video latent is cut into blocks over time and space together (spacetime patches), and the number of tokens grows a lot; Sora, Movie Gen, Wan, HunyuanVideo and others all follow a "spatiotemporal VAE + DiT + flow matching" design, see [the real-time video diffusion post](/deep-learning/en/fast-video-diffusion/) |
+| Video DiT | 2024– | The video latent is cut into blocks over time and space together (spacetime patches), and the number of tokens grows a lot; Sora, Movie Gen, Wan, HunyuanVideo and others all follow a "spatiotemporal VAE + DiT + flow matching" design, see [the real-time video diffusion post](/deep-learning/fast-video-diffusion/) |
 
 **Why text conditions no longer use adaLN.** A class is just one vector, and adaLN compresses it into per-layer scale and shift quite well; text is a sequence of (tens to hundreds of) tokens, and compressing it into one vector would lose most of the information. So text-to-image DiTs usually keep adaLN only for injecting the time (and a pooled global text vector), and use cross-attention (PixArt-α) or joint attention (MM-DiT) to read the full sequence of text tokens.
 
@@ -926,5 +926,5 @@ Among the four conditioning methods, adaLN-Zero works best, and its compute is o
 - **Quality follows compute.** The smaller the patch and the larger the model, the higher the Gflops and the lower the FID; for the same parameter count, a smaller patch is better.
 - **The network and the training objective are decoupled.** The paper uses DDPM (predict $$\epsilon$$ + learned variance); switching to flow matching only requires changing the output channels and the time input, which is what SiT and SD3 do.
 - **When to use it.** The advantage of DiT lies in settings with large data, large compute and a need to keep scaling up; the typical applications are large-scale text-to-image and video generation; with little data and short training, a U-Net with its convolutional prior is easier to train well. In the small FashionMNIST experiment, at equal compute and 2500 steps DiT is clearly worse than the U-Net; after both are trained to 7500 steps, the training losses are almost identical, DiT's generation metrics are slightly better (more clearly without CFG), and the U-Net still has smaller errors at the low-noise end. At this scale, it only shows that DiT can catch up with a U-Net after enough training, and cannot be used to judge which architecture is better. Among the four conditioning methods, adaLN-Zero converges fastest.
-- **The main line afterwards.** Text conditions switch to cross-attention or the joint attention of MM-DiT, the training objective switches to rectified flow (see [the flow matching post, Section 4](/deep-learning/en/flow-matching/#sec-4)), position encoding switches to RoPE, and the design extends to the spatiotemporal patches of video.
+- **The main line afterwards.** Text conditions switch to cross-attention or the joint attention of MM-DiT, the training objective switches to rectified flow (see [the flow matching post, Section 4](/deep-learning/en/flow-matching/#4-rectified-flow-straight-paths-and-reflow)), position encoding switches to RoPE, and the design extends to the spatiotemporal patches of video.
 - **Pitfalls**: LayerNorm has no affine parameters, and adaLN is written as `1 + scale`; all three zero initializations are needed, and a generic initialization must come before them; the position encoding and the tokens are both laid out in row-major order; when the variance is learned, only the first $$C$$ channels are the noise prediction; call `model.eval()` before sampling and pass the null class explicitly for the unconditional branch.

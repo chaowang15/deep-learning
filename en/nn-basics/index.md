@@ -120,15 +120,15 @@ print(f"{w.item():.2f} {((w * x - y) ** 2).item():.2f}")   # 1.30 0.16
 | Section | Content | Key points | Used mainly in |
 |---|---|---|---|
 | [2. MLPs and activation functions](#2-mlps-and-activation-functions) | Linear layers, ReLU / GELU / SiLU, gated GLU | Without nonlinearity, many layers equal one layer | The feed-forward network in the Transformer, GEGLU in SD, SiLU in DiT |
-| [3. Output layers and losses](#3-output-layers-and-loss-functions) | softmax, cross-entropy, BCE, one-hot | Loss functions take logits | Classification, the contrastive loss in [the ViT and CLIP post](/deep-learning/vit-clip/), the GAN discriminator |
+| [3. Output layers and losses](#3-output-layers-and-loss-functions) | softmax, cross-entropy, BCE, one-hot | Loss functions take logits | Classification, the contrastive loss in [the ViT and CLIP post](/deep-learning/en/vit-clip/), the GAN discriminator |
 | [4. Backpropagation](#4-backpropagation-and-autograd) | Computation graph, hand-written gradients, gradient check, a minimal autograd | The chain rule; gradients accumulate by default | Understanding all training code |
-| [5. Initialization](#5-parameter-initialization) | Xavier / Kaiming, zero initialization | Preserve the variance across layers; zero the last layer of a new branch | adaLN-Zero in [the DiT post](/deep-learning/dit/), zero convolution in [the ControlNet post](/deep-learning/controlnet/), B = 0 in [the LoRA post](/deep-learning/lora/) |
+| [5. Initialization](#5-parameter-initialization) | Xavier / Kaiming, zero initialization | Preserve the variance across layers; zero the last layer of a new branch | adaLN-Zero in [the DiT post](/deep-learning/en/dit/), zero convolution in [the ControlNet post](/deep-learning/controlnet/), B = 0 in [the LoRA post](/deep-learning/lora/) |
 | [6. Optimizers and learning rates](#6-optimizers-and-learning-rates) | SGD, Adam, AdamW, warmup + cosine, EMA | AdamW decouples weight decay | All training; diffusion models sample with EMA weights |
 | [7. Regularization](#7-regularization-and-train--eval-modes) | Overfitting, L2 / L1 regularization, dropout, train / eval modes | Choose the regularization strength on the validation set | Condition dropout in CFG, all inference code |
 | [8. Convolution](#8-convolutional-neural-networks) | Size formula, receptive field, transposed convolution | Transposed convolution is not an inverse; watch for checkerboards | the U-Nets in [the VAE post](/deep-learning/en/generative-models-1-vae/), [the GAN post](/deep-learning/en/generative-models-2-gan/) and [the DDPM post](/deep-learning/en/ddpm-from-scratch/) |
 | [9. Residual connections](#9-residual-connections) | ResBlock, why deep networks can be trained | Gradients have an identity path | All U-Nets and Transformers |
 | [10. Normalization](#10-normalization) | BN / LN / GN / RMSNorm, conditional normalization | The only difference is which dimensions the statistics are computed over | GroupNorm in U-Net, LayerNorm in the Transformer, adaLN in DiT |
-| [11. Encoder-decoder structures](#11-encoder-decoder-structures) | AutoEncoder, U-Net | Skip connections preserve high-resolution detail | [the VAE post](/deep-learning/en/generative-models-1-vae/), [the LDM post](/deep-learning/latent-diffusion/), the backbone of diffusion models |
+| [11. Encoder-decoder structures](#11-encoder-decoder-structures) | AutoEncoder, U-Net | Skip connections preserve high-resolution detail | [the VAE post](/deep-learning/en/generative-models-1-vae/), [the LDM post](/deep-learning/en/latent-diffusion/), the backbone of diffusion models |
 | [12. Sequences and embeddings](#12-sequences-and-embeddings) | Embedding, RNN | A lookup = a one-hot times a matrix | [the Transformer post](/deep-learning/en/transformer-study/) |
 | [13. The training loop](#13-a-complete-training-loop) | Minimal NumPy and PyTorch training loops side by side, a complete training-script skeleton, and finally code checks | Forward, backward, update, zero the gradients | All experiment code |
 | [14](#14-summary)–[16](#16-key-takeaways) | Summary, self-check, key takeaways | | |
@@ -257,7 +257,7 @@ $$
 
 Here $$x$$ is the input of this layer (one token or sample per row); $$W_a$$ and $$W_b$$ are two weight matrices of the same shape, each mapping $$x$$ to the hidden width (biases are omitted here); $$\sigma$$ is an activation function, and $$\sigma(xW_b)$$ is the "valve", where each component decides how much of the corresponding component of $$xW_a$$ passes; $$\odot$$ is the elementwise product.
 
-With GELU as $$\sigma$$ we get **GEGLU** (the feed-forward network in [the Stable Diffusion post, Section 6.3](/deep-learning/stable-diffusion/#63-前馈网络geglu和-basictransformerblock)), and with SiLU we get **SwiGLU** (LLMs such as LLaMA; why it is used, how to choose the hidden width and a full implementation are in [the Llama post, Section 5](/deep-learning/gpt2-to-llama/#5-swiglu)) [[10]](#ref-10).
+With GELU as $$\sigma$$ we get **GEGLU** (the feed-forward network in [the Stable Diffusion post, Section 6.3](/deep-learning/en/stable-diffusion/#63-feed-forward-network-geglu-and-basictransformerblock)), and with SiLU we get **SwiGLU** (LLMs such as LLaMA; why it is used, how to choose the hidden width and a full implementation are in [the Llama post, Section 5](/deep-learning/gpt2-to-llama/#5-swiglu)) [[10]](#ref-10).
 
 Below we write each activation function and SwiGLU in NumPy and compare them with the PyTorch built-ins. NumPy has no error function erf, so GELU uses the common tanh approximation, which differs from the exact $$z\,\Phi(z)$$ by at most about $$4 \times 10^{-4}$$; PyTorch selects this approximation with `F.gelu(x, approximate="tanh")`.
 
@@ -316,7 +316,7 @@ $$
 
 $$\max_j z_j$$ is the largest of the $$K$$ logits. After subtracting it, the largest exponent is $$e^0 = 1$$, which cannot overflow; the numerator and denominator were both multiplied by $$e^{-\max_j z_j}$$, so the result is unchanged. `torch.softmax` and `log_softmax` both do this internally.
 
-**Temperature.** In $$\operatorname{softmax}(z/\tau)$$, $$\tau > 0$$ is called the temperature: $$\tau < 1$$ magnifies the differences between logits and makes the distribution sharper; $$\tau > 1$$ shrinks the differences and makes it flatter. The learnable temperature of CLIP (see [the ViT and CLIP post, Section 3](/deep-learning/vit-clip/#3-clip)) and the temperature used when sampling from language models are both this $$\tau$$.
+**Temperature.** In $$\operatorname{softmax}(z/\tau)$$, $$\tau > 0$$ is called the temperature: $$\tau < 1$$ magnifies the differences between logits and makes the distribution sharper; $$\tau > 1$$ shrinks the differences and makes it flatter. The learnable temperature of CLIP (see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#3-clip)) and the temperature used when sampling from language models are both this $$\tau$$.
 
 The NumPy implementation below also has a `log_softmax`: cross-entropy (Section 3.2) needs the logarithm of softmax, and computing softmax first and then taking the log gives $$\log 0 = -\infty$$ when a probability is very small. So we compute it directly as $$\log\operatorname{softmax}(z)_k = z_k - \log\sum_j e^{z_j}$$, where $$\log\sum_j e^{z_j}$$ is likewise computed after subtracting the maximum (this trick is called log-sum-exp).
 
@@ -735,7 +735,7 @@ print(nn.init.kaiming_normal_(w, nonlinearity="relu").std().item(),
 
 When adding a new branch to a network that has already been trained, we often **initialize the last layer of the branch to 0**. The output of the new branch is then 0 at the start of training, the whole network is exactly the same as before, and training starts from a known good point. Several examples on this site:
 
-- adaLN-Zero in [the DiT post](/deep-learning/dit/): the gating coefficient of every block is initialized to 0, so each block is an identity map at the start.
+- adaLN-Zero in [the DiT post](/deep-learning/en/dit/): the gating coefficient of every block is initialized to 0, so each block is an identity map at the start.
 - The zero convolution in [the ControlNet post](/deep-learning/controlnet/): at the start, the control branch has no effect at all on the frozen U-Net.
 - $$B = 0$$ in [the LoRA post](/deep-learning/lora/): $$\Delta W = BA$$ is 0 at the start.
 
@@ -1058,7 +1058,7 @@ print(d(ht).equal(ht), np.array_equal(dropout(h, 0.3, training=False), h))
 
 Besides the two above, the following methods also count as regularization. None of them changes the network structure; they change only the data or the training procedure:
 
-- **Data augmentation**: during training, apply random, label-preserving transformations to each sample, for example random flips, crops and color changes of images, which amounts to getting more training data for free. [The ViT and CLIP post, Section 4.2](/deep-learning/vit-clip/#42-位置编码学到了什么) observes that horizontal flipping makes the positional embeddings learn left-right symmetry.
+- **Data augmentation**: during training, apply random, label-preserving transformations to each sample, for example random flips, crops and color changes of images, which amounts to getting more training data for free. [The ViT and CLIP post, Section 4.2](/deep-learning/en/vit-clip/#42-what-the-position-embeddings-learn) observes that horizontal flipping makes the positional embeddings learn left-right symmetry.
 - **Early stopping**: compute the validation error periodically during training, stop training when the validation error no longer decreases (overfitting begins), and take the parameters saved when the validation error was lowest.
 - **Label smoothing**: replace the one-hot target with "$$1 - \varepsilon$$ for the correct class and the rest $$\varepsilon$$ divided evenly", which keeps the model from being overconfident; see [Eq. (7)](#eq-7).
 - **More data**: the most fundamental remedy. The more data there is, the harder it is to overfit, which is also why large models, despite having a huge number of parameters, rarely overfit badly on massive data.
@@ -1248,7 +1248,7 @@ print(x_rec.shape, ((x_rec - x).norm() / x.norm()))
 **Checkerboard artifacts** [[7]](#ref-7). When the kernel size is not divisible by the stride, different positions of the output are overlapped a different number of times: with an all-ones 3×3 kernel and stride 2 applied to an all-ones input, the interior values of the output alternate between 1, 2 and 4, forming a checkerboard. With kernel 4 and stride 2, every interior position is overlapped 4 times and the output is uniform. The network can learn to cancel this unevenness, but it is hard to eliminate completely, and a fine grid texture is often visible in generated images. Common remedies:
 
 1. Make the kernel size divisible by the stride, for example $$k = 4, s = 2$$;
-2. **Upsample by interpolation first, then apply an ordinary convolution** (nearest-neighbor or bilinear upscaling + a 3×3 convolution). The U-Net and the VAE decoder of Stable Diffusion both take this approach (see [the overview of the full pipeline in the Stable Diffusion post](/deep-learning/stable-diffusion/)).
+2. **Upsample by interpolation first, then apply an ordinary convolution** (nearest-neighbor or bilinear upscaling + a 3×3 convolution). The U-Net and the VAE decoder of Stable Diffusion both take this approach (see [the overview of the full pipeline in the Stable Diffusion post](/deep-learning/en/stable-diffusion/)).
 
 <figure>
 <img src="/deep-learning/assets/nn-basics/checkerboard-en.png" alt="Results of three upsampling methods applied to an all-ones input">
@@ -1371,7 +1371,7 @@ $$
 
 Here $$\hat x$$ is the standardized value from [Eq. (25)](#eq-25), $$c$$ is the condition vector (such as the embedding of the time step), and $$\gamma(c)$$ and $$\beta(c)$$ are the scale and shift computed from $$c$$ by a small network, and can differ for every sample.
 
-This trick appears again and again in generative models: AdaIN for style transfer, StyleGAN ($$c$$ is the style vector), time-step injection in the diffusion U-Net (some implementations use the time embedding to generate the scale and shift after GroupNorm), and adaLN in [the DiT post](/deep-learning/dit/) ($$c$$ is the time and class embedding; see [the DiT post, Section 4.3](/deep-learning/dit/#43-adaln让条件控制每一层的归一化)).
+This trick appears again and again in generative models: AdaIN for style transfer, StyleGAN ($$c$$ is the style vector), time-step injection in the diffusion U-Net (some implementations use the time embedding to generate the scale and shift after GroupNorm), and adaLN in [the DiT post](/deep-learning/en/dit/) ($$c$$ is the time and class embedding; see [the DiT post, Section 4.3](/deep-learning/en/dit/#43-adaln-letting-the-condition-control-each-layers-normalization)).
 
 ## 11. Encoder-decoder structures
 
@@ -1407,7 +1407,7 @@ for _ in range(3000):
 print(pca_err, loss)
 ```
 
-An ordinary autoencoder does not constrain the distribution of the latent, and decoding an arbitrary $$z$$ often does not give a plausible image, so it cannot be used directly for generation; for the reason and an example see [the generative models overview, Section 5.4](/deep-learning/en/generative-models/#54-why-a-plain-autoencoder-cannot-generate-directly). [The VAE post](/deep-learning/en/generative-models-1-vae/) adds the constraint that $$z$$ should be close to a standard Gaussian, which solves this problem; [the LDM post](/deep-learning/latent-diffusion/) instead first trains an autoencoder for compression, and then trains a diffusion model in the $$z$$ space.
+An ordinary autoencoder does not constrain the distribution of the latent, and decoding an arbitrary $$z$$ often does not give a plausible image, so it cannot be used directly for generation; for the reason and an example see [the generative models overview, Section 5.4](/deep-learning/en/generative-models/#54-why-a-plain-autoencoder-cannot-generate-directly). [The VAE post](/deep-learning/en/generative-models-1-vae/) adds the constraint that $$z$$ should be close to a standard Gaussian, which solves this problem; [the LDM post](/deep-learning/en/latent-diffusion/) instead first trains an autoencoder for compression, and then trains a diffusion model in the $$z$$ space.
 
 ### 11.2 U-Net
 
@@ -1417,7 +1417,7 @@ A U-Net [[11]](#ref-11) is an encoder-decoder with added **skip connections**: t
 - The decoder upsamples step by step and restores the resolution;
 - The skip connections send the high-resolution details of the encoder directly to the decoder, so they do not all have to squeeze through the low-resolution bottleneck.
 
-The output has the same size as the input, and every pixel depends on both local detail and global context, which is exactly what "predicting noise pixel by pixel" needs, so the U-Net became the standard backbone of diffusion models (until [the DiT post](/deep-learning/dit/) replaced it with a Transformer).
+The output has the same size as the input, and every pixel depends on both local detail and global context, which is exactly what "predicting noise pixel by pixel" needs, so the U-Net became the standard backbone of diffusion models (until [the DiT post](/deep-learning/en/dit/) replaced it with a Transformer).
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 250" role="img" aria-label="Structure of a two-level U-Net: encoder downsampling, decoder upsampling, skip connection">
@@ -1470,7 +1470,7 @@ class TinyUNet(nn.Module):
 print(TinyUNet()(torch.randn(2, 1, 28, 28)).shape)   # torch.Size([2, 1, 28, 28])
 ```
 
-The full version with time embeddings and attention is in [the DDPM post, Section 5](/deep-learning/en/ddpm-from-scratch/#5-the-noise-prediction-network), and the real U-Net of Stable Diffusion 1.5 is in [the Stable Diffusion post, Section 5](/deep-learning/stable-diffusion/#5-u-net带时间和文本条件的去噪网络) and [Section 6](/deep-learning/stable-diffusion/#6-精确的-sd-15-u-net逐模块实现).
+The full version with time embeddings and attention is in [the DDPM post, Section 5](/deep-learning/en/ddpm-from-scratch/#5-the-noise-prediction-network), and the real U-Net of Stable Diffusion 1.5 is in [the Stable Diffusion post, Section 5](/deep-learning/en/stable-diffusion/#5-u-net-the-denoising-network-with-time-and-text-conditions) and [Section 6](/deep-learning/en/stable-diffusion/#6-the-exact-sd-15-u-net-module-by-module).
 
 ## 12. Sequences and embeddings
 

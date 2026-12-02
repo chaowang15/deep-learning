@@ -21,7 +21,7 @@ description: "Transformer from RNN seq2seq to attention, multi-head attention, e
 
 # Transformer: from seq2seq and attention to the full architecture
 
-The Transformer is a model proposed in 2017 for machine translation [[1]](#ref-1). Today's LLMs (GPT, LLaMA), vision models (ViT) and the backbones of diffusion models (such as the Transformers in [the DiT post](/deep-learning/dit/) and the attention layers in the U-Net of Stable Diffusion) are all built from its basic modules. Its core is the **attention mechanism**: every position in a sequence computes its relevance to all the other positions directly, and then aggregates information weighted by that relevance, so it does not need to pass a state along step by step as an RNN does, and a whole sentence can be computed in parallel.
+The Transformer is a model proposed in 2017 for machine translation [[1]](#ref-1). Today's LLMs (GPT, LLaMA), vision models (ViT) and the backbones of diffusion models (such as the Transformers in [the DiT post](/deep-learning/en/dit/) and the attention layers in the U-Net of Stable Diffusion) are all built from its basic modules. Its core is the **attention mechanism**: every position in a sequence computes its relevance to all the other positions directly, and then aggregates information weighted by that relevance, so it does not need to pass a state along step by step as an RNN does, and a whole sentence can be computed in parallel.
 
 This post goes in the order "why we need attention → how attention is computed → how the whole Transformer is built → how to train it and run inference". For what each section covers, see [Section 0](#0-roadmap).
 
@@ -46,7 +46,7 @@ This section introduces the background knowledge and basic concepts used later.
 
 - **Neural network basics**: the fully connected layer `nn.Linear`, ReLU, softmax (see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax)), the cross-entropy loss (see [the neural network basics post, Section 3.2](/deep-learning/en/nn-basics/#32-cross-entropy-and-one-hot)), backpropagation (see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd)) and optimizers.
 - **PyTorch tensor operations**: the batched matrix multiplication of `matmul` (the matrix product acts only on the last two dimensions, and the leading dimensions are treated as batch), reshaping with `view` / `transpose`, and broadcasting. The code in [Section 4](#4-the-transformer-architecture-and-its-flow) uses these operations heavily.
-- The [VAE post](/deep-learning/en/generative-models-1-vae/) and [GAN post](/deep-learning/en/generative-models-2-gan/) on this site are not prerequisites for this post, but after reading this post you can go on to [the DiT post](/deep-learning/dit/), which replaces the U-Net of diffusion models (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)) with the Transformer of this post.
+- The [VAE post](/deep-learning/en/generative-models-1-vae/) and [GAN post](/deep-learning/en/generative-models-2-gan/) on this site are not prerequisites for this post, but after reading this post you can go on to [the DiT post](/deep-learning/en/dit/), which replaces the U-Net of diffusion models (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)) with the Transformer of this post.
 
 ### Basic concepts
 

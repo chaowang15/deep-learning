@@ -21,7 +21,7 @@ description: "Diffusion models and DDPM from first principles: forward process, 
 
 # Diffusion models from first principles: forward noising, reverse denoising and the ELBO
 
-Diffusion models are currently the mainstream approach to image and video generation; Stable Diffusion (see [the Stable Diffusion post](/deep-learning/stable-diffusion/)), DALL·E 2/3, Sora and others are all built on them. The idea is to first define a **fixed** noising process that turns a real image into pure Gaussian noise step by step, and then train a neural network to learn the **reverse** denoising process. To generate, we start from pure noise and call this network repeatedly to denoise, which gives a new image.
+Diffusion models are currently the mainstream approach to image and video generation; Stable Diffusion (see [the Stable Diffusion post](/deep-learning/en/stable-diffusion/)), DALL·E 2/3, Sora and others are all built on them. The idea is to first define a **fixed** noising process that turns a real image into pure Gaussian noise step by step, and then train a neural network to learn the **reverse** denoising process. To generate, we start from pure noise and call this network repeatedly to denoise, which gives a new image.
 
 This post covers the principles of diffusion models, and is the most complete treatment of the DDPM derivation on this site (the closed-form $$q(x_t \mid x_0)$$, the mean and variance of the posterior, the ELBO). The layout of the sections is in [Section 0](#0-roadmap).
 

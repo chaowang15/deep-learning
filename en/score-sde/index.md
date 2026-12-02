@@ -22,7 +22,7 @@ description: "Score-based generative modeling through SDEs from scratch: score m
 
 # Score-based generative models and SDEs: one framework for DDPM, DDIM and flow matching
 
-The earlier posts looked at diffusion-type models from three angles: [DDPM](/deep-learning/en/ddpm-from-scratch/) is a Markov chain that adds noise step by step and removes it step by step (see [the math foundations post, Section 2.5](/deep-learning/en/math-foundation/#sec-2.5)), with a network that predicts the noise; [DDIM](/deep-learning/en/ddim/) found that deterministic sampling is solving an ODE; [flow matching](/deep-learning/en/flow-matching/) learns the velocity field of that ODE directly. The formulas in the three posts look quite different, yet they can be converted into one another.
+The earlier posts looked at diffusion-type models from three angles: [DDPM](/deep-learning/en/ddpm-from-scratch/) is a Markov chain that adds noise step by step and removes it step by step (see [the math foundations post, Section 2.5](/deep-learning/en/math-foundation/#25-markov-chains)), with a network that predicts the noise; [DDIM](/deep-learning/en/ddim/) found that deterministic sampling is solving an ODE; [flow matching](/deep-learning/en/flow-matching/) learns the velocity field of that ODE directly. The formulas in the three posts look quite different, yet they can be converted into one another.
 
 The **score SDE** of Song et al. (2021) [[1]](#ref-1) gives a unified explanation. At its core is one quantity, the **score** of the data distribution:
 
@@ -51,14 +51,14 @@ This post mainly follows the score SDE paper [[1]](#ref-1) and its predecessor N
 
 ## Background
 
-This section introduces the basic knowledge and concepts used later. Readers who are familiar with scores, Langevin sampling and stochastic differential equations can go straight to [Section 0](#sec-0).
+This section introduces the basic knowledge and concepts used later. Readers who are familiar with scores, Langevin sampling and stochastic differential equations can go straight to [Section 0](#0-roadmap).
 
 ### Prerequisites
 
-- **The forward noising of DDPM** $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ and the "predict the noise" training objective: see [the DDPM post, Section 4](/deep-learning/en/ddpm-from-scratch/#sec-4), [Section 5](/deep-learning/en/ddpm-from-scratch/#sec-5) and [Section 10](/deep-learning/en/ddpm-from-scratch/#sec-10).
-- **ODEs and the Euler method**, and "deterministic DDIM is an ODE": see the Background section of [the DDIM post](/deep-learning/en/ddim/), and [Section 5](#sec-5) of this post.
-- **Velocity fields, probability paths and the continuity equation**: see [the flow matching post, Section 2](/deep-learning/en/flow-matching/#sec-2) and [Section 3](/deep-learning/en/flow-matching/#sec-3). [Section 5](#sec-5) of this post uses the same style of derivation and interprets the velocity field of flow matching as a probability flow ODE.
-- **The score function, Langevin sampling, Tweedie's formula, and the basic concepts of ODEs and SDEs**: see [the math foundations post, Section 9](/deep-learning/en/math-foundation/#sec-9) (score, Langevin, Tweedie) and [Section 10](/deep-learning/en/math-foundation/#sec-10) (ODEs and numerical methods). The rest of this section briefly restates the parts used later.
+- **The forward noising of DDPM** $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ and the "predict the noise" training objective: see [the DDPM post, Section 4](/deep-learning/en/ddpm-from-scratch/#4-forward-noising-the-forward-process), [Section 5](/deep-learning/en/ddpm-from-scratch/#5-the-noise-prediction-network) and [Section 10](/deep-learning/en/ddpm-from-scratch/#10-what-the-network-should-predict-ε-x-or-v).
+- **ODEs and the Euler method**, and "deterministic DDIM is an ODE": see the Background section of [the DDIM post](/deep-learning/en/ddim/), and [Section 5](#5-the-probability-flow-ode) of this post.
+- **Velocity fields, probability paths and the continuity equation**: see [the flow matching post, Section 2](/deep-learning/en/flow-matching/#2-generating-data-with-an-ode) and [Section 3](/deep-learning/en/flow-matching/#3-flow-matching). [Section 5](#5-the-probability-flow-ode) of this post uses the same style of derivation and interprets the velocity field of flow matching as a probability flow ODE.
+- **The score function, Langevin sampling, Tweedie's formula, and the basic concepts of ODEs and SDEs**: see [the math foundations post, Section 9](/deep-learning/en/math-foundation/#9-the-score-function) (score, Langevin, Tweedie) and [Section 10](/deep-learning/en/math-foundation/#10-odes-and-numerical-solvers) (ODEs and numerical methods). The rest of this section briefly restates the parts used later.
 
 ### Why learn the score
 
@@ -68,7 +68,7 @@ $$
 p_\theta(x) = \frac{e^{-E_\theta(x)}}{Z_\theta},\qquad Z_\theta = \int e^{-E_\theta(x)}\,dx
 $$
 
-$$E_\theta$$ can be any network (called the energy function). The difficulty is the normalizing constant $$Z_\theta$$: it is an integral over the whole high-dimensional space and cannot be computed, so the likelihood $$\log p_\theta(x)$$ cannot be computed either, and we cannot train directly by maximum likelihood (see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#sec-7)). Different families of generative models get around $$Z_\theta$$ in different ways:
+$$E_\theta$$ can be any network (called the energy function). The difficulty is the normalizing constant $$Z_\theta$$: it is an integral over the whole high-dimensional space and cannot be computed, so the likelihood $$\log p_\theta(x)$$ cannot be computed either, and we cannot train directly by maximum likelihood (see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation)). Different families of generative models get around $$Z_\theta$$ in different ways:
 
 | Method | How it avoids $$Z_\theta$$ | Cost |
 |---|---|---|
@@ -83,7 +83,7 @@ $$
 \nabla_x \log p_\theta(x) = -\nabla_x E_\theta(x) - \underbrace{\nabla_x \log Z_\theta}_{=\,0}
 $$
 
-So the score does not need to be normalized, and the network can directly output a vector with the same shape as $$x$$, with no structural restriction. Two problems remain: how to train this network without knowing the true score ([Section 2.2](#sec-2.2)), and how to sample when only the score is known ([Section 2.1](#sec-2.1)).
+So the score does not need to be normalized, and the network can directly output a vector with the same shape as $$x$$, with no structural restriction. Two problems remain: how to train this network without knowing the true score ([Section 2.2](#22-denoising-score-matching)), and how to sample when only the score is known ([Section 2.1](#21-langevin-dynamics)).
 
 **Historical background.** Hyvärinen (2005) proposed score matching for training energy-based models; Vincent (2011) [[3]](#ref-3) proved that "denoising" is equivalent to score matching; Song and Ermon (2019) [[2]](#ref-2) used multiple noise levels together with annealed Langevin sampling to generate decent images with a score model for the first time (NCSN); the DDPM of Ho et al. (2020) started from variational inference and arrived at almost the same training objective; Song et al. (2021) [[1]](#ref-1) unified the two with SDEs and gave the probability flow ODE. EDM [[5]](#ref-5), flow matching and SD3 have all followed this continuous-time view since.
 
@@ -113,7 +113,7 @@ It points toward the mean $$\mu$$; the farther away, the longer the arrow, and t
   <text x="512" y="352" text-anchor="middle" class="sm">Right peak</text>
   <text x="372" y="352" text-anchor="middle" class="sm">Valley</text>
 </svg>
-<figcaption>Density and score of a one-dimensional bimodal distribution (weights 0.35 / 0.65). The score only describes "which way to go to increase the density"; it contains no direct information about "how much probability each peak holds", which causes trouble in <a href="#sec-2.3">Section 2.3</a>.</figcaption>
+<figcaption>Density and score of a one-dimensional bimodal distribution (weights 0.35 / 0.65). The score only describes "which way to go to increase the density"; it contains no direct information about "how much probability each peak holds", which causes trouble in <a href="#23-two-problems-with-a-single-noise-level">Section 2.3</a>.</figcaption>
 </figure>
 
 ### Worked example: one pixel
@@ -122,7 +122,7 @@ Suppose the data is a single pixel with distribution $$\mathcal{N}(0.6,\ 0.1^2)$
 
 1. **Add noise.** Clean pixel $$x_0 = 0.6$$, noise $$\epsilon = -1.2$$ (the same values as in the Background of the DDPM post), noisy pixel $$\tilde x = 0.6 + 0.5 \times (-1.2) = 0$$.
 2. **Score of the noisy distribution.** $$\nabla \log p_\sigma(\tilde x) = -(0 - 0.6)/0.26 = 2.31$$, pointing toward 0.6, where the data is.
-3. **Denoise with the score (Tweedie's formula, [Section 2.2](#sec-2.2)).** $$\mathbb{E}[x_0 \mid \tilde x] = \tilde x + \sigma^2 \nabla \log p_\sigma(\tilde x) = 0 + 0.25 \times 2.31 = 0.58$$. Seeing only $$\tilde x = 0$$, the best estimate of the clean pixel is 0.58, close to the true 0.6.
+3. **Denoise with the score (Tweedie's formula, [Section 2.2](#22-denoising-score-matching)).** $$\mathbb{E}[x_0 \mid \tilde x] = \tilde x + \sigma^2 \nabla \log p_\sigma(\tilde x) = 0 + 0.25 \times 2.31 = 0.58$$. Seeing only $$\tilde x = 0$$, the best estimate of the clean pixel is 0.58, close to the true 0.6.
 4. **Convert to "predicted noise".** $$\hat\epsilon = -\sigma \nabla \log p_\sigma(\tilde x) = -0.5 \times 2.31 = -1.15$$, close to the true $$-1.2$$.
 
 Steps 3 and 4 show that **the score, the denoised $$\hat x_0$$ and the predicted noise $$\hat\epsilon$$ are three ways of writing the same thing**: knowing one gives the other two.
@@ -148,11 +148,11 @@ x_{k+1} = x_k + f(x_k, t_k)\,\Delta t + g(t_k)\sqrt{\Delta t}\; z_k,\qquad z_k \
 \tag{0}
 $$
 
-An SDE describes not a single trajectory but **how the distribution $$p_t$$ of a crowd of particles evolves over time**. For example, take $$dx = -\tfrac12 x\,dt + dw$$: the drift pulls particles toward the origin, the diffusion pushes them apart, and when the two balance, the distribution settles at the standard Gaussian $$\mathcal{N}(0, 1)$$. Whatever the initial distribution, it becomes a standard Gaussian if we run long enough. This is exactly the continuous version of the forward process of a diffusion model ([Section 4.1](#sec-4.1)).
+An SDE describes not a single trajectory but **how the distribution $$p_t$$ of a crowd of particles evolves over time**. For example, take $$dx = -\tfrac12 x\,dt + dw$$: the drift pulls particles toward the origin, the diffusion pushes them apart, and when the two balance, the distribution settles at the standard Gaussian $$\mathcal{N}(0, 1)$$. Whatever the initial distribution, it becomes a standard Gaussian if we run long enough. This is exactly the continuous version of the forward process of a diffusion model ([Section 4.1](#41-writing-the-noising-process-as-an-sde)).
 
 ### A minimal runnable example
 
-Below we use **Langevin sampling** ([Section 2.1](#sec-2.1)) to sample from a one-dimensional bimodal distribution whose score is known, without training any network:
+Below we use **Langevin sampling** ([Section 2.1](#21-langevin-dynamics)) to sample from a one-dimensional bimodal distribution whose score is known, without training any network:
 
 ```python
 import torch
@@ -175,7 +175,7 @@ for _ in range(2000):
 print((x > 0).float().mean())                  # about 0.63, close to the right weight 0.65
 ```
 
-Using only the score, and never the density itself, we get samples that approximately follow this distribution. The gap of 0.02 in the proportion comes from the finite number of steps: for the proportion to come out right, samples have to cross the valley between the two peaks, and in 2000 steps not enough of them cross. In real problems the score cannot be written down and must be fitted by a network $$s_\theta$$; and if the initialization is far from the data and the two peaks are far apart, this simple loop runs into trouble ([Section 2.3](#sec-2.3)).
+Using only the score, and never the density itself, we get samples that approximately follow this distribution. The gap of 0.02 in the proportion comes from the finite number of steps: for the proportion to come out right, samples have to cross the valley between the two peaks, and in 2000 steps not enough of them cross. In real problems the score cannot be written down and must be fitted by a network $$s_\theta$$; and if the initialization is far from the data and the two peaks are far apart, this simple loop runs into trouble ([Section 2.3](#23-two-problems-with-a-single-noise-level)).
 ## 0. Roadmap
 
 | Section | Content | Key points |
@@ -210,7 +210,7 @@ Using only the score, and never the density itself, we get samples that approxim
 | $$\nu(t)$$ | Strength of the random term in a family of sampling processes (Eq. 11) | none | |
 | $$\hat v$$ | Velocity predicted by the network on a straight path, estimating $$\epsilon - x_0$$ | `v` | `[B, C, H, W]` |
 
-**Comparison with the site-wide notation and the earlier posts.** In the site-wide notation table, $$\alpha_t = 1 - \beta_t$$ is the single-step coefficient of DDPM and $$\bar\alpha_t$$ is its cumulative product; **in this post, $$\alpha_t$$ is the signal coefficient, equal to the site-wide $$\sqrt{\bar\alpha_t}$$**, and $$\sigma_t$$ equals $$\sqrt{1-\bar\alpha_t}$$. This post does not use the single-step $$1 - \beta_i$$ notation; when needed it writes $$1 - \beta_i$$ or $$a_i$$ directly. [The flow matching post](/deep-learning/en/flow-matching/) writes the noising coefficients as $$a_t, s_t$$; this post uses $$\alpha_t, \sigma_t$$ instead, to keep the letter $$s$$ for the score. They are the same quantities: $$\alpha_t = a_t$$ and $$\sigma_t = s_t$$. The $$\hat v$$ in this post is the same as in the flow matching post: it is the velocity $$\epsilon - x_0$$ of the straight path, not the $$a_t\epsilon - s_t x_0$$ of v-prediction in the DDPM post (see [the DDPM post, Section 10.1](/deep-learning/en/ddpm-from-scratch/#sec-10.1)). The $$\eta$$ in Section 8.4 is the coefficient of the strength of the random term and has nothing to do with the $$\eta$$ of DDIM.
+**Comparison with the site-wide notation and the earlier posts.** In the site-wide notation table, $$\alpha_t = 1 - \beta_t$$ is the single-step coefficient of DDPM and $$\bar\alpha_t$$ is its cumulative product; **in this post, $$\alpha_t$$ is the signal coefficient, equal to the site-wide $$\sqrt{\bar\alpha_t}$$**, and $$\sigma_t$$ equals $$\sqrt{1-\bar\alpha_t}$$. This post does not use the single-step $$1 - \beta_i$$ notation; when needed it writes $$1 - \beta_i$$ or $$a_i$$ directly. [The flow matching post](/deep-learning/en/flow-matching/) writes the noising coefficients as $$a_t, s_t$$; this post uses $$\alpha_t, \sigma_t$$ instead, to keep the letter $$s$$ for the score. They are the same quantities: $$\alpha_t = a_t$$ and $$\sigma_t = s_t$$. The $$\hat v$$ in this post is the same as in the flow matching post: it is the velocity $$\epsilon - x_0$$ of the straight path, not the $$a_t\epsilon - s_t x_0$$ of v-prediction in the DDPM post (see [the DDPM post, Section 10.1](/deep-learning/en/ddpm-from-scratch/#101-three-prediction-targets)). The $$\eta$$ in Section 8.4 is the coefficient of the strength of the random term and has nothing to do with the $$\eta$$ of DDIM.
 
 **Comparison with the original paper.** The original paper [[1]](#ref-1) also has $$t = 0$$ for data and $$t = T$$ for noise, in the same direction as this series; this post takes $$T = 1$$. The original paper writes the noise standard deviation of the VE SDE as $$\sigma(t)$$, which is $$\sigma_t$$ in this post (with $$\alpha_t = 1$$).
 
@@ -229,7 +229,7 @@ $$
 
 The first term moves toward high density along the score (gradient ascent); the second term adds a random perturbation so that not all points crowd onto the peak. It can be shown that as the step size $$\delta \to 0$$ and the number of steps $$\to \infty$$, the distribution of $$x_k$$ converges to $$p(x)$$.
 
-Compare [Eq. (1)](#eq-1) with [Eq. (0)](#eq-0): it is the Euler–Maruyama discretization of the SDE $$dx = \nabla_x \log p(x)\,dt + \sqrt{2}\,dw$$. This SDE has an important property: **$$p$$ is its stationary distribution**. If $$x$$ already follows $$p$$, it still follows $$p$$ no matter how many steps we run. [Section 5.2](#sec-5.2) and [Section 6.2](#sec-6.2) use this property.
+Compare [Eq. (1)](#eq-1) with [Eq. (0)](#eq-0): it is the Euler–Maruyama discretization of the SDE $$dx = \nabla_x \log p(x)\,dt + \sqrt{2}\,dw$$. This SDE has an important property: **$$p$$ is its stationary distribution**. If $$x$$ already follows $$p$$, it still follows $$p$$ no matter how many steps we run. [Section 5.2](#52-a-family-of-sampling-processes-between-the-ode-and-the-sde) and [Section 6.2](#62-predictor-corrector-pc-sampling) use this property.
 
 The step size $$\delta$$ has to match the scale of the distribution: the narrower the distribution (the smaller its variance $$v$$), the steeper the score and the smaller $$\delta$$ must be, roughly $$\delta \ll v$$. In the example in the Background, the variances of the two components are $$0.6^2$$ and $$0.5^2$$, and $$\delta = 0.01$$ is small enough.
 
@@ -262,7 +262,7 @@ $$
 \tag{2}
 $$
 
-**Why regressing the conditional score learns the marginal score.** The argument is exactly the same as in [the flow matching post, Section 3.3](/deep-learning/en/flow-matching/#sec-3.3): the optimum of the MSE is the conditional expectation,
+**Why regressing the conditional score learns the marginal score.** The argument is exactly the same as in [the flow matching post, Section 3.3](/deep-learning/en/flow-matching/#33-the-conditional-flow-matching-loss): the optimum of the MSE is the conditional expectation,
 
 $$
 s^*(\tilde x) = \mathbb{E}\Big[-\frac{\epsilon}{\sigma}\ \Big|\ \tilde x\Big]
@@ -299,15 +299,15 @@ $$
 The second equation is called **Tweedie's formula**; step 3 of the worked example in the Background used it. It says that the score points toward "the most likely clean data", with a step size of $$\sigma_t^2$$.
 
 > **Pitfalls**
-> - DSM learns the **score of the noisy distribution $$p_\sigma$$**, not the score of $$p_{\text{data}}$$. The smaller $$\sigma$$ is, the closer the two are, but when $$\sigma$$ is too small the variance $$1/\sigma^2$$ of the target $$-\epsilon/\sigma$$ explodes and training becomes hard. This is one of the reasons why [Section 3](#sec-3) uses multiple noise levels.
+> - DSM learns the **score of the noisy distribution $$p_\sigma$$**, not the score of $$p_{\text{data}}$$. The smaller $$\sigma$$ is, the closer the two are, but when $$\sigma$$ is too small the variance $$1/\sigma^2$$ of the target $$-\epsilon/\sigma$$ explodes and training becomes hard. This is one of the reasons why [Section 3](#3-ncsn-multiple-noise-levels) uses multiple noise levels.
 > - When the network outputs the score directly, the scale of the target differs a lot across $$\sigma$$ ($$\propto 1/\sigma$$). Usually we let the network output $$\epsilon_\theta$$ (whose scale is always 1) and convert it to a score with $$-\epsilon_\theta/\sigma$$. This is the same as multiplying [Eq. (2)](#eq-2) by the weight $$\sigma^2$$.
 > - Tweedie's formula has $$\sigma_t^2$$, not $$\sigma_t$$: "score to noise" multiplies by $$-\sigma_t$$; "score to $$x_0$$" multiplies by $$\sigma_t^2$$ and then divides by $$\alpha_t$$.
 
 ### 2.3 Two problems with a single noise level
 
-The NCSN paper [[2]](#ref-2) points out that learning the score at one small noise level $$\sigma$$ and then sampling with Langevin runs into two problems. [Section 8.1](#sec-8.1) reproduces both on two-dimensional data; here we state the conclusions first.
+The NCSN paper [[2]](#ref-2) points out that learning the score at one small noise level $$\sigma$$ and then sampling with Langevin runs into two problems. [Section 8.1](#81-the-two-problems-of-langevin) reproduces both on two-dimensional data; here we state the conclusions first.
 
-**Problem 1: the score in low-density regions is not learned accurately.** The DSM loss is an expectation over $$p_\sigma$$, and the training samples lie almost entirely near the data. Regions far from the data have almost no training samples, so the network's output there is unconstrained. But Langevin sampling starts from a random initialization (often in a low-density region), so the very first steps go in the wrong direction. In the experiment of [Section 8.1](#sec-8.1), the relative error of the score is about 0.05 near the data and about 4.6 in the low-density region between the two peaks.
+**Problem 1: the score in low-density regions is not learned accurately.** The DSM loss is an expectation over $$p_\sigma$$, and the training samples lie almost entirely near the data. Regions far from the data have almost no training samples, so the network's output there is unconstrained. But Langevin sampling starts from a random initialization (often in a low-density region), so the very first steps go in the wrong direction. In the experiment of [Section 8.1](#81-the-two-problems-of-langevin), the relative error of the score is about 0.05 near the data and about 4.6 in the low-density region between the two peaks.
 
 **Problem 2: Langevin sampling can hardly determine the proportions of the peaks.** Let $$p = \pi\,p_1 + (1-\pi)\,p_2$$, with the two components far apart. Near $$p_1$$, the contribution of $$p_2$$ is almost zero, so
 
@@ -315,7 +315,7 @@ $$
 \nabla \log p(x) \approx \nabla \log\big(\pi\,p_1(x)\big) = \nabla \log p_1(x)
 $$
 
-**The weight $$\pi$$ disappears when we take the gradient.** Near each peak, the score only knows "go toward this peak"; it does not know how many samples this peak should get. Langevin sampling would have to hop back and forth between the two peaks several times to get the proportions right, but between them lies a low-density region, and the number of steps needed to cross it grows exponentially with the distance. In actual sampling, each point basically stays in the peak nearest to its initial position, so the proportion is determined by the initialization rather than by $$\pi$$. In the experiment of [Section 8.1](#sec-8.1), the true proportion is 0.2 / 0.8; starting from a uniform initialization and running 1000 steps of Langevin with the **exact** score gives a proportion of about 0.51.
+**The weight $$\pi$$ disappears when we take the gradient.** Near each peak, the score only knows "go toward this peak"; it does not know how many samples this peak should get. Langevin sampling would have to hop back and forth between the two peaks several times to get the proportions right, but between them lies a low-density region, and the number of steps needed to cross it grows exponentially with the distance. In actual sampling, each point basically stays in the peak nearest to its initial position, so the proportion is determined by the initialization rather than by $$\pi$$. In the experiment of [Section 8.1](#81-the-two-problems-of-langevin), the true proportion is 0.2 / 0.8; starting from a uniform initialization and running 1000 steps of Langevin with the **exact** score gives a proportion of about 0.51.
 
 ## 3. NCSN: multiple noise levels
 
@@ -340,7 +340,7 @@ $$
 \text{for } i = 1, \dots, L:\quad \text{repeat } K \text{ times: }\ x \leftarrow x + \delta_i\, s_\theta(x, \sigma_i) + \sqrt{2\delta_i}\; z,\qquad \delta_i = c\cdot\sigma_i^2
 $$
 
-The step size $$\delta_i \propto \sigma_i^2$$ agrees with the statement in [Section 2.1](#sec-2.1) that "the step size must match the scale of the distribution". At large noise levels, the peaks merge into one, samples can move freely between peaks, and the proportions are determined by the weights of the peaks; as the noise decreases, each sample is gradually "frozen" into one peak. In the experiment of [Section 8.1](#sec-8.1), with the same initialization, using 10 noise levels and 100 steps per level changes the proportion of the right peak from 0.51 to 0.78 (true value 0.8).
+The step size $$\delta_i \propto \sigma_i^2$$ agrees with the statement in [Section 2.1](#21-langevin-dynamics) that "the step size must match the scale of the distribution". At large noise levels, the peaks merge into one, samples can move freely between peaks, and the proportions are determined by the weights of the peaks; as the noise decreases, each sample is gradually "frozen" into one peak. In the experiment of [Section 8.1](#81-the-two-problems-of-langevin), with the same initialization, using 10 noise levels and 100 steps per level changes the proportion of the right peak from 0.51 to 0.78 (true value 0.8).
 
 DDPM and NCSN were developed independently in the same period, but they do almost the same thing: the $$T$$ time steps of DDPM are $$T$$ noise levels, and the "noise prediction" loss is the DSM weighted by $$\lambda = \sigma^2$$. The differences are the way noise is added (DDPM also shrinks the signal at every step) and the way of sampling (DDPM uses ancestral sampling, NCSN uses Langevin). The next section shows that they are two discretizations of the same continuous-time framework.
 ## 4. Continuous time: SDEs
@@ -473,7 +473,7 @@ Compared with the forward direction there is only one extra term, $$-g^2\nabla\l
   <text x="760" y="278" text-anchor="end" class="sm">t = 1 (noise)</text>
   <text x="380" y="296" text-anchor="middle" class="sm">Gray: data density (t = 0) and standard Gaussian (t = 1). Middle and right: same 6 start points, exact score.</text>
 </svg>
-<figcaption>VP SDE on one-dimensional bimodal data (exact score, 400 steps). Left: the forward SDE turns data into a standard Gaussian; middle: the reverse SDE starts from noise, and every trajectory is random; right: the probability flow ODE (<a href="#sec-5">Section 5</a>) starts from the same points, with smooth, deterministic trajectories. The endpoint distributions of the middle and right panels are the same, but the same starting point lands on different samples.</figcaption>
+<figcaption>VP SDE on one-dimensional bimodal data (exact score, 400 steps). Left: the forward SDE turns data into a standard Gaussian; middle: the reverse SDE starts from noise, and every trajectory is random; right: the probability flow ODE (<a href="#5-the-probability-flow-ode">Section 5</a>) starts from the same points, with smooth, deterministic trajectories. The endpoint distributions of the middle and right panels are the same, but the same starting point lands on different samples.</figcaption>
 </figure>
 
 **DDPM sampling is first-order equivalent to [Eq. (8)](#eq-8).** Substitute the VP SDE into [Eq. (8)](#eq-8), let $$\beta_i = \beta(t)h$$, and use $$s_\theta = -\epsilon_\theta/\sigma_t$$:
@@ -482,7 +482,7 @@ $$
 x_{t-h} = \big(1 + \tfrac12\beta_i\big)\,x_t + \beta_i\, s_\theta + \sqrt{\beta_i}\; z
 $$
 
-DDPM ancestral sampling (taking the choice where the sampling variance of each step is $$\beta_i$$; the DDPM paper writes this sampling variance as $$\sigma_t^2$$, which is not the same quantity as the noise coefficient $$\sigma_t$$ in this post) is $$x_{t-1} = \frac{1}{\sqrt{1-\beta_i}}\big(x_t - \frac{\beta_i}{\sigma_t}\epsilon_\theta\big) + \sqrt{\beta_i}\,z = \frac{1}{\sqrt{1-\beta_i}}\big(x_t + \beta_i\,s_\theta\big) + \sqrt{\beta_i}\,z$$, where $$\sigma_t = \sqrt{1-\bar\alpha_t}$$. Since $$\frac{1}{\sqrt{1-\beta_i}} = 1 + \tfrac12\beta_i + O(\beta_i^2)$$, the two differ only in higher-order terms of $$\beta_i$$. So **DDPM ancestral sampling can be seen as a discretization of the VP reverse SDE**: it, the Euler–Maruyama of [Eq. (8)](#eq-8), and the "reverse diffusion sampler" of the original paper ([Section 6.1](#sec-6.1)) are all different discretizations, which agree only to first order in $$\beta_i$$ [[1]](#ref-1).
+DDPM ancestral sampling (taking the choice where the sampling variance of each step is $$\beta_i$$; the DDPM paper writes this sampling variance as $$\sigma_t^2$$, which is not the same quantity as the noise coefficient $$\sigma_t$$ in this post) is $$x_{t-1} = \frac{1}{\sqrt{1-\beta_i}}\big(x_t - \frac{\beta_i}{\sigma_t}\epsilon_\theta\big) + \sqrt{\beta_i}\,z = \frac{1}{\sqrt{1-\beta_i}}\big(x_t + \beta_i\,s_\theta\big) + \sqrt{\beta_i}\,z$$, where $$\sigma_t = \sqrt{1-\bar\alpha_t}$$. Since $$\frac{1}{\sqrt{1-\beta_i}} = 1 + \tfrac12\beta_i + O(\beta_i^2)$$, the two differ only in higher-order terms of $$\beta_i$$. So **DDPM ancestral sampling can be seen as a discretization of the VP reverse SDE**: it, the Euler–Maruyama of [Eq. (8)](#eq-8), and the "reverse diffusion sampler" of the original paper ([Section 6.1](#61-the-reverse-sde-eulermaruyama)) are all different discretizations, which agree only to first order in $$\beta_i$$ [[1]](#ref-1).
 
 ### 4.4 The training objective
 
@@ -495,7 +495,7 @@ $$
 \tag{9}
 $$
 
-Here $$-\epsilon/\sigma_t$$ is the score of the transition kernel $$\mathcal{N}(x_t;\ \alpha_t x_0,\ \sigma_t^2 I)$$, as in [Section 2.2](#sec-2.2). Taking $$\lambda(t) = \sigma_t^2$$ and letting the network output $$\epsilon_\theta$$, [Eq. (9)](#eq-9) becomes
+Here $$-\epsilon/\sigma_t$$ is the score of the transition kernel $$\mathcal{N}(x_t;\ \alpha_t x_0,\ \sigma_t^2 I)$$, as in [Section 2.2](#22-denoising-score-matching). Taking $$\lambda(t) = \sigma_t^2$$ and letting the network output $$\epsilon_\theta$$, [Eq. (9)](#eq-9) becomes
 
 $$
 \mathcal{L} = \mathbb{E}_{t, x_0, \epsilon}\,\big\lVert \epsilon_\theta(\alpha_t x_0 + \sigma_t\epsilon,\ t) - \epsilon\big\rVert^2
@@ -505,14 +505,14 @@ This differs from the simplified DDPM loss only in that "$$t$$ is continuous". I
 
 > **Pitfalls**
 > - The drift of the reverse SDE is $$f - g^2\nabla\log p_t$$; the coefficient is $$g^2$$, not $$g$$, and there is no $$\tfrac12$$. The $$\tfrac12$$ appears in the probability flow ODE in the next section.
-> - In [Eq. (8)](#eq-8) time runs backward, and the drift term has a minus sign in front: $$x_{t-h} = x_t - (\text{drift})\cdot h$$. The sign is the easiest thing to get wrong when writing code; the implementation in [Section 7](#sec-7) consistently uses a positive step size $$h$$ and "subtract the drift".
+> - In [Eq. (8)](#eq-8) time runs backward, and the drift term has a minus sign in front: $$x_{t-h} = x_t - (\text{drift})\cdot h$$. The sign is the easiest thing to get wrong when writing code; the implementation in [Section 7](#7-implementation) consistently uses a positive step size $$h$$ and "subtract the drift".
 > - The $$\sigma_{\max}$$ of the VE SDE must be large enough, otherwise $$p_1$$ does not match the prior $$\mathcal{N}(0, \sigma_{\max}^2 I)$$ and the starting point of sampling is wrong. NCSN's rule of thumb is to take the maximum Euclidean distance between two points in the dataset.
 > - At $$t = 1$$ the VP SDE has $$\alpha_1 = e^{-\frac12\int_0^1\beta} = e^{-(0.1 + 20)/4} \approx 0.0066$$, which is almost pure noise; whereas the discrete schedule with $$T = 300$$ in the DDPM post still has 0.22 of residual signal at the last step. In the continuous-time framework the assumption "$$p_1 \approx$$ the prior" is easier to satisfy.
 ## 5. The probability flow ODE
 
 ### 5.1 Same marginal distributions, deterministic trajectories
 
-[The flow matching post, Section 2.2](/deep-learning/en/flow-matching/#sec-2.2) showed that when particles move along a velocity field $$u_t$$, the change of the distribution satisfies the continuity equation $$\partial_t p_t = -\nabla\cdot(u_t\,p_t)$$. For an SDE, the corresponding equation is the **Fokker–Planck equation**, which has an extra second-derivative term for the diffusion:
+[The flow matching post, Section 2.2](/deep-learning/en/flow-matching/#22-the-continuity-equation) showed that when particles move along a velocity field $$u_t$$, the change of the distribution satisfies the continuity equation $$\partial_t p_t = -\nabla\cdot(u_t\,p_t)$$. For an SDE, the corresponding equation is the **Fokker–Planck equation**, which has an extra second-derivative term for the diffusion:
 
 $$
 \frac{\partial p_t}{\partial t} = -\nabla\cdot\big(f\,p_t\big) + \frac{g^2}{2}\,\Delta p_t
@@ -541,7 +541,7 @@ $$
 
 Starting from $$x_1 \sim p_1$$ and integrating [Eq. (10)](#eq-10) from $$t=1$$ to $$t=0$$, we get an $$x_0$$ that follows $$p_0$$. Compared with the reverse SDE, the coefficient of the score term changes from $$g^2$$ to $$\tfrac12 g^2$$, and there is no random term.
 
-Note that "the same marginal distributions" does not mean "the same trajectories". A single trajectory of the SDE is random and a single trajectory of the ODE is deterministic (the figure in [Section 4.3](#sec-4.3)); it is only that at any time $$t$$, the overall distribution of all particles is the same.
+Note that "the same marginal distributions" does not mean "the same trajectories". A single trajectory of the SDE is random and a single trajectory of the ODE is deterministic (the figure in [Section 4.3](#43-the-reverse-sde)); it is only that at any time $$t$$, the overall distribution of all particles is the same.
 
 ### 5.2 A family of sampling processes between the ODE and the SDE
 
@@ -554,7 +554,7 @@ dx = \Big[f - \frac{g^2 + \nu^2}{2}\,\nabla\log p_t\Big]\,dt + \nu(t)\,d\bar w
 \tag{11}
 $$
 
-The reason is what [Section 2.1](#sec-2.1) said: the Langevin dynamics $$\tfrac12\nu^2\nabla\log p_t\,d\tau + \nu\,dw$$ ($$\tau$$ is the reverse time) has $$p_t$$ as its stationary distribution, so adding it does not change the distribution; it only makes particles random-walk inside $$p_t$$. $$\nu = 0$$ is the probability flow ODE, and $$\nu = g$$ is the reverse SDE of [Eq. (7)](#eq-7). The larger $$\nu$$ is, the stronger the "error-correcting" ability during sampling (when a model error pushes a particle away from $$p_t$$, the Langevin term pulls it back), but the discretization error is also larger and more steps are needed. The stochastic sampler of EDM [[5]](#ref-5) and the SDE sampler of SiT [[6]](#ref-6) both tune this $$\nu$$. [Section 8.4](#sec-8.4) compares different $$\nu$$ on FashionMNIST.
+The reason is what [Section 2.1](#21-langevin-dynamics) said: the Langevin dynamics $$\tfrac12\nu^2\nabla\log p_t\,d\tau + \nu\,dw$$ ($$\tau$$ is the reverse time) has $$p_t$$ as its stationary distribution, so adding it does not change the distribution; it only makes particles random-walk inside $$p_t$$. $$\nu = 0$$ is the probability flow ODE, and $$\nu = g$$ is the reverse SDE of [Eq. (7)](#eq-7). The larger $$\nu$$ is, the stronger the "error-correcting" ability during sampling (when a model error pushes a particle away from $$p_t$$, the Langevin term pulls it back), but the discretization error is also larger and more steps are needed. The stochastic sampler of EDM [[5]](#ref-5) and the SDE sampler of SiT [[6]](#ref-6) both tune this $$\nu$$. [Section 8.4](#84-fashionmnist-one-network-sampled-with-an-ode-and-with-an-sde) compares different $$\nu$$ on FashionMNIST.
 
 ### 5.3 DDIM, flow matching and EDM are all probability flow ODEs
 
@@ -572,10 +572,10 @@ $$
 \tag{12}
 $$
 
-($$\dot\alpha_t = d\alpha_t/dt$$.) The result is remarkably simple: **the velocity of the probability flow ODE is the velocity $$\dot\alpha_t x_0 + \dot\sigma_t\epsilon$$ of the conditional path $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$, with $$x_0, \epsilon$$ replaced by their posterior estimates.** This is exactly the marginal velocity field of [the flow matching post, Section 3.2](/deep-learning/en/flow-matching/#sec-3.2). From it we can read off three known results:
+($$\dot\alpha_t = d\alpha_t/dt$$.) The result is remarkably simple: **the velocity of the probability flow ODE is the velocity $$\dot\alpha_t x_0 + \dot\sigma_t\epsilon$$ of the conditional path $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$, with $$x_0, \epsilon$$ replaced by their posterior estimates.** This is exactly the marginal velocity field of [the flow matching post, Section 3.2](/deep-learning/en/flow-matching/#32-the-marginal-velocity-field-the-conditional-expectation-of-the-conditional-velocity). From it we can read off three known results:
 
 - **Flow matching.** For the straight path $$\alpha_t = 1-t$$, $$\sigma_t = t$$, [Eq. (12)](#eq-12) gives $$dx/dt = \hat\epsilon - \hat x_0 = \hat v$$. The velocity field $$v_\theta$$ trained by flow matching is the probability flow ODE of this path, and its score is $$s_\theta = -\hat\epsilon/t = -(x_t + (1-t)v_\theta)/t$$ (Eq. (8) of the flow matching post).
-- **DDIM.** One DDIM step keeps $$\hat x_0, \hat\epsilon$$ fixed and moves $$(\alpha, \sigma)$$ to the next time; [the DDIM post, Section 5.2](/deep-learning/en/ddim/#sec-5.2) proved that this is equivalent to solving the same ODE in transformed coordinates. So DDIM is a first-order solver of the VP probability flow ODE, and DDPM and DDIM use the reverse SDE and the probability flow ODE of the same forward SDE.
+- **DDIM.** One DDIM step keeps $$\hat x_0, \hat\epsilon$$ fixed and moves $$(\alpha, \sigma)$$ to the next time; [the DDIM post, Section 5.2](/deep-learning/en/ddim/#52-deterministic-ddim-is-eulers-method-for-an-ode) proved that this is equivalent to solving the same ODE in transformed coordinates. So DDIM is a first-order solver of the VP probability flow ODE, and DDPM and DDIM use the reverse SDE and the probability flow ODE of the same forward SDE.
 - **EDM.** EDM [[5]](#ref-5) takes $$\alpha_t = 1$$, $$\sigma_t = t$$ (equivalent to VE), and [Eq. (12)](#eq-12) becomes $$dx/d\sigma = \hat\epsilon = (x - \hat x_0)/\sigma$$, which is the ODE $$dx/d\sigma = (x - D_\theta(x; \sigma))/\sigma$$ in the EDM paper, where $$D_\theta$$ is the denoiser.
 
 <figure class="ddpm-fig">
@@ -634,8 +634,8 @@ $$
 
 How to compute it: starting from the data $$x_0$$, integrate [Eq. (10)](#eq-10) **forward** from $$t = 0$$ to $$t = 1$$, accumulating the divergence of the velocity field $$\nabla\cdot u = \sum_i \partial u_i/\partial x_i$$ along the way, and finally add the log density $$\log p_1(x_1)$$ of the prior.
 
-- **The divergence.** In $$D$$ dimensions, computing it exactly takes $$D$$ backward passes **(see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#sec-4))**. For high-dimensional data we use the **Hutchinson estimator**: $$\nabla\cdot u = \mathbb{E}_z\big[z^\top (\partial u/\partial x)\,z\big]$$, with $$z$$ a standard Gaussian or Rademacher vector; each estimate needs just one vector-Jacobian product (see [the GPT-2 post, Section 12.2](/deep-learning/en/gpt2-from-scratch/#sec-12.2)).
-- **Significance.** A diffusion model could originally only compute a lower bound of the likelihood (the ELBO of DDPM); the probability flow ODE lets it compute the exact likelihood (with respect to the model defined by this ODE). The original paper obtained 2.99 bits/dim on CIFAR-10 [[1]](#ref-1). [Section 8.3](#sec-8.3) verifies [Eq. (13)](#eq-13) on two-dimensional data.
+- **The divergence.** In $$D$$ dimensions, computing it exactly takes $$D$$ backward passes **(see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd))**. For high-dimensional data we use the **Hutchinson estimator**: $$\nabla\cdot u = \mathbb{E}_z\big[z^\top (\partial u/\partial x)\,z\big]$$, with $$z$$ a standard Gaussian or Rademacher vector; each estimate needs just one vector-Jacobian product (see [the GPT-2 post, Section 12.2](/deep-learning/gpt2-from-scratch/#122-每一层的接口前向存缓存反向收梯度)).
+- **Significance.** A diffusion model could originally only compute a lower bound of the likelihood (the ELBO of DDPM); the probability flow ODE lets it compute the exact likelihood (with respect to the model defined by this ODE). The original paper obtained 2.99 bits/dim on CIFAR-10 [[1]](#ref-1). [Section 8.3](#83-likelihood) verifies [Eq. (13)](#eq-13) on two-dimensional data.
 
 > **Pitfalls**
 > - The probability flow ODE is $$f - \tfrac12 g^2\nabla\log p_t$$ and the reverse SDE is $$f - g^2\nabla\log p_t$$. If the $$\tfrac12$$ is put in the wrong place, the samples deviate systematically from the data (too spread out or too concentrated).
@@ -646,11 +646,11 @@ How to compute it: starting from the data $$x_0$$, integrate [Eq. (10)](#eq-10) 
 
 ### 6.1 The reverse SDE: Euler–Maruyama
 
-The most direct way is to discretize the reverse SDE with [Eq. (8)](#eq-8), using $$N$$ steps and one network call per step. The original paper also proposes a "reverse diffusion sampler", which builds the reverse step in the form of the forward discrete process; for the VP SDE it is $$x_{t-h} = \big(2 - \sqrt{1-\beta_i}\big)\,x_t + \beta_i\,s_\theta + \sqrt{\beta_i}\;z$$. It is a different discretization from DDPM ancestral sampling ([Section 4.3](#sec-4.3)); the coefficients $$2 - \sqrt{1-\beta_i}$$ and $$1/\sqrt{1-\beta_i}$$ agree only to first order in $$\beta_i$$. The differences among these discretizations are all of order $$O(h^2)$$, and with many steps they make no difference.
+The most direct way is to discretize the reverse SDE with [Eq. (8)](#eq-8), using $$N$$ steps and one network call per step. The original paper also proposes a "reverse diffusion sampler", which builds the reverse step in the form of the forward discrete process; for the VP SDE it is $$x_{t-h} = \big(2 - \sqrt{1-\beta_i}\big)\,x_t + \beta_i\,s_\theta + \sqrt{\beta_i}\;z$$. It is a different discretization from DDPM ancestral sampling ([Section 4.3](#43-the-reverse-sde)); the coefficients $$2 - \sqrt{1-\beta_i}$$ and $$1/\sqrt{1-\beta_i}$$ agree only to first order in $$\beta_i$$. The differences among these discretizations are all of order $$O(h^2)$$, and with many steps they make no difference.
 
 ### 6.2 Predictor-corrector (PC) sampling
 
-Every step of the reverse SDE has a discretization error; together with the error in the score estimate, the distribution of $$x_{t-h}$$ drifts away from $$p_{t-h}$$. [Section 2.1](#sec-2.1) said that Langevin dynamics targeting $$p_{t-h}$$ can pull it back. **PC sampling** [[1]](#ref-1) combines the two:
+Every step of the reverse SDE has a discretization error; together with the error in the score estimate, the distribution of $$x_{t-h}$$ drifts away from $$p_{t-h}$$. [Section 2.1](#21-langevin-dynamics) said that Langevin dynamics targeting $$p_{t-h}$$ can pull it back. **PC sampling** [[1]](#ref-1) combines the two:
 
 1. **Predictor**: use one step of the reverse SDE ([Eq. (8)](#eq-8)) to go from $$t$$ to $$t - h$$;
 2. **Corrector**: at $$t - h$$, run $$M$$ steps of Langevin ([Eq. (1)](#eq-1)) with $$s_\theta(\cdot, t-h)$$.
@@ -665,7 +665,7 @@ where $$\lVert\cdot\rVert$$ is the average norm over the whole batch, $$a_i = 1$
 
 - Predictor only, no corrector: this is DDPM-style reverse SDE sampling;
 - Corrector only, no predictor: this is the annealed Langevin of NCSN;
-- Both: two network calls per step; the original paper obtained the best FID of the time on the VE SDE (see [the evaluation metrics post, Section 4](/deep-learning/en/metrics/#sec-4)).
+- Both: two network calls per step; the original paper obtained the best FID of the time on the VE SDE (see [the evaluation metrics post, Section 4](/deep-learning/en/metrics/#4-fid)).
 
 ### 6.3 The probability flow ODE: general ODE solvers
 
@@ -683,7 +683,7 @@ The probability flow ODE can be solved with any ODE solver: Euler (first order, 
 | Likelihood | Integrate the ODE forward from the data, accumulating the divergence | [Eq. (13)](#eq-13) |
 ## 7. Implementation
 
-The code in this section comes from the two-dimensional experiments of [Section 8](#sec-8), with data dimension $$D = 2$$. The network is tiny (a three-layer MLP), but the SDEs, the loss and the samplers are written exactly as they would be for images.
+The code in this section comes from the two-dimensional experiments of [Section 8](#8-experiments), with data dimension $$D = 2$$. The network is tiny (a three-layer MLP), but the SDEs, the loss and the samplers are written exactly as they would be for images.
 
 ### 7.1 Two SDEs
 
@@ -865,27 +865,27 @@ A few observations:
 
 1. **With few steps, the ODE beats the SDE (VP).** At NFE = 10, the distance of the probability flow ODE (Euler) is about half that of the reverse SDE. The noise injected at each step of the SDE has to be "digested" by the later steps, and with few steps it cannot be fully digested. This is why DDIM can use far fewer steps than DDPM.
 2. **With enough steps, the samplers make no difference.** On VP with NFE ≥ 50, all curves fall within the noise level; the solid lines (learned score) and the dotted lines (exact score) almost coincide, which shows that on this two-dimensional problem the error comes mainly from discretization, not from the network.
-3. **On VE, the ODE has a bias that cannot be reduced, while the SDE and PC do not.** The VE ODE and Heun stall at 0.10–0.13 after NFE ≥ 100, and the same happens with the exact score. The reason is prior mismatch: $$p_1$$ is the data plus noise with standard deviation 12, so the actual standard deviation of each coordinate is about 12.19, while the sampling starts from $$\mathcal{N}(0, 12^2 I)$$. The ODE is a deterministic map, so the error in the starting distribution is carried over to the endpoint unchanged; the SDE has a Langevin-like correction at every step and gradually "forgets" the error in the starting point. When the starting point is replaced by the exact $$p_1$$, the ODE drops to 0.018 at NFE = 1000. This is the reason for "$$\sigma_{\max}$$ must be large enough" in the Pitfalls of [Section 4.4](#sec-4.4), and one of the reasons the original paper recommends PC sampling on VE.
+3. **On VE, the ODE has a bias that cannot be reduced, while the SDE and PC do not.** The VE ODE and Heun stall at 0.10–0.13 after NFE ≥ 100, and the same happens with the exact score. The reason is prior mismatch: $$p_1$$ is the data plus noise with standard deviation 12, so the actual standard deviation of each coordinate is about 12.19, while the sampling starts from $$\mathcal{N}(0, 12^2 I)$$. The ODE is a deterministic map, so the error in the starting distribution is carried over to the endpoint unchanged; the SDE has a Langevin-like correction at every step and gradually "forgets" the error in the starting point. When the starting point is replaced by the exact $$p_1$$, the ODE drops to 0.018 at NFE = 1000. This is the reason for "$$\sigma_{\max}$$ must be large enough" in the Pitfalls of [Section 4.4](#44-the-training-objective), and one of the reasons the original paper recommends PC sampling on VE.
 4. **PC is not worthwhile with very few steps.** At the same NFE, PC has only half as many steps, and the step size of the corrector is set automatically by the signal-to-noise ratio, so with too few steps it pushes the samples too far (with VE, NFE = 10 and the exact score it simply diverges). The PC results in the original paper were all obtained with about 1000 steps or more.
 
-The figure below shows the trajectories of the reverse SDE and the probability flow ODE on VP (learned score, 200 steps; hollow circles are the starting points and black dots are the endpoints). The SDE trajectories wander back and forth in the middle and finally land in some peak; the ODE trajectories are smooth curves, and the same starting point always reaches the same endpoint. The phenomenon in the one-dimensional sketch of [Section 4.3](#sec-4.3) also appears in two dimensions.
+The figure below shows the trajectories of the reverse SDE and the probability flow ODE on VP (learned score, 200 steps; hollow circles are the starting points and black dots are the endpoints). The SDE trajectories wander back and forth in the middle and finally land in some peak; the ODE trajectories are smooth curves, and the same starting point always reaches the same endpoint. The phenomenon in the one-dimensional sketch of [Section 4.3](#43-the-reverse-sde) also appears in two dimensions.
 
 ![Trajectories of the reverse SDE and the probability flow ODE](/deep-learning/assets/score-sde/toy_paths.png)
 
 ### 8.3 Likelihood
 
-Using the code of [Section 7.4](#sec-7.4), we integrate the probability flow ODE forward from 2000 test points (RK4, 400 steps, exact divergence) and compute the average negative log likelihood by [Eq. (13)](#eq-13) (in nats, lower is better). The data is a Gaussian mixture, so the true $$-\log p_{t_\epsilon}(x)$$ can be computed directly as a reference.
+Using the code of [Section 7.4](#74-likelihood), we integrate the probability flow ODE forward from 2000 test points (RK4, 400 steps, exact divergence) and compute the average negative log likelihood by [Eq. (13)](#eq-13) (in nats, lower is better). The data is a Gaussian mixture, so the true $$-\log p_{t_\epsilon}(x)$$ can be computed directly as a reference.
 
 | | True density | ODE + exact score | ODE + learned score |
 |---|---|---|---|
 | VP | 2.039 | 2.040 | 2.066 |
 | VE | 2.038 | 2.042 | 2.065 |
 
-"ODE + exact score" differs from the true value by less than 0.005 nat, which shows that [Eq. (13)](#eq-13) itself is correct; the small remaining error comes from numerical integration and prior mismatch (slightly larger for VE, for the same reason as in the previous subsection). With the learned score there is about 0.026 nat extra, which is the error of the model itself: the KL divergence between the data distribution and the model distribution defined by this ODE (see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#sec-6.2)) is about this order of magnitude.
+"ODE + exact score" differs from the true value by less than 0.005 nat, which shows that [Eq. (13)](#eq-13) itself is correct; the small remaining error comes from numerical integration and prior mismatch (slightly larger for VE, for the same reason as in the previous subsection). With the learned score there is about 0.026 nat extra, which is the error of the model itself: the KL divergence between the data distribution and the model distribution defined by this ODE (see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence)) is about this order of magnitude.
 
 ### 8.4 FashionMNIST: one network, sampled with an ODE and with an SDE
 
-[Section 5.3](#sec-5.3) said that the velocity field trained by flow matching is also a score model. Here we **do not train a new network**; we take the class-conditional Tiny U-Net of [the flow matching post](/deep-learning/en/flow-matching/) (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#sec-11.2)) directly and sample from it with the family of sampling processes of [Section 5.2](#sec-5.2). This network has 0.46M parameters and was trained further to 7500 steps in [the DiT post, Section 7.1](/deep-learning/en/dit/#sec-7.1).
+[Section 5.3](#53-ddim-flow-matching-and-edm-are-all-probability-flow-odes) said that the velocity field trained by flow matching is also a score model. Here we **do not train a new network**; we take the class-conditional Tiny U-Net of [the flow matching post](/deep-learning/en/flow-matching/) (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)) directly and sample from it with the family of sampling processes of [Section 5.2](#52-a-family-of-sampling-processes-between-the-ode-and-the-sde). This network has 0.46M parameters and was trained further to 7500 steps in [the DiT post, Section 7.1](/deep-learning/en/dit/#71-dit-vs-u-net).
 
 **Conversion.** On the straight path, $$\hat\epsilon = x_t + (1-t)\hat v$$ and $$s_\theta = -\hat\epsilon/t$$. Taking the strength of the random term as $$\nu(t)^2 = 2\eta\,t$$, one step of [Eq. (11)](#eq-11) (from $$t$$ to $$t-h$$) simplifies to
 
@@ -910,7 +910,7 @@ def sample_eta(model, eps, labels, n, eta):
     return x.clamp(-1, 1)
 ```
 
-**Evaluation.** For each setting we generate 1000 images (100 per class, no CFG) and score them with a small CNN classifier (test accuracy 89.3%, [the DiT post, Section 7](/deep-learning/en/dit/#sec-7)): class accuracy, and the Fréchet distance on the classifier features ("feature FD", computed in the same way as FID, only with this small classifier in place of the Inception network, so the numbers cannot be compared with FIDs in papers). All 12 settings take about 15 minutes on a CPU.
+**Evaluation.** For each setting we generate 1000 images (100 per class, no CFG) and score them with a small CNN classifier (test accuracy 89.3%, [the DiT post, Section 7](/deep-learning/en/dit/#7-experiments-fashionmnist)): class accuracy, and the Fréchet distance on the classifier features ("feature FD", computed in the same way as FID, only with this small classifier in place of the Inception network, so the numbers cannot be compared with FIDs in papers). All 12 settings take about 15 minutes on a CPU.
 
 ![FashionMNIST: the same network, different η](/deep-learning/assets/score-sde/fmnist_eta.png)
 
@@ -926,7 +926,7 @@ def sample_eta(model, eps, labels, n, eta):
 The results agree with the two-dimensional experiments:
 
 1. **With few steps the ODE is clearly better.** At 10 steps the feature FD of the ODE is 38.6, of η = 1 is 74.4, and of η = 2 is 309.5. In the sample figure, the 10-step SDE samples have visible grainy noise: the noise injected at each step does not have enough later steps to remove it. The larger η is, the more steps are needed.
-2. **With many steps the SDE is slightly better.** At 100 steps, the FD (24.3) and accuracy (80.5%) of η = 1 are both slightly better than those of the ODE (25.2, 77.9%). This agrees with the analysis of [Section 5.2](#sec-5.2): the random term can correct the deviation caused by accumulated network error, but only if there are enough steps to keep the discretization error down. With a single random seed and 1000 images, the FD differences are around 1, so we cannot conclude that the same holds for larger models; SiT [[6]](#ref-6) reports the same trend on ImageNet (with enough steps, SDE sampling beats ODE sampling).
+2. **With many steps the SDE is slightly better.** At 100 steps, the FD (24.3) and accuracy (80.5%) of η = 1 are both slightly better than those of the ODE (25.2, 77.9%). This agrees with the analysis of [Section 5.2](#52-a-family-of-sampling-processes-between-the-ode-and-the-sde): the random term can correct the deviation caused by accumulated network error, but only if there are enough steps to keep the discretization error down. With a single random seed and 1000 images, the FD differences are around 1, so we cannot conclude that the same holds for larger models; SiT [[6]](#ref-6) reports the same trend on ImageNet (with enough steps, SDE sampling beats ODE sampling).
 3. **The network did not change at all.** The same "velocity-prediction" network is both the velocity field of flow matching and a score model; choosing an ODE or an SDE is only a decision made at sampling time. This is also why, in the WebUI of Stable Diffusion (see [the overall flow in the Stable Diffusion post](/deep-learning/en/stable-diffusion/)), the same model can be switched freely among samplers such as Euler, Euler a (ancestral, that is, SDE-style sampling) and DPM++ SDE.
 
 ## 9. Conditional generation: scores can be added
@@ -944,7 +944,7 @@ $$
 - **Classifier-free guidance (CFG).** The same network learns both the conditional and the unconditional score. By [Eq. (14)](#eq-14), $$\nabla\log p(y \mid x) = \nabla\log p(x \mid y) - \nabla\log p(x)$$, so $$\nabla\log p(x) + w\big[\nabla\log p(x \mid y) - \nabla\log p(x)\big]$$ needs no separate classifier. Converted to noise prediction it is the familiar $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$ from Stable Diffusion, and converted to velocity it is the $$v_u + w(v_c - v_u)$$ of the flow matching post.
 - **Inpainting and other inverse problems.** Given some of the pixels $$y$$, the approach of the original paper is: at every step, replace the known region with the result of "noising $$y$$ to the current time", and let the model generate only the unknown region [[1]](#ref-1). No retraining is needed, and any unconditional score model can use it.
 
-All these methods modify the score **at sampling time**, leaving the trained model untouched. This is also the starting point of a class of "control" ideas other than ControlNet (see [the ControlNet post, Section 3](/deep-learning/en/controlnet/#sec-3)) and IP-Adapter (see [the IP-Adapter post, Section 3](/deep-learning/en/ip-adapter/#sec-3)).
+All these methods modify the score **at sampling time**, leaving the trained model untouched. This is also the starting point of a class of "control" ideas other than ControlNet (see [the ControlNet post, Section 3](/deep-learning/controlnet/#3-结构和公式)) and IP-Adapter (see [the IP-Adapter post, Section 3](/deep-learning/ip-adapter/#3-结构和公式)).
 
 ## 10. Summary
 
@@ -964,7 +964,7 @@ Several conclusions that run through the whole post:
 1. **What the network learns is always the score.** Noise prediction, $$x_0$$ prediction and velocity prediction are converted into one another by [Eq. (3)](#eq-3) and $$s_\theta = -\hat\epsilon/\sigma_t$$; training one network gives all of these quantities at once.
 2. **Paths and SDEs correspond one-to-one.** An SDE with linear drift is completely determined by $$(\alpha_t, \sigma_t)$$ ([Eq. (5)](#eq-5), (6)); VE, VP and the straight path are just three choices.
 3. **Sampling is an independent choice.** The same score can be sampled with the reverse SDE, the probability flow ODE, or a family of processes between them ([Eq. (11)](#eq-11)), with the same marginal distributions. With few steps the ODE is better; with many steps a moderate random term can correct network errors; when the prior is mismatched, the SDE is more robust than the ODE.
-4. **The ODE brings extra abilities.** The probability flow ODE is an invertible map and can compute the exact likelihood; the same starting point always reaches the same endpoint, which is the basis of few-step methods such as consistency models (see [the consistency models post, Section 2](/deep-learning/en/consistency-models/#sec-2)).
+4. **The ODE brings extra abilities.** The probability flow ODE is an invertible map and can compute the exact likelihood; the same starting point always reaches the same endpoint, which is the basis of few-step methods such as consistency models (see [the consistency models post, Section 2](/deep-learning/consistency-models/#2-一致性模型)).
 
 ## 11. Self-check
 
@@ -981,14 +981,14 @@ Several conclusions that run through the whole post:
 11. Prove that the velocity of the probability flow ODE equals $$\dot\alpha_t\hat x_0 + \dot\sigma_t\hat\epsilon$$, and use it to show that the velocity field of flow matching is the probability flow ODE of the straight path.
 12. How do we compute $$\log p(x)$$ with the probability flow ODE? How is the divergence estimated in high dimensions?
 13. What do the predictor and the corrector of PC sampling each do? What methods do we get if we keep only one of them?
-14. Derive the CFG formula $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$ (see [the DDPM post, Section 9.2](/deep-learning/en/ddpm-from-scratch/#sec-9.2)) from [Eq. (14)](#eq-14).
+14. Derive the CFG formula $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$ (see [the DDPM post, Section 9.2](/deep-learning/en/ddpm-from-scratch/#92-classifier-free-guidance-cfg)) from [Eq. (14)](#eq-14).
 
 <details markdown="1">
 <summary>Answers</summary>
 
 1. $$\log p_\theta = -E_\theta - \log Z_\theta$$, and $$Z_\theta$$ does not depend on $$x$$, so its gradient with respect to $$x$$ is zero.
 2. $$-(x - \mu)/\sigma^2$$. The direction points toward the mean, and the magnitude is proportional to the distance from the mean and inversely proportional to the variance.
-3. It regresses the conditional score $$-\epsilon/\sigma$$. The optimum of the MSE is the conditional expectation $$\mathbb{E}[-\epsilon/\sigma \mid \tilde x]$$, which [Section 2.2](#sec-2.2) proved equal to $$\nabla\log p_\sigma(\tilde x)$$, the score of the noisy distribution; it approaches the score of the data distribution only as $$\sigma \to 0$$.
+3. It regresses the conditional score $$-\epsilon/\sigma$$. The optimum of the MSE is the conditional expectation $$\mathbb{E}[-\epsilon/\sigma \mid \tilde x]$$, which [Section 2.2](#22-denoising-score-matching) proved equal to $$\nabla\log p_\sigma(\tilde x)$$, the score of the noisy distribution; it approaches the score of the data distribution only as $$\sigma \to 0$$.
 4. $$s_\theta = -\epsilon_\theta/\sigma_t$$, and $$\hat x_0 = (x_t - \sigma_t\epsilon_\theta)/\alpha_t = (x_t + \sigma_t^2 s_\theta)/\alpha_t$$.
 5. There are no training samples in low-density regions, so the score is not learned accurately; when the peaks are far apart, near one peak $$\nabla\log(\pi p_1 + (1-\pi)p_2) \approx \nabla\log p_1$$, the constant $$\pi$$ disappears when taking the gradient, and Langevin can hardly cross the low-density region between the peaks, so the proportions are determined by the initialization.
 6. At large noise the peaks merge, samples can move between peaks, and the proportions are determined by the weights; as the noise decreases, the samples get fixed in peaks. The distribution scale at level $$i$$ is about $$\sigma_i$$ and the steepness of the score is about $$1/\sigma_i^2$$, so taking the step size $$\propto\sigma_i^2$$ gives every level the same relative step size.
@@ -1014,5 +1014,5 @@ Several conclusions that run through the whole post:
 - **Samplers**: the reverse SDE (Euler–Maruyama), PC (with Langevin correction), and the ODE (Euler / Heun / specialized solvers). Between the two there is a family of processes that share the marginal distributions, tuned by the strength $$\nu$$ of the random term.
 - **Conditional generation**: scores can be added; classifier guidance, CFG and inpainting all modify the score at sampling time.
 - **Pitfalls**: the score coefficient is $$g^2$$ for the reverse SDE and $$\tfrac12 g^2$$ for the probability flow ODE; in reverse time there is a minus sign in front of the drift; $$t$$ starts from $$t_\epsilon$$ rather than 0; a $$\sigma_{\max}$$ that is too small in VE gives ODE sampling a bias from prior mismatch; the $$\alpha_t$$ of this post is the site-wide $$\sqrt{\bar\alpha_t}$$.
-- The later [consistency models post](/deep-learning/en/consistency-models/) will use the fact that the probability flow ODE "always takes the same starting point to the same endpoint": it trains a network that outputs the endpoint of the ODE directly, compressing sampling to one or two steps.
+- The later [consistency models post](/deep-learning/consistency-models/) will use the fact that the probability flow ODE "always takes the same starting point to the same endpoint": it trains a network that outputs the endpoint of the ODE directly, compressing sampling to one or two steps.
 

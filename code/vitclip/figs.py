@@ -75,7 +75,7 @@ a1.text(st[-1], floor - 0.32, tr(f"≈ {floor:.2f}：同类图文无法区分时
 a1.set_xlabel(tr("步数", "Step")); a1.set_ylabel("loss"); a1.grid(alpha=0.3); a1.set_ylim(0, math.log(B) + 0.6)
 a2.plot(st, [q["scale"] for q in c["log"]], color=C_CNN, lw=1.5)
 a2.set_xlabel(tr("步数", "Step")); a2.set_ylabel("1/τ = exp(logit_scale)"); a2.set_title(tr("可学习温度", "Learnable temperature"), fontsize=10); a2.grid(alpha=0.3)
-a1.set_title(tr(f"batch = {B}，每张图平均有 k = {k:.1f} 张同类图（含自己）", f"batch = {B}, on average k = {k:.1f} same-class images per image (itself included)"), fontsize=10)
+a1.set_title(tr(f"batch = {B}，每张图平均有 k = {k:.1f} 张同类图（含自己）", f"batch = {B}, avg. k = {k:.1f} same-class images per image (incl. itself)"), fontsize=10)
 fig.tight_layout(); fig.savefig(figpath("clip_curves.png"), dpi=150); plt.close(fig)
 
 # 4) text -> image retrieval on the test set

@@ -247,7 +247,7 @@ Goodfellow's tutorial [[2]](#ref-2) splits generative models into two big classe
   - **VAE** introduces a latent $$z$$; $$p(x) = \int p(z)\,p(x \mid z)\,dz$$ cannot be integrated, so it maximizes the **evidence lower bound (ELBO)** (see [the math foundations post, Section 8.2](/deep-learning/en/math-foundation/#82-the-evidence-lower-bound-elbo)). See [the VAE post](/deep-learning/en/generative-models-1-vae/).
   - **DDPM** treats each step of "adding noise gradually" as a latent, and its training objective is also the ELBO. See [the diffusion principles post](/deep-learning/en/diffusion-study/).
 - **Implicit density**: $$p_\theta(x)$$ is not written down; we only learn a generator that can sample. A **GAN** trains a discriminator and a generator against each other, and the discriminator provides the signal of "does the generated sample look real". See [the GAN post](/deep-learning/en/generative-models-2-gan/).
-- **Learned vector fields**: $$p(x)$$ is not represented directly; instead we learn a "direction" that moves noise step by step toward data. Score SDE learns the **score** ($$\nabla_x \log p(x)$$, see [the math foundations post, Section 9](/deep-learning/en/math-foundation/#9-the-score-function)) and flow matching learns a velocity field; generation solves an SDE or an ODE. See [the score SDE post](/deep-learning/score-sde/) and [the flow matching post](/deep-learning/en/flow-matching/).
+- **Learned vector fields**: $$p(x)$$ is not represented directly; instead we learn a "direction" that moves noise step by step toward data. Score SDE learns the **score** ($$\nabla_x \log p(x)$$, see [the math foundations post, Section 9](/deep-learning/en/math-foundation/#9-the-score-function)) and flow matching learns a velocity field; generation solves an SDE or an ODE. See [the score SDE post](/deep-learning/en/score-sde/) and [the flow matching post](/deep-learning/en/flow-matching/).
 
 A comparison of the methods:
 
@@ -537,7 +537,7 @@ The **VAE** adds a constraint on the latent: the distribution of the encoded lat
 | [The diffusion principles post](/deep-learning/en/diffusion-study/) | Explicit density (approximate) | DDPM forward noising, reverse denoising and the ELBO derivation |
 | [The DDPM post](/deep-learning/en/ddpm-from-scratch/) | Explicit density (approximate) | Complete code for the noise schedule, the U-Net, training and sampling, and CFG |
 | [The flow matching post](/deep-learning/en/flow-matching/) | Learned vector fields | Regressing a velocity field, straight paths, Reflow |
-| [The score SDE post](/deep-learning/score-sde/) | Learned vector fields | The score, Langevin sampling, SDEs and the probability flow ODE |
+| [The score SDE post](/deep-learning/en/score-sde/) | Learned vector fields | The score, Langevin sampling, SDEs and the probability flow ODE |
 | [The LLM basics post](/deep-learning/llm-basics/) | Autoregressive | Autoregressive models over text: tokenization, the decoder-only Transformer, decoding strategies |
 
 ## 7. Summary

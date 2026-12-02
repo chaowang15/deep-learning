@@ -122,7 +122,7 @@ print(x0[near].mean(), math.tanh(2.0))              # both are about 0.964
 | [8. Jensen and the ELBO](#8-jensens-inequality-and-the-elbo) | Lower bound for latent-variable models | Log-likelihood = ELBO + KL | [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#41-deriving-the-vae-and-the-evidence-lower-bound-elbo); [the diffusion principles post, Section 3.2](/deep-learning/en/diffusion-study/#32-the-evidence-lower-bound-elbo) |
 | [9. The score function](#9-the-score-function) | Score, Langevin sampling, Tweedie's formula | Predicting the noise is equivalent to estimating the score | The score view of diffusion models, DMD |
 | [10. Numerical ODE solvers](#10-odes-and-numerical-solvers) | Euler, Heun, SDEs | The error difference between first- and second-order methods | the samplers in [the DDIM post, Section 5.2](/deep-learning/en/ddim/#52-deterministic-ddim-is-eulers-method-for-an-ode) and [the flow matching post, Section 6.2](/deep-learning/en/flow-matching/#62-sampling-euler-heun-and-cfg) |
-| [11. Linear algebra](#11-linear-algebra) | Dot product and cosine, trace, expectation of a quadratic form, SVD and low rank, and finally the code checks for the whole post | Cyclic permutation of the trace; the best low-rank approximation | attention in [the Transformer post](/deep-learning/en/transformer-study/); [the ViT and CLIP post, Section 3.4](/deep-learning/vit-clip/#34-对称对比损失和可学习温度); [the LoRA post, Section 2.3](/deep-learning/lora/#23-低秩假设) |
+| [11. Linear algebra](#11-linear-algebra) | Dot product and cosine, trace, expectation of a quadratic form, SVD and low rank, and finally the code checks for the whole post | Cyclic permutation of the trace; the best low-rank approximation | attention in [the Transformer post](/deep-learning/en/transformer-study/); [the ViT and CLIP post, Section 3.4](/deep-learning/en/vit-clip/#34-the-symmetric-contrastive-loss-and-the-learnable-temperature); [the LoRA post, Section 2.3](/deep-learning/lora/#23-低秩假设) |
 | [12](#12-summary)–[14](#14-key-takeaways) | Summary, self-check, key takeaways | | |
 
 ## 1. Notation
@@ -920,7 +920,7 @@ print(D.kl_divergence(D.Normal(0., 1.), D.Normal(0.8, 0.2 ** 0.5)))  # 2.79 = th
 
 ## 9. The score function
 
-The previous sections all dealt with the probability density $$p(x)$$ directly. But for high-dimensional data such as images, the normalizing constant of $$p(x)$$ simply cannot be computed. The score function takes a different approach: instead of learning the density itself, it learns the gradient direction of the density. It is another way to understand diffusion models, and the basis of score-based models, the unified SDE framework (see [the score SDE post, Section 4](/deep-learning/score-sde/#4-连续时间sde)) and DMD distillation. This section introduces its definition (9.1), how to sample using only the score (9.2), and its exact relation to the "noise prediction" of diffusion models (9.3, 9.4).
+The previous sections all dealt with the probability density $$p(x)$$ directly. But for high-dimensional data such as images, the normalizing constant of $$p(x)$$ simply cannot be computed. The score function takes a different approach: instead of learning the density itself, it learns the gradient direction of the density. It is another way to understand diffusion models, and the basis of score-based models, the unified SDE framework (see [the score SDE post, Section 4](/deep-learning/en/score-sde/#4-continuous-time-sdes)) and DMD distillation. This section introduces its definition (9.1), how to sample using only the score (9.2), and its exact relation to the "noise prediction" of diffusion models (9.3, 9.4).
 
 ### 9.1 Definition
 
@@ -1144,7 +1144,7 @@ $$
 x_{n+1} = x_n + h\,f(x_n, t_n) + g(t_n)\sqrt{h}\,z.
 $$
 
-Langevin sampling ([Eq. (31)](#eq-31)) is an Euler–Maruyama discretization of an SDE, and so is the reverse sampling of DDPM. How the forward noising and reverse denoising of DDPM and the ODE of DDIM fit into the SDE framework is covered in [the score SDE post](/deep-learning/score-sde/).
+Langevin sampling ([Eq. (31)](#eq-31)) is an Euler–Maruyama discretization of an SDE, and so is the reverse sampling of DDPM. How the forward noising and reverse denoising of DDPM and the ODE of DDIM fit into the SDE framework is covered in [the score SDE post](/deep-learning/en/score-sde/).
 
 ## 11. Linear algebra
 
@@ -1168,7 +1168,7 @@ $$
 \cos(u, v) = \frac{u^\top v}{\lVert u\rVert\,\lVert v\rVert}. \tag{39}
 $$
 
-CLIP first normalizes the image and text vectors to unit length and then takes the dot product, which computes the cosine similarity ([the ViT and CLIP post, Section 3.4](/deep-learning/vit-clip/#34-对称对比损失和可学习温度)). Attention divides by $$\sqrt{d}$$ because the dot product of two independent standard Gaussian vectors in $$d$$ dimensions has variance $$d$$ (by [Eq. (7)](#eq-7)); after dividing by $$\sqrt d$$ the variance returns to 1, and the softmax does not saturate too early.
+CLIP first normalizes the image and text vectors to unit length and then takes the dot product, which computes the cosine similarity ([the ViT and CLIP post, Section 3.4](/deep-learning/en/vit-clip/#34-the-symmetric-contrastive-loss-and-the-learnable-temperature)). Attention divides by $$\sqrt{d}$$ because the dot product of two independent standard Gaussian vectors in $$d$$ dimensions has variance $$d$$ (by [Eq. (7)](#eq-7)); after dividing by $$\sqrt d$$ the variance returns to 1, and the softmax does not saturate too early.
 
 ### 11.2 The trace
 

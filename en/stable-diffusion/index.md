@@ -26,13 +26,13 @@ description: "Classic Stable Diffusion 1.x module by module: CLIP text encoding,
 
 # Stable Diffusion, module by module: from prompt to image
 
-The previous post, [the LDM post](/deep-learning/en/latent-diffusion/), covered the framework "compress the image with an autoencoder first (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#sec-11.1)), then run diffusion in the latent space". Stable Diffusion is that framework scaled up on large image-text datasets. The diffusion model itself (how to add noise, how to train a network that predicts the noise, how to sample step by step or with skipped steps) is a prerequisite; see [the DDPM post](/deep-learning/en/ddpm-from-scratch/) and [the DDIM post](/deep-learning/en/ddim/). Stable Diffusion does not change this math. It adds a few things around it:
+The previous post, [the LDM post](/deep-learning/en/latent-diffusion/), covered the framework "compress the image with an autoencoder first (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)), then run diffusion in the latent space". Stable Diffusion is that framework scaled up on large image-text datasets. The diffusion model itself (how to add noise, how to train a network that predicts the noise, how to sample step by step or with skipped steps) is a prerequisite; see [the DDPM post](/deep-learning/en/ddpm-from-scratch/) and [the DDIM post](/deep-learning/en/ddim/). Stable Diffusion does not change this math. It adds a few things around it:
 
 - **Training objective**: identical to DDPM, an MSE on the predicted noise;
-- **Diffusion in latent space**: a VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#sec-4)) compresses the image into a much smaller latent, and noise is added and removed in that latent (see [the LDM post](/deep-learning/en/latent-diffusion/));
-- **Text conditioning**: the CLIP (see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#sec-3)) text encoder turns the prompt into a sequence of vectors;
+- **Diffusion in latent space**: a VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#4-the-vae-derivation)) compresses the image into a much smaller latent, and noise is added and removed in that latent (see [the LDM post](/deep-learning/en/latent-diffusion/));
+- **Text conditioning**: the CLIP (see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#3-clip)) text encoder turns the prompt into a sequence of vectors;
 - **Cross-attention**: inside the U-Net, the image features "read" this sequence of text vectors;
-- **CFG** (see [the DDPM post, Section 9.2](/deep-learning/en/ddpm-from-scratch/#sec-9.2)): at inference time, classifier-free guidance strengthens the effect of the text.
+- **CFG** (see [the DDPM post, Section 9.2](/deep-learning/en/ddpm-from-scratch/#92-classifier-free-guidance-cfg)): at inference time, classifier-free guidance strengthens the effect of the text.
 
 This post takes these modules apart one by one along the data flow. The goal is to **see how a prompt turns into an image step by step, what shape the tensor has at each step, and how the core code of each module is written**. We follow the classic **Stable Diffusion 1.x (1.4 / 1.5)** and generate $$512 \times 512$$ images; the changes in SD 2.x, SDXL and SD3 are mentioned briefly where they apply.
 
@@ -43,13 +43,13 @@ This post mainly follows the Latent Diffusion paper [1] (SD is its version train
 - <a id="ref-1"></a>**[1] Main paper**: Rombach et al. *High-Resolution Image Synthesis with Latent Diffusion Models*. CVPR 2022. [arxiv.org/abs/2112.10752](https://arxiv.org/abs/2112.10752). The VAE latent, the cross-attention conditioning and the overall structure all come from this paper; see [the LDM post](/deep-learning/en/latent-diffusion/) for details.
 - <a id="ref-2"></a>**[2] Official repository**: CompVis/stable-diffusion [github.com/CompVis/stable-diffusion](https://github.com/CompVis/stable-diffusion). The original SD 1.x code and configuration (`v1-inference.yaml` has all the U-Net hyperparameters).
 - <a id="ref-3"></a>**[3] Diffusers documentation**: Hugging Face Diffusers [huggingface.co/docs/diffusers/en/index](https://huggingface.co/docs/diffusers/en/index). How to use `UNet2DConditionModel`, the scheduler and the pipeline in Sections 6 to 8.
-- <a id="ref-4"></a>**[4] CLIP**: Radford et al. *Learning Transferable Visual Models From Natural Language Supervision*. ICML 2021. [arxiv.org/abs/2103.00020](https://arxiv.org/abs/2103.00020). The text encoder of [Section 2](#sec-2).
+- <a id="ref-4"></a>**[4] CLIP**: Radford et al. *Learning Transferable Visual Models From Natural Language Supervision*. ICML 2021. [arxiv.org/abs/2103.00020](https://arxiv.org/abs/2103.00020). The text encoder of [Section 2](#2-text-encoding-tokenizer--clip).
 - <a id="ref-5"></a>**[5] Illustrated blog post (best to read first)**: Jay Alammar. *The Illustrated Stable Diffusion*. [jalammar.github.io/illustrated-stable-diffusion/](https://jalammar.github.io/illustrated-stable-diffusion/). It draws the data flow very clearly; read it first to get the overall picture.
-- <a id="ref-6"></a>**[6] CFG**: Ho, Salimans. *Classifier-Free Diffusion Guidance*. 2022. [arxiv.org/abs/2207.12598](https://arxiv.org/abs/2207.12598). The guidance used at inference time in [Section 8](#sec-8).
+- <a id="ref-6"></a>**[6] CFG**: Ho, Salimans. *Classifier-Free Diffusion Guidance*. 2022. [arxiv.org/abs/2207.12598](https://arxiv.org/abs/2207.12598). The guidance used at inference time in [Section 8](#8-full-inference-and-cfg).
 
 ## Background
 
-Stable Diffusion is assembled from several existing modules: a diffusion model, a VAE, the attention of the Transformer (see [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#sec-4.1)), and CLIP. This section covers the background and concepts each module needs, so the rest of the post does not repeat them. Readers who are familiar with this material can go straight to [Section 0](#sec-0).
+Stable Diffusion is assembled from several existing modules: a diffusion model, a VAE, the attention of the Transformer (see [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#41-the-transformer-flow-chart)), and CLIP. This section covers the background and concepts each module needs, so the rest of the post does not repeat them. Readers who are familiar with this material can go straight to [Section 0](#0-roadmap).
 
 ### Prerequisites
 
@@ -57,19 +57,19 @@ Stable Diffusion is assembled from several existing modules: a diffusion model, 
 |---|---|---|---|
 | Diffusion model (DDPM / DDIM) | The core of generation: denoise step by step from noise | Training is an MSE on the predicted noise; sampling calls the network in a loop starting from pure noise | [the DDPM post](/deep-learning/en/ddpm-from-scratch/), [the DDIM post](/deep-learning/en/ddim/) |
 | Latent Diffusion | The overall SD framework | Train an autoencoder first and freeze it; diffusion runs in its latent; the latent is multiplied by a scaling factor | [the LDM post](/deep-learning/en/latent-diffusion/) |
-| VAE | Compresses the image into a small latent | Encoder $$x \to z$$, decoder $$z \to x$$, both frozen | [the VAE post](/deep-learning/en/generative-models-1-vae/), [the LDM post, Section 4](/deep-learning/en/latent-diffusion/#sec-4) |
-| Attention | Lets image features "read" the text | $$\operatorname{softmax}(QK^\top/\sqrt{d_h})\,V$$; Q and K, V can come from different sequences | [the Transformer post, Section 4.4](/deep-learning/en/transformer-study/#sec-4.4), [Section 4.8.3](/deep-learning/en/transformer-study/#sec-4.8.3) |
+| VAE | Compresses the image into a small latent | Encoder $$x \to z$$, decoder $$z \to x$$, both frozen | [the VAE post](/deep-learning/en/generative-models-1-vae/), [the LDM post, Section 4](/deep-learning/en/latent-diffusion/#4-stage-1-the-autoencoder-for-perceptual-compression) |
+| Attention | Lets image features "read" the text | $$\operatorname{softmax}(QK^\top/\sqrt{d_h})\,V$$; Q and K, V can come from different sequences | [the Transformer post, Section 4.4](/deep-learning/en/transformer-study/#44-scaled-dot-product-attention-single-head), [Section 4.8.3](/deep-learning/en/transformer-study/#483-cross-attention) |
 | CLIP | Turns the prompt into vectors | Its text vectors are aligned with image semantics | The next subsection |
 
 ### CLIP: why its text vectors "understand the picture"
 
-CLIP [[4]](#ref-4) does contrastive learning on about 400 million web image-text pairs: within a batch, the vectors of a matching image and text should be as similar as possible, and those of non-matching pairs as dissimilar as possible. For the symmetric contrastive loss, the learnable temperature (see [the LLM basics post, Section 5.3](/deep-learning/en/llm-basics/#sec-5.3)) and the code, see [the ViT and CLIP post, Section 3.4](/deep-learning/en/vit-clip/#sec-3.4); for the structure of the text encoder, see [Section 3.3](/deep-learning/en/vit-clip/#sec-3.3) of the same post.
+CLIP [[4]](#ref-4) does contrastive learning on about 400 million web image-text pairs: within a batch, the vectors of a matching image and text should be as similar as possible, and those of non-matching pairs as dissimilar as possible. For the symmetric contrastive loss, the learnable temperature (see [the LLM basics post, Section 5.3](/deep-learning/llm-basics/#53-温度)) and the code, see [the ViT and CLIP post, Section 3.4](/deep-learning/en/vit-clip/#34-the-symmetric-contrastive-loss-and-the-learnable-temperature); for the structure of the text encoder, see [Section 3.3](/deep-learning/en/vit-clip/#33-the-text-encoder) of the same post.
 
-For SD you only need to remember the conclusion: a text encoder trained this way outputs vectors that carry information about "what picture this text describes", which makes them better at guiding image generation than a language model trained on text alone. SD 1.x borrows only the **text encoder** of CLIP ViT-L/14 and keeps it frozen; it uses the per-token outputs at all 77 positions, not the single sentence vector used in contrastive training ([Section 2.3](#sec-2.3)).
+For SD you only need to remember the conclusion: a text encoder trained this way outputs vectors that carry information about "what picture this text describes", which makes them better at guiding image generation than a language model trained on text alone. SD 1.x borrows only the **text encoder** of CLIP ViT-L/14 and keeps it frozen; it uses the per-token outputs at all 77 positions, not the single sentence vector used in contrastive training ([Section 2.3](#23-the-clip-text-encoder-keeping-all-77-vectors)).
 
 ### Cross-attention: a minimal example
 
-The only entry point through which text influences the image in SD is cross-attention ([Section 5.5](#sec-5.5)). It is the same thing as the cross-attention in the Transformer decoder: **the query comes from the image features, the key and value come from the text**. We use a $$2 \times 2$$ feature map (4 positions) and 3 text tokens to show the shape at each step:
+The only entry point through which text influences the image in SD is cross-attention ([Section 5.5](#55-spatial-cross-attention-injecting-text-into-the-feature-map)). It is the same thing as the cross-attention in the Transformer decoder: **the query comes from the image features, the key and value come from the text**. We use a $$2 \times 2$$ feature map (4 positions) and 3 text tokens to show the shape at each step:
 
 ```python
 import torch
@@ -197,7 +197,7 @@ print(round(eps_u + w * (eps_c - eps_u), 2))                # 0.95
 | 8 | Full inference and CFG | Encode the prompt once, loop U-Net + scheduler, decode once at the end; run it directly with Diffusers; code checks |
 | 9–11 | Summary, self-check, key takeaways | |
 
-The U-Net in [Section 5](#sec-5) is a scaled-down teaching implementation (pure PyTorch, runnable as is) that keeps SD's interface and information flow. [Section 6](#sec-6) then swaps every module for the real SD 1.5 structure and assembles a U-Net whose parameter count matches the official one exactly. The end-to-end code in [Section 7](#sec-7) and [Section 8](#sec-8) uses the official Diffusers components directly, with input and output conventions identical to the earlier sections.
+The U-Net in [Section 5](#5-u-net-the-denoising-network-with-time-and-text-conditions) is a scaled-down teaching implementation (pure PyTorch, runnable as is) that keeps SD's interface and information flow. [Section 6](#6-the-exact-sd-15-u-net-module-by-module) then swaps every module for the real SD 1.5 structure and assembles a U-Net whose parameter count matches the official one exactly. The end-to-end code in [Section 7](#7-one-training-step) and [Section 8](#8-full-inference-and-cfg) uses the official Diffusers components directly, with input and output conventions identical to the earlier sections.
 
 ## 1. Notation
 
@@ -224,13 +224,13 @@ $$B$$ is the batch size (with CFG inference the U-Net batch is $$2B$$), and $$C,
 A network cannot consume strings directly, so the text condition is built in two steps [[4]](#ref-4):
 
 1. **Tokenizer**: splits the string into subwords (BPE), looks them up in the vocabulary to get integer indices, and pads to a fixed length of 77. It is a deterministic preprocessing algorithm with **no learnable parameters**.
-2. **CLIP text encoder**: a 12-layer Transformer that turns each index into a 768-dimensional vector, and through self-attention (see [the Transformer post, Section 4.4](/deep-learning/en/transformer-study/#sec-4.4)) lets each token's vector pick up context.
+2. **CLIP text encoder**: a 12-layer Transformer that turns each index into a 768-dimensional vector, and through self-attention (see [the Transformer post, Section 4.4](/deep-learning/en/transformer-study/#44-scaled-dot-product-attention-single-head)) lets each token's vector pick up context.
 
 $$
 \text{prompt list}\ \xrightarrow{\text{Tokenizer}}\ \text{token indices}\ [B, 77]\ \xrightarrow{\text{CLIP}}\ c\ [B, 77, 768]
 $$
 
-SD 1.x uses the **text part** of OpenAI CLIP ViT-L/14 (for its structure see [the ViT and CLIP post, Section 3.3](/deep-learning/en/vit-clip/#sec-3.3)), about 120 million parameters. CLIP was originally a multimodal model trained by image-text contrastive learning, but Stable Diffusion borrows only its text encoder: the image encoder and the image-text similarity play no role in generation.
+SD 1.x uses the **text part** of OpenAI CLIP ViT-L/14 (for its structure see [the ViT and CLIP post, Section 3.3](/deep-learning/en/vit-clip/#33-the-text-encoder)), about 120 million parameters. CLIP was originally a multimodal model trained by image-text contrastive learning, but Stable Diffusion borrows only its text encoder: the image encoder and the image-text similarity play no role in generation.
 
 ### 2.2 Tokenizer: 77 positions
 
@@ -245,8 +245,8 @@ attention_mask:   1    1     1     1    1     1      1      0      0  ...     0
 
 Two details:
 
-- **A word is not necessarily one token.** BPE (see [the LLM basics post, Section 3.2](/deep-learning/en/llm-basics/#sec-3.2)) splits rare words into several subwords, each taking one position, so "75 tokens" does not mean "75 words".
-- **Padding and `<EOS>` use the same id, 49407.** This is the convention of the Hugging Face `CLIPTokenizer` (which SD 1.x uses); OpenAI's official `clip.tokenize` pads with 0 (see [the ViT and CLIP post, Section 3.3](/deep-learning/en/vit-clip/#sec-3.3)). SD 1.x was trained with 49407, and the U-Net does see the outputs at padding positions (see Pitfall 3 below), so inference must stay consistent with that. You cannot tell the real end token from `input_ids` alone; look at `attention_mask`.
+- **A word is not necessarily one token.** BPE (see [the LLM basics post, Section 3.2](/deep-learning/llm-basics/#32-bpe-的训练)) splits rare words into several subwords, each taking one position, so "75 tokens" does not mean "75 words".
+- **Padding and `<EOS>` use the same id, 49407.** This is the convention of the Hugging Face `CLIPTokenizer` (which SD 1.x uses); OpenAI's official `clip.tokenize` pads with 0 (see [the ViT and CLIP post, Section 3.3](/deep-learning/en/vit-clip/#33-the-text-encoder)). SD 1.x was trained with 49407, and the U-Net does see the outputs at padding positions (see Pitfall 3 below), so inference must stay consistent with that. You cannot tell the real end token from `input_ids` alone; look at `attention_mask`.
 
 ### 2.3 The CLIP text encoder: keeping all 77 vectors
 
@@ -259,7 +259,7 @@ $$
 
 The output at every position is a **contextual** vector: the same token `bank` gets different vectors in "river bank" and "investment bank".
 
-Tasks such as text classification usually need only one sentence vector `[B, 768]`, but Stable Diffusion keeps the whole `[B, 77, 768]`. The reason lies in the cross-attention of the U-Net ([Section 5.5](#sec-5.5)): **every spatial position of the image must be able to "look at" different words**. When generating "a red car on a snowy road", the region where the car sits should attend more to `red` and `car`, and the background region should attend more to `snowy` and `road`. If we averaged everything into one vector beforehand, this ability to pick words by position would be lost.
+Tasks such as text classification usually need only one sentence vector `[B, 768]`, but Stable Diffusion keeps the whole `[B, 77, 768]`. The reason lies in the cross-attention of the U-Net ([Section 5.5](#55-spatial-cross-attention-injecting-text-into-the-feature-map)): **every spatial position of the image must be able to "look at" different words**. When generating "a red car on a snowy road", the region where the car sits should attend more to `red` and `car`, and the background region should attend more to `snowy` and `road`. If we averaged everything into one vector beforehand, this ability to pick words by position would be lost.
 
 That is why the code uses `last_hidden_state` rather than `pooler_output` (`[B, 768]`, taken only at the `<EOS>` position):
 
@@ -309,7 +309,7 @@ text_encoder(input_ids)  →  BaseModelOutputWithPooling
 
 ### 3.1 What it is and why
 
-Why we compress into a latent first, how the autoencoder is trained (L1 + LPIPS + PatchGAN + a very weak KL regularizer), and why it is frozen while the diffusion model is trained were all covered in [the LDM post, Sections 2 to 4](/deep-learning/en/latent-diffusion/#sec-2) [[1]](#ref-1). The conclusion is: a separately trained autoencoder compresses the image into a much smaller latent that is perceptually almost lossless, and diffusion runs only in that latent. Here we list only the concrete settings of SD 1.x.
+Why we compress into a latent first, how the autoencoder is trained (L1 + LPIPS + PatchGAN + a very weak KL regularizer), and why it is frozen while the diffusion model is trained were all covered in [the LDM post, Sections 2 to 4](/deep-learning/en/latent-diffusion/#2-why-not-work-in-pixel-space) [[1]](#ref-1). The conclusion is: a separately trained autoencoder compresses the image into a much smaller latent that is perceptually almost lossless, and diffusion runs only in that latent. Here we list only the concrete settings of SD 1.x.
 
 The VAE of SD 1.x (KL-f8) shrinks the spatial size by 8 times, has 4 channels, and has about 84 million parameters:
 
@@ -321,7 +321,7 @@ The number of elements shrinks by 48 times. The VAE is frozen while the diffusio
 
 ### 3.2 Scaling factor
 
-The latent produced by the VAE has a standard deviation of about 5.5, while the forward process of diffusion assumes roughly unit-variance data, so we multiply by a constant when going between the VAE latent and the diffusion latent (for the rationale see [the LDM post, Section 6.2](/deep-learning/en/latent-diffusion/#sec-6.2)):
+The latent produced by the VAE has a standard deviation of about 5.5, while the forward process of diffusion assumes roughly unit-variance data, so we multiply by a constant when going between the VAE latent and the diffusion latent (for the rationale see [the LDM post, Section 6.2](/deep-learning/en/latent-diffusion/#62-the-latent-scaling-factor)):
 
 $$
 z_0 = 0.18215 \cdot E(x),\qquad \hat x = D\big(z_0 / 0.18215\big)
@@ -329,7 +329,7 @@ $$
 
 $$0.18215 \approx 1/5.49$$ is the reciprocal of the latent standard deviation estimated on the training data. In code you should read `vae.config.scaling_factor` and not hard-code it (SDXL uses 0.13025).
 
-The `vae.encode(images).latent_dist` of Diffusers is not a tensor but a diagonal Gaussian distribution $$q(z \mid x) = \mathcal{N}(\mu, \operatorname{diag}(\sigma^2))$$. The convolutional encoder outputs 8 channels (`moments`, `[B, 8, 64, 64]`): the first 4 are $$\mu$$ and the last 4 are $$\log\sigma^2$$. `sample()` does one reparameterized (see [the math foundations post, Section 4.3](/deep-learning/en/math-foundation/#sec-4.3)) draw $$z = \mu + \sigma \odot \xi$$, and `mode()` returns $$\mu$$ directly (for the KL regularization and how this distribution is written, see [the LDM post, Section 4.2](/deep-learning/en/latent-diffusion/#sec-4.2) and [Section 4.3](/deep-learning/en/latent-diffusion/#sec-4.3)).
+The `vae.encode(images).latent_dist` of Diffusers is not a tensor but a diagonal Gaussian distribution $$q(z \mid x) = \mathcal{N}(\mu, \operatorname{diag}(\sigma^2))$$. The convolutional encoder outputs 8 channels (`moments`, `[B, 8, 64, 64]`): the first 4 are $$\mu$$ and the last 4 are $$\log\sigma^2$$. `sample()` does one reparameterized (see [the math foundations post, Section 4.3](/deep-learning/en/math-foundation/#43-reparameterization)) draw $$z = \mu + \sigma \odot \xi$$, and `mode()` returns $$\mu$$ directly (for the KL regularization and how this distribution is written, see [the LDM post, Section 4.2](/deep-learning/en/latent-diffusion/#42-two-regularizers-kl-reg-and-vq-reg) and [Section 4.3](/deep-learning/en/latent-diffusion/#43-a-minimal-kl-autoencoder)).
 
 ```python
 @torch.no_grad()
@@ -360,14 +360,14 @@ When to use the encoder and when the decoder:
 >
 > 1. **Multiply by the scaling factor after encoding and divide before decoding.** If you forget to multiply, the variance of the training data is about 30 times too large and does not match the noise scale at all (in the worked example in the Background, the residual signal at $$t = 999$$ goes from 0.05 to 0.27); if you forget to divide, the decoded image is overexposed, gray, or full of color blocks. Neither mistake raises an error.
 > 2. **`sample()` or `mode()`?** In training, `sample()` is the usual choice; for reconstruction checks and image editing, use `mode()` (the mean), whose result is deterministic. The KL weight is only of order $$10^{-6}$$, and the $$\sigma$$ of a trained VAE is very small, so the difference between the two is also small.
-> 3. **The image size must be a multiple of 8** so the VAE divides it evenly. The U-Net then downsamples 3 more times. The `UNet2DConditionModel` of Diffusers aligns to the skip sizes (`upsample_size`) when upsampling, so the official pipeline only requires a multiple of 8. The teaching version in [Section 5](#sec-5) simply upsamples by 2 and requires the latent to be divisible by 8, that is, the image to be a multiple of 64 ([Section 5.7](#sec-5.7)).
+> 3. **The image size must be a multiple of 8** so the VAE divides it evenly. The U-Net then downsamples 3 more times. The `UNet2DConditionModel` of Diffusers aligns to the skip sizes (`upsample_size`) when upsampling, so the official pipeline only requires a multiple of 8. The teaching version in [Section 5](#5-u-net-the-denoising-network-with-time-and-text-conditions) simply upsamples by 2 and requires the latent to be divisible by 8, that is, the image to be a multiple of 64 ([Section 5.7](#57-assembling-the-full-u-net)).
 > 4. **The 4 latent channels are not RGBA.** They are abstract features learned by the VAE; displayed directly as an image you can roughly make out the outlines, but the colors mean nothing.
 
 ## 4. Noise schedule and scheduler
 
 ### 4.1 Training: the same one-step noising as DDPM
 
-In the latent space, the forward process is exactly the same as in DDPM ([the DDPM post, Section 4](/deep-learning/en/ddpm-from-scratch/#sec-4)):
+In the latent space, the forward process is exactly the same as in DDPM ([the DDPM post, Section 4](/deep-learning/en/ddpm-from-scratch/#4-forward-noising-the-forward-process)):
 
 $$
 z_t = \sqrt{\bar\alpha_t}\,z_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,\qquad \epsilon \sim \mathcal{N}(0, I)
@@ -412,7 +412,7 @@ The U-Net decides "what to predict", and the scheduler decides "how to get to th
 
 | Scheduler | What it is | Typical steps |
 |---|---|---|
-| DDPM | Stochastic Markov reverse process ([the DDPM post, Section 7](/deep-learning/en/ddpm-from-scratch/#sec-7)) | 1000 |
+| DDPM | Stochastic Markov reverse process ([the DDPM post, Section 7](/deep-learning/en/ddpm-from-scratch/#7-sampling-the-reverse-process)) | 1000 |
 | DDIM | With $$\eta = 0$$, the first-order Euler solver of the ODE ([the DDIM post](/deep-learning/en/ddim/)) | 20–50 |
 | PNDM | Official default of SD 1.x, pseudo linear multistep method | 50 |
 | Euler / Euler Ancestral | ODE / SDE solvers in the $$\sigma$$ parameterization | 20–30 |
@@ -423,7 +423,7 @@ The U-Net decides "what to predict", and the scheduler decides "how to get to th
 > 1. **`num_train_timesteps` and `num_inference_steps` are not the same thing.** The former is the $$T = 1000$$ of training; the latter is how many steps are actually taken at inference.
 > 2. **The loop for one scheduler cannot be reused with another.** Euler-type schedulers require the initial latent to be multiplied by `init_noise_sigma` (about 14.6) and every step's input to go through `scale_model_input`; for DDIM both are the identity. If you write the loop for DDIM and then swap in an Euler scheduler, the generated image is pure noise. Always calling both interfaces is the safest.
 > 3. **The end point of SD 1.x is not pure noise.** At the maximum noise level in training, about 7% of the signal still remains, yet inference starts from pure Gaussian noise. This makes it hard for the model to generate very bright or very dark images (the mean brightness is "locked" to the middle). Later work proposed changing the schedule so that the terminal signal-to-noise ratio is 0 (zero terminal SNR) and retraining with $$v$$-prediction.
-> 4. **The prediction type must match the model.** SD 1.x and SD 2 base use $$\epsilon$$-prediction, and the 768 version of SD 2 uses $$v$$-prediction ([the DDPM post, Section 10](/deep-learning/en/ddpm-from-scratch/#sec-10)). A wrong `prediction_type` in the scheduler raises no error; it just produces garbage images.
+> 4. **The prediction type must match the model.** SD 1.x and SD 2 base use $$\epsilon$$-prediction, and the 768 version of SD 2 uses $$v$$-prediction ([the DDPM post, Section 10](/deep-learning/en/ddpm-from-scratch/#10-what-the-network-should-predict-ε-x-or-v)). A wrong `prediction_type` in the scheduler raises no error; it just produces garbage images.
 
 ### 4.3 Without Diffusers: the prediction target and a hand-written reverse step
 
@@ -448,7 +448,7 @@ def training_target(z0, noise, t, alpha_bars, prediction_type="epsilon"):
     raise ValueError(prediction_type)
 ```
 
-The simplest scheduler at inference is the adjacent-step update of DDPM (for the derivation see [the DDPM post, Section 7](/deep-learning/en/ddpm-from-scratch/#sec-7)): first estimate $$\hat z_0$$ from $$\hat\epsilon$$, then plug it into the posterior mean and variance:
+The simplest scheduler at inference is the adjacent-step update of DDPM (for the derivation see [the DDPM post, Section 7](/deep-learning/en/ddpm-from-scratch/#7-sampling-the-reverse-process)): first estimate $$\hat z_0$$ from $$\hat\epsilon$$, then plug it into the posterior mean and variance:
 
 $$
 \hat z_0 = \frac{z_t - \sqrt{1-\bar\alpha_t}\,\hat\epsilon}{\sqrt{\bar\alpha_t}},\qquad
@@ -473,11 +473,11 @@ def ddpm_step(z_t, eps, t, betas, alpha_bars, generator=None):
     return mean + var.sqrt() * noise
 ```
 
-Replace `scheduler.step` in the loop of [Section 8.2](#sec-8.2) with this function and the time steps with `range(999, -1, -1)`, and you have a fully hand-written 1000-step DDPM sampler.
+Replace `scheduler.step` in the loop of [Section 8.2](#82-the-complete-generation-function) with this function and the time steps with `range(999, -1, -1)`, and you have a fully hand-written 1000-step DDPM sampler.
 
 > **Pitfalls**
 >
-> 1. **This update applies only to adjacent time steps.** When skipping steps (50 steps), replace $$\bar\alpha_{t-1}$$ with the $$\bar\alpha$$ of the next selected time step, or use DDIM directly ([the DDIM post, Section 4](/deep-learning/en/ddim/#sec-4)).
+> 1. **This update applies only to adjacent time steps.** When skipping steps (50 steps), replace $$\bar\alpha_{t-1}$$ with the $$\bar\alpha$$ of the next selected time step, or use DDIM directly ([the DDIM post, Section 4](/deep-learning/en/ddim/#4-constructing-a-reverse-process-that-can-skip-steps)).
 > 2. **The target, the loss and the sampler must use the same `prediction_type`.** You cannot swap it freely for a given checkpoint: a model trained with $$\epsilon$$ but interpreted as $$v$$ samples noise.
 
 ## 5. U-Net: the denoising network with time and text conditions
@@ -501,7 +501,7 @@ The three kinds of information enter the network in three places:
 
 The output must have the same shape as the input: the network predicts the noise added to every element of $$z_0$$.
 
-Below we first implement the basic modules and then assemble the full U-Net. All the code shares these imports and one GroupNorm (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#sec-10.1)) factory function:
+Below we first implement the basic modules and then assemble the full U-Net. All the code shares these imports and one GroupNorm (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#101-four-kinds-of-normalization)) factory function:
 
 ```python
 import math
@@ -518,7 +518,7 @@ def group_norm(num_channels):
 
 ### 5.2 Time step embedding
 
-This is exactly the same sinusoidal embedding as in [the DDPM post, Section 5.2](/deep-learning/en/ddpm-from-scratch/#sec-5.2), followed by a two-layer MLP, producing one time vector shared by all ResBlocks:
+This is exactly the same sinusoidal embedding as in [the DDPM post, Section 5.2](/deep-learning/en/ddpm-from-scratch/#52-timestep-encoding-sinusoidal-timestep-embedding), followed by a two-layer MLP, producing one time vector shared by all ResBlocks:
 
 $$
 \operatorname{emb}(t) = \big[\cos(t\,\omega_0), \dots, \cos(t\,\omega_{D/2-1}),\ \sin(t\,\omega_0), \dots, \sin(t\,\omega_{D/2-1})\big],\qquad
@@ -670,10 +670,10 @@ class SpatialCrossAttention(nn.Module):
 > **Pitfalls**
 >
 > 1. **Q comes from the image, K and V come from the text.** Writing it the other way round may still give matching shapes (if the dimensions happen to line up), but the meaning is completely different. The input dimension of `to_k` and `to_v` is the text's 768, not the image's channel count.
-> 2. **Flattening needs `transpose` before `reshape`.** Calling `reshape(B, HW, C)` directly on `[B, C, H, W]` mixes channels with spatial positions: the shape is right but the result is wrong (the same trap as in [Section 5.5 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#sec-5.5)). The same goes for converting back.
-> 3. **Softmax** (see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#sec-3.1)) **is taken over the last dimension (the 77 words).** For each spatial position, the weights over all words sum to 1, not the weights of each word over all positions.
+> 2. **Flattening needs `transpose` before `reshape`.** Calling `reshape(B, HW, C)` directly on `[B, C, H, W]` mixes channels with spatial positions: the shape is right but the result is wrong (the same trap as in [Section 5.5 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#55-optional-self-attention-in-the-bottleneck)). The same goes for converting back.
+> 3. **Softmax** (see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax)) **is taken over the last dimension (the 77 words).** For each spatial position, the weights over all words sum to 1, not the weights of each word over all positions.
 > 4. **Cross-attention is much cheaper than self-attention.** The attention matrix is $$HW \times 77$$; self-attention at the same resolution is $$HW \times HW$$, which at $$64 \times 64$$ is $$4096^2 \approx 17$$ million elements per head. This is also why the highest-resolution attention of SD 1.5 uses the most GPU memory.
-> 5. **The real SD uses a Spatial Transformer.** Each attention position is actually: GroupNorm → 1×1 projection → [LayerNorm (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#sec-10.1)) → **self-attention** → LayerNorm → **cross-attention** → LayerNorm → feed-forward network (GEGLU)] → 1×1 projection → residual (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#sec-9)). Here we keep only the most essential part, the cross-attention.
+> 5. **The real SD uses a Spatial Transformer.** Each attention position is actually: GroupNorm → 1×1 projection → [LayerNorm (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#101-four-kinds-of-normalization)) → **self-attention** → LayerNorm → **cross-attention** → LayerNorm → feed-forward network (GEGLU)] → 1×1 projection → residual (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#9-residual-connections)). Here we keep only the most essential part, the cross-attention.
 
 ### 5.6 DownBlock, MidBlock, UpBlock
 
@@ -830,13 +830,13 @@ output_conv                                       → [B,   4, 64, 64]
 >
 > 1. **Skips must be taken in reverse order.** The first saved skip, skip1, has the highest resolution and must be kept for the last UpBlock. Use `reversed(skips)` or a stack's `pop()`.
 > 2. **The input channels of an UpBlock are "output of the previous level + skip".** If you forget to count the skip's channels, the first convolution of `TimeResBlock` raises a channel mismatch error.
-> 3. **The latent size must be divisible by $$2^{N-1}$$.** This teaching version always upsamples by exactly 2. When the size is not divisible, some downsampling rounds up, the upsampled result no longer matches the skip's size, and `torch.cat` raises an error, which is why `forward` starts with an assert. With this implementation, the 3 downsamplings of SD 1.5 require the latent to be divisible by 8, that is, the image size to be a multiple of 64. When the size is not divisible, the `UNet2DConditionModel` of Diffusers passes the skip's size to the upsampling layer (`upsample_size`) and interpolates directly to that size, so the official pipeline only requires the image to be a multiple of 8 ([Section 8.3](#sec-8.3)).
+> 3. **The latent size must be divisible by $$2^{N-1}$$.** This teaching version always upsamples by exactly 2. When the size is not divisible, some downsampling rounds up, the upsampled result no longer matches the skip's size, and `torch.cat` raises an error, which is why `forward` starts with an assert. With this implementation, the 3 downsamplings of SD 1.5 require the latent to be divisible by 8, that is, the image size to be a multiple of 64. When the size is not divisible, the `UNet2DConditionModel` of Diffusers passes the skip's size to the upsampling layer (`upsample_size`) and interpolates directly to that size, so the official pipeline only requires the image to be a multiple of 8 ([Section 8.3](#83-running-it-directly-with-diffusers)).
 > 4. **"The last block does not resample" does not mean "it does nothing".** It still has a ResBlock and attention; it just keeps the resolution.
 > 5. **GroupNorm(32) requires the channel count to be divisible by 32**, and cross-attention requires it to be divisible by the number of heads. Do not choose `base_channels` arbitrarily.
 
 ### 5.8 Differences between the teaching version and the real SD 1.5 U-Net
 
-The real SD 1.5 U-Net (about 860 million parameters) has the same topology as the one above; the main differences are the scale and the number of layers in each block (implemented module by module in [Section 6](#sec-6)):
+The real SD 1.5 U-Net (about 860 million parameters) has the same topology as the one above; the main differences are the scale and the number of layers in each block (implemented module by module in [Section 6](#6-the-exact-sd-15-u-net-module-by-module)):
 
 | | Teaching version in this post | SD 1.5 |
 |---|---|---|
@@ -860,7 +860,7 @@ predicted_noise = unet(
 
 ## 6. The exact SD 1.5 U-Net: module by module
 
-The teaching version in [Section 5](#sec-5) keeps only the information flow. This section replaces every module with the **real structure in SD 1.5**: the ResBlock gets dropout (see [the neural network basics post, Section 7](/deep-learning/en/nn-basics/#sec-7)), the attention position becomes a full Spatial Transformer (self-attention + cross-attention + feed-forward network), each DownBlock has 2 layers, each UpBlock has 3 layers, for 12 skips in total. The assembled network has **859,520,964** parameters, digit for digit the same as the official SD 1.5 `UNet2DConditionModel` (verified at the end of [Section 6.8](#sec-6.8)). [[2]](#ref-2)[[3]](#ref-3)
+The teaching version in [Section 5](#5-u-net-the-denoising-network-with-time-and-text-conditions) keeps only the information flow. This section replaces every module with the **real structure in SD 1.5**: the ResBlock gets dropout (see [the neural network basics post, Section 7](/deep-learning/en/nn-basics/#7-regularization-and-train--eval-modes)), the attention position becomes a full Spatial Transformer (self-attention + cross-attention + feed-forward network), each DownBlock has 2 layers, each UpBlock has 3 layers, for 12 skips in total. The assembled network has **859,520,964** parameters, digit for digit the same as the official SD 1.5 `UNet2DConditionModel` (verified at the end of [Section 6.8](#68-assembling-the-full-sd15unet)). [[2]](#ref-2)[[3]](#ref-3)
 
 How the modules contain one another:
 
@@ -878,7 +878,7 @@ SD15UNet
 └── GroupNorm → SiLU → conv_out: [B,320,64,64] → [B,4,64,64]
 ```
 
-The code below reuses the imports, `sinusoidal_timestep_embedding`, `Downsample` and `Upsample` of [Section 5](#sec-5); the class names get an `SD15` prefix to distinguish them from the teaching version of [Section 5](#sec-5).
+The code below reuses the imports, `sinusoidal_timestep_embedding`, `Downsample` and `Upsample` of [Section 5](#5-u-net-the-denoising-network-with-time-and-text-conditions); the class names get an `SD15` prefix to distinguish them from the teaching version of [Section 5](#5-u-net-the-denoising-network-with-time-and-text-conditions).
 
 ### 6.1 ResnetBlock2D
 
@@ -887,7 +887,7 @@ The code below reuses the imports, `sinusoidal_timestep_embedding`, `Downsample`
 <figcaption>ResnetBlock2D. The dashed box above shows where the time embedding comes from (computed only once for the whole network); the orange box is the input of this block.</figcaption>
 </figure>
 
-It differs from the TimeResBlock of [Section 5.3](#sec-5.3) only by a dropout. The formulas are:
+It differs from the TimeResBlock of [Section 5.3](#53-timeresblock-injecting-time-into-the-feature-map) only by a dropout. The formulas are:
 
 $$
 h = \operatorname{Conv}_1\big(\operatorname{SiLU}(\operatorname{GN}_1(x))\big) + W_t\,\operatorname{SiLU}(\text{temb})
@@ -934,7 +934,7 @@ class ResnetBlock2D(nn.Module):
 <figcaption>Multi-head attention (named CrossAttnBlock in the figure). x is N image tokens and context is M text tokens; when no context is passed, K and V also come from x, which is self-attention.</figcaption>
 </figure>
 
-[Section 5.5](#sec-5.5) put the GroupNorm, flattening and residual inside the attention. The real structure separates them: the `Attention` here handles only a token sequence `[B, N, C]`, and **self-attention and cross-attention use the same class**; the only difference is where K and V come from:
+[Section 5.5](#55-spatial-cross-attention-injecting-text-into-the-feature-map) put the GroupNorm, flattening and residual inside the attention. The real structure separates them: the `Attention` here handles only a token sequence `[B, N, C]`, and **self-attention and cross-attention use the same class**; the only difference is where K and V come from:
 
 $$
 Q = x W_Q\ [B, N, C],\qquad K = s W_K,\ V = s W_V\ [B, M, C],\qquad
@@ -972,7 +972,7 @@ class Attention(nn.Module):
 
 > **Pitfalls**
 >
-> 1. **SD 1.5 always has 8 heads, and `head_dim` varies with the channels.** 320 / 640 / 1280 channels correspond to `head_dim` of 40 / 80 / 160. The config calls it `attention_head_dim=8`, but it is really the number of heads ([Section 5.8](#sec-5.8)); SD 2.x changed this to a fixed `head_dim=64`, with the number of heads varying with the channels.
+> 1. **SD 1.5 always has 8 heads, and `head_dim` varies with the channels.** 320 / 640 / 1280 channels correspond to `head_dim` of 40 / 80 / 160. The config calls it `attention_head_dim=8`, but it is really the number of heads ([Section 5.8](#58-differences-between-the-teaching-version-and-the-real-sd-15-u-net)); SD 2.x changed this to a fixed `head_dim=64`, with the number of heads varying with the channels.
 > 2. **Q, K, V have no bias, the output projection does.** If key names do not match when loading weights, this is the likely cause.
 > 3. **Self-attention at the highest resolution is the most expensive.** On a $$64 \times 64$$ feature map, $$N = 4096$$ and the attention matrix is $$4096^2$$ per head; cross-attention is only $$4096 \times 77$$. Accelerations such as xFormers and `scaled_dot_product_attention` mainly save here.
 
@@ -985,7 +985,7 @@ class Attention(nn.Module):
 
 The feed-forward network uses **GEGLU** (GELU-gated linear unit). First, a recap of two activation functions:
 
-- **GELU** (Gaussian Error Linear Unit, see [the neural network basics post, Section 2.3](/deep-learning/en/nn-basics/#sec-2.3)): $$\operatorname{GELU}(x) = x\,\Phi(x)$$, where $$\Phi$$ is the CDF of the standard normal distribution. Unlike the hard cutoff of ReLU, it smoothly suppresses small or negative inputs and keeps large positive ones.
+- **GELU** (Gaussian Error Linear Unit, see [the neural network basics post, Section 2.3](/deep-learning/en/nn-basics/#23-common-activation-functions)): $$\operatorname{GELU}(x) = x\,\Phi(x)$$, where $$\Phi$$ is the CDF of the standard normal distribution. Unlike the hard cutoff of ReLU, it smoothly suppresses small or negative inputs and keeps large positive ones.
 - **GLU** (Gated Linear Unit): one linear layer outputs two halves $$[v, g]$$, and the result is $$v \odot \sigma(g)$$. $$\sigma(g) \in (0, 1)$$ acts like a soft switch that decides how much of each dimension of the value passes through.
 
 GEGLU replaces the sigmoid with GELU:
@@ -1210,7 +1210,7 @@ class SD15MidBlock(nn.Module):
 >
 > 1. **Skips use a stack, last in, first out.** The `conv_in` output, pushed first, is used last, by the last layer of the last UpBlock.
 > 2. **Each concatenation only requires matching H and W; the channels may differ** (for example 1280 + 640). The `SD15UNet` here, like the teaching version, always upsamples by exactly 2, so a resolution mismatch usually means the latent size is not divisible by 8.
-> 3. **A DownBlock stores a skip after every layer, and an UpBlock takes a skip before every layer.** Storing and taking them only at block boundaries (what the teaching version in [Section 5](#sec-5) does) also trains, but the number of skips and the weight shapes then differ from SD.
+> 3. **A DownBlock stores a skip after every layer, and an UpBlock takes a skip before every layer.** Storing and taking them only at block boundaries (what the teaching version in [Section 5](#5-u-net-the-denoising-network-with-time-and-text-conditions) does) also trains, but the number of skips and the weight shapes then differ from SD.
 > 4. **The deepest pair of blocks has no attention** (DownBlock 4 and UpBlock 1, called `DownBlock2D` and `UpBlock2D` in Diffusers); the ones with attention are called `CrossAttnDownBlock2D` and `CrossAttnUpBlock2D`. The MidBlock has attention.
 
 ### 6.8 Assembling the full SD15UNet
@@ -1293,7 +1293,7 @@ The parameter count matching to the last digit shows that the layers, channels a
 >
 > 1. **Most parameters are at low resolutions.** The 1280-channel blocks (DownBlocks 3 and 4, the MidBlock, UpBlocks 1 and 2) hold most of the parameters; the computation is the opposite, concentrated in the 64×64 high-resolution attention.
 > 2. **The time step must be expanded to the batch size.** At inference the scheduler gives a scalar `t`, while with CFG the batch is $$2B$$; here `reshape(-1).expand(B)` unifies it to `[B]`.
-> 3. **The details of the sinusoidal embedding must match the weights.** SD 1.5 puts cos first and uses $$D/2$$ as the frequency denominator (`flip_sin_to_cos=True` and `freq_shift=0` in Diffusers), which is exactly what the function in [Section 5.2](#sec-5.2) does.
+> 3. **The details of the sinusoidal embedding must match the weights.** SD 1.5 puts cos first and uses $$D/2$$ as the frequency denominator (`flip_sin_to_cos=True` and `freq_shift=0` in Diffusers), which is exactly what the function in [Section 5.2](#52-time-step-embedding) does.
 
 ## 7. One training step
 
@@ -1303,7 +1303,7 @@ $$
 \mathcal{L} = \mathbb{E}_{x,\,y,\,t,\,\epsilon}\Big[\big\lVert \epsilon - \epsilon_\theta\big(\sqrt{\bar\alpha_t}\,z_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,\ t,\ c(y)\big)\big\rVert^2\Big],\qquad z_0 = 0.18215 \cdot E(x)
 $$
 
-Here $$y$$ is the caption paired with the image. So that CFG can be used at inference, during training the caption is replaced by the empty string with probability 10%, so that the same U-Net learns both the conditional and the unconditional prediction ([the DDPM post, Section 9](/deep-learning/en/ddpm-from-scratch/#sec-9)).
+Here $$y$$ is the caption paired with the image. So that CFG can be used at inference, during training the caption is replaced by the empty string with probability 10%, so that the same U-Net learns both the conditional and the unconditional prediction ([the DDPM post, Section 9](/deep-learning/en/ddpm-from-scratch/#9-conditional-generation-and-classifier-free-guidance)).
 
 ```python
 def stable_diffusion_training_step(images, prompts, tokenizer, text_encoder, vae, unet,
@@ -1349,17 +1349,17 @@ def stable_diffusion_training_step(images, prompts, tokenizer, text_encoder, vae
 >
 > 1. **Frozen modules need `eval()` and `requires_grad_(False)`, and the optimizer should contain only the U-Net's parameters.** Otherwise GPU memory fills up with the gradients of CLIP and the VAE, and they get silently modified.
 > 2. **A dropped caption is replaced by the empty string `""`, not by an all-zero vector.** At inference the unconditional branch also uses `encode_prompts([""])`, and the two sides must agree. The encoding of the empty string is still `<BOS><EOS><PAD>...`, and the vectors are not zero.
-> 3. **Compute the loss in float32.** In mixed-precision training (see [the large-scale training post, Section 2.2](/deep-learning/en/large-scale-training/#sec-2.2)) the U-Net output is fp16, and an MSE computed directly on it is not precise enough, so call `.float()` first.
+> 3. **Compute the loss in float32.** In mixed-precision training (see [the large-scale training post, Section 2.2](/deep-learning/large-scale-training/#22-混合精度)) the U-Net output is fp16, and an MSE computed directly on it is not precise enough, so call `.float()` first.
 > 4. **Training runs the U-Net only once; it does not run the reverse chain or the VAE decoder.** Large-scale training also precomputes and stores the latents of all images, so the VAE encoder does not even run during training.
 > 5. **`clip_grad_norm_` is not required, but it is cheap.** When the gradient of a batch is occasionally very large, it rescales the overall norm to `max_norm`, avoiding a sudden loss spike or NaN. `zero_grad(set_to_none=True)` sets the gradients to `None` instead of 0, which saves memory and also makes the optimizer skip parameters that received no gradient.
-> 6. **Separating "preparing the data" from "updating one step" makes testing easier.** Here everything is in one function to stay compact; real code is often split into three layers: `prepare_batch` (the frozen VAE, CLIP and caption dropout, under `no_grad`), `diffusion_loss` (noising, forward pass, MSE, no side effects) and `train_step` (backward pass and optimizer). That way the loss can be unit-tested on its own, and gradient accumulation (see [the large-scale training post, Section 2.3](/deep-learning/en/large-scale-training/#sec-2.3)) and mixed precision only change the outermost layer.
-> 7. **Full training also needs** mixed precision, gradient accumulation, EMA (see [the neural network basics post, Section 6.3](/deep-learning/en/nn-basics/#sec-6.3)), multiple GPUs, resolution bucketing and so on; here we keep only the core path that determines the learning objective.
+> 6. **Separating "preparing the data" from "updating one step" makes testing easier.** Here everything is in one function to stay compact; real code is often split into three layers: `prepare_batch` (the frozen VAE, CLIP and caption dropout, under `no_grad`), `diffusion_loss` (noising, forward pass, MSE, no side effects) and `train_step` (backward pass and optimizer). That way the loss can be unit-tested on its own, and gradient accumulation (see [the large-scale training post, Section 2.3](/deep-learning/large-scale-training/#23-梯度累积)) and mixed precision only change the outermost layer.
+> 7. **Full training also needs** mixed precision, gradient accumulation, EMA (see [the neural network basics post, Section 6.3](/deep-learning/en/nn-basics/#63-ema-a-moving-average-of-the-parameters)), multiple GPUs, resolution bucketing and so on; here we keep only the core path that determines the learning objective.
 
 ## 8. Full inference and CFG
 
 ### 8.1 Two helper functions for CFG
 
-Inference is exactly the same CFG as in [the DDPM post, Section 9](/deep-learning/en/ddpm-from-scratch/#sec-9), except that the "unconditional" branch is replaced by the **negative prompt** (the empty string by default) [[6]](#ref-6):
+Inference is exactly the same CFG as in [the DDPM post, Section 9](/deep-learning/en/ddpm-from-scratch/#9-conditional-generation-and-classifier-free-guidance), except that the "unconditional" branch is replaced by the **negative prompt** (the empty string by default) [[6]](#ref-6):
 
 $$
 \hat\epsilon_{\text{cfg}} = \epsilon_\theta(z_t, t, c_{\text{neg}}) + w\,\big(\epsilon_\theta(z_t, t, c) - \epsilon_\theta(z_t, t, c_{\text{neg}})\big),\qquad w = 7.5
@@ -1442,7 +1442,7 @@ Most of the time is spent in the U-Net, which is why few-step samplers (DDIM, DP
 
 ### 8.3 Running it directly with Diffusers
 
-If all you want is to generate images, `StableDiffusionPipeline` wraps all the steps of [Section 8.2](#sec-8.2) above:
+If all you want is to generate images, `StableDiffusionPipeline` wraps all the steps of [Section 8.2](#82-the-complete-generation-function) above:
 
 ```python
 import torch
@@ -1476,7 +1476,7 @@ image.save("corgi.png")
 
 Environment: `pip install -U torch diffusers transformers accelerate safetensors pillow`.
 
-When you take the pipeline apart and call the components by hand (that is the `generate_images` of [Section 8.2](#sec-8.2)), there are 5 conventions you must keep:
+When you take the pipeline apart and call the components by hand (that is the `generate_images` of [Section 8.2](#82-the-complete-generation-function)), there are 5 conventions you must keep:
 
 1. `scheduler.set_timesteps(N)` decides which time steps are actually visited; multiply the initial latent by `scheduler.init_noise_sigma`.
 2. Call `scheduler.scale_model_input(latents, t)` before every U-Net call.
@@ -1491,7 +1491,7 @@ Common parameters:
 | `num_inference_steps` | 20–50 | How many steps the scheduler takes; more is slower, not necessarily better |
 | `guidance_scale` | 7–8 | CFG strength $$w$$ |
 | `negative_prompt` | `""` or "blurry, low quality" | Replaces the unconditional branch |
-| `height`, `width` | 512 | The training resolution of SD 1.5; must be a multiple of 8 (not necessarily of 64, see Pitfall 3 in [Section 5.7](#sec-5.7)); deviating too far from 512 easily produces repeated subjects |
+| `height`, `width` | 512 | The training resolution of SD 1.5; must be a multiple of 8 (not necessarily of 64, see Pitfall 3 in [Section 5.7](#57-assembling-the-full-u-net)); deviating too far from 512 easily produces repeated subjects |
 | `generator` | A fixed seed | Determines the initial latent, for reproduction and comparison |
 
 > **Pitfalls**
@@ -1502,7 +1502,7 @@ Common parameters:
 
 ### 8.4 Code checks
 
-Without downloading any weights, we use random latents and "fake" text conditions to check the U-Net of [Section 5](#sec-5) and the CFG logic of [Section 8.1](#sec-8.1) (the exact U-Net of [Section 6](#sec-6) was checked separately at the end of [Section 6.8](#sec-6.8)):
+Without downloading any weights, we use random latents and "fake" text conditions to check the U-Net of [Section 5](#5-u-net-the-denoising-network-with-time-and-text-conditions) and the CFG logic of [Section 8.1](#81-two-helper-functions-for-cfg) (the exact U-Net of [Section 6](#6-the-exact-sd-15-u-net-module-by-module) was checked separately at the end of [Section 6.8](#68-assembling-the-full-sd15unet)):
 
 ```python
 torch.manual_seed(0)

@@ -23,8 +23,9 @@ def body(s):
     return s.split("---", 2)[2] if s.startswith("---") else s
 
 
-def fences(s):
-    return re.findall(r"^```[^\n]*\n([\s\S]*?)^```", s, re.M)
+def fences(s, with_lang=False):
+    found = re.findall(r"^```([^\n]*)\n([\s\S]*?)^```", s, re.M)
+    return found if with_lang else [body for _, body in found]
 
 
 def code_skeleton(block):
@@ -84,9 +85,9 @@ def check(slug):
     for k in ca:
         if ca[k] != cb[k]:
             probs.append(f"{slug}: {k}: zh {ca[k]} vs en {cb[k]}")
-    fa, fb = fences(a), fences(b)
-    for i, (x, y) in enumerate(zip(fa, fb), 1):
-        if code_skeleton(x) != code_skeleton(y):
+    fa, fb = fences(a, True), fences(b)
+    for i, ((lang, x), y) in enumerate(zip(fa, fb), 1):
+        if lang.strip() != "text" and code_skeleton(x) != code_skeleton(y):
             probs.append(f"{slug}: code block {i} changed beyond comments/strings")
     no_code = re.sub(r"^```[\s\S]*?^```", "", b, flags=re.M)
     no_code = re.sub(r'lang="zh-CN"[^>]*>[^<]*', "", no_code)

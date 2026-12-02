@@ -212,8 +212,8 @@ $J build -q -d /tmp/site_en                              # 能构建、没有报
 | 1（试点） | math-foundation, nn-basics, transformer-study |
 | 2 | generative-models, generative-models-1-vae, generative-models-2-gan |
 | 3 | diffusion-study, ddpm-from-scratch, ddim, flow-matching |
-| 3b | score-sde, metrics |
-| 4 | vit-clip, latent-diffusion, stable-diffusion, dit |
+| 3b | score-sde, metrics（完成） |
+| 4 | vit-clip, latent-diffusion, stable-diffusion, dit（完成） |
 | 5 | lora, controlnet, t2i-adapter, ip-adapter, consistency-models |
 | 6 | fast-video-diffusion, muse-realtime-avatar, llm-basics, gpt2-from-scratch |
 | 7 | gpt2-to-llama, sft-dpo, grpo, moe, llava |
@@ -374,3 +374,10 @@ $J build -q -d /tmp/site_en                              # 能构建、没有报
   - latent-diffusion 里中文指向 SD 篇 6.2–6.4 节的链接合并成了一个 `#sec-6.2`。
   - 代码里超过 95 字符的注释行已移到上一行或缩短，多个 docstring 拆成两行，代码本身没有改；`.permute(0, 3,\n 1, 2)` 的折行按原文保留。
   - 我没有运行任何 Python 脚本或实验代码；只运行了 `check_translation.py`、`jekyll build`，以及对改过的画图脚本做 `ast.parse` 语法检查。
+
+审阅（主 agent）：
+- 段落长度比（英文词数 / 中文字数）中位数 0.76–0.82，和前几批一致，没有疑似漏译的节。
+- `check_translation.py` 现在把 ```` ```text ```` 块当作正文，stable-diffusion 的 4 个误报消失。
+- SVG 在浏览器里量过：真正被裁掉的是 vit-clip 图 1、图 2 和 latent-diffusion 图 1 的底部说明，已缩短或拆成两行；其余提到的“偏紧”都在框内。
+- 英文图：vit-clip 的 `data_size`、`clip_curves` 只读已有结果，已生成 `-en` 版本并改了引用（`clip_curves` 的英文标题缩短过）；其余需要权重的图列进 PLAN.md 的“英文版的实验图”。stable-diffusion 的 15 张图逐张看过，都是英文。
+- “原文疑似有误”：stable-diffusion 的 7%、30 倍、5 倍并不矛盾（分别是信号系数、方差比、标准差比），没改；metrics 8.2 观察 5 改成“FID、KID、IS 和召回率最好，精确率接近最高”，8.3 的 KID 误差棒按 `metrics_results.json` 改成“N ≥ 500 时约 0.5，N = 250 时约 1.4”（中英文都改）；DiT 第 7.1 节存在，链接没问题。
