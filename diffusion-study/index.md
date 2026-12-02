@@ -532,7 +532,7 @@ $$
 
 关于方差 $$\sigma_t^2$$ 的取值，DDPM 试了 $$\sigma_t^2 = \beta_t$$ 和 $$\sigma_t^2 = \tilde\beta_t$$ 两种，结果相近 [[1]](#ref-1)。论文 3.2 节指出，前者在 $$x_0 \sim \mathcal{N}(0, I)$$ 时最优，后者在 $$x_0$$ 固定为一个点时最优，真实数据介于两者之间。Improved DDPM [[7]](#ref-7) 后来让网络学习在两者之间插值。
 
-除了预测噪声 $$\epsilon$$，网络也可以预测 $$x_0$$ 或速度 $$v = \sqrt{\bar\alpha_t}\, \epsilon - \sqrt{1 - \bar\alpha_t}\, x_0$$，三者可以互相换算，见 [DDPM 从零实现第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v)。
+除了预测噪声 $$\epsilon$$，网络也可以预测 $$x_0$$ 或速度 $$v = \sqrt{\bar\alpha_t}\, \epsilon - \sqrt{1 - \bar\alpha_t}\, x_0$$，三者可以互相换算，见 [DDPM 从零实现第 11 节](/deep-learning/ddpm-from-scratch/#11-网络到底该预测什么εx-还是-v)。
 
 ## 4. 训练与采样
 
@@ -641,7 +641,7 @@ print(f"final loss {loss.item():.3f}, "
 
 真实数据的半径恒为 1。训练后采样点的平均半径接近 1（一次运行的结果：平均半径 0.999，标准差 0.031），说明模型从纯噪声中还原出了圆环分布。
 
-这里网络直接把 $$t/T$$ 当成一个标量和 $$x_t$$ 拼在一起输入。数据是二维点、网络是小 MLP 时这样做就够用；图像模型通常先用正弦编码把 $$t$$ 变成向量，再注入网络的每一层，见 [DDPM 从零实现第 5.2 节](/deep-learning/ddpm-from-scratch/#52-时间步编码sinusoidal-timestep-embedding)。
+这里网络直接把 $$t/T$$ 当成一个标量和 $$x_t$$ 拼在一起输入。数据是二维点、网络是小 MLP 时这样做就够用；图像模型通常先用正弦编码把 $$t$$ 变成向量，再注入网络的每一层，见 [DDPM 从零实现第 6.2 节](/deep-learning/ddpm-from-scratch/#62-时间步编码sinusoidal-timestep-embedding)。
 
 <blockquote markdown="1">
 **易错点**

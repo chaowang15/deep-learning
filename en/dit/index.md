@@ -46,7 +46,7 @@ This section introduces the foundations and basic concepts used later. Readers w
 ### Prerequisites
 
 - **Transformer**: self-attention, multi-head attention, LayerNorm (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#101-four-kinds-of-normalization)), residual connections (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#9-residual-connections)) and feed-forward networks. See [the Transformer post](/deep-learning/en/transformer-study/). DiT uses only the encoder part (no causal mask and no decoder).
-- **U-Net backbone**: time embedding, ResBlock, downsampling/upsampling, skip connections, cross-attention. See [the Stable Diffusion post, Section 5](/deep-learning/en/stable-diffusion/#5-u-net-the-denoising-network-with-time-and-text-conditions), [Section 6](/deep-learning/en/stable-diffusion/#6-the-exact-sd-15-u-net-module-by-module) and [the DDPM post, Section 5](/deep-learning/en/ddpm-from-scratch/#5-the-noise-prediction-network).
+- **U-Net backbone**: time embedding, ResBlock, downsampling/upsampling, skip connections, cross-attention. See [the Stable Diffusion post, Section 5](/deep-learning/en/stable-diffusion/#5-u-net-the-denoising-network-with-time-and-text-conditions), [Section 6](/deep-learning/en/stable-diffusion/#6-the-exact-sd-15-u-net-module-by-module) and [the DDPM post, Section 6](/deep-learning/en/ddpm-from-scratch/#6-the-noise-prediction-network).
 - **Latent space**: an autoencoder (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)) compresses a $$256 \times 256 \times 3$$ image into a $$32 \times 32 \times 4$$ latent, and diffusion runs in that latent. See [the LDM post](/deep-learning/en/latent-diffusion/).
 - **Training objective**: the DiT paper uses DDPM (predict the noise $$\epsilon$$, plus a learned variance); the experiments in this post use [flow matching](/deep-learning/en/flow-matching/) (predict the velocity $$\epsilon - z_0$$). The backbone and the training objective are two independent choices; [Section 6](#6-training-and-sampling) shows that switching objectives only requires changing the number of output channels.
 
@@ -349,7 +349,7 @@ In the model it is stored with `register_buffer` as `[1, N, D]` and added direct
 
 ### 4.1 Embedding time and class
 
-The time $$t$$ is first given a 256-dimensional sinusoidal encoding (the same as in [the DDPM post, Section 5.2](/deep-learning/en/ddpm-from-scratch/#52-timestep-encoding-sinusoidal-timestep-embedding)), then mapped to $$D$$ dimensions by a two-layer MLP; the class $$y$$ looks up a $$(K + 1) \times D$$ embedding table, where the extra row is the null class. During training, the label is replaced by the null class with 10% probability, which is used for classifier-free guidance (the same as in [the DDPM post, Section 9](/deep-learning/en/ddpm-from-scratch/#9-conditional-generation-and-classifier-free-guidance)).
+The time $$t$$ is first given a 256-dimensional sinusoidal encoding (the same as in [the DDPM post, Section 6.2](/deep-learning/en/ddpm-from-scratch/#62-timestep-encoding-sinusoidal-timestep-embedding)), then mapped to $$D$$ dimensions by a two-layer MLP; the class $$y$$ looks up a $$(K + 1) \times D$$ embedding table, where the extra row is the null class. During training, the label is replaced by the null class with 10% probability, which is used for classifier-free guidance (the same as in [the DDPM post, Section 10](/deep-learning/en/ddpm-from-scratch/#10-conditional-generation-and-classifier-free-guidance)).
 
 ```python
 class TimestepEmbedder(nn.Module):
@@ -444,7 +444,7 @@ $$
 \tag{2}
 $$
 
-Here $$\mathrm{LN}$$ has no learnable parameters (`elementwise_affine=False`), and $$\gamma(c), \beta(c) \in \mathbb{R}^D$$ are the same for all tokens of one image. The idea comes from AdaIN in style transfer and StyleGAN (see [the GAN post, Section 5.5](/deep-learning/en/generative-models-2-gan/#55-stylegan)) and from FiLM, and it is the same kind of approach as the U-Net's "project the time embedding and add it to the features" ([the DDPM post, Section 5.3](/deep-learning/en/ddpm-from-scratch/#53-residual-block-conditioned-on-time-timeresblock)): **the condition changes the feature distribution of the whole layer through per-channel scaling and shifting**.
+Here $$\mathrm{LN}$$ has no learnable parameters (`elementwise_affine=False`), and $$\gamma(c), \beta(c) \in \mathbb{R}^D$$ are the same for all tokens of one image. The idea comes from AdaIN in style transfer and StyleGAN (see [the GAN post, Section 5.5](/deep-learning/en/generative-models-2-gan/#55-stylegan)) and from FiLM, and it is the same kind of approach as the U-Net's "project the time embedding and add it to the features" ([the DDPM post, Section 6.3](/deep-learning/en/ddpm-from-scratch/#63-residual-block-conditioned-on-time-timeresblock)): **the condition changes the feature distribution of the whole layer through per-channel scaling and shifting**.
 
 It suits $$t$$ and $$y$$ better than cross-attention: the condition is just one vector, so there is no need to "query" it token by token. It is also more direct than in-context conditioning: the condition acts on every layer, instead of being slowly read out of two extra tokens by attention.
 

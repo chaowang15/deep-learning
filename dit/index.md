@@ -45,7 +45,7 @@ DiT（Diffusion Transformer，Peebles 和 Xie，2023）[[1]](#ref-1) 把 U-Net �
 ### 前置知识
 
 - **Transformer**：self-attention、多头注意力、LayerNorm（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）、残差（见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)）和前馈网络。见 [Transformer](/deep-learning/transformer-study/)。DiT 只用到 encoder 部分（没有 causal mask，也没有 decoder）。
-- **U-Net 主干**：时间嵌入、ResBlock、下采样/上采样、skip connection、cross-attention。见 [Stable Diffusion 拆解第 5 节](/deep-learning/stable-diffusion/#5-u-net带时间和文本条件的去噪网络)、[第 6 节](/deep-learning/stable-diffusion/#6-精确的-sd-15-u-net逐模块实现)和 [DDPM 第 5 节](/deep-learning/ddpm-from-scratch/#5-噪声预测网络)。
+- **U-Net 主干**：时间嵌入、ResBlock、下采样/上采样、skip connection、cross-attention。见 [Stable Diffusion 拆解第 5 节](/deep-learning/stable-diffusion/#5-u-net带时间和文本条件的去噪网络)、[第 6 节](/deep-learning/stable-diffusion/#6-精确的-sd-15-u-net逐模块实现)和 [DDPM 第 6 节](/deep-learning/ddpm-from-scratch/#6-噪声预测网络)。
 - **latent 空间**：自编码器（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder)）把 $$256 \times 256 \times 3$$ 的图像压成 $$32 \times 32 \times 4$$ 的 latent，扩散在 latent 里进行。见 [LDM](/deep-learning/latent-diffusion/)。
 - **训练目标**：DiT 论文用 DDPM（预测噪声 $$\epsilon$$，外加学习方差），本文的实验用 [Flow Matching](/deep-learning/flow-matching/)（预测速度 $$\epsilon - z_0$$）。主干网络和训练目标是两件独立的事，[第 6 节](#6-训练和采样)会说明换目标时网络只需改输出通道数。
 
@@ -345,7 +345,7 @@ def get_2d_sincos_pos_embed(D, grid_size):
 
 ### 4.1 时间和类别的嵌入
 
-时间 $$t$$ 先做 256 维的正弦编码（和 [DDPM 篇第 5.2 节](/deep-learning/ddpm-from-scratch/#52-时间步编码sinusoidal-timestep-embedding)相同），再经过一个两层 MLP 映射到 $$D$$ 维；类别 $$y$$ 查一张 $$(K + 1) \times D$$ 的嵌入表，多出来的一行是空类别。训练时以 10% 的概率把标签换成空类别，用于 classifier-free guidance（和 [DDPM 篇第 9 节](/deep-learning/ddpm-from-scratch/#9-条件生成与-classifier-free-guidance)相同）。
+时间 $$t$$ 先做 256 维的正弦编码（和 [DDPM 篇第 6.2 节](/deep-learning/ddpm-from-scratch/#62-时间步编码sinusoidal-timestep-embedding)相同），再经过一个两层 MLP 映射到 $$D$$ 维；类别 $$y$$ 查一张 $$(K + 1) \times D$$ 的嵌入表，多出来的一行是空类别。训练时以 10% 的概率把标签换成空类别，用于 classifier-free guidance（和 [DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#10-条件生成与-classifier-free-guidance)相同）。
 
 ```python
 class TimestepEmbedder(nn.Module):
@@ -439,7 +439,7 @@ $$
 \tag{2}
 $$
 
-其中 $$\mathrm{LN}$$ 不带可学习参数（`elementwise_affine=False`），$$\gamma(c), \beta(c) \in \mathbb{R}^D$$ 对同一张图的所有 token 相同。这个思路来自风格迁移和 StyleGAN 里的 AdaIN（见[GAN 篇第 5.5 节](/deep-learning/generative-models-2-gan/#55-stylegan)）以及 FiLM，也和 U-Net 里“把时间嵌入投影后加到特征上”（[DDPM 篇第 5.3 节](/deep-learning/ddpm-from-scratch/#53-带时间条件的残差块timeresblock)）是同一类做法：**条件通过逐通道的缩放和平移改变整层的特征分布**。
+其中 $$\mathrm{LN}$$ 不带可学习参数（`elementwise_affine=False`），$$\gamma(c), \beta(c) \in \mathbb{R}^D$$ 对同一张图的所有 token 相同。这个思路来自风格迁移和 StyleGAN 里的 AdaIN（见[GAN 篇第 5.5 节](/deep-learning/generative-models-2-gan/#55-stylegan)）以及 FiLM，也和 U-Net 里“把时间嵌入投影后加到特征上”（[DDPM 篇第 6.3 节](/deep-learning/ddpm-from-scratch/#63-带时间条件的残差块timeresblock)）是同一类做法：**条件通过逐通道的缩放和平移改变整层的特征分布**。
 
 它比 cross-attention 更适合 $$t$$ 和 $$y$$：条件只是一个向量，不需要逐 token 地“查询”它；而它又比 in-context 更直接：条件作用在每一层，而不是只靠注意力从两个额外 token 里慢慢读出来。
 

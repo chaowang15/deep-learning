@@ -32,7 +32,7 @@ The previous post, [the LDM post](/deep-learning/en/latent-diffusion/), covered 
 - **Diffusion in latent space**: a VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#4-the-vae-derivation)) compresses the image into a much smaller latent, and noise is added and removed in that latent (see [the LDM post](/deep-learning/en/latent-diffusion/));
 - **Text conditioning**: the CLIP (see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#3-clip)) text encoder turns the prompt into a sequence of vectors;
 - **Cross-attention**: inside the U-Net, the image features "read" this sequence of text vectors;
-- **CFG** (see [the DDPM post, Section 9.2](/deep-learning/en/ddpm-from-scratch/#92-classifier-free-guidance-cfg)): at inference time, classifier-free guidance strengthens the effect of the text.
+- **CFG** (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg)): at inference time, classifier-free guidance strengthens the effect of the text.
 
 This post takes these modules apart one by one along the data flow. The goal is to **see how a prompt turns into an image step by step, what shape the tensor has at each step, and how the core code of each module is written**. We follow the classic **Stable Diffusion 1.x (1.4 / 1.5)** and generate $$512 \times 512$$ images; the changes in SD 2.x, SDXL and SD3 are mentioned briefly where they apply.
 
@@ -367,7 +367,7 @@ When to use the encoder and when the decoder:
 
 ### 4.1 Training: the same one-step noising as DDPM
 
-In the latent space, the forward process is exactly the same as in DDPM ([the DDPM post, Section 4](/deep-learning/en/ddpm-from-scratch/#4-forward-noising-the-forward-process)):
+In the latent space, the forward process is exactly the same as in DDPM ([the DDPM post, Section 5](/deep-learning/en/ddpm-from-scratch/#5-forward-noising-the-forward-process)):
 
 $$
 z_t = \sqrt{\bar\alpha_t}\,z_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,\qquad \epsilon \sim \mathcal{N}(0, I)
@@ -412,7 +412,7 @@ The U-Net decides "what to predict", and the scheduler decides "how to get to th
 
 | Scheduler | What it is | Typical steps |
 |---|---|---|
-| DDPM | Stochastic Markov reverse process ([the DDPM post, Section 7](/deep-learning/en/ddpm-from-scratch/#7-sampling-the-reverse-process)) | 1000 |
+| DDPM | Stochastic Markov reverse process ([the DDPM post, Section 8](/deep-learning/en/ddpm-from-scratch/#8-sampling-the-reverse-process)) | 1000 |
 | DDIM | With $$\eta = 0$$, the first-order Euler solver of the ODE ([the DDIM post](/deep-learning/en/ddim/)) | 20–50 |
 | PNDM | Official default of SD 1.x, pseudo linear multistep method | 50 |
 | Euler / Euler Ancestral | ODE / SDE solvers in the $$\sigma$$ parameterization | 20–30 |
@@ -423,7 +423,7 @@ The U-Net decides "what to predict", and the scheduler decides "how to get to th
 > 1. **`num_train_timesteps` and `num_inference_steps` are not the same thing.** The former is the $$T = 1000$$ of training; the latter is how many steps are actually taken at inference.
 > 2. **The loop for one scheduler cannot be reused with another.** Euler-type schedulers require the initial latent to be multiplied by `init_noise_sigma` (about 14.6) and every step's input to go through `scale_model_input`; for DDIM both are the identity. If you write the loop for DDIM and then swap in an Euler scheduler, the generated image is pure noise. Always calling both interfaces is the safest.
 > 3. **The end point of SD 1.x is not pure noise.** At the maximum noise level in training, about 7% of the signal still remains, yet inference starts from pure Gaussian noise. This makes it hard for the model to generate very bright or very dark images (the mean brightness is "locked" to the middle). Later work proposed changing the schedule so that the terminal signal-to-noise ratio is 0 (zero terminal SNR) and retraining with $$v$$-prediction.
-> 4. **The prediction type must match the model.** SD 1.x and SD 2 base use $$\epsilon$$-prediction, and the 768 version of SD 2 uses $$v$$-prediction ([the DDPM post, Section 10](/deep-learning/en/ddpm-from-scratch/#10-what-the-network-should-predict-ε-x-or-v)). A wrong `prediction_type` in the scheduler raises no error; it just produces garbage images.
+> 4. **The prediction type must match the model.** SD 1.x and SD 2 base use $$\epsilon$$-prediction, and the 768 version of SD 2 uses $$v$$-prediction ([the DDPM post, Section 11](/deep-learning/en/ddpm-from-scratch/#11-what-the-network-should-predict-ε-x-or-v)). A wrong `prediction_type` in the scheduler raises no error; it just produces garbage images.
 
 ### 4.3 Without Diffusers: the prediction target and a hand-written reverse step
 
@@ -448,7 +448,7 @@ def training_target(z0, noise, t, alpha_bars, prediction_type="epsilon"):
     raise ValueError(prediction_type)
 ```
 
-The simplest scheduler at inference is the adjacent-step update of DDPM (for the derivation see [the DDPM post, Section 7](/deep-learning/en/ddpm-from-scratch/#7-sampling-the-reverse-process)): first estimate $$\hat z_0$$ from $$\hat\epsilon$$, then plug it into the posterior mean and variance:
+The simplest scheduler at inference is the adjacent-step update of DDPM (for the derivation see [the DDPM post, Section 8](/deep-learning/en/ddpm-from-scratch/#8-sampling-the-reverse-process)): first estimate $$\hat z_0$$ from $$\hat\epsilon$$, then plug it into the posterior mean and variance:
 
 $$
 \hat z_0 = \frac{z_t - \sqrt{1-\bar\alpha_t}\,\hat\epsilon}{\sqrt{\bar\alpha_t}},\qquad
@@ -518,7 +518,7 @@ def group_norm(num_channels):
 
 ### 5.2 Time step embedding
 
-This is exactly the same sinusoidal embedding as in [the DDPM post, Section 5.2](/deep-learning/en/ddpm-from-scratch/#52-timestep-encoding-sinusoidal-timestep-embedding), followed by a two-layer MLP, producing one time vector shared by all ResBlocks:
+This is exactly the same sinusoidal embedding as in [the DDPM post, Section 6.2](/deep-learning/en/ddpm-from-scratch/#62-timestep-encoding-sinusoidal-timestep-embedding), followed by a two-layer MLP, producing one time vector shared by all ResBlocks:
 
 $$
 \operatorname{emb}(t) = \big[\cos(t\,\omega_0), \dots, \cos(t\,\omega_{D/2-1}),\ \sin(t\,\omega_0), \dots, \sin(t\,\omega_{D/2-1})\big],\qquad
@@ -670,7 +670,7 @@ class SpatialCrossAttention(nn.Module):
 > **Pitfalls**
 >
 > 1. **Q comes from the image, K and V come from the text.** Writing it the other way round may still give matching shapes (if the dimensions happen to line up), but the meaning is completely different. The input dimension of `to_k` and `to_v` is the text's 768, not the image's channel count.
-> 2. **Flattening needs `transpose` before `reshape`.** Calling `reshape(B, HW, C)` directly on `[B, C, H, W]` mixes channels with spatial positions: the shape is right but the result is wrong (the same trap as in [Section 5.5 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#55-optional-self-attention-in-the-bottleneck)). The same goes for converting back.
+> 2. **Flattening needs `transpose` before `reshape`.** Calling `reshape(B, HW, C)` directly on `[B, C, H, W]` mixes channels with spatial positions: the shape is right but the result is wrong (the same trap as in [Section 6.5 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#65-optional-self-attention-in-the-bottleneck)). The same goes for converting back.
 > 3. **Softmax** (see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax)) **is taken over the last dimension (the 77 words).** For each spatial position, the weights over all words sum to 1, not the weights of each word over all positions.
 > 4. **Cross-attention is much cheaper than self-attention.** The attention matrix is $$HW \times 77$$; self-attention at the same resolution is $$HW \times HW$$, which at $$64 \times 64$$ is $$4096^2 \approx 17$$ million elements per head. This is also why the highest-resolution attention of SD 1.5 uses the most GPU memory.
 > 5. **The real SD uses a Spatial Transformer.** Each attention position is actually: GroupNorm → 1×1 projection → [LayerNorm (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#101-four-kinds-of-normalization)) → **self-attention** → LayerNorm → **cross-attention** → LayerNorm → feed-forward network (GEGLU)] → 1×1 projection → residual (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#9-residual-connections)). Here we keep only the most essential part, the cross-attention.
@@ -1303,7 +1303,7 @@ $$
 \mathcal{L} = \mathbb{E}_{x,\,y,\,t,\,\epsilon}\Big[\big\lVert \epsilon - \epsilon_\theta\big(\sqrt{\bar\alpha_t}\,z_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,\ t,\ c(y)\big)\big\rVert^2\Big],\qquad z_0 = 0.18215 \cdot E(x)
 $$
 
-Here $$y$$ is the caption paired with the image. So that CFG can be used at inference, during training the caption is replaced by the empty string with probability 10%, so that the same U-Net learns both the conditional and the unconditional prediction ([the DDPM post, Section 9](/deep-learning/en/ddpm-from-scratch/#9-conditional-generation-and-classifier-free-guidance)).
+Here $$y$$ is the caption paired with the image. So that CFG can be used at inference, during training the caption is replaced by the empty string with probability 10%, so that the same U-Net learns both the conditional and the unconditional prediction ([the DDPM post, Section 10](/deep-learning/en/ddpm-from-scratch/#10-conditional-generation-and-classifier-free-guidance)).
 
 ```python
 def stable_diffusion_training_step(images, prompts, tokenizer, text_encoder, vae, unet,
@@ -1359,7 +1359,7 @@ def stable_diffusion_training_step(images, prompts, tokenizer, text_encoder, vae
 
 ### 8.1 Two helper functions for CFG
 
-Inference is exactly the same CFG as in [the DDPM post, Section 9](/deep-learning/en/ddpm-from-scratch/#9-conditional-generation-and-classifier-free-guidance), except that the "unconditional" branch is replaced by the **negative prompt** (the empty string by default) [[6]](#ref-6):
+Inference is exactly the same CFG as in [the DDPM post, Section 10](/deep-learning/en/ddpm-from-scratch/#10-conditional-generation-and-classifier-free-guidance), except that the "unconditional" branch is replaced by the **negative prompt** (the empty string by default) [[6]](#ref-6):
 
 $$
 \hat\epsilon_{\text{cfg}} = \epsilon_\theta(z_t, t, c_{\text{neg}}) + w\,\big(\epsilon_\theta(z_t, t, c) - \epsilon_\theta(z_t, t, c_{\text{neg}})\big),\qquad w = 7.5

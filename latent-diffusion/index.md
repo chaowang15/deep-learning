@@ -52,7 +52,7 @@ description: "Why latent diffusion runs DDPM inside an autoencoder's latent spac
 - **VAE 和 VQ-VAE**：编码器、解码器、KL 正则、码本，见 [VAE 与 VQ-VAE](/deep-learning/generative-models-1-vae/)。
 - **PatchGAN 和 VQGAN**：对抗损失让重建更清晰，见 [GAN 篇第 5.4 节](/deep-learning/generative-models-2-gan/#54-图像翻译pix2pixpatchgan-和-cyclegan)、[第 5.6 节](/deep-learning/generative-models-2-gan/#56-vqgan)。
 - **cross-attention**：query 来自一个序列，key / value 来自另一个序列，见 [Transformer 篇](/deep-learning/transformer-study/)。
-- **CFG**：同时算有条件和无条件预测，沿两者之差外推，见 [DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)。
+- **CFG**：同时算有条件和无条件预测，沿两者之差外推，见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)。
 
 ### 把扩散放到小得多的空间里
 
@@ -556,7 +556,7 @@ $$
 \mathcal{L}_{\text{LDM}} = \mathbb{E}_{\mathcal{E}(x), y, \epsilon, t}\Big[ \big\| \epsilon - \epsilon_\theta\big(z_t, t, \tau_\theta(y)\big) \big\|_2^2 \Big]
 $$
 
-噪声调度（见[DDPM 篇第 3 节](/deep-learning/ddpm-from-scratch/#3-噪声调度noise-schedule)）、时间步采样、CFG（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)）、DDPM/DDIM（见[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)）采样器全部原样照搬。代码层面的变化只有四处：
+噪声调度（见[DDPM 篇第 4 节](/deep-learning/ddpm-from-scratch/#4-噪声调度noise-schedule)）、时间步采样、CFG（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）、DDPM/DDIM（见[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)）采样器全部原样照搬。代码层面的变化只有四处：
 
 1. 训练前（或训练中、不求梯度地）用编码器得到 $$z_0$$；
 2. U-Net 的输入、输出通道数是 latent 通道数（例如 4），不是 RGB 的 3；
@@ -565,7 +565,7 @@ $$
 
 ### 6.2 latent 缩放因子
 
-扩散的前向过程默认数据大致是**单位方差**：只有这样 $$z_T = \sqrt{\bar\alpha_T} z_0 + \sqrt{1 - \bar\alpha_T}\epsilon$$ 在 $$t = T$$ 时才接近 $$\mathcal{N}(0, I)$$，噪声调度在各个时间步上的“信噪比（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-信噪比snr和误差放大)）”也才和像素空间时的设计一致。但 KL 权重那么小，编码器输出的 latent 方差可以是任意的（SD 的 VAE 约为 $$5.5^2$$）。
+扩散的前向过程默认数据大致是**单位方差**：只有这样 $$z_T = \sqrt{\bar\alpha_T} z_0 + \sqrt{1 - \bar\alpha_T}\epsilon$$ 在 $$t = T$$ 时才接近 $$\mathcal{N}(0, I)$$，噪声调度在各个时间步上的“信噪比（见[DDPM 篇第 11.2 节](/deep-learning/ddpm-from-scratch/#112-信噪比snr和误差放大)）”也才和像素空间时的设计一致。但 KL 权重那么小，编码器输出的 latent 方差可以是任意的（SD 的 VAE 约为 $$5.5^2$$）。
 
 论文的做法（附录里针对 KL 模型）是：在第一批训练数据上估计 latent 的标准差 $$\hat\sigma$$，然后
 

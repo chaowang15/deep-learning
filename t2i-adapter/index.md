@@ -71,7 +71,7 @@ T2I-Adapter 的出发点是：控制信号并不需要这么大的网络，一�
 
 ### 数值示例：开销差多少
 
-SD 1.5、DDIM（见[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)）50 步、开 CFG（每步 U-Net 跑两次，见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)）：
+SD 1.5、DDIM（见[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)）50 步、开 CFG（每步 U-Net 跑两次，见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）：
 
 - **ControlNet**：3.61 亿参数的网络每步也要跑两次，共 100 次；相当于每步多算了大约 42% 的 U-Net。
 - **T2I-Adapter**：0.77 亿参数，整个采样只跑 1 次，和 100 次 U-Net 前向相比几乎可以忽略。
@@ -662,7 +662,7 @@ def t2i_adapter_training_step(batch, vae, text_encoder, unet, adapter, noise_sch
 >
 > 1. **参数名是 `down_intrablock_additional_residuals`。** 早期版本的 Diffusers 用 `down_block_additional_residuals` 同时接收 ControlNet 残差和 T2I-Adapter 特征。当前版本里这个旧参数名仍然可用，但已经弃用：只传它、不传 `mid_block_additional_residual` 时，U-Net 会发出弃用警告，仍然按 adapter 处理（加到 block 内部）；同时传了 mid 残差，才会被当作 ControlNet 残差加到 skip 上（[3.3 节](#33-具体加在哪一层)的区别）。不同版本的行为可能不同，新代码直接用 `down_intrablock_additional_residuals`。
 > 2. **每次调用都传一个新列表。** U-Net 内部会从这个列表里逐个 `pop` 特征，同一个列表第二次传进去就是空的。采样循环里复用特征时，传 `[f.clone() for f in feats]` 或至少 `list(feats)`；pipeline 内部就是这么做的。
-> 3. **CFG**（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)）**时特征也要复制。** 有条件和无条件两个分支都要加 adapter 特征（条件图不随 prompt 变），batch 拼接时特征也要沿 batch 维复制一份。
+> 3. **CFG**（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）**时特征也要复制。** 有条件和无条件两个分支都要加 adapter 特征（条件图不随 prompt 变），batch 拼接时特征也要沿 batch 维复制一份。
 
 ## 8. 和 ControlNet 对比
 

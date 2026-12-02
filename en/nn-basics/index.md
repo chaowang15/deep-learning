@@ -1028,7 +1028,7 @@ The meaning of each symbol:
 
 At inference time dropout does nothing ($$h' = h$$). Because we already divided by $$1 - p$$ during training, the expectations of the outputs in the two phases agree, and no further scaling is needed at inference (this way of writing it is called inverted dropout, and it is how PyTorch implements it).
 
-Why does it prevent overfitting? Every neuron may be randomly switched off, so the network cannot rely on a specific combination of a few neurons and can only learn more distributed, more robust features; it can also be seen as training many sub-networks that share parameters at the same time, and averaging them at inference. The "dropping the condition with 10% probability" during classifier-free guidance training of diffusion models uses the same idea on the conditioning input ([the DDPM post, Section 9.2](/deep-learning/en/ddpm-from-scratch/#92-classifier-free-guidance-cfg)).
+Why does it prevent overfitting? Every neuron may be randomly switched off, so the network cannot rely on a specific combination of a few neurons and can only learn more distributed, more robust features; it can also be seen as training many sub-networks that share parameters at the same time, and averaging them at inference. The "dropping the condition with 10% probability" during classifier-free guidance training of diffusion models uses the same idea on the conditioning input ([the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg)).
 
 ```python
 # ---------- NumPy ----------
@@ -1279,7 +1279,7 @@ $$
 
 Here $$\partial F/\partial x$$ is the Jacobian matrix of the branch $$F$$, and $$I$$ is the identity matrix (1 on the diagonal and 0 elsewhere, which leaves any vector unchanged), corresponding to the derivative of the shortcut $$y = x$$. Even if the gradient of $$F$$ is very small, the identity term $$I$$ guarantees that the gradient is passed back to the earlier layers intact, and the gradient no longer vanishes as products accumulate with depth. From another angle: if an extra layer is useless, it only needs to learn $$F = 0$$, so making the network deeper does not make it worse. ResNet used it to train networks of 152 layers; all the U-Nets and Transformers afterward are stacked from residual blocks.
 
-The ResBlock in a diffusion U-Net is usually written as "normalization → activation → convolution" twice, plus the input; when the input and output have different numbers of channels, the shortcut branch uses a 1×1 convolution to align the channels ([the DDPM post, Section 5.3](/deep-learning/en/ddpm-from-scratch/#53-residual-block-conditioned-on-time-timeresblock)).
+The ResBlock in a diffusion U-Net is usually written as "normalization → activation → convolution" twice, plus the input; when the input and output have different numbers of channels, the shortcut branch uses a 1×1 convolution to align the channels ([the DDPM post, Section 6.3](/deep-learning/en/ddpm-from-scratch/#63-residual-block-conditioned-on-time-timeresblock)).
 
 **A small experiment: depth, residuals and normalization.** Again on the spiral data, we compare three kinds of MLP: plain stacking (plain), a residual on every layer (residual), and residuals with a LayerNorm before each branch (pre-norm, the standard form in Transformers). Width 64, trained with Adam for 1500 steps.
 
@@ -1470,7 +1470,7 @@ class TinyUNet(nn.Module):
 print(TinyUNet()(torch.randn(2, 1, 28, 28)).shape)   # torch.Size([2, 1, 28, 28])
 ```
 
-The full version with time embeddings and attention is in [the DDPM post, Section 5](/deep-learning/en/ddpm-from-scratch/#5-the-noise-prediction-network), and the real U-Net of Stable Diffusion 1.5 is in [the Stable Diffusion post, Section 5](/deep-learning/en/stable-diffusion/#5-u-net-the-denoising-network-with-time-and-text-conditions) and [Section 6](/deep-learning/en/stable-diffusion/#6-the-exact-sd-15-u-net-module-by-module).
+The full version with time embeddings and attention is in [the DDPM post, Section 6](/deep-learning/en/ddpm-from-scratch/#6-the-noise-prediction-network), and the real U-Net of Stable Diffusion 1.5 is in [the Stable Diffusion post, Section 5](/deep-learning/en/stable-diffusion/#5-u-net-the-denoising-network-with-time-and-text-conditions) and [Section 6](/deep-learning/en/stable-diffusion/#6-the-exact-sd-15-u-net-module-by-module).
 
 ## 12. Sequences and embeddings
 

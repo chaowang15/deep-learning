@@ -49,9 +49,9 @@ DDIM fully reuses the network $$\epsilon_\theta(x_t, t)$$ trained for DDPM and t
 
 | Formula | Meaning | DDPM post |
 |---|---|---|
-| $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ | Add noise from the clean image to step $$t$$ in one step | [Section 4](/deep-learning/en/ddpm-from-scratch/#4-forward-noising-the-forward-process) |
-| $$\hat x_0 = \big(x_t - \sqrt{1-\bar\alpha_t}\,\epsilon_\theta(x_t, t)\big) / \sqrt{\bar\alpha_t}$$ | Recover the clean image from the predicted noise | [Section 7.1](/deep-learning/en/ddpm-from-scratch/#71-what-it-is-and-why) |
-| $$x_{t-1} = \mu_\theta(x_t, t) + \sigma_t z$$ | One reverse step of DDPM, which can only go back one step at a time | [Section 7](/deep-learning/en/ddpm-from-scratch/#7-sampling-the-reverse-process) |
+| $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ | Add noise from the clean image to step $$t$$ in one step | [Section 5](/deep-learning/en/ddpm-from-scratch/#5-forward-noising-the-forward-process) |
+| $$\hat x_0 = \big(x_t - \sqrt{1-\bar\alpha_t}\,\epsilon_\theta(x_t, t)\big) / \sqrt{\bar\alpha_t}$$ | Recover the clean image from the predicted noise | [Section 8.1](/deep-learning/en/ddpm-from-scratch/#81-what-it-is-and-why) |
+| $$x_{t-1} = \mu_\theta(x_t, t) + \sigma_t z$$ | One reverse step of DDPM, which can only go back one step at a time | [Section 8](/deep-learning/en/ddpm-from-scratch/#8-sampling-the-reverse-process) |
 
 The first row is the key to understanding DDIM: $$x_t$$ is just "one clean image" and "one noise sample" mixed in proportions that depend only on $$t$$.
 
@@ -113,7 +113,7 @@ As in the DDPM post, here is one DDIM step on a single pixel with concrete numbe
 
 ## 1. Notation
 
-We keep the notation of the previous post; the only additions are $$s$$ for "which step to jump to" and $$\eta$$ for controlling randomness. Note that in this post $$s$$ is the **target time step** ($$s < t$$); the subscripted $$s_t$$ in [the DDPM post, Section 10](/deep-learning/en/ddpm-from-scratch/#101-three-prediction-targets) and in [the flow matching post](/deep-learning/en/flow-matching/#1-notation) is the noise coefficient $$\sqrt{1-\bar\alpha_t}$$, and the two are unrelated.
+We keep the notation of the previous post; the only additions are $$s$$ for "which step to jump to" and $$\eta$$ for controlling randomness. Note that in this post $$s$$ is the **target time step** ($$s < t$$); the subscripted $$s_t$$ in [the DDPM post, Section 10](/deep-learning/en/ddpm-from-scratch/#111-three-prediction-targets) and in [the flow matching post](/deep-learning/en/flow-matching/#1-notation) is the noise coefficient $$\sqrt{1-\bar\alpha_t}$$, and the two are unrelated.
 
 | Symbol | Meaning | Code variable | Shape |
 |---|---|---|---|
@@ -270,7 +270,7 @@ namely the slope at the current point $$\times$$ the step size $$(\lambda_s - \l
 - **The error decreases linearly with the step size.** Euler's method is first-order: shrink the step size by 10 times and the error shrinks by about 10 times, the squared error by about 100 times. The convergence experiment of [Section 8.2](#82-convergence-speed) shows exactly this slope.
 - **A faster sampler is just a better ODE solver.** DPM-Solver, Heun, UniPC and others solve the same ODE with higher-order methods and reach the same error with fewer steps ([Section 9](#9-relation-to-other-samplers)).
 
-Here $$\lambda$$ is exactly $$1/\sqrt{\operatorname{SNR}}$$ (signal-to-noise ratio $$\operatorname{SNR} = \bar\alpha/(1-\bar\alpha)$$, see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-signal-to-noise-ratio-snr-and-error-amplification)). The $$\lambda$$ in papers such as DPM-Solver is another quantity: $$\lambda_{\text{DPM}} = \log\big(\sqrt{\bar\alpha}/\sqrt{1-\bar\alpha}\big) = \tfrac12 \log \operatorname{SNR}$$, i.e. half the log-SNR, which decreases as $$t$$ grows. The relation between the two is $$\lambda = e^{-\lambda_{\text{DPM}}}$$ in this post's notation; do not mix them up when reading those papers.
+Here $$\lambda$$ is exactly $$1/\sqrt{\operatorname{SNR}}$$ (signal-to-noise ratio $$\operatorname{SNR} = \bar\alpha/(1-\bar\alpha)$$, see [the DDPM post, Section 11.2](/deep-learning/en/ddpm-from-scratch/#112-signal-to-noise-ratio-snr-and-error-amplification)). The $$\lambda$$ in papers such as DPM-Solver is another quantity: $$\lambda_{\text{DPM}} = \log\big(\sqrt{\bar\alpha}/\sqrt{1-\bar\alpha}\big) = \tfrac12 \log \operatorname{SNR}$$, i.e. half the log-SNR, which decreases as $$t$$ grows. The relation between the two is $$\lambda = e^{-\lambda_{\text{DPM}}}$$ in this post's notation; do not mix them up when reading those papers.
 
 DDPM ($$\eta = 1$$) corresponds to an SDE with a random term (see [the Score SDE post, Section 4](/deep-learning/en/score-sde/#4-continuous-time-sdes)), and the random term can only be simulated accurately with small step sizes, so DDPM degrades faster than DDIM with few steps.
 
@@ -308,7 +308,7 @@ Since $$(\sqrt{\bar\alpha_t})^2 + (\sqrt{1-\bar\alpha_t})^2 = 1$$, we can think 
 <figcaption>Sketch: the horizontal and vertical axes are the directions of the clean image and the noise, and the distance from the point to the origin is always 1 (the squares of the signal and noise coefficients sum to 1).</figcaption>
 </figure>
 
-This is the same picture as the "rotation" of $$v$$-prediction in [Section 10 of the previous post](/deep-learning/en/ddpm-from-scratch/#10-what-the-network-should-predict-ε-x-or-v): $$v$$ is the tangent direction of this arc.
+This is the same picture as the "rotation" of $$v$$-prediction in [Section 11 of the previous post](/deep-learning/en/ddpm-from-scratch/#11-what-the-network-should-predict-ε-x-or-v): $$v$$ is the tangent direction of this arc.
 
 ## 6. Implementation
 
@@ -387,7 +387,7 @@ def sample_ddim(model, shape, sched, device, num_steps=50, eta=0.0, x_T=None, cl
     return x_t                                                        # x_0
 ```
 
-With classifier-free guidance, just replace the `model(x_t, t)` in `ddim_step` with the $$\epsilon_{\text{cfg}} = \epsilon_\theta(x_t, t, \varnothing) + w\,(\epsilon_\theta(x_t, t, y) - \epsilon_\theta(x_t, t, \varnothing))$$ of [Section 9 of the previous post](/deep-learning/en/ddpm-from-scratch/#9-conditional-generation-and-classifier-free-guidance); everything else stays the same.
+With classifier-free guidance, just replace the `model(x_t, t)` in `ddim_step` with the $$\epsilon_{\text{cfg}} = \epsilon_\theta(x_t, t, \varnothing) + w\,(\epsilon_\theta(x_t, t, y) - \epsilon_\theta(x_t, t, \varnothing))$$ of [Section 10 of the previous post](/deep-learning/en/ddpm-from-scratch/#10-conditional-generation-and-classifier-free-guidance); everything else stays the same.
 
 > **Pitfalls**
 >
@@ -460,7 +460,7 @@ def ddim_invert(model, x0, sched, num_steps=50):
 
 ### 7.3 Code checks
 
-A fake network that "knows the answer" (it returns the exact noise for a fixed $$x_0$$) is used to check the derivations and code of Sections 4–7, and it runs in a few seconds. `make_beta_schedule` comes from [the DDPM post, Section 3](/deep-learning/en/ddpm-from-scratch/#3-noise-schedule):
+A fake network that "knows the answer" (it returns the exact noise for a fixed $$x_0$$) is used to check the derivations and code of Sections 4–7, and it runs in a few seconds. `make_beta_schedule` comes from [the DDPM post, Section 4](/deep-learning/en/ddpm-from-scratch/#4-noise-schedule):
 
 ```python
 T = 300

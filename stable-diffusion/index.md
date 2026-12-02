@@ -32,7 +32,7 @@ description: "Classic Stable Diffusion 1.x module by module: CLIP text encoding,
 - **在 latent 空间里扩散**：先用 VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）把图像压缩成小得多的 latent，在 latent 上加噪、去噪（见 [LDM 篇](/deep-learning/latent-diffusion/)）；
 - **文本条件**：用 CLIP（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)）文本编码器把 prompt 变成一串向量；
 - **cross-attention**：在 U-Net 里让图像特征去“读”这串文本向量；
-- **CFG**（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)）：推理时用 classifier-free guidance 加强文本的作用。
+- **CFG**（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）：推理时用 classifier-free guidance 加强文本的作用。
 
 这一篇按数据流把这些模块逐个拆开，目标是**看懂一个 prompt 是怎么一步步变成一张图的，每一步的 tensor 是什么 shape，以及每个模块的核心代码怎么写**。以经典的 **Stable Diffusion 1.x（1.4 / 1.5）** 为准，生成 $$512 \times 512$$ 的图；SD 2.x、SDXL、SD3 的改动在相应位置简单提一下。
 
@@ -358,7 +358,7 @@ def decode_latents(latents, vae):
 
 ### 4.1 训练：和 DDPM 一样的一步加噪
 
-在 latent 空间里，前向过程和 DDPM 完全相同（[DDPM 篇第 4 节](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process)）：
+在 latent 空间里，前向过程和 DDPM 完全相同（[DDPM 篇第 5 节](/deep-learning/ddpm-from-scratch/#5-前向加噪forward-process)）：
 
 $$
 z_t = \sqrt{\bar\alpha_t}\,z_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,\qquad \epsilon \sim \mathcal{N}(0, I)
@@ -397,7 +397,7 @@ U-Net 决定“预测什么”，scheduler 决定“怎么走到下一步”。�
 
 | Scheduler | 本质 | 常用步数 |
 |---|---|---|
-| DDPM | 随机的马尔可夫反向过程（[DDPM 篇第 7 节](/deep-learning/ddpm-from-scratch/#7-采样反向过程)） | 1000 |
+| DDPM | 随机的马尔可夫反向过程（[DDPM 篇第 8 节](/deep-learning/ddpm-from-scratch/#8-采样反向过程)） | 1000 |
 | DDIM | $$\eta = 0$$ 时是 ODE 的一阶 Euler 解法（[DDIM 篇](/deep-learning/ddim/)） | 20～50 |
 | PNDM | SD 1.x 官方默认，伪线性多步法 | 50 |
 | Euler / Euler Ancestral | 在 $$\sigma$$ 参数化下的 ODE / SDE 解法 | 20～30 |
@@ -408,7 +408,7 @@ U-Net 决定“预测什么”，scheduler 决定“怎么走到下一步”。�
 > 1. **`num_train_timesteps` 和 `num_inference_steps` 不是一回事。** 前者是训练时的 $$T = 1000$$，后者是推理时实际走几步。
 > 2. **不同 scheduler 的循环写法不能混用。** Euler 类的 scheduler 要求初始 latent 乘 `init_noise_sigma`（约 14.6），每步输入要过 `scale_model_input`；DDIM 这两步都是恒等的。照着 DDIM 写循环、再换成 Euler scheduler，生成的图会是一片噪声。始终调用这两个接口最保险。
 > 3. **SD 1.x 的终点不是纯噪声。** 训练时最大噪声水平下仍残留约 7% 的信号，但推理却从纯高斯噪声开始。这会让模型很难生成特别亮或特别暗的图（平均亮度被“锁”在中间）。后来的工作提出把调度改成终点信噪比为 0（zero terminal SNR），并配合 $$v$$-prediction 重新训练。
-> 4. **预测类型要和模型一致。** SD 1.x 和 SD 2 base 是 $$\epsilon$$-prediction，SD 2 的 768 版本是 $$v$$-prediction（[DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v)）。scheduler 的 `prediction_type` 配错不会报错，只会生成乱码一样的图。
+> 4. **预测类型要和模型一致。** SD 1.x 和 SD 2 base 是 $$\epsilon$$-prediction，SD 2 的 768 版本是 $$v$$-prediction（[DDPM 篇第 11 节](/deep-learning/ddpm-from-scratch/#11-网络到底该预测什么εx-还是-v)）。scheduler 的 `prediction_type` 配错不会报错，只会生成乱码一样的图。
 
 ### 4.3 不用 Diffusers：预测目标和手写的一步反向更新
 
@@ -432,7 +432,7 @@ def training_target(z0, noise, t, alpha_bars, prediction_type="epsilon"):
     raise ValueError(prediction_type)
 ```
 
-推理时最简单的 scheduler 就是 DDPM 的相邻一步（推导见 [DDPM 篇第 7 节](/deep-learning/ddpm-from-scratch/#7-采样反向过程)）：先由 $$\hat\epsilon$$ 估计 $$\hat z_0$$，再代入后验均值和方差：
+推理时最简单的 scheduler 就是 DDPM 的相邻一步（推导见 [DDPM 篇第 8 节](/deep-learning/ddpm-from-scratch/#8-采样反向过程)）：先由 $$\hat\epsilon$$ 估计 $$\hat z_0$$，再代入后验均值和方差：
 
 $$
 \hat z_0 = \frac{z_t - \sqrt{1-\bar\alpha_t}\,\hat\epsilon}{\sqrt{\bar\alpha_t}},\qquad
@@ -500,7 +500,7 @@ def group_norm(num_channels):
 
 ### 5.2 时间步编码
 
-和 [DDPM 篇第 5.2 节](/deep-learning/ddpm-from-scratch/#52-时间步编码sinusoidal-timestep-embedding)完全相同的正弦编码，再过一个两层 MLP，得到一个所有 ResBlock 共用的时间向量：
+和 [DDPM 篇第 6.2 节](/deep-learning/ddpm-from-scratch/#62-时间步编码sinusoidal-timestep-embedding)完全相同的正弦编码，再过一个两层 MLP，得到一个所有 ResBlock 共用的时间向量：
 
 $$
 \operatorname{emb}(t) = \big[\cos(t\,\omega_0), \dots, \cos(t\,\omega_{D/2-1}),\ \sin(t\,\omega_0), \dots, \sin(t\,\omega_{D/2-1})\big],\qquad
@@ -646,7 +646,7 @@ class SpatialCrossAttention(nn.Module):
 > **易错点**
 >
 > 1. **Q 来自图像，K、V 来自文本。** 反过来写 shape 也能对上（只要维度凑巧），但意思完全变了。`to_k`、`to_v` 的输入维度是文本的 768，不是图像的通道数。
-> 2. **展平后要先 `transpose` 再 `reshape`。** `[B, C, H, W]` 直接 `reshape(B, HW, C)` 会把通道和空间位置混在一起，shape 对、结果错（[DDPM 篇 5.5 节](/deep-learning/ddpm-from-scratch/#55-可选在-bottleneck-加自注意力)同样的坑）。换回来时同理。
+> 2. **展平后要先 `transpose` 再 `reshape`。** `[B, C, H, W]` 直接 `reshape(B, HW, C)` 会把通道和空间位置混在一起，shape 对、结果错（[DDPM 篇 5.5 节](/deep-learning/ddpm-from-scratch/#65-可选在-bottleneck-加自注意力)同样的坑）。换回来时同理。
 > 3. **softmax**（见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)）**在最后一维（77 个词）上做。** 每个空间位置在所有词上的权重和为 1，而不是每个词在所有位置上和为 1。
 > 4. **cross-attention 比 self-attention 便宜得多。** 注意力矩阵是 $$HW \times 77$$；同分辨率的 self-attention 是 $$HW \times HW$$，在 $$64 \times 64$$ 上是 $$4096^2 \approx 1700$$ 万个元素，每个头一份。这也是 SD 1.5 的最高分辨率 attention 最吃显存的原因。
 > 5. **真实的 SD 用的是 Spatial Transformer。** 每个 attention 位置其实是：GroupNorm → 1×1 投影 → [LayerNorm**（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）**→ **self-attention** → LayerNorm → **cross-attention** → LayerNorm → 前馈网络（GEGLU）] → 1×1 投影 → 残差（见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)）。这里只保留了最关键的 cross-attention。
@@ -1260,7 +1260,7 @@ $$
 \mathcal{L} = \mathbb{E}_{x,\,y,\,t,\,\epsilon}\Big[\big\lVert \epsilon - \epsilon_\theta\big(\sqrt{\bar\alpha_t}\,z_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,\ t,\ c(y)\big)\big\rVert^2\Big],\qquad z_0 = 0.18215 \cdot E(x)
 $$
 
-其中 $$y$$ 是图像配的文字描述。为了推理时能用 CFG，训练时以 10% 的概率把描述换成空字符串，让同一个 U-Net 同时学会有条件和无条件的预测（[DDPM 篇第 9 节](/deep-learning/ddpm-from-scratch/#9-条件生成与-classifier-free-guidance)）。
+其中 $$y$$ 是图像配的文字描述。为了推理时能用 CFG，训练时以 10% 的概率把描述换成空字符串，让同一个 U-Net 同时学会有条件和无条件的预测（[DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#10-条件生成与-classifier-free-guidance)）。
 
 ```python
 def stable_diffusion_training_step(images, prompts, tokenizer, text_encoder, vae, unet,
@@ -1313,7 +1313,7 @@ def stable_diffusion_training_step(images, prompts, tokenizer, text_encoder, vae
 
 ### 8.1 CFG 的两个辅助函数
 
-推理和 [DDPM 篇第 9 节](/deep-learning/ddpm-from-scratch/#9-条件生成与-classifier-free-guidance)的 CFG 完全一样，只是“无条件”换成了**负向 prompt**（默认是空串）[[6]](#ref-6)：
+推理和 [DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#10-条件生成与-classifier-free-guidance)的 CFG 完全一样，只是“无条件”换成了**负向 prompt**（默认是空串）[[6]](#ref-6)：
 
 $$
 \hat\epsilon_{\text{cfg}} = \epsilon_\theta(z_t, t, c_{\text{neg}}) + w\,\big(\epsilon_\theta(z_t, t, c) - \epsilon_\theta(z_t, t, c_{\text{neg}})\big),\qquad w = 7.5

@@ -18,7 +18,7 @@
   terms:
     - {term: "马尔可夫链", en: "Markov chain", gloss: "下一个状态只依赖当前状态的随机过程。", home: "/math-foundation/#sec-2.5"}
     - {term: "蒙特卡洛估计", en: "Monte Carlo estimation", aka: ["蒙特卡洛"], gloss: "用样本平均近似期望。", home: "/math-foundation/#sec-3.4"}
-    - {term: "重参数化", en: "reparameterization", aka: ["reparameterization", "Reparameterization"], gloss: "把随机采样写成确定函数加独立噪声，让梯度能穿过采样。", home: "/math-foundation/#sec-4.3", also: ["/generative-models-1-vae/#sec-4.4"], skip: ["flow-matching"]}
+    - {term: "重参数化", en: "reparameterization", aka: ["reparameterization", "Reparameterization"], gloss: "把随机采样写成确定函数加独立噪声，让梯度能穿过采样。", home: "/math-foundation/#sec-4.3", also: ["/generative-models-1-vae/#sec-4.5"], skip: ["flow-matching"]}
     - {term: "Jacobian", en: "Jacobian matrix", gloss: "多元函数的一阶偏导矩阵；变量替换时，概率密度要除以正向变换 Jacobian 行列式的绝对值。", home: "/math-foundation/#sec-5"}
     - {term: "KL 散度", en: "Kullback–Leibler divergence", aka: ["KL divergence"], gloss: "衡量两个分布差异的非对称量，非负，相等时为 0。", home: "/math-foundation/#sec-6.2"}
     - {term: "JS 散度", en: "Jensen–Shannon divergence", gloss: "KL 散度的对称、有界版本；原始 GAN 的目标等价于最小化它。", home: "/math-foundation/#sec-6.5"}
@@ -62,7 +62,7 @@
     - {term: "RMSNorm", en: "root mean square normalization", gloss: "LayerNorm 去掉减均值和偏置，只除以均方根。", home: "/gpt2-to-llama/#sec-3", also: ["/nn-basics/#sec-10.1"]}
     - {term: "adaLN", en: "adaptive layer normalization", aka: ["AdaLN"], gloss: "用条件（时间步、类别）预测归一化后的缩放和平移。", home: "/dit/#sec-4.3", also: ["/nn-basics/#sec-10.2"]}
     - {term: "自编码器", en: "autoencoder", aka: ["AutoEncoder"], gloss: "把输入压缩成低维编码再重建的网络。", home: "/nn-basics/#sec-11.1"}
-    - {term: "U-Net", en: "", gloss: "带跳跃连接的编码器-解码器卷积网络，扩散模型的经典去噪网络。", home: "/nn-basics/#sec-11.2", also: ["/ddpm-from-scratch/#sec-5", "/stable-diffusion/#sec-5"]}
+    - {term: "U-Net", en: "", gloss: "带跳跃连接的编码器-解码器卷积网络，扩散模型的经典去噪网络。", home: "/nn-basics/#sec-11.2", also: ["/ddpm-from-scratch/#sec-6", "/stable-diffusion/#sec-5"]}
     - {term: "Embedding", en: "embedding layer", aka: ["embedding 层"], gloss: "把离散的 id 映射成可学习的向量。", home: "/nn-basics/#sec-12.1"}
     - {term: "RNN", en: "recurrent neural network", gloss: "按时间步循环处理序列的网络。", home: "/nn-basics/#sec-12.2", also: ["/transformer-study/#sec-2.2"]}
 
@@ -80,12 +80,12 @@
     - {term: "PatchGAN", en: "", gloss: "对图像的每个局部块分别判真假的判别器。", home: "/generative-models-2-gan/#sec-5.4"}
     - {term: "VQGAN", en: "vector-quantized GAN", gloss: "加了感知损失和 PatchGAN 判别器的 VQ-VAE，重建更清晰。", home: "/generative-models-2-gan/#sec-5.6"}
     - {term: "DDPM", en: "denoising diffusion probabilistic model", gloss: "逐步加噪、训练网络预测噪声、再逐步去噪的扩散模型。", home: "/diffusion-study/#整体结构前向过程与反向过程", also: ["/ddpm-from-scratch/#sec-0"]}
-    - {term: "噪声调度", en: "noise schedule", aka: ["noise schedule"], gloss: "每个时间步加多少噪声的设定。", home: "/ddpm-from-scratch/#sec-3", also: ["/diffusion-study/#sec-2.4"]}
+    - {term: "噪声调度", en: "noise schedule", aka: ["noise schedule"], gloss: "每个时间步加多少噪声的设定。", home: "/ddpm-from-scratch/#sec-4", also: ["/diffusion-study/#sec-2.4"]}
     - {term: "DDIM", en: "denoising diffusion implicit model", gloss: "和 DDPM 共用训练好的网络、但能跳步的确定性采样器。", home: "/ddim/#sec-4"}
     - {term: "DDIM 反演", en: "DDIM inversion", aka: ["DDIM inversion"], gloss: "把 DDIM 反过来跑，从图像找回对应的初始噪声。", home: "/ddim/#sec-7"}
-    - {term: "CFG", en: "classifier-free guidance", aka: ["classifier-free guidance"], gloss: "同时算有条件和无条件预测，沿两者之差外推，加强条件。", home: "/ddpm-from-scratch/#sec-9.2"}
-    - {term: "v-prediction", en: "velocity prediction", aka: ["v 预测", "v-pred"], gloss: "网络预测噪声和图像的一个线性组合 v，而不是噪声本身。", home: "/ddpm-from-scratch/#sec-10.1"}
-    - {term: "信噪比", en: "signal-to-noise ratio (SNR)", aka: ["SNR"], skip: ["score-sde"], gloss: "某个时间步里信号和噪声的方差之比。", home: "/ddpm-from-scratch/#sec-10.2"}
+    - {term: "CFG", en: "classifier-free guidance", aka: ["classifier-free guidance"], gloss: "同时算有条件和无条件预测，沿两者之差外推，加强条件。", home: "/ddpm-from-scratch/#sec-10.2"}
+    - {term: "v-prediction", en: "velocity prediction", aka: ["v 预测", "v-pred"], gloss: "网络预测噪声和图像的一个线性组合 v，而不是噪声本身。", home: "/ddpm-from-scratch/#sec-11.1"}
+    - {term: "信噪比", en: "signal-to-noise ratio (SNR)", aka: ["SNR"], skip: ["score-sde"], gloss: "某个时间步里信号和噪声的方差之比。", home: "/ddpm-from-scratch/#sec-11.2"}
     - {term: "Flow Matching", en: "", gloss: "直接回归把噪声搬到数据的速度场，用 ODE 生成。", home: "/flow-matching/#sec-3"}
     - {term: "Rectified Flow", en: "", aka: ["Reflow"], gloss: "用直线路径的 Flow Matching，并用 Reflow 把生成轨迹拉直。", home: "/flow-matching/#sec-4"}
     - {term: "概率流 ODE", en: "probability flow ODE", aka: ["probability flow ODE"], gloss: "和扩散 SDE 有相同边缘分布的确定性 ODE。", home: "/score-sde/#sec-5"}
@@ -207,15 +207,15 @@
     - {term: "EWA splatting", en: "elliptical weighted average splatting", aka: ["EWA"], gloss: "把三维高斯核经过透视投影的局部线性近似变成屏幕上的二维高斯，Σ' = J W Σ Wᵀ Jᵀ，再加一个低通滤波。", home: "/3dgs/#sec-3.3"}
     - {term: "分块光栅化", en: "tile-based rasterization", aka: ["tile-based rasterization"], gloss: "把图像切成 16×16 的图块，高斯按覆盖的图块复制、按“图块编号加深度”的键一次排序，每个图块交给一个线程块。", home: "/3dgs/#sec-4.2"}
     - {term: "自适应密度控制", en: "adaptive density control", aka: ["adaptive density control", "densification"], gloss: "3DGS 训练中按视图空间位置梯度克隆小高斯、分裂大高斯，剪掉几乎透明的，并周期性重置不透明度。", home: "/3dgs/#sec-5.3"}
-    - {term: "SDS", en: "score distillation sampling", aka: ["分数蒸馏采样", "score distillation sampling", "Score Distillation Sampling"], gloss: "把渲染图加噪交给冻结的二维扩散模型，用预测噪声减去注入噪声作为渲染图的梯度来优化三维参数；等价于一个反向 KL 的梯度，会塌缩到峰值。", home: "/3dgen-overview/#sec-2.2", also: ["/3dgen-overview/#sec-2.3"]}
-    - {term: "VSD", en: "variational score distillation", aka: ["变分分数蒸馏"], gloss: "把三维参数看成分布、用一组粒子表示，以预训练模型和拟合当前粒子分布的 LoRA 的噪声预测之差更新粒子；SDS 是它只有一个点的特例。", home: "/3dgen-overview/#sec-2.7"}
-    - {term: "Janus 问题", en: "Janus problem", aka: ["Janus problem", "多面问题"], gloss: "用二维先验优化三维物体时，各视角都被推向最典型的正面，背面也长出一张脸。", home: "/3dgen-overview/#sec-2.5"}
-    - {term: "多视角扩散", en: "multi-view diffusion", aka: ["multi-view diffusion"], gloss: "在三维数据的渲染图上微调二维扩散模型，以相机为条件，一次生成同一物体的多个互相一致的视角。", home: "/3dgen-overview/#sec-3"}
-    - {term: "前馈重建", en: "feed-forward reconstruction", aka: ["feed-forward reconstruction"], gloss: "训练一个大网络，一次前向直接从一张或几张图像输出三维表示，不需要逐个物体优化。", home: "/3dgen-overview/#sec-4"}
-    - {term: "FlexiCubes", en: "", gloss: "可微的等值面提取方法：从网格上的 SDF 和可学习的权重得到 mesh，能直接光栅化并对顶点求梯度。", home: "/3dgen-overview/#sec-4.2"}
-    - {term: "原生 3D latent", en: "native 3D latent", gloss: "用三维 VAE 把形状（和外观）压成 latent，再在 latent 上直接训练扩散或 flow matching 模型的三维生成方式。", home: "/3dgen-overview/#sec-5.1"}
-    - {term: "vecset", en: "vector set latent", aka: ["VecSet"], gloss: "把形状编码成一组不带空间坐标的 latent 向量，查询点对它做交叉注意力得到 occupancy 或 SDF。", home: "/3dgen-overview/#sec-5.2"}
-    - {term: "Objaverse", en: "", aka: ["Objaverse-XL"], gloss: "最大的公开三维资产数据集（约 82 万个，XL 版约 1000 万个），质量参差，需要清洗。", home: "/3dgen-overview/#sec-6.1"}
+    - {term: "SDS", en: "score distillation sampling", aka: ["分数蒸馏采样", "score distillation sampling", "Score Distillation Sampling"], gloss: "把渲染图加噪交给冻结的二维扩散模型，用预测噪声减去注入噪声作为渲染图的梯度来优化三维参数；等价于一个反向 KL 的梯度，会塌缩到峰值。", home: "/3dgen-overview/#sec-3.2", also: ["/3dgen-overview/#sec-3.3"]}
+    - {term: "VSD", en: "variational score distillation", aka: ["变分分数蒸馏"], gloss: "把三维参数看成分布、用一组粒子表示，以预训练模型和拟合当前粒子分布的 LoRA 的噪声预测之差更新粒子；SDS 是它只有一个点的特例。", home: "/3dgen-overview/#sec-3.8"}
+    - {term: "Janus 问题", en: "Janus problem", aka: ["Janus problem", "多面问题"], gloss: "用二维先验优化三维物体时，各视角都被推向最典型的正面，背面也长出一张脸。", home: "/3dgen-overview/#sec-3.6"}
+    - {term: "多视角扩散", en: "multi-view diffusion", aka: ["multi-view diffusion"], gloss: "在三维数据的渲染图上微调二维扩散模型，以相机为条件，一次生成同一物体的多个互相一致的视角。", home: "/3dgen-overview/#sec-4"}
+    - {term: "前馈重建", en: "feed-forward reconstruction", aka: ["feed-forward reconstruction"], gloss: "训练一个大网络，一次前向直接从一张或几张图像输出三维表示，不需要逐个物体优化。", home: "/3dgen-overview/#sec-5"}
+    - {term: "FlexiCubes", en: "", gloss: "可微的等值面提取方法：从网格上的 SDF 和可学习的权重得到 mesh，能直接光栅化并对顶点求梯度。", home: "/3dgen-overview/#sec-5.2"}
+    - {term: "原生 3D latent", en: "native 3D latent", gloss: "用三维 VAE 把形状（和外观）压成 latent，再在 latent 上直接训练扩散或 flow matching 模型的三维生成方式。", home: "/3dgen-overview/#sec-6.1"}
+    - {term: "vecset", en: "vector set latent", aka: ["VecSet"], gloss: "把形状编码成一组不带空间坐标的 latent 向量，查询点对它做交叉注意力得到 occupancy 或 SDF。", home: "/3dgen-overview/#sec-6.2"}
+    - {term: "Objaverse", en: "", aka: ["Objaverse-XL"], gloss: "最大的公开三维资产数据集（约 82 万个，XL 版约 1000 万个），质量参差，需要清洗。", home: "/3dgen-overview/#sec-7.1"}
 
 - group: "训练与推理工程"
   terms:

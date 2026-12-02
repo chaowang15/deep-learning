@@ -115,7 +115,7 @@ print(x0[near].mean(), math.tanh(2.0))              # both are about 0.964
 |---|---|---|---|
 | [2. Probability basics](#2-probability-basics) | Probability density, joint / marginal / conditional distributions, Bayes' rule, likelihood, Markov chains | In models with a latent variable, the difficulty always comes from the marginalization integral | the derivation in [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#41-deriving-the-vae-and-the-evidence-lower-bound-elbo); the posterior in [the diffusion principles post, Section 3.3](/deep-learning/en/diffusion-study/#33-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0) |
 | [3. Expectation and variance](#3-expectation-variance-and-covariance) | Linearity, when variances add, conditional expectation, Monte Carlo | The optimum of MSE is the conditional expectation | Every loss function is an expectation; [the flow matching post, Section 3.2](/deep-learning/en/flow-matching/#32-the-marginal-velocity-field-the-conditional-expectation-of-the-conditional-velocity) |
-| [4. The Gaussian distribution](#4-the-gaussian-distribution) | Reparameterization, adding independent Gaussians, completing the square, the high-dimensional shell | Still Gaussian after linear maps, sums and products | the forward noising in [the DDPM post, Section 4](/deep-learning/en/ddpm-from-scratch/#4-forward-noising-the-forward-process); the posterior in [the diffusion principles post, Section 3.3](/deep-learning/en/diffusion-study/#33-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0) |
+| [4. The Gaussian distribution](#4-the-gaussian-distribution) | Reparameterization, adding independent Gaussians, completing the square, the high-dimensional shell | Still Gaussian after linear maps, sums and products | the forward noising in [the DDPM post, Section 5](/deep-learning/en/ddpm-from-scratch/#5-forward-noising-the-forward-process); the posterior in [the diffusion principles post, Section 3.3](/deep-learning/en/diffusion-study/#33-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0) |
 | [5. Change of variables](#5-change-of-variables-and-the-jacobian) | The Jacobian determinant | Divide the density by the factor by which the volume is stretched | Normalizing flows; the continuity equation in [the flow matching post, Section 2.2](/deep-learning/en/flow-matching/#22-the-continuity-equation) |
 | [6. Information theory](#6-information-theory-entropy-cross-entropy-and-kl-divergence) | Entropy, cross-entropy, KL, forward vs. reverse KL, JS divergence | KL is nonnegative and asymmetric; forward KL covers modes, reverse KL locks onto one | the KL term in [the VAE post, Section 4.2](/deep-learning/en/generative-models-1-vae/#42-computing-the-vae-loss); the JS divergence in [the GAN post, Section 3.3](/deep-learning/en/generative-models-2-gan/#33-the-global-optimum-the-generators-objective-is-the-js-divergence); DMD in [the real-time video diffusion post](/deep-learning/fast-video-diffusion/) |
 | [7. Maximum likelihood](#7-maximum-likelihood-estimation) | How MLE relates to KL, MSE and cross-entropy | The common losses are all negative log-likelihoods | Almost every training objective |
@@ -256,7 +256,7 @@ $$
 q(x_{0:T}) = q(x_0)\prod_{t=1}^{T} q(x_t \mid x_{t-1}).
 $$
 
-The forward noising process of DDPM is a Markov chain; see [the DDPM post, Section 4](/deep-learning/en/ddpm-from-scratch/#4-forward-noising-the-forward-process).
+The forward noising process of DDPM is a Markov chain; see [the DDPM post, Section 5](/deep-learning/en/ddpm-from-scratch/#5-forward-noising-the-forward-process).
 
 ## 3. Expectation, variance and covariance
 
@@ -518,7 +518,7 @@ $$
 x \sim \mathcal{N}(\mu, \sigma^2 I) \quad\Longleftrightarrow\quad x = \mu + \sigma\,\epsilon,\quad \epsilon \sim \mathcal{N}(0, I). \tag{14}
 $$
 
-Its significance is this: the step "sample from a distribution that depends on parameters" is itself not differentiable, but after the rewrite it becomes "apply a differentiable transformation to a fixed noise sample", so gradients can flow through $$\mu$$ and $$\sigma$$ back into the network. The encoder of a VAE ([the VAE post, Section 4.4](/deep-learning/en/generative-models-1-vae/#44-reparameterization)) and the noising of a diffusion model (`mu + sigma * torch.randn_like(x)`) are both written in this form.
+Its significance is this: the step "sample from a distribution that depends on parameters" is itself not differentiable, but after the rewrite it becomes "apply a differentiable transformation to a fixed noise sample", so gradients can flow through $$\mu$$ and $$\sigma$$ back into the network. The encoder of a VAE ([the VAE post, Section 4.5](/deep-learning/en/generative-models-1-vae/#45-reparameterization)) and the noising of a diffusion model (`mu + sigma * torch.randn_like(x)`) are both written in this form.
 
 ```python
 Sigma = torch.tensor([[2.0, 0.6], [0.6, 1.0]]); mu = torch.tensor([1.0, -2.0])

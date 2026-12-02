@@ -522,7 +522,7 @@ AutoEncoder 可以很好地重建输入，包括训练集之外的输入。但�
 
 换句话说，AutoEncoder 只学了 Decoder（相当于 $$p(x \mid z)$$），没有学 latent 的分布 $$p(z)$$，所以写不出 $$p(x)$$，也没法采样。
 
-**VAE** 的做法是给 latent 加上约束：让编码出来的 latent 分布接近一个已知的先验（标准高斯 $$\mathcal{N}(0, I)$$），这样生成时直接从标准高斯中采样 $$z$$ 再解码即可。为了做到这一点，VAE 把 Encoder 的输出改成一个分布，训练目标变成 ELBO。详见下一篇 [VAE 与 VQ-VAE](/deep-learning/generative-models-1-vae/)，其中[第 2 节](/deep-learning/generative-models-1-vae/#2-出发点latent-空间的空白)用例子展示了普通 AutoEncoder latent 空间的问题。
+**VAE** 的做法是给 latent 加上约束：让编码出来的 latent 分布接近一个已知的先验（标准高斯 $$\mathcal{N}(0, I)$$），这样生成时直接从标准高斯中采样 $$z$$ 再解码即可。为了做到这一点，VAE 把 Encoder 的输出改成一个分布，训练目标变成 ELBO。详见下一篇 [VAE 与 VQ-VAE](/deep-learning/generative-models-1-vae/)，其中[第 1 节](/deep-learning/generative-models-1-vae/#1-背景latent-空间的空白)用例子展示了普通 AutoEncoder latent 空间的问题。
 
 ## 6. 本站的生成模型文章
 

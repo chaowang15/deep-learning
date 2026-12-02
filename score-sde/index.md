@@ -54,7 +54,7 @@ $$
 
 ### 前置知识
 
-- **DDPM 的前向加噪** $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ 和“预测噪声”的训练目标：见 [DDPM 从零实现第 4 节](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process)、[第 5 节](/deep-learning/ddpm-from-scratch/#5-噪声预测网络)、[第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v)。
+- **DDPM 的前向加噪** $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ 和“预测噪声”的训练目标：见 [DDPM 从零实现第 5 节](/deep-learning/ddpm-from-scratch/#5-前向加噪forward-process)、[第 6 节](/deep-learning/ddpm-from-scratch/#6-噪声预测网络)、[第 11 节](/deep-learning/ddpm-from-scratch/#11-网络到底该预测什么εx-还是-v)。
 - **ODE 和 Euler 法**，以及“确定性 DDIM 是一个 ODE”：见 [DDIM](/deep-learning/ddim/) 的背景一节，以及本文[第 5 节](#5-概率流-ode)。
 - **速度场、概率路径和连续性方程**：见 [Flow Matching 第 2 节](/deep-learning/flow-matching/#2-用-ode-生成数据)、[第 3 节](/deep-learning/flow-matching/#3-flow-matching)。本文[第 5 节](#5-概率流-ode)会用到同样的推导方式，并把 Flow Matching 的速度场解释成概率流 ODE。
 - **score 函数、Langevin 采样、Tweedie 公式，ODE 与 SDE 的基本概念**：见 [数学基础第 9 节](/deep-learning/math-foundation/#9-score-函数)（score、Langevin、Tweedie）和 [数学基础第 10 节](/deep-learning/math-foundation/#10-ode-与数值解法)（ODE 与数值解法）。本节下面会简要重述后文用到的部分。
@@ -209,7 +209,7 @@ print((x > 0).float().mean())                  # 约 0.63，接近右峰的权�
 | $$\nu(t)$$ | 一族采样过程（式 11）里随机项的强度 | 无 | |
 | $$\hat v$$ | 直线路径上网络预测的速度，估计 $$\epsilon - x_0$$ | `v` | `[B, C, H, W]` |
 
-**和全站记号、前几篇的对照。** 全站记号表里 $$\alpha_t = 1 - \beta_t$$ 是 DDPM 的单步系数，$$\bar\alpha_t$$ 是它的累积乘积；**本文的 $$\alpha_t$$ 是信号系数，等于全站的 $$\sqrt{\bar\alpha_t}$$**，$$\sigma_t$$ 等于 $$\sqrt{1-\bar\alpha_t}$$。本文不使用单步的 $$1 - \beta_i$$ 记号，需要时直接写 $$1 - \beta_i$$ 或 $$a_i$$。[Flow Matching](/deep-learning/flow-matching/) 篇把加噪系数记作 $$a_t, s_t$$；本文改用 $$\alpha_t, \sigma_t$$，把字母 $$s$$ 留给 score，两者是同一个量：$$\alpha_t = a_t$$、$$\sigma_t = s_t$$。本文的 $$\hat v$$ 和 Flow Matching 篇相同，指直线路径的速度 $$\epsilon - x_0$$，不是 DDPM 篇 v-prediction（见[DDPM 篇第 10.1 节](/deep-learning/ddpm-from-scratch/#101-三种预测目标)）的 $$a_t\epsilon - s_t x_0$$。第 8.4 节的 $$\eta$$ 是随机项强度的系数，和 DDIM 的 $$\eta$$ 无关。
+**和全站记号、前几篇的对照。** 全站记号表里 $$\alpha_t = 1 - \beta_t$$ 是 DDPM 的单步系数，$$\bar\alpha_t$$ 是它的累积乘积；**本文的 $$\alpha_t$$ 是信号系数，等于全站的 $$\sqrt{\bar\alpha_t}$$**，$$\sigma_t$$ 等于 $$\sqrt{1-\bar\alpha_t}$$。本文不使用单步的 $$1 - \beta_i$$ 记号，需要时直接写 $$1 - \beta_i$$ 或 $$a_i$$。[Flow Matching](/deep-learning/flow-matching/) 篇把加噪系数记作 $$a_t, s_t$$；本文改用 $$\alpha_t, \sigma_t$$，把字母 $$s$$ 留给 score，两者是同一个量：$$\alpha_t = a_t$$、$$\sigma_t = s_t$$。本文的 $$\hat v$$ 和 Flow Matching 篇相同，指直线路径的速度 $$\epsilon - x_0$$，不是 DDPM 篇 v-prediction（见[DDPM 篇第 11.1 节](/deep-learning/ddpm-from-scratch/#111-三种预测目标)）的 $$a_t\epsilon - s_t x_0$$。第 8.4 节的 $$\eta$$ 是随机项强度的系数，和 DDIM 的 $$\eta$$ 无关。
 
 **和原论文的对照。** 原论文 [[1]](#ref-1) 也是 $$t = 0$$ 数据、$$t = T$$ 噪声，和本系列方向一致；本文取 $$T = 1$$。原论文把 VE SDE 的噪声标准差记作 $$\sigma(t)$$，在本文中就是 $$\sigma_t$$（此时 $$\alpha_t = 1$$）。
 
@@ -979,7 +979,7 @@ Score SDE 把前几篇的方法放进同一个框架：先选一条加噪路径�
 11. 证明概率流 ODE 的速度等于 $$\dot\alpha_t\hat x_0 + \dot\sigma_t\hat\epsilon$$，并由此说明 Flow Matching 的速度场是直线路径的概率流 ODE。
 12. 怎样用概率流 ODE 计算 $$\log p(x)$$？高维时散度怎样估计？
 13. PC 采样的预测器和校正器分别做什么？只保留其中一个时分别退化成什么方法？
-14. 从[式 (14)](#eq-14) 推出 CFG（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)）的公式 $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$。
+14. 从[式 (14)](#eq-14) 推出 CFG（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）的公式 $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$。
 
 <details markdown="1">
 <summary>参考答案</summary>

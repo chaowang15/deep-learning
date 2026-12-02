@@ -50,7 +50,7 @@ This section introduces the basics and concepts used later. Readers familiar wit
 
 ### Prerequisites
 
-- **The forward noising of DDPM** $$x_t = a_t x_0 + s_t \epsilon$$ ($$a_t = \sqrt{\bar\alpha_t}$$, $$s_t = \sqrt{1-\bar\alpha_t}$$), and the three prediction targets ε / x₀ / v: see [DDPM from scratch, Section 4](/deep-learning/en/ddpm-from-scratch/#4-forward-noising-the-forward-process) and [Section 10](/deep-learning/en/ddpm-from-scratch/#10-what-the-network-should-predict-ε-x-or-v).
+- **The forward noising of DDPM** $$x_t = a_t x_0 + s_t \epsilon$$ ($$a_t = \sqrt{\bar\alpha_t}$$, $$s_t = \sqrt{1-\bar\alpha_t}$$), and the three prediction targets ε / x₀ / v: see [DDPM from scratch, Section 5](/deep-learning/en/ddpm-from-scratch/#5-forward-noising-the-forward-process) and [Section 11](/deep-learning/en/ddpm-from-scratch/#11-what-the-network-should-predict-ε-x-or-v).
 - **ODEs and Euler's method** (see [the math foundations post, Section 10.2](/deep-learning/en/math-foundation/#102-the-euler-and-heun-methods)), and "deterministic DDIM is Euler's method for an ODE": see the Background section of [DDIM](/deep-learning/en/ddim/) and [Section 5](#5-relation-to-ddpm-and-ddim) of this post.
 - **The problem generative models solve** (turning sampling from a simple distribution into sampling from the data distribution): see [VAE](/deep-learning/en/generative-models-1-vae/) and [GAN](/deep-learning/en/generative-models-2-gan/). The 2-D experiment in this post uses the same "8 Gaussians" data as the GAN post, so the two can be compared.
 
@@ -166,7 +166,7 @@ The standard deviation is 0.48 rather than 0.5; the shortfall is the discretizat
 | $$\hat x_0,\ \hat\epsilon$$ | Estimates of the data and the noise converted from $$\hat v$$ (Eq. 8) | none | `[B, C, H, W]` |
 | $$N$$ | Number of sampling steps | `num_steps` | int |
 
-**Do not confuse the two "velocities".** The $$v$$ and $$\hat v$$ in this post both denote the velocity $$\epsilon - x_0$$ on the straight path, the derivative with respect to time $$t$$. The $$v$$ in [Section 10 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#101-three-prediction-targets) is the v-prediction target $$a_t\epsilon - s_t x_0$$ (on the variance-preserving path, the derivative with respect to the "angle" $$\phi$$). They are different quantities with different directions; [Section 5.2](#52-the-prediction-targets-can-be-converted-into-one-another) gives the conversion.
+**Do not confuse the two "velocities".** The $$v$$ and $$\hat v$$ in this post both denote the velocity $$\epsilon - x_0$$ on the straight path, the derivative with respect to time $$t$$. The $$v$$ in [Section 10 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#111-three-prediction-targets) is the v-prediction target $$a_t\epsilon - s_t x_0$$ (on the variance-preserving path, the derivative with respect to the "angle" $$\phi$$). They are different quantities with different directions; [Section 5.2](#52-the-prediction-targets-can-be-converted-into-one-another) gives the conversion.
 
 **Comparison with the notation of the original papers.** Different papers use different conventions for the time direction and the variable names; this post unifies them to match the diffusion series and SD3:
 
@@ -405,7 +405,7 @@ $$
 \tag{8}
 $$
 
-Check: $$x_t - t(\epsilon - x_0) = (1-t)x_0 + t\epsilon - t\epsilon + tx_0 = x_0$$. So a network that predicts the velocity also gives $$\hat x_0$$ and $$\hat\epsilon$$, and the conversion between $$\hat\epsilon$$ and $$\hat x_0$$ in [Section 10 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#10-what-the-network-should-predict-ε-x-or-v) holds here too (the $$v$$ of v-prediction is another quantity, see below).
+Check: $$x_t - t(\epsilon - x_0) = (1-t)x_0 + t\epsilon - t\epsilon + tx_0 = x_0$$. So a network that predicts the velocity also gives $$\hat x_0$$ and $$\hat\epsilon$$, and the conversion between $$\hat\epsilon$$ and $$\hat x_0$$ in [Section 11 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#11-what-the-network-should-predict-ε-x-or-v) holds here too (the $$v$$ of v-prediction is another quantity, see below).
 
 **Relation to the v-prediction of the DDPM post.** The variance-preserving (VP) path $$x^{\text{VP}} = a\,x_0 + s\,\epsilon$$ satisfies $$a^2 + s^2 = 1$$ and can be written as $$a = \cos\phi$$, $$s = \sin\phi$$. The v-prediction target $$v^{\text{VP}} = a\epsilon - s x_0 = dx^{\text{VP}}/d\phi$$ is the derivative of the VP path itself with respect to the angle. If we regard the VP path as a function of time through some schedule $$\phi(t)$$, its derivative with respect to time, $$(d\phi/dt)\,v^{\text{VP}}$$, has the same direction as $$v^{\text{VP}}$$ and differs only by a factor; but this is the velocity of the VP path, not the velocity $$\epsilon - x_0$$ of the straight path.
 
@@ -509,7 +509,7 @@ def fm_loss(model, x0, labels, p_drop=0.1):
     return F.mse_loss(model(x_t, t, labels), u)        # ‖v_θ(x_t, t, y) − u‖²
 ```
 
-Compared with the DDPM training loop, there are only three changes: time is continuous; $$x_t$$ uses straight-line interpolation with no noise schedule table (see [Section 3 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#3-noise-schedule)); and the target changes from `noise` to `eps - x0`.
+Compared with the DDPM training loop, there are only three changes: time is continuous; $$x_t$$ uses straight-line interpolation with no noise schedule table (see [Section 4 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#4-noise-schedule)); and the target changes from `noise` to `eps - x0`.
 
 The time $$t$$ can also be sampled non-uniformly. SD3 uses a logit-normal distribution ([Section 8.1](#81-logit-normal-time-sampling)), and the code differs by only one line:
 
@@ -535,7 +535,7 @@ $$
 \tilde v = v_\theta(x, t, \varnothing) + w\,\big(v_\theta(x, t, y) - v_\theta(x, t, \varnothing)\big)
 $$
 
-By Eq. (8), $$\hat\epsilon$$ is an affine function of $$\hat v$$, and the two branches share the same $$x_t$$, so doing CFG on the velocity and doing CFG on the noise are equivalent; the meaning of $$w$$ is the same as in [Section 9.2 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#92-classifier-free-guidance-cfg).
+By Eq. (8), $$\hat\epsilon$$ is an affine function of $$\hat v$$, and the two branches share the same $$x_t$$, so doing CFG on the velocity and doing CFG on the noise are equivalent; the meaning of $$w$$ is the same as in [Section 10.2 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg).
 
 ```python
 @torch.no_grad()
@@ -637,7 +637,7 @@ print("all checks passed")
 
 ## 7. Experiments: FashionMNIST
 
-The network is the same as in the DDPM post (class-conditional Tiny U-Net, `base_channels = 48`, 460K parameters), trained with the loss of [Section 6.1](#61-training) for 2500 steps (batch 128, Adam, peak learning rate $$10^{-3}$$, EMA 0.999), about 19 minutes on a 4-core CPU. The training setup differs from the experiment in [Section 6.3 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#63-results) (there it was AdamW, no EMA, 4000 steps), so the comparisons with the DDPM model below are only qualitative. All the sampling below uses the EMA weights (see [the neural network basics post, Section 6.3](/deep-learning/en/nn-basics/#63-ema-a-moving-average-of-the-parameters)) and CFG $$w = 3$$.
+The network is the same as in the DDPM post (class-conditional Tiny U-Net, `base_channels = 48`, 460K parameters), trained with the loss of [Section 6.1](#61-training) for 2500 steps (batch 128, Adam, peak learning rate $$10^{-3}$$, EMA 0.999), about 19 minutes on a 4-core CPU. The training setup differs from the experiment in [Section 7.3 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#73-results) (there it was AdamW, no EMA, 4000 steps), so the comparisons with the DDPM model below are only qualitative. All the sampling below uses the EMA weights (see [the neural network basics post, Section 6.3](/deep-learning/en/nn-basics/#63-ema-a-moving-average-of-the-parameters)) and CFG $$w = 3$$.
 
 ![Flow matching training loss](/deep-learning/assets/flow-matching/fmnist_curve.png)
 

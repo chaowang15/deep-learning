@@ -526,7 +526,7 @@ An AutoEncoder can reconstruct inputs very well, including inputs outside the tr
 
 In other words, the AutoEncoder learns only the Decoder (which corresponds to $$p(x \mid z)$$) and not the distribution $$p(z)$$ of the latent, so it cannot write down $$p(x)$$ and cannot sample.
 
-The **VAE** adds a constraint on the latent: the distribution of the encoded latents is pulled toward a known prior (the standard Gaussian $$\mathcal{N}(0, I)$$), so at generation time we can sample $$z$$ directly from the standard Gaussian and decode it. To do this, the VAE changes the output of the Encoder into a distribution, and the training objective becomes the ELBO. See the next post, [the VAE post](/deep-learning/en/generative-models-1-vae/), whose [Section 2](/deep-learning/en/generative-models-1-vae/#2-motivation-the-gaps-in-the-latent-space) uses an example to show the problem with the latent space of a plain AutoEncoder.
+The **VAE** adds a constraint on the latent: the distribution of the encoded latents is pulled toward a known prior (the standard Gaussian $$\mathcal{N}(0, I)$$), so at generation time we can sample $$z$$ directly from the standard Gaussian and decode it. To do this, the VAE changes the output of the Encoder into a distribution, and the training objective becomes the ELBO. See the next post, [the VAE post](/deep-learning/en/generative-models-1-vae/), whose [Section 1](/deep-learning/en/generative-models-1-vae/#1-background-the-gaps-in-the-latent-space) uses an example to show the problem with the latent space of a plain AutoEncoder.
 
 ## 6. Generative model posts on this site
 

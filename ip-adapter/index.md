@@ -369,7 +369,7 @@ with torch.no_grad():
 > **易错点**
 >
 > 1. **切分 token 的位置要和拼接一致。** 这里约定图像 token 在最后 `num_tokens` 个；如果拼接时放在前面、或者 Plus 版本换成了 16 个 token 而这里还写 4，代码不会报错，但文本和图像的 K、V 会错位。
-> 2. **CFG**（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)）**的负分支也有图像 token。** 无条件分支用的是**全零图像嵌入**经过投影层得到的 token（和训练时“丢掉图像”的做法一致，见 [5.2 节](#52-丢弃策略)），不是直接去掉这 4 个 token。
+> 2. **CFG**（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）**的负分支也有图像 token。** 无条件分支用的是**全零图像嵌入**经过投影层得到的 token（和训练时“丢掉图像”的做法一致，见 [5.2 节](#52-丢弃策略)），不是直接去掉这 4 个 token。
 
 ## 5. 训练
 

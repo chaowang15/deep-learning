@@ -1026,7 +1026,7 @@ $$
 
 推理时 dropout 什么都不做（$$h' = h$$）。因为训练时已经除以了 $$1 - p$$，两个阶段输出的期望一致，推理时不需要再做任何缩放（这种写法叫 inverted dropout，PyTorch 就是这样实现的）。
 
-它为什么能防止过拟合？每个神经元都可能被随机关掉，网络就不能依赖少数几个神经元的特定组合，只能学到更分散、更稳健的特征；也可以把它看作同时训练了许多共享参数的子网络，推理时取它们的平均。扩散模型的 classifier-free guidance 训练时“以 10% 概率丢掉条件”，是同样的思路用在条件输入上（[DDPM 第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)）。
+它为什么能防止过拟合？每个神经元都可能被随机关掉，网络就不能依赖少数几个神经元的特定组合，只能学到更分散、更稳健的特征；也可以把它看作同时训练了许多共享参数的子网络，推理时取它们的平均。扩散模型的 classifier-free guidance 训练时“以 10% 概率丢掉条件”，是同样的思路用在条件输入上（[DDPM 第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）。
 
 ```python
 # ---------- NumPy ----------
@@ -1276,7 +1276,7 @@ $$
 
 其中 $$\partial F/\partial x$$ 是分支 $$F$$ 的雅可比矩阵，$$I$$ 是单位矩阵（对角线为 1、其余为 0，乘任何向量都不改变它），对应捷径 $$y = x$$ 那一项的导数。即使 $$F$$ 的梯度很小，恒等项 $$I$$ 也保证梯度能原样传回前面的层，梯度不再随深度连乘而消失。另一个角度：如果多出来的层没用，它只要学 $$F = 0$$ 就行，网络加深不会变差。ResNet 用它训练了 152 层的网络；之后所有的 U-Net 和 Transformer 都由残差块堆叠而成。
 
-扩散模型 U-Net 里的 ResBlock 通常写成“归一化 → 激活 → 卷积”两次，再加上输入；输入和输出通道数不同时，捷径分支用 1×1 卷积对齐通道（[DDPM 第 5.3 节](/deep-learning/ddpm-from-scratch/#53-带时间条件的残差块timeresblock)）。
+扩散模型 U-Net 里的 ResBlock 通常写成“归一化 → 激活 → 卷积”两次，再加上输入；输入和输出通道数不同时，捷径分支用 1×1 卷积对齐通道（[DDPM 第 6.3 节](/deep-learning/ddpm-from-scratch/#63-带时间条件的残差块timeresblock)）。
 
 **小实验：深度、残差和归一化。** 同样在螺旋数据上，比较三种 MLP：普通堆叠（plain）、每层加残差（residual）、残差并在每个分支前加 LayerNorm（pre-norm，Transformer 的标准写法）。宽度 64，用 Adam 训练 1500 步。
 
@@ -1465,7 +1465,7 @@ class TinyUNet(nn.Module):
 print(TinyUNet()(torch.randn(2, 1, 28, 28)).shape)   # torch.Size([2, 1, 28, 28])
 ```
 
-带时间嵌入和注意力的完整版本见 [DDPM 从零实现第 5 节](/deep-learning/ddpm-from-scratch/#5-噪声预测网络)，Stable Diffusion 1.5 的真实 U-Net 见 [Stable Diffusion 拆解第 5 节](/deep-learning/stable-diffusion/#5-u-net带时间和文本条件的去噪网络)和[第 6 节](/deep-learning/stable-diffusion/#6-精确的-sd-15-u-net逐模块实现)。
+带时间嵌入和注意力的完整版本见 [DDPM 从零实现第 6 节](/deep-learning/ddpm-from-scratch/#6-噪声预测网络)，Stable Diffusion 1.5 的真实 U-Net 见 [Stable Diffusion 拆解第 5 节](/deep-learning/stable-diffusion/#5-u-net带时间和文本条件的去噪网络)和[第 6 节](/deep-learning/stable-diffusion/#6-精确的-sd-15-u-net逐模块实现)。
 
 ## 12. 序列与嵌入
 

@@ -48,9 +48,9 @@ DDIM 完全复用 DDPM 训练好的网络 $$\epsilon_\theta(x_t, t)$$ 和同一�
 
 | 公式 | 含义 | DDPM 篇 |
 |---|---|---|
-| $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ | 从干净图像一步加噪到第 $$t$$ 步 | [第 4 节](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process) |
-| $$\hat x_0 = \big(x_t - \sqrt{1-\bar\alpha_t}\,\epsilon_\theta(x_t, t)\big) / \sqrt{\bar\alpha_t}$$ | 用网络预测的噪声反推干净图像 | [第 7.1 节](/deep-learning/ddpm-from-scratch/#71-是什么为什么) |
-| $$x_{t-1} = \mu_\theta(x_t, t) + \sigma_t z$$ | DDPM 的反向一步，每次只能退一步 | [第 7 节](/deep-learning/ddpm-from-scratch/#7-采样反向过程) |
+| $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ | 从干净图像一步加噪到第 $$t$$ 步 | [第 5 节](/deep-learning/ddpm-from-scratch/#5-前向加噪forward-process) |
+| $$\hat x_0 = \big(x_t - \sqrt{1-\bar\alpha_t}\,\epsilon_\theta(x_t, t)\big) / \sqrt{\bar\alpha_t}$$ | 用网络预测的噪声反推干净图像 | [第 8.1 节](/deep-learning/ddpm-from-scratch/#81-是什么为什么) |
+| $$x_{t-1} = \mu_\theta(x_t, t) + \sigma_t z$$ | DDPM 的反向一步，每次只能退一步 | [第 8 节](/deep-learning/ddpm-from-scratch/#8-采样反向过程) |
 
 第一行是理解 DDIM 的关键：$$x_t$$ 只由“一张干净图”和“一份噪声”按比例混合而成，比例只取决于 $$t$$。
 
@@ -112,7 +112,7 @@ print(euler(1), euler(10), euler(100))   # 0.0  0.3487  0.3660，步数越多越
 
 ## 1. 符号约定
 
-沿用上一篇的记号，新增的只有“跳到哪一步”的 $$s$$ 和控制随机性的 $$\eta$$。注意 $$s$$ 在本篇是**目标时间步**（$$s < t$$）；[DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#101-三种预测目标)和 [Flow Matching 篇](/deep-learning/flow-matching/#1-符号约定)里带下标的 $$s_t$$ 是噪声系数 $$\sqrt{1-\bar\alpha_t}$$，两者无关。
+沿用上一篇的记号，新增的只有“跳到哪一步”的 $$s$$ 和控制随机性的 $$\eta$$。注意 $$s$$ 在本篇是**目标时间步**（$$s < t$$）；[DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#111-三种预测目标)和 [Flow Matching 篇](/deep-learning/flow-matching/#1-符号约定)里带下标的 $$s_t$$ 是噪声系数 $$\sqrt{1-\bar\alpha_t}$$，两者无关。
 
 | 公式符号 | 含义 | 代码变量 | shape |
 |---|---|---|---|
@@ -269,7 +269,7 @@ $$
 - **误差随步长线性下降。** Euler 法是一阶方法，步长缩小 10 倍，误差缩小约 10 倍，平方误差缩小约 100 倍。[第 8.2 节](#82-收敛速度)的收敛实验正好是这个斜率。
 - **更快的采样器就是更好的 ODE 解法。** DPM-Solver、Heun、UniPC 等用高阶方法解同一个 ODE，用更少的步数达到同样的误差（[第 9 节](#9-和其他采样器的关系)）。
 
-这里的 $$\lambda$$ 正好是 $$1/\sqrt{\operatorname{SNR}}$$（信噪比 $$\operatorname{SNR} = \bar\alpha/(1-\bar\alpha)$$，见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-信噪比snr和误差放大)）。DPM-Solver 等论文里的 $$\lambda$$ 是另一个量：$$\lambda_{\text{DPM}} = \log\big(\sqrt{\bar\alpha}/\sqrt{1-\bar\alpha}\big) = \tfrac12 \log \operatorname{SNR}$$，即半个 log-SNR，它随 $$t$$ 增大而减小。两者的关系是本文的 $$\lambda = e^{-\lambda_{\text{DPM}}}$$，读那些论文时不要混用。
+这里的 $$\lambda$$ 正好是 $$1/\sqrt{\operatorname{SNR}}$$（信噪比 $$\operatorname{SNR} = \bar\alpha/(1-\bar\alpha)$$，见 [DDPM 篇第 11.2 节](/deep-learning/ddpm-from-scratch/#112-信噪比snr和误差放大)）。DPM-Solver 等论文里的 $$\lambda$$ 是另一个量：$$\lambda_{\text{DPM}} = \log\big(\sqrt{\bar\alpha}/\sqrt{1-\bar\alpha}\big) = \tfrac12 \log \operatorname{SNR}$$，即半个 log-SNR，它随 $$t$$ 增大而减小。两者的关系是本文的 $$\lambda = e^{-\lambda_{\text{DPM}}}$$，读那些论文时不要混用。
 
 DDPM（$$\eta = 1$$）对应的是带随机项的 SDE（见[Score SDE 篇第 4 节](/deep-learning/score-sde/#4-连续时间sde)），随机项要靠小步长才能被准确模拟，所以它少步时退化得比 DDIM 快。
 
@@ -307,7 +307,7 @@ DDPM（$$\eta = 1$$）对应的是带随机项的 SDE（见[Score SDE 篇第 4 �
 <figcaption>示意图：横轴、纵轴分别是干净图像和噪声的方向，点到原点的距离始终为 1（信号系数和噪声系数的平方和为 1）。</figcaption>
 </figure>
 
-这和[上一篇第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v) $$v$$-prediction 的“旋转”是同一个图：$$v$$ 就是这段圆弧的切线方向。
+这和[上一篇第 11 节](/deep-learning/ddpm-from-scratch/#11-网络到底该预测什么εx-还是-v) $$v$$-prediction 的“旋转”是同一个图：$$v$$ 就是这段圆弧的切线方向。
 
 ## 6. 实现
 
@@ -382,7 +382,7 @@ def sample_ddim(model, shape, sched, device, num_steps=50, eta=0.0, x_T=None, cl
     return x_t                                                        # x_0
 ```
 
-用 classifier-free guidance 时，只需把 `ddim_step` 里的 `model(x_t, t)` 换成[上一篇第 9 节](/deep-learning/ddpm-from-scratch/#9-条件生成与-classifier-free-guidance)的 $$\epsilon_{\text{cfg}} = \epsilon_\theta(x_t, t, \varnothing) + w\,(\epsilon_\theta(x_t, t, y) - \epsilon_\theta(x_t, t, \varnothing))$$，其余不变。
+用 classifier-free guidance 时，只需把 `ddim_step` 里的 `model(x_t, t)` 换成[上一篇第 10 节](/deep-learning/ddpm-from-scratch/#10-条件生成与-classifier-free-guidance)的 $$\epsilon_{\text{cfg}} = \epsilon_\theta(x_t, t, \varnothing) + w\,(\epsilon_\theta(x_t, t, y) - \epsilon_\theta(x_t, t, \varnothing))$$，其余不变。
 
 > **易错点**
 >
@@ -454,7 +454,7 @@ def ddim_invert(model, x0, sched, num_steps=50):
 
 ### 7.3 代码检查
 
-用一个“知道答案”的假网络（它对固定的 $$x_0$$ 返回精确的噪声）检查第 4–7 节的推导和代码，几秒内跑完。`make_beta_schedule` 来自 [DDPM 篇第 3 节](/deep-learning/ddpm-from-scratch/#3-噪声调度noise-schedule)：
+用一个“知道答案”的假网络（它对固定的 $$x_0$$ 返回精确的噪声）检查第 4–7 节的推导和代码，几秒内跑完。`make_beta_schedule` 来自 [DDPM 篇第 4 节](/deep-learning/ddpm-from-scratch/#4-噪声调度noise-schedule)：
 
 ```python
 T = 300

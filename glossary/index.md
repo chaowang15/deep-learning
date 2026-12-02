@@ -22,7 +22,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 |---|---|---|---|
 | **马尔可夫链** | Markov chain | 下一个状态只依赖当前状态的随机过程。 | [深度学习中的数学基础 · 2.5 马尔可夫链](/deep-learning/math-foundation/#25-马尔可夫链) |
 | **蒙特卡洛估计** | Monte Carlo estimation | 用样本平均近似期望。 | [深度学习中的数学基础 · 3.4 蒙特卡洛估计](/deep-learning/math-foundation/#34-蒙特卡洛估计) |
-| **重参数化** | reparameterization | 把随机采样写成确定函数加独立噪声，让梯度能穿过采样。 | [深度学习中的数学基础 · 4.3 重参数化](/deep-learning/math-foundation/#43-重参数化)<br>另见 [VAE 与 VQ-VAE · 4.4 重参数化](/deep-learning/generative-models-1-vae/#44-重参数化) |
+| **重参数化** | reparameterization | 把随机采样写成确定函数加独立噪声，让梯度能穿过采样。 | [深度学习中的数学基础 · 4.3 重参数化](/deep-learning/math-foundation/#43-重参数化)<br>另见 [VAE 与 VQ-VAE · 4.5 重参数化](/deep-learning/generative-models-1-vae/#45-重参数化) |
 | **Jacobian** | Jacobian matrix | 多元函数的一阶偏导矩阵；变量替换时，概率密度要除以正向变换 Jacobian 行列式的绝对值。 | [深度学习中的数学基础 · 5. 变量替换与 Jacobian](/deep-learning/math-foundation/#5-变量替换与-jacobian) |
 | **KL 散度** | Kullback–Leibler divergence | 衡量两个分布差异的非对称量，非负，相等时为 0。 | [深度学习中的数学基础 · 6.2 KL 散度](/deep-learning/math-foundation/#62-kl-散度) |
 | **JS 散度** | Jensen–Shannon divergence | KL 散度的对称、有界版本；原始 GAN 的目标等价于最小化它。 | [深度学习中的数学基础 · 6.5 JS 散度](/deep-learning/math-foundation/#65-js-散度) |
@@ -68,7 +68,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **RMSNorm** | root mean square normalization | LayerNorm 去掉减均值和偏置，只除以均方根。 | [从 GPT-2 到 Llama · 3. RMSNorm](/deep-learning/gpt2-to-llama/#3-rmsnorm)<br>另见 [神经网络基础 · 10.1 四种归一化](/deep-learning/nn-basics/#101-四种归一化) |
 | **adaLN** | adaptive layer normalization | 用条件（时间步、类别）预测归一化后的缩放和平移。 | [DiT · 4.3 adaLN：让条件控制每一层的归一化](/deep-learning/dit/#43-adaln让条件控制每一层的归一化)<br>另见 [神经网络基础 · 10.2 条件归一化](/deep-learning/nn-basics/#102-条件归一化) |
 | **自编码器** | autoencoder | 把输入压缩成低维编码再重建的网络。 | [神经网络基础 · 11.1 AutoEncoder](/deep-learning/nn-basics/#111-autoencoder) |
-| **U-Net** |  | 带跳跃连接的编码器-解码器卷积网络，扩散模型的经典去噪网络。 | [神经网络基础 · 11.2 U-Net](/deep-learning/nn-basics/#112-u-net)<br>另见 [DDPM 从零实现 · 5. 噪声预测网络](/deep-learning/ddpm-from-scratch/#5-噪声预测网络)；[Stable Diffusion 拆解 · 5. U-Net：带时间和文本条件的去噪网络](/deep-learning/stable-diffusion/#5-u-net带时间和文本条件的去噪网络) |
+| **U-Net** |  | 带跳跃连接的编码器-解码器卷积网络，扩散模型的经典去噪网络。 | [神经网络基础 · 11.2 U-Net](/deep-learning/nn-basics/#112-u-net)<br>另见 [DDPM 从零实现 · 6. 噪声预测网络](/deep-learning/ddpm-from-scratch/#6-噪声预测网络)；[Stable Diffusion 拆解 · 5. U-Net：带时间和文本条件的去噪网络](/deep-learning/stable-diffusion/#5-u-net带时间和文本条件的去噪网络) |
 | **Embedding** | embedding layer | 把离散的 id 映射成可学习的向量。 | [神经网络基础 · 12.1 Embedding](/deep-learning/nn-basics/#121-embedding) |
 | **RNN** | recurrent neural network | 按时间步循环处理序列的网络。 | [神经网络基础 · 12.2 RNN](/deep-learning/nn-basics/#122-rnn)<br>另见 [Transformer · 2.2 以 RNN 为代表的 seq2seq 模型原理](/deep-learning/transformer-study/#22-以-rnn-为代表的-seq2seq-模型原理) |
 
@@ -88,12 +88,12 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **PatchGAN** |  | 对图像的每个局部块分别判真假的判别器。 | [GAN · 5.4 图像翻译：Pix2Pix、PatchGAN 和 CycleGAN](/deep-learning/generative-models-2-gan/#54-图像翻译pix2pixpatchgan-和-cyclegan) |
 | **VQGAN** | vector-quantized GAN | 加了感知损失和 PatchGAN 判别器的 VQ-VAE，重建更清晰。 | [GAN · 5.6 VQGAN](/deep-learning/generative-models-2-gan/#56-vqgan) |
 | **DDPM** | denoising diffusion probabilistic model | 逐步加噪、训练网络预测噪声、再逐步去噪的扩散模型。 | [扩散模型原理 · 整体结构：前向过程与反向过程](/deep-learning/diffusion-study/#整体结构前向过程与反向过程)<br>另见 [DDPM 从零实现 · 0. 全文路线](/deep-learning/ddpm-from-scratch/#0-全文路线) |
-| **噪声调度** | noise schedule | 每个时间步加多少噪声的设定。 | [DDPM 从零实现 · 3. 噪声调度（noise schedule）](/deep-learning/ddpm-from-scratch/#3-噪声调度noise-schedule)<br>另见 [扩散模型原理 · 2.4 noise schedule 的选择](/deep-learning/diffusion-study/#24-noise-schedule-的选择) |
+| **噪声调度** | noise schedule | 每个时间步加多少噪声的设定。 | [DDPM 从零实现 · 4. 噪声调度（noise schedule）](/deep-learning/ddpm-from-scratch/#4-噪声调度noise-schedule)<br>另见 [扩散模型原理 · 2.4 noise schedule 的选择](/deep-learning/diffusion-study/#24-noise-schedule-的选择) |
 | **DDIM** | denoising diffusion implicit model | 和 DDPM 共用训练好的网络、但能跳步的确定性采样器。 | [DDIM · 4. 构造能跳步的反向过程](/deep-learning/ddim/#4-构造能跳步的反向过程) |
 | **DDIM 反演** | DDIM inversion | 把 DDIM 反过来跑，从图像找回对应的初始噪声。 | [DDIM · 7. DDIM 反演：从图像找回噪声](/deep-learning/ddim/#7-ddim-反演从图像找回噪声) |
-| **CFG** | classifier-free guidance | 同时算有条件和无条件预测，沿两者之差外推，加强条件。 | [DDPM 从零实现 · 9.2 Classifier-free guidance（CFG）](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg) |
-| **v-prediction** | velocity prediction | 网络预测噪声和图像的一个线性组合 v，而不是噪声本身。 | [DDPM 从零实现 · 10.1 三种预测目标](/deep-learning/ddpm-from-scratch/#101-三种预测目标) |
-| **信噪比** | signal-to-noise ratio (SNR) | 某个时间步里信号和噪声的方差之比。 | [DDPM 从零实现 · 10.2 信噪比（SNR）和误差放大](/deep-learning/ddpm-from-scratch/#102-信噪比snr和误差放大) |
+| **CFG** | classifier-free guidance | 同时算有条件和无条件预测，沿两者之差外推，加强条件。 | [DDPM 从零实现 · 10.2 Classifier-free guidance（CFG）](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg) |
+| **v-prediction** | velocity prediction | 网络预测噪声和图像的一个线性组合 v，而不是噪声本身。 | [DDPM 从零实现 · 11.1 三种预测目标](/deep-learning/ddpm-from-scratch/#111-三种预测目标) |
+| **信噪比** | signal-to-noise ratio (SNR) | 某个时间步里信号和噪声的方差之比。 | [DDPM 从零实现 · 11.2 信噪比（SNR）和误差放大](/deep-learning/ddpm-from-scratch/#112-信噪比snr和误差放大) |
 | **Flow Matching** |  | 直接回归把噪声搬到数据的速度场，用 ODE 生成。 | [Flow Matching 与 Rectified Flow · 3. Flow Matching](/deep-learning/flow-matching/#3-flow-matching) |
 | **Rectified Flow** |  | 用直线路径的 Flow Matching，并用 Reflow 把生成轨迹拉直。 | [Flow Matching 与 Rectified Flow · 4. Rectified Flow：直线路径与 Reflow](/deep-learning/flow-matching/#4-rectified-flow直线路径与-reflow) |
 | **概率流 ODE** | probability flow ODE | 和扩散 SDE 有相同边缘分布的确定性 ODE。 | [Score-based 生成模型与 SDE · 5. 概率流 ODE](/deep-learning/score-sde/#5-概率流-ode) |
@@ -219,15 +219,15 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **EWA splatting** | elliptical weighted average splatting | 把三维高斯核经过透视投影的局部线性近似变成屏幕上的二维高斯，Σ' = J W Σ Wᵀ Jᵀ，再加一个低通滤波。 | [3D Gaussian Splatting · 3.3 二维协方差](/deep-learning/3dgs/#33-二维协方差) |
 | **分块光栅化** | tile-based rasterization | 把图像切成 16×16 的图块，高斯按覆盖的图块复制、按“图块编号加深度”的键一次排序，每个图块交给一个线程块。 | [3D Gaussian Splatting · 4.2 分块光栅化](/deep-learning/3dgs/#42-分块光栅化) |
 | **自适应密度控制** | adaptive density control | 3DGS 训练中按视图空间位置梯度克隆小高斯、分裂大高斯，剪掉几乎透明的，并周期性重置不透明度。 | [3D Gaussian Splatting · 5.3 自适应密度控制](/deep-learning/3dgs/#53-自适应密度控制) |
-| **SDS** | score distillation sampling | 把渲染图加噪交给冻结的二维扩散模型，用预测噪声减去注入噪声作为渲染图的梯度来优化三维参数；等价于一个反向 KL 的梯度，会塌缩到峰值。 | [三维生成全景 · 2.2 SDS 的推导](/deep-learning/3dgen-overview/#22-sds-的推导)<br>另见 [三维生成全景 · 2.3 SDS 在优化什么：一个反向 KL](/deep-learning/3dgen-overview/#23-sds-在优化什么一个反向-kl) |
-| **VSD** | variational score distillation | 把三维参数看成分布、用一组粒子表示，以预训练模型和拟合当前粒子分布的 LoRA 的噪声预测之差更新粒子；SDS 是它只有一个点的特例。 | [三维生成全景 · 2.7 VSD：把三维参数看成一个分布](/deep-learning/3dgen-overview/#27-vsd把三维参数看成一个分布) |
-| **Janus 问题** | Janus problem | 用二维先验优化三维物体时，各视角都被推向最典型的正面，背面也长出一张脸。 | [三维生成全景 · 2.5 Janus 问题](/deep-learning/3dgen-overview/#25-janus-问题) |
-| **多视角扩散** | multi-view diffusion | 在三维数据的渲染图上微调二维扩散模型，以相机为条件，一次生成同一物体的多个互相一致的视角。 | [三维生成全景 · 3. 路线二：多视角扩散](/deep-learning/3dgen-overview/#3-路线二多视角扩散) |
-| **前馈重建** | feed-forward reconstruction | 训练一个大网络，一次前向直接从一张或几张图像输出三维表示，不需要逐个物体优化。 | [三维生成全景 · 4. 路线三：前馈重建](/deep-learning/3dgen-overview/#4-路线三前馈重建) |
-| **FlexiCubes** |  | 可微的等值面提取方法：从网格上的 SDF 和可学习的权重得到 mesh，能直接光栅化并对顶点求梯度。 | [三维生成全景 · 4.2 InstantMesh：Zero123++ 加 FlexiCubes](/deep-learning/3dgen-overview/#42-instantmeshzero123-加-flexicubes) |
-| **原生 3D latent** | native 3D latent | 用三维 VAE 把形状（和外观）压成 latent，再在 latent 上直接训练扩散或 flow matching 模型的三维生成方式。 | [三维生成全景 · 5.1 两阶段管线的天花板](/deep-learning/3dgen-overview/#51-两阶段管线的天花板) |
-| **vecset** | vector set latent | 把形状编码成一组不带空间坐标的 latent 向量，查询点对它做交叉注意力得到 occupancy 或 SDF。 | [三维生成全景 · 5.2 Vecset 和稀疏体素](/deep-learning/3dgen-overview/#52-vecset-和稀疏体素) |
-| **Objaverse** |  | 最大的公开三维资产数据集（约 82 万个，XL 版约 1000 万个），质量参差，需要清洗。 | [三维生成全景 · 6.1 数据：Objaverse 和清洗](/deep-learning/3dgen-overview/#61-数据objaverse-和清洗) |
+| **SDS** | score distillation sampling | 把渲染图加噪交给冻结的二维扩散模型，用预测噪声减去注入噪声作为渲染图的梯度来优化三维参数；等价于一个反向 KL 的梯度，会塌缩到峰值。 | [三维生成全景 · 3.2 SDS 的推导](/deep-learning/3dgen-overview/#32-sds-的推导)<br>另见 [三维生成全景 · 3.3 SDS 在优化什么：一个反向 KL](/deep-learning/3dgen-overview/#33-sds-在优化什么一个反向-kl) |
+| **VSD** | variational score distillation | 把三维参数看成分布、用一组粒子表示，以预训练模型和拟合当前粒子分布的 LoRA 的噪声预测之差更新粒子；SDS 是它只有一个点的特例。 | [三维生成全景 · 3.8 VSD：把三维参数看成一个分布](/deep-learning/3dgen-overview/#38-vsd把三维参数看成一个分布) |
+| **Janus 问题** | Janus problem | 用二维先验优化三维物体时，各视角都被推向最典型的正面，背面也长出一张脸。 | [三维生成全景 · 3.6 Janus 问题](/deep-learning/3dgen-overview/#36-janus-问题) |
+| **多视角扩散** | multi-view diffusion | 在三维数据的渲染图上微调二维扩散模型，以相机为条件，一次生成同一物体的多个互相一致的视角。 | [三维生成全景 · 4. 路线二：多视角扩散](/deep-learning/3dgen-overview/#4-路线二多视角扩散) |
+| **前馈重建** | feed-forward reconstruction | 训练一个大网络，一次前向直接从一张或几张图像输出三维表示，不需要逐个物体优化。 | [三维生成全景 · 5. 路线三：前馈重建](/deep-learning/3dgen-overview/#5-路线三前馈重建) |
+| **FlexiCubes** |  | 可微的等值面提取方法：从网格上的 SDF 和可学习的权重得到 mesh，能直接光栅化并对顶点求梯度。 | [三维生成全景 · 5.2 InstantMesh：Zero123++ 加 FlexiCubes](/deep-learning/3dgen-overview/#52-instantmeshzero123-加-flexicubes) |
+| **原生 3D latent** | native 3D latent | 用三维 VAE 把形状（和外观）压成 latent，再在 latent 上直接训练扩散或 flow matching 模型的三维生成方式。 | [三维生成全景 · 6.1 两阶段管线的天花板](/deep-learning/3dgen-overview/#61-两阶段管线的天花板) |
+| **vecset** | vector set latent | 把形状编码成一组不带空间坐标的 latent 向量，查询点对它做交叉注意力得到 occupancy 或 SDF。 | [三维生成全景 · 6.2 Vecset 和稀疏体素](/deep-learning/3dgen-overview/#62-vecset-和稀疏体素) |
+| **Objaverse** |  | 最大的公开三维资产数据集（约 82 万个，XL 版约 1000 万个），质量参差，需要清洗。 | [三维生成全景 · 7.1 数据：Objaverse 和清洗](/deep-learning/3dgen-overview/#71-数据objaverse-和清洗) |
 
 ## 训练与推理工程
 

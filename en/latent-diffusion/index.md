@@ -53,7 +53,7 @@ This section introduces the basics and concepts used later.
 - **VAE and VQ-VAE**: encoder, decoder, KL regularization and codebook; see [the VAE post](/deep-learning/en/generative-models-1-vae/).
 - **PatchGAN and VQGAN**: an adversarial loss makes reconstructions sharper; see [the GAN post, Section 5.4](/deep-learning/en/generative-models-2-gan/#54-image-translation-pix2pix-patchgan-and-cyclegan) and [Section 5.6](/deep-learning/en/generative-models-2-gan/#56-vqgan).
 - **cross-attention**: the queries come from one sequence and the keys / values from another; see [the Transformer post](/deep-learning/en/transformer-study/).
-- **CFG**: compute both the conditional and the unconditional prediction and extrapolate along their difference; see [the DDPM post, Section 9.2](/deep-learning/en/ddpm-from-scratch/#92-classifier-free-guidance-cfg).
+- **CFG**: compute both the conditional and the unconditional prediction and extrapolate along their difference; see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg).
 
 ### Moving diffusion into a much smaller space
 
@@ -570,7 +570,7 @@ $$
 \mathcal{L}_{\text{LDM}} = \mathbb{E}_{\mathcal{E}(x), y, \epsilon, t}\Big[ \big\| \epsilon - \epsilon_\theta\big(z_t, t, \tau_\theta(y)\big) \big\|_2^2 \Big]
 $$
 
-The noise schedule (see [the DDPM post, Section 3](/deep-learning/en/ddpm-from-scratch/#3-noise-schedule)), time step sampling, CFG (see [the DDPM post, Section 9.2](/deep-learning/en/ddpm-from-scratch/#92-classifier-free-guidance-cfg)) and the DDPM/DDIM samplers (see [the DDIM post, Section 4](/deep-learning/en/ddim/#4-constructing-a-reverse-process-that-can-skip-steps)) are all carried over unchanged. At the code level only four things change:
+The noise schedule (see [the DDPM post, Section 4](/deep-learning/en/ddpm-from-scratch/#4-noise-schedule)), time step sampling, CFG (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg)) and the DDPM/DDIM samplers (see [the DDIM post, Section 4](/deep-learning/en/ddim/#4-constructing-a-reverse-process-that-can-skip-steps)) are all carried over unchanged. At the code level only four things change:
 
 1. Before training (or during training, without gradients), use the encoder to get $$z_0$$.
 2. The input and output channels of the U-Net are the number of latent channels (for example 4), not the 3 of RGB.
@@ -579,7 +579,7 @@ The noise schedule (see [the DDPM post, Section 3](/deep-learning/en/ddpm-from-s
 
 ### 6.2 The latent scaling factor
 
-The forward process of diffusion assumes by default that the data has roughly **unit variance**: only then is $$z_T = \sqrt{\bar\alpha_T} z_0 + \sqrt{1 - \bar\alpha_T}\epsilon$$ close to $$\mathcal{N}(0, I)$$ at $$t = T$$, and only then does the signal-to-noise ratio (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-signal-to-noise-ratio-snr-and-error-amplification)) of the noise schedule at each time step match its design for pixel space. But with such a small KL weight, the variance of the latent output by the encoder can be arbitrary (about $$5.5^2$$ for the SD VAE).
+The forward process of diffusion assumes by default that the data has roughly **unit variance**: only then is $$z_T = \sqrt{\bar\alpha_T} z_0 + \sqrt{1 - \bar\alpha_T}\epsilon$$ close to $$\mathcal{N}(0, I)$$ at $$t = T$$, and only then does the signal-to-noise ratio (see [the DDPM post, Section 11.2](/deep-learning/en/ddpm-from-scratch/#112-signal-to-noise-ratio-snr-and-error-amplification)) of the noise schedule at each time step match its design for pixel space. But with such a small KL weight, the variance of the latent output by the encoder can be arbitrary (about $$5.5^2$$ for the SD VAE).
 
 The paper's recipe (in the appendix, for KL models) is to estimate the standard deviation $$\hat\sigma$$ of the latent on the first batch of training data, and then use
 

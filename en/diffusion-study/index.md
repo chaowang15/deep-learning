@@ -533,7 +533,7 @@ That is, the **mean squared error between the true noise used when adding noise 
 
 For the variance $$\sigma_t^2$$, DDPM tried $$\sigma_t^2 = \beta_t$$ and $$\sigma_t^2 = \tilde\beta_t$$ with similar results [[1]](#ref-1). Section 3.2 of the paper points out that the former is optimal when $$x_0 \sim \mathcal{N}(0, I)$$ and the latter when $$x_0$$ is fixed to a single point, and real data lies between the two. Improved DDPM [[7]](#ref-7) later let the network learn to interpolate between them.
 
-Besides the noise $$\epsilon$$, the network can also predict $$x_0$$ or the velocity $$v = \sqrt{\bar\alpha_t}\, \epsilon - \sqrt{1 - \bar\alpha_t}\, x_0$$; the three can be converted into one another, see [the DDPM from scratch post, Section 10](/deep-learning/en/ddpm-from-scratch/#10-what-the-network-should-predict-ε-x-or-v).
+Besides the noise $$\epsilon$$, the network can also predict $$x_0$$ or the velocity $$v = \sqrt{\bar\alpha_t}\, \epsilon - \sqrt{1 - \bar\alpha_t}\, x_0$$; the three can be converted into one another, see [the DDPM from scratch post, Section 11](/deep-learning/en/ddpm-from-scratch/#11-what-the-network-should-predict-ε-x-or-v).
 
 ## 4. Training and sampling
 
@@ -643,7 +643,7 @@ print(f"final loss {loss.item():.3f}, "
 
 The radius of the real data is always 1. After training, the mean radius of the sampled points is close to 1 (result of one run: mean radius 0.999, standard deviation 0.031), which shows that the model recovers the ring distribution from pure noise.
 
-Here the network takes $$t/T$$ directly as a scalar concatenated with $$x_t$$. This is enough when the data are 2-D points and the network is a small MLP; image models usually first turn $$t$$ into a vector with a sinusoidal encoding and inject it into every layer of the network, see [the DDPM from scratch post, Section 5.2](/deep-learning/en/ddpm-from-scratch/#52-timestep-encoding-sinusoidal-timestep-embedding).
+Here the network takes $$t/T$$ directly as a scalar concatenated with $$x_t$$. This is enough when the data are 2-D points and the network is a small MLP; image models usually first turn $$t$$ into a vector with a sinusoidal encoding and inject it into every layer of the network, see [the DDPM from scratch post, Section 6.2](/deep-learning/en/ddpm-from-scratch/#62-timestep-encoding-sinusoidal-timestep-embedding).
 
 <blockquote markdown="1">
 **Pitfalls**

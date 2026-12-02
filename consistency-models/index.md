@@ -46,7 +46,7 @@ description: "Consistency models from scratch: the consistency function, consist
 - **概率流 ODE**：扩散模型和 Flow Matching 的确定性采样都是在解它，“同一个起点总是走到同一个终点”。见 [Score SDE 第 5 节](/deep-learning/score-sde/#5-概率流-ode)。
 - **直线路径和速度场** $$x_t = (1-t)x_0 + t\epsilon$$、$$dx/dt = v(x_t, t)$$，以及 Reflow 怎样把轨迹拉直以实现一步生成：见 [Flow Matching 第 3 节](/deep-learning/flow-matching/#3-flow-matching)、[第 4 节](/deep-learning/flow-matching/#4-rectified-flow直线路径与-reflow)。本文的实验用 Flow Matching 篇训练好的网络当教师。
 - **DDIM**：用确定性的 ODE 采样把步数从上千降到几十，见 [DDIM](/deep-learning/ddim/)。
-- **CFG**（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)）：$$\hat v_u + w(\hat v_c - \hat v_u)$$，见 [Flow Matching 篇第 6.2 节](/deep-learning/flow-matching/#62-采样eulerheun-和-cfg)；它让每步的网络调用变成两次。
+- **CFG**（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）：$$\hat v_u + w(\hat v_c - \hat v_u)$$，见 [Flow Matching 篇第 6.2 节](/deep-learning/flow-matching/#62-采样eulerheun-和-cfg)；它让每步的网络调用变成两次。
 - **另一类蒸馏方法 DMD**（分布匹配蒸馏）：见 [快速视频扩散](/deep-learning/fast-video-diffusion/#3-dmd分布匹配蒸馏)。
 
 ### 为什么要少步生成

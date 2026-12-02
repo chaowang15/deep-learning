@@ -114,7 +114,7 @@ print(x0[near].mean(), math.tanh(2.0))              # 都约为 0.964
 |---|---|---|---|
 | [2. 概率基础](#2-概率基础) | 概率密度、联合 / 边缘 / 条件分布、贝叶斯、似然、马尔可夫链 | 带 latent（隐变量）的模型，难点都来自边缘化积分 | [VAE 第 4.1 节的推导](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo)、[扩散原理第 3.3 节的后验](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
 | [3. 期望与方差](#3-期望方差与协方差) | 线性性、方差可加的条件、条件期望、蒙特卡洛 | MSE 的最优解是条件期望 | 所有损失函数都是期望；[Flow Matching 第 3.2 节](/deep-learning/flow-matching/#32-边缘速度场条件速度的条件期望) |
-| [4. 高斯分布](#4-高斯分布) | 重参数化、独立相加、配方、高维球壳 | 线性变换、相加、相乘后仍是高斯 | [DDPM 第 4 节的前向加噪](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process)、[扩散原理第 3.3 节的后验](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
+| [4. 高斯分布](#4-高斯分布) | 重参数化、独立相加、配方、高维球壳 | 线性变换、相加、相乘后仍是高斯 | [DDPM 第 5 节的前向加噪](/deep-learning/ddpm-from-scratch/#5-前向加噪forward-process)、[扩散原理第 3.3 节的后验](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
 | [5. 变量替换](#5-变量替换与-jacobian) | Jacobian 行列式 | 密度要除以体积放大的倍数 | Normalizing Flow、[Flow Matching 第 2.2 节的连续性方程](/deep-learning/flow-matching/#22-连续性方程) |
 | [6. 信息论](#6-信息论熵交叉熵与-kl-散度) | 熵、交叉熵、KL、前向与反向 KL、JS 散度 | KL 非负、不对称；前向覆盖，反向锁峰 | [VAE 第 4.2 节的 KL 项](/deep-learning/generative-models-1-vae/#42-vae-损失的计算)、[GAN 第 3.3 节的 JS 散度](/deep-learning/generative-models-2-gan/#33-全局最优生成器的目标是-js-散度)、[实时视频扩散的 DMD](/deep-learning/fast-video-diffusion/) |
 | [7. 最大似然](#7-最大似然估计) | MLE 与 KL、MSE、交叉熵的关系 | 常用损失都是负对数似然 | 几乎所有训练目标 |
@@ -255,7 +255,7 @@ $$
 q(x_{0:T}) = q(x_0)\prod_{t=1}^{T} q(x_t \mid x_{t-1}).
 $$
 
-DDPM 的前向加噪过程就是一条马尔可夫链，见 [DDPM 第 4 节](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process)。
+DDPM 的前向加噪过程就是一条马尔可夫链，见 [DDPM 第 5 节](/deep-learning/ddpm-from-scratch/#5-前向加噪forward-process)。
 
 ## 3. 期望、方差与协方差
 
@@ -516,7 +516,7 @@ $$
 x \sim \mathcal{N}(\mu, \sigma^2 I) \quad\Longleftrightarrow\quad x = \mu + \sigma\,\epsilon,\quad \epsilon \sim \mathcal{N}(0, I). \tag{14}
 $$
 
-它的意义在于：“从一个依赖参数的分布中采样”这一步本身不可导，改写后变成了“对一个固定的噪声做可导的变换”，梯度可以穿过 $$\mu$$ 和 $$\sigma$$ 传回网络。VAE 的编码器（[VAE 第 4.4 节](/deep-learning/generative-models-1-vae/#44-重参数化)）和扩散模型的加噪（`mu + sigma * torch.randn_like(x)`）都写成这个形式。
+它的意义在于：“从一个依赖参数的分布中采样”这一步本身不可导，改写后变成了“对一个固定的噪声做可导的变换”，梯度可以穿过 $$\mu$$ 和 $$\sigma$$ 传回网络。VAE 的编码器（[VAE 第 4.5 节](/deep-learning/generative-models-1-vae/#45-重参数化)）和扩散模型的加噪（`mu + sigma * torch.randn_like(x)`）都写成这个形式。
 
 ```python
 Sigma = torch.tensor([[2.0, 0.6], [0.6, 1.0]]); mu = torch.tensor([1.0, -2.0])

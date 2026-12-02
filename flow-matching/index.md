@@ -49,7 +49,7 @@ $$
 
 ### 前置知识
 
-- **DDPM 的前向加噪** $$x_t = a_t x_0 + s_t \epsilon$$（$$a_t = \sqrt{\bar\alpha_t}$$，$$s_t = \sqrt{1-\bar\alpha_t}$$），以及 ε / x₀ / v 三种预测目标：见 [DDPM 从零实现第 4 节](/deep-learning/ddpm-from-scratch/#4-前向加噪forward-process)、[第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v)。
+- **DDPM 的前向加噪** $$x_t = a_t x_0 + s_t \epsilon$$（$$a_t = \sqrt{\bar\alpha_t}$$，$$s_t = \sqrt{1-\bar\alpha_t}$$），以及 ε / x₀ / v 三种预测目标：见 [DDPM 从零实现第 5 节](/deep-learning/ddpm-from-scratch/#5-前向加噪forward-process)、[第 11 节](/deep-learning/ddpm-from-scratch/#11-网络到底该预测什么εx-还是-v)。
 - **ODE 和 Euler 法**（见[数学基础第 10.2 节](/deep-learning/math-foundation/#102-euler-法和-heun-法)），以及“确定性 DDIM 是一个 ODE 的 Euler 法”：见 [DDIM](/deep-learning/ddim/) 的背景一节，以及本文[第 5 节](#5-和-ddpmddim-的关系)。
 - **生成模型要解决的问题**（从一个简单分布采样，变成从数据分布采样）：见 [VAE](/deep-learning/generative-models-1-vae/)、[GAN](/deep-learning/generative-models-2-gan/)。本文的二维实验和 GAN 篇用的是同一个“8 个高斯”的数据，可以对照着看。
 
@@ -164,7 +164,7 @@ print(x.mean(), x.std())                 # 约 2.00、0.48：噪声被搬成了�
 | $$\hat x_0,\ \hat\epsilon$$ | 由 $$\hat v$$ 换算出的数据和噪声估计（式 8） | 无 | `[B, C, H, W]` |
 | $$N$$ | 采样步数 | `num_steps` | int |
 
-**两个“速度”不要混淆。** 本文的 $$v$$、$$\hat v$$ 都指直线路径上对时间 $$t$$ 求导的速度 $$\epsilon - x_0$$。[DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v)的 $$v$$ 是 v-prediction 的目标 $$a_t\epsilon - s_t x_0$$（方差保持路径，对“角度” $$\phi$$ 求导）。两者不是同一个量，方向也不同，[第 5.2 节](#52-预测目标可以互相换算)给出换算。
+**两个“速度”不要混淆。** 本文的 $$v$$、$$\hat v$$ 都指直线路径上对时间 $$t$$ 求导的速度 $$\epsilon - x_0$$。[DDPM 篇第 11 节](/deep-learning/ddpm-from-scratch/#11-网络到底该预测什么εx-还是-v)的 $$v$$ 是 v-prediction 的目标 $$a_t\epsilon - s_t x_0$$（方差保持路径，对“角度” $$\phi$$ 求导）。两者不是同一个量，方向也不同，[第 5.2 节](#52-预测目标可以互相换算)给出换算。
 
 **和原论文的记号对照。** 不同论文对时间方向和变量名的约定不同，本文统一成和扩散系列、SD3 一致的写法：
 
@@ -403,7 +403,7 @@ $$
 \tag{8}
 $$
 
-验证：$$x_t - t(\epsilon - x_0) = (1-t)x_0 + t\epsilon - t\epsilon + tx_0 = x_0$$。所以一个预测速度的网络，同时也就给出了 $$\hat x_0$$ 和 $$\hat\epsilon$$，[DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#10-网络到底该预测什么εx-还是-v)里 $$\hat\epsilon$$ 和 $$\hat x_0$$ 之间的换算在这里同样成立（v-prediction 的 $$v$$ 是另一个量，见下文）。
+验证：$$x_t - t(\epsilon - x_0) = (1-t)x_0 + t\epsilon - t\epsilon + tx_0 = x_0$$。所以一个预测速度的网络，同时也就给出了 $$\hat x_0$$ 和 $$\hat\epsilon$$，[DDPM 篇第 11 节](/deep-learning/ddpm-from-scratch/#11-网络到底该预测什么εx-还是-v)里 $$\hat\epsilon$$ 和 $$\hat x_0$$ 之间的换算在这里同样成立（v-prediction 的 $$v$$ 是另一个量，见下文）。
 
 **和 DDPM 篇 v-prediction 的关系。** 方差保持（VP）路径 $$x^{\text{VP}} = a\,x_0 + s\,\epsilon$$ 满足 $$a^2 + s^2 = 1$$，可以写成 $$a = \cos\phi$$、$$s = \sin\phi$$。v-prediction 的目标 $$v^{\text{VP}} = a\epsilon - s x_0 = dx^{\text{VP}}/d\phi$$ 是 VP 路径自身对角度的导数。如果把 VP 路径按某个调度 $$\phi(t)$$ 看成时间的函数，它对时间的导数 $$(d\phi/dt)\,v^{\text{VP}}$$ 和 $$v^{\text{VP}}$$ 方向相同、只差倍数；但这是 VP 路径的速度，不是直线路径的速度 $$\epsilon - x_0$$。
 
@@ -504,7 +504,7 @@ def fm_loss(model, x0, labels, p_drop=0.1):
     return F.mse_loss(model(x_t, t, labels), u)        # ‖v_θ(x_t, t, y) − u‖²
 ```
 
-和 DDPM 的训练循环相比，变化只有三处：时间是连续的；$$x_t$$ 用直线插值，没有噪声调度表（见[DDPM 篇第 3 节](/deep-learning/ddpm-from-scratch/#3-噪声调度noise-schedule)）；目标从 `noise` 换成 `eps - x0`。
+和 DDPM 的训练循环相比，变化只有三处：时间是连续的；$$x_t$$ 用直线插值，没有噪声调度表（见[DDPM 篇第 4 节](/deep-learning/ddpm-from-scratch/#4-噪声调度noise-schedule)）；目标从 `noise` 换成 `eps - x0`。
 
 时间 $$t$$ 也可以不均匀采样。SD3 用 logit-normal 分布（[第 8.1 节](#81-logit-normal-时间采样)），代码只差一行：
 
@@ -530,7 +530,7 @@ $$
 \tilde v = v_\theta(x, t, \varnothing) + w\,\big(v_\theta(x, t, y) - v_\theta(x, t, \varnothing)\big)
 $$
 
-由式 (8)，$$\hat\epsilon$$ 是 $$\hat v$$ 的仿射函数，两路共享同一个 $$x_t$$，所以对速度做 CFG 和对噪声做 CFG 是等价的，$$w$$ 的含义和 [DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)相同。
+由式 (8)，$$\hat\epsilon$$ 是 $$\hat v$$ 的仿射函数，两路共享同一个 $$x_t$$，所以对速度做 CFG 和对噪声做 CFG 是等价的，$$w$$ 的含义和 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)相同。
 
 ```python
 @torch.no_grad()
@@ -631,7 +631,7 @@ print("all checks passed")
 
 ## 7. 实验：FashionMNIST
 
-网络与 DDPM 篇相同（类别条件 Tiny U-Net，`base_channels = 48`，46 万参数），用[第 6.1 节](#61-训练)的损失训练 2500 步（batch 128，Adam，峰值学习率 $$10^{-3}$$，EMA 0.999），在 4 核 CPU 上约 19 分钟。训练设置和 [DDPM 篇第 6.3 节](/deep-learning/ddpm-from-scratch/#63-结果)的实验不同（那里是 AdamW、不用 EMA、4000 步），所以下面和 DDPM 模型的比较只是定性的。下面所有采样都用 EMA（见[神经网络基础第 6.3 节](/deep-learning/nn-basics/#63-ema参数的滑动平均)）权重、CFG $$w = 3$$。
+网络与 DDPM 篇相同（类别条件 Tiny U-Net，`base_channels = 48`，46 万参数），用[第 6.1 节](#61-训练)的损失训练 2500 步（batch 128，Adam，峰值学习率 $$10^{-3}$$，EMA 0.999），在 4 核 CPU 上约 19 分钟。训练设置和 [DDPM 篇第 7.3 节](/deep-learning/ddpm-from-scratch/#73-结果)的实验不同（那里是 AdamW、不用 EMA、4000 步），所以下面和 DDPM 模型的比较只是定性的。下面所有采样都用 EMA（见[神经网络基础第 6.3 节](/deep-learning/nn-basics/#63-ema参数的滑动平均)）权重、CFG $$w = 3$$。
 
 ![Flow Matching 训练损失](/deep-learning/assets/flow-matching/fmnist_curve.png)
 

@@ -331,7 +331,7 @@ $$
 
 ## 4. 最小实现：Tiny ControlNet
 
-这一节在 [DDPM 篇第 5.4 节](/deep-learning/ddpm-from-scratch/#54-tiny-u-net)的 Tiny U-Net 上加 ControlNet。Tiny U-Net 只有一层下采样，于是 skip 只有一条、中间层一个，ControlNet 只需要输出两个残差。结构和 SD 上的完全一样，只是规模小到可以在 CPU 上训练。
+这一节在 [DDPM 篇第 6.4 节](/deep-learning/ddpm-from-scratch/#64-tiny-u-net)的 Tiny U-Net 上加 ControlNet。Tiny U-Net 只有一层下采样，于是 skip 只有一条、中间层一个，ControlNet 只需要输出两个残差。结构和 SD 上的完全一样，只是规模小到可以在 CPU 上训练。
 
 回顾 Tiny U-Net 的前向（`c` 是基础通道数）：
 
@@ -725,7 +725,7 @@ $$
 \hat\epsilon = \epsilon_\theta(z_t, t, c_{\text{neg}}, c_{\text{f}}) + w\,\big(\epsilon_\theta(z_t, t, c_{\text{text}}, c_{\text{f}}) - \epsilon_\theta(z_t, t, c_{\text{neg}}, c_{\text{f}})\big)
 $$
 
-于是条件图同时影响两个分支，CFG（见[DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)）放大的只是“文本带来的差异”，空间结构由两边共同的残差决定。
+于是条件图同时影响两个分支，CFG（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）放大的只是“文本带来的差异”，空间结构由两边共同的残差决定。
 
 ### 7.2 Guess mode：没有 prompt 时怎么办
 

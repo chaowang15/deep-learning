@@ -72,9 +72,9 @@ description: "An overview of 3D asset generation, the first post of a series: wh
 
 ### 前置知识
 
-- **扩散模型和预测噪声**：前向加噪 $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$、去噪网络预测噪声 $$\hat\epsilon$$ 的训练目标，见 [DDPM 篇第 6 节](/deep-learning/ddpm-from-scratch/#6-训练)。本文用连续时间的写法（[Score SDE 篇第 4 节](/deep-learning/score-sde/#4-连续时间sde)）。
+- **扩散模型和预测噪声**：前向加噪 $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$、去噪网络预测噪声 $$\hat\epsilon$$ 的训练目标，见 [DDPM 篇第 7 节](/deep-learning/ddpm-from-scratch/#7-训练)。本文用连续时间的写法（[Score SDE 篇第 4 节](/deep-learning/score-sde/#4-连续时间sde)）。
 - **score 和 Tweedie 公式**：预测噪声等价于估计 score，$$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t(x_t)$$，见[数学基础第 9.4 节](/deep-learning/math-foundation/#94-tweedie-公式预测噪声等价于估计-score)和 [Score SDE 篇的“什么是 score”](/deep-learning/score-sde/#什么是-score)。SDS 的推导全靠这个关系。
-- **CFG**：$$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$，$$w = 1$$ 是普通的条件生成，见 [DDPM 篇第 9.2 节](/deep-learning/ddpm-from-scratch/#92-classifier-free-guidancecfg)。论文写成 $$(1+\omega)\hat\epsilon_c - \omega\hat\epsilon_u$$ 时要换算成 $$w = 1 + \omega$$。
+- **CFG**：$$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$，$$w = 1$$ 是普通的条件生成，见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)。论文写成 $$(1+\omega)\hat\epsilon_c - \omega\hat\epsilon_u$$ 时要换算成 $$w = 1 + \omega$$。
 - **前向 KL 和反向 KL**：反向 KL 会“锁定”一个峰（mode seeking），见[数学基础第 6.3 节](/deep-learning/math-foundation/#63-前向-kl-与反向-kl)。
 - **三维表示和可微渲染**：NeRF 和体渲染（[NeRF 篇](/deep-learning/nerf/)）、3D Gaussian Splatting（[3DGS 篇](/deep-learning/3dgs/)）、Triplane 和 LRM（[Triplane 篇第 5.6 节](/deep-learning/triplane/#56-前馈重建和生成里的-triplane)）。本文把它们都当作“一个可微的渲染器 $$g(\theta, c)$$”来用，不再重讲。
 - **相机**：内参、外参和球面上的相机位姿，见[三维基础篇第 5 节](/deep-learning/3d-basics/#5-相机模型)。
@@ -278,7 +278,7 @@ DreamFusion 证明了“借二维模型当裁判”行得通，但得到的物�
 
 - **和论文记号的对应。** DreamFusion 把预训练模型记作 $$\hat\epsilon_\phi$$、时间权重记作 $$w(t)$$；ProlificDreamer 把预训练模型记作 $$\epsilon_{\text{pretrain}}$$、LoRA 记作 $$\epsilon_\phi$$。本文统一用 $$\hat\epsilon_\phi$$ 表示预训练模型、$$\hat\epsilon_\psi$$ 表示 LoRA，时间权重写成 $$\omega(t)$$，把 $$w$$ 留给 CFG。
 - **CFG 的换算。** DreamFusion 写成 $$(1+\omega)\hat\epsilon_c - \omega\hat\epsilon_u$$ 并取 $$\omega = 100$$，换成全站写法是 $$w = 101$$；ProlificDreamer 的 7.5 用的是 Stable Diffusion 的写法，就是全站的 $$w = 7.5$$。本文提到具体数值时都换算成全站写法，差 1 的地方不影响结论。
-- **时间。** 论文里的时间步是离散的；本文按全站的连续写法 $$t \in [0, 1]$$，玩具实验用余弦形式的噪声调度（见[从零实现 DDPM 第 3 节](/deep-learning/ddpm-from-scratch/#3-噪声调度noise-schedule)）$$\alpha_t = \cos(\pi t/2)$$，$$\sigma_t = \sin(\pi t/2)$$。
+- **时间。** 论文里的时间步是离散的；本文按全站的连续写法 $$t \in [0, 1]$$，玩具实验用余弦形式的噪声调度（见[从零实现 DDPM 第 4 节](/deep-learning/ddpm-from-scratch/#4-噪声调度noise-schedule)）$$\alpha_t = \cos(\pi t/2)$$，$$\sigma_t = \sin(\pi t/2)$$。
 
 ## 3. 路线一：用 2D 扩散模型蒸馏出 3D
 
@@ -524,7 +524,7 @@ Zero-1-to-3（常写作 Zero123）[[5]](#ref-5) 解决的是单张图的新视�
 **Zero123++：把六个视角拼成一张图** [[6]](#ref-6)。把一个物体周围六个视角的图像排成 $$3 \times 2$$ 的网格，当成一张大图来生成。在一张图里，U-Net 的自注意力（见[Transformer 篇第 4.4 节](/deep-learning/transformer-study/#44-缩放点积注意力单头)）天然覆盖所有位置，于是六个视角在每一层都能互相参考，模型直接学的是六张图的**联合分布**。其他几个关键设计：
 
 - **固定的相机**：六个视角用固定的绝对仰角和相对方位角（论文的版本是仰角向下 30° 和向上 20° 交替、方位角从 30° 开始每次加 60°；InstantMesh 用的 v1.2 改成了 20° 和 −10° [[12]](#ref-12)）。这样不需要知道输入图的仰角，也避免了绝对位姿下“物体朝向”的歧义。
-- **噪声调度**（见[DDPM 篇第 3 节](/deep-learning/ddpm-from-scratch/#3-噪声调度noise-schedule)）：作者发现 Stable Diffusion 默认的 scaled-linear 调度在高噪声区的步数太少，而全局结构正是在那里决定的；换成 linear 调度、以 SD2 的 v-prediction（见[DDPM 篇第 10.1 节](/deep-learning/ddpm-from-scratch/#101-三种预测目标)）模型为底座，多视角的全局一致性明显变好 [[6]](#ref-6)。
+- **噪声调度**（见[DDPM 篇第 4 节](/deep-learning/ddpm-from-scratch/#4-噪声调度noise-schedule)）：作者发现 Stable Diffusion 默认的 scaled-linear 调度在高噪声区的步数太少，而全局结构正是在那里决定的；换成 linear 调度、以 SD2 的 v-prediction（见[DDPM 篇第 11.1 节](/deep-learning/ddpm-from-scratch/#111-三种预测目标)）模型为底座，多视角的全局一致性明显变好 [[6]](#ref-6)。
 - **输入图的条件**：用缩放过的 reference attention 提供局部细节（把输入图也过一遍 U-Net，把它的自注意力 K、V 拼到生成图的自注意力里），再把 CLIP 图像 embedding 乘上可学习的权重加到文本 token 上提供全局语义。
 
 **MVDream：把二维自注意力“膨胀”成三维** [[7]](#ref-7)。MVDream 做的是文本到多视角：同时生成同一仰角、方位角相隔 90° 的 4 个视角（256 分辨率，从 Stable Diffusion 2.1 微调）。
