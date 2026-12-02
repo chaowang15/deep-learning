@@ -245,10 +245,16 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **space-to-channel** |  | 把 2×2×2 个相邻体素的特征拼成一个 token 的通道，token 数减到约 1/4（表面上），用于压缩稀疏体素的 token。 | [稀疏体素路线 · 3.5 space-to-channel：把空间换成通道](/deep-learning/3dgen-sparse/#35-space-to-channel把空间换成通道) |
 | **SLAT** | structured latent | TRELLIS 的表示：64³ 网格上的活跃体素，每个体素带一个局部 latent，可解码成高斯、辐射场或 mesh。 | [稀疏体素路线 · 4.1 SLAT：稀疏体素上的结构化 latent](/deep-learning/3dgen-sparse/#41-slat稀疏体素上的结构化-latent) |
 | **SC-VAE** | sparse compression VAE | TRELLIS.2 的全稀疏卷积 VAE：逐级下采样并用 space-to-channel 打包，把 1024³ 的 O-Voxel 压到 64³ 左右的稀疏 latent。 | [稀疏体素路线 · 5.3 SC-VAE：全稀疏卷积的压缩](/deep-learning/3dgen-sparse/#53-sc-vae全稀疏卷积的压缩) |
-| **UV 展开** | UV unwrapping | 把三维表面切开、摊平到二维的 [0,1]² 里，每个顶点得到一个 UV 坐标，贴图按 UV 贴回表面。 | [多视角贴图 · 3.1 UV 展开和接缝](/deep-learning/3dgen-texture-mv/#31-uv-展开和接缝) |
-| **接缝** | seam | UV 展开时切开的边：同一条三维边在贴图里出现两次，两侧的 texel 不相邻，容易出现颜色断裂。 | [多视角贴图 · 3.1 UV 展开和接缝](/deep-learning/3dgen-texture-mv/#31-uv-展开和接缝) |
-| **texel** | texture element | 贴图上的一个像素；它对应表面上的一小块区域。 | [多视角贴图 · 3.1 UV 展开和接缝](/deep-learning/3dgen-texture-mv/#31-uv-展开和接缝) |
-| **烘焙** | baking | 把多视角图像按可见性和入射角加权写回 UV 贴图的过程。 | [多视角贴图 · 3.3 反投影：从图像写回贴图](/deep-learning/3dgen-texture-mv/#33-反投影从图像写回贴图) |
+| **UV 展开** | UV unwrapping | 把三维表面切开、摊平到二维的 [0,1]² 里，每个三角形的每个角得到一个 UV 坐标，贴图按 UV 贴回表面。 | [UV 和贴图 · 3.1 每个角一个 UV：接缝和顶点拆分](/deep-learning/uv-texture/#31-每个角一个-uv接缝和顶点拆分)<br>另见 [多视角贴图 · 3.1 UV 展开和接缝](/deep-learning/3dgen-texture-mv/#31-uv-展开和接缝) |
+| **接缝** | seam | UV 展开时切开的边：同一条三维边在贴图里出现两次，两侧的 texel 不相邻，容易出现颜色断裂；顶点在接缝处要拆分。 | [UV 和贴图 · 3.1 每个角一个 UV：接缝和顶点拆分](/deep-learning/uv-texture/#31-每个角一个-uv接缝和顶点拆分)<br>另见 [多视角贴图 · 3.1 UV 展开和接缝](/deep-learning/3dgen-texture-mv/#31-uv-展开和接缝) |
+| **texel** | texture element | 贴图上的一个像素；它对应表面上的一小块区域。 | [UV 和贴图 · 3.4 texel 密度](/deep-learning/uv-texture/#34-texel-密度)<br>另见 [多视角贴图 · 3.1 UV 展开和接缝](/deep-learning/3dgen-texture-mv/#31-uv-展开和接缝) |
+| **烘焙** | baking | 把某种来源（三维颜色场、顶点色、点云、高模、多视角图像）的信息写进贴图：每个 texel 找到对应的表面点，再查询来源。 | [UV 和贴图 · 6.1 通用流程](/deep-learning/uv-texture/#61-通用流程)<br>另见 [多视角贴图 · 3.3 反投影：从图像写回贴图](/deep-learning/3dgen-texture-mv/#33-反投影从图像写回贴图) |
+| **LSCM** | least squares conformal maps | 按面积加权最小化每个三角形违反 Cauchy-Riemann 方程的平方误差，固定两点后解一个稀疏线性方程组得到 UV；保角，面积失真可能大。 | [UV 和贴图 · 4.2 LSCM：最小二乘共形映射](/deep-learning/uv-texture/#42-lscm最小二乘共形映射) |
+| **图块** | UV chart / island | UV 里连在一起的一块三角形；所有图块打包进一张图就是图集。 | [UV 和贴图 · 4.4 接缝和图块：在哪里切](/deep-learning/uv-texture/#44-接缝和图块在哪里切) |
+| **扩边** | dilation / edge padding | 烘焙后把每个图块的颜色向外扩几个 texel，避免双线性插值、mipmap 和压缩把背景色带进图块；扩 2^L 个 texel 保护前 L 级 mipmap。 | [UV 和贴图 · 5.2 padding（gutter）和 mipmap](/deep-learning/uv-texture/#52-paddinggutter和-mipmap) |
+| **mipmap** |  | 贴图的多级缩小版本，第 L 级每边缩小 2^L 倍，远处的表面用低级别采样。 | [UV 和贴图 · 5.2 padding（gutter）和 mipmap](/deep-learning/uv-texture/#52-paddinggutter和-mipmap) |
+| **法线贴图** | normal map | 把高模的表面法线烘焙进低模的贴图，渲染时代替插值法线，让平的几何表现出凹凸。 | [UV 和贴图 · 6.3 从高模到低模：法线贴图](/deep-learning/uv-texture/#63-从高模到低模法线贴图) |
+| **切线空间** | tangent space | 由法线、沿 u 的切线、沿 v 的副切线组成的局部坐标系；切线空间法线贴图的切线计算要和渲染器一致（MikkTSpace）。 | [UV 和贴图 · 6.4 切线空间](/deep-learning/uv-texture/#64-切线空间) |
 | **CCM** | canonical coordinate map | 每个像素存它对应的表面点在物体坐标系下的三维坐标，与视角无关，作多视角贴图模型的几何条件。 | [多视角贴图 · 3.6 几何条件图](/deep-learning/3dgen-texture-mv/#36-几何条件图) |
 | **PBR** | physically based rendering | 按物理规律计算表面反射的渲染方式；材质用 base color、metallic、roughness 描述，渲染器在任何光照下重新计算颜色。 | [PBR 材质 · 1.2 PBR 是什么，为什么是标准](/deep-learning/3dgen-pbr/#12-pbr-是什么为什么是标准) |
 | **BRDF** | bidirectional reflectance distribution function | 从一个方向来的光有多少被反射到另一个方向；PBR 里写成 Lambert 漫反射加微表面镜面反射。 | [PBR 材质 · 3.2 BRDF：漫反射加镜面反射](/deep-learning/3dgen-pbr/#32-brdf漫反射加镜面反射) |

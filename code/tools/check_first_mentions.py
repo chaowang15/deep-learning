@@ -36,6 +36,7 @@ SHORT = {
     "3dgen-sparse": "稀疏体素篇",
     "3dgen-texture-mv": "多视角贴图篇",
     "3dgen-pbr": "PBR 篇",
+    "uv-texture": "UV 和贴图篇",
 }
 SKIP_POSTS = {"glossary", "generative-models", "ddpm-code-01"}
 
