@@ -21,6 +21,14 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 
 # GPT-2 从零实现：逐模块写出 124M 模型并训练
 
+[LLM 基础](/deep-learning/llm-basics/)讲了 LLM 的整体图景：预测下一个 token、BPE 分词、decoder-only Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）、解码策略。本文把其中的模型完整写出来。对象选的是 OpenAI 2019 年的 **GPT-2** [[1]](#ref-1)，原因有三：
+
+1. **它是现代 LLM 的骨架。** Llama、Qwen 等模型和它的主体结构相同，只替换了位置编码（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）、归一化、激活函数等几个组件。
+2. **权重是公开的。** 自己的实现可以加载官方权重，逐个数字地检验对不对。
+3. **有很好的复现资料。** Andrej Karpathy 的 nanoGPT [[3]](#ref-3)、build-nanogpt [[4]](#ref-4) 和 llm.c [[5]](#ref-5) 从零复现了 GPT-2，本文的代码结构和训练配方主要参考它们。
+
+本文的代码和官方 checkpoint 使用相同的模块名，参数量精确等于 124,439,808。除了模型，还从原始文本开始讲数据怎么准备、一个能训练几天的完整训练脚本需要哪些部分。所有代码在仓库的 [`code/llm/`](https://github.com/chaowang15/deep-learning/tree/main/code/llm)。最后用一个 290 万参数的小配置在 Tiny Shakespeare 上用 CPU 训练，和上一篇的 n-gram 语言模型直接对比。[第 13 节](#13-手写反向传播不用-autograd-训练-gpt)像 llm.c 那样不用 autograd，手写每一层的反向传播，并逐层和 PyTorch 对照。
+
 ## 参考资料
 
 本文主要参考 GPT-2 论文 [[1]](#ref-1) 和 Karpathy 的复现代码 [[3]](#ref-3)[[4]](#ref-4)，训练超参数参考 GPT-3 论文 [[2]](#ref-2)，复现用的数据集见 [[7]](#ref-7)；正文中用 [n] 标注具体出处。
@@ -63,13 +71,7 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 
 ### 1.1 为什么要从零写一个 GPT-2
 
-[LLM 基础](/deep-learning/llm-basics/)讲了 LLM 的整体图景：预测下一个 token、BPE 分词、decoder-only Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）、解码策略。本文把其中的模型完整写出来。对象选的是 OpenAI 2019 年的 **GPT-2** [[1]](#ref-1)，原因有三：
-
-1. **它是现代 LLM 的骨架。** Llama、Qwen 等模型和它的主体结构相同，只替换了位置编码（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）、归一化、激活函数等几个组件。
-2. **权重是公开的。** 自己的实现可以加载官方权重，逐个数字地检验对不对。
-3. **有很好的复现资料。** Andrej Karpathy 的 nanoGPT [[3]](#ref-3)、build-nanogpt [[4]](#ref-4) 和 llm.c [[5]](#ref-5) 从零复现了 GPT-2，本文的代码结构和训练配方主要参考它们。
-
-不过“知道概念”和“写得出来”之间还有一段距离。下一个 token 预测、因果掩码、pre-LN、权重共享，这些概念单独看都不难；但要写成一个真正能训练、结果还能和官方模型对上的程序，必须回答一连串具体的问题：张量在每一步是什么形状，一个线性层怎么同时算出 Q、K、V，初始化用多大的标准差，原始文本怎样变成一个个 batch，官方的权重文件又怎样放进自己的模块。这些问题在概念层面没有答案，只有写出来才会遇到。
+“知道概念”和“写得出来”之间还有一段距离。下一个 token 预测、因果掩码、pre-LN、权重共享，这些概念单独看都不难；但要写成一个真正能训练、结果还能和官方模型对上的程序，必须回答一连串具体的问题：张量在每一步是什么形状，一个线性层怎么同时算出 Q、K、V，初始化用多大的标准差，原始文本怎样变成一个个 batch，官方的权重文件又怎样放进自己的模块。这些问题在概念层面没有答案，只有写出来才会遇到。
 
 所以本文要做的事是：把 LLM 基础里的概念变成**能跑、能加载官方权重**的代码。“写对了”有一个很硬的判据：参数量精确等于 124,439,808，加载官方 checkpoint 后能逐个数字对上。
 
