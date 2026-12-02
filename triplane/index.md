@@ -739,7 +739,7 @@ $$\pi_c$$ 是投影到第 $$c$$ 个平面。相乘的一个好处是可解释：
 - **图像编码**：预训练的 DINO ViT-B/16（见 [ViT 和 CLIP 篇](/deep-learning/vit-clip/)），输入 $$512 \times 512$$ 的图片，输出 1025 个 768 维的 token。
 - **图像到 Triplane 的解码器**：一组可学习的位置 embedding，形状 $$3 \times 32 \times 32$$ 个 token，作为查询；16 层 Transformer，每层先用**交叉注意力**从图像 token 中取信息，再做自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）和 MLP；相机参数（展平的外参加焦距和主点，20 维）通过调制 LayerNorm（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）注入每一层。输出的 token 用一个反卷积层上采样、整理成三个 $$64 \times 64$$、80 通道的平面。
 - **渲染**：一个 10 层、64 宽的 MLP 从三平面特征解码出颜色和密度，体渲染出若干个其他视角的图像，用 MSE 和 LPIPS 损失监督。
-- **规模**：约 5 亿参数，在 Objaverse（见[三维生成全景篇第 7.1 节](/deep-learning/3dgen-overview/#71-数据objaverse-和清洗)） 的合成渲染和 MVImgNet 的真实视频（共约 100 万个物体）上训练，128 张 A100 训练约 3 天；推理一张图约 5 秒 [[7]](#ref-7)。
+- **规模**：约 5 亿参数，在 Objaverse（见[三维生成全景篇第 7.1 节](/deep-learning/3dgen-overview/#71-数据objaverse-和清洗)）的合成渲染和 MVImgNet 的真实视频（共约 100 万个物体）上训练，128 张 A100 训练约 3 天；推理一张图约 5 秒 [[7]](#ref-7)。
 
 **Instant3D** [[8]](#ref-8) 把它用于文本到三维：先微调一个文生图扩散模型，让它一次生成一张 $$2 \times 2$$ 的图，四格是同一个物体的四个固定视角；再用一个 LRM 式的稀疏视角重建 Transformer（相机信息改为注入图像编码器）从这四张图输出 Triplane。整个过程约 20 秒，比基于分数蒸馏、逐个优化的方法快两个数量级 [[8]](#ref-8)。
 
