@@ -56,9 +56,9 @@ This post mainly follows DreamFusion [[1]](#ref-1), ProlificDreamer [[3]](#ref-3
 - <a id="ref-20"></a>**[20] TRELLIS.2**: Jianfeng Xiang et al. *Native and Compact Structured Latents for 3D Generation*. CVPR 2026. [arXiv:2512.14692](https://arxiv.org/abs/2512.14692).
 - <a id="ref-21"></a>**[21] threestudio**: Yuan-Chen Guo et al. *threestudio: A unified framework for 3D content generation*. 2023. [github.com/threestudio-project/threestudio](https://github.com/threestudio-project/threestudio). Open-source reimplementations of DreamFusion, Magic3D, ProlificDreamer and other optimization methods.
 
-## Background
+## 0. Roadmap
 
-This section describes the problem 3D generation tries to solve, why it is hard and how the field is organized, then explains what the SDS in the title is and why it matters, and finally uses a worked example and a short runnable program to show what it actually does.
+@@ROADMAP@@
 
 ### Prerequisites
 
@@ -70,7 +70,11 @@ This section describes the problem 3D generation tries to solve, why it is hard 
 - **Cameras**: intrinsics, extrinsics and camera poses on a sphere, see [the 3D basics post, Section 5](/deep-learning/3d-basics/#5-相机模型).
 - **LoRA**: VSD fits the rendering distribution of the current 3D objects with a LoRA, see [the LoRA post](/deep-learning/lora/).
 
-### What 3D asset generation has to deliver
+## 1. Background
+
+@@CH1INTRO@@
+
+### 1.1 What kind of 3D asset we want
 
 The input is a text prompt (text-to-3D) or a photo of an object (image-to-3D). The output is a **3D asset that can be used as is**. In game, film and avatar pipelines, "usable" usually means:
 
@@ -80,15 +84,67 @@ The input is a text prompt (text-to-3D) or a photo of an object (image-to-3D). T
 
 A NeRF or a cloud of 3D Gaussians that renders well from some angles is still far from this. Its geometry is implicit or a set of discrete points, turning it into a mesh takes an extra step (the topic of post 2 in this series), its appearance has lighting mixed in, and it has no UVs. Part of the work in 3D generation is about "does it look right", and part is about closing the gap between "looks right" and "usable".
 
-### Why it is harder than image generation
+### 1.2 Why it is harder than image generation
 
-**Little data, and messy data.** LAION-5B, used to train Stable Diffusion (see [the Stable Diffusion post](/deep-learning/en/stable-diffusion/)), has about 5.85 billion image-text pairs. The largest public 3D dataset, Objaverse, has about 818K objects [[16]](#ref-16), and its extension Objaverse-XL about 10.2 million [[17]](#ref-17): two to three orders of magnitude less. The quality of 3D data is also very uneven: lots of scans, whole scenes, untextured gray models, low-poly toys and duplicates. After cleaning, typically only a few hundred thousand to two million objects are good enough to train a generative model (Section 6.1).
+**Little data, and messy data.** LAION-5B, used to train Stable Diffusion (see [the Stable Diffusion post](/deep-learning/en/stable-diffusion/)), has about 5.85 billion image-text pairs. The largest public 3D dataset, Objaverse, has about 818K objects [[16]](#ref-16), and its extension Objaverse-XL about 10.2 million [[17]](#ref-17): two to three orders of magnitude less. The quality of 3D data is also very uneven: lots of scans, whole scenes, untextured gray models, low-poly toys and duplicates. After cleaning, typically only a few hundred thousand to two million objects are good enough to train a generative model (Section 7.1).
 
 **No single representation.** An image is a pixel grid, but 3D has many representations: meshes (with a variable number of vertices and faces, i.e. an irregular graph), point clouds, voxels, SDFs, NeRFs, 3D Gaussians, triplanes... None of them is regular, compact and directly usable all at once. Neural networks are good at regular tensors, and a mesh is the least regular of all. So every line of work first has to decide which representation to generate in.
 
-**The output has to be usable, so the bar is higher.** An image only needs to look right from one viewpoint. A 3D object has to look right from every viewpoint, its back and interior must not break, and it has to meet the engineering requirements of the previous subsection. Image generation has widely accepted metrics such as FID (see [the evaluation metrics post](/deep-learning/en/metrics/)); 3D generation still does not (Section 6.2).
+**The output has to be usable, so the bar is higher.** An image only needs to look right from one viewpoint. A 3D object has to look right from every viewpoint, its back and interior must not break, and it has to meet the engineering requirements of the previous subsection. Image generation has widely accepted metrics such as FID (see [the evaluation metrics post](/deep-learning/en/metrics/)); 3D generation still does not (Section 7.2).
 
-### The field at a glance
+### 1.3 The naive ideas and why they fall short
+
+@@NEW13@@
+
+### 1.4 The key idea: a 2D model as the judge
+
+SDS stands for **Score Distillation Sampling**. It was introduced by Google's DreamFusion [[1]](#ref-1) in September 2022. It is not a model and not a 3D representation but **a loss (more precisely, a gradient)**: it lets a diffusion model that only generates 2D images provide a "which way to change" signal to any differentiable 3D representation. With it, DreamFusion did text-to-3D for the first time without any 3D training data.
+
+**The problem it solves.** By 2022 there were text-to-image diffusion models trained on billions of images, but no text–3D data of comparable scale. DreamFusion starts from a simple criterion: if a 3D object is "a corgi", then a photo of it from any angle should look like "a corgi" to a text-to-image model. The question becomes: can we use the text-to-image model as a **judge** that looks only at rendered 2D images and tells us how to change the 3D object?
+
+**How the judge gives a direction.** A diffusion model does not output a score for "how much this looks like a corgi". It does exactly one thing: given a noisy image, predict the noise in it. SDS uses exactly that. Add a known noise $$\epsilon$$ to the render $$x$$ to get $$x_t = \alpha_t x + \sigma_t\epsilon$$, and give it to the frozen diffusion model, which predicts the noise $$\hat\epsilon$$. Predicting the noise is equivalent to guessing the clean image, $$\hat x_0 = (x_t - \sigma_t\hat\epsilon)/\alpha_t$$; substituting gives
+
+$$
+\hat\epsilon - \epsilon = \frac{\alpha_t}{\sigma_t}\,\big(x - \hat x_0\big)
+$$
+
+In other words, $$\hat\epsilon - \epsilon$$ is proportional to the difference between "the current render" and "what the model thinks this image should look like". If the render already looks like a corgi, the model's guess is close to it and the difference is near 0; if not, the difference points at what needs to change. SDS uses this difference as the gradient of the render and backpropagates it only through the differentiable renderer into the 3D parameters $$\theta$$; the diffusion model itself is neither differentiated nor updated:
+
+$$
+\nabla_\theta\mathcal L_{\text{SDS}} = \mathbb E_{t, \epsilon, c}\Big[\omega(t)\,\big(\hat\epsilon_\phi(x_t; y, t) - \epsilon\big)\,\frac{\partial x}{\partial\theta}\Big]
+$$
+
+Here $$c$$ is a random camera, $$y$$ the prompt, $$t$$ a random noise level and $$\omega(t)$$ a weight per noise level (all notation is in [Section 2](#sec-2)). Each step uses a new camera and new noise; after tens of thousands of steps the 3D object "passes the judge" from every angle. The pipeline figure is in Section 3.1, and Sections 3.2–3.3 derive why the diffusion model need not be differentiated.
+
+**The three words in the name.**
+
+- **Score**: the score function (see [the math foundations post, Section 9.1](/deep-learning/en/math-foundation/#91-definition)) $$\nabla_x\log p(x)$$, the direction in which the image's probability density increases fastest. Predicted noise and score differ only by a factor ($$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t$$, see Prerequisites), so the direction SDS uses is essentially the score given by the diffusion model.
+- **Distillation**: transferring what one model has learned into something else. Usual knowledge distillation trains a small network to imitate a large one; in SDS the "student" is not a network but a 3D object (for example the weights of a NeRF): the 2D model's knowledge of "what a corgi looks like" is poured into the object step by step. DreamFusion calls this probability density distillation (Section 3.3).
+- **Sampling**: DreamFusion hoped the optimized 3D object would be like a sample drawn from the diffusion model's distribution, only in 3D. The word is actually inaccurate: Sections 3.3–3.5 show that SDS seeks a mode of the distribution rather than truly sampling from it. That is the root of its over-saturated colors and poor diversity, and it is what VSD sets out to fix.
+
+**How it differs from ordinary diffusion sampling.**
+
+| | Ordinary diffusion sampling (DDPM, DDIM, ...) | SDS |
+|---|---|---|
+| What is updated | The image (or latent) itself | The 3D parameters $$\theta$$; the image is always their render |
+| Each step | Denoise $$x_t$$ to a lower noise level, starting from pure noise and going through all levels | Draw a random noise level and fresh noise; there is no "start from pure noise" |
+| Diffusion model | Frozen, forward pass only | Frozen, forward pass only, and no backpropagation through it |
+| Result | One image | A 3D object whose renders look like the prompt from every angle |
+| Time | Seconds to tens of seconds | Tens of minutes to hours per object |
+
+**Why it is in the title.**
+
+1. **It is where the field started.** It was the first demonstration that 2D image priors alone can generate 3D, and the work in line ① (Magic3D, VSD and others) all improves on it.
+2. **It is a general tool.** Any differentiably renderable representation (NeRF, mesh, 3D Gaussians) and any 2D diffusion model can be plugged in. It was later used for 3D Gaussian generation, texture refinement and 3D editing, and the same idea was extended to distilling multi-step diffusion models into one-step generators (DMD, at the end of Section 3.8).
+3. **The problems it exposed shaped the later lines.** Over-saturation, the multi-faced Janus problem and the long per-object optimization led to VSD, multi-view diffusion and feed-forward reconstruction respectively (Sections 3.5–3.9 and 4–5). Understanding why SDS falls short is what makes each later generation of methods make sense.
+
+Next, a hand computation in 1D shows what this direction looks like concretely.
+
+### 1.5 Where the idea ran into trouble, and the lines that followed
+
+@@NEW15@@
+
+### 1.6 The field at a glance
 
 Grouping the 2022–2026 work by "how it uses priors and which representation it generates in" gives roughly five lines of work (figure below). The first three are covered in this post, the last two in later posts of this series.
 
@@ -103,20 +159,20 @@ Grouping the 2022–2026 work by "how it uses priors and which representation it
   <rect x="323" y="52" width="80" height="28" rx="5" fill="#ffffff" stroke="#c2410c"/><text x="363" y="70" text-anchor="middle">Magic3D</text>
   <rect x="423" y="52" width="170" height="28" rx="5" fill="#ffffff" stroke="#c2410c"/><text x="508" y="70" text-anchor="middle">ProlificDreamer (VSD)</text>
   <path d="M303 66 L321 66" stroke="#475467" marker-end="url(#g3a)"/><path d="M403 66 L421 66" stroke="#475467" marker-end="url(#g3a)"/>
-  <text x="655" y="63" class="sm">No 3D data; slow</text><text x="655" y="79" class="acc">Section 2</text>
+  <text x="655" y="63" class="sm">No 3D data; slow</text><text x="655" y="79" class="acc">Section 3</text>
   <rect x="8" y="110" width="804" height="44" rx="6" fill="#eef4ff" stroke="#b2ccff"/>
   <text x="18" y="129" class="lab">② Multi-view</text><text x="18" y="145" class="sm">diffusion · 2023–24</text>
   <rect x="165" y="118" width="80" height="28" rx="5" fill="#ffffff" stroke="#2f5d8a"/><text x="205" y="136" text-anchor="middle">Zero123</text>
   <rect x="265" y="118" width="160" height="28" rx="5" fill="#ffffff" stroke="#2f5d8a"/><text x="345" y="136" text-anchor="middle">Zero123++ · MVDream</text>
   <rect x="445" y="118" width="180" height="28" rx="5" fill="#ffffff" stroke="#2f5d8a"/><text x="535" y="136" text-anchor="middle">SyncDreamer · Wonder3D</text>
   <path d="M245 132 L263 132" stroke="#475467" marker-end="url(#g3a)"/><path d="M425 132 L443 132" stroke="#475467" marker-end="url(#g3a)"/>
-  <text x="655" y="129" class="sm">Fine-tuned 2D diffusion</text><text x="655" y="145" class="acc">Section 3</text>
+  <text x="655" y="129" class="sm">Fine-tuned 2D diffusion</text><text x="655" y="145" class="acc">Section 4</text>
   <rect x="8" y="176" width="804" height="44" rx="6" fill="#ecfdf3" stroke="#a6e9c5"/>
   <text x="18" y="195" class="lab">③ Feed-forward</text><text x="18" y="211" class="sm">recon. · 2023–24</text>
   <rect x="265" y="184" width="140" height="28" rx="5" fill="#ffffff" stroke="#15803d"/><text x="335" y="202" text-anchor="middle">LRM · Instant3D</text>
   <rect x="425" y="184" width="200" height="28" rx="5" fill="#ffffff" stroke="#15803d"/><text x="525" y="202" text-anchor="middle">InstantMesh · LGM · CRM</text>
   <path d="M405 198 L423 198" stroke="#475467" marker-end="url(#g3a)"/>
-  <text x="655" y="195" class="sm">Mesh / 3DGS in seconds</text><text x="655" y="211" class="acc">Section 4</text>
+  <text x="655" y="195" class="sm">Mesh / 3DGS in seconds</text><text x="655" y="211" class="acc">Section 5</text>
   <rect x="8" y="242" width="804" height="76" rx="6" fill="#f4f3ff" stroke="#d9d6fe"/>
   <text x="18" y="261" class="lab">④ Native 3D latents</text><text x="18" y="277" class="sm">2023–2026</text>
   <rect x="165" y="248" width="120" height="28" rx="5" fill="#ffffff" stroke="#6941c6"/><text x="225" y="266" text-anchor="middle">3DShape2VecSet</text>
@@ -155,15 +211,15 @@ Grouping the 2022–2026 work by "how it uses priors and which representation it
 
 What each line of work does:
 
-1. **Distillation by optimization** (Section 2): with no 3D data, borrow a trained text-to-image diffusion model as a "judge". Randomly initialize a NeRF for one object, render it from a random viewpoint, let the diffusion model say "how this render should change to look more like what the prompt describes", and backpropagate (see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd)) that direction into the NeRF parameters. Representative work: SDS from DreamFusion [[1]](#ref-1) (explained in "What SDS is" below), the coarse-to-fine Magic3D [[2]](#ref-2) and VSD, which treats the 3D parameters as a distribution [[3]](#ref-3). Each object is optimized from scratch for tens of minutes to hours.
-2. **Multi-view diffusion** (Section 3): fine-tune a 2D diffusion model on Objaverse renders so it learns "given an image and a camera pose, draw what you would see from there" (Zero123 [[5]](#ref-5)), then go further and generate several views of the same object at once and make them agree (Zero123++, MVDream, SyncDreamer, Wonder3D).
-3. **Feed-forward reconstruction** (Section 4): train a large network that takes one or a few images and outputs a 3D representation in a single forward pass (LRM [[10]](#ref-10)). Chained after line 2, this is the most popular pipeline of 2023–2024: first generate a few views with a multi-view diffusion model, then get a mesh or 3D Gaussians from a reconstruction network in a few seconds (Instant3D, InstantMesh, LGM, CRM).
-4. **Native 3D latents** (introduced in Section 5, covered in detail in posts 3 and 4 of this series): once the data has been cleaned down to hundreds of thousands or millions of usable assets, train directly on 3D data. First compress shapes into a latent with a VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#4-the-vae-derivation)), then train a DiT on the latent (diffusion or flow matching, see [the DiT post, Section 2](/deep-learning/en/dit/#2-overall-structure-and-forward-pass)). Depending on the shape of the latent, it splits into vecset (a set of vectors without coordinates) and sparse voxels.
+1. **Distillation by optimization** (Section 3): with no 3D data, borrow a trained text-to-image diffusion model as a "judge". Randomly initialize a NeRF for one object, render it from a random viewpoint, let the diffusion model say "how this render should change to look more like what the prompt describes", and backpropagate (see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd)) that direction into the NeRF parameters. Representative work: SDS from DreamFusion [[1]](#ref-1) (explained in "What SDS is" below), the coarse-to-fine Magic3D [[2]](#ref-2) and VSD, which treats the 3D parameters as a distribution [[3]](#ref-3). Each object is optimized from scratch for tens of minutes to hours.
+2. **Multi-view diffusion** (Section 4): fine-tune a 2D diffusion model on Objaverse renders so it learns "given an image and a camera pose, draw what you would see from there" (Zero123 [[5]](#ref-5)), then go further and generate several views of the same object at once and make them agree (Zero123++, MVDream, SyncDreamer, Wonder3D).
+3. **Feed-forward reconstruction** (Section 5): train a large network that takes one or a few images and outputs a 3D representation in a single forward pass (LRM [[10]](#ref-10)). Chained after line 2, this is the most popular pipeline of 2023–2024: first generate a few views with a multi-view diffusion model, then get a mesh or 3D Gaussians from a reconstruction network in a few seconds (Instant3D, InstantMesh, LGM, CRM).
+4. **Native 3D latents** (introduced in Section 6, covered in detail in posts 3 and 4 of this series): once the data has been cleaned down to hundreds of thousands or millions of usable assets, train directly on 3D data. First compress shapes into a latent with a VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#4-the-vae-derivation)), then train a DiT on the latent (diffusion or flow matching, see [the DiT post, Section 2](/deep-learning/en/dit/#2-overall-structure-and-forward-pass)). Depending on the shape of the latent, it splits into vecset (a set of vectors without coordinates) and sparse voxels.
 5. **Autoregressive meshes** (post 6 of this series): write the vertices and faces of a mesh as a token sequence and generate them one by one with a GPT-style model, which gives low face counts and clean, artist-like edge flow. Today it is mostly used as a "retopologizer" that rebuilds the topology of the dense meshes produced by line 4.
 
 The relation between texture and geometry is another dimension: you can generate an untextured model first and texture it afterwards (texturing is itself a generation problem, usually solved with geometry-conditioned multi-view diffusion), or generate geometry and appearance together in one 3D representation.
 
-### How this series is organized
+### 1.7 How the series and this post are organized
 
 | Post | Topic | Main content |
 |---|---|---|
@@ -176,112 +232,9 @@ The relation between texture and geometry is another dimension: you can generate
 
 The later posts are not written yet, so this post refers to them only as "post N of this series".
 
-### What SDS is
+@@READEND@@
 
-SDS stands for **Score Distillation Sampling**. It was introduced by Google's DreamFusion [[1]](#ref-1) in September 2022. It is not a model and not a 3D representation but **a loss (more precisely, a gradient)**: it lets a diffusion model that only generates 2D images provide a "which way to change" signal to any differentiable 3D representation. With it, DreamFusion did text-to-3D for the first time without any 3D training data.
-
-**The problem it solves.** By 2022 there were text-to-image diffusion models trained on billions of images, but no text–3D data of comparable scale. DreamFusion starts from a simple criterion: if a 3D object is "a corgi", then a photo of it from any angle should look like "a corgi" to a text-to-image model. The question becomes: can we use the text-to-image model as a **judge** that looks only at rendered 2D images and tells us how to change the 3D object?
-
-**How the judge gives a direction.** A diffusion model does not output a score for "how much this looks like a corgi". It does exactly one thing: given a noisy image, predict the noise in it. SDS uses exactly that. Add a known noise $$\epsilon$$ to the render $$x$$ to get $$x_t = \alpha_t x + \sigma_t\epsilon$$, and give it to the frozen diffusion model, which predicts the noise $$\hat\epsilon$$. Predicting the noise is equivalent to guessing the clean image, $$\hat x_0 = (x_t - \sigma_t\hat\epsilon)/\alpha_t$$; substituting gives
-
-$$
-\hat\epsilon - \epsilon = \frac{\alpha_t}{\sigma_t}\,\big(x - \hat x_0\big)
-$$
-
-In other words, $$\hat\epsilon - \epsilon$$ is proportional to the difference between "the current render" and "what the model thinks this image should look like". If the render already looks like a corgi, the model's guess is close to it and the difference is near 0; if not, the difference points at what needs to change. SDS uses this difference as the gradient of the render and backpropagates it only through the differentiable renderer into the 3D parameters $$\theta$$; the diffusion model itself is neither differentiated nor updated:
-
-$$
-\nabla_\theta\mathcal L_{\text{SDS}} = \mathbb E_{t, \epsilon, c}\Big[\omega(t)\,\big(\hat\epsilon_\phi(x_t; y, t) - \epsilon\big)\,\frac{\partial x}{\partial\theta}\Big]
-$$
-
-Here $$c$$ is a random camera, $$y$$ the prompt, $$t$$ a random noise level and $$\omega(t)$$ a weight per noise level (all notation is in [Section 1](#1-notation)). Each step uses a new camera and new noise; after tens of thousands of steps the 3D object "passes the judge" from every angle. The pipeline figure is in Section 2.1, and Sections 2.2–2.3 derive why the diffusion model need not be differentiated.
-
-**The three words in the name.**
-
-- **Score**: the score function (see [the math foundations post, Section 9.1](/deep-learning/en/math-foundation/#91-definition)) $$\nabla_x\log p(x)$$, the direction in which the image's probability density increases fastest. Predicted noise and score differ only by a factor ($$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t$$, see Prerequisites), so the direction SDS uses is essentially the score given by the diffusion model.
-- **Distillation**: transferring what one model has learned into something else. Usual knowledge distillation trains a small network to imitate a large one; in SDS the "student" is not a network but a 3D object (for example the weights of a NeRF): the 2D model's knowledge of "what a corgi looks like" is poured into the object step by step. DreamFusion calls this probability density distillation (Section 2.3).
-- **Sampling**: DreamFusion hoped the optimized 3D object would be like a sample drawn from the diffusion model's distribution, only in 3D. The word is actually inaccurate: Sections 2.3–2.4 show that SDS seeks a mode of the distribution rather than truly sampling from it. That is the root of its over-saturated colors and poor diversity, and it is what VSD sets out to fix.
-
-**How it differs from ordinary diffusion sampling.**
-
-| | Ordinary diffusion sampling (DDPM, DDIM, ...) | SDS |
-|---|---|---|
-| What is updated | The image (or latent) itself | The 3D parameters $$\theta$$; the image is always their render |
-| Each step | Denoise $$x_t$$ to a lower noise level, starting from pure noise and going through all levels | Draw a random noise level and fresh noise; there is no "start from pure noise" |
-| Diffusion model | Frozen, forward pass only | Frozen, forward pass only, and no backpropagation through it |
-| Result | One image | A 3D object whose renders look like the prompt from every angle |
-| Time | Seconds to tens of seconds | Tens of minutes to hours per object |
-
-**Why it is in the title.**
-
-1. **It is where the field started.** It was the first demonstration that 2D image priors alone can generate 3D, and the work in line ① (Magic3D, VSD and others) all improves on it.
-2. **It is a general tool.** Any differentiably renderable representation (NeRF, mesh, 3D Gaussians) and any 2D diffusion model can be plugged in. It was later used for 3D Gaussian generation, texture refinement and 3D editing, and the same idea was extended to distilling multi-step diffusion models into one-step generators (DMD, at the end of Section 2.7).
-3. **The problems it exposed shaped the later lines.** Over-saturation, the multi-faced Janus problem and the long per-object optimization led to VSD, multi-view diffusion and feed-forward reconstruction respectively (Sections 2.4–2.8 and 3–4). Understanding why SDS falls short is what makes each later generation of methods make sense.
-
-Next, a hand computation in 1D shows what this direction looks like concretely.
-
-### Worked example: one SDS step
-
-Here is one SDS update computed by hand in 1D; Section 2.2 derives it formally. Let the "data distribution" be a Gaussian $$p_0 = \mathcal N(2, 0.5^2)$$ and assume the diffusion model is exact. The "3D parameter" to optimize is a single number $$\theta$$, and the "renderer" is the identity $$x = g(\theta) = \theta$$. Currently $$\theta = 0$$.
-
-1. **Sample a time and noise**: take a $$t$$ with $$\alpha_t = 0.8,\ \sigma_t = 0.6$$ (so $$\alpha_t^2 + \sigma_t^2 = 1$$) and noise $$\epsilon = 0.5$$.
-2. **Add noise**: $$x_t = \alpha_t\theta + \sigma_t\epsilon = 0 + 0.3 = 0.3$$.
-3. **What the diffusion model predicts**: the noisy distribution is $$p_t = \mathcal N(\alpha_t \cdot 2,\ \alpha_t^2 \cdot 0.25 + \sigma_t^2) = \mathcal N(1.6, 0.52)$$, its score is $$-(0.3 - 1.6)/0.52 = 2.5$$, so the predicted noise is $$\hat\epsilon = -\sigma_t \times 2.5 = -1.5$$.
-4. **SDS gradient**: $$\alpha_t(\hat\epsilon - \epsilon) = 0.8 \times (-1.5 - 0.5) = -1.6$$. Gradient descent increases $$\theta$$; with learning rate 0.1 one step takes it to $$0.16$$, toward the data mean 2.
-5. **Expectation over the noise**: $$\hat\epsilon$$ is linear in $$x_t$$, so $$\mathbb E_\epsilon[\hat\epsilon] = \sigma_t\alpha_t(\theta - 2)/0.52 = -1.846$$, while $$\mathbb E[\epsilon] = 0$$. The expected gradient is $$0.8 \times (-1.846) = -1.477$$, proportional to $$\theta - 2$$. This holds for every $$t$$, so the fixed point of SDS is $$\theta = 2$$.
-
-The last step is the key: **SDS pushes $$\theta$$ to the peak of the distribution instead of drawing a sample from it**. The data has a standard deviation of 0.5, but wherever you start and however long you run, SDS returns the same point, 2. With a multimodal distribution it lands on one of the modes; this is the mode seeking of Section 2.4.
-
-### A minimal runnable example
-
-Here is the same computation in NumPy, with a two-mode distribution $$p(x \mid y) = 0.7\,\mathcal N(-1, 0.3^2) + 0.3\,\mathcal N(2, 0.3^2)$$ and SDS run separately from 11 different starting values:
-
-```python
-import numpy as np
-
-mu, pi, s = np.array([-1.0, 2.0]), np.array([0.7, 0.3]), 0.3   # p(x | y): two modes
-
-
-def eps_hat(x, a, sig):
-    # an exact "diffusion model": ε̂ = −σ ∇log p_t(x); each mode of p_t is N(a μ_k, a² s² + σ²)
-    var = a[:, None] ** 2 * s ** 2 + sig[:, None] ** 2
-    d = x[:, None] - a[:, None] * mu
-    logc = np.log(pi) - d ** 2 / (2 * var) - 0.5 * np.log(var)
-    r = np.exp(logc - logc.max(1, keepdims=True))
-    r /= r.sum(1, keepdims=True)                             # posterior prob. of each mode
-    return sig * (r * d / var).sum(1)
-
-
-rng = np.random.default_rng(0)
-theta = np.linspace(-2.0, 3.0, 11)          # 11 independent "3D objects", each running SDS
-for k in range(3000):
-    t = rng.uniform(0.02, 0.98, theta.shape)
-    a, sig = np.cos(np.pi * t / 2), np.sin(np.pi * t / 2)
-    eps = rng.standard_normal(theta.shape)
-    x_t = a * theta + sig * eps                              # render and add noise
-    grad = a * (eps_hat(x_t, a, sig) - eps)                  # SDS gradient
-    theta -= 0.02 * (0.05 ** (k / 3000)) * grad
-print(theta.round(2))
-# [-0.89 -0.86 -0.91 -0.91 -0.92 -0.93  1.74  1.77  1.72  1.71  1.74]
-```
-
-All 11 starting values collapse onto two points: 6 on the left and 5 on the right, while the true weights are 0.7 and 0.3 and each mode has a width of 0.3. Which mode a run lands in depends only on which "basin" it starts in, not on the weights of the modes. Both points are also pulled slightly toward the middle ($$-0.9$$ instead of $$-1$$, $$1.74$$ instead of $$2$$); Section 2.4 explains that this comes from the very noisy time steps smoothing the two modes together. The full 2D experiment is in [Section 8](#8-experiments), and the code is in [`code/3dgen/`](https://github.com/chaowang15/deep-learning/blob/main/code/3dgen/).
-
-## 0. Roadmap
-
-| Section | Content | Key points |
-|---|---|---|
-| [1](#1-notation) | Notation | The renderer $$g(\theta, c)$$, diffusion notation, the two ways of writing CFG |
-| [2](#2-line-1-distilling-3d-out-of-a-2d-diffusion-model) | Line 1: distillation by optimization | Deriving SDS; it is the gradient of a reverse KL; large CFG, mode seeking, over-saturation; the Janus problem; Magic3D; how VSD relates to SDS |
-| [3](#3-line-2-multi-view-diffusion) | Line 2: multi-view diffusion | Zero123's camera conditioning; tiling and cross-view attention; SyncDreamer's 3D feature volume; Wonder3D's normals; where consistency comes from |
-| [4](#4-line-3-feed-forward-reconstruction) | Line 3: feed-forward reconstruction | LRM recap; InstantMesh, LGM, CRM; where the errors of two-stage pipelines come from |
-| [5](#5-why-the-field-moved-to-native-3d-latents) | Why the field moved to native 3D latents | The ceiling of two-stage pipelines; vecset and sparse voxels; textures, autoregressive meshes; a comparison of the five lines |
-| [6](#6-data-and-evaluation) | Data and evaluation | Objaverse and cleaning; common metrics and their limits |
-| [7](#7-implementation-sds-and-vsd-on-a-2d-toy) | Implementation | An analytic diffusion prior, SDS, particle VSD, code checks |
-| [8](#8-experiments) | Experiments | CFG and diversity on a 2D toy; design of a GPU image-to-3D experiment (results pending) |
-| [9–11](#9-summary) | Summary, self-check, key takeaways | |
-
-## 1. Notation
+## 2. Notation
 
 | Symbol | Meaning | Code variable | Shape |
 |---|---|---|---|
@@ -304,9 +257,9 @@ A few notes:
 - **Converting CFG.** DreamFusion writes $$(1+\omega)\hat\epsilon_c - \omega\hat\epsilon_u$$ with $$\omega = 100$$, which is $$w = 101$$ in the site convention; ProlificDreamer's 7.5 uses the Stable Diffusion convention, which is the site's $$w = 7.5$$. All specific values in this post are converted to the site convention; the off-by-one does not change any conclusion.
 - **Time.** The papers use discrete time steps; this post follows the site's continuous convention $$t \in [0, 1]$$, and the toy experiment uses a cosine noise schedule (see [the DDPM-from-scratch post, Section 3](/deep-learning/en/ddpm-from-scratch/#3-noise-schedule)) $$\alpha_t = \cos(\pi t/2)$$, $$\sigma_t = \sin(\pi t/2)$$.
 
-## 2. Line 1: distilling 3D out of a 2D diffusion model
+## 3. Line 1: distilling 3D out of a 2D diffusion model
 
-### 2.1 The setup
+### 3.1 The setup
 
 DreamFusion [[1]](#ref-1) tackles text-to-3D with no 3D data at all; all it has is a text-to-image diffusion model trained on billions of images (the $$64 \times 64$$ base model of Imagen). The idea: a good 3D object, rendered from any angle, should give an image that this diffusion model considers "a picture of what the prompt describes". So:
 
@@ -343,7 +296,7 @@ The diffusion model never changes; only the 3D object does. This is completely d
 <figcaption>One SDS iteration. Render an image and add noise; the frozen diffusion model predicts the noise. The predicted noise minus the noise that was actually added is the direction in which the image should change (red dashed line). It flows back to the 3D parameters only through the renderer's Jacobian, with no backpropagation through the diffusion U-Net.</figcaption>
 </figure>
 
-### 2.2 Deriving SDS
+### 3.2 Deriving SDS
 
 The most direct idea: a diffusion model is trained to minimize "the error in predicting the noise", so treat the render as training data and minimize the same loss with respect to the 3D parameters:
 
@@ -376,7 +329,7 @@ In code, $$\hat\epsilon_\phi - \epsilon$$ is computed under `no_grad`, treated a
 
 Why subtract $$\epsilon$$ from $$\hat\epsilon_\phi$$? $$\epsilon$$ does not depend on $$\theta$$ and has zero mean, so $$\mathbb E[\epsilon\,\partial x/\partial\theta] = 0$$ and subtracting it does not change the expected direction. But $$\hat\epsilon_\phi$$ is highly correlated with $$\epsilon$$ (the model is trying to predict it), so subtracting it cuts the variance a lot. DreamFusion explains it as a control variate [[1]](#ref-1): $$\hat\epsilon_\phi$$ alone is a signal that "contains structure but has very high variance"; after subtracting the injected noise, what is left is "the structure the model wants to add".
 
-### 2.3 What SDS optimizes: a reverse KL
+### 3.3 What SDS optimizes: a reverse KL
 
 Dropping the U-Net Jacobian sounds like a crude approximation, but it is not: Eq. (3) is the **exact** gradient of a KL divergence (see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence)). Let $$q(x_t \mid x) = \mathcal N(\alpha_t x, \sigma_t^2 I)$$ be the distribution of the noised render $$x$$, and let $$p_\phi(x_t; y, t)$$ be the distribution the diffusion model represents at time $$t$$. DreamFusion shows that [[1]](#ref-1)
 
@@ -397,11 +350,23 @@ So the real reason for dropping the U-Net Jacobian is that Eq. (1) was never wha
 
 Eq. (4) also explains how SDS behaves. The expectation of the KL is taken under $$q$$, so this is a **reverse KL** (see [the math foundations post, Section 6.3](/deep-learning/en/math-foundation/#63-forward-kl-versus-reverse-kl)). Moreover, $$q$$ is a Gaussian centered at $$\alpha_t x$$ with a **fixed** width $$\sigma_t$$; only its center can move. Minimizing the KL is the same as maximizing $$\mathbb E_{q}[\log p_\phi(x_t)]$$: it pushes the render to a local maximum of a "smoothed log density". Compare with [Langevin dynamics](/deep-learning/en/math-foundation/#92-langevin-sampling-sampling-with-only-the-score): each step also follows the score, but adds random noise, so it ends up with **samples**. SDS has no such term, so it ends up at **peaks**. This is the conclusion of the worked example in the background ($$\theta$$ always converges to 2), and the root of the problems below.
 
-### 2.4 Why it needs large CFG: mode seeking and over-saturation
+### 3.4 Worked example: one SDS step in 1D
+
+Here is one SDS update computed by hand in 1D; Section 3.2 derives it formally. Let the "data distribution" be a Gaussian $$p_0 = \mathcal N(2, 0.5^2)$$ and assume the diffusion model is exact. The "3D parameter" to optimize is a single number $$\theta$$, and the "renderer" is the identity $$x = g(\theta) = \theta$$. Currently $$\theta = 0$$.
+
+1. **Sample a time and noise**: take a $$t$$ with $$\alpha_t = 0.8,\ \sigma_t = 0.6$$ (so $$\alpha_t^2 + \sigma_t^2 = 1$$) and noise $$\epsilon = 0.5$$.
+2. **Add noise**: $$x_t = \alpha_t\theta + \sigma_t\epsilon = 0 + 0.3 = 0.3$$.
+3. **What the diffusion model predicts**: the noisy distribution is $$p_t = \mathcal N(\alpha_t \cdot 2,\ \alpha_t^2 \cdot 0.25 + \sigma_t^2) = \mathcal N(1.6, 0.52)$$, its score is $$-(0.3 - 1.6)/0.52 = 2.5$$, so the predicted noise is $$\hat\epsilon = -\sigma_t \times 2.5 = -1.5$$.
+4. **SDS gradient**: $$\alpha_t(\hat\epsilon - \epsilon) = 0.8 \times (-1.5 - 0.5) = -1.6$$. Gradient descent increases $$\theta$$; with learning rate 0.1 one step takes it to $$0.16$$, toward the data mean 2.
+5. **Expectation over the noise**: $$\hat\epsilon$$ is linear in $$x_t$$, so $$\mathbb E_\epsilon[\hat\epsilon] = \sigma_t\alpha_t(\theta - 2)/0.52 = -1.846$$, while $$\mathbb E[\epsilon] = 0$$. The expected gradient is $$0.8 \times (-1.846) = -1.477$$, proportional to $$\theta - 2$$. This holds for every $$t$$, so the fixed point of SDS is $$\theta = 2$$.
+
+The last step is the key: **SDS pushes $$\theta$$ to the peak of the distribution instead of drawing a sample from it**. The data has a standard deviation of 0.5, but wherever you start and however long you run, SDS returns the same point, 2. With a multimodal distribution it lands on one of the modes; this is the mode seeking of Section 3.5.
+
+### 3.5 Why it needs large CFG: mode seeking and over-saturation
 
 DreamFusion uses CFG $$w = 101$$ (the paper's $$\omega = 100$$), an order of magnitude more than the 5–10 common in image sampling. Its appendix ablation shows that with small CFG the results are over-smoothed and blurry [[1]](#ref-1). Why?
 
-**Small CFG: pulled toward the "average image".** The image distribution $$p(x \mid y)$$ for a prompt is extremely broad: "a dog" can be any breed, pose or background. At each time step $$t$$, SDS looks for the peak of a smoothed density, and the larger $$t$$, the stronger the smoothing: at high noise, $$p_t$$ has essentially one peak, located near the average of all images. Averaged over all $$t$$, the gradients from large $$t$$ keep pulling the render toward the "average image", which is blurry. A 3D object also has to satisfy all viewpoints at once, and different viewpoints and noise draws point toward different samples, so the average is even blurrier. In the 1D example in the background, both points were pulled slightly toward the middle; this is that effect, and the 2D experiment in Section 8.2 quantifies it.
+**Small CFG: pulled toward the "average image".** The image distribution $$p(x \mid y)$$ for a prompt is extremely broad: "a dog" can be any breed, pose or background. At each time step $$t$$, SDS looks for the peak of a smoothed density, and the larger $$t$$, the stronger the smoothing: at high noise, $$p_t$$ has essentially one peak, located near the average of all images. Averaged over all $$t$$, the gradients from large $$t$$ keep pulling the render toward the "average image", which is blurry. A 3D object also has to satisfy all viewpoints at once, and different viewpoints and noise draws point toward different samples, so the average is even blurrier. In the 1D example in the background, both points were pulled slightly toward the middle; this is that effect, and the 2D experiment in Section 9.2 quantifies it.
 
 **Large CFG: pushed outside the data.** Split CFG apart ($$\hat\epsilon = -\sigma_t\nabla\log p_t$$, and by Bayes' rule $$\log p_t(x \mid y) - \log p_t(x) = \log p_t(y \mid x) + \text{const}$$):
 
@@ -414,9 +379,9 @@ $$
 
 The second term is the gradient of an implicit classifier: "how to change this image so that it more certainly belongs to $$y$$". With large $$w$$ it dominates the update, which amounts to looking for the peak of a much sharper distribution $$p(x \mid y)\,p(y \mid x)^{w-1}$$. The upside is that this distribution has nearly a single peak, so the gradients from different viewpoints and noise draws finally agree and the object becomes sharp. The downside is that this peak usually lies outside the range of real images: the images the classifier is most sure about are the most saturated, highest-contrast, most "cartoonish" ones. That is why SDS results are generally **over-saturated** with overly smooth surfaces, and diversity is lost along the way (different random seeds give nearly the same object) [[1]](#ref-1)[[3]](#ref-3).
 
-So SDS is bad at both ends: blurry with small CFG, over-saturated with large CFG [[3]](#ref-3). The root cause is that it looks for peaks instead of sampling. VSD in Section 2.7 starts exactly from here.
+So SDS is bad at both ends: blurry with small CFG, over-saturated with large CFG [[3]](#ref-3). The root cause is that it looks for peaks instead of sampling. VSD in Section 3.8 starts exactly from here.
 
-### 2.5 The Janus problem
+### 3.6 The Janus problem
 
 Animals and characters generated by SDS often show a face from the back as well, sometimes three or four faces. This is the **Janus problem** (the multi-face problem), named after Janus, the Roman god with one face looking forward and one looking back. MVDream lists it, together with "content drift" (different viewpoints gradually turning into different things), as the two typical problems of using 2D priors for 3D [[7]](#ref-7).
 
@@ -449,12 +414,12 @@ Animals and characters generated by SDS often show a face from the back as well,
 There are three layers of causes:
 
 - **The prior is 2D and view-agnostic.** Each SDS step looks at one render and asks "does this look like $$y$$", not "does this look like the back of $$y$$".
-- **The data is biased.** The vast majority of animal and character photos online show the front or the front three-quarter view, so "the image that looks most like a dog" is the one with a face. SDS is also mode seeking (Section 2.3), so every view is pushed toward this most typical mode.
+- **The data is biased.** The vast majority of animal and character photos online show the front or the front three-quarter view, so "the image that looks most like a dog" is the one with a face. SDS is also mode seeking (Section 3.3), so every view is pushed toward this most typical mode.
 - **The 3D representation can "cheat".** A NeRF is flexible enough to paint a face in every direction, unconstrained by 3D common sense such as "a head has one face".
 
-DreamFusion mitigates it with **view-dependent prompts**: based on the elevation and azimuth of the random camera, it appends "overhead view" (elevation above 60°) or a weighted combination of "front view", "side view" and "back view" to the prompt. Its ablation shows that without this you get a dog with several faces and flat geometry [[1]](#ref-1). This only partly helps, because a 2D model's understanding of "back view" is weak to begin with. The real fix is a **3D-aware prior**: a diffusion model conditioned on camera poses and trained on multi-view data (Section 3). For example, MVDream runs SDS with its multi-view model and essentially eliminates the multi-face problem [[7]](#ref-7).
+DreamFusion mitigates it with **view-dependent prompts**: based on the elevation and azimuth of the random camera, it appends "overhead view" (elevation above 60°) or a weighted combination of "front view", "side view" and "back view" to the prompt. Its ablation shows that without this you get a dog with several faces and flat geometry [[1]](#ref-1). This only partly helps, because a 2D model's understanding of "back view" is weak to begin with. The real fix is a **3D-aware prior**: a diffusion model conditioned on camera poses and trained on multi-view data (Section 4). For example, MVDream runs SDS with its multi-view model and essentially eliminates the multi-face problem [[7]](#ref-7).
 
-### 2.6 Magic3D: coarse to fine
+### 3.7 Magic3D: coarse to fine
 
 DreamFusion's quality is limited in two ways: Imagen's base model is only $$64 \times 64$$, and NeRF volume rendering is expensive at high resolution (each pixel needs tens to hundreds of MLP queries along the ray, see [the NeRF post, Section 9.3](/deep-learning/nerf/#93-nerf-的弱点和-3d-gaussian-splatting)). Magic3D [[2]](#ref-2) splits the optimization into two stages:
 
@@ -463,7 +428,7 @@ DreamFusion's quality is limited in two ways: Imagen's base model is only $$64 \
 
 Magic3D takes about 40 minutes per object, twice as fast as the 1.5 hours reported for DreamFusion; in a user study on the 397 prompts released by DreamFusion, 61.7% of raters preferred Magic3D [[2]](#ref-2). The recipe "get a rough shape with a field representation, then convert to a mesh and refine" was reused again and again. The field-to-mesh step (DMTet, FlexiCubes and so on) is the topic of post 2 of this series.
 
-### 2.7 VSD: treating the 3D parameters as a distribution
+### 3.8 VSD: treating the 3D parameters as a distribution
 
 ProlificDreamer [[3]](#ref-3) starts from "SDS looks for peaks instead of sampling" and asks a different question. Instead of the single best $$\theta$$, it looks for a **distribution** $$\mu(\theta \mid y)$$ such that drawing a 3D object from it, rendering from any camera and adding noise gives an image distribution $$q_t^\mu(x_t \mid c, y)$$ that matches the diffusion model's:
 
@@ -496,13 +461,13 @@ $$
 
 Intuitively, $$\hat\epsilon_\phi - \hat\epsilon_\psi$$ is the difference, at this point, between "the image distribution the diffusion model believes in" and "the image distribution we currently generate". The former pulls the render toward high-density regions of real images; the latter pushes it away from where the current particles cluster. The second term plays the role of the random noise in Langevin dynamics: it makes the particles spread out and cover the whole distribution instead of all piling onto the peak.
 
-**SDS is the single-point case of VSD.** If $$\mu$$ is a Dirac distribution $$\delta(\theta - \theta^{(1)})$$ (a single particle), then $$q_t(x_t \mid c) = \mathcal N(\alpha_t\,g(\theta^{(1)}, c), \sigma_t^2 I)$$, whose noise prediction is exactly $$\hat\epsilon_\psi = (x_t - \alpha_t\,g(\theta^{(1)}, c))/\sigma_t = \epsilon$$, and Eq. (7) reduces to Eq. (3) [[3]](#ref-3). In other words, SDS replaces the score of the current distribution with the crudest possible estimate, the injected noise: it assumes the current distribution is a single point with no width, so nothing stops it from collapsing onto a peak. The code checks in Section 7.3 verify this to machine precision on the 2D toy.
+**SDS is the single-point case of VSD.** If $$\mu$$ is a Dirac distribution $$\delta(\theta - \theta^{(1)})$$ (a single particle), then $$q_t(x_t \mid c) = \mathcal N(\alpha_t\,g(\theta^{(1)}, c), \sigma_t^2 I)$$, whose noise prediction is exactly $$\hat\epsilon_\psi = (x_t - \alpha_t\,g(\theta^{(1)}, c))/\sigma_t = \epsilon$$, and Eq. (7) reduces to Eq. (3) [[3]](#ref-3). In other words, SDS replaces the score of the current distribution with the crudest possible estimate, the injected noise: it assumes the current distribution is a single point with no width, so nothing stops it from collapsing onto a peak. The code checks in Section 8.4 verify this to machine precision on the 2D toy.
 
 **In practice.** Because VSD samples instead of seeking peaks, it works with normal CFG ($$w = 7.5$$) instead of values like 100, and both over-saturation and over-smoothing improve noticeably. Even with a single particle ($$n = 1$$), the LoRA's estimate of the score generalizes better than "the injected noise", and the results beat SDS [[3]](#ref-3). The appendix compares, on 100 prompts, the FID between renders and images sampled directly from the diffusion model: 118.92 for SDS (CFG 100) and 107.02 for VSD (one particle, CFG 7.5); in the user study, about 94% of comparisons preferred ProlificDreamer [[3]](#ref-3). ProlificDreamer also lays out a set of design choices: rendering resolution raised to 512, time sampled from $$\mathcal U(0.02, 0.98)$$ and annealed to $$\mathcal U(0.02, 0.5)$$ after 5000 steps, and three optimization stages (NeRF, geometry, texture). The price is speed: several hours per particle on a single A100 [[3]](#ref-3).
 
 **Relation to DMD.** The structure "the score of the real distribution minus the score of the current distribution, used as the gradient of the samples" was later used to distill multi-step diffusion models into one-step generators. DMD trains a generator and replaces VSD's LoRA with an online-trained "fake score" network; the gradients have the same form (see [the real-time video diffusion post, Section 3.2](/deep-learning/fast-video-diffusion/#32-公式) and [Section 4.2](/deep-learning/fast-video-diffusion/#42-同一家族的方法)). VSD optimizes $$n$$ 3D objects; DMD optimizes the parameters of a generator.
 
-### 2.8 The cost of optimization
+### 3.9 The cost of optimization
 
 Distillation by optimization proved that text-to-3D is possible without 3D data, but it has problems it cannot get around:
 
@@ -512,11 +477,11 @@ Distillation by optimization proved that text-to-3D is possible without 3D data,
 
 It also left a lot behind. SDS, as a loss that "uses a 2D model to provide gradients for any differentiable representation", is used for 3D Gaussians (DreamGaussian, see [the 3DGS post, Section 8.6](/deep-learning/3dgs/#86-生成)), texture refinement and all kinds of editing; "coarse to fine" and "field to mesh" became standard recipes; and VSD's distribution matching lived on in DMD. And the need to fix the Janus problem led directly to the next line of work: teaching 2D diffusion models about cameras and multiple views.
 
-## 3. Line 2: multi-view diffusion
+## 4. Line 2: multi-view diffusion
 
 The 2D prior of line 1 has no idea where the camera is. The idea of line 2 is straightforward: render lots of images of "the same object from different viewpoints" from 3D data and fine-tune a 2D diffusion model on them so that it learns how the views relate. The 3D data is used only to render training images; the model itself is still a 2D image diffusion model and keeps the appearance prior it learned from billions of images.
 
-### 3.1 Zero123: novel views conditioned on the camera pose
+### 4.1 Zero123: novel views conditioned on the camera pose
 
 Zero-1-to-3 (usually written Zero123) [[5]](#ref-5) solves novel view synthesis (see [the NeRF post](/deep-learning/nerf/)) from a single image: given an image $$x$$ of an object and a relative camera transform $$(R, T)$$, generate the image $$x_{R,T}$$ seen from the new position.
 
@@ -529,7 +494,7 @@ With it, single-image-to-3D can be done with SDS: replace the text-to-image mode
 
 But Zero123 generates **one** novel view at a time, and different views are sampled independently. Diffusion models are stochastic, so the invisible parts (such as the back) can be "guessed" differently each time, and several independently generated novel views do not agree with each other. Reconstructing 3D directly from them gives contradictions, which SDS can only "average out" slowly.
 
-### 3.2 Generating several views at once: Zero123++ and MVDream
+### 4.2 Generating several views at once: Zero123++ and MVDream
 
 The most direct way to make several views agree is to **generate all of them at once** and let them see each other during denoising. The two representative works do this in two different ways.
 
@@ -549,7 +514,7 @@ MVDream itself outputs only 4 images; its main use is as the prior for **multi-v
 
 Tiling and cross-view attention are essentially the same thing: they let tokens from different views meet in attention. The difference is that tiling also "draws" the relative position of each view into the image (which grid cell is which view is fixed), while cross-view attention needs an explicit camera embedding to tell the model which view each token belongs to.
 
-### 3.3 SyncDreamer: synchronizing through a 3D feature volume
+### 4.3 SyncDreamer: synchronizing through a 3D feature volume
 
 Attention only lets views "consult each other"; nothing forces them to agree geometrically. SyncDreamer [[8]](#ref-8) puts an explicit 3D structure into the denoising process:
 
@@ -559,7 +524,7 @@ Attention only lets views "consult each other"; nothing forces them to agree geo
 
 All views thus exchange information through the same 3D volume at every step; the authors call this "synchronized" multi-view diffusion. The 16 generated images are consistent enough to be reconstructed into a mesh with a plain NeRF or NeuS, without SDS [[8]](#ref-8). The cost is that the 3D feature volume has limited resolution and the computation is heavier.
 
-### 3.4 Wonder3D: generating normals as well
+### 4.4 Wonder3D: generating normals as well
 
 Color images constrain geometry rather weakly: a flat region gives almost no information about which way it faces. Wonder3D [[9]](#ref-9) has the diffusion model generate both **color images and normal maps** for six views (front, back, left, right, front-right, front-left):
 
@@ -567,9 +532,9 @@ Color images constrain geometry rather weakly: a flat region gives almost no inf
 - **Cross-domain attention**: attention between the normal map and the color image of the same view keeps them aligned; multi-view attention runs across views;
 - **Geometry-aware normal fusion**: the six generated normal maps (plus the color images and masks) are used to optimize an implicit surface, from which a mesh is extracted, with robust handling of inaccurate normals [[9]](#ref-9).
 
-It trains at 256 resolution, for about 3 days on 8 A800 GPUs [[9]](#ref-9). Normal maps directly constrain surface orientation, so geometric detail is much better than with color images alone. The idea of "generating one more geometric signal" was later adopted widely (CRM generates coordinate maps, Section 4.4; texturing generates normals and PBR channels, post 5 of this series).
+It trains at 256 resolution, for about 3 days on 8 A800 GPUs [[9]](#ref-9). Normal maps directly constrain surface orientation, so geometric detail is much better than with color images alone. The idea of "generating one more geometric signal" was later adopted widely (CRM generates coordinate maps, Section 5.4; texturing generates normals and PBR channels, post 5 of this series).
 
-### 3.5 Where cross-view consistency comes from
+### 4.5 Where cross-view consistency comes from
 
 | Method | Views | Cameras | Consistency mechanism | Output |
 |---|---|---|---|---|
@@ -585,13 +550,13 @@ Whatever the mechanism, consistency is **learned and soft**: the network learns 
 - **Details do not line up**: small textures, text and thin structures are slightly off in position and shape between neighboring views;
 - **The cameras are not quite right**: the model is asked to draw views at fixed poses, but the input image's own elevation and focal length differ from what training assumed, so the generated images deviate from their nominal cameras.
 
-On top of that, these models typically run at only 256–320 resolution, which limits detail. All of these problems are passed unchanged to the reconstruction step (Section 4.5).
+On top of that, these models typically run at only 256–320 resolution, which limits detail. All of these problems are passed unchanged to the reconstruction step (Section 5.5).
 
-## 4. Line 3: feed-forward reconstruction
+## 5. Line 3: feed-forward reconstruction
 
 Multi-view diffusion gives a few reasonably consistent images, which still need to become 3D. One could optimize a NeRF / NeuS per object like SyncDreamer does, but that takes minutes to tens of minutes. Feed-forward reconstruction trains a large network that regresses a 3D representation directly from the images in **one forward pass**, in a few seconds.
 
-### 4.1 LRM recap
+### 5.1 LRM recap
 
 LRM [[10]](#ref-10) was covered in detail in [the triplane post, Section 5.6](/deep-learning/triplane/#56-前馈重建和生成里的-triplane): a DINO ViT (see [the ViT and CLIP post, Section 2](/deep-learning/en/vit-clip/#2-vit)) encodes the input image into tokens, and a 16-layer Transformer (see [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#41-the-transformer-flow-chart)) uses learnable triplane tokens as queries, gathers information from the image tokens through cross-attention, and outputs a triplane NeRF. It is trained with MSE plus LPIPS between rendered and real images; it has about 500M parameters, is trained on about one million objects, and takes about 5 seconds per image. Two extra points matter for this post:
 
@@ -600,9 +565,9 @@ LRM [[10]](#ref-10) was covered in detail in [the triplane post, Section 5.6](/d
 
 The three works below all follow this "multi-view diffusion + feed-forward reconstruction" two-stage pipeline. They differ in the multi-view model, the network architecture and the 3D representation they output.
 
-### 4.2 InstantMesh: Zero123++ plus FlexiCubes
+### 5.2 InstantMesh: Zero123++ plus FlexiCubes
 
-InstantMesh [[12]](#ref-12) is one of the most widely used open-source implementations of this pipeline; the GPU experiment in Section 8 uses it.
+InstantMesh [[12]](#ref-12) is one of the most widely used open-source implementations of this pipeline; the GPU experiment in Section 9 uses it.
 
 - **Stage one**: Zero123++ generates six views. The authors fine-tuned it to generate **white backgrounds**: the gray background of the original model is inconsistent across views and turns into floaters in the reconstruction, and removing the background with a separate segmentation model does not guarantee consistency across views either [[12]](#ref-12). Each of the six images is $$320 \times 320$$.
 - **Stage two**: a sparse-view reconstruction model based on LRM. AdaLN (see [the DiT post, Section 4.3](/deep-learning/en/dit/#43-adaln-letting-the-condition-control-each-layers-normalization)) camera modulation is added to the ViT image encoder so that each view's tokens know their pose (following Instant3D); the Transformer outputs a triplane.
@@ -612,7 +577,7 @@ InstantMesh [[12]](#ref-12) is one of the most widely used open-source implement
 
 The whole image-to-3D process takes about 10 seconds [[12]](#ref-12). It also supports reconstructing from only 4 views, which in some cases reduces multi-view inconsistency (by dropping the one or two least consistent views).
 
-### 4.3 LGM: multi-view to 3D Gaussians
+### 5.3 LGM: multi-view to 3D Gaussians
 
 LGM [[13]](#ref-13) switches the output to 3D Gaussians (see [the 3DGS post](/deep-learning/3dgs/)) and the network to a convolutional U-Net:
 
@@ -622,7 +587,7 @@ LGM [[13]](#ref-13) switches the output to 3D Gaussians (see [the 3DGS post](/de
 
 LGM explicitly designs two data augmentations for the gap between "inputs are true renders during training, but diffusion-generated images at inference": **grid distortion** (random grid warps applied to all input views except the first, to simulate multi-view inconsistency) and **camera jitter** (random rotations of the cameras around the object center, to simulate inaccurate poses) [[13]](#ref-13). This shows that the authors of two-stage pipelines knew very well that inconsistency is the main source of error; all they could do was teach the reconstruction network to "tolerate" it. The whole pipeline takes about 5 seconds with about 10 GB of GPU memory at inference; turning the Gaussians into a mesh is a separate post-processing algorithm.
 
-### 4.4 CRM: orthographic views and a convolutional U-Net
+### 5.4 CRM: orthographic views and a convolutional U-Net
 
 CRM [[14]](#ref-14) starts from an observation: the three planes of a triplane are already spatially aligned with the orthographic views of the object (the XY plane corresponds to the front view, and so on). If so, there is no need for a Transformer to learn "how image tokens correspond to triplane tokens"; a convolutional network can do a pixel-to-pixel mapping:
 
@@ -632,7 +597,7 @@ CRM [[14]](#ref-14) starts from an observation: the three planes of a triplane a
 
 CRM's CCMs and Wonder3D's normal maps are the same kind of idea: generate one more geometric signal in 2D so that the reconstruction network has more direct geometric evidence.
 
-### 4.5 Where the errors of two-stage pipelines come from
+### 5.5 Where the errors of two-stage pipelines come from
 
 <figure class="g3-fig">
 <svg viewBox="0 0 820 270" role="img" aria-label="The two-stage pipeline: input image, multi-view diffusion, six views, feed-forward reconstruction, mesh, and the errors each step introduces">
@@ -670,18 +635,18 @@ CRM's CCMs and Wonder3D's normal maps are the same kind of idea: generate one mo
 Putting the sections above together, the errors of a two-stage pipeline come from roughly five places:
 
 1. **Camera assumptions**: the multi-view model assumes the input image comes from a certain elevation and field of view, and the reconstruction network assumes the generated views sit exactly at the preset cameras. Real photos often violate this, and the object ends up stretched or tilted.
-2. **Inconsistency between views** (the biggest one): the three kinds of inconsistency of Section 3.5 look like contradictory evidence to the reconstruction network.
+2. **Inconsistency between views** (the biggest one): the three kinds of inconsistency of Section 4.5 look like contradictory evidence to the reconstruction network.
 3. **Resolution**: each view has only 256–320 pixels, so thin structures (antennas, fingers, hair) and small textures are already lost at this step.
 4. **Reconstruction is regression**: the reconstruction network is trained to "output the 3D that best explains all input views", so contradictory evidence gets averaged into blurry surfaces, double surfaces (two views each believing the surface is at a different depth) or floating fragments. InstantMesh's triplane is only $$64 \times 64$$ and its FlexiCubes grid $$128^3$$, which limits detail further [[12]](#ref-12). The data augmentations of LGM and InstantMesh make the network more robust to inconsistency, but they can only trade off between contradictory pieces of evidence; they cannot conjure up consistent geometry.
 5. **Appearance**: the multi-view model generates lit color images, so shadows and highlights are baked straight into the texture and look wrong under a different environment light.
 
-The most fundamental issue is the combination of items 2 and 4: **the ceiling on geometric quality is set by the consistency of the multi-view images**, and that consistency is only a soft constraint learned by a 2D model from training data. The GPU experiment in Section 8.4 is designed to quantify this: for one input image and different random seeds, how much the views differ and which views differ most; and when one view is replaced by the version from another seed, how much the reconstructed geometry changes.
+The most fundamental issue is the combination of items 2 and 4: **the ceiling on geometric quality is set by the consistency of the multi-view images**, and that consistency is only a soft constraint learned by a 2D model from training data. The GPU experiment in Section 9.4 is designed to quantify this: for one input image and different random seeds, how much the views differ and which views differ most; and when one view is replaced by the version from another seed, how much the reconstructed geometry changes.
 
-## 5. Why the field moved to native 3D latents
+## 6. Why the field moved to native 3D latents
 
-### 5.1 The ceiling of two-stage pipelines
+### 6.1 The ceiling of two-stage pipelines
 
-Lines 1 to 3 have one thing in common: the geometry is never supervised directly. Distillation by optimization only looks at renders, multi-view diffusion only generates images, and feed-forward reconstruction, although it renders its training images from 3D data, learns a mapping "from images to 3D", so the final geometry is limited by the few 2D images in the middle. Among the errors of Section 4.5, the biggest one, multi-view inconsistency, is inherent to this design: as long as the intermediate representation is a few separate 2D images, nothing guarantees they come from one 3D object.
+Lines 1 to 3 have one thing in common: the geometry is never supervised directly. Distillation by optimization only looks at renders, multi-view diffusion only generates images, and feed-forward reconstruction, although it renders its training images from 3D data, learns a mapping "from images to 3D", so the final geometry is limited by the few 2D images in the middle. Among the errors of Section 5.5, the biggest one, multi-view inconsistency, is inherent to this design: as long as the intermediate representation is a few separate 2D images, nothing guarantees they come from one 3D object.
 
 Two things changed around 2024. One was data: Objaverse-XL has over ten million objects, and different teams cleaned out a few hundred thousand to two million usable assets, enough to train large models directly on 3D data. The other was methods: latent diffusion (see [the LDM post](/deep-learning/en/latent-diffusion/)), DiT (see [the DiT post](/deep-learning/en/dit/)) and flow matching (see [the flow matching post](/deep-learning/en/flow-matching/)) had already shown on images and video that "compress into a latent, then train a Transformer on the latent" scales with data and parameters. Moving that to 3D gives **native 3D latent generation**:
 
@@ -691,7 +656,7 @@ Two things changed around 2024. One was data: Objaverse-XL has over ten million 
 
 Geometry is generated directly in 3D, and consistency is guaranteed by the representation itself instead of depending on whether a few 2D images agree. By 2025–2026, essentially all the main open-source and commercial models are of this kind.
 
-### 5.2 Vecset and sparse voxels
+### 6.2 Vecset and sparse voxels
 
 Native 3D latents split into two branches by the shape of the latent; they are the topics of posts 3 and 4 of this series.
 
@@ -699,15 +664,15 @@ Native 3D latents split into two branches by the shape of the latent; they are t
 
 **Sparse voxels: latents attached to the voxels the surface passes through.** TRELLIS [[19]](#ref-19) keeps only the voxels of a $$64^3$$ grid that the surface passes through (about 20K on average) and attaches an 8-dimensional local latent to each; the same latent can be decoded into 3D Gaussians, a radiance field (see [the NeRF post, Section 2.1](/deep-learning/nerf/#21-输入和输出)) or a mesh. Generation has two steps: a rectified flow model first generates "which voxels are active", then the latents on those voxels. TRELLIS.2 [[20]](#ref-20) switches to the O-Voxel representation, which does not rely on an isosurface field and can handle open surfaces and non-manifold structures; both geometry and PBR materials are generated on sparse voxels, a $$1024^3$$ asset is compressed into about 9,600 tokens, the three stages total about 4B parameters, and on an H100 it generates $$512^3$$, $$1024^3$$ and $$1536^3$$ assets in about 3, 17 and 60 seconds. It was accepted at CVPR 2026 and won the best student paper award. The latents carry spatial positions, so resolution is high and local editing is possible; the price is multi-stage generation.
 
-### 5.3 Textures, autoregressive meshes and usable assets
+### 6.3 Textures, autoregressive meshes and usable assets
 
 Beyond geometry there are three more topics, covered by later posts of this series:
 
-- **Textures and PBR** (post 5): one approach keeps them **separate**: generate an untextured model first, then use a geometry-conditioned multi-view diffusion model to generate textures for each view and bake them into UV space (CLAY, Hunyuan3D 2.x, Step1X-3D). It reuses 2D priors and can also texture existing meshes, but it has to deal with delighting, hole filling and seams; the multi-view inconsistency of Section 4.5 shows up here as seams and ghosting. The other approach is **joint**: TRELLIS's latent encodes both geometry and appearance; TRELLIS.2 generates the geometry latent and the material latent in separate stages, but both live in the same sparse voxel space and are aligned, giving PBR materials directly without any view-dependent post-processing.
+- **Textures and PBR** (post 5): one approach keeps them **separate**: generate an untextured model first, then use a geometry-conditioned multi-view diffusion model to generate textures for each view and bake them into UV space (CLAY, Hunyuan3D 2.x, Step1X-3D). It reuses 2D priors and can also texture existing meshes, but it has to deal with delighting, hole filling and seams; the multi-view inconsistency of Section 5.5 shows up here as seams and ghosting. The other approach is **joint**: TRELLIS's latent encodes both geometry and appearance; TRELLIS.2 generates the geometry latent and the material latent in separate stages, but both live in the same sparse voxel space and are aligned, giving PBR materials directly without any view-dependent post-processing.
 - **Autoregressive meshes** (post 6): meshes from Marching Cubes often have hundreds of thousands of uniformly sized triangles, with edge flow unrelated to the object's structure, which makes UV unwrapping, rigging and editing awkward. [MeshGPT](https://arxiv.org/abs/2311.15475) and related work write the faces of a mesh as a token sequence and generate them one by one with a GPT-style model, giving meshes with few faces and clean edge flow; today they are mainly used as "retopologizers", conditioned on a point cloud sampled from a dense mesh.
 - **Usable assets** (post 6): part decomposition, UV unwrapping, automatic rigging and skinning (see [the 3D animation post](/deep-learning/3d-animation/)). This is where a clear gap remains between "generated" and "ready to animate".
 
-### 5.4 Comparing the five lines
+### 6.4 Comparing the five lines
 
 | Line | Typical speed (per object) | Geometry quality | Texture | Needs 3D data? | Open-source examples |
 |---|---|---|---|---|---|
@@ -717,11 +682,11 @@ Beyond geometry there are three more topics, covered by later posts of this seri
 | 4. Native 3D latents | Seconds to a minute (TRELLIS.2 3–60 s on an H100) | Good: generated directly in 3D, resolution up to $$1024^3$$ and beyond | Separate (multi-view texturing) or native 3D PBR | Yes, a lot (hundreds of thousands to two million cleaned assets) | TRELLIS / TRELLIS.2, Hunyuan3D 2.1, TripoSG, Step1X-3D |
 | 5. Autoregressive meshes | Grows with the face count, one token at a time | Clean edge flow, but the face count is limited by sequence length and generation occasionally fails outright | Usually not included | Yes (artist-made meshes) | MeshAnything / V2 |
 
-The speeds in the table come from each paper or official description on different hardware, so only the order of magnitude is meaningful. "Geometry quality" is a qualitative summary; evaluation protocols differ widely between papers (Section 6.2).
+The speeds in the table come from each paper or official description on different hardware, so only the order of magnitude is meaningful. "Geometry quality" is a qualitative summary; evaluation protocols differ widely between papers (Section 7.2).
 
-## 6. Data and evaluation
+## 7. Data and evaluation
 
-### 6.1 Data: Objaverse and cleaning
+### 7.1 Data: Objaverse and cleaning
 
 | Dataset | Size | Notes |
 |---|---|---|
@@ -738,7 +703,7 @@ The Objaverse family is large but messy: many scans, whole scenes, point clouds,
 
 After cleaning, sizes are typically a few hundred thousand to two million. Some teams released their cleaning results, for example TRELLIS's roughly 500K assets (TRELLIS-500K) and Step1X-3D's uid list of about 800K assets. Each object is rendered from many views for training: 12 per object for Zero123, 32 for InstantMesh, and 150 for TRELLIS's feature extraction. Evaluation commonly uses real scans that are not in the training sets, such as Google Scanned Objects (GSO, used by Wonder3D, SyncDreamer and others) and Toys4K (used by the TRELLIS family).
 
-### 6.2 Metrics and their limits
+### 7.2 Metrics and their limits
 
 **When a ground-truth 3D object exists** (reconstruction-style evaluation, for example single-image reconstruction on GSO):
 
@@ -752,7 +717,7 @@ After cleaning, sizes are typically a few hundred thousand to two million. Some 
 - **CLIP score**: CLIP similarity between renders and the prompt (or the input image) (see [the evaluation metrics post, Section 7](/deep-learning/en/metrics/#7-conditional-generation-clip-score));
 - **FID / KID on renders**: for example, ProlificDreamer compares renders with images sampled directly from the diffusion model;
 - **3D CLIP-style metrics**: ULIP-2 and Uni3D sample a 3D object into a colored point cloud and compute its similarity with text or images;
-- **User studies**: dozens of people vote on pairwise comparisons, for example Magic3D's 61.7% against DreamFusion (Section 2.6).
+- **User studies**: dozens of people vote on pairwise comparisons, for example Magic3D's 61.7% against DreamFusion (Section 3.7).
 
 The limits of these metrics are plain:
 
@@ -763,11 +728,46 @@ The limits of these metrics are plain:
 
 So the most reliable practice today is to look at reconstruction metrics, CLIP-style metrics and user studies together, and always to look at the actual renders.
 
-## 7. Implementation: SDS and VSD on a 2D toy
+## 8. Implementation: SDS and VSD on a 2D toy
 
-Real SDS needs a text-to-image diffusion model and a NeRF, which this laptop cannot run. But every conclusion of Section 2 depends only on "the score the diffusion model provides" and "the update rule", not on the 3D representation. The ProlificDreamer paper itself has a 2D experiment that sets the renderer to the identity $$g(\theta) = \theta$$ to study the optimization algorithm in isolation [[3]](#ref-3). This post follows the same idea and also makes the diffusion model **exact**: the data is a 2D Gaussian mixture, every noisy $$p_t$$ is still a Gaussian mixture, and the score has a closed form. What remains in the experiment is only the behavior of SDS and VSD themselves. The full code is in [`code/3dgen/toy2d.py`](https://github.com/chaowang15/deep-learning/blob/main/code/3dgen/toy2d.py), NumPy only.
+Real SDS needs a text-to-image diffusion model and a NeRF, which this laptop cannot run. But every conclusion of Section 3 depends only on "the score the diffusion model provides" and "the update rule", not on the 3D representation. The ProlificDreamer paper itself has a 2D experiment that sets the renderer to the identity $$g(\theta) = \theta$$ to study the optimization algorithm in isolation [[3]](#ref-3). This post follows the same idea and also makes the diffusion model **exact**: the data is a 2D Gaussian mixture, every noisy $$p_t$$ is still a Gaussian mixture, and the score has a closed form. What remains in the experiment is only the behavior of SDS and VSD themselves. The full code is in [`code/3dgen/toy2d.py`](https://github.com/chaowang15/deep-learning/blob/main/code/3dgen/toy2d.py), NumPy only.
 
-### 7.1 An analytic diffusion prior
+### 8.1 A minimal version: SDS in 1D
+
+Here is the same computation in NumPy, with a two-mode distribution $$p(x \mid y) = 0.7\,\mathcal N(-1, 0.3^2) + 0.3\,\mathcal N(2, 0.3^2)$$ and SDS run separately from 11 different starting values:
+
+```python
+import numpy as np
+
+mu, pi, s = np.array([-1.0, 2.0]), np.array([0.7, 0.3]), 0.3   # p(x | y): two modes
+
+
+def eps_hat(x, a, sig):
+    # an exact "diffusion model": ε̂ = −σ ∇log p_t(x); each mode of p_t is N(a μ_k, a² s² + σ²)
+    var = a[:, None] ** 2 * s ** 2 + sig[:, None] ** 2
+    d = x[:, None] - a[:, None] * mu
+    logc = np.log(pi) - d ** 2 / (2 * var) - 0.5 * np.log(var)
+    r = np.exp(logc - logc.max(1, keepdims=True))
+    r /= r.sum(1, keepdims=True)                             # posterior prob. of each mode
+    return sig * (r * d / var).sum(1)
+
+
+rng = np.random.default_rng(0)
+theta = np.linspace(-2.0, 3.0, 11)          # 11 independent "3D objects", each running SDS
+for k in range(3000):
+    t = rng.uniform(0.02, 0.98, theta.shape)
+    a, sig = np.cos(np.pi * t / 2), np.sin(np.pi * t / 2)
+    eps = rng.standard_normal(theta.shape)
+    x_t = a * theta + sig * eps                              # render and add noise
+    grad = a * (eps_hat(x_t, a, sig) - eps)                  # SDS gradient
+    theta -= 0.02 * (0.05 ** (k / 3000)) * grad
+print(theta.round(2))
+# [-0.89 -0.86 -0.91 -0.91 -0.92 -0.93  1.74  1.77  1.72  1.71  1.74]
+```
+
+All 11 starting values collapse onto two points: 6 on the left and 5 on the right, while the true weights are 0.7 and 0.3 and each mode has a width of 0.3. Which mode a run lands in depends only on which "basin" it starts in, not on the weights of the modes. Both points are also pulled slightly toward the middle ($$-0.9$$ instead of $$-1$$, $$1.74$$ instead of $$2$$); Section 3.5 explains that this comes from the very noisy time steps smoothing the two modes together. The full 2D experiment is in [Section 9](#sec-9), and the code is in [`code/3dgen/`](https://github.com/chaowang15/deep-learning/blob/main/code/3dgen/).
+
+### 8.2 An analytic diffusion prior
 
 The conditional distribution $$p(x \mid y)$$ for "the prompt $$y$$" is three Gaussians on a ring of radius 1.6, at 90°, 210° and 330°, with weights 0.5, 0.3, 0.2 and standard deviation 0.3. "All other prompts" is one Gaussian with standard deviation 0.5 at the origin. The unconditional distribution is an equal mix of the two, which CFG needs. A component $$\mathcal N(m_k, s_k^2 I)$$ noised to time $$t$$ becomes $$\mathcal N(\alpha_t m_k, (\alpha_t^2 s_k^2 + \sigma_t^2) I)$$, and the score of the mixture is the components' scores weighted by their posterior probabilities:
 
@@ -798,9 +798,9 @@ def eps_hat(x, a, s, w_cfg):
     return eu + w_cfg * (ec - eu)
 ```
 
-### 7.2 SDS and particle VSD
+### 8.3 SDS and particle VSD
 
-In the paper, VSD's $$\hat\epsilon_\psi$$ is an online-trained LoRA. In the toy we can compute its "ideal value" directly: represent the current particles' distribution with a Gaussian kernel of width $$h$$ centered on each particle; after noising it is still a Gaussian mixture, and its score comes from the same function as above. This amounts to a LoRA trained to perfection. With one particle and $$h = 0$$ it equals the injected noise $$\epsilon$$ exactly, i.e. SDS (Section 2.7):
+In the paper, VSD's $$\hat\epsilon_\psi$$ is an online-trained LoRA. In the toy we can compute its "ideal value" directly: represent the current particles' distribution with a Gaussian kernel of width $$h$$ centered on each particle; after noising it is still a Gaussian mixture, and its score comes from the same function as above. This amounts to a LoRA trained to perfection. With one particle and $$h = 0$$ it equals the injected noise $$\epsilon$$ exactly, i.e. SDS (Section 3.8):
 
 ```python
 def eps_particles(x, theta, a, s, h):
@@ -836,7 +836,7 @@ def optimize(method, w_cfg, n=128, steps=1500, lr=(0.05, 0.002), h=0.1, n_eps=2,
 
 The two methods differ only in the `e_ref` line. The 128 SDS particles are independent of each other, like optimizing one object each with 128 random seeds; the 128 VSD particles interact through `eps_particles` and jointly represent one distribution.
 
-### 7.3 Code checks
+### 8.4 Code checks
 
 `python toy2d.py check` runs the checks below in under a second:
 
@@ -848,22 +848,22 @@ The two methods differ only in the `e_ref` line. The 128 SDS particles are indep
 #    near x_t" (1 million samples)
 # 4. one particle, h = 0: eps_particles is exactly the injected noise; VSD and SDS run
 #    200 steps with the same seed and differ by < 1e-12
-#    (Section 2.7, "SDS is the single-point case")
+#    (Section 3.8, "SDS is the single-point case")
 # 5. the peak of an isolated Gaussian is a fixed point of the expected SDS gradient
 #    (0 at all 2001 values of t)
 # 6. the worked example in the background: ε̂ = −1.5 at x_t = 0.3
 all checks passed
 ```
 
-## 8. Experiments
+## 9. Experiments
 
 This section has two parts. The SDS / VSD experiments on the 2D toy were actually run on this laptop's CPU, and the numbers and figures below come from them. The image-to-3D experiment needs a GPU; its code is written and the results are pending.
 
-### 8.1 2D toy: setup
+### 9.1 2D toy: setup
 
 | Item | Setting |
 |---|---|
-| Prior | The analytic Gaussian mixture of Section 7.1; cosine schedule; time $$t \sim \mathcal U(0.02, 0.98)$$ |
+| Prior | The analytic Gaussian mixture of Section 8.2; cosine schedule; time $$t \sim \mathcal U(0.02, 0.98)$$ |
 | Particles | 128, initialized as a small blob with standard deviation 0.05 around the origin (like a NeRF starting from a blob of density at the center); the same initial values for every setting |
 | Optimization | 1500 steps, 2 noise draws averaged per step, learning rate decaying geometrically from 0.05 to 0.002 |
 | VSD | Kernel width $$h = 0.1$$ |
@@ -872,7 +872,7 @@ This section has two parts. The SDS / VSD experiments on the 2D toy were actuall
 
 To run: `python toy2d.py run` (writes `assets/3dgen-overview/toy2d.json`), then `python figs.py` for the figures.
 
-### 8.2 SDS: CFG, mode seeking and over-saturation
+### 9.2 SDS: CFG, mode seeking and over-saturation
 
 <figure class="g3-fig">
 <img src="/deep-learning/assets/3dgen-overview/toy2d_particles-en.png" alt="Final particles of SDS and VSD under different CFG scales on the 2D toy">
@@ -900,11 +900,11 @@ The energy distance of 0.009 in the true-samples row is the sampling error of "1
 
 **SDS collapses to points (mode seeking).** In every SDS setting the within-mode standard deviation is only 0.015–0.048, against a true value of 0.3: every particle converges to a point, and 128 "objects" give only three distinct results. This is the conclusion of the worked example in the background, now on a multimodal distribution. The mode shares are also wrong: with $$w = 1$$ they are 0.72 / 0.20 / 0.09, decided by which "basin" the random gradients pushed each particle into early on, unrelated to the true weights 0.5 / 0.3 / 0.2.
 
-**Small CFG pulls inward, large CFG pushes out of range.** At $$w = 1$$ the mean radial offset is −0.20: particles land on the inner side of the modes, pulled toward the "average" of the three modes. This is the bias from large $$t$$ smoothing the distribution described in Section 2.4, the counterpart of blurry, over-smoothed images. Restricting time to $$t \le 0.5$$ (like ProlificDreamer's time annealing, Section 2.7) shrinks the offset to −0.07, which supports this explanation. As $$w$$ grows, the particles are pushed further and further outside the ring: +0.59 at $$w = 7.5$$, +1.63 at $$w = 30$$, +2.38 at $$w = 100$$, and from $$w = 15$$ on every particle has left the support of the data (in the top-right panel the particles sit at a radius of about 4). Here "other prompts" sit at the origin, and the implicit classifier term of CFG (Eq. (5)) pushes the particles away from it; in images, the counterpart is pushing colors and contrast to extremes, i.e. over-saturation. In this toy the two biases happen to cancel near $$w = 2$$ (radial offset +0.01), but the collapse to points has nothing to do with CFG and happens at every $$w$$.
+**Small CFG pulls inward, large CFG pushes out of range.** At $$w = 1$$ the mean radial offset is −0.20: particles land on the inner side of the modes, pulled toward the "average" of the three modes. This is the bias from large $$t$$ smoothing the distribution described in Section 3.5, the counterpart of blurry, over-smoothed images. Restricting time to $$t \le 0.5$$ (like ProlificDreamer's time annealing, Section 3.8) shrinks the offset to −0.07, which supports this explanation. As $$w$$ grows, the particles are pushed further and further outside the ring: +0.59 at $$w = 7.5$$, +1.63 at $$w = 30$$, +2.38 at $$w = 100$$, and from $$w = 15$$ on every particle has left the support of the data (in the top-right panel the particles sit at a radius of about 4). Here "other prompts" sit at the origin, and the implicit classifier term of CFG (Eq. (5)) pushes the particles away from it; in images, the counterpart is pushing colors and contrast to extremes, i.e. over-saturation. In this toy the two biases happen to cancel near $$w = 2$$ (radial offset +0.01), but the collapse to points has nothing to do with CFG and happens at every $$w$$.
 
 Note that this toy does not reproduce the other half of the reason why 3D needs large CFG: the distribution of a real prompt is extremely broad and different viewpoints give conflicting gradients, so at small CFG the average direction blurs the whole object. The toy has only three modes and no viewpoints, so the cost of small CFG shows up only as the inward offset.
 
-### 8.3 VSD: "repulsion" between particles brings diversity
+### 9.3 VSD: "repulsion" between particles brings diversity
 
 **VSD recovers the distribution.** From the same initial blob, VSD at $$w = 1$$ has a within-mode standard deviation of 0.275 (truth 0.3; the kernel width $$h = 0.1$$ makes the particle distribution slightly narrower, with an expected value of about $$\sqrt{0.3^2 - 0.1^2} = 0.283$$), mode shares 0.52 / 0.28 / 0.20, a radial offset of +0.02, and an energy distance of 0.002, even lower than the 0.009 of 128 independent true samples (the particles are "optimized" samples, spread more evenly than independent draws). Starting near the origin, the particles are pushed apart by $$\hat\epsilon_\psi$$ and pulled toward the three modes by the prior, and end up filling each mode in the right proportion.
 
@@ -912,9 +912,9 @@ Note that this toy does not reproduce the other half of the reason why 3D needs 
 
 **VSD has its own limit: particles struggle to cross the low-density valleys between modes.** With uniform initialization on $$[-2.5, 2.5]^2$$, VSD still gets the within-mode standard deviation right (0.280), but the mode shares become 0.37 / 0.29 / 0.34: the number of particles in each mode is essentially set by the size of the basin it started in, and the mode with weight 0.2 gets 34% of the particles. The reason is that at each time step VSD still optimizes a reverse KL; between modes the density is very low and so are the gradients, so once the particles have been allocated they hardly migrate. In 3D this means VSD's diversity also depends on the initialization, and the number of particles is very small (usually 1–4 in the paper), so what it mainly improves is the quality of each object, not a guarantee of covering every mode.
 
-### 8.4 GPU experiment: geometry defects from multi-view inconsistency
+### 9.4 GPU experiment: geometry defects from multi-view inconsistency
 
-This experiment quantifies the conclusion of Section 4.5: in a two-stage pipeline, geometry quality is limited by the consistency of the multi-view images. It runs image-to-3D on a few input images with the open-source Zero123++ v1.2 (InstantMesh's fine-tuned white-background version) plus InstantMesh large [[12]](#ref-12). The code [`code/3dgen/mv_inconsistency.py`](https://github.com/chaowang15/deep-learning/blob/main/code/3dgen/mv_inconsistency.py) is complete but has never been run (no GPU on this laptop).
+This experiment quantifies the conclusion of Section 5.5: in a two-stage pipeline, geometry quality is limited by the consistency of the multi-view images. It runs image-to-3D on a few input images with the open-source Zero123++ v1.2 (InstantMesh's fine-tuned white-background version) plus InstantMesh large [[12]](#ref-12). The code [`code/3dgen/mv_inconsistency.py`](https://github.com/chaowang15/deep-learning/blob/main/code/3dgen/mv_inconsistency.py) is complete but has never been run (no GPU on this laptop).
 
 > **Results pending.** The commands below need to be run on a GPU machine (one GPU; 24 GB of memory should be enough; 8 input images with 4 seeds each take about 15–30 minutes; all estimates, not measured). The steps and what to update afterwards are in the "GPU experiments to run" section of `PLAN.md`. This section currently has only the experiment design and the expectations, without any result numbers.
 >
@@ -941,14 +941,14 @@ This experiment quantifies the conclusion of Section 4.5: in a two-stage pipelin
 - swapping a back view changes the Chamfer distance clearly more than swapping a view near the front, possibly by a large fraction of the distance between two full reconstructions from different seeds: one image "drags" the geometry toward another answer, or creates double surfaces;
 - the difference between 4 and 6 views depends on the object and may be larger for objects with complicated backs.
 
-### 8.5 Limitations
+### 9.5 Limitations
 
 - The 2D toy has no viewpoints, no renderer and no error from a neural network approximating the score, so it only tests the behavior of the optimization algorithm itself; "over-saturation" here is only an analogy (particles pushed away from the origin where "other prompts" live).
 - VSD's $$\hat\epsilon_\psi$$ is computed exactly by kernel density, which amounts to a perfect LoRA; a real LoRA is trained online and lags behind, which is one reason VSD is slow and hard to tune.
 - Each setting was run with a single random seed. Quantities such as mode shares depend heavily on the random gradients in the early phase; do not draw conclusions from differences within 0.05.
 - The GPU experiment has no ground-truth 3D objects, so it can only measure "consistency" and "sensitivity to perturbation", not the error against the real object. Measuring the latter would require a dataset such as GSO, with true renders replacing the generated views as a control.
 
-## 9. Summary
+## 10. Summary
 
 | Line / method | Prior | Core formula or mechanism | Main problem | How it was addressed later |
 |---|---|---|---|---|
@@ -962,7 +962,7 @@ This experiment quantifies the conclusion of Section 4.5: in a two-stage pipelin
 
 In a few sentences: 2D diffusion models contain a great deal of knowledge about appearance, and the first two generations of 3D generation methods are all ways of "moving" that knowledge into 3D. SDS moves it through gradients, at the cost of finding peaks instead of sampling; multi-view diffusion plus feed-forward reconstruction moves it through images, at the cost of geometry being capped by the consistency of 2D images. Once 3D data reached a large enough scale, the field switched to generating directly in 3D, and 2D priors retreated mainly into condition encoding and texture generation.
 
-## 10. Self-check
+## 11. Self-check
 
 1. What does it mean for the output of 3D asset generation to be "usable"? Why is a NeRF that renders beautifully not enough?
 2. In which ways is 3D generation harder than image generation?
@@ -995,7 +995,7 @@ In a few sentences: 2D diffusion models contain a great deal of knowledge about 
 
 </details>
 
-## 11. Key takeaways
+## 12. Key takeaways
 
 - 3D generation has to output assets that can be used directly: closed meshes, textures without lighting, sensible topology. It is harder than image generation because data is small and messy, representations are not unified, and the result must look right from every angle.
 - The field has roughly five lines of work: distillation by optimization, multi-view diffusion, feed-forward reconstruction, native 3D latents and autoregressive meshes. Geometry and texture can be generated separately or jointly in one 3D representation. Since 2024, native 3D latents have been the mainstream.
