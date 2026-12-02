@@ -28,7 +28,7 @@ description: "An overview of 3D asset generation, the first post of a series: wh
 
 Image generation can now turn a sentence into a convincing picture in a few seconds. 3D generation wants the same thing, except that the output is a **3D asset**: a textured mesh you can drop into a game engine, an AR app or an animation pipeline, that looks right from every angle, can be relit, and ideally can be rigged and animated. This is much harder, and over the past four years the mainstream approach has changed several times. First came methods that use no 3D data at all and "distill" each object out of a 2D diffusion model one at a time (2022–2023). Then came two-stage pipelines that first generate multi-view images and then reconstruct them into 3D (2023–2024). By 2024–2026 the mainstream had become "native 3D latent" generative models trained directly on large 3D datasets.
 
-This is the first post of the 3D generation series. It first draws a map of the whole field, then covers the first two generations of methods in detail: **score distillation sampling** (SDS) and its improvement VSD, **multi-view diffusion**, and **feed-forward reconstruction**. None of them is the latest approach any more, but almost everything that came after is an answer to the problems they exposed: why distilled objects have over-saturated colors and grow a second face, and why the geometry of two-stage pipelines is always slightly off. The last part briefly explains why the field moved to native 3D latents and what the rest of the series covers.
+This is the first post of the 3D generation series. It first draws a map of the whole field, then covers the first two generations of methods in detail: **score distillation sampling** (SDS: use an off-the-shelf text-to-image diffusion model as a "judge" that critiques renders of a 3D object from random viewpoints, and pass the critique back to the object) and its improvement VSD, **multi-view diffusion**, and **feed-forward reconstruction**. None of them is the latest approach any more, but almost everything that came after is an answer to the problems they exposed: why distilled objects have over-saturated colors and grow a second face, and why the geometry of two-stage pipelines is always slightly off. The last part briefly explains why the field moved to native 3D latents and what the rest of the series covers.
 
 ## References
 
@@ -58,7 +58,7 @@ This post mainly follows DreamFusion [[1]](#ref-1), ProlificDreamer [[3]](#ref-3
 
 ## Background
 
-This section describes the problem 3D generation tries to solve, why it is hard and how the field is organized, then uses a worked example and a short runnable program to show what SDS does.
+This section describes the problem 3D generation tries to solve, why it is hard and how the field is organized, then explains what the SDS in the title is and why it matters, and finally uses a worked example and a short runnable program to show what it actually does.
 
 ### Prerequisites
 
@@ -155,7 +155,7 @@ Grouping the 2022–2026 work by "how it uses priors and which representation it
 
 What each line of work does:
 
-1. **Distillation by optimization** (Section 2): with no 3D data, borrow a trained text-to-image diffusion model as a "judge". Randomly initialize a NeRF for one object, render it from a random viewpoint, let the diffusion model say "how this render should change to look more like what the prompt describes", and backpropagate (see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd)) that direction into the NeRF parameters. Representative work: SDS from DreamFusion [[1]](#ref-1), the coarse-to-fine Magic3D [[2]](#ref-2) and VSD, which treats the 3D parameters as a distribution [[3]](#ref-3). Each object is optimized from scratch for tens of minutes to hours.
+1. **Distillation by optimization** (Section 2): with no 3D data, borrow a trained text-to-image diffusion model as a "judge". Randomly initialize a NeRF for one object, render it from a random viewpoint, let the diffusion model say "how this render should change to look more like what the prompt describes", and backpropagate (see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd)) that direction into the NeRF parameters. Representative work: SDS from DreamFusion [[1]](#ref-1) (explained in "What SDS is" below), the coarse-to-fine Magic3D [[2]](#ref-2) and VSD, which treats the 3D parameters as a distribution [[3]](#ref-3). Each object is optimized from scratch for tens of minutes to hours.
 2. **Multi-view diffusion** (Section 3): fine-tune a 2D diffusion model on Objaverse renders so it learns "given an image and a camera pose, draw what you would see from there" (Zero123 [[5]](#ref-5)), then go further and generate several views of the same object at once and make them agree (Zero123++, MVDream, SyncDreamer, Wonder3D).
 3. **Feed-forward reconstruction** (Section 4): train a large network that takes one or a few images and outputs a 3D representation in a single forward pass (LRM [[10]](#ref-10)). Chained after line 2, this is the most popular pipeline of 2023–2024: first generate a few views with a multi-view diffusion model, then get a mesh or 3D Gaussians from a reconstruction network in a few seconds (Instant3D, InstantMesh, LGM, CRM).
 4. **Native 3D latents** (introduced in Section 5, covered in detail in posts 3 and 4 of this series): once the data has been cleaned down to hundreds of thousands or millions of usable assets, train directly on 3D data. First compress shapes into a latent with a VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#4-the-vae-derivation)), then train a DiT on the latent (diffusion or flow matching, see [the DiT post, Section 2](/deep-learning/en/dit/#2-overall-structure-and-forward-pass)). Depending on the shape of the latent, it splits into vecset (a set of vectors without coordinates) and sparse voxels.
@@ -176,9 +176,53 @@ The relation between texture and geometry is another dimension: you can generate
 
 The later posts are not written yet, so this post refers to them only as "post N of this series".
 
+### What SDS is
+
+SDS stands for **Score Distillation Sampling**. It was introduced by Google's DreamFusion [[1]](#ref-1) in September 2022. It is not a model and not a 3D representation but **a loss (more precisely, a gradient)**: it lets a diffusion model that only generates 2D images provide a "which way to change" signal to any differentiable 3D representation. With it, DreamFusion did text-to-3D for the first time without any 3D training data.
+
+**The problem it solves.** By 2022 there were text-to-image diffusion models trained on billions of images, but no text–3D data of comparable scale. DreamFusion starts from a simple criterion: if a 3D object is "a corgi", then a photo of it from any angle should look like "a corgi" to a text-to-image model. The question becomes: can we use the text-to-image model as a **judge** that looks only at rendered 2D images and tells us how to change the 3D object?
+
+**How the judge gives a direction.** A diffusion model does not output a score for "how much this looks like a corgi". It does exactly one thing: given a noisy image, predict the noise in it. SDS uses exactly that. Add a known noise $$\epsilon$$ to the render $$x$$ to get $$x_t = \alpha_t x + \sigma_t\epsilon$$, and give it to the frozen diffusion model, which predicts the noise $$\hat\epsilon$$. Predicting the noise is equivalent to guessing the clean image, $$\hat x_0 = (x_t - \sigma_t\hat\epsilon)/\alpha_t$$; substituting gives
+
+$$
+\hat\epsilon - \epsilon = \frac{\alpha_t}{\sigma_t}\,\big(x - \hat x_0\big)
+$$
+
+In other words, $$\hat\epsilon - \epsilon$$ is proportional to the difference between "the current render" and "what the model thinks this image should look like". If the render already looks like a corgi, the model's guess is close to it and the difference is near 0; if not, the difference points at what needs to change. SDS uses this difference as the gradient of the render and backpropagates it only through the differentiable renderer into the 3D parameters $$\theta$$; the diffusion model itself is neither differentiated nor updated:
+
+$$
+\nabla_\theta\mathcal L_{\text{SDS}} = \mathbb E_{t, \epsilon, c}\Big[\omega(t)\,\big(\hat\epsilon_\phi(x_t; y, t) - \epsilon\big)\,\frac{\partial x}{\partial\theta}\Big]
+$$
+
+Here $$c$$ is a random camera, $$y$$ the prompt, $$t$$ a random noise level and $$\omega(t)$$ a weight per noise level (all notation is in [Section 1](#1-notation)). Each step uses a new camera and new noise; after tens of thousands of steps the 3D object "passes the judge" from every angle. The pipeline figure is in Section 2.1, and Sections 2.2–2.3 derive why the diffusion model need not be differentiated.
+
+**The three words in the name.**
+
+- **Score**: the score function (see [the math foundations post, Section 9.1](/deep-learning/en/math-foundation/#91-definition)) $$\nabla_x\log p(x)$$, the direction in which the image's probability density increases fastest. Predicted noise and score differ only by a factor ($$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t$$, see Prerequisites), so the direction SDS uses is essentially the score given by the diffusion model.
+- **Distillation**: transferring what one model has learned into something else. Usual knowledge distillation trains a small network to imitate a large one; in SDS the "student" is not a network but a 3D object (for example the weights of a NeRF): the 2D model's knowledge of "what a corgi looks like" is poured into the object step by step. DreamFusion calls this probability density distillation (Section 2.3).
+- **Sampling**: DreamFusion hoped the optimized 3D object would be like a sample drawn from the diffusion model's distribution, only in 3D. The word is actually inaccurate: Sections 2.3–2.4 show that SDS seeks a mode of the distribution rather than truly sampling from it. That is the root of its over-saturated colors and poor diversity, and it is what VSD sets out to fix.
+
+**How it differs from ordinary diffusion sampling.**
+
+| | Ordinary diffusion sampling (DDPM, DDIM, ...) | SDS |
+|---|---|---|
+| What is updated | The image (or latent) itself | The 3D parameters $$\theta$$; the image is always their render |
+| Each step | Denoise $$x_t$$ to a lower noise level, starting from pure noise and going through all levels | Draw a random noise level and fresh noise; there is no "start from pure noise" |
+| Diffusion model | Frozen, forward pass only | Frozen, forward pass only, and no backpropagation through it |
+| Result | One image | A 3D object whose renders look like the prompt from every angle |
+| Time | Seconds to tens of seconds | Tens of minutes to hours per object |
+
+**Why it is in the title.**
+
+1. **It is where the field started.** It was the first demonstration that 2D image priors alone can generate 3D, and the work in line ① (Magic3D, VSD and others) all improves on it.
+2. **It is a general tool.** Any differentiably renderable representation (NeRF, mesh, 3D Gaussians) and any 2D diffusion model can be plugged in. It was later used for 3D Gaussian generation, texture refinement and 3D editing, and the same idea was extended to distilling multi-step diffusion models into one-step generators (DMD, at the end of Section 2.7).
+3. **The problems it exposed shaped the later lines.** Over-saturation, the multi-faced Janus problem and the long per-object optimization led to VSD, multi-view diffusion and feed-forward reconstruction respectively (Sections 2.4–2.8 and 3–4). Understanding why SDS falls short is what makes each later generation of methods make sense.
+
+Next, a hand computation in 1D shows what this direction looks like concretely.
+
 ### Worked example: one SDS step
 
-Let us first compute one SDS update by hand in 1D; Section 2.2 derives it. Let the "data distribution" be a Gaussian $$p_0 = \mathcal N(2, 0.5^2)$$ and assume the diffusion model is exact. The "3D parameter" to optimize is a single number $$\theta$$, and the "renderer" is the identity $$x = g(\theta) = \theta$$. Currently $$\theta = 0$$.
+Here is one SDS update computed by hand in 1D; Section 2.2 derives it formally. Let the "data distribution" be a Gaussian $$p_0 = \mathcal N(2, 0.5^2)$$ and assume the diffusion model is exact. The "3D parameter" to optimize is a single number $$\theta$$, and the "renderer" is the identity $$x = g(\theta) = \theta$$. Currently $$\theta = 0$$.
 
 1. **Sample a time and noise**: take a $$t$$ with $$\alpha_t = 0.8,\ \sigma_t = 0.6$$ (so $$\alpha_t^2 + \sigma_t^2 = 1$$) and noise $$\epsilon = 0.5$$.
 2. **Add noise**: $$x_t = \alpha_t\theta + \sigma_t\epsilon = 0 + 0.3 = 0.3$$.
