@@ -40,12 +40,25 @@ This post mainly follows the original LDM paper [1] and the official repository 
 
 - <a id="ref-1"></a>**[1] Main paper**: Rombach et al. *High-Resolution Image Synthesis with Latent Diffusion Models*. CVPR 2022. [arxiv.org/abs/2112.10752](https://arxiv.org/abs/2112.10752). The architecture figure (the paper's Figure 3), the experiments on the downsampling factor f, the two regularizers and the conditioning mechanisms all come from this paper and its appendix.
 - <a id="ref-2"></a>**[2] Official repository**: CompVis/latent-diffusion [github.com/CompVis/latent-diffusion](https://github.com/CompVis/latent-diffusion). The autoencoder and LDM configurations, and the loss function implementations.
-- <a id="ref-3"></a>**[3] VQGAN**: Esser, Rombach, Ommer. *Taming Transformers for High-Resolution Image Synthesis*. CVPR 2021. [arxiv.org/abs/2012.09841](https://arxiv.org/abs/2012.09841). The L1 + LPIPS + PatchGAN autoencoder training recipe in [Section 4](#4-stage-1-the-autoencoder-for-perceptual-compression).
+- <a id="ref-3"></a>**[3] VQGAN**: Esser, Rombach, Ommer. *Taming Transformers for High-Resolution Image Synthesis*. CVPR 2021. [arxiv.org/abs/2012.09841](https://arxiv.org/abs/2012.09841). The L1 + LPIPS + PatchGAN autoencoder training recipe in [Section 5](#5-stage-1-the-autoencoder-for-perceptual-compression).
 - <a id="ref-4"></a>**[4] LPIPS**: Zhang et al. *The Unreasonable Effectiveness of Deep Features as a Perceptual Metric*. CVPR 2018. [arxiv.org/abs/1801.03924](https://arxiv.org/abs/1801.03924). The perceptual loss.
 
-## Background
+## 0. Roadmap
 
-This section introduces the basics and concepts used later.
+| Section | Content | Key points |
+|---|---|---|
+| 1 | Background: why diffuse in a small space | Compress first, then diffuse; skip the details the eye cannot see |
+| 2 | Notation | |
+| 3 | Why not work in pixel space: perceptual and semantic compression | Most bits are details the eye cannot see; leave them to the autoencoder |
+| 4 | The paper's overall architecture (Figure 3), two-stage training | Train the autoencoder first and freeze it, then train diffusion in the latent space |
+| 5 | Stage 1: how the autoencoder is trained (L1 + LPIPS + PatchGAN + KL/VQ regularization) | The KL weight is about $$10^{-6}$$ and only prevents scale drift |
+| 6 | How to choose the downsampling factor $$f$$ | $$f = 4$$ or 8 works best |
+| 7 | Stage 2: training diffusion in the latent space, the latent scaling factor | The formulas do not change; multiply by $$s$$ after encoding and divide by $$s$$ before decoding |
+| 8 | Conditioning mechanisms: cross-attention and concatenation | Text and class labels go through cross-attention; spatially aligned conditions are concatenated directly |
+| 9 | Experiment: a Tiny LDM on FashionMNIST, compared with pixel space | About 13 times faster per step, and better quality with the same number of steps |
+| 10 | Results in the paper, from LDM to Stable Diffusion | SD swaps in a frozen CLIP text encoder |
+| 11 | Costs and further developments | The autoencoder is the upper bound on quality |
+| 12–14 | Summary, self-check, key takeaways | |
 
 ### Prerequisites
 
@@ -55,7 +68,11 @@ This section introduces the basics and concepts used later.
 - **cross-attention**: the queries come from one sequence and the keys / values from another; see [the Transformer post](/deep-learning/en/transformer-study/).
 - **CFG**: compute both the conditional and the unconditional prediction and extrapolate along their difference; see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg).
 
-### Moving diffusion into a much smaller space
+## 1. Background
+
+To draw a $$512 \times 512$$ image with a diffusion model, we start from noise of the same size and denoise it for dozens of steps; at every step the U-Net looks at all 786 thousand numbers, so both training and sampling are expensive. Worse, most of those numbers are tiny textures the eye can barely see, while the information that decides "what is being drawn" is far smaller. It is like painting: the composition and the objects can be settled on a small canvas first, and the details only need to be added once at the end, rather than being revised over and over on the full-size canvas.
+
+### 1.1 Moving diffusion into a much smaller space
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 300" role="img" aria-label="Denoising in pixel space vs. in latent space">
@@ -85,68 +102,16 @@ This section introduces the basics and concepts used later.
 <figcaption>Generating the same 512×512 image: pixel-space diffusion processes about 786 thousand numbers at every step; the LDM first compresses to 64×64×4 (the SD setting), so each diffusion step handles only 1/48 of the data.</figcaption>
 </figure>
 
-### Worked example: where the savings come from
+On the left is ordinary pixel-space diffusion. On the right, an encoder first compresses the image into a much smaller latent, all the denoising steps run on this small map, and a decoder restores the image only once at the end. Compression and restoration each happen once, while the part repeated dozens of times gets smaller, so the savings apply to every step. The "compression" here is not a plain downscale: it is done by a trained autoencoder, which must make sure the decoded image is perceptually almost unchanged. Why this split is reasonable, and where to make it, is covered in [Section 3](#3-why-not-work-in-pixel-space).
 
-The SD 1.x setting: an image has $$512 \times 512 \times 3 = 786{,}432$$ numbers and the latent has $$64 \times 64 \times 4 = 16{,}384$$ numbers, 48 times fewer.
+### 1.2 What you should know after reading
 
-- The cost of **convolution** is roughly proportional to the number of spatial positions: $$512^2 / 64^2 = 64$$ times.
-- The cost of **self-attention** (see [the Transformer post, Section 3.4](/deep-learning/en/transformer-study/#34-scaled-dot-product-attention-single-head)) is proportional to the square of the number of tokens. On a $$64 \times 64$$ latent every position is a token, 4096 in total, so one attention map has $$4096^2 \approx 1.7 \times 10^7$$ elements. Doing the same on $$512 \times 512$$ pixels gives $$262{,}144^2 \approx 6.9 \times 10^{10}$$ elements, 4096 times more, which is simply infeasible.
-- With **50 sampling steps**, all of these costs are multiplied by 50, while the decoder runs only once at the end.
+- Why we can compress first and diffuse afterwards: the division of labor between perceptual and semantic compression ([Section 3](#3-why-not-work-in-pixel-space));
+- How the compressor (the autoencoder) is trained and how much to compress ([Section 5](#5-stage-1-the-autoencoder-for-perceptual-compression), [Section 6](#6-how-to-choose-the-downsampling-factor-f));
+- What changes in the formulas when we diffuse in the latent instead of in pixels ([Section 7](#7-stage-2-diffusion-in-the-latent-space));
+- How conditions such as text and class labels are plugged in ([Section 8](#8-conditioning-mechanisms-cross-attention-and-concatenation)), and the results of the Tiny LDM experiment ([Section 9](#9-experiment-a-tiny-ldm-on-fashionmnist)).
 
-In the small experiment in [Section 8](#8-experiment-a-tiny-ldm-on-fashionmnist), a $$32 \times 32$$ image is compressed to $$4 \times 8 \times 8$$, and the same U-Net trains about 13 times faster per step.
-
-### A minimal runnable example
-
-Most of the information in natural images sits at low frequencies. Below we use average pooling as the "encoder" and bilinear upsampling as the "decoder" to show that compression with $$f = 4$$ loses very little information, and we compute the latent scaling factor ([Section 6.2](#62-the-latent-scaling-factor)):
-
-```python
-import torch
-import torch.nn.functional as F
-
-torch.manual_seed(0)
-# "Image": low-frequency content (8x8 random map upsampled to 32x32)
-# plus very weak high-frequency detail
-content = F.interpolate(torch.randn(256, 1, 8, 8), size=32, mode="bilinear",
-                        align_corners=False)
-x = content + 0.05 * torch.randn(256, 1, 32, 32)
-
-def encode(x, f=4):                     # simplest "encoder": f x f average pooling
-    return F.avg_pool2d(x, f)
-
-# simplest "decoder": bilinear upsampling back to the original size
-def decode(z, f=4):
-    return F.interpolate(z, scale_factor=f, mode="bilinear", align_corners=False)
-
-z = encode(x)
-rel_err = ((decode(z) - x) ** 2).mean() / (x ** 2).mean()
-# 1024 -> 64: 16 times fewer elements to process per step
-print(x[0].numel(), z[0].numel())
-# about 0.13: what is lost is mostly high-frequency detail and interpolation error
-print(round(rel_err.item(), 3))
-# latent scaling factor: the diffusion model sees a unit-variance latent
-s = 1 / z.std()
-print(round(s.item(), 2), round((s * z).std().item(), 2))
-```
-
-A real LDM replaces the pooling and interpolation here with a trained autoencoder ([Section 4](#4-stage-1-the-autoencoder-for-perceptual-compression)): it learns to keep edges and textures, and then a perceptual loss and an adversarial loss put the details back, so that with the same $$f = 8$$ the reconstruction is nearly lossless perceptually.
-
-## 0. Roadmap
-
-| Section | Content | Key points |
-|---|---|---|
-| 1 | Notation | |
-| 2 | Why not work in pixel space: perceptual and semantic compression | Most bits are details the eye cannot see; leave them to the autoencoder |
-| 3 | The paper's overall architecture (Figure 3), two-stage training | Train the autoencoder first and freeze it, then train diffusion in the latent space |
-| 4 | Stage 1: how the autoencoder is trained (L1 + LPIPS + PatchGAN + KL/VQ regularization) | The KL weight is about $$10^{-6}$$ and only prevents scale drift |
-| 5 | How to choose the downsampling factor $$f$$ | $$f = 4$$ or 8 works best |
-| 6 | Stage 2: training diffusion in the latent space, the latent scaling factor | The formulas do not change; multiply by $$s$$ after encoding and divide by $$s$$ before decoding |
-| 7 | Conditioning mechanisms: cross-attention and concatenation | Text and class labels go through cross-attention; spatially aligned conditions are concatenated directly |
-| 8 | Experiment: a Tiny LDM on FashionMNIST, compared with pixel space | About 13 times faster per step, and better quality with the same number of steps |
-| 9 | Results in the paper, from LDM to Stable Diffusion | SD swaps in a frozen CLIP text encoder |
-| 10 | Costs and further developments | The autoencoder is the upper bound on quality |
-| 11–13 | Summary, self-check, key takeaways | |
-
-## 1. Notation
+## 2. Notation
 
 | Symbol | Meaning | Code variable | Shape (SD 1.x, 512×512) |
 |---|---|---|---|
@@ -160,15 +125,25 @@ A real LDM replaces the pooling and interpolation here with a trained autoencode
 | $$\epsilon_\theta$$ | The denoising U-Net in the latent space | `unet` | Input and output have the same shape as $$z_t$$ |
 | $$d,\ h,\ d_h = d/h$$ | Width, number of heads and per-head dimension of cross-attention | `channels`, `num_heads`, `head_dim` | SD 1.5 at the highest resolution: 320, 8, 40 |
 
-$$B$$ is the batch size. As elsewhere on this site, cross-attention writes tokens as row vectors and multiplies the projection matrices on the right ($$Q = X W_Q$$); this differs from the paper's left-multiplication convention only by a transpose ([Section 7.1](#71-cross-attention-a-general-interface-for-conditions)).
+$$B$$ is the batch size. As elsewhere on this site, cross-attention writes tokens as row vectors and multiplies the projection matrices on the right ($$Q = X W_Q$$); this differs from the paper's left-multiplication convention only by a transpose ([Section 8.1](#81-cross-attention-a-general-interface-for-conditions)).
 
-## 2. Why not work in pixel space
+## 3. Why not work in pixel space
 
-### 2.1 Where the compute goes
+### 3.1 Where the compute goes
 
 A $$512 \times 512$$ RGB image has $$3 \times 512 \times 512 = 786{,}432$$ numbers. Pixel-space DDPM runs the U-Net at this resolution at every sampling step (convolution and attention costs both grow with the number of pixels, and self-attention grows quadratically), and during training it also has to store the activations of every layer for backpropagation (see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd)). The latent of SD 1.x has $$4 \times 64 \times 64 = 16{,}384$$ numbers, **48 times fewer**. The U-Net does not become exactly 48 times faster (the channel counts and the number of layers stay), but the spatial size is 8 times smaller in each dimension, and the costs of both convolution and attention drop sharply. This is why an LDM can be trained on a single GPU and can generate $$512^2$$ or even larger images.
 
-### 2.2 Perceptual compression and semantic compression
+#### Worked example: where the savings come from
+
+The SD 1.x setting: an image has $$512 \times 512 \times 3 = 786{,}432$$ numbers and the latent has $$64 \times 64 \times 4 = 16{,}384$$ numbers, 48 times fewer.
+
+- The cost of **convolution** is roughly proportional to the number of spatial positions: $$512^2 / 64^2 = 64$$ times.
+- The cost of **self-attention** (see [the Transformer post, Section 3.4](/deep-learning/en/transformer-study/#34-scaled-dot-product-attention-single-head)) is proportional to the square of the number of tokens. On a $$64 \times 64$$ latent every position is a token, 4096 in total, so one attention map has $$4096^2 \approx 1.7 \times 10^7$$ elements. Doing the same on $$512 \times 512$$ pixels gives $$262{,}144^2 \approx 6.9 \times 10^{10}$$ elements, 4096 times more, which is simply infeasible.
+- With **50 sampling steps**, all of these costs are multiplied by 50, while the decoder runs only once at the end.
+
+In the small experiment in [Section 9](#9-experiment-a-tiny-ldm-on-fashionmnist), a $$32 \times 32$$ image is compressed to $$4 \times 8 \times 8$$, and the same U-Net trains about 13 times faster per step.
+
+### 3.2 Perceptual compression and semantic compression
 
 The paper makes a deeper point: **most of the bits in a digital image correspond to details the human eye cannot perceive**. The authors analyzed the rate–distortion curve of a trained pixel-space diffusion model (the horizontal axis is "how many bits are used" and the vertical axis is "reconstruction error") and found that learning can be roughly divided into two stages [[1]](#ref-1):
 
@@ -200,7 +175,7 @@ The paper makes a deeper point: **most of the bits in a digital image correspond
 
 A pixel-space diffusion model can, through its loss function, "not care much" about those imperceptible details, but **its gradients and network computation still have to cover every pixel**. The idea of the LDM is to separate the two parts: first use a gentle compression stage that removes only the perceptually unimportant information, and then let the diffusion model concentrate on semantics in the remaining, more compact space.
 
-### 2.3 Why a 2D latent rather than a sequence of tokens
+### 3.3 Why a 2D latent rather than a sequence of tokens
 
 The "compress first, then generate" route existed before the LDM: VQ-VAE (see [the VAE post, Section 7](/deep-learning/en/generative-models-1-vae/#7-vq-vae-discrete-latents)), VQGAN (see [the GAN post, Section 5.6](/deep-learning/en/generative-models-2-gan/#56-vqgan)) and DALL·E compress an image into discrete tokens and then generate them with an autoregressive Transformer (see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#31-the-transformer-flow-chart)). But an autoregressive model has to flatten the 2D latent into a 1D sequence, and the longer the sequence, the harder it is to train, so these methods are forced to **compress very aggressively** (for example $$f = 16$$ or even 32), which loses a lot of image detail.
 
@@ -209,12 +184,12 @@ The latent of an LDM is a **2D feature map that keeps the spatial structure**, a
 > **Pitfalls**
 >
 > 1. **A latent is not a resize.** Shrinking an image to $$64 \times 64$$ loses information outright; the 4 channels output by the encoder are a learned compressed representation, from which the decoder can recover far more detail than a $$64 \times 64$$ image holds.
-> 2. **A latent is not a purely semantic representation either.** It keeps strong spatial structure (in the experiment in [Section 8](#8-experiment-a-tiny-ldm-on-fashionmnist) you can recognize the outline of a garment just by looking at the latent channels). The semantics are what the diffusion model learns in this space.
-> 3. **48 times is the element count, not the speedup.** The actual speedup depends on the U-Net architecture; the paper concludes that $$f = 4 \sim 16$$ gives the best balance between efficiency and generation quality ([Section 5](#5-how-to-choose-the-downsampling-factor-f)).
+> 2. **A latent is not a purely semantic representation either.** It keeps strong spatial structure (in the experiment in [Section 9](#9-experiment-a-tiny-ldm-on-fashionmnist) you can recognize the outline of a garment just by looking at the latent channels). The semantics are what the diffusion model learns in this space.
+> 3. **48 times is the element count, not the speedup.** The actual speedup depends on the U-Net architecture; the paper concludes that $$f = 4 \sim 16$$ gives the best balance between efficiency and generation quality ([Section 6](#6-how-to-choose-the-downsampling-factor-f)).
 
-## 3. The paper's overall architecture
+## 4. The paper's overall architecture
 
-### 3.1 The architecture figure
+### 4.1 The architecture figure
 
 Below is a redrawing of the structure in the paper's Figure 3: pixel space on the left, latent space in the middle, and conditioning on the right. [[1]](#ref-1)
 
@@ -318,17 +293,17 @@ Each block in the figure:
 | $$\mathcal{D}$$ | Latent → image $$\tilde x$$ | Stage 1, then frozen |
 | Diffusion process | $$z \to z_t$$, exactly the same noising formula as DDPM, no parameters | — |
 | Denoising U-Net $$\epsilon_\theta$$ | Predicts the noise in $$z_t$$; the middle layers contain cross-attention | Stage 2 |
-| $$\tau_\theta$$ | Encodes the condition $$y$$ into a token sequence (a Transformer for text, an embedding for class labels) | Stage 2, trained together with the U-Net (SD swaps in a frozen CLIP; see [Section 9.2](#92-what-stable-diffusion-changed)) |
+| $$\tau_\theta$$ | Encodes the condition $$y$$ into a token sequence (a Transformer for text, an embedding for class labels) | Stage 2, trained together with the U-Net (SD swaps in a frozen CLIP; see [Section 10.2](#102-what-stable-diffusion-changed)) |
 | Concatenation (switch) | A spatially aligned condition is concatenated with $$z_t$$ along the channel dimension | — |
 
-### 3.2 Two-stage training and inference
+### 4.2 Two-stage training and inference
 
 The whole system is trained in two stages, and the losses of the two stages are completely different:
 
 | Stage | What is trained | Input | Loss |
 |---|---|---|---|
-| 1. Perceptual compression | $$\mathcal{E}$$, $$\mathcal{D}$$ (and the discriminator) | Images | Reconstruction + perceptual + adversarial + regularization ([Section 4](#4-stage-1-the-autoencoder-for-perceptual-compression)) |
-| 2. Latent diffusion | $$\epsilon_\theta$$ (and $$\tau_\theta$$) | $$z_0 = s \cdot \mathcal{E}(x)$$, produced by the frozen encoder | MSE of noise prediction in the latent space ([Section 6](#6-stage-2-diffusion-in-the-latent-space)) |
+| 1. Perceptual compression | $$\mathcal{E}$$, $$\mathcal{D}$$ (and the discriminator) | Images | Reconstruction + perceptual + adversarial + regularization ([Section 5](#5-stage-1-the-autoencoder-for-perceptual-compression)) |
+| 2. Latent diffusion | $$\epsilon_\theta$$ (and $$\tau_\theta$$) | $$z_0 = s \cdot \mathcal{E}(x)$$, produced by the frozen encoder | MSE of noise prediction in the latent space ([Section 7](#7-stage-2-diffusion-in-the-latent-space)) |
 | Inference: text to image | None | Random $$z_T$$ | Denoise → $$\mathcal{D}(z_0 / s)$$; the decoder runs only once |
 | Inference: image to image, inpainting | None | The input image encoded by $$\mathcal{E}$$ | Same as above |
 
@@ -344,11 +319,11 @@ This is an engineering choice, not a mathematical necessity; but joint training 
 > **Pitfalls**
 >
 > 1. **"The VAE is used only at inference time" is wrong.** Diffusion training needs the encoder to turn every training image into $$z_0$$ (or the latents are cached in advance); it just receives no gradients. Only pure text-to-image inference does not need the encoder.
-> 2. **The starting point is $$z_T \sim \mathcal{N}(0, I)$$; the end point is not.** The diffusion model turns Gaussian noise into "samples that look like real latents"; the decoder can only decode inputs that "look like real latents". Feeding a Gaussian sample directly to the decoder gives a meaningless blob of texture (there is a figure in [Section 8](#8-experiment-a-tiny-ldm-on-fashionmnist)).
+> 2. **The starting point is $$z_T \sim \mathcal{N}(0, I)$$; the end point is not.** The diffusion model turns Gaussian noise into "samples that look like real latents"; the decoder can only decode inputs that "look like real latents". Feeding a Gaussian sample directly to the decoder gives a meaningless blob of texture (there is a figure in [Section 9](#9-experiment-a-tiny-ldm-on-fashionmnist)).
 
-## 4. Stage 1: the autoencoder for perceptual compression
+## 5. Stage 1: the autoencoder for perceptual compression
 
-### 4.1 The full training objective
+### 5.1 The full training objective
 
 The paper's autoencoder follows the VQGAN training recipe. With only a pixel-wise loss such as L1 or L2, the model "averages" the uncertain high-frequency details and the reconstructions come out blurry, so two more terms are added to make the reconstruction sharp **perceptually** [[3]](#ref-3)[[4]](#ref-4):
 
@@ -363,7 +338,7 @@ $$
 
 - **LPIPS perceptual loss**: feed both $$x$$ and $$\tilde x$$ into a pretrained VGG and compare the distances between the features of several layers. It cares about the contours and textures that the human eye is sensitive to, and does not require every pixel to be identical.
 - **PatchGAN** (see [the GAN post, Section 5.4](/deep-learning/en/generative-models-2-gan/#54-image-translation-pix2pix-patchgan-and-cyclegan)) **adversarial loss**: the discriminator does not give one score to the whole image, but scores every local patch (its output is a map of "real or fake"). This forces the decoder to produce realistic local textures instead of a blurry average. The discriminator uses the hinge loss, and it is switched on only after some training (so that the reconstruction stabilizes first).
-- **Regularization term**: it prevents the scale of the latent space from drifting arbitrarily. There are two choices, described in [Section 4.2](#42-two-regularizers-kl-reg-and-vq-reg).
+- **Regularization term**: it prevents the scale of the latent space from drifting arbitrarily. There are two choices, described in [Section 5.2](#52-two-regularizers-kl-reg-and-vq-reg).
 
 The weight $$\lambda_{\text{adv}}$$ of the adversarial term is not a constant. It is computed **adaptively** from the ratio of the sizes of the two gradients at the last layer of the decoder, so that the adversarial gradient and the reconstruction gradient stay on the same order of magnitude:
 
@@ -382,18 +357,16 @@ def adaptive_gan_weight(rec_loss, gan_loss, last_layer_weight, max_weight=1e4):
     # just a coefficient; no gradient flows through it
     return weight.clamp(0.0, max_weight).detach()
 
-
 def hinge_d_loss(logits_real, logits_fake):
     # Discriminator: push scores of real patches to >= 1, fake patches to <= -1
     return 0.5 * (F.relu(1.0 - logits_real).mean() + F.relu(1.0 + logits_fake).mean())
-
 
 def generator_gan_loss(logits_fake):
     # Decoder (generator) side: make the discriminator score the reconstruction high
     return -logits_fake.mean()
 ```
 
-### 4.2 Two regularizers: KL-reg and VQ-reg
+### 5.2 Two regularizers: KL-reg and VQ-reg
 
 The paper experiments with two regularizers, which correspond to two kinds of models (this is what KL / VQ in the names refer to) [[1]](#ref-1):
 
@@ -437,9 +410,9 @@ class VectorQuantizer(nn.Module):
 
 The paper's observation: models with VQ regularization have slightly worse reconstruction metrics but **sometimes better generation quality**; the paper used VQ-f4 for tasks such as super-resolution and inpainting, and the large text-to-image model used KL-f8.
 
-### 4.3 A minimal KL autoencoder
+### 5.3 A minimal KL autoencoder
 
-Below is the autoencoder used in the experiment in [Section 8](#8-experiment-a-tiny-ldm-on-fashionmnist), with the KL-reg above written out in full. To finish training in a few minutes on a CPU, only L1 + KL is kept, and LPIPS and the discriminator are dropped ([Section 8](#8-experiment-a-tiny-ldm-on-fashionmnist) shows the cost: blurrier reconstructions):
+Below is the autoencoder used in the experiment in [Section 9](#9-experiment-a-tiny-ldm-on-fashionmnist), with the KL-reg above written out in full. To finish training in a few minutes on a CPU, only L1 + KL is kept, and LPIPS and the discriminator are dropped ([Section 9](#9-experiment-a-tiny-ldm-on-fashionmnist) shows the cost: blurrier reconstructions):
 
 ```python
 class ResBlock(nn.Module):
@@ -451,7 +424,6 @@ class ResBlock(nn.Module):
 
     def forward(self, x):
         return x + self.block(x)
-
 
 class TinyEncoder(nn.Module):
     """x [B, C, H, W] → (μ, log σ²), each [B, z_ch, H/f, W/f], f = 2 ** num_down"""
@@ -469,7 +441,6 @@ class TinyEncoder(nn.Module):
         mean, logvar = self.net(x).chunk(2, dim=1)
         return mean, logvar.clamp(-30.0, 20.0)
 
-
 class TinyDecoder(nn.Module):
     """z [B, z_ch, h, w] → x̃ [B, C, h·f, w·f]"""
     def __init__(self, out_ch=1, ch=64, z_ch=4, num_down=2):
@@ -484,7 +455,6 @@ class TinyDecoder(nn.Module):
 
     def forward(self, z):
         return self.net(z)
-
 
 class TinyAutoencoderKL(nn.Module):
     def __init__(self, in_ch=1, ch=64, z_ch=4, num_down=2):
@@ -503,7 +473,6 @@ class TinyAutoencoderKL(nn.Module):
     def decode(self, z):
         return self.decoder(z)
 
-
 def autoencoder_loss(model, x, kl_weight=1e-6):
     z, mean, logvar = model.encode(x)
     x_hat = model.decode(z)
@@ -521,7 +490,7 @@ Compared with the VAE of SD, the structure is the same (convolutions + ResBlocks
 > 3. **In a VQ model, diffusion uses the latent before quantization.** Quantization is the first step of the decoder; do not quantize the diffusion training data beforehand.
 > 4. **Clamp the log-variance.** `exp(logvar)` overflows easily, especially early in training.
 
-## 5. How to choose the downsampling factor f
+## 6. How to choose the downsampling factor f
 
 The larger $$f$$ is, the smaller the latent and the cheaper the diffusion; but the more aggressive the compression, the more information the autoencoder loses, and the lower the ceiling on generation quality. On class-conditional ImageNet, with the same number of parameters and training steps, the paper compared $$f \in \{1, 2, 4, 8, 16, 32\}$$ ($$f = 1$$ is pixel-space diffusion) [[1]](#ref-1):
 
@@ -532,7 +501,7 @@ The larger $$f$$ is, the smaller the latent and the cheaper the diffusion; but t
 
 The number of latent channels $$c$$ should be chosen together with $$f$$: the larger $$f$$ is, the more information each position has to carry, so more channels are needed (in the paper, $$f = 4$$ goes with 3 channels, $$f = 8$$ with 4 channels, $$f = 16$$ with 8 or 16 channels, and so on).
 
-The small experiment in [Section 8](#8-experiment-a-tiny-ldm-on-fashionmnist) shows the same trend. We use the same autoencoder structure ([Section 4.3](#43-a-minimal-kl-autoencoder)), change only the number of downsampling steps, and train each for 2000 steps on FashionMNIST (padded to $$32 \times 32$$):
+The small experiment in [Section 9](#9-experiment-a-tiny-ldm-on-fashionmnist) shows the same trend. We use the same autoencoder structure ([Section 5.3](#53-a-minimal-kl-autoencoder)), change only the number of downsampling steps, and train each for 2000 steps on FashionMNIST (padded to $$32 \times 32$$):
 
 <figure class="ddpm-fig">
   <img src="/deep-learning/assets/latent-diffusion/recon_by_f.png" alt="Autoencoder reconstructions at different downsampling factors">
@@ -545,11 +514,46 @@ The small experiment in [Section 8](#8-experiment-a-tiny-ldm-on-fashionmnist) sh
 | 4 | $$4 \times 8 \times 8$$ | 256 (4 times compression) | 26.0 dB |
 | 8 | $$4 \times 4 \times 4$$ | 64 (16 times compression) | 22.1 dB |
 
-$$f = 2$$ is nearly lossless, but the latent has as many elements as the original image, so no compute is saved. At $$f = 8$$ the "Lee" lettering and the grid texture are gone, and these details **cannot be generated no matter how good the diffusion model is**. $$f = 4$$ loses the finest textures (only the L1 loss is used here, so it is blurry) but keeps the shapes and most of the shading, and [Section 8](#8-experiment-a-tiny-ldm-on-fashionmnist) uses it.
+$$f = 2$$ is nearly lossless, but the latent has as many elements as the original image, so no compute is saved. At $$f = 8$$ the "Lee" lettering and the grid texture are gone, and these details **cannot be generated no matter how good the diffusion model is**. $$f = 4$$ loses the finest textures (only the L1 loss is used here, so it is blurry) but keeps the shapes and most of the shading, and [Section 9](#9-experiment-a-tiny-ldm-on-fashionmnist) uses it.
 
-## 6. Stage 2: diffusion in the latent space
+#### A minimal example: compression and the scaling factor
 
-### 6.1 The formulas change by one letter
+Most of the information in natural images sits at low frequencies. Below we use average pooling as the "encoder" and bilinear upsampling as the "decoder" to show that compression with $$f = 4$$ loses very little information, and we compute the latent scaling factor ([Section 7.2](#72-the-latent-scaling-factor)):
+
+```python
+import torch
+import torch.nn.functional as F
+
+torch.manual_seed(0)
+# "Image": low-frequency content (8x8 random map upsampled to 32x32)
+# plus very weak high-frequency detail
+content = F.interpolate(torch.randn(256, 1, 8, 8), size=32, mode="bilinear",
+                        align_corners=False)
+x = content + 0.05 * torch.randn(256, 1, 32, 32)
+
+def encode(x, f=4):                     # simplest "encoder": f x f average pooling
+    return F.avg_pool2d(x, f)
+
+# simplest "decoder": bilinear upsampling back to the original size
+def decode(z, f=4):
+    return F.interpolate(z, scale_factor=f, mode="bilinear", align_corners=False)
+
+z = encode(x)
+rel_err = ((decode(z) - x) ** 2).mean() / (x ** 2).mean()
+# 1024 -> 64: 16 times fewer elements to process per step
+print(x[0].numel(), z[0].numel())
+# about 0.13: what is lost is mostly high-frequency detail and interpolation error
+print(round(rel_err.item(), 3))
+# latent scaling factor: the diffusion model sees a unit-variance latent
+s = 1 / z.std()
+print(round(s.item(), 2), round((s * z).std().item(), 2))
+```
+
+A real LDM replaces the pooling and interpolation here with a trained autoencoder ([Section 5](#5-stage-1-the-autoencoder-for-perceptual-compression)): it learns to keep edges and textures, and then a perceptual loss and an adversarial loss put the details back, so that with the same $$f = 8$$ the reconstruction is nearly lossless perceptually.
+
+## 7. Stage 2: diffusion in the latent space
+
+### 7.1 The formulas change by one letter
 
 The training objective of DDPM ([the DDPM post](/deep-learning/en/ddpm-from-scratch/)) is
 
@@ -564,7 +568,7 @@ $$
 \qquad z_t = \sqrt{\bar\alpha_t}\, z_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon
 $$
 
-With a condition $$y$$ ([Section 7](#7-conditioning-mechanisms-cross-attention-and-concatenation)), $$\epsilon_\theta$$ takes one more input, $$\tau_\theta(y)$$, and $$\tau_\theta$$ is optimized together with $$\epsilon_\theta$$:
+With a condition $$y$$ ([Section 8](#8-conditioning-mechanisms-cross-attention-and-concatenation)), $$\epsilon_\theta$$ takes one more input, $$\tau_\theta(y)$$, and $$\tau_\theta$$ is optimized together with $$\epsilon_\theta$$:
 
 $$
 \mathcal{L}_{\text{LDM}} = \mathbb{E}_{\mathcal{E}(x), y, \epsilon, t}\Big[ \big\| \epsilon - \epsilon_\theta\big(z_t, t, \tau_\theta(y)\big) \big\|_2^2 \Big]
@@ -575,9 +579,9 @@ The noise schedule (see [the DDPM post, Section 4](/deep-learning/en/ddpm-from-s
 1. Before training (or during training, without gradients), use the encoder to get $$z_0$$.
 2. The input and output channels of the U-Net are the number of latent channels (for example 4), not the 3 of RGB.
 3. Sampling produces a latent, which has to go through the decoder once at the end.
-4. A scaling factor $$s$$ is applied between the encoder and diffusion ([Section 6.2](#62-the-latent-scaling-factor)).
+4. A scaling factor $$s$$ is applied between the encoder and diffusion ([Section 7.2](#72-the-latent-scaling-factor)).
 
-### 6.2 The latent scaling factor
+### 7.2 The latent scaling factor
 
 The forward process of diffusion assumes by default that the data has roughly **unit variance**: only then is $$z_T = \sqrt{\bar\alpha_T} z_0 + \sqrt{1 - \bar\alpha_T}\epsilon$$ close to $$\mathcal{N}(0, I)$$ at $$t = T$$, and only then does the signal-to-noise ratio (see [the DDPM post, Section 11.2](/deep-learning/en/ddpm-from-scratch/#112-signal-to-noise-ratio-snr-and-error-amplification)) of the noise schedule at each time step match its design for pixel space. But with such a small KL weight, the variance of the latent output by the encoder can be arbitrary (about $$5.5^2$$ for the SD VAE).
 
@@ -597,7 +601,7 @@ def estimate_scale_factor(autoencoder, images):
     return 1.0 / mean.std().item()
 ```
 
-### 6.3 One training step
+### 7.3 One training step
 
 ```python
 def ldm_training_step(unet, autoencoder, optimizer, x0, labels, sched, scale):
@@ -619,9 +623,9 @@ def ldm_training_step(unet, autoencoder, optimizer, x0, labels, sched, scale):
     return loss.item()
 ```
 
-`drop_labels_for_cfg` and the `predict_noise_cfg` below come from [the CFG section of the DDPM post](/deep-learning/en/ddpm-from-scratch/), and the U-Net is the `ClassConditionedTinyUNet` from there, just with `in_channels=4`. In large-scale training the whole dataset is usually encoded in advance into $$(\mu, \log\sigma^2)$$ and stored, and training runs only the part after the fourth line (this is how the experiment in [Section 8](#8-experiment-a-tiny-ldm-on-fashionmnist) does it).
+`drop_labels_for_cfg` and the `predict_noise_cfg` below come from [the CFG section of the DDPM post](/deep-learning/en/ddpm-from-scratch/), and the U-Net is the `ClassConditionedTinyUNet` from there, just with `in_channels=4`. In large-scale training the whole dataset is usually encoded in advance into $$(\mu, \log\sigma^2)$$ and stored, and training runs only the part after the fourth line (this is how the experiment in [Section 9](#9-experiment-a-tiny-ldm-on-fashionmnist) does it).
 
-### 6.4 Sampling
+### 7.4 Sampling
 
 ```python
 @torch.no_grad()
@@ -646,12 +650,12 @@ def ldm_sample(unet, autoencoder, labels, sched, scale, latent_shape, num_steps=
 >
 > 1. **Multiply by $$s$$ after encoding and divide by $$s$$ before decoding; neither can be left out.** Neither mistake raises an error: without the multiplication, the scale of the training data does not match the noise; without the division, the decoded colors and contrast are all wrong.
 > 2. **$$s$$ is a property of the autoencoder, not a hyperparameter of the diffusion model.** A different autoencoder (for example the SDXL VAE, $$s = 0.13025$$) needs a different $$s$$; all diffusion models trained on the same autoencoder share one $$s$$.
-> 3. **The channel count of the U-Net follows the latent.** `in_channels` and the output channels both equal the number of latent channels; the resolution must be divisible by $$2^{\text{number of U-Net downsampling steps}}$$ (this is why [Section 8](#8-experiment-a-tiny-ldm-on-fashionmnist) pads 28×28 to 32×32).
+> 3. **The channel count of the U-Net follows the latent.** `in_channels` and the output channels both equal the number of latent channels; the resolution must be divisible by $$2^{\text{number of U-Net downsampling steps}}$$ (this is why [Section 9](#9-experiment-a-tiny-ldm-on-fashionmnist) pads 28×28 to 32×32).
 > 4. **Pixel-space tricks such as `clip_x0` do not apply.** Pixels lie in $$[-1, 1]$$, so $$\hat x_0$$ can be clipped; a latent has no such range, so do not clip.
 
-## 7. Conditioning mechanisms: cross-attention and concatenation
+## 8. Conditioning mechanisms: cross-attention and concatenation
 
-### 7.1 Cross-attention: a general interface for conditions
+### 8.1 Cross-attention: a general interface for conditions
 
 To let the same architecture accept all kinds of conditions (text, class labels, image representations and so on), the LDM uses a **domain-specific encoder** $$\tau_\theta$$ to turn the condition $$y$$ into a sequence of tokens $$\tau_\theta(y) \in \mathbb{R}^{M \times d_\tau}$$, and injects it into the middle layers of the U-Net with cross-attention. Flatten the feature map $$\varphi_i(z_t)$$ of layer $$i$$ into $$hw$$ tokens of $$d_\epsilon^{(i)}$$ dimensions each (the number of channels of that layer), arranged as the rows of a matrix $$\varphi_i(z_t) \in \mathbb{R}^{hw \times d_\epsilon^{(i)}}$$ [[1]](#ref-1):
 
@@ -678,7 +682,7 @@ $$\tau_\theta$$ varies with the task:
 | Class label | Embedding table | One token |
 | Layout (bounding boxes) | Transformer | Each box is encoded as a token |
 
-### 7.2 Concatenation: spatially aligned conditions
+### 8.2 Concatenation: spatially aligned conditions
 
 If the condition is itself an image that is **pixel-aligned** with the output (a semantic segmentation map, a low-resolution image, an image with masked regions), a simpler and more effective approach is to resize it to the latent resolution and **concatenate it to $$z_t$$ along the channel dimension**; the number of input channels of the U-Net increases accordingly:
 
@@ -720,30 +724,30 @@ The last row shows a property of the LDM: the U-Net is fully convolutional, so a
 > 3. **A concatenated condition must first be aligned to the latent resolution.** If the condition is a $$512^2$$ image and the latent is $$64^2$$, it must be downsampled first (or encoded into the latent space, as in inpainting).
 > 4. **The "switch" is not a hard either-or rule.** One model can use both: for example, SD inpainting uses concatenation for the masked-image information and cross-attention for the text.
 
-## 8. Experiment: a Tiny LDM on FashionMNIST
+## 9. Experiment: a Tiny LDM on FashionMNIST
 
 We train a complete small LDM in two stages, and then train a control group in pixel space with **the same U-Net architecture and the same number of steps**:
 
 - Data: FashionMNIST, padded to $$32 \times 32$$ (so that the resolution is divisible by the downsampling factor), range $$[-1, 1]$$.
-- Stage 1: the `TinyAutoencoderKL` of [Section 4.3](#43-a-minimal-kl-autoencoder), $$f = 4$$, 4 channels, L1 + $$10^{-6}$$ KL, Adam $$2 \times 10^{-4}$$, 2000 steps.
+- Stage 1: the `TinyAutoencoderKL` of [Section 5.3](#53-a-minimal-kl-autoencoder), $$f = 4$$, 4 channels, L1 + $$10^{-6}$$ KL, Adam $$2 \times 10^{-4}$$, 2000 steps.
 - Stage 2: the `ClassConditionedTinyUNet` of the DDPM post (base channels 64, about 780 thousand parameters), $$T = 300$$, AdamW (see [the neural network basics post, Section 6.1](/deep-learning/en/nn-basics/#61-from-sgd-to-adamw)) $$2 \times 10^{-4}$$, batch 64, 3000 steps, 10% label dropout.
 - Sampling: DDIM with 50 steps, CFG $$w = 3$$, 8 images per class, fixed initial noise.
 - Control group: exactly the same U-Net and hyperparameters, only with `in_channels=1`, trained directly on $$32 \times 32$$ pixels.
 
 All timings were measured on a 4-core CPU.
 
-### 8.1 What the latent looks like
+### 9.1 What the latent looks like
 
 <figure class="ddpm-fig">
   <img src="/deep-learning/assets/latent-diffusion/latent_channels.png" alt="The 4 channels of the autoencoder latent">
   <figcaption>On the left is the input image; on the right are the 4 channels of the encoder mean μ (8×8, red positive and blue negative).</figcaption>
 </figure>
 
-The latent is not some abstract semantic vector: each channel is an $$8 \times 8$$ "feature map" in which you can directly see the outline of a shoe, a top or a pair of trousers. This is the "2D latent that keeps the spatial structure" described in [Section 2.3](#23-why-a-2d-latent-rather-than-a-sequence-of-tokens), which is why the denoising network can still be a convolutional U-Net.
+The latent is not some abstract semantic vector: each channel is an $$8 \times 8$$ "feature map" in which you can directly see the outline of a shoe, a top or a pair of trousers. This is the "2D latent that keeps the spatial structure" described in [Section 3.3](#33-why-a-2d-latent-rather-than-a-sequence-of-tokens), which is why the denoising network can still be a convolutional U-Net.
 
 The standard deviation of the latent over the whole training set is 0.70, so the scaling factor is $$s = 1/0.70 \approx 1.43$$. Here the scale of the latent is small to begin with; the SD VAE has 5.5, so forgetting to multiply by $$s$$ there is an error of a whole order of magnitude.
 
-### 8.2 Latent space vs. pixel space
+### 9.2 Latent space vs. pixel space
 
 <figure class="ddpm-fig">
   <img src="/deep-learning/assets/latent-diffusion/pixel_vs_latent_samples.png" alt="Samples from pixel-space and latent-space diffusion">
@@ -758,19 +762,19 @@ The standard deviation of the latent over the whole training set is 0.70, so the
 | Generating 80 images (DDIM 50 steps + CFG) | 13.0 s | **1.1 s**, plus 0.16 s for decoding |
 
 - **Speed**: the number of spatial positions the U-Net processes goes from 1024 to 64, and the same network is 13 times faster per step. The decoder runs only once at the end, so its cost is negligible.
-- **Quality**: with the same 3000 steps, the latent version already produces clearly recognizable garments, trousers and shoes; the pixel version is still a pile of high-frequency stripes and speckles and is clearly undertrained. This is what [Section 2.2](#22-perceptual-compression-and-semantic-compression) means by "the autoencoder has already done the perceptual compression": in the latent space the diffusion model only needs to learn "which class and what shape", whereas the pixel version has to learn shapes and the texture of every pixel at the same time.
-- **Cost**: the results of the latent version are smoother and have less texture detail, because the autoencoder (trained with L1 only) cannot reconstruct fine textures in the first place (see the $$f = 4$$ row in [Section 5](#5-how-to-choose-the-downsampling-factor-f)). This is exactly the "the autoencoder is the upper bound on quality" of [Section 10.1](#101-the-cost-the-autoencoder-is-the-upper-bound-on-quality); adding LPIPS and the adversarial loss would improve it a lot.
+- **Quality**: with the same 3000 steps, the latent version already produces clearly recognizable garments, trousers and shoes; the pixel version is still a pile of high-frequency stripes and speckles and is clearly undertrained. This is what [Section 3.2](#32-perceptual-compression-and-semantic-compression) means by "the autoencoder has already done the perceptual compression": in the latent space the diffusion model only needs to learn "which class and what shape", whereas the pixel version has to learn shapes and the texture of every pixel at the same time.
+- **Cost**: the results of the latent version are smoother and have less texture detail, because the autoencoder (trained with L1 only) cannot reconstruct fine textures in the first place (see the $$f = 4$$ row in [Section 6](#6-how-to-choose-the-downsampling-factor-f)). This is exactly the "the autoencoder is the upper bound on quality" of [Section 11.1](#111-the-cost-the-autoencoder-is-the-upper-bound-on-quality); adding LPIPS and the adversarial loss would improve it a lot.
 
 Note that the training losses of the two versions (about 0.19 at the end for the latent version and about 0.07 for the pixel version) **cannot be compared directly**: they are noise prediction errors in different spaces, and a pixel image has large areas of pure black background where the noise is easy to predict, so its value is lower. To compare, look at the generated results.
 
-### 8.3 The decoder does not "generate" by itself
+### 9.3 The decoder does not "generate" by itself
 
 <figure class="ddpm-fig">
   <img src="/deep-learning/assets/latent-diffusion/decode_noise_vs_sample.png" alt="Decoding Gaussian noise directly vs. decoding a latent generated by diffusion">
   <figcaption>Top: random latents from N(0, I) fed directly to the decoder. Bottom: the diffusion model starts from noise with the same distribution, denoises it, and then the result is decoded.</figcaption>
 </figure>
 
-Decoding Gaussian noise directly gives only a meaningless blob of texture. The KL weight is only $$10^{-6}$$, the distribution of real latents is far from a standard normal, and the decoder only "knows" real latents. Turning noise into "something that looks like a real latent" is the job of the diffusion model; this is an intuitive version of Pitfall 2 in [Section 3.2](#32-two-stage-training-and-inference).
+Decoding Gaussian noise directly gives only a meaningless blob of texture. The KL weight is only $$10^{-6}$$, the distribution of real latents is far from a standard normal, and the decoder only "knows" real latents. Turning noise into "something that looks like a real latent" is the job of the diffusion model; this is an intuitive version of Pitfall 2 in [Section 4.2](#42-two-stage-training-and-inference).
 
 > **Pitfalls (experiment)**
 >
@@ -778,9 +782,9 @@ Decoding Gaussian noise directly gives only a meaningless blob of texture. The K
 > 2. **Cache the latents; do not re-encode at every step.** Here the $$(\mu, \log\sigma^2)$$ of all 60 thousand images are computed and stored in advance, and training only does one reparameterized sample; otherwise every step would also run the encoder, and a big part of the speed advantage of the latent version would be eaten up.
 > 3. **Control the variables in the control group.** The same U-Net, the same number of steps and the same sampling settings, with only the input space changed; otherwise the differences in speed and quality prove nothing.
 
-## 9. Results in the paper, from LDM to Stable Diffusion
+## 10. Results in the paper, from LDM to Stable Diffusion
 
-### 9.1 Results in the paper
+### 10.1 Results in the paper
 
 - **Unconditional generation**: on CelebA-HQ $$256^2$$, LDM-4 reaches an FID of 5.11, one of the best results at the time. [[1]](#ref-1)
 - **Class-conditional ImageNet**: LDM-4 with classifier-free guidance (LDM-4-G) reaches an FID of 3.60, comparable to the strongest pixel-space diffusion model at the time (ADM) but with far fewer parameters and far less training compute.
@@ -788,7 +792,7 @@ Decoding Gaussian noise directly gives only a meaningless blob of texture. The K
 - **Super-resolution, inpainting, semantic synthesis**: all use concatenated conditions, and the same framework covers a variety of image-to-image tasks.
 - **Sampling efficiency**: the paper compared the FID and throughput of models with different $$f$$ under 10 to 200 DDIM steps, and models with $$f = 4 \sim 8$$ have clearly better quality for the same sampling time.
 
-### 9.2 What Stable Diffusion changed
+### 10.2 What Stable Diffusion changed
 
 Stable Diffusion 1.x is the scaled-up version of the text-to-image LDM built by the paper's authors together with Stability AI and Runway, and the architecture is almost unchanged:
 
@@ -803,9 +807,9 @@ Stable Diffusion 1.x is the scaled-up version of the text-to-image LDM built by 
 
 The most important change is **swapping in the frozen CLIP text encoder** (see [the ViT and CLIP post, Section 4](/deep-learning/en/vit-clip/#4-clip)): it has already learned to map words to visual semantics from a huge number of image-text pairs, which is much better than training a Transformer from scratch, and it also saves the cost of training the text encoder. For a layer-by-layer implementation of each module, see [the Stable Diffusion post](/deep-learning/en/stable-diffusion/); for adding spatial control on top of a frozen SD, see [the ControlNet post](/deep-learning/controlnet/).
 
-## 10. Costs and further developments
+## 11. Costs and further developments
 
-### 10.1 The cost: the autoencoder is the upper bound on quality
+### 11.1 The cost: the autoencoder is the upper bound on quality
 
 The whole LDM pipeline is $$x \to z \to \tilde x$$. Even if the diffusion model generates a perfect "real latent", the decoded image can be at best as good as the autoencoder's reconstruction:
 
@@ -814,14 +818,14 @@ The whole LDM pipeline is $$x \to z \to \tilde x$$. Even if the diffusion model 
 
 In short: **pixel-space diffusion models every pixel directly but is expensive; latent diffusion gives up a little reconstruction fidelity in exchange for much greater efficiency and scalability.**
 
-### 10.2 Later developments
+### 11.2 Later developments
 
 - **Better autoencoders**: SDXL retrained the VAE; SD 3 and FLUX increased the latent channels from 4 to 16, which markedly improved the reconstruction of text and details.
 - **Replacing the U-Net**: DiT (see [the DiT post, Section 2](/deep-learning/en/dit/#2-overall-structure-and-forward-pass)) and its successors (SD 3, FLUX, Sora-style video models) denoise with a Transformer in the same kind of latent space; the "compress first, then diffuse" framework is unchanged.
 - **Video**: a spatiotemporal autoencoder compresses video in time and space together, and diffusion then runs in a 3D latent.
 - **Back to pixel space**: some work uses better network architectures and training tricks to run high-resolution diffusion directly in pixel space, to avoid the bottleneck of the autoencoder.
 
-## 11. Summary
+## 12. Summary
 
 | Stage | What it does | Key details |
 |---|---|---|
@@ -837,7 +841,7 @@ In short: **pixel-space diffusion models every pixel directly but is expensive; 
 | Quality ceiling | Limited only by the diffusion model | Limited by the autoencoder's reconstruction (small text, faces, hands) |
 | Experiment in this post (3000 steps) | 0.42 s per step, samples are still speckle | 0.031 s per step, samples are already clearly recognizable |
 
-## 12. Self-check
+## 13. Self-check
 
 1. Which DDPM formulas does the LDM change? What does it really change?
 2. What are perceptual compression and semantic compression? Why does the LDM assign them to two different models?
@@ -848,7 +852,7 @@ In short: **pixel-space diffusion models every pixel directly but is expensive; 
 7. What does the latent scaling factor $$s$$ do? What happens if you forget to multiply by $$s$$ for the VAE of SD 1.x?
 8. In the example in the Background, how many times larger is the attention map for self-attention on a $$64 \times 64$$ latent compared with $$512 \times 512$$ pixels?
 9. How are a text condition and a segmentation-map condition each fed into the U-Net? Why do they differ?
-10. In Section 8.3, why does feeding Gaussian noise directly into the decoder not give a sensible image?
+10. In Section 9.3, why does feeding Gaussian noise directly into the decoder not give a sensible image?
 11. Why is the autoencoder said to be the upper bound on the LDM's quality? How have later models mitigated this?
 
 <details markdown="1">
@@ -868,7 +872,7 @@ In short: **pixel-space diffusion models every pixel directly but is expensive; 
 
 </details>
 
-## 13. Key takeaways
+## 14. Key takeaways
 
 - The LDM does not change any DDPM formula; it only replaces the diffusion variable $$x_t$$ with $$z_t$$.
 - Two stages: first train an autoencoder that does only **perceptual compression** (L1 + LPIPS + PatchGAN + a very weak KL or VQ regularization) and freeze it; then train the diffusion model in its latent space to learn the **semantics**.
