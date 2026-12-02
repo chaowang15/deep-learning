@@ -12,7 +12,9 @@
   3. ~~Vecset 路线~~（已完成：`3dgen-vecset/`、`code/3dgen/vecset2d.py`）
   4. ~~稀疏体素路线~~（已完成：`3dgen-sparse/`、`code/3dgen/sparse_voxels.py`）
   5. ~~纹理与 PBR 材质~~（已完成，拆成两篇：`3dgen-texture-mv/`（`code/3dgen/texture_bake.py`）和 `3dgen-pbr/`（`code/3dgen/pbr_shading.py`）；只有中文版。没细读的：CLAY 材质模型、Paint3D、RomanTex、DreamMat、TEXTRIX，Hunyuan3D 2.1 的 PBR 结构来自摘要式阅读）
-  6. 艺术家风格的 mesh 和可用资产（自回归 mesh、部件、UV；绑定只综述）
+  6. ~~艺术家风格的 mesh 和可用资产~~（已完成：`3dgen-assets/`、`code/3dgen/mesh_tokens.py`，只有中文版。没逐项核对的：MeshAnything、DeepMesh 后半部分，Hunyuan3D Studio 的部件、多边形、UV 三节，ARMO 没有作者名单）
+  - 另加一篇基础：~~UV 和贴图~~（`uv-texture/`、`code/3dgen/uv_atlas.py`，放在“三维视觉”的 3d-basics 之后；作者 2026-12-02 要求展开 UV、烘焙、贴图编辑，位置待作者确认）
+  - 可以补的：GPU 上对 TRELLIS.2 的输出依次跑 DeepMesh 或 MeshAnything V2 重拓扑、PartUV、UniRig 绑定，记录每一步在哪里失败
 - [x] “快速生成”分类目前只有一致性模型一篇；DMD 等蒸馏方法在“视频与数字人”的 fast-video-diffusion 里。已调整分类：把 `consistency-models` 并入“扩散模型核心”，删掉单篇分类。
 - [x] 把 `gpt2-from-scratch` 原第 13 节“手写反向传播”（约 440 行）拆成独立一篇：`gpt2-backprop/`，并同步更新 `gpt2-from-scratch/`、`_data/series.yml`、`_data/glossary.yml` 与站内链接。
 

@@ -262,6 +262,14 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **金属度-粗糙度工作流** | metallic-roughness workflow | glTF 的材质参数化：base color、metallic、roughness；metallic 把 F0 从 0.04 换成 base color 并关掉漫反射。 | [PBR 材质 · 3.6 金属度-粗糙度工作流](/deep-learning/3dgen-pbr/#36-金属度-粗糙度工作流) |
 | **去光照** | delighting | 从带光照的图像里恢复物体本身的颜色；是病态问题，高光和金属处尤其困难。 | [PBR 材质 · 4.1 分解是病态的](/deep-learning/3dgen-pbr/#41-分解是病态的) |
 | **Objaverse** |  | 最大的公开三维资产数据集（约 82 万个，XL 版约 1000 万个），质量参差，需要清洗。 | [三维生成全景 · 7.1 数据：Objaverse 和清洗](/deep-learning/3dgen-overview/#71-数据objaverse-和清洗) |
+| **自回归 mesh** | autoregressive mesh generation | 把 mesh 量化、按固定规则排序后写成 token 序列，用 GPT 式模型逐个生成面；面数少、布线规整。 | [可用资产 · 3.1 把 mesh 写成序列](/deep-learning/3dgen-assets/#31-把-mesh-写成序列) |
+| **重拓扑** | retopology | 保持形状、重新生成面数更少、布线沿结构走的 mesh；自回归 mesh 模型以点云为条件时就是一个学出来的重拓扑器。 | [可用资产 · 3.2 训练和条件](/deep-learning/3dgen-assets/#32-训练和条件) |
+| **块坐标** | blocked coordinates | BPT 的写法：按中心顶点分块写面，每个顶点写成（块编号，块内偏移），块编号重复时省掉；每面约 2.3 个 token。 | [可用资产 · 3.4 压缩序列：共享顶点和分块](/deep-learning/3dgen-assets/#34-压缩序列共享顶点和分块) |
+| **滑动窗口生成** | truncated training / sliding-window inference | 训练时只截取固定长度的一段序列，推理时只看最近一段继续生成；Meshtron 等用它生成几万面的 mesh。 | [可用资产 · 3.5 长序列：hourglass 和截断训练](/deep-learning/3dgen-assets/#35-长序列hourglass-和截断训练) |
+| **Chamfer 距离** | Chamfer distance | 两个点集互相找最近点、取平均距离；对整体偏差敏感，对漏掉的小部件不敏感。 | [可用资产 · 2. 符号约定](/deep-learning/3dgen-assets/#2-符号约定) |
+| **Hausdorff 距离** | Hausdorff distance | 两个点集最近点距离的最大值；衡量最差的地方差多少，对漏掉的部件和多余碎片敏感。 | [可用资产 · 2. 符号约定](/deep-learning/3dgen-assets/#2-符号约定) |
+| **部件分割** | part segmentation | 把三维模型的表面按部件分组；可提示的模型（如 P3-SAM）用一个点或一个框指定部件，再由生成模型补全被遮挡的部分。 | [可用资产 · 4.1 两类任务](/deep-learning/3dgen-assets/#41-两类任务) |
+| **自动绑定** | auto rigging | 自动为 mesh 生成骨架（关节和父子关系）和蒙皮权重；新方法把骨架写成序列自回归生成。 | [可用资产 · 6.1 绑定要输出什么](/deep-learning/3dgen-assets/#61-绑定要输出什么) |
 
 ## 训练与推理工程
 

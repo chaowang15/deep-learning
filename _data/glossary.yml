@@ -55,7 +55,7 @@
     - {term: "dropout", en: "", gloss: "训练时随机把一部分激活置零的正则化方法。", home: "/nn-basics/#sec-8.3"}
     - {term: "感受野", en: "receptive field", aka: ["receptive field"], gloss: "输出的一个位置能看到的输入区域大小。", home: "/nn-basics/#sec-9.2"}
     - {term: "转置卷积", en: "transposed convolution", gloss: "把特征图放大的可学习上采样层。", home: "/nn-basics/#sec-9.3"}
-    - {term: "残差连接", en: "residual connection", aka: ["残差"], skip: ["t2i-adapter", "controlnet", "3dgen-overview"], gloss: "输出等于输入加上一个分支，让深层网络容易训练。", home: "/nn-basics/#sec-10"}
+    - {term: "残差连接", en: "residual connection", aka: ["残差"], skip: ["t2i-adapter", "controlnet", "3dgen-overview", "3dgen-assets"], gloss: "输出等于输入加上一个分支，让深层网络容易训练。", home: "/nn-basics/#sec-10"}
     - {term: "BatchNorm", en: "batch normalization", gloss: "在 batch 维上做归一化。", home: "/nn-basics/#sec-11.1"}
     - {term: "LayerNorm", en: "layer normalization", gloss: "对每个样本的特征维减均值、除以标准差，Transformer 的标准归一化。", home: "/nn-basics/#sec-11.1"}
     - {term: "GroupNorm", en: "group normalization", gloss: "把通道分组后在组内归一化，U-Net 常用。", home: "/nn-basics/#sec-11.1"}
@@ -250,6 +250,14 @@
     - {term: "金属度-粗糙度工作流", en: "metallic-roughness workflow", aka: ["metallic", "roughness", "金属度", "粗糙度", "base color", "albedo", "MR 图"], gloss: "glTF 的材质参数化：base color、metallic、roughness；metallic 把 F0 从 0.04 换成 base color 并关掉漫反射。", home: "/3dgen-pbr/#sec-3.6"}
     - {term: "去光照", en: "delighting", aka: ["delighting", "本征图像分解"], gloss: "从带光照的图像里恢复物体本身的颜色；是病态问题，高光和金属处尤其困难。", home: "/3dgen-pbr/#sec-4.1"}
     - {term: "Objaverse", en: "", aka: ["Objaverse-XL"], gloss: "最大的公开三维资产数据集（约 82 万个，XL 版约 1000 万个），质量参差，需要清洗。", home: "/3dgen-overview/#sec-7.1"}
+    - {term: "自回归 mesh", en: "autoregressive mesh generation", aka: ["mesh tokenization", "artist mesh", "艺术家风格的 mesh"], gloss: "把 mesh 量化、按固定规则排序后写成 token 序列，用 GPT 式模型逐个生成面；面数少、布线规整。", home: "/3dgen-assets/#sec-3.1"}
+    - {term: "重拓扑", en: "retopology", aka: ["retopology", "重新布线"], gloss: "保持形状、重新生成面数更少、布线沿结构走的 mesh；自回归 mesh 模型以点云为条件时就是一个学出来的重拓扑器。", home: "/3dgen-assets/#sec-3.2"}
+    - {term: "块坐标", en: "blocked coordinates", aka: ["BPT", "patchified tokenization", "分块 tokenization"], gloss: "BPT 的写法：按中心顶点分块写面，每个顶点写成（块编号，块内偏移），块编号重复时省掉；每面约 2.3 个 token。", home: "/3dgen-assets/#sec-3.4"}
+    - {term: "滑动窗口生成", en: "truncated training / sliding-window inference", aka: ["截断训练"], gloss: "训练时只截取固定长度的一段序列，推理时只看最近一段继续生成；Meshtron 等用它生成几万面的 mesh。", home: "/3dgen-assets/#sec-3.5"}
+    - {term: "Chamfer 距离", en: "Chamfer distance", aka: ["Chamfer distance", "CD"], gloss: "两个点集互相找最近点、取平均距离；对整体偏差敏感，对漏掉的小部件不敏感。", home: "/3dgen-assets/#sec-2"}
+    - {term: "Hausdorff 距离", en: "Hausdorff distance", aka: ["Hausdorff distance"], gloss: "两个点集最近点距离的最大值；衡量最差的地方差多少，对漏掉的部件和多余碎片敏感。", home: "/3dgen-assets/#sec-2"}
+    - {term: "部件分割", en: "part segmentation", aka: ["部件拆分", "part decomposition", "P3-SAM"], gloss: "把三维模型的表面按部件分组；可提示的模型（如 P3-SAM）用一个点或一个框指定部件，再由生成模型补全被遮挡的部分。", home: "/3dgen-assets/#sec-4.1"}
+    - {term: "自动绑定", en: "auto rigging", aka: ["auto rigging", "rigging", "绑定"], gloss: "自动为 mesh 生成骨架（关节和父子关系）和蒙皮权重；新方法把骨架写成序列自回归生成。", home: "/3dgen-assets/#sec-6.1"}
 
 - group: "训练与推理工程"
   terms:
@@ -266,6 +274,6 @@
     - {term: "FlashAttention", en: "", gloss: "分块计算注意力、不把 T×T 矩阵写回显存的算法。", home: "/efficient-inference/#sec-4"}
     - {term: "连续批处理", en: "continuous batching", aka: ["continuous batching"], gloss: "每生成一步就把完成的请求换成新请求，让 GPU 始终满载。", home: "/efficient-inference/#sec-5.2"}
     - {term: "PagedAttention", en: "", gloss: "像操作系统分页一样管理 KV Cache 的显存。", home: "/efficient-inference/#sec-5.3"}
-    - {term: "量化", en: "quantization", aka: ["quantization"], not_after: ["向量", "矢量", "来", "以", "可", "去", "反"], skip: ["3dgen-overview", "generative-models-1-vae", "generative-models-2-gan", "latent-diffusion"], gloss: "用更少比特表示权重或激活，省显存、提速度。", home: "/efficient-inference/#sec-6"}
+    - {term: "量化", en: "quantization", aka: ["quantization"], not_after: ["向量", "矢量", "来", "以", "可", "去", "反"], skip: ["3dgen-overview", "3dgen-assets", "generative-models-1-vae", "generative-models-2-gan", "latent-diffusion"], gloss: "用更少比特表示权重或激活，省显存、提速度。", home: "/efficient-inference/#sec-6"}
     - {term: "投机解码", en: "speculative decoding", aka: ["speculative decoding"], gloss: "小模型先猜几个 token，大模型一次验证，输出分布不变。", home: "/efficient-inference/#sec-7"}
     - {term: "QAT", en: "quantization-aware training", aka: ["量化感知训练"], gloss: "训练时模拟量化误差，让模型适应低比特。", home: "/fast-video-diffusion/#sec-8.1"}

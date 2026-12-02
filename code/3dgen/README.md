@@ -17,6 +17,8 @@
 | `pbr_shading.py` | 第 5 篇下《PBR 材质》：glTF 金属度-粗糙度 BRDF（GGX、Schlick、Smith），材质球、烤进光照的贴图换光、朴素去光照；`check` 做 BRDF 检查，`run` 约 3 秒并出图 |
 | `uv_atlas.py` | 《UV 和贴图》：LSCM 展开、xatlas 图集（`max_cost` 和噪声扫描）、重新打包（整数/亚像素平移、缩放、旋转）、往返重采样误差、顶点色和点云烘焙、扩边对 mipmap 的影响、高模到低模的法线烘焙（cage 扫描）；`check` 做数值检查，`run` 约 45 秒，需要 trimesh、xatlas、SciPy |
 | `uv_atlas_figs.py` | 《UV 和贴图》的七张图，读 `/tmp/uv_atlas_figs.pkl` |
+| `mesh_tokens.py` | 第 6 篇《可用资产》：同一个 mesh 的五种序列写法（朴素 9 token、相邻面接力、分块、两者加块坐标）各要多少 token，量化位数和退化面；`check` 做数值检查，`run` 约 4 秒，需要 trimesh 和 fast-simplification |
+| `mesh_tokens_figs.py` | 第 6 篇的一张图，读 `mesh_tokens.json` |
 | `mv_inconsistency.py` | GPU 实验：Zero123++ v1.2 加 InstantMesh large 做图生 3D，量化多视角不一致（种子间的像素标准差、重投影误差、换掉一个视角后的 Chamfer 距离、4 视角对 6 视角）；**未运行过** |
 
 ```bash
