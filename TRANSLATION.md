@@ -135,6 +135,7 @@
 | nerf | NeRF: neural radiance fields and volume rendering | the NeRF post |
 | 3dgs | 3D Gaussian Splatting: real-time rendering of radiance fields with 3D Gaussians | the 3DGS post |
 | triplane | Explicit and hybrid representations: voxels, hash grids and triplanes | the triplane post |
+| 3dgen-overview | 3D generation: from SDS to multi-view reconstruction | the 3D generation overview |
 | large-scale-training | Large-scale training: from one GPU to many nodes | the large-scale training post |
 | efficient-inference | Efficient inference: KV cache, FlashAttention and LLM serving | the efficient inference post |
 
