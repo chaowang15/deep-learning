@@ -45,9 +45,9 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **SwiGLU** | Swish-gated linear unit | 用 SiLU 做门的门控 MLP，Llama 等现代 LLM 的标准 MLP。 | [从 GPT-2 到 Llama · 5. SwiGLU](/deep-learning/gpt2-to-llama/#5-swiglu)<br>另见 [神经网络基础 · 2.3 常用激活函数](/deep-learning/nn-basics/#23-常用激活函数) |
 | **softmax** |  | 把一组实数变成和为 1 的概率。 | [神经网络基础 · 3.1 logits 与 softmax](/deep-learning/nn-basics/#31-logits-与-softmax) |
 | **logits** |  | softmax 之前的原始分数。 | [神经网络基础 · 3.1 logits 与 softmax](/deep-learning/nn-basics/#31-logits-与-softmax) |
-| **autograd** | automatic differentiation | 按链式法则自动计算梯度。 | [神经网络基础 · 4. 反向传播与 autograd](/deep-learning/nn-basics/#4-反向传播与-autograd)<br>另见 [GPT-2 从零实现 · 12. 手写反向传播：不用 autograd 训练 GPT](/deep-learning/gpt2-from-scratch/#12-手写反向传播不用-autograd-训练-gpt) |
-| **梯度检查** | gradient check | 用有限差分或另一套实现核对手写梯度是否正确。 | [神经网络基础 · 4.1 计算图和链式法则](/deep-learning/nn-basics/#41-计算图和链式法则)<br>另见 [GPT-2 从零实现 · 12.8 拼成整个 GPT，和 autograd 对照](/deep-learning/gpt2-from-scratch/#128-拼成整个-gpt和-autograd-对照) |
-| **向量-雅可比积** | vector-Jacobian product | 上游梯度乘以雅可比矩阵；反向传播每一层只算这个乘积，不构造雅可比本身。 | [GPT-2 从零实现 · 12.2 每一层的接口：前向存缓存，反向收梯度](/deep-learning/gpt2-from-scratch/#122-每一层的接口前向存缓存反向收梯度) |
+| **autograd** | automatic differentiation | 按链式法则自动计算梯度。 | [神经网络基础 · 4. 反向传播与 autograd](/deep-learning/nn-basics/#4-反向传播与-autograd)<br>另见 [GPT-2 从零实现 · 13. 手写反向传播：不用 autograd 训练 GPT](/deep-learning/gpt2-from-scratch/#13-手写反向传播不用-autograd-训练-gpt) |
+| **梯度检查** | gradient check | 用有限差分或另一套实现核对手写梯度是否正确。 | [神经网络基础 · 4.1 计算图和链式法则](/deep-learning/nn-basics/#41-计算图和链式法则)<br>另见 [GPT-2 从零实现 · 13.8 拼成整个 GPT，和 autograd 对照](/deep-learning/gpt2-from-scratch/#138-拼成整个-gpt和-autograd-对照) |
+| **向量-雅可比积** | vector-Jacobian product | 上游梯度乘以雅可比矩阵；反向传播每一层只算这个乘积，不构造雅可比本身。 | [GPT-2 从零实现 · 13.2 每一层的接口：前向存缓存，反向收梯度](/deep-learning/gpt2-from-scratch/#132-每一层的接口前向存缓存反向收梯度) |
 | **零初始化** | zero initialization | 把新加模块的最后一层初始化为 0，让它一开始什么都不做。 | [神经网络基础 · 5.2 零初始化：让新模块从“什么都不做”开始](/deep-learning/nn-basics/#52-零初始化让新模块从什么都不做开始)<br>另见 [ControlNet · 3.3 为什么要零初始化](/deep-learning/controlnet/#33-为什么要零初始化)；[DiT · 5.4 adaLN-Zero：每个 block 从恒等映射开始](/deep-learning/dit/#54-adaln-zero每个-block-从恒等映射开始) |
 | **交叉熵** | cross-entropy | 真实类别的负对数概率，分类和语言模型的标准损失。 | [神经网络基础 · 3.2 交叉熵与 one-hot](/deep-learning/nn-basics/#32-交叉熵与-one-hot) |
 | **梯度消失** | vanishing gradients | 梯度在深层网络里逐层连乘后变得极小，前面的层几乎学不动；反过来变得极大叫梯度爆炸。 | [神经网络基础 · 4.3 梯度消失与爆炸](/deep-learning/nn-basics/#43-梯度消失与爆炸) |
@@ -103,8 +103,8 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **Stable Diffusion** |  | 开源的文本到图像 latent diffusion 模型。 | [Stable Diffusion 拆解 · 1.2 整体流程：训练和推理两条数据流](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流) |
 | **DiT** | Diffusion Transformer | 用 Transformer 代替 U-Net 做去噪网络的扩散模型。 | [DiT · 3. 整体结构和前向过程](/deep-learning/dit/#3-整体结构和前向过程) |
 | **adaLN-Zero** | adaLN with zero-initialized gates | adaLN 加上初始化为零的门控，让每个 block 从恒等映射开始。 | [DiT · 5.4 adaLN-Zero：每个 block 从恒等映射开始](/deep-learning/dit/#54-adaln-zero每个-block-从恒等映射开始) |
-| **LoRA** | low-rank adaptation | 冻结原权重，只训练一个低秩增量 BA 的微调方法。 | [LoRA · 3. LoRA 的公式](/deep-learning/lora/#3-lora-的公式) |
-| **DreamBooth** |  | 用几张图把特定人物或物体绑定到一个稀有词上的微调方法。 | [LoRA · 7.1 DreamBooth 的做法](/deep-learning/lora/#71-dreambooth-的做法) |
+| **LoRA** | low-rank adaptation | 冻结原权重，只训练一个低秩增量 BA 的微调方法。 | [LoRA · 4. LoRA 的公式](/deep-learning/lora/#4-lora-的公式) |
+| **DreamBooth** |  | 用几张图把特定人物或物体绑定到一个稀有词上的微调方法。 | [LoRA · 8.1 DreamBooth 的做法](/deep-learning/lora/#81-dreambooth-的做法) |
 | **ControlNet** |  | 复制编码器、用零卷积接回 U-Net，用边缘、姿态等图控制生成。 | [ControlNet · 3. 结构和公式](/deep-learning/controlnet/#3-结构和公式) |
 | **零卷积** | zero convolution | 权重和偏置都初始化为 0 的 1×1 卷积。 | [ControlNet · 4.1 零卷积](/deep-learning/controlnet/#41-零卷积) |
 | **T2I-Adapter** | text-to-image adapter | 用一个小网络把控制图变成多尺度特征，加到 U-Net 编码器上。 | [T2I-Adapter · 3. 结构和公式](/deep-learning/t2i-adapter/#3-结构和公式) |
@@ -162,8 +162,8 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **价值模型** | value model (critic) | PPO 中预测“从当前位置往后能拿多少奖励”的模型，用作每个 token 的基线。 | [推理模型的强化学习 · 3.2 价值模型和 KL 惩罚](/deep-learning/grpo/#32-价值模型和-kl-惩罚) |
 | **RLVR** | reinforcement learning with verifiable rewards | 奖励来自可以直接执行的检查（比对答案、运行测试）而不是奖励模型的强化学习。 | [推理模型的强化学习 · 推理模型和可验证的奖励](/deep-learning/grpo/#推理模型和可验证的奖励) |
 | **思维链** | chain of thought | 回答之前先写出的中间推理步骤；推理模型的回答里通常很长。 | [推理模型的强化学习 · 推理模型和可验证的奖励](/deep-learning/grpo/#推理模型和可验证的奖励)<br>另见 [推理模型的强化学习 · 7. 实验二：学会分步推理](/deep-learning/grpo/#7-实验二学会分步推理) |
-| **权重共享** | weight tying | 输入 embedding 和输出层用同一个矩阵。 | [GPT-2 从零实现 · 5.1 Embedding、权重共享和前向](/deep-learning/gpt2-from-scratch/#51-embedding权重共享和前向) |
-| **pre-LN** | pre-layer normalization | 归一化放在子层之前、残差流本身不归一化的 block 结构。 | [GPT-2 从零实现 · 4.2 Block：pre-LN 和残差流](/deep-learning/gpt2-from-scratch/#42-blockpre-ln-和残差流) |
+| **权重共享** | weight tying | 输入 embedding 和输出层用同一个矩阵。 | [GPT-2 从零实现 · 6.1 Embedding、权重共享和前向](/deep-learning/gpt2-from-scratch/#61-embedding权重共享和前向) |
+| **pre-LN** | pre-layer normalization | 归一化放在子层之前、残差流本身不归一化的 block 结构。 | [GPT-2 从零实现 · 5.2 Block：pre-LN 和残差流](/deep-learning/gpt2-from-scratch/#52-blockpre-ln-和残差流) |
 | **位置编码** | positional encoding | 给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。 | [Transformer · 3.2.2 位置编码](/deep-learning/transformer-study/#322-位置编码)<br>另见 [ViT 与 CLIP · 3.4 位置编码](/deep-learning/vit-clip/#34-位置编码)；[DiT · 4.2 二维 sin-cos 位置编码](/deep-learning/dit/#42-二维-sin-cos-位置编码)；[NeRF · 5. 位置编码](/deep-learning/nerf/#5-位置编码)；[从 GPT-2 到 Llama · 4. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码) |
 | **RoPE** | rotary position embedding | 按位置旋转 Q 和 K，让注意力分数只依赖相对位置。 | [从 GPT-2 到 Llama · 4. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码) |
 | **GQA** | grouped-query attention | 几个查询头共用一组 K、V，缩小 KV Cache。 | [从 GPT-2 到 Llama · 6.2 MHA、MQA、GQA](/deep-learning/gpt2-to-llama/#62-mhamqagqa)<br>另见 [高效推理 · 2.3 KV Cache 的显存，以及 MQA、GQA、MLA](/deep-learning/efficient-inference/#23-kv-cache-的显存以及-mqagqamla) |
@@ -215,10 +215,10 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **K-Planes** |  | 用每对坐标一个平面（4D 时 6 个）表示场景，特征逐元素相乘，可表示动态场景。 | [显式与混合表示 · 5.5 K-Planes：加上时间](/deep-learning/triplane/#55-k-planes加上时间) |
 | **LRM** | large reconstruction model | 用 Transformer 从一张图片直接输出 Triplane NeRF 的前馈重建模型。 | [显式与混合表示 · 5.6 前馈重建和生成里的 Triplane](/deep-learning/triplane/#56-前馈重建和生成里的-triplane) |
 | **3D Gaussian Splatting** |  | 用大量带颜色和不透明度的三维高斯表示场景，投影成二维高斯后按深度排序做 alpha 合成；可微，能实时光栅化。 | [3D Gaussian Splatting](/deep-learning/3dgs/) |
-| **球谐函数** | spherical harmonics | 单位球面上的一组正交基，相当于球面上的傅里叶级数；3DGS 和 Plenoxels 用低阶球谐系数表示随视角变化的颜色。 | [3D Gaussian Splatting · 2.4 球谐函数表示颜色](/deep-learning/3dgs/#24-球谐函数表示颜色)<br>另见 [显式与混合表示 · 2.3 Plenoxels：没有神经网络的辐射场](/deep-learning/triplane/#23-plenoxels没有神经网络的辐射场) |
-| **EWA splatting** | elliptical weighted average splatting | 把三维高斯核经过透视投影的局部线性近似变成屏幕上的二维高斯，Σ' = J W Σ Wᵀ Jᵀ，再加一个低通滤波。 | [3D Gaussian Splatting · 3.3 二维协方差](/deep-learning/3dgs/#33-二维协方差) |
-| **分块光栅化** | tile-based rasterization | 把图像切成 16×16 的图块，高斯按覆盖的图块复制、按“图块编号加深度”的键一次排序，每个图块交给一个线程块。 | [3D Gaussian Splatting · 4.2 分块光栅化](/deep-learning/3dgs/#42-分块光栅化) |
-| **自适应密度控制** | adaptive density control | 3DGS 训练中按视图空间位置梯度克隆小高斯、分裂大高斯，剪掉几乎透明的，并周期性重置不透明度。 | [3D Gaussian Splatting · 5.3 自适应密度控制](/deep-learning/3dgs/#53-自适应密度控制) |
+| **球谐函数** | spherical harmonics | 单位球面上的一组正交基，相当于球面上的傅里叶级数；3DGS 和 Plenoxels 用低阶球谐系数表示随视角变化的颜色。 | [3D Gaussian Splatting · 3.4 球谐函数表示颜色](/deep-learning/3dgs/#34-球谐函数表示颜色)<br>另见 [显式与混合表示 · 2.3 Plenoxels：没有神经网络的辐射场](/deep-learning/triplane/#23-plenoxels没有神经网络的辐射场) |
+| **EWA splatting** | elliptical weighted average splatting | 把三维高斯核经过透视投影的局部线性近似变成屏幕上的二维高斯，Σ' = J W Σ Wᵀ Jᵀ，再加一个低通滤波。 | [3D Gaussian Splatting · 4.3 二维协方差](/deep-learning/3dgs/#43-二维协方差) |
+| **分块光栅化** | tile-based rasterization | 把图像切成 16×16 的图块，高斯按覆盖的图块复制、按“图块编号加深度”的键一次排序，每个图块交给一个线程块。 | [3D Gaussian Splatting · 5.2 分块光栅化](/deep-learning/3dgs/#52-分块光栅化) |
+| **自适应密度控制** | adaptive density control | 3DGS 训练中按视图空间位置梯度克隆小高斯、分裂大高斯，剪掉几乎透明的，并周期性重置不透明度。 | [3D Gaussian Splatting · 6.3 自适应密度控制](/deep-learning/3dgs/#63-自适应密度控制) |
 | **SDS** | score distillation sampling | 把渲染图加噪交给冻结的二维扩散模型，用预测噪声减去注入噪声作为渲染图的梯度来优化三维参数；等价于一个反向 KL 的梯度，会塌缩到峰值。 | [三维生成全景 · 3.2 SDS 的推导](/deep-learning/3dgen-overview/#32-sds-的推导)<br>另见 [三维生成全景 · 3.3 SDS 在优化什么：一个反向 KL](/deep-learning/3dgen-overview/#33-sds-在优化什么一个反向-kl) |
 | **VSD** | variational score distillation | 把三维参数看成分布、用一组粒子表示，以预训练模型和拟合当前粒子分布的 LoRA 的噪声预测之差更新粒子；SDS 是它只有一个点的特例。 | [三维生成全景 · 3.8 VSD：把三维参数看成一个分布](/deep-learning/3dgen-overview/#38-vsd把三维参数看成一个分布) |
 | **Janus 问题** | Janus problem | 用二维先验优化三维物体时，各视角都被推向最典型的正面，背面也长出一张脸。 | [三维生成全景 · 3.6 Janus 问题](/deep-learning/3dgen-overview/#36-janus-问题) |
@@ -234,7 +234,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | 术语 | 英文 | 是什么 | 详细讲解 |
 |---|---|---|---|
 | **混合精度** | mixed precision | 用 16 位浮点计算、32 位保存权重，省显存、提速度。 | [大规模训练 · 2.2 混合精度](/deep-learning/large-scale-training/#22-混合精度) |
-| **梯度累积** | gradient accumulation | 多个小 batch 的梯度相加再更新一次，模拟大 batch。 | [大规模训练 · 2.3 梯度累积](/deep-learning/large-scale-training/#23-梯度累积)<br>另见 [GPT-2 从零实现 · 8.2 完整的训练循环](/deep-learning/gpt2-from-scratch/#82-完整的训练循环) |
+| **梯度累积** | gradient accumulation | 多个小 batch 的梯度相加再更新一次，模拟大 batch。 | [大规模训练 · 2.3 梯度累积](/deep-learning/large-scale-training/#23-梯度累积)<br>另见 [GPT-2 从零实现 · 9.2 完整的训练循环](/deep-learning/gpt2-from-scratch/#92-完整的训练循环) |
 | **激活重计算** | activation checkpointing | 反向时重新算一遍前向的激活，用时间换显存。 | [大规模训练 · 2.4 激活重计算](/deep-learning/large-scale-training/#24-激活重计算) |
 | **all-reduce** |  | 所有卡的数据求和后每张卡都拿到结果的集合通信。 | [大规模训练 · 3.1 集合通信](/deep-learning/large-scale-training/#31-集合通信) |
 | **DDP** | Distributed Data Parallel | 每张卡一份完整模型、各算一部分数据，梯度 all-reduce。 | [大规模训练 · 4. 数据并行（DDP）](/deep-learning/large-scale-training/#4-数据并行ddp) |

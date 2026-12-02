@@ -16,11 +16,11 @@
 
 新骨架见 `README.md`“文章骨架”：`0. 全文路线`（下面 `### 前置知识`）→ `1. 背景`（从问题出发的科普式导读）→ `2. 符号约定` → 正文；手算例子放在它验证的结论之后，最小代码放在实现一节开头。
 
-- **已完成（18 篇）**：3dgen-overview、ddpm-from-scratch、generative-models-1-vae、transformer-study、generative-models-2-gan、diffusion-study、generative-models、ddim、flow-matching、score-sde、metrics、vit-clip、latent-diffusion、stable-diffusion、dit、llm-basics、3d-basics、nerf。
-- **待做（19 篇）**：lora、controlnet、t2i-adapter、ip-adapter、consistency-models、fast-video-diffusion、gpt2-from-scratch、gpt2-to-llama、sft-dpo、grpo、moe、llava、3d-animation、3dgs、triplane、large-scale-training、efficient-inference，以及参考型的 math-foundation、nn-basics（最后做，背景不好写，可以只做最小的挪动）。作者建议由浅入深、先做基础的；后面一篇讲多种方法的文章，背景按“这个方向要解决什么问题”来写。
+- **已完成（21 篇）**：3dgen-overview、ddpm-from-scratch、generative-models-1-vae、transformer-study、generative-models-2-gan、diffusion-study、generative-models、ddim、flow-matching、score-sde、metrics、vit-clip、latent-diffusion、stable-diffusion、dit、llm-basics、3d-basics、nerf、gpt2-from-scratch、3dgs、lora。
+- **待做（16 篇）**：controlnet、t2i-adapter、ip-adapter、consistency-models、fast-video-diffusion、gpt2-to-llama、sft-dpo、grpo、moe、llava、3d-animation、triplane、large-scale-training、efficient-inference，以及参考型的 math-foundation、nn-basics（最后做，背景不好写，可以只做最小的挪动）。作者建议由浅入深、先做基础的；后面一篇讲多种方法的文章，背景按“这个方向要解决什么问题”来写。
 - 有英文版的文章（`en/<slug>/`）中英文一起改；没有英文版的只改中文。
 
-### 每批的流程（已经跑通 5 批）
+### 每批的流程（已经跑通 6 批）
 
 1. 先给当前站点拍快照（修链要用旧锚点）：
    `J=$(ls -d /opt/homebrew/lib/ruby/gems/*/bin | head -1)/jekyll; $J build -q -d /tmp/site_old`

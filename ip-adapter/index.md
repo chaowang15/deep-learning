@@ -556,7 +556,7 @@ for prompt in ["a cat on a sofa", "a cat in the snow", "a cat in a spaceship"]:
 | `ip-adapter-plus_sd15.bin` | CLIP patch 特征 + resampler | 16 | 更贴近参考图的细节 |
 | `ip-adapter-plus-face_sd15.bin` | 同上，用裁好的人脸训练 | 16 | 人脸参考 |
 
-FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA（[8.1 节](#81-变体)，见[LoRA 篇第 3 节](/deep-learning/lora/#3-lora-的公式)）。SDXL 的权重在同一仓库的 `sdxl_models` 目录。
+FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA（[8.1 节](#81-变体)，见[LoRA 篇第 4 节](/deep-learning/lora/#4-lora-的公式)）。SDXL 的权重在同一仓库的 `sdxl_models` 目录。
 
 > **易错点**
 >

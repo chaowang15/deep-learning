@@ -122,7 +122,7 @@ print(x0[near].mean(), math.tanh(2.0))              # both are about 0.964
 | [8. Jensen and the ELBO](#8-jensens-inequality-and-the-elbo) | Lower bound for latent-variable models | Log-likelihood = ELBO + KL | [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#41-deriving-the-vae-and-the-evidence-lower-bound-elbo); [the diffusion principles post, Section 4.2](/deep-learning/en/diffusion-study/#42-the-evidence-lower-bound-elbo) |
 | [9. The score function](#9-the-score-function) | Score, Langevin sampling, Tweedie's formula | Predicting the noise is equivalent to estimating the score | The score view of diffusion models, DMD |
 | [10. Numerical ODE solvers](#10-odes-and-numerical-solvers) | Euler, Heun, SDEs | The error difference between first- and second-order methods | the samplers in [the DDIM post, Section 4.2](/deep-learning/en/ddim/#42-deterministic-ddim-is-eulers-method-for-an-ode) and [the flow matching post, Section 7.3](/deep-learning/en/flow-matching/#73-sampling-euler-heun-and-cfg) |
-| [11. Linear algebra](#11-linear-algebra) | Dot product and cosine, trace, expectation of a quadratic form, SVD and low rank, and finally the code checks for the whole post | Cyclic permutation of the trace; the best low-rank approximation | attention in [the Transformer post](/deep-learning/en/transformer-study/); [the ViT and CLIP post, Section 4.4](/deep-learning/en/vit-clip/#44-the-symmetric-contrastive-loss-and-the-learnable-temperature); [the LoRA post, Section 2.3](/deep-learning/lora/#23-低秩假设) |
+| [11. Linear algebra](#11-linear-algebra) | Dot product and cosine, trace, expectation of a quadratic form, SVD and low rank, and finally the code checks for the whole post | Cyclic permutation of the trace; the best low-rank approximation | attention in [the Transformer post](/deep-learning/en/transformer-study/); [the ViT and CLIP post, Section 4.4](/deep-learning/en/vit-clip/#44-the-symmetric-contrastive-loss-and-the-learnable-temperature); [the LoRA post, Section 3.3](/deep-learning/lora/#33-低秩假设) |
 | [12](#12-summary)–[14](#14-key-takeaways) | Summary, self-check, key takeaways | | |
 
 ## 1. Notation
@@ -1265,7 +1265,7 @@ $$
 W_r = BA, \qquad B \in \mathbb{R}^{m \times r},\ A \in \mathbb{R}^{r \times n},
 $$
 
-which reduces the number of parameters from $$mn$$ to $$r(m + n)$$. The assumption in [the LoRA post, Section 2.3](/deep-learning/lora/#23-低秩假设) is that the **change** $$\Delta W$$ in the weights during fine-tuning is approximately low rank, so only $$\Delta W = BA$$ is trained. In the example below, $$W$$ itself is a rank-8 matrix plus a little noise, and keeping the first 8 singular values recovers it almost exactly:
+which reduces the number of parameters from $$mn$$ to $$r(m + n)$$. The assumption in [the LoRA post, Section 3.3](/deep-learning/lora/#33-低秩假设) is that the **change** $$\Delta W$$ in the weights during fine-tuning is approximately low rank, so only $$\Delta W = BA$$ is trained. In the example below, $$W$$ itself is a rank-8 matrix plus a little noise, and keeping the first 8 singular values recovers it almost exactly:
 
 ```python
 W = torch.randn(64, 8) @ torch.randn(8, 64) + 0.01 * torch.randn(64, 64)   # approx. rank 8

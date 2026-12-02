@@ -89,7 +89,7 @@ batch $$B = 1$$、序列长度 $$T = 8$$：
 | 32 个 block 之后 | `x` | `[1, 8, 4096]` |
 | 输出 logits | `logits` | `[1, 8, 128256]` |
 
-和 [GPT-2 的形状表](/deep-learning/gpt2-from-scratch/#数值示例一次前向的张量形状)相比，只有 K、V 的头数和 MLP 的宽度不同，位置信息不再加到输入上。
+和 [GPT-2 的形状表](/deep-learning/gpt2-from-scratch/#3-整体结构)相比，只有 K、V 的头数和 MLP 的宽度不同，位置信息不再加到输入上。
 
 ### 一个可以运行的最小例子：RoPE 只看相对位置
 
@@ -431,7 +431,7 @@ class MLP(nn.Module):
 
 本节讲 KV Cache 的原理和实现。它在推理服务里占多少显存、怎样分页管理和复用，见[高效推理篇第 2 节](/deep-learning/efficient-inference/#2-kv-cache)和[第 4 节](/deep-learning/efficient-inference/#4-批处理和显存管理)。
 
-逐个 token 生成时，[GPT-2 的 `generate`](/deep-learning/gpt2-from-scratch/#9-生成) 每一步都把整段前文重新算一遍。看第 $$t$$ 步：新 token 的查询 $$q_t$$ 要和前面所有位置的键、值做注意力，
+逐个 token 生成时，[GPT-2 的 `generate`](/deep-learning/gpt2-from-scratch/#10-生成) 每一步都把整段前文重新算一遍。看第 $$t$$ 步：新 token 的查询 $$q_t$$ 要和前面所有位置的键、值做注意力，
 
 $$
 o_t = \mathrm{softmax}\!\left(\frac{q_t\,[k_1, \dots, k_t]^\top}{\sqrt{d_h}}\right)[v_1, \dots, v_t]
@@ -551,9 +551,9 @@ v = v.repeat_interleave(rep, dim=1)
 
 - **去掉偏置。** 所有线性层都没有偏置，RMSNorm 也没有。偏置在大模型里作用很小：每个子层的输入都先经过归一化，输出又加回宽度上千的残差流，一个常数平移很容易被其他参数吸收。PaLM 报告去掉偏置让大模型训练更稳定，参数也少一点。
 - **输出层是否和 embedding 共享。** Llama 的 7B 及以上不共享（词表 128K 时，共享能省的参数只占总量的 6%，不共享更灵活）；SmolLM2 这类小模型仍然共享，因为 embedding 占小模型参数的比例很大（SmolLM2-135M 里约 21%）。
-- **词表变大。** Llama 1/2 用 32000 的 SentencePiece BPE（Google 的分词库，直接在原始文本上训练 BPE，不需要先按空格切词，见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-bpe-的训练)），Llama 3 换成 128256 的 tiktoken 式 BPE（tiktoken 见 [GPT-2 篇第 7.2 节](/deep-learning/gpt2-from-scratch/#72-分词用-gpt-2-自己的分词器)），同样的文本 token 数更少，多语言更好。
+- **词表变大。** Llama 1/2 用 32000 的 SentencePiece BPE（Google 的分词库，直接在原始文本上训练 BPE，不需要先按空格切词，见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-bpe-的训练)），Llama 3 换成 128256 的 tiktoken 式 BPE（tiktoken 见 [GPT-2 篇第 8.2 节](/deep-learning/gpt2-from-scratch/#82-分词用-gpt-2-自己的分词器)），同样的文本 token 数更少，多语言更好。
 - **上下文变长**：2048（Llama 1）、4096（Llama 2）、8192（Llama 3）、128K（Llama 3.1）。
-- **训练配方基本不变**：AdamW（[神经网络基础第 6 节](/deep-learning/nn-basics/#6-优化器与学习率)）$$(0.9, 0.95)$$、权重衰减 0.1、预热加余弦、梯度裁剪 1.0，和 [GPT-2 篇第 8.1 节](/deep-learning/gpt2-from-scratch/#81-训练配方)相同。
+- **训练配方基本不变**：AdamW（[神经网络基础第 6 节](/deep-learning/nn-basics/#6-优化器与学习率)）$$(0.9, 0.95)$$、权重衰减 0.1、预热加余弦、梯度裁剪 1.0，和 [GPT-2 篇第 9.1 节](/deep-learning/gpt2-from-scratch/#91-训练配方)相同。
 
 ### 7.2 模型主体
 
@@ -653,7 +653,7 @@ liked to be alone, while others wanted to be with friends.
 
 ### 8.1 逐项替换
 
-数据、分词器和训练配方与 [GPT-2 篇第 11 节](/deep-learning/gpt2-from-scratch/#11-实验在-tiny-shakespeare-上训练小-gpt)相同（BPE-1024，batch 32 × 128，随机窗口，dropout 0.2，AdamW，峰值学习率 $$10^{-3}$$，余弦衰减到 $$10^{-4}$$），只是总步数从 2000 减到 600、预热从 100 步改为 50 步；模型 6 层、$$d = 192$$、6 个头，输出层不共享。从 GPT-2 出发，每一行在上一行的基础上多换一处，各训练 600 步（CPU 上每个约 6 分钟），报告整个验证集上的损失：
+数据、分词器和训练配方与 [GPT-2 篇第 12 节](/deep-learning/gpt2-from-scratch/#12-实验在-tiny-shakespeare-上训练小-gpt)相同（BPE-1024，batch 32 × 128，随机窗口，dropout 0.2，AdamW，峰值学习率 $$10^{-3}$$，余弦衰减到 $$10^{-4}$$），只是总步数从 2000 减到 600、预热从 100 步改为 50 步；模型 6 层、$$d = 192$$、6 个头，输出层不共享。从 GPT-2 出发，每一行在上一行的基础上多换一处，各训练 600 步（CPU 上每个约 6 分钟），报告整个验证集上的损失：
 
 | 模型 | 参数量 | 第 200 步 | 第 400 步 | 第 600 步 | 相对上一行 |
 |---|---|---|---|---|---|

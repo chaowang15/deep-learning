@@ -166,7 +166,7 @@ T2I-Adapter 和 ControlNet 处理的都是第三类：条件图和输出图像�
 
 > **易错点**
 >
-> 1. **“轻量”指的是相对 ControlNet。** SD 1.5 的完整版 adapter 也有 7700 万参数，存成 fp32 约 300 MB，比一个 LoRA（见[LoRA 篇第 3 节](/deep-learning/lora/#3-lora-的公式)）大得多。
+> 1. **“轻量”指的是相对 ControlNet。** SD 1.5 的完整版 adapter 也有 7700 万参数，存成 fp32 约 300 MB，比一个 LoRA（见[LoRA 篇第 4 节](/deep-learning/lora/#4-lora-的公式)）大得多。
 > 2. **adapter 和底模是配套的。** 它学的是“往这个 U-Net 的这几层特征里加什么”，换成通道数、结构不同的底模（比如 SD 1.5 换 SDXL）就要重新训练一个；同结构的微调模型（社区的 SD 1.5 微调版）通常可以直接用。
 
 ## 3. 结构和公式

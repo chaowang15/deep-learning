@@ -121,7 +121,7 @@ print(x0[near].mean(), math.tanh(2.0))              # 都约为 0.964
 | [8. Jensen 与 ELBO](#8-jensen-不等式与-elbo) | latent 变量模型的下界 | 对数似然 = ELBO + KL | [VAE 第 4.1 节](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo)、[扩散原理第 4.2 节](/deep-learning/diffusion-study/#42-证据下界-elbo) |
 | [9. Score 函数](#9-score-函数) | score、Langevin 采样、Tweedie 公式 | 预测噪声等价于估计 score | 扩散模型的 score 视角、DMD |
 | [10. ODE 数值解](#10-ode-与数值解法) | Euler、Heun、SDE | 1 阶和 2 阶方法的误差差别 | [DDIM 第 4.2 节](/deep-learning/ddim/#42-确定性-ddim-是一个-ode-的-euler-法)、[Flow Matching 第 7.3 节](/deep-learning/flow-matching/#73-采样eulerheun-和-cfg) 的采样器 |
-| [11. 线性代数](#11-线性代数) | 点积与余弦、迹、二次型期望、SVD 与低秩，最后是全文的代码检查 | 迹的循环置换；最优低秩近似 | [Transformer](/deep-learning/transformer-study/) 注意力、[CLIP 第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)、[LoRA 第 2.3 节](/deep-learning/lora/#23-低秩假设) |
+| [11. 线性代数](#11-线性代数) | 点积与余弦、迹、二次型期望、SVD 与低秩，最后是全文的代码检查 | 迹的循环置换；最优低秩近似 | [Transformer](/deep-learning/transformer-study/) 注意力、[CLIP 第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)、[LoRA 第 3.3 节](/deep-learning/lora/#33-低秩假设) |
 | [12](#12-总结)–[14](#14-要点回顾) | 总结、自检、要点回顾 | | |
 
 ## 1. 符号约定
@@ -1260,7 +1260,7 @@ $$
 W_r = BA, \qquad B \in \mathbb{R}^{m \times r},\ A \in \mathbb{R}^{r \times n},
 $$
 
-参数量从 $$mn$$ 降到 $$r(m + n)$$。[LoRA 第 2.3 节](/deep-learning/lora/#23-低秩假设) 的假设是：微调时权重的**变化量** $$\Delta W$$ 近似低秩，因此只训练 $$\Delta W = BA$$。下面的例子中，$$W$$ 本身是一个秩 8 的矩阵加上很小的噪声，保留前 8 个奇异值就几乎完全恢复：
+参数量从 $$mn$$ 降到 $$r(m + n)$$。[LoRA 第 3.3 节](/deep-learning/lora/#33-低秩假设) 的假设是：微调时权重的**变化量** $$\Delta W$$ 近似低秩，因此只训练 $$\Delta W = BA$$。下面的例子中，$$W$$ 本身是一个秩 8 的矩阵加上很小的噪声，保留前 8 个奇异值就几乎完全恢复：
 
 ```python
 W = torch.randn(64, 8) @ torch.randn(8, 64) + 0.01 * torch.randn(64, 64)   # 近似秩 8

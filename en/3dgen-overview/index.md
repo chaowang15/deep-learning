@@ -499,7 +499,7 @@ Distillation by optimization proved that text-to-3D is possible without 3D data,
 - **Poor geometry**: the prior only supervises 2D images, so geometry is a by-product of "make all renders look right"; surfaces are often noisy and bumpy, and Janus and content drift are hard to eliminate;
 - **Unstable**: results are sensitive to the random seed, the prompt and the hyperparameters; running the same prompt several times can give very different quality.
 
-It also left a lot behind. SDS, as a loss that "uses a 2D model to provide gradients for any differentiable representation", is used for 3D Gaussians (DreamGaussian, see [the 3DGS post, Section 8.6](/deep-learning/3dgs/#86-生成)), texture refinement and all kinds of editing; "coarse to fine" and "field to mesh" became standard recipes; and VSD's distribution matching lived on in DMD. And the need to fix the Janus problem led directly to the next line of work: teaching 2D diffusion models about cameras and multiple views.
+It also left a lot behind. SDS, as a loss that "uses a 2D model to provide gradients for any differentiable representation", is used for 3D Gaussians (DreamGaussian, see [the 3DGS post, Section 9.6](/deep-learning/3dgs/#96-生成)), texture refinement and all kinds of editing; "coarse to fine" and "field to mesh" became standard recipes; and VSD's distribution matching lived on in DMD. And the need to fix the Janus problem led directly to the next line of work: teaching 2D diffusion models about cameras and multiple views.
 
 ## 4. Line 2: multi-view diffusion
 

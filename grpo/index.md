@@ -748,7 +748,7 @@ trainer.train()     # 日志里的 reward、kl、clip_ratio、completions/mean_l
 - `num_generations` 是 $$G$$；一个批次的提示数由 batch size 除以 $$G$$ 决定。
 - `num_iterations`（默认 1）是每批采样更新几次；本文把一批分成两个小批依次更新，效果上相当于 TRL 的 `steps_per_generation=2`。
 - 奖励函数的签名是 `(prompts, completions, **kwargs)`，返回每个回答一个分数；数据集里的其他列（这里的 `answer`）作为关键字参数传入。
-- 显存不够时，常和 [LoRA](/deep-learning/lora/#3-lora-的公式) 一起用：参考模型就是去掉 LoRA 增量的原模型，不需要第二份权重。
+- 显存不够时，常和 [LoRA](/deep-learning/lora/#4-lora-的公式) 一起用：参考模型就是去掉 LoRA 增量的原模型，不需要第二份权重。
 
 ## 11. 总结
 

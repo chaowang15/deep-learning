@@ -403,7 +403,7 @@ $$
 
 ### 5.3 一个 block
 
-GPT-2 的 block 是 **pre-LN**（见[GPT-2 篇第 4.2 节](/deep-learning/gpt2-from-scratch/#42-blockpre-ln-和残差流)）的：LayerNorm 放在子层之前，残差路径上不做归一化：
+GPT-2 的 block 是 **pre-LN**（见[GPT-2 篇第 5.2 节](/deep-learning/gpt2-from-scratch/#52-blockpre-ln-和残差流)）的：LayerNorm 放在子层之前，残差路径上不做归一化：
 
 <span id="eq-5"></span>
 
@@ -426,7 +426,7 @@ $$
 
 GPT-2 起几乎所有 LLM 都用 pre-LN，因为它在几十上百层时依然好训练。
 
-**权重共享（weight tying，见[GPT-2 篇第 5.1 节](/deep-learning/gpt2-from-scratch/#51-embedding权重共享和前向)）。** 输入的 token embedding $$W_E \in \mathbb{R}^{V \times d}$$ 和输出层用同一个矩阵：输入时按行取向量，输出时和每一行做内积打分。GPT-2 small 里它有 3860 万个参数，占总量的 31%，共享省下了这么多参数，而且效果通常不差。
+**权重共享（weight tying，见[GPT-2 篇第 6.1 节](/deep-learning/gpt2-from-scratch/#61-embedding权重共享和前向)）。** 输入的 token embedding $$W_E \in \mathbb{R}^{V \times d}$$ 和输出层用同一个矩阵：输入时按行取向量，输出时和每一行做内积打分。GPT-2 small 里它有 3860 万个参数，占总量的 31%，共享省下了这么多参数，而且效果通常不差。
 
 ### 5.4 参数量和计算量
 
@@ -463,7 +463,7 @@ $$
 | GPT-2 XL | 2019 | 15.6 亿 | 48 | 1600 | 1024 | WebText 40GB |
 | GPT-3 | 2020 | 1750 亿 | 96 | 12288 | 2048 | 3000 亿 |
 
-GPT-2 的四个尺寸（1.24 亿、3.55 亿、7.74 亿、15.6 亿参数，精确计数见 [GPT-2 篇的背景部分](/deep-learning/gpt2-from-scratch/#gpt-2-是什么)）结构完全相同，只改 $$L$$、$$d$$、$$h$$。从 GPT-2 到现代的 Llama 等模型，主体结构没有变，改动集中在几个组件：RoPE 位置编码、RMSNorm、SwiGLU 激活、分组查询注意力（GQA），以及更长的上下文。这几项在[从 GPT-2 到 Llama](/deep-learning/gpt2-to-llama/)里逐个讲解和实现。
+GPT-2 的四个尺寸（1.24 亿、3.55 亿、7.74 亿、15.6 亿参数，精确计数见 [GPT-2 篇的背景部分](/deep-learning/gpt2-from-scratch/#12-gpt-2-是什么)）结构完全相同，只改 $$L$$、$$d$$、$$h$$。从 GPT-2 到现代的 Llama 等模型，主体结构没有变，改动集中在几个组件：RoPE 位置编码、RMSNorm、SwiGLU 激活、分组查询注意力（GQA），以及更长的上下文。这几项在[从 GPT-2 到 Llama](/deep-learning/gpt2-to-llama/)里逐个讲解和实现。
 
 ## 6. 生成：解码策略
 
@@ -651,7 +651,7 @@ $$
 
 ## 9. 实验：Tiny Shakespeare 上的分词和 n-gram 语言模型
 
-数据是 Tiny Shakespeare（莎士比亚剧本，111.5 万个字符），前 90% 训练，后 10% 验证。分词器是本文第 4 节的字节级 BPE（GPT-2 的正则预切分），在训练集上学到 4096 个 token；更小的词表取合并列表的前缀。用 1024 的词表分词后，训练集是 411,158 个 token，验证集是 49,416 个 token（[GPT-2 篇第 11 节](/deep-learning/gpt2-from-scratch/#11-实验在-tiny-shakespeare-上训练小-gpt)用的就是这一份分词）。全部实验在 CPU 上约 1 分钟。
+数据是 Tiny Shakespeare（莎士比亚剧本，111.5 万个字符），前 90% 训练，后 10% 验证。分词器是本文第 4 节的字节级 BPE（GPT-2 的正则预切分），在训练集上学到 4096 个 token；更小的词表取合并列表的前缀。用 1024 的词表分词后，训练集是 411,158 个 token，验证集是 49,416 个 token（[GPT-2 篇第 12 节](/deep-learning/gpt2-from-scratch/#12-实验在-tiny-shakespeare-上训练小-gpt)用的就是这一份分词）。全部实验在 CPU 上约 1 分钟。
 
 ![BPE 词表大小与序列长度；n-gram 语言模型的训练和验证损失](/deep-learning/assets/llm-basics/bpe_ngram.png)
 
@@ -678,7 +678,7 @@ $$
 
 1. **上下文越长，训练损失越低，但验证损失先降后升。** 字节级在 $$n = 4$$（看前 3 个字符）时验证最好，BPE 在 $$n = 2$$（看前 1 个 token）时最好。再长的上下文组合在训练集里大多只出现过一两次，模型只是在背训练集，遇到新组合就只能靠平滑猜。这就是 n-gram 的根本限制：**它不能在相似的上下文之间共享统计**。
 2. **BPE 让同样的 $$n$$ 覆盖更长的文本**：一个 BPE token 平均约 2.3 个字符，所以 BPE 的 2-gram 已经和字节级的 4-gram 差不多好。但 BPE 的组合数也多得多，过拟合（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-欠拟合过拟合与泛化)）来得更早。
-3. **最好的 n-gram 是约 2.6 bpc。** [GPT-2 从零实现第 11 节](/deep-learning/gpt2-from-scratch/#11-实验在-tiny-shakespeare-上训练小-gpt)用一个 290 万参数的小 GPT 在同样的数据上训练，验证集降到 2.20 bpc：神经网络把“见过的上下文”推广到“相似的上下文”，这正是 n-gram 做不到的。
+3. **最好的 n-gram 是约 2.6 bpc。** [GPT-2 从零实现第 12 节](/deep-learning/gpt2-from-scratch/#12-实验在-tiny-shakespeare-上训练小-gpt)用一个 290 万参数的小 GPT 在同样的数据上训练，验证集降到 2.20 bpc：神经网络把“见过的上下文”推广到“相似的上下文”，这正是 n-gram 做不到的。
 
 ### 9.3 采样
 

@@ -883,7 +883,7 @@ dpo.train()     # 日志里的 rewards/accuracies、rewards/margins、logps/chos
 - `assistant_only_loss=True` 对应 `build_example` 里的 `mask_prompt`。它靠模板里的 {% raw %}`{% generation %}`{% endraw %} 标记找出助手的部分，模板没有这个标记时，TRL 会为常见的模型换上带标记的训练模板；数据是 `prompt` / `completion` 两列的格式时，TRL 默认就只在 completion 上算损失（`completion_only_loss`）。
 - 分词器的模板决定了结束符（SmolLM2 是 `<|im_end|>`）；SFT 时要确认它出现在标签里，第 4.4 节的反例在真实模型上同样会发生。
 - `DPOConfig` 的 `beta` 默认 0.1，学习率默认 $$10^{-6}$$，比 SFT 小一个量级以上；`precompute_ref_log_probs=True` 对应本文的 `ref_logprobs`，事先算好参考模型的对数概率，训练时就不用把参考模型放在显存里。
-- 显存不够时，常和 [LoRA](/deep-learning/lora/#3-lora-的公式) 一起用：只训练低秩增量，参考模型就是去掉 LoRA 的原模型，不需要第二份权重。
+- 显存不够时，常和 [LoRA](/deep-learning/lora/#4-lora-的公式) 一起用：只训练低秩增量，参考模型就是去掉 LoRA 的原模型，不需要第二份权重。
 
 ## 11. 总结
 
