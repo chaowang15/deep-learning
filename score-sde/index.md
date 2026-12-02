@@ -945,7 +945,7 @@ $$
 - **无分类器引导（CFG）。** 同一个网络同时学条件和无条件的 score，由[式 (14)](#eq-14)，$$\nabla\log p(y \mid x) = \nabla\log p(x \mid y) - \nabla\log p(x)$$，所以 $$\nabla\log p(x) + w\big[\nabla\log p(x \mid y) - \nabla\log p(x)\big]$$ 不需要单独的分类器。换算成噪声预测就是 Stable Diffusion 里熟悉的 $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$，换算成速度就是 Flow Matching 篇的 $$v_u + w(v_c - v_u)$$。
 - **修复（inpainting）等逆问题。** 已知一部分像素 $$y$$，原论文的做法是：每一步把已知区域替换成“把 $$y$$ 加噪到当前时刻”的结果，只让模型生成未知区域 [[1]](#ref-1)。这不需要重新训练，任何无条件 score 模型都可以用。
 
-这些方法都是在**采样时**修改 score，训练好的模型不用动。这也是 ControlNet（见[ControlNet 篇第 4 节](/deep-learning/controlnet/#4-结构和公式)）、IP-Adapter（见[IP-Adapter 篇第 3 节](/deep-learning/ip-adapter/#3-结构和公式)）之外另一类“控制”思路的起点。
+这些方法都是在**采样时**修改 score，训练好的模型不用动。这也是 ControlNet（见[ControlNet 篇第 4 节](/deep-learning/controlnet/#4-结构和公式)）、IP-Adapter（见[IP-Adapter 篇第 4 节](/deep-learning/ip-adapter/#4-结构和公式)）之外另一类“控制”思路的起点。
 
 ## 11. 总结
 
@@ -965,7 +965,7 @@ Score SDE 把前几篇的方法放进同一个框架：先选一条加噪路径�
 1. **网络学的都是 score。** 预测噪声、预测 $$x_0$$、预测速度由[式 (3)](#eq-3) 和 $$s_\theta = -\hat\epsilon/\sigma_t$$ 互相换算；训练一个网络，就同时得到了所有这些量。
 2. **路径和 SDE 一一对应。** 线性漂移的 SDE 由 $$(\alpha_t, \sigma_t)$$ 完全决定（[式 (5)](#eq-5)、(6)），VE、VP、直线路径只是三种选择。
 3. **采样是独立的选择。** 同一个 score 可以用反向 SDE、概率流 ODE 或两者之间的一族过程（[式 (11)](#eq-11)）采样，边缘分布相同。步数少时 ODE 更好，步数多时适量的随机项能纠正网络误差；先验不匹配时 SDE 比 ODE 更稳。
-4. **ODE 带来额外的能力。** 概率流 ODE 是可逆映射，可以算精确似然；同一起点总走到同一终点，这是一致性模型（见[一致性模型篇第 2 节](/deep-learning/consistency-models/#2-一致性模型)）等少步方法的基础。
+4. **ODE 带来额外的能力。** 概率流 ODE 是可逆映射，可以算精确似然；同一起点总走到同一终点，这是一致性模型（见[一致性模型篇第 3 节](/deep-learning/consistency-models/#3-一致性模型)）等少步方法的基础。
 
 ## 12. 自检
 

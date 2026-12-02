@@ -221,7 +221,7 @@ $$
 
 两种做法：
 
-- **Guidance Distillation** [[6]](#ref-6)：先训练一个学生，一次调用直接输出 CFG 之后的结果（$$w$$ 可以作为输入），再做步数蒸馏。LCM 也是这样把 $$w$$ 作为输入的，见 [一致性模型第 5 节](/deep-learning/consistency-models/#5-lcm把一致性蒸馏用到-stable-diffusion)。
+- **Guidance Distillation** [[6]](#ref-6)：先训练一个学生，一次调用直接输出 CFG 之后的结果（$$w$$ 可以作为输入），再做步数蒸馏。LCM 也是这样把 $$w$$ 作为输入的，见 [一致性模型第 6 节](/deep-learning/consistency-models/#6-lcm把一致性蒸馏用到-stable-diffusion)。
 - **DMD 的做法**：CFG 只用在教师（real score）一侧，学生匹配的是“带 guidance 的分布”，训练完推理时天然不需要 CFG。这就是 Muse 说的“two unguided evaluations”：2 步，每步 1 次调用。代价是 guidance 强度在训练时就固定了，推理时不能再调。
 
 ## 3. DMD：分布匹配蒸馏

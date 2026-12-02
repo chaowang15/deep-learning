@@ -31,7 +31,7 @@ description: "Reinforcement learning for reasoning LLMs from scratch: policy gra
 | PPO（RLHF） | 训练中当场采样（在线） | 每个回答的奖励 | 策略 + 参考 + 奖励模型 + 价值模型 |
 | **GRPO** | 训练中当场采样，每个问题一组 | 每个回答的奖励，和同组其他回答比 | 策略 + 参考（奖励可以是程序） |
 
-本文先从策略梯度讲起，说明为什么需要“基线”，再讲 PPO 的裁剪目标，然后推出 GRPO：每个问题采样一组回答，用组内平均奖励当基线，于是不再需要 PPO 里和策略一样大的价值模型。实验沿用上一篇的小世界和 180 万参数的小 Llama，做两件事：一是在同一个起点上比较 GRPO 和上一篇的 DPO、RFT（见[SFT 和 DPO 篇第 8 节](/deep-learning/sft-dpo/#8-实验)），并做几组消融；二是设计一个“写出中间步骤更容易答对”的任务，看只奖励最终答案时，模型会不会自己转向分步推理。全部实验在 CPU 上约 50 分钟。
+本文先从策略梯度讲起，说明为什么需要“基线”，再讲 PPO 的裁剪目标，然后推出 GRPO：每个问题采样一组回答，用组内平均奖励当基线，于是不再需要 PPO 里和策略一样大的价值模型。实验沿用上一篇的小世界和 180 万参数的小 Llama，做两件事：一是在同一个起点上比较 GRPO 和上一篇的 DPO、RFT（见[SFT 和 DPO 篇第 9 节](/deep-learning/sft-dpo/#9-实验)），并做几组消融；二是设计一个“写出中间步骤更容易答对”的任务，看只奖励最终答案时，模型会不会自己转向分步推理。全部实验在 CPU 上约 50 分钟。
 
 ## 参考资料
 
@@ -52,9 +52,9 @@ description: "Reinforcement learning for reasoning LLMs from scratch: policy gra
 
 ### 前置知识
 
-- **SFT、DPO 和实验世界**：本文的模型、对话模板、三种技能和判对错的函数都来自 [SFT 和 DPO 篇第 2 节](/deep-learning/sft-dpo/#2-实验世界和-base-model)，起点模型是那篇[第 8.2 节](/deep-learning/sft-dpo/#82-示范数据有错时dpo-能纠正学来的错误)在“示范有错”的数据上 SFT 得到的模型。
-- **序列对数概率**：一个回答的对数概率是每个 token 对数概率之和（见 [SFT 和 DPO 篇第 7.1 节](/deep-learning/sft-dpo/#71-序列对数概率)）。
-- **RLHF 的目标**：最大化奖励，同时用 KL 散度约束策略不要离参考模型太远（见 [SFT 和 DPO 篇第 6.1 节](/deep-learning/sft-dpo/#61-rlhf-的目标)；流程概览见 [LLM 基础第 8.3 节](/deep-learning/llm-basics/#83-rlhf用人的偏好继续优化)）。
+- **SFT、DPO 和实验世界**：本文的模型、对话模板、三种技能和判对错的函数都来自 [SFT 和 DPO 篇第 3 节](/deep-learning/sft-dpo/#3-实验世界和-base-model)，起点模型是那篇[第 9.2 节](/deep-learning/sft-dpo/#92-示范数据有错时dpo-能纠正学来的错误)在“示范有错”的数据上 SFT 得到的模型。
+- **序列对数概率**：一个回答的对数概率是每个 token 对数概率之和（见 [SFT 和 DPO 篇第 8.2 节](/deep-learning/sft-dpo/#82-序列对数概率)）。
+- **RLHF 的目标**：最大化奖励，同时用 KL 散度约束策略不要离参考模型太远（见 [SFT 和 DPO 篇第 7.1 节](/deep-learning/sft-dpo/#71-rlhf-的目标)；流程概览见 [LLM 基础第 8.3 节](/deep-learning/llm-basics/#83-rlhf用人的偏好继续优化)）。
 - **期望和采样估计**：期望可以用样本平均近似（见[数学基础第 3.4 节](/deep-learning/math-foundation/#34-蒙特卡洛估计)）。
 
 ### 推理模型和可验证的奖励
@@ -301,7 +301,7 @@ $$
 RLHF 里的 PPO 还有两个组成部分：
 
 - **价值模型**（critic）$$V_\psi(x, y_{<t})$$：预测从当前位置往后能拿到的奖励，作为每个 token 的基线，再用 GAE（generalized advantage estimation，广义优势估计）算出每个 token 的优势。GAE 的做法是看每一步之后价值预测的变化：生成某个 token 之后，价值模型对“最终得分”的预测上升了，说明这个 token 是好的，优势为正；再把后面若干步的这种变化按指数衰减加权求和，在偏差和方差之间取一个折中。它通常和策略一样大，也要训练。
-- **KL 惩罚**：把 $$-\beta\log\frac{\pi_\theta(y_t)}{\pi_{\text{ref}}(y_t)}$$ 加到每个 token 的奖励里，让策略不要离 SFT 模型太远。它是 RLHF 目标（[SFT 和 DPO 篇的式 (2)](/deep-learning/sft-dpo/#61-rlhf-的目标)）里 KL 项的逐 token 形式：对一个采样出的回答，$$\sum_t \log\frac{\pi_\theta(y_t)}{\pi_{\text{ref}}(y_t)}$$ 正是 $$\mathrm{KL}(\pi_\theta\Vert\pi_{\text{ref}})$$ 的单样本估计。
+- **KL 惩罚**：把 $$-\beta\log\frac{\pi_\theta(y_t)}{\pi_{\text{ref}}(y_t)}$$ 加到每个 token 的奖励里，让策略不要离 SFT 模型太远。它是 RLHF 目标（[SFT 和 DPO 篇的式 (2)](/deep-learning/sft-dpo/#71-rlhf-的目标)）里 KL 项的逐 token 形式：对一个采样出的回答，$$\sum_t \log\frac{\pi_\theta(y_t)}{\pi_{\text{ref}}(y_t)}$$ 正是 $$\mathrm{KL}(\pi_\theta\Vert\pi_{\text{ref}})$$ 的单样本估计。
 
 所以 RLHF 的 PPO 要同时放四个模型：策略、参考模型、奖励模型、价值模型。价值模型的问题在于：LLM 的奖励通常只在最后给出一次，要让它学会给中间每个 token 预测“最终能拿多少分”很难，训练不准时，优势也不准 [[1]](#ref-1)。
 
@@ -543,7 +543,7 @@ def train_grpo(model, ref, sample_tasks, steps=100, P=32, G=8, lr=1e-5, beta=0.0
 
 ### 6.1 设置
 
-起点是 [SFT 和 DPO 篇第 8.2 节](/deep-learning/sft-dpo/#82-示范数据有错时dpo-能纠正学来的错误)的模型：SFT 数据里 25% 的回答被故意改错了一个字符，模型把这些错误也学了进去。它贪心解码答对 91.3%，但温度 1 采样只答对 70.3%：正确答案的概率最高，但错误答案也分到了不少概率。
+起点是 [SFT 和 DPO 篇第 9.2 节](/deep-learning/sft-dpo/#92-示范数据有错时dpo-能纠正学来的错误)的模型：SFT 数据里 25% 的回答被故意改错了一个字符，模型把这些错误也学了进去。它贪心解码答对 91.3%，但温度 1 采样只答对 70.3%：正确答案的概率最高，但错误答案也分到了不少概率。
 
 GRPO 每步取 32 个训练提示（三种技能随机混合），每个提示采样 $$G = 8$$ 个回答，奖励是[第 5.1 节](#51-采样和打分)的 0/1 规则奖励；学习率 $$2\times10^{-5}$$，$$\beta = 0.04$$，$$\varepsilon = 0.2$$，训练 60 步。一共采样 15360 个回答，和 DPO、RFT 用的 12000 个采样（3000 个提示 × 4）在同一个量级。测试集是 300 道没在任何训练数据里出现过的题。
 
@@ -557,7 +557,7 @@ GRPO 每步取 32 个训练提示（三种技能随机混合），每个提示�
 | + RFT（上一篇） | 91.7% | 86.0% | 69% | 94% | 95% |
 | **+ GRPO**（$$G = 8$$，$$\beta = 0.04$$） | **91.3%** | **86.7%** | **70%** | **95%** | **95%** |
 
-（加法、反转、排序三列是温度 1 下的答对率。DPO 的 $$\beta$$ 和 GRPO 的 $$\beta$$ 都是 KL 项的系数，但不能直接比较：DPO 的 $$\beta$$ 乘在整个回答的对数概率比上（[SFT 和 DPO 篇第 6.5 节](/deep-learning/sft-dpo/#65-β-和参考模型)），GRPO 的 $$\beta$$ 乘在逐 token 的 k3 估计量上，再对 token 平均（[式 (6)](#eq-6)）。）
+（加法、反转、排序三列是温度 1 下的答对率。DPO 的 $$\beta$$ 和 GRPO 的 $$\beta$$ 都是 KL 项的系数，但不能直接比较：DPO 的 $$\beta$$ 乘在整个回答的对数概率比上（[SFT 和 DPO 篇第 7.5 节](/deep-learning/sft-dpo/#75-β-和参考模型)），GRPO 的 $$\beta$$ 乘在逐 token 的 k3 估计量上，再对 token 平均（[式 (6)](#eq-6)）。）
 
 <figure>
 <img src="/deep-learning/assets/grpo/grpo_test.png" alt="GRPO 训练过程中的测试答对率" style="max-width:760px;width:100%">

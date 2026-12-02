@@ -108,9 +108,9 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **ControlNet** |  | 复制编码器、用零卷积接回 U-Net，用边缘、姿态等图控制生成。 | [ControlNet · 4. 结构和公式](/deep-learning/controlnet/#4-结构和公式) |
 | **零卷积** | zero convolution | 权重和偏置都初始化为 0 的 1×1 卷积。 | [ControlNet · 5.1 零卷积](/deep-learning/controlnet/#51-零卷积) |
 | **T2I-Adapter** | text-to-image adapter | 用一个小网络把控制图变成多尺度特征，加到 U-Net 编码器上。 | [T2I-Adapter · 4. 结构和公式](/deep-learning/t2i-adapter/#4-结构和公式) |
-| **IP-Adapter** | image prompt adapter | 用解耦的 cross-attention 把参考图像的 CLIP 特征注入 U-Net。 | [IP-Adapter · 3. 结构和公式](/deep-learning/ip-adapter/#3-结构和公式) |
-| **一致性模型** | consistency model | 学习把轨迹上任意一点直接映射到终点，一步或几步生成。 | [一致性模型 · 2. 一致性模型](/deep-learning/consistency-models/#2-一致性模型) |
-| **LCM** | latent consistency model | 把一致性蒸馏用到 Stable Diffusion 的 latent 空间，4 步左右出图。 | [一致性模型 · 5. LCM：把一致性蒸馏用到 Stable Diffusion](/deep-learning/consistency-models/#5-lcm把一致性蒸馏用到-stable-diffusion) |
+| **IP-Adapter** | image prompt adapter | 用解耦的 cross-attention 把参考图像的 CLIP 特征注入 U-Net。 | [IP-Adapter · 4. 结构和公式](/deep-learning/ip-adapter/#4-结构和公式) |
+| **一致性模型** | consistency model | 学习把轨迹上任意一点直接映射到终点，一步或几步生成。 | [一致性模型 · 3. 一致性模型](/deep-learning/consistency-models/#3-一致性模型) |
+| **LCM** | latent consistency model | 把一致性蒸馏用到 Stable Diffusion 的 latent 空间，4 步左右出图。 | [一致性模型 · 6. LCM：把一致性蒸馏用到 Stable Diffusion](/deep-learning/consistency-models/#6-lcm把一致性蒸馏用到-stable-diffusion) |
 | **DMD** | distribution matching distillation | 分布匹配蒸馏：用真假两个 score 的差训练一步生成器。 | [实时视频扩散的关键技术 · 3. DMD：分布匹配蒸馏](/deep-learning/fast-video-diffusion/#3-dmd分布匹配蒸馏) |
 | **Diffusion Forcing** |  | 每一帧用不同噪声水平训练，让视频扩散模型可以逐帧因果生成。 | [实时视频扩散的关键技术 · 5.2 Diffusion Forcing](/deep-learning/fast-video-diffusion/#52-diffusion-forcing) |
 | **Self-Forcing** |  | 训练时就让模型用自己生成的帧做上下文，消除训练和推理的不一致。 | [实时视频扩散的关键技术 · 6. Self-Forcing：训练时就像推理一样](/deep-learning/fast-video-diffusion/#6-self-forcing训练时就像推理一样) |
@@ -145,16 +145,16 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **scaling law** |  | 损失随参数量、数据量、算力按幂律下降的经验规律。 | [LLM 基础 · 7.1 损失随规模按幂律下降](/deep-learning/llm-basics/#71-损失随规模按幂律下降) |
 | **Chinchilla** |  | 给定算力下参数量和训练 token 数的最优配比，约 1:20。 | [LLM 基础 · 7.2 Chinchilla：算力最优的配比](/deep-learning/llm-basics/#72-chinchilla算力最优的配比) |
 | **上下文学习** | in-context learning | 不更新参数，只在提示里给几个例子，模型就能完成新任务。 | [LLM 基础 · 8.1 上下文学习](/deep-learning/llm-basics/#81-上下文学习) |
-| **SFT** | supervised fine-tuning | 用示范对话继续训练预训练模型，损失和预训练相同，只在回答部分计算。 | [后训练实战 · 4. SFT](/deep-learning/sft-dpo/#4-sft)<br>另见 [LLM 基础 · 8.2 监督微调（SFT）](/deep-learning/llm-basics/#82-监督微调sft) |
-| **RLHF** | reinforcement learning from human feedback | 用人类偏好训练奖励模型，再用强化学习优化语言模型。 | [LLM 基础 · 8.3 RLHF：用人的偏好继续优化](/deep-learning/llm-basics/#83-rlhf用人的偏好继续优化)<br>另见 [后训练实战 · 6.1 RLHF 的目标](/deep-learning/sft-dpo/#61-rlhf-的目标) |
-| **DPO** | direct preference optimization | 不训练奖励模型，直接用偏好对优化语言模型：提高好回答、降低差回答相对参考模型的对数概率。 | [后训练实战 · 6. DPO 的推导](/deep-learning/sft-dpo/#6-dpo-的推导)<br>另见 [LLM 基础 · 8.4 DPO：不训练奖励模型](/deep-learning/llm-basics/#84-dpo不训练奖励模型) |
-| **对话模板** | chat template | 把对话（角色和内容）转成模型输入序列的规则，用特殊 token 标出谁在说话、一轮在哪里结束。 | [后训练实战 · 3.1 特殊 token 和模板](/deep-learning/sft-dpo/#31-特殊-token-和模板) |
-| **偏好对** | preference pair | 同一个提示下一好（chosen）一差（rejected）的两个回答，偏好优化的训练数据。 | [后训练实战 · 5.2 偏好从哪来](/deep-learning/sft-dpo/#52-偏好从哪来) |
-| **on-policy** |  | 训练数据由当前模型自己生成；来自其他模型的数据叫 off-policy。 | [后训练实战 · 5.2 偏好从哪来](/deep-learning/sft-dpo/#52-偏好从哪来) |
-| **Bradley–Terry 模型** | Bradley–Terry model | 假设 A 好于 B 的概率是两者得分之差的 sigmoid；奖励模型和 DPO 都建立在它上面。 | [后训练实战 · 6.1 RLHF 的目标](/deep-learning/sft-dpo/#61-rlhf-的目标) |
-| **隐式奖励** | implicit reward | β 乘以策略和参考模型对数概率之比；DPO 训练的模型本身就定义了这个奖励。 | [后训练实战 · 6.3 把奖励写成策略的函数](/deep-learning/sft-dpo/#63-把奖励写成策略的函数) |
-| **参考模型** | reference model | 偏好优化中冻结的 SFT 模型，策略的变化都相对它来衡量，并受 β 约束不偏离太远。 | [后训练实战 · 6.5 β 和参考模型](/deep-learning/sft-dpo/#65-β-和参考模型) |
-| **RFT** | rejection sampling fine-tuning | 从模型自己的采样里挑出好的（如答对的）回答，再用它们做 SFT。 | [后训练实战 · 8. 实验](/deep-learning/sft-dpo/#8-实验) |
+| **SFT** | supervised fine-tuning | 用示范对话继续训练预训练模型，损失和预训练相同，只在回答部分计算。 | [后训练实战 · 5. SFT](/deep-learning/sft-dpo/#5-sft)<br>另见 [LLM 基础 · 8.2 监督微调（SFT）](/deep-learning/llm-basics/#82-监督微调sft) |
+| **RLHF** | reinforcement learning from human feedback | 用人类偏好训练奖励模型，再用强化学习优化语言模型。 | [LLM 基础 · 8.3 RLHF：用人的偏好继续优化](/deep-learning/llm-basics/#83-rlhf用人的偏好继续优化)<br>另见 [后训练实战 · 7.1 RLHF 的目标](/deep-learning/sft-dpo/#71-rlhf-的目标) |
+| **DPO** | direct preference optimization | 不训练奖励模型，直接用偏好对优化语言模型：提高好回答、降低差回答相对参考模型的对数概率。 | [后训练实战 · 7. DPO 的推导](/deep-learning/sft-dpo/#7-dpo-的推导)<br>另见 [LLM 基础 · 8.4 DPO：不训练奖励模型](/deep-learning/llm-basics/#84-dpo不训练奖励模型) |
+| **对话模板** | chat template | 把对话（角色和内容）转成模型输入序列的规则，用特殊 token 标出谁在说话、一轮在哪里结束。 | [后训练实战 · 4.1 特殊 token 和模板](/deep-learning/sft-dpo/#41-特殊-token-和模板) |
+| **偏好对** | preference pair | 同一个提示下一好（chosen）一差（rejected）的两个回答，偏好优化的训练数据。 | [后训练实战 · 6.2 偏好从哪来](/deep-learning/sft-dpo/#62-偏好从哪来) |
+| **on-policy** |  | 训练数据由当前模型自己生成；来自其他模型的数据叫 off-policy。 | [后训练实战 · 6.2 偏好从哪来](/deep-learning/sft-dpo/#62-偏好从哪来) |
+| **Bradley–Terry 模型** | Bradley–Terry model | 假设 A 好于 B 的概率是两者得分之差的 sigmoid；奖励模型和 DPO 都建立在它上面。 | [后训练实战 · 7.1 RLHF 的目标](/deep-learning/sft-dpo/#71-rlhf-的目标) |
+| **隐式奖励** | implicit reward | β 乘以策略和参考模型对数概率之比；DPO 训练的模型本身就定义了这个奖励。 | [后训练实战 · 7.3 把奖励写成策略的函数](/deep-learning/sft-dpo/#73-把奖励写成策略的函数) |
+| **参考模型** | reference model | 偏好优化中冻结的 SFT 模型，策略的变化都相对它来衡量，并受 β 约束不偏离太远。 | [后训练实战 · 7.5 β 和参考模型](/deep-learning/sft-dpo/#75-β-和参考模型) |
+| **RFT** | rejection sampling fine-tuning | 从模型自己的采样里挑出好的（如答对的）回答，再用它们做 SFT。 | [后训练实战 · 9. 实验](/deep-learning/sft-dpo/#9-实验) |
 | **GRPO** | group relative policy optimization | 每个提示采样一组回答，用组内平均奖励作基线算优势，不需要价值模型的强化学习算法。 | [推理模型的强化学习 · 4. GRPO](/deep-learning/grpo/#4-grpo) |
 | **重要性采样** | importance sampling | 从另一个分布采样、按两个分布的概率之比加权来估计期望；也泛指把样本集中到贡献大的地方。 | [推理模型的强化学习 · 3.1 重要性比率和裁剪](/deep-learning/grpo/#31-重要性比率和裁剪)<br>另见 [NeRF · 6.3 和重要性采样的关系](/deep-learning/nerf/#63-和重要性采样的关系) |
 | **PPO** | proximal policy optimization | 裁剪重要性比率、让一批采样能安全地更新多次的策略梯度算法；RLHF 的标准选择。 | [推理模型的强化学习 · 3. PPO](/deep-learning/grpo/#3-ppo) |

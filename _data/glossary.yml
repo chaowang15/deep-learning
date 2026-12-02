@@ -100,9 +100,9 @@
     - {term: "ControlNet", en: "", gloss: "复制编码器、用零卷积接回 U-Net，用边缘、姿态等图控制生成。", home: "/controlnet/#sec-4"}
     - {term: "零卷积", en: "zero convolution", aka: ["zero convolution"], gloss: "权重和偏置都初始化为 0 的 1×1 卷积。", home: "/controlnet/#sec-5.1"}
     - {term: "T2I-Adapter", en: "text-to-image adapter", gloss: "用一个小网络把控制图变成多尺度特征，加到 U-Net 编码器上。", home: "/t2i-adapter/#sec-4"}
-    - {term: "IP-Adapter", en: "image prompt adapter", gloss: "用解耦的 cross-attention 把参考图像的 CLIP 特征注入 U-Net。", home: "/ip-adapter/#sec-3"}
-    - {term: "一致性模型", en: "consistency model", aka: ["consistency model", "Consistency Model"], gloss: "学习把轨迹上任意一点直接映射到终点，一步或几步生成。", home: "/consistency-models/#sec-2"}
-    - {term: "LCM", en: "latent consistency model", gloss: "把一致性蒸馏用到 Stable Diffusion 的 latent 空间，4 步左右出图。", home: "/consistency-models/#sec-5"}
+    - {term: "IP-Adapter", en: "image prompt adapter", gloss: "用解耦的 cross-attention 把参考图像的 CLIP 特征注入 U-Net。", home: "/ip-adapter/#sec-4"}
+    - {term: "一致性模型", en: "consistency model", aka: ["consistency model", "Consistency Model"], gloss: "学习把轨迹上任意一点直接映射到终点，一步或几步生成。", home: "/consistency-models/#sec-3"}
+    - {term: "LCM", en: "latent consistency model", gloss: "把一致性蒸馏用到 Stable Diffusion 的 latent 空间，4 步左右出图。", home: "/consistency-models/#sec-6"}
     - {term: "DMD", en: "distribution matching distillation", gloss: "分布匹配蒸馏：用真假两个 score 的差训练一步生成器。", home: "/fast-video-diffusion/#sec-3"}
     - {term: "Diffusion Forcing", en: "", gloss: "每一帧用不同噪声水平训练，让视频扩散模型可以逐帧因果生成。", home: "/fast-video-diffusion/#sec-5.2"}
     - {term: "Self-Forcing", en: "", gloss: "训练时就让模型用自己生成的帧做上下文，消除训练和推理的不一致。", home: "/fast-video-diffusion/#sec-6"}
@@ -135,16 +135,16 @@
     - {term: "scaling law", en: "", gloss: "损失随参数量、数据量、算力按幂律下降的经验规律。", home: "/llm-basics/#sec-7.1"}
     - {term: "Chinchilla", en: "", gloss: "给定算力下参数量和训练 token 数的最优配比，约 1:20。", home: "/llm-basics/#sec-7.2"}
     - {term: "上下文学习", en: "in-context learning", aka: ["in-context learning", "few-shot"], gloss: "不更新参数，只在提示里给几个例子，模型就能完成新任务。", home: "/llm-basics/#sec-8.1"}
-    - {term: "SFT", en: "supervised fine-tuning", aka: ["监督微调"], gloss: "用示范对话继续训练预训练模型，损失和预训练相同，只在回答部分计算。", home: "/sft-dpo/#sec-4", also: ["/llm-basics/#sec-8.2"]}
-    - {term: "RLHF", en: "reinforcement learning from human feedback", gloss: "用人类偏好训练奖励模型，再用强化学习优化语言模型。", home: "/llm-basics/#sec-8.3", also: ["/sft-dpo/#sec-6.1"]}
-    - {term: "DPO", en: "direct preference optimization", gloss: "不训练奖励模型，直接用偏好对优化语言模型：提高好回答、降低差回答相对参考模型的对数概率。", home: "/sft-dpo/#sec-6", also: ["/llm-basics/#sec-8.4"]}
-    - {term: "对话模板", en: "chat template", aka: ["chat template"], gloss: "把对话（角色和内容）转成模型输入序列的规则，用特殊 token 标出谁在说话、一轮在哪里结束。", home: "/sft-dpo/#sec-3.1"}
-    - {term: "偏好对", en: "preference pair", aka: ["偏好数据"], gloss: "同一个提示下一好（chosen）一差（rejected）的两个回答，偏好优化的训练数据。", home: "/sft-dpo/#sec-5.2"}
-    - {term: "on-policy", en: "", gloss: "训练数据由当前模型自己生成；来自其他模型的数据叫 off-policy。", home: "/sft-dpo/#sec-5.2"}
-    - {term: "Bradley–Terry 模型", en: "Bradley–Terry model", aka: ["Bradley-Terry"], gloss: "假设 A 好于 B 的概率是两者得分之差的 sigmoid；奖励模型和 DPO 都建立在它上面。", home: "/sft-dpo/#sec-6.1"}
-    - {term: "隐式奖励", en: "implicit reward", aka: ["implicit reward"], gloss: "β 乘以策略和参考模型对数概率之比；DPO 训练的模型本身就定义了这个奖励。", home: "/sft-dpo/#sec-6.3"}
-    - {term: "参考模型", en: "reference model", aka: ["reference model"], gloss: "偏好优化中冻结的 SFT 模型，策略的变化都相对它来衡量，并受 β 约束不偏离太远。", home: "/sft-dpo/#sec-6.5"}
-    - {term: "RFT", en: "rejection sampling fine-tuning", aka: ["rejection sampling fine-tuning"], gloss: "从模型自己的采样里挑出好的（如答对的）回答，再用它们做 SFT。", home: "/sft-dpo/#sec-8"}
+    - {term: "SFT", en: "supervised fine-tuning", aka: ["监督微调"], gloss: "用示范对话继续训练预训练模型，损失和预训练相同，只在回答部分计算。", home: "/sft-dpo/#sec-5", also: ["/llm-basics/#sec-8.2"]}
+    - {term: "RLHF", en: "reinforcement learning from human feedback", gloss: "用人类偏好训练奖励模型，再用强化学习优化语言模型。", home: "/llm-basics/#sec-8.3", also: ["/sft-dpo/#sec-7.1"]}
+    - {term: "DPO", en: "direct preference optimization", gloss: "不训练奖励模型，直接用偏好对优化语言模型：提高好回答、降低差回答相对参考模型的对数概率。", home: "/sft-dpo/#sec-7", also: ["/llm-basics/#sec-8.4"]}
+    - {term: "对话模板", en: "chat template", aka: ["chat template"], gloss: "把对话（角色和内容）转成模型输入序列的规则，用特殊 token 标出谁在说话、一轮在哪里结束。", home: "/sft-dpo/#sec-4.1"}
+    - {term: "偏好对", en: "preference pair", aka: ["偏好数据"], gloss: "同一个提示下一好（chosen）一差（rejected）的两个回答，偏好优化的训练数据。", home: "/sft-dpo/#sec-6.2"}
+    - {term: "on-policy", en: "", gloss: "训练数据由当前模型自己生成；来自其他模型的数据叫 off-policy。", home: "/sft-dpo/#sec-6.2"}
+    - {term: "Bradley–Terry 模型", en: "Bradley–Terry model", aka: ["Bradley-Terry"], gloss: "假设 A 好于 B 的概率是两者得分之差的 sigmoid；奖励模型和 DPO 都建立在它上面。", home: "/sft-dpo/#sec-7.1"}
+    - {term: "隐式奖励", en: "implicit reward", aka: ["implicit reward"], gloss: "β 乘以策略和参考模型对数概率之比；DPO 训练的模型本身就定义了这个奖励。", home: "/sft-dpo/#sec-7.3"}
+    - {term: "参考模型", en: "reference model", aka: ["reference model"], gloss: "偏好优化中冻结的 SFT 模型，策略的变化都相对它来衡量，并受 β 约束不偏离太远。", home: "/sft-dpo/#sec-7.5"}
+    - {term: "RFT", en: "rejection sampling fine-tuning", aka: ["rejection sampling fine-tuning"], gloss: "从模型自己的采样里挑出好的（如答对的）回答，再用它们做 SFT。", home: "/sft-dpo/#sec-9"}
     - {term: "GRPO", en: "group relative policy optimization", gloss: "每个提示采样一组回答，用组内平均奖励作基线算优势，不需要价值模型的强化学习算法。", home: "/grpo/#sec-4"}
     - {term: "重要性采样", en: "importance sampling", aka: ["importance sampling"], gloss: "从另一个分布采样、按两个分布的概率之比加权来估计期望；也泛指把样本集中到贡献大的地方。", home: "/grpo/#sec-3.1", also: ["/nerf/#sec-6.3"]}
     - {term: "PPO", en: "proximal policy optimization", gloss: "裁剪重要性比率、让一批采样能安全地更新多次的策略梯度算法；RLHF 的标准选择。", home: "/grpo/#sec-3"}

@@ -463,7 +463,7 @@ with torch.no_grad():
 | 分割 | 语义分割，按类别上色 | 3 |
 | 颜色（color） | 图像大幅降采样再放大，得到色块图 | 3 |
 
-除了这些空间条件，论文还有一个 **style adapter**：用 CLIP 图像编码器（见[ViT 与 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）提取参考图的特征，变成几个 token 拼在文本 token 后面。它不走上面的卷积结构，思路更接近后来的 IP-Adapter。[IP-Adapter 篇第 3.4 节](/deep-learning/ip-adapter/#34-为什么必须解耦)讨论了为什么“拼在文本后面”效果不如解耦的 cross-attention（见[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)）。
+除了这些空间条件，论文还有一个 **style adapter**：用 CLIP 图像编码器（见[ViT 与 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）提取参考图的特征，变成几个 token 拼在文本 token 后面。它不走上面的卷积结构，思路更接近后来的 IP-Adapter。[IP-Adapter 篇第 4.4 节](/deep-learning/ip-adapter/#44-为什么必须解耦)讨论了为什么“拼在文本后面”效果不如解耦的 cross-attention（见[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)）。
 
 训练时 U-Net、VAE、文本编码器全部冻结，只训练 adapter。因为网络小、而且前向不经过 U-Net 的拷贝，训练成本比 ControlNet 低得多。
 

@@ -948,7 +948,7 @@ $$
 - **Classifier-free guidance (CFG).** The same network learns both the conditional and the unconditional score. By [Eq. (14)](#eq-14), $$\nabla\log p(y \mid x) = \nabla\log p(x \mid y) - \nabla\log p(x)$$, so $$\nabla\log p(x) + w\big[\nabla\log p(x \mid y) - \nabla\log p(x)\big]$$ needs no separate classifier. Converted to noise prediction it is the familiar $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$ from Stable Diffusion, and converted to velocity it is the $$v_u + w(v_c - v_u)$$ of the flow matching post.
 - **Inpainting and other inverse problems.** Given some of the pixels $$y$$, the approach of the original paper is: at every step, replace the known region with the result of "noising $$y$$ to the current time", and let the model generate only the unknown region [[1]](#ref-1). No retraining is needed, and any unconditional score model can use it.
 
-All these methods modify the score **at sampling time**, leaving the trained model untouched. This is also the starting point of a class of "control" ideas other than ControlNet (see [the ControlNet post, Section 4](/deep-learning/controlnet/#4-结构和公式)) and IP-Adapter (see [the IP-Adapter post, Section 3](/deep-learning/ip-adapter/#3-结构和公式)).
+All these methods modify the score **at sampling time**, leaving the trained model untouched. This is also the starting point of a class of "control" ideas other than ControlNet (see [the ControlNet post, Section 4](/deep-learning/controlnet/#4-结构和公式)) and IP-Adapter (see [the IP-Adapter post, Section 4](/deep-learning/ip-adapter/#4-结构和公式)).
 
 ## 11. Summary
 
@@ -968,7 +968,7 @@ Several conclusions that run through the whole post:
 1. **What the network learns is always the score.** Noise prediction, $$x_0$$ prediction and velocity prediction are converted into one another by [Eq. (3)](#eq-3) and $$s_\theta = -\hat\epsilon/\sigma_t$$; training one network gives all of these quantities at once.
 2. **Paths and SDEs correspond one-to-one.** An SDE with linear drift is completely determined by $$(\alpha_t, \sigma_t)$$ ([Eq. (5)](#eq-5), (6)); VE, VP and the straight path are just three choices.
 3. **Sampling is an independent choice.** The same score can be sampled with the reverse SDE, the probability flow ODE, or a family of processes between them ([Eq. (11)](#eq-11)), with the same marginal distributions. With few steps the ODE is better; with many steps a moderate random term can correct network errors; when the prior is mismatched, the SDE is more robust than the ODE.
-4. **The ODE brings extra abilities.** The probability flow ODE is an invertible map and can compute the exact likelihood; the same starting point always reaches the same endpoint, which is the basis of few-step methods such as consistency models (see [the consistency models post, Section 2](/deep-learning/consistency-models/#2-一致性模型)).
+4. **The ODE brings extra abilities.** The probability flow ODE is an invertible map and can compute the exact likelihood; the same starting point always reaches the same endpoint, which is the basis of few-step methods such as consistency models (see [the consistency models post, Section 3](/deep-learning/consistency-models/#3-一致性模型)).
 
 ## 12. Self-check
 

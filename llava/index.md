@@ -53,7 +53,7 @@ description: "Multimodal LLMs through LLaVA: why connect a vision encoder to an 
 - **ViT 和 CLIP**：ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）；CLIP 用对比学习训练一个图像编码器和一个文本编码器，让配对的图和文的向量靠近。见 [ViT 与 CLIP 篇](/deep-learning/vit-clip/)，特别是[第 3.2 节](/deep-learning/vit-clip/#32-patch-embedding)（patch embedding）和[第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)（对比损失）。
 - **decoder-only LLM**：输入一串 token 的向量，逐个预测下一个 token。见 [LLM 基础第 5 节](/deep-learning/llm-basics/#5-decoder-only-transformer)和[从 GPT-2 到 Llama 第 3 节](/deep-learning/gpt2-to-llama/#3-整体结构)。本文实验里的 LLM 就是那篇的小 Llama。
 - **词向量（embedding）**：LLM 的第一步是查表，把每个 token id 换成一个 $$d$$ 维向量，见[GPT-2 从零实现第 6.1 节](/deep-learning/gpt2-from-scratch/#61-embedding权重共享和前向)。LLM 后面的所有层只看这些向量，不看 id。这一点是 LLaVA 能成立的关键。
-- **SFT 和“只在回答上算损失”**：把对话格式的数据拿来继续训练，损失只算在回答部分，见 [SFT 和 DPO 篇第 4.1 节](/deep-learning/sft-dpo/#41-只在回答上算损失)。LLaVA 的第二阶段就是带图片的 SFT。
+- **SFT 和“只在回答上算损失”**：把对话格式的数据拿来继续训练，损失只算在回答部分，见 [SFT 和 DPO 篇第 5.1 节](/deep-learning/sft-dpo/#51-只在回答上算损失)。LLaVA 的第二阶段就是带图片的 SFT。
 
 ### 多模态 LLM 要解决什么问题
 
@@ -332,7 +332,7 @@ LLaVA 的训练分两个阶段 [[1]](#ref-1)。两个阶段的数据形式相同
 
 ### 5.2 第二阶段：视觉指令微调
 
-**目的。** 第一阶段之后，LLM 能“看到”图片，但它只学会了一件事：描述图片。第二阶段教它按照各种各样的指令使用视觉信息：回答具体问题、详细描述、推理。这和纯文字 LLM 的 SFT（见 [SFT 和 DPO 篇第 4 节](/deep-learning/sft-dpo/#4-sft)）是同一回事，只是输入里多了图片。
+**目的。** 第一阶段之后，LLM 能“看到”图片，但它只学会了一件事：描述图片。第二阶段教它按照各种各样的指令使用视觉信息：回答具体问题、详细描述、推理。这和纯文字 LLM 的 SFT（见 [SFT 和 DPO 篇第 5 节](/deep-learning/sft-dpo/#5-sft)）是同一回事，只是输入里多了图片。
 
 **做法。** 解冻 LLM，和投影层一起在高质量的多轮看图对话上训练，学习率比第一阶段小得多（LLaVA 是 $$2\times10^{-5}$$，第一阶段是 $$2\times10^{-3}$$）。损失按[式 (2)](#eq-2) 只算在助手的回答上。
 
@@ -340,7 +340,7 @@ LLaVA 的训练分两个阶段 [[1]](#ref-1)。两个阶段的数据形式相同
 
 ### 5.3 对话模板
 
-和纯文字的对话模型一样，每条样本按固定模板拼成一条序列（见 [SFT 和 DPO 篇第 3 节](/deep-learning/sft-dpo/#3-对话格式)）。LLaVA-1.5 使用 Vicuna 的模板，图片用一个占位符 `<image>` 表示：
+和纯文字的对话模型一样，每条样本按固定模板拼成一条序列（见 [SFT 和 DPO 篇第 4 节](/deep-learning/sft-dpo/#4-对话格式)）。LLaVA-1.5 使用 Vicuna 的模板，图片用一个占位符 `<image>` 表示：
 
 ```text
 A chat between a curious human and an artificial intelligence assistant. ...

@@ -55,7 +55,7 @@ ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer�
 
 - **Transformer encoder**：self-attention、多头注意力、LayerNorm（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）、残差（见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)）和前馈网络。见 [Transformer](/deep-learning/transformer-study/)。ViT 只用 encoder；CLIP 的文本编码器也是 encoder 结构，但加了 causal mask（每个 token 只看自己和前面的 token，见[LLM 基础第 5.2 节](/deep-learning/llm-basics/#52-因果掩码)）。
 - **Patchify**：把 $$p \times p$$ 的小块展平再线性映射成一个 token，等价于核大小和步长都为 $$p$$ 的卷积。见 [DiT 第 4.1 节](/deep-learning/dit/#41-patchify)。
-- **CLIP 在生成模型里的位置**：SD 1.x 用 CLIP ViT-L/14 的文本编码器把 prompt 变成 $$77 \times 768$$ 的向量，见 [Stable Diffusion 拆解第 3 节](/deep-learning/stable-diffusion/#3-文本编码tokenizer--clip)；IP-Adapter 用 CLIP 图像编码器提取参考图特征，见 [IP-Adapter 第 3 节](/deep-learning/ip-adapter/#3-结构和公式)。本文讲这两个编码器是怎样训练出来的、为什么它们的向量“懂画面”。
+- **CLIP 在生成模型里的位置**：SD 1.x 用 CLIP ViT-L/14 的文本编码器把 prompt 变成 $$77 \times 768$$ 的向量，见 [Stable Diffusion 拆解第 3 节](/deep-learning/stable-diffusion/#3-文本编码tokenizer--clip)；IP-Adapter 用 CLIP 图像编码器提取参考图特征，见 [IP-Adapter 第 4 节](/deep-learning/ip-adapter/#4-结构和公式)。本文讲这两个编码器是怎样训练出来的、为什么它们的向量“懂画面”。
 - **交叉熵**（见[神经网络基础第 3.2 节](/deep-learning/nn-basics/#32-交叉熵与-one-hot)）**和 softmax**（见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)）：CLIP 的损失就是把相似度矩阵的每一行（和每一列）当作一个分类问题做交叉熵。
 
 ## 1. 背景
