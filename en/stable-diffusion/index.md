@@ -80,7 +80,7 @@ Stable Diffusion is assembled from several existing modules: a diffusion model, 
 
 The goal is simple: given a sentence such as "a red car on a snowy road", produce a $$512 \times 512$$ image. It looks like "a diffusion model plus a text input", but doing exactly that runs into several problems, and each module of Stable Diffusion exists to solve one of them.
 
-### What text-to-image generation has to solve
+### 1.1 What text-to-image generation has to solve
 
 1. **Understanding the text.** A network cannot consume a string, so the prompt must first become numbers. These numbers should not only encode the literal words; they should line up with pictures: `red car` should correspond to what a red car looks like. SD first uses a tokenizer to cut the prompt into integer ids over 77 positions, then hands them to the CLIP text encoder, which returns per-token vectors of shape `[B, 77, 768]`. CLIP is trained on a huge number of image-text pairs, so its text vectors are already aligned with image semantics. The vector of every word is kept separately because different positions of the image will later read different words ([Section 3](#3-text-encoding-tokenizer--clip)).
 2. **Which space to generate in.** Diffusion calls the denoising network many times. Doing that directly on $$512 \times 512$$ pixels means every step handles a tensor as large as `[B, 3, 512, 512]`, which is too expensive. SD first trains an autoencoder (a VAE) and freezes it, compresses the image into a latent of shape `[B, 4, 64, 64]`, runs diffusion only in the latent, and decodes back to an image at the end. The latent does not have unit variance, so it is multiplied by a scaling factor of 0.18215 to match the assumption of diffusion ([Section 4](#4-vae-diffusion-in-the-latent-space)).
@@ -91,7 +91,7 @@ Two more modules are not part of these four problems but support them: the sched
 
 The figure below connects these modules along the two data flows for training and inference. It is the skeleton of every later section.
 
-### The overall flow: two data flows for training and inference
+### 1.2 The overall flow: two data flows for training and inference
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 450" role="img" aria-label="Data flow of Stable Diffusion training and inference">
@@ -151,7 +151,7 @@ $$
 
 Here $$z_t$$ is the noisy sample in latent space, $$c$$ is the text condition, $$t'$$ is the next time step chosen by the scheduler, and $$D$$ is the VAE decoder.
 
-### How the rest of the post unfolds
+### 1.3 How the rest of the post unfolds
 
 Only the U-Net is trained in the whole system, so the later sections first explain the frozen parts: text encoding ([Section 3](#3-text-encoding-tokenizer--clip)), the VAE ([Section 4](#4-vae-diffusion-in-the-latent-space)), and the noise schedule and scheduler ([Section 5](#5-noise-schedule-and-scheduler)). Then comes the bulk of the work, implementing the U-Net, first as a scaled-down teaching version ([Section 6](#6-u-net-the-denoising-network-with-time-and-text-conditions)) and then as the SD 1.5 version that matches the official one ([Section 7](#7-the-exact-sd-15-u-net-module-by-module)). Finally everything is wired into one training step ([Section 8](#8-one-training-step)) and inference with CFG ([Section 9](#9-full-inference-and-cfg)). After reading you should be able to say which modules a prompt passes through on its way to an image, what shape the tensor has at each step, and how the core code of each module is written.
 
