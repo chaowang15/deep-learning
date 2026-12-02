@@ -1,0 +1,718 @@
+---
+date: 2026-11-26 12:07:00 -0800
+tags: [Diffusion, DiT, DMD, Self-Forcing, Distillation, "Video & Avatar"]
+keywords: >-
+  Audio-driven causal DiT, speech VQ tokens, KV cache, Self-Forcing, DMD distillation, real-time 25 fps inference.
+summary: >-
+  A teardown of the network architecture behind Meta Muse's real-time avatar: how speech tokens drive both voice and video, the inputs, outputs and tensor shapes of every module in the block-causal DiT, the reference-image anchor and rolling KV cache, and how Self-Forcing + DMD distill a 40-step teacher into a 2-step real-time student. Paper-style diagrams separate what the blog states from what we infer.
+layout: note
+lang: en
+title: "Meta Muse Realtime Avatar, explained"
+description: "Meta Muse realtime avatar: the network architecture of the audio-driven block-causal DiT, Self-Forcing + DMD distillation, and the engineering behind 25 fps real-time inference."
+---
+<style>
+.muse-note{--card:#fff;--fg:#202124;--muted:#667085;--line:#e6e8eb;--code:#f3f5f7;
+--accent:#2f5d8a;--accent-soft:#e6eef6;--warm:#b5651d;--warm-soft:#f8ece0;--green:#3f7a4f;--green-soft:#e5f1e7;
+--violet:#6a4c93;--violet-soft:#efe8f6;--blog:#2f5d8a;--infer:#b5651d;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;--mono:"SF Mono",Menlo,Consolas,monospace}
+.muse-note td.mono{font-family:var(--mono);font-size:13px;white-space:nowrap}
+.muse-note .meta{color:var(--muted);font-size:14px}
+.muse-note figure{max-width:none}
+.muse-note .tag{display:inline-block;font-size:12px;line-height:1;padding:4px 7px;border-radius:4px;vertical-align:2px;font-weight:600;white-space:nowrap}
+.muse-note .tag.b{background:var(--accent-soft);color:var(--blog)}
+.muse-note .tag.i{background:var(--warm-soft);color:var(--infer)}
+.muse-note .legend{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px;font-size:15px}
+.muse-note .tldr{background:var(--accent-soft);border-left:4px solid var(--accent);padding:14px 18px;border-radius:0 8px 8px 0}
+.muse-note .tldr ol{margin:.4em 0 0;padding-left:1.3em}
+.muse-note figure{margin:2em 0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 18px 10px}
+.muse-note figure svg{width:100%;height:auto;display:block}
+.muse-note figcaption{font-size:14px;color:var(--muted);margin-top:10px;line-height:1.6}
+.muse-note figcaption b{color:var(--fg)}
+.muse-note svg text{font-family:var(--sans);fill:var(--fg)}
+.muse-note svg .sm{font-size:11.5px;fill:var(--muted)}
+.muse-note svg .xs{font-size:10.5px;fill:var(--muted)}
+.muse-note svg .mono{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+.muse-note svg .ttl{font-size:14px;font-weight:700}
+.muse-note svg .lbl{font-size:13px;font-weight:600}
+.muse-note svg .box{fill:var(--card);stroke:var(--fg);stroke-width:1.3}
+.muse-note svg .io{fill:var(--code);stroke:var(--muted);stroke-width:1.2}
+.muse-note svg .blue{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5}
+.muse-note svg .warm{fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5}
+.muse-note svg .green{fill:var(--green-soft);stroke:var(--green);stroke-width:1.5}
+.muse-note svg .violet{fill:var(--violet-soft);stroke:var(--violet);stroke-width:1.5}
+.muse-note svg .grey{fill:var(--code);stroke:var(--line);stroke-width:1.2}
+.muse-note svg .dash{stroke-dasharray:5 4}
+.muse-note svg .group{fill:none;stroke:var(--muted);stroke-width:1.1;stroke-dasharray:3 3}
+.muse-note svg .arr{fill:none;stroke:var(--fg);stroke-width:1.4}
+.muse-note svg .arr.a{stroke:var(--accent)}
+.muse-note svg .arr.w{stroke:var(--warm)}
+.muse-note svg .arr.g{stroke:var(--green)}
+.muse-note svg .arr.v{stroke:var(--violet)}
+.muse-note svg .ah{fill:var(--fg)}
+.muse-note svg .ah.a{fill:var(--accent)} .muse-note svg .ah.w{fill:var(--warm)} .muse-note svg .ah.g{fill:var(--green)} .muse-note svg .ah.v{fill:var(--violet)}
+</style>
+<div class="muse-note">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+ <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+ <marker id="ah-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah a" d="M0,0 L10,5 L0,10 z"/></marker>
+ <marker id="ah-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah w" d="M0,0 L10,5 L0,10 z"/></marker>
+ <marker id="ah-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah g" d="M0,0 L10,5 L0,10 z"/></marker>
+ <marker id="ah-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah v" d="M0,0 L10,5 L0,10 z"/></marker>
+</defs></svg>
+<h1>Meta Muse Realtime Avatar, explained</h1>
+<p class="meta">Based on Meta's official blog post <a href="https://research.meta.ai/blog/bringing-your-muse-to-life">Bringing Your Muse to Life</a> (2026-09-23) and the product announcement <a href="https://about.fb.com/news/2026/11/introducing-muse-ai-voice-expressive-avatars/">Give Your Muse a Voice</a> (2026-11-05), combined with inferences drawn from public papers.</p>
+
+<div class="legend">
+<b>Labeling convention</b>: <span class="tag b">Blog</span> means the blog states it explicitly; <span class="tag i">Inferred</span> means the blog does not say so, and we infer it from related papers and engineering common sense, with a confidence level (high / medium / low) in parentheses.
+In the diagrams, <b>solid boxes</b> = stated in the blog, <b>dashed boxes</b> = inferred. The blog gives no authors, paper citations, parameter counts or training-data description, so everything about those is inferred.
+We do not reproduce the blog's original figures here; follow the links to see them.
+</div>
+
+<h2 id="references">References</h2>
+<p>The factual parts of this post come from Meta's technical blog <a href="#ref-1">[1]</a> and product announcement <a href="#ref-2">[2]</a>. The blog cites no papers and names no authors; the text only mentions self-forcing, distribution matching distillation, classifier-free guidance, Diffusion Transformer, NVIDIA CUDA Graph and 4-bit quantization-aware training. Its only external links are to the comparison systems <a href="https://runway.com/product/characters">Runway Characters</a> and <a href="https://www.liveavatar.com/">HeyGen LiveAvatar</a>, and to <a href="https://aidemos.meta.com/videoseal/">Meta Video Seal</a>. Specific sources are cited in the text as [n].</p>
+<p><b>Official sources</b></p>
+<ul>
+<li><a id="ref-1"></a><b>[1] Technical blog</b>: Meta AI Research. <i>Bringing Your Muse to Life</i>. 2026-09-23. <a href="https://research.meta.ai/blog/bringing-your-muse-to-life">research.meta.ai</a>. Everything in this post tagged <span class="tag b">Blog</span> comes from here.</li>
+<li><a id="ref-2"></a><b>[2] Product announcement</b>: Meta. <i>Give Your Muse a Voice</i>. 2026-11-05. <a href="https://about.fb.com/news/2026/11/introducing-muse-ai-voice-expressive-avatars/">about.fb.com</a>. Availability and product features such as interruptibility.</li>
+</ul>
+<p><b>Additional literature</b> (not cited by the blog; used in this post for explanation and comparison)</p>
+<ul>
+<li><a id="ref-3"></a><b>[3] DMD</b>: Tianwei Yin, Michaël Gharbi, Richard Zhang, Eli Shechtman, Frédo Durand, William T. Freeman, Taesung Park. <i>One-step Diffusion with Distribution Matching Distillation</i>. CVPR 2024. <a href="https://arxiv.org/abs/2311.18828">arXiv:2311.18828</a>. Distribution matching distillation, the loss for training the student.</li>
+<li><a id="ref-4"></a><b>[4] DMD2</b>: Tianwei Yin, Michaël Gharbi, Taesung Park, Richard Zhang, Eli Shechtman, Frédo Durand, William T. Freeman. <i>Improved Distribution Matching Distillation for Fast Image Synthesis</i>. NeurIPS 2024. <a href="https://arxiv.org/abs/2405.14867">arXiv:2405.14867</a>. Drops the regression loss, adds a GAN loss, and uses a multi-step student.</li>
+<li><a id="ref-5"></a><b>[5] CausVid</b>: Tianwei Yin, Qiang Zhang, Richard Zhang, William T. Freeman, Frédo Durand, Eli Shechtman, Xun Huang. <i>From Slow Bidirectional to Fast Autoregressive Video Diffusion Models</i>. CVPR 2025. <a href="https://arxiv.org/abs/2412.07772">arXiv:2412.07772</a>. The framework for distilling a bidirectional teacher into a block-causal student; the training pipeline we infer in Section 7 follows it.</li>
+<li><a id="ref-6"></a><b>[6] Self-Forcing</b>: Xun Huang, Zhengqi Li, Guande He, Mingyuan Zhou, Eli Shechtman. <i>Self Forcing: Bridging the Train-Test Gap in Autoregressive Video Diffusion</i>. NeurIPS 2025. <a href="https://arxiv.org/abs/2506.08009">arXiv:2506.08009</a>. The training method named in the blog.</li>
+<li><a id="ref-7"></a><b>[7] Movie Gen</b>: Adam Polyak et al. <i>Movie Gen: A Cast of Media Foundation Models</i>. 2024. <a href="https://arxiv.org/abs/2410.13720">arXiv:2410.13720</a>. Meta's video foundation model (spatiotemporal VAE + DiT + flow matching), the inferred base.</li>
+<li><a id="ref-8"></a><b>[8] Wan</b>: Team Wan et al. <i>Wan: Open and Advanced Large-Scale Video Generative Models</i>. 2025. <a href="https://arxiv.org/abs/2503.20314">arXiv:2503.20314</a>. An open video model; the reference for the causal 3D VAE.</li>
+<li><a id="ref-9"></a><b>[9] MoCha</b>: Cong Wei et al. <i>MoCha: Towards Movie-Grade Talking Character Synthesis</i>. 2025. <a href="https://arxiv.org/abs/2503.23307">arXiv:2503.23307</a>. Meta's speech-driven character generation, a likely technical predecessor.</li>
+<li><a id="ref-10"></a><b>[10] OmniHuman-1</b>: Gaojie Lin, Jianwen Jiang, Jiaqi Yang, Zerong Zheng, Chao Liang. <i>OmniHuman-1: Rethinking the Scaling-Up of One-Stage Conditioned Human Animation Models</i>. ICCV 2025. <a href="https://arxiv.org/abs/2502.01061">arXiv:2502.01061</a>. A non-real-time audio-driven DiT avatar; the reference for multi-condition CFG and audio injection.</li>
+<li><a id="ref-11"></a><b>[11] Hallo3</b>: Jiahao Cui et al. <i>Hallo3: Highly Dynamic and Realistic Portrait Image Animation with Video Diffusion Transformer</i>. 2024. <a href="https://arxiv.org/abs/2412.00733">arXiv:2412.00733</a>. Same as above.</li>
+<li><a id="ref-12"></a><b>[12] Audio2Photoreal</b>: Evonne Ng, Javier Romero, Timur Bagautdinov, Shaojie Bai, Trevor Darrell, Angjoo Kanazawa, Alexander Richard. <i>From Audio to Photoreal Embodiment: Synthesizing Humans in Conversations</i>. 2024. <a href="https://arxiv.org/abs/2401.01885">arXiv:2401.01885</a>. The alternative route of "audio → 3D motion → neural rendering".</li>
+<li><a id="ref-13"></a><b>[13] Seamless Interaction</b>: Vasu Agrawal et al. <i>Seamless Interaction: Dyadic Audiovisual Motion Modeling and Large-Scale Dataset</i>. 2025. <a href="https://arxiv.org/abs/2506.22554">arXiv:2506.22554</a>. Meta FAIR's two-person conversation dataset (4000+ hours), a likely data source.</li>
+<li><a id="ref-14"></a><b>[14] StreamingLLM</b>: Guangxuan Xiao, Yuandong Tian, Beidi Chen, Song Han, Mike Lewis. <i>Efficient Streaming Language Models with Attention Sinks</i>. ICLR 2024. <a href="https://arxiv.org/abs/2309.17453">arXiv:2309.17453</a>. Attention sinks and the rolling KV cache, used to explain memory-aware positional encodings.</li>
+<li><a id="ref-15"></a><b>[15] AvatarForcing</b>: Liyuan Cui, Wentao Hu, Wenyuan Zhang, Zesong Yang, Fan Shi, Xiaoqiang Liu. <i>AvatarForcing: One-Step Streaming Talking Avatars via Local-Future Sliding-Window Denoising</i>. 2026. <a href="https://arxiv.org/abs/2603.14331">arXiv:2603.14331</a>. A public streaming avatar system, compared in Section 9.6.</li>
+<li><a id="ref-16"></a><b>[16] LiveTalk</b>: Ethan Chern, Zhulin Hu, Bohao Tang, Jiadi Su, Steffi Chern, Zhijie Deng, Pengfei Liu. <i>LiveTalk: Real-Time Multimodal Interactive Video Diffusion via Improved On-Policy Distillation</i>. 2025. <a href="https://arxiv.org/abs/2512.23576">arXiv:2512.23576</a>. Same as above.</li>
+<li><a id="ref-17"></a><b>[17] FlowAct-R1</b>: Lizhen Wang et al. <i>FlowAct-R1: Towards Interactive Humanoid Video Generation</i>. 2026. <a href="https://arxiv.org/abs/2601.10103">arXiv:2601.10103</a>. Same as above.</li>
+<li><a id="ref-18"></a><b>[18] DynaForcing</b>: Yubo Huang, Sirui Zhao, Xinchen Yao, Zhengye Zhang, Jinyang Huang, Fengqi Cui, Shiwei Wu, Enhong Chen. <i>DynaForcing: Overcoming Dynamic Collapse in Self-Forcing Distillation for Streaming Avatar Generation</i>. ACM MM 2026. <a href="https://arxiv.org/abs/2608.17707">arXiv:2608.17707</a>. The problem of weakened motion when distilling avatars with Self-Forcing + DMD.</li>
+<li><a id="ref-19"></a><b>[19] News coverage</b>: <a href="https://unite.ai/meta-brings-real-time-voice-and-expressive-avatars-to-muse">Unite.AI</a>, <a href="https://ppc.land/metas-muse-gains-voice-and-avatars-in-the-us-not-yet-in-canada/">PPC Land</a>, <a href="https://www.datastudios.org/post/meta-muse-voice-conversations-expressive-avatars-us">DataStudios</a>, <a href="https://www.tokenpost.com/news/technology/51138">TokenPost</a>. Product-level information such as the hundred-plus voices, interruptibility and compute cost.</li>
+</ul>
+
+<h2 id="background">Background</h2>
+<p>This section covers the background you need for the rest of the post, and uses a back-of-the-envelope compute budget to show the problem Muse has to solve.</p>
+
+<h3 id="prerequisites">Prerequisites</h3>
+<ul>
+<li><b>Diffusion Transformer (DiT)</b>: cut the latent into patch tokens and denoise with a Transformer, with the diffusion time modulating every layer through adaLN. See <a href="/deep-learning/en/dit/#sec-3">the DiT post, Section 3</a>.</li>
+<li><b>Flow matching</b>: a straight path from data to noise, with the network predicting the velocity \(v\). See <a href="/deep-learning/en/flow-matching/">the flow matching post</a>.</li>
+<li><b>Few-step distillation and causal video diffusion</b>: multi-condition CFG, DMD, CausVid, Self-Forcing and 4-bit quantization are derived in full in <a href="/deep-learning/en/fast-video-diffusion/">the real-time video diffusion post</a>; this post only covers how Muse combines them.</li>
+<li><b>KV cache</b>: cache the K and V of past tokens during autoregressive generation; see <a href="/deep-learning/en/efficient-inference/#sec-3">the efficient inference post, Section 3</a>.</li>
+</ul>
+
+<h3 id="intuition">Intuition</h3>
+<p>The traditional avatar pipeline is "speech → 3D face or skeletal animation → rendering", and every stage is a separate model. Muse takes a different approach: it treats the avatar as a <b>video that keeps being generated as it speaks</b>. A speech model outputs a stream of discrete tokens; one branch decodes it into sound, and the other directly drives a video diffusion model. The video model generates 8 frames (320 ms) at a time and looks only at the reference image and the few blocks it just generated, so it can keep generating no matter how long the conversation lasts. Figure 1 (Section 3) shows the whole pipeline.</p>
+
+<h3 id="compute-budget">A compute budget</h3>
+<p>All numbers below come from the blog <a href="#ref-1">[1]</a>. The output is 25 fps with 8 frames per block, so each block plays for \(8/25 = 0.32\) seconds, and generating a block must take less than 320 ms.</p>
+<ul>
+<li>The teacher model needs 40 steps × 3 CFG branches = 120 network calls per block, while the student needs only 2, a 60× reduction.</li>
+<li>A single session on a GB200 spends 20 ms per block, and \(320 / 20 = 16\), a 16× real-time margin.</li>
+<li>One GB200 runs 12 sessions: \(12 \times 20 = 240\) ms, 75% of the 320 ms budget, leaving the rest for scheduling and jitter (this step is inferred).</li>
+</ul>
+
+<h3 id="minimal-example">A minimal runnable example</h3>
+<p>The code below builds the block-causal attention mask from Figure 3(b) (a reference block + 3 history blocks + the current block, with each block shrunk to 1–2 tokens) and recomputes the budget above:</p>
+<pre><code class="language-python">import numpy as np
+
+# Tokens per block: reference + 3 history blocks + current block
+# (about 1344 and 2688 in the real model; shrunk here)
+sizes = [1, 2, 2, 2, 2]
+block = np.repeat(np.arange(len(sizes)), sizes)    # block index of each token; reference is 0
+q, k = block[:, None], block[None, :]
+# bidirectional within a block, past-only across blocks;
+# the reference has the smallest index, so every block sees it
+mask = k &lt;= q
+print(mask.astype(int))
+
+# Budget: 25 fps, 8 frames per block, 20 ms compute per block
+fps, frames, compute_ms = 25, 8, 20
+budget_ms = frames / fps * 1000                     # playback time of one block
+print(budget_ms, budget_ms / compute_ms)            # 320.0 ms, 16x real-time margin
+# teacher: 120 calls, student: 2 calls, 60x fewer
+print(40 * 3, 2, 40 * 3 // 2)
+</code></pre>
+<p>The printed mask is a block lower-triangular matrix: tokens within the same block see each other, and every block sees the reference block and earlier blocks but not future ones.</p>
+
+<h2 id="0-roadmap">0. Roadmap</h2>
+<div class="tldr">
+Muse's real-time avatar is <b>not</b> the traditional "TTS → audio features → 3D face / skeletal animation → rendering" pipeline. It is an <b>audio-driven Diffusion Transformer that generates frames directly in the video VAE latent space</b>. It has three key design choices:
+<ol>
+<li><b>It consumes speech tokens, not waveforms</b>: the discrete tokens the speech model outputs (the blog calls them VQs) go to both the audio decoder and the video model, so the two are synchronized by construction, and the latency of an audio encoder such as wav2vec / Whisper is gone <a href="#ref-1">[1]</a>.</li>
+<li><b>Bidirectional teacher → causal student distillation</b>: Self-Forcing + DMD compress a bidirectional model with 40 steps and three-branch CFG (120 forward passes per block) into a block-causal autoregressive model with 2 steps and no guidance, a fixed-length KV cache, and streaming generation of 8 frames per block <a href="#ref-1">[1]</a>.</li>
+<li><b>Heavy inference engineering</b>: 4-bit quantization-aware training, CUDA Graph, fused kernels, a persistent KV cache and dynamic batching let one GB200 serve 12 concurrent sessions at 25 fps <a href="#ref-1">[1]</a>.</li>
+</ol></div>
+<table>
+<tr><th>Section</th><th>Content</th><th>Key points</th></tr>
+<tr><td>1</td><td>Notation</td><td>Latent shapes, condition symbols</td></tr>
+<tr><td>2</td><td>Product level: inputs and outputs</td><td>Reference image + speech tokens + rolling window → 448×768, 25 fps</td></tr>
+<tr><td>3</td><td>End-to-end system pipeline</td><td>One speech token stream drives both voice and video</td></tr>
+<tr><td>4</td><td>The network architecture, module by module</td><td>Video VAE, patchify, speech branch, block-causal DiT, 2-step sampling</td></tr>
+<tr><td>5</td><td>Tensor shapes at a glance</td><td>2688 tokens per block, about 12k tokens of KV</td></tr>
+<tr><td>6</td><td>Causal blocks, KV cache and memory-aware positional encodings</td><td>Reference anchor + latest W blocks; position remapping</td></tr>
+<tr><td>7</td><td>Training pipeline and losses</td><td>40-step teacher → Self-Forcing + DMD → 2-step student → 4-bit QAT</td></tr>
+<tr><td>8</td><td>How it reaches 25 fps</td><td>20 ms per block; quantization, CUDA Graph, dynamic batching</td></tr>
+<tr><td>9</td><td>End-to-end latency analysis</td><td>Streaming through the whole chain; most of the 870 ms is spent on the conversation side</td></tr>
+<tr><td>10</td><td>Lip sync, expressions and body</td><td>No explicit 3D intermediate representation</td></tr>
+<tr><td>11</td><td>Training data</td><td>Not mentioned in the blog; all inferred</td></tr>
+<tr><td>12</td><td>Results and evaluation</td><td>78% : 22% against Runway, 88% : 12% against HeyGen</td></tr>
+<tr><td>13</td><td>Related work</td><td>CausVid, Self-Forcing, DMD and Meta's related work</td></tr>
+<tr><td>14–16</td><td>Summary, self-check, key takeaways</td><td></td></tr>
+</table>
+
+<h2 id="1-notation">1. Notation</h2>
+<p>The shapes are estimated for a video VAE with "4× in time, 8× in space, 16 channels", and are all inferred.</p>
+<table>
+<tr><th>Symbol</th><th>Meaning</th><th>Shape</th></tr>
+<tr><td>\(x_0\)</td><td>Clean video latent of one block (8 frames)</td><td class="mono">16×2×96×56</td></tr>
+<tr><td>\(t\), \(\epsilon\)</td><td>Diffusion time (\(t=0\) is data, \(t=1\) is noise), Gaussian noise</td><td class="mono">scalar, same as x₀</td></tr>
+<tr><td>\(x_t = (1-t)\,x_0 + t\,\epsilon\)</td><td>Noised latent</td><td class="mono">same as x₀</td></tr>
+<tr><td>\(v\)</td><td>Velocity prediction, with target \(\epsilon - x_0\)</td><td class="mono">same as x₀</td></tr>
+<tr><td>\(r\), \(a\), \(h\)</td><td>Reference media, speech tokens, history latent window</td><td></td></tr>
+<tr><td>\(s_r\), \(s_a\)</td><td>Strengths of the reference image and speech in multi-condition CFG</td><td class="mono">scalar</td></tr>
+<tr><td>\(G_\theta\), \(z\)</td><td>The 2-step student generator and its input noise, \(x = G_\theta(z)\)</td><td class="mono">same as x₀</td></tr>
+<tr><td>\(s_{\text{real}}\), \(s_{\text{fake}}\), \(\lambda_t\)</td><td>Scores from the teacher (with CFG) and from the fake score network; the weight of the DMD gradient</td><td></td></tr>
+<tr><td>\(d\), \(L\)</td><td>Width and number of layers of the DiT</td><td class="mono">scalar</td></tr>
+<tr><td>\(W\)</td><td>Number of history blocks kept in the KV cache (not the image width)</td><td class="mono">scalar</td></tr>
+<tr><td>\(n_q\), \(M\)</td><td>Number of codebooks of the speech tokens, number of look-ahead tokens</td><td class="mono">scalar</td></tr>
+</table>
+<p>How this maps to <a href="/deep-learning/en/fast-video-diffusion/#sec-2">the real-time video diffusion post, Section 2</a>: there the student's output is written \(x\) and noising is written \(x_t = \alpha_t x + \sigma_t\epsilon\); this post uses the straight path \(\alpha_t = 1-t\), \(\sigma_t = t\), so the two agree.</p>
+
+<h2 id="2-product-inputs-and-outputs">2. Product level: inputs and outputs</h2>
+<h3 id="inputs">Inputs</h3>
+<ul>
+<li><span class="tag b">Blog</span> One piece of <b>reference media</b>: a portrait, a full-body illustration, an animal, or even an object.</li>
+<li><span class="tag b">Blog</span> The <b>speech token stream</b> (VQs) from Muse Realtime Voice, carrying both "what is said" (content) and "how it is said" (delivery: tone and prosody).</li>
+<li><span class="tag b">Blog</span> A <b>rolling window</b> of the most recent video latent frames, as motion context.</li>
+<li><span class="tag i">Inferred (high)</span> Further upstream: user speech → endpoint detection / speech understanding → Muse large model (the Spark family) generates the reply → Realtime Voice generates speech tokens. The blog does not say whether Voice is an end-to-end speech LLM or a "text LLM + TTS" cascade. The product announcement and press coverage mention support for interruption (barge-in) and over a hundred voices <a href="#ref-2">[2]</a><a href="#ref-19">[19]</a>.</li>
+</ul>
+<h3 id="outputs">Outputs</h3>
+<ul>
+<li><span class="tag b">Blog</span> 448×768 portrait video at 25 fps, synchronized with the speech <a href="#ref-1">[1]</a>.</li>
+<li><span class="tag b">Blog</span> Portraits show subtle expressions; full-body illustrations show gestures and changes of body pose; appearance stays consistent across multiple turns.</li>
+<li><span class="tag b">Blog</span> From the moment the user stops speaking to the first synchronized audio-video byte of the reply takes about <b>870 ms</b>.</li>
+<li><span class="tag b">Blog</span> The video carries an invisible Meta Video Seal watermark, which adds no latency.</li>
+</ul>
+
+<h2 id="3-end-to-end-pipeline">3. End-to-end system pipeline</h2>
+<figure>
+<svg viewBox="0 0 1040 335" role="img" aria-label="Muse real-time conversation system pipeline">
+ <text class="sm" x="520" y="16" text-anchor="middle">⟵ about 870 ms: user stops speaking → first synchronized A/V byte ⟶</text>
+ <line x1="10" y1="24" x2="1030" y2="24" stroke="var(--line)"/>
+ <rect class="io" x="10" y="40" width="110" height="56" rx="8"/><text class="lbl" x="65" y="64" text-anchor="middle">User speech</text><text class="xs" x="65" y="82" text-anchor="middle">mic stream</text>
+ <rect class="box dash" x="150" y="40" width="120" height="56" rx="8"/><text class="lbl" x="210" y="64" text-anchor="middle">Endpoint / ASR</text><text class="xs" x="210" y="82" text-anchor="middle">inferred</text>
+ <rect class="box" x="300" y="40" width="120" height="56" rx="8"/><text class="lbl" x="360" y="64" text-anchor="middle">Muse LLM</text><text class="xs" x="360" y="82" text-anchor="middle">Spark family · reply</text>
+ <rect class="blue" x="450" y="40" width="140" height="56" rx="8"/><text class="lbl" x="520" y="64" text-anchor="middle">Muse Realtime Voice</text><text class="xs" x="520" y="82" text-anchor="middle">streaming speech</text>
+ <rect class="violet" x="620" y="46" width="120" height="44" rx="22"/><text class="lbl" x="680" y="73" text-anchor="middle">Speech VQ tokens</text>
+ <rect class="box" x="780" y="40" width="110" height="56" rx="8"/><text class="lbl" x="835" y="64" text-anchor="middle">Audio Decoder</text><text class="xs" x="835" y="82" text-anchor="middle">token → waveform</text>
+ <rect class="green" x="920" y="40" width="110" height="250" rx="8"/>
+ <text class="lbl" x="975" y="110" text-anchor="middle">A/V sync</text>
+ <text class="lbl" x="975" y="140" text-anchor="middle">Video engine</text>
+ <text class="lbl" x="975" y="170" text-anchor="middle">Video Seal</text>
+ <text class="lbl" x="975" y="200" text-anchor="middle">→ client</text>
+ <text class="xs" x="975" y="250" text-anchor="middle">448×768 @ 25 fps</text>
+ <text class="xs" x="975" y="266" text-anchor="middle">streaming protocol</text>
+ <text class="xs" x="975" y="280" text-anchor="middle">not disclosed</text>
+ <rect class="io" x="450" y="200" width="140" height="56" rx="8"/><text class="lbl" x="520" y="224" text-anchor="middle">Reference media</text><text class="xs" x="520" y="242" text-anchor="middle">portrait / art / animal</text>
+ <rect class="blue" x="620" y="185" width="160" height="86" rx="8" style="stroke-width:2.2"/>
+ <text class="ttl" x="700" y="213" text-anchor="middle">Muse Realtime Avatar</text>
+ <text class="sm" x="700" y="233" text-anchor="middle">block-causal DiT</text>
+ <text class="sm" x="700" y="251" text-anchor="middle">2 steps · 8 frames per block</text>
+ <rect class="box dash" x="800" y="200" width="100" height="56" rx="8"/><text class="lbl" x="850" y="224" text-anchor="middle">VAE decode</text><text class="xs" x="850" y="242" text-anchor="middle">latent → pixels</text>
+ <path class="arr" d="M120 68 H148" marker-end="url(#ah)"/>
+ <path class="arr" d="M270 68 H298" marker-end="url(#ah)"/>
+ <path class="arr" d="M420 68 H448" marker-end="url(#ah)"/>
+ <path class="arr v" d="M590 68 H618" marker-end="url(#ah-v)"/>
+ <path class="arr v" d="M740 68 H778" marker-end="url(#ah-v)"/>
+ <path class="arr" d="M890 68 H918" marker-end="url(#ah)"/>
+ <path class="arr v" d="M680 90 V183" marker-end="url(#ah-v)"/>
+ <text class="xs" x="688" y="132">Same token stream</text><text class="xs" x="688" y="146">→ in sync by design</text>
+ <path class="arr" d="M590 228 H618" marker-end="url(#ah)"/>
+ <path class="arr" d="M780 228 H798" marker-end="url(#ah)"/>
+ <path class="arr" d="M900 228 H918" marker-end="url(#ah)"/>
+ <path class="arr w" d="M745 271 V305 H655 V273" marker-end="url(#ah-w)"/>
+ <text class="sm" x="700" y="324" text-anchor="middle">latest latent of each block → rolling context for the next</text>
+</svg>
+<figcaption><b>Figure 1. System pipeline.</b> The speech tokens go both to the audio decoder and to the video model; the video model is conditioned on "speech tokens + reference media + the window of latents it just generated" and produces 8 frames (320 ms) at a time. The blog does not mention endpointing / ASR, VAE decoding or the streaming protocol; these are inferred. For the corresponding original figure, see the streaming architecture diagram in <a href="https://research.meta.ai/blog/bringing-your-muse-to-life">the blog post</a>.</figcaption>
+</figure>
+
+<h3 id="why-speech-tokens">Why speech tokens instead of waveforms (the core design)</h3>
+<p>Traditional talking-head systems (Hallo, EMO, OmniHuman <a href="#ref-10">[10]</a>, MoCha <a href="#ref-9">[9]</a>, etc.) generally have TTS produce a waveform, extract audio features with wav2vec2 / Whisper, and use them to drive the video. Muse takes the <b>intermediate discrete tokens</b> of the TTS directly:</p>
+<ul>
+<li><b>Lower latency</b>: no waiting for waveform decoding and then running an audio encoder; as soon as a token comes out, two branches consume it in parallel.</li>
+<li><b>Synchronized by construction</b>: sound and picture come from the same token sequence with a one-to-one time axis, so there is no A/V drift.</li>
+<li><b>A cleaner signal</b>: tokens already encode phonemes and prosody / emotion, which are directly usable for lip sync and expression intensity and are unaffected by timbre or noise.</li>
+<li><span class="tag i">Inferred (medium)</span> <b>It can "look into the future"</b>: speech tokens are generated much faster than they are played, so when block n of video is generated, the tokens for the next few hundred milliseconds may already exist. People's mouths move <b>before</b> the sound (coarticulation), so look-ahead matters for lip sync. The blog does not say whether it is used.</li>
+<li><span class="tag i">Inferred (medium)</span> The cost: the real audio of every training video has to be encoded with the same speech tokenizer to produce the VQ tokens used as conditions, so the avatar is tied to the voice tokenizer, and changing the speech model means retraining the conditioning branch.</li>
+</ul>
+
+<h2 id="4-architecture">4. The network architecture, module by module</h2>
+<p><span class="tag b">Blog</span> The blog gives only the following: an audio-driven Diffusion Transformer; conditioned on the speech token stream, the reference media and a rolling window of recent video latents; generation in short causal chunks; a fixed-length KV cache; memory-aware positional encodings; and a bidirectional teacher with 40 steps and three-branch CFG versus a causal student with 2 steps and no guidance <a href="#ref-1">[1]</a>. Below we assemble these into a complete architecture that could be implemented. Every concrete number is an <b>inference</b>, mainly modeled on Movie Gen <a href="#ref-7">[7]</a> / Wan <a href="#ref-8">[8]</a> (video VAE + DiT), CausVid <a href="#ref-5">[5]</a> / Self-Forcing <a href="#ref-6">[6]</a> (causal distillation) and OmniHuman <a href="#ref-10">[10]</a> / Hallo3 <a href="#ref-11">[11]</a> (audio conditioning).</p>
+
+<figure>
+<svg viewBox="0 0 1040 585" role="img" aria-label="Audio-driven block-causal DiT architecture">
+ <!-- inputs -->
+  <rect class="io" x="10" y="53" width="120" height="54" rx="8"/><text class="lbl" x="70" y="76" text-anchor="middle">Noisy x_t</text><text class="mono" x="70" y="95" text-anchor="middle">16×2×96×56</text>
+ <rect class="box" x="250" y="53" width="150" height="54" rx="8"/><text class="lbl" x="325" y="76" text-anchor="middle">Patchify 2×2 + Linear</text><text class="mono" x="325" y="95" text-anchor="middle">2688 × d · current</text>
+ <path class="arr" d="M130 80 H248" marker-end="url(#ah)"/>
+
+ <rect class="grey" x="10" y="124" width="220" height="54" rx="8"/><text class="lbl" x="120" y="147" text-anchor="middle">History latents (generated)</text><text class="xs" x="120" y="166" text-anchor="middle">written via a t=0 pass per block</text>
+ <rect class="warm" x="250" y="124" width="150" height="54" rx="8"/><text class="lbl" x="325" y="147" text-anchor="middle">KV cache (fixed)</text><text class="mono" x="325" y="166" text-anchor="middle">ref + latest W blocks</text>
+ <path class="arr" d="M230 151 H248" marker-end="url(#ah)"/>
+
+ <rect class="io" x="10" y="200" width="120" height="54" rx="8"/><text class="lbl" x="70" y="223" text-anchor="middle">Reference</text><text class="mono" x="70" y="242" text-anchor="middle">3×768×448</text>
+ <rect class="box dash" x="146" y="200" width="88" height="54" rx="8"/><text class="lbl" x="190" y="223" text-anchor="middle">VAE Enc</text><text class="xs" x="190" y="242" text-anchor="middle">shared encoder</text>
+ <rect class="warm" x="250" y="200" width="150" height="54" rx="8"/><text class="lbl" x="325" y="223" text-anchor="middle">Reference tokens</text><text class="mono" x="325" y="242" text-anchor="middle">1344 × d · once</text>
+ <path class="arr" d="M130 227 H144" marker-end="url(#ah)"/><path class="arr" d="M234 227 H248" marker-end="url(#ah)"/>
+ <path class="arr w" d="M325 200 V180" marker-end="url(#ah-w)"/>
+
+ <rect class="violet" x="10" y="277" width="120" height="54" rx="8"/><text class="lbl" x="70" y="300" text-anchor="middle">Speech tokens</text><text class="mono" x="70" y="319" text-anchor="middle">n_q × (8+M) @25Hz</text>
+ <rect class="box dash" x="146" y="277" width="254" height="54" rx="8"/><text class="lbl" x="273" y="300" text-anchor="middle">Σ n_q codebook embeddings + Conv</text><text class="mono" x="273" y="319" text-anchor="middle">c_a : (8+M) × d</text>
+ <path class="arr v" d="M130 304 H144" marker-end="url(#ah-v)"/>
+
+ <rect class="io" x="10" y="372" width="120" height="54" rx="8"/><text class="lbl" x="70" y="395" text-anchor="middle">Time t</text><text class="xs" x="70" y="414" text-anchor="middle">student: 2 values</text>
+ <rect class="box" x="146" y="372" width="254" height="54" rx="8"/><text class="lbl" x="273" y="395" text-anchor="middle">Sinusoidal + MLP</text><text class="xs" x="273" y="414" text-anchor="middle">→ adaLN scale / shift / gate per layer</text>
+
+ <!-- DiT stack -->
+ <rect class="group" x="440" y="30" width="280" height="425" rx="12"/>
+ <text class="ttl" x="580" y="50" text-anchor="middle">DiT Block × L</text>
+ <rect class="grey dash" x="460" y="62" width="240" height="36" rx="6"/><text class="lbl" x="580" y="85" text-anchor="middle">adaLN-Zero (t)</text>
+ <rect class="blue" x="460" y="114" width="240" height="140" rx="8"/>
+ <text class="lbl" x="580" y="137" text-anchor="middle">Self-Attention (block-causal)</text>
+ <rect class="warm" x="474" y="152" width="44" height="22"/>
+ <rect class="grey" x="518" y="152" width="40" height="22" style="stroke:var(--muted)"/><rect class="grey" x="558" y="152" width="40" height="22" style="stroke:var(--muted)"/><rect class="grey" x="598" y="152" width="40" height="22" style="stroke:var(--muted)"/>
+ <rect class="blue" x="638" y="152" width="48" height="22" style="fill:var(--accent);opacity:.55"/>
+ <text class="xs" x="496" y="188" text-anchor="middle">Ref.</text><text class="xs" x="578" y="188" text-anchor="middle">History (W blocks)</text><text class="xs" x="662" y="188" text-anchor="middle">Current</text>
+ <text class="sm" x="580" y="206" text-anchor="middle">Q = current block</text>
+ <text class="sm" x="580" y="222" text-anchor="middle">K, V = all visible tokens</text>
+ <text class="sm" x="580" y="238" text-anchor="middle">3D RoPE + memory-aware remap</text>
+ <rect class="violet dash" x="460" y="280" width="240" height="48" rx="8"/><text class="lbl" x="580" y="300" text-anchor="middle">Cross-Attn → speech</text><text class="xs" x="580" y="318" text-anchor="middle">time-aligned local window</text>
+ <rect class="grey dash" x="460" y="345" width="240" height="34" rx="6"/><text class="lbl" x="580" y="367" text-anchor="middle">adaLN-Zero (t)</text>
+ <rect class="box" x="460" y="395" width="240" height="40" rx="6"/><text class="lbl" x="580" y="420" text-anchor="middle">FFN (SwiGLU)</text>
+ <path class="arr" d="M580 98 V112" marker-end="url(#ah)"/>
+ <path class="arr" d="M580 254 V278" marker-end="url(#ah)"/>
+ <path class="arr" d="M580 328 V343" marker-end="url(#ah)"/>
+ <path class="arr" d="M580 379 V393" marker-end="url(#ah)"/>
+ <!-- connections in -->
+ <path class="arr a" d="M400 80 H458" marker-end="url(#ah-a)"/>
+ <path class="arr w" d="M400 151 H458" marker-end="url(#ah-w)"/>
+ <path class="arr v" d="M400 304 H458" marker-end="url(#ah-v)"/>
+ <path class="arr" d="M400 399 H422 V362 H458" marker-end="url(#ah)"/>
+
+ <!-- head -->
+ <rect class="box" x="460" y="480" width="240" height="50" rx="8"/><text class="lbl" x="580" y="501" text-anchor="middle">Final adaLN + Linear + Unpatchify</text><text class="mono" x="580" y="520" text-anchor="middle">v̂ or x̂₀ : 16×2×96×56</text>
+ <path class="arr" d="M580 435 V478" marker-end="url(#ah)"/>
+
+ <!-- right column -->
+ <rect class="green" x="770" y="60" width="250" height="118" rx="8"/>
+ <text class="ttl" x="895" y="84" text-anchor="middle">2-step sampler (student)</text>
+ <text class="sm" x="895" y="106" text-anchor="middle">t₁ = 1 → predict x̂₀ → re-noise to t₂</text>
+ <text class="sm" x="895" y="124" text-anchor="middle">t₂ → predict x̂₀ = final latent</text>
+ <text class="sm" x="895" y="142" text-anchor="middle">No CFG (distilled into the weights)</text>
+ <text class="xs" x="895" y="162" text-anchor="middle">Teacher: 40 steps × 3 CFG branches</text>
+ <path class="arr" d="M700 505 H740 V119 H768" marker-end="url(#ah)"/>
+ <path class="arr g dash" d="M895 60 V8 H70 V51" marker-end="url(#ah-g)"/>
+ <text class="xs" x="903" y="32">Step 2: re-noise, rerun</text>
+ <rect class="blue" x="770" y="205" width="250" height="54" rx="8"/><text class="lbl" x="895" y="228" text-anchor="middle">Clean latent of block n</text><text class="mono" x="895" y="247" text-anchor="middle">16×2×96×56 (= 8 frames)</text>
+ <path class="arr" d="M895 178 V203" marker-end="url(#ah)"/>
+ <rect class="box dash" x="770" y="290" width="250" height="54" rx="8"/><text class="lbl" x="895" y="313" text-anchor="middle">Causal VAE decode (cached)</text><text class="mono" x="895" y="332" text-anchor="middle">→ 8 × 3 × 768 × 448</text>
+ <path class="arr" d="M895 259 V288" marker-end="url(#ah)"/>
+ <rect class="io" x="770" y="375" width="250" height="54" rx="8"/><text class="lbl" x="895" y="398" text-anchor="middle">8 RGB frames = 320 ms playback</text><text class="xs" x="895" y="417" text-anchor="middle">→ watermark → video engine</text>
+ <path class="arr" d="M895 344 V373" marker-end="url(#ah)"/>
+ <text class="sm" x="895" y="458" text-anchor="middle">This latent is also written back to</text>
+ <text class="sm" x="895" y="475" text-anchor="middle">the KV cache as history for block n+1</text>
+
+ <!-- legend -->
+ <rect class="box" x="10" y="470" width="28" height="16" rx="3"/><text class="xs" x="46" y="482">Stated in blog / necessarily present</text>
+ <rect class="box dash" x="10" y="496" width="28" height="16" rx="3"/><text class="xs" x="46" y="508">Exact form inferred</text>
+ <text class="xs" x="10" y="540">d ≈ 2048–3072, L ≈ 28–40, M = number of look-ahead speech tokens</text>
+ <text class="xs" x="10" y="558">Shapes estimated for a 4× temporal / 8× spatial / 16-channel VAE</text>
+ <text class="xs" x="10" y="576">(all inferred)</text>
+</svg>
+<figcaption><b>Figure 2. Inferred architecture of Muse Realtime Avatar (one denoising pass over one 8-frame block).</b> The noisy latent of the current block is cut into tokens and passes through L DiT blocks: block-causal self-attention looks at "reference tokens + history window + current block", cross-attention looks at the time-aligned speech features, and the diffusion time modulates the layers through adaLN. After 2 sampling steps we get a clean latent, which is decoded into 8 frames and also written back to the KV cache for the next block.</figcaption>
+</figure>
+
+<h3 id="41-video-vae">4.1 Video VAE: compressing pixels into latents</h3>
+<p><span class="tag i">Inferred (high)</span> Producing a frame every 2.5 ms is only possible if the DiT does not run on pixels. Almost certainly the model uses a <b>spatiotemporally compressing causal video VAE</b> (like Movie Gen's TAE <a href="#ref-7">[7]</a> or Wan's causal 3D VAE <a href="#ref-8">[8]</a>). With the most common configuration of "4× in time, 8× in space, 16 channels":</p>
+<ul>
+<li>A 448×768 frame becomes a 56×96 latent (width × height) with 16 channels.</li>
+<li>With 4× temporal compression, 8 pixel frames correspond to 2 latent frames, so the latent of one block is <code>16×2×96×56</code>. A causal VAE usually encodes the first frame as a latent frame on its own and then one latent frame per 4 frames (the input length is 1+4k frames), so what we describe here is the steady state of streaming generation; how the first block is aligned, the blog does not say.</li>
+<li>The decoder must be <b>causal and have a temporal cache</b> (decoding block by block, as in CausVid); otherwise jumps appear at block boundaries.</li>
+</ul>
+
+<h3 id="42-tokenizer">4.2 Tokenizer: patchify and reference tokens</h3>
+<ul>
+<li><b>Current block</b>: 2×2 spatial patches (1 in time) + a linear projection, giving 48×28 = <b>1344 tokens</b> per latent frame and <b>2688 tokens</b> per block.</li>
+<li><b>Reference image</b> <span class="tag i">Inferred (medium)</span>: encoded into a single latent frame by the same VAE, then patchified into 1344 tokens. Its K/V are computed once at the start of the session and placed at the front of the cache, so every later block can attend to them, like an "identity anchor / attention sink" <a href="#ref-14">[14]</a>. The "consistent appearance across turns" the blog mentions probably relies mainly on this. This approach suits causal streaming better than concatenating the reference along the channel dimension (the early Hallo approach), because the reference does not cost any computation per block.</li>
+<li>That full-body illustrations, animals and objects also work as references suggests the reference branch does not depend on face detection or keypoints and relies purely on latents.</li>
+</ul>
+
+<h3 id="43-speech-branch">4.3 The speech conditioning branch</h3>
+<p><span class="tag i">Inferred (medium)</span> Everything in this section is inferred.</p>
+<ul>
+<li><b>Input</b>: speech VQ tokens. With an RVQ / multi-codebook structure (Mimi- or EnCodec-like), each time step has \(n_q\) codebook indices; the most natural frame rate is <b>12.5 Hz or 25 Hz</b>. At 25 Hz it lines up exactly with 25 fps video, so a block of 8 frames corresponds to 8 time steps.</li>
+<li><b>Encoding</b>: one embedding table per codebook, with the \(n_q\) embeddings summed into one vector per time step; then a small temporal convolution or Transformer aggregates local context and outputs <code>c_a: (8+M) × d</code>. \(M\) is the possible look-ahead (for example looking 4–8 tokens ahead, 160–320 ms).</li>
+<li><b>Injection</b>: two mainstream options. ① <b>Cross-attention</b>: video tokens are Q and speech features are K/V, with a time-aligned local mask (used by OmniHuman <a href="#ref-10">[10]</a> and Hallo3 <a href="#ref-11">[11]</a>); ② <b>Per-time addition</b>: align the speech features to the latent frames and then modulate with adaLN or add them directly to the tokens of the corresponding frame. Figure 2 draws ①, because it is more flexible for look-ahead.</li>
+<li>The blog stresses that the tokens carry both content and delivery, so this single branch drives both the <b>lip shapes</b> (content) and the <b>expression intensity / head motion</b> (delivery), with no separate emotion encoder.</li>
+</ul>
+
+<h3 id="44-dit-block">4.4 The DiT block</h3>
+<p><span class="tag i">Inferred (medium)</span> A standard video DiT block (the same structure as Movie Gen and Wan). Each layer does the following in order:</p>
+<ol>
+<li><b>adaLN-Zero</b>: the embedding of the diffusion time t produces scale / shift / gate that modulate the LayerNorm. The student has only two time values, so this part can be precomputed.</li>
+<li><b>Block-causal self-attention</b> <span class="tag b">Blog: causal + fixed-length KV cache</span>: Q comes only from the 2688 tokens of the current block; K/V come from "reference 1344 + latest W blocks × 2688 + current block 2688". Attention is bidirectional within a block and sees only the past across blocks. The positional encoding is 3D RoPE (time × height × width), with the time axis remapped; see <a href="#sec-6">Section 6</a>.</li>
+<li><b>Cross-attention</b> to the speech features (see <a href="#sec-4.3">Section 4.3</a>).</li>
+<li><b>FFN</b> (SwiGLU), with a residual connection.</li>
+</ol>
+<p><b>Size estimate</b> <span class="tag i">Inferred (low)</span>: with 20 ms per block for a single session and 12 sessions on one GB200, working backward from FP4 compute puts the model at roughly <b>2–5B parameters</b> (\(d\) ≈ 2048–3072, \(L\) ≈ 28–40 layers). A larger model would not fit the 12-session budget even with 2 steps and FP4.</p>
+
+<h3 id="45-head-and-sampling">4.5 Output head and sampling</h3>
+<ul>
+<li>A final adaLN + linear layer + unpatchify returns to <code>16×2×96×56</code>. The prediction target is the flow-matching velocity v (Movie Gen uses flow matching <a href="#ref-7">[7]</a>), or x̂₀, which is common after DMD distillation.</li>
+<li><span class="tag b">Blog</span> The student takes 2 steps with no guidance: step 1 predicts x̂₀ from pure noise (t=1) and re-noises to t₂; step 2 predicts x̂₀ again as the final result.</li>
+<li><span class="tag i">Inferred (medium)</span> CausVid / Self-Forcing, after generating a block, run one more forward pass with the clean latent at t=0 to <b>write the KV cache</b> <a href="#ref-5">[5]</a><a href="#ref-6">[6]</a>, so the next block sees K/V of a clean history. So each block may actually be "2 denoising passes + 1 cache write". The blog's "20 ms per block" may already include all of them.</li>
+</ul>
+
+<h2 id="5-tensor-shapes">5. Tensor shapes at a glance</h2>
+<p><span class="tag i">Inferred</span> All shapes in the table below are estimated under the assumptions of Section 4.</p>
+<table>
+<tr><th>Module</th><th>Input</th><th>Output</th><th>Notes</th></tr>
+<tr><td>Reference VAE encoding</td><td class="mono">3×768×448</td><td class="mono">16×1×96×56</td><td>Once at session start</td></tr>
+<tr><td>Reference patchify</td><td class="mono">16×1×96×56</td><td class="mono">1344×d</td><td>K/V stay in the cache</td></tr>
+<tr><td>Current-block patchify</td><td class="mono">16×2×96×56</td><td class="mono">2688×d</td><td>8 frames = 2 latent frames</td></tr>
+<tr><td>Speech branch</td><td class="mono">n_q×(8+M) indices</td><td class="mono">(8+M)×d</td><td>25 Hz assumed</td></tr>
+<tr><td>Time embedding</td><td class="mono">t (scalar)</td><td class="mono">6d (per layer)</td><td>adaLN parameters</td></tr>
+<tr><td>Self-Attn</td><td class="mono">Q 2688; KV 1344+2688(W+1)</td><td class="mono">2688×d</td><td>KV ≈ 12k tokens when W=3</td></tr>
+<tr><td>Cross-Attn</td><td class="mono">Q 2688; KV (8+M)</td><td class="mono">2688×d</td><td>Aligned per frame</td></tr>
+<tr><td>Output head</td><td class="mono">2688×d</td><td class="mono">16×2×96×56</td><td>v̂ or x̂₀</td></tr>
+<tr><td>VAE decoding</td><td class="mono">16×2×96×56</td><td class="mono">8×3×768×448</td><td>Causal, with cache</td></tr>
+</table>
+
+<h2 id="6-causal-blocks-kv-cache">6. Causal blocks, KV cache and memory-aware positional encodings</h2>
+<figure>
+<svg viewBox="0 0 1040 296" role="img" aria-label="KV cache rolling window and attention mask">
+ <text class="ttl" x="20" y="24">(a) Rolling window (example: W = 3)</text>
+ <path d="M270 70 V60 H544 V70" fill="none" stroke="var(--accent)" stroke-width="1.4"/>
+ <text class="sm" x="407" y="56" text-anchor="middle" style="fill:var(--accent)">Visible to the current block: history + itself</text>
+ <rect class="warm" x="20" y="80" width="64" height="46" rx="6"/><text class="lbl" x="52" y="108" text-anchor="middle">Ref.</text>
+ <text class="lbl" x="107" y="108" text-anchor="middle">…</text>
+ <rect class="grey" x="130" y="80" width="64" height="46" rx="6" opacity=".55"/><text class="lbl" x="162" y="108" text-anchor="middle" style="fill:var(--muted)">n−5</text>
+ <rect class="grey" x="200" y="80" width="64" height="46" rx="6" opacity=".55"/><text class="lbl" x="232" y="108" text-anchor="middle" style="fill:var(--muted)">n−4</text>
+ <rect class="violet" x="270" y="80" width="64" height="46" rx="6"/><text class="lbl" x="302" y="108" text-anchor="middle">n−3</text>
+ <rect class="violet" x="340" y="80" width="64" height="46" rx="6"/><text class="lbl" x="372" y="108" text-anchor="middle">n−2</text>
+ <rect class="violet" x="410" y="80" width="64" height="46" rx="6"/><text class="lbl" x="442" y="108" text-anchor="middle">n−1</text>
+ <rect class="blue" x="480" y="80" width="64" height="46" rx="6" style="stroke-width:2.2"/><text class="lbl" x="512" y="108" text-anchor="middle">n</text>
+ <rect class="box dash" x="550" y="80" width="64" height="46" rx="6" opacity=".6"/><text class="lbl" x="582" y="108" text-anchor="middle" style="fill:var(--muted)">n+1</text>
+ <path class="arr w" d="M52 80 C60 14 470 14 505 78" marker-end="url(#ah-w)"/>
+ <text class="xs" x="197" y="146" text-anchor="middle">Evicted from memory</text>
+ <text class="xs" x="582" y="146" text-anchor="middle">Not generated yet</text>
+ <text class="sm" x="20" y="182">Original time position</text>
+ <text class="mono" x="52" y="200" text-anchor="middle">fixed</text><text class="mono" x="302" y="200" text-anchor="middle">2n−6</text><text class="mono" x="372" y="200" text-anchor="middle">2n−4</text><text class="mono" x="442" y="200" text-anchor="middle">2n−2</text><text class="mono" x="512" y="200" text-anchor="middle">2n</text>
+ <text class="sm" x="20" y="232">After remapping</text>
+ <text class="mono" x="52" y="250" text-anchor="middle">fixed</text><text class="mono" x="302" y="250" text-anchor="middle" style="fill:var(--accent)">0</text><text class="mono" x="372" y="250" text-anchor="middle" style="fill:var(--accent)">2</text><text class="mono" x="442" y="250" text-anchor="middle" style="fill:var(--accent)">4</text><text class="mono" x="512" y="250" text-anchor="middle" style="fill:var(--accent)">6</text>
+ <text class="xs" x="20" y="278">Raw positions grow without bound; after remapping, in-window positions stay in the range seen in training (inferred)</text>
+
+ <text class="ttl" x="700" y="24">(b) Student attention mask</text>
+ <g transform="translate(760,50)">
+  <text class="xs" x="20" y="-6" text-anchor="middle">R</text><text class="xs" x="60" y="-6" text-anchor="middle">c₁</text><text class="xs" x="100" y="-6" text-anchor="middle">c₂</text><text class="xs" x="140" y="-6" text-anchor="middle">c₃</text><text class="xs" x="180" y="-6" text-anchor="middle">n</text>
+  <text class="xs" x="-10" y="25" text-anchor="end">R</text><text class="xs" x="-10" y="65" text-anchor="end">c₁</text><text class="xs" x="-10" y="105" text-anchor="end">c₂</text><text class="xs" x="-10" y="145" text-anchor="end">c₃</text><text class="xs" x="-10" y="185" text-anchor="end">n</text>
+  <g stroke="var(--line)" fill="none"><rect x="0" y="0" width="200" height="200"/></g>
+  <g class="cells">
+   <rect class="warm" x="0" y="0" width="40" height="40"/>
+   <rect class="warm" x="0" y="40" width="40" height="40"/><rect class="violet" x="40" y="40" width="40" height="40"/>
+   <rect class="warm" x="0" y="80" width="40" height="40"/><rect class="violet" x="40" y="80" width="40" height="40"/><rect class="violet" x="80" y="80" width="40" height="40"/>
+   <rect class="warm" x="0" y="120" width="40" height="40"/><rect class="violet" x="40" y="120" width="40" height="40"/><rect class="violet" x="80" y="120" width="40" height="40"/><rect class="violet" x="120" y="120" width="40" height="40"/>
+   <rect class="warm" x="0" y="160" width="40" height="40"/><rect class="violet" x="40" y="160" width="40" height="40"/><rect class="violet" x="80" y="160" width="40" height="40"/><rect class="violet" x="120" y="160" width="40" height="40"/><rect class="blue" x="160" y="160" width="40" height="40"/>
+  </g>
+  <text class="xs" x="100" y="218" text-anchor="middle">Row = query block, column = key block; bidirectional within a block</text>
+ </g>
+ <text class="xs" x="860" y="287" text-anchor="middle">The teacher is fully bidirectional (full matrix)</text>
+</svg>
+<figcaption><b>Figure 3. Bounded context.</b> (a) Reference tokens are always kept, only the latest W blocks of history are kept, and earlier ones are evicted, so compute and memory do not grow with conversation length <span class="tag b">Blog</span>. The time positions are remapped so that in-window positions stay within the training distribution <span class="tag i">Inferred (medium)</span>. (b) The block-causal mask: each block can see only the reference and the past, whereas the teacher is bidirectional over the whole sequence.</figcaption>
+</figure>
+<ul>
+<li><span class="tag b">Blog</span> 8 frames per block, with the latest latent of each block serving as the condition for the next; a fixed-length KV cache; memory-aware positional encodings <a href="#ref-1">[1]</a>.</li>
+<li><span class="tag i">Inferred (medium)</span> The most likely meaning of "memory-aware": the RoPE time index is not the global frame number but a position relative to the window, with the reference tokens at a fixed special position. Otherwise, after 10 minutes the position indices would far exceed the training length and the picture would collapse. The attention sink + position rearrangement of StreamingLLM <a href="#ref-14">[14]</a> is the same idea; AvatarForcing <a href="#ref-15">[15]</a> also re-indexes the RoPE position of the reference frame to a fixed position relative to the current window.</li>
+<li><span class="tag i">Inferred</span> Block size is a trade-off between latency and quality: smaller blocks mean a faster first frame and more responsiveness, but the fixed per-block overhead (attention over the reference and the window) takes a larger share and temporal coherence is harder. Under the assumptions of Section 4.1, 8 frames correspond to 2 latent frames, already close to the smallest sensible unit <span class="tag i">Inferred (low)</span>.</li>
+</ul>
+
+<h2 id="7-training">7. Training pipeline and losses</h2>
+<figure>
+<svg viewBox="0 0 1040 200" role="img" aria-label="Training stages">
+ <g>
+  <rect class="box dash" x="10" y="20" width="180" height="150" rx="10"/>
+  <text class="ttl" x="100" y="48" text-anchor="middle">① Video base model</text>
+  <text class="sm" x="100" y="78" text-anchor="middle">General image-to-video DiT</text>
+  <text class="sm" x="100" y="100" text-anchor="middle">Massive video + images</text>
+  <text class="sm" x="100" y="122" text-anchor="middle">Possibly Movie Gen-based</text>
+  <text class="xs" x="100" y="156" text-anchor="middle" style="fill:var(--infer)">Inferred (high)</text>
+ </g>
+ <g>
+  <rect class="blue" x="218" y="20" width="180" height="150" rx="10"/>
+  <text class="ttl" x="308" y="48" text-anchor="middle">② Audio-driven teacher</text>
+  <text class="sm" x="308" y="78" text-anchor="middle">Bidirectional attention</text>
+  <text class="sm" x="308" y="100" text-anchor="middle">Cond.: VQ, ref, context</text>
+  <text class="sm" x="308" y="122" text-anchor="middle">40 steps · 3-branch CFG</text>
+  <text class="xs" x="308" y="156" text-anchor="middle" style="fill:var(--blog)">Blog</text>
+ </g>
+ <g>
+  <rect class="box dash" x="426" y="20" width="180" height="150" rx="10"/>
+  <text class="ttl" x="516" y="48" text-anchor="middle">③ Causal init</text>
+  <text class="sm" x="516" y="78" text-anchor="middle">Switch to block-causal mask</text>
+  <text class="sm" x="516" y="100" text-anchor="middle">Regress teacher ODE paths</text>
+  <text class="sm" x="516" y="122" text-anchor="middle">(as in CausVid)</text>
+  <text class="xs" x="516" y="156" text-anchor="middle" style="fill:var(--infer)">Inferred (medium)</text>
+ </g>
+ <g>
+  <rect class="green" x="634" y="20" width="180" height="150" rx="10" style="stroke-width:2.2"/>
+  <text class="ttl" x="724" y="48" text-anchor="middle">④ Self-Forcing + DMD</text>
+  <text class="sm" x="724" y="78" text-anchor="middle">Roll out on its own history</text>
+  <text class="sm" x="724" y="100" text-anchor="middle">Match teacher (with CFG)</text>
+  <text class="sm" x="724" y="122" text-anchor="middle">→ 2 steps, no guidance</text>
+  <text class="xs" x="724" y="156" text-anchor="middle" style="fill:var(--blog)">Blog</text>
+ </g>
+ <g>
+  <rect class="warm" x="842" y="20" width="188" height="150" rx="10"/>
+  <text class="ttl" x="936" y="48" text-anchor="middle">⑤ 4-bit QAT</text>
+  <text class="sm" x="936" y="78" text-anchor="middle">Quantization-aware tuning</text>
+  <text class="sm" x="936" y="100" text-anchor="middle">FP4 inference (GB200)</text>
+  <text class="sm" x="936" y="122" text-anchor="middle">+ CUDA Graph / fused kernels</text>
+  <text class="xs" x="936" y="156" text-anchor="middle" style="fill:var(--blog)">Blog</text>
+ </g>
+ <path class="arr" d="M190 95 H216" marker-end="url(#ah)"/><path class="arr" d="M398 95 H424" marker-end="url(#ah)"/><path class="arr" d="M606 95 H632" marker-end="url(#ah)"/><path class="arr" d="M814 95 H840" marker-end="url(#ah)"/>
+ <text class="xs" x="516" y="192" text-anchor="middle">Quality comes from the teacher (②); speed comes from distillation (③④) and quantization (⑤)</text>
+</svg>
+<figcaption><b>Figure 4. Inferred training stages.</b> The blog explicitly mentions ②④⑤; ① and ③ are filled in following the standard pipeline of the CausVid <a href="#ref-5">[5]</a> / Self-Forcing <a href="#ref-6">[6]</a> papers.</figcaption>
+</figure>
+
+<h3 id="71-teacher">7.1 The teacher: flow matching and three-branch CFG</h3>
+<p><span class="tag i">Inferred (medium)</span> The training objective is most likely flow matching (the same as Movie Gen <a href="#ref-7">[7]</a>). The condition \(c=(r,a,h)\) consists of the reference, the speech and the history:</p>
+$$x_t=(1-t)\,x_0+t\,\epsilon,\qquad \mathcal L_{\text{FM}}=\mathbb E_{t,x_0,\epsilon}\big\|v_\theta(x_t,t,c)-(\epsilon-x_0)\big\|^2$$
+<p>During training the reference and speech conditions are randomly dropped; at inference the <span class="tag b">Blog</span> uses "three-branch CFG, 3 forward passes per step". The most likely decomposition is <a href="/deep-learning/en/fast-video-diffusion/#eq-2">Eq. (2)</a> in <a href="/deep-learning/en/fast-video-diffusion/#sec-3.2">the real-time video diffusion post, Section 3.2</a> (consistent with the multi-condition CFG of OmniHuman <a href="#ref-10">[10]</a> and Hallo3 <a href="#ref-11">[11]</a>): the three calls are unconditional, reference image only, and reference image plus speech; \(s_r\) controls how strongly identity is preserved, and \(s_a\) controls how strongly lip shapes / expressions follow the speech. 40 steps × 3 = 120 forward passes per block, exactly the 120 NFE the blog mentions <a href="#ref-1">[1]</a>.</p>
+
+<h3 id="72-student">7.2 The student: Self-Forcing + DMD</h3>
+<p><span class="tag b">Blog</span> The student is distilled from the teacher through self-forcing and distribution matching distillation <a href="#ref-1">[1]</a>. The two techniques are derived in <a href="/deep-learning/en/fast-video-diffusion/#sec-4">the real-time video diffusion post, Section 4 (DMD)</a> and <a href="/deep-learning/en/fast-video-diffusion/#sec-7">Section 7 (Self-Forcing)</a>; here we only summarize. DMD <a href="#ref-3">[3]</a> does not make the student regress the teacher's trajectory; instead it makes the student's output <b>distribution</b> match the teacher's: after a student sample \(x = G_\theta(z)\) is noised into \(x_t\), the gradient is \(\mathbb E\big[\lambda_t\,(s_{\text{fake}}(x_t,t)-s_{\text{real}}(x_t,t))^{\top}\,\partial x_t/\partial\theta\big]\), where \(s_{\text{real}}\) comes from the frozen teacher (with three-branch CFG) and \(s_{\text{fake}}\) comes from a fake score network fitted online to the student's distribution. CFG sits only on the teacher side, so what the student learns is the "distribution with guidance", and no CFG is needed at inference; this corresponds to the jointly distilled CFG the blog mentions. Self-Forcing <a href="#ref-6">[6]</a> makes the student generate block by block during training, just as at inference, so the context of block n is the blocks the student itself generated earlier, and the DMD loss is computed over the whole rollout; this corresponds to the blog's "training on the student's own generated context to resist drift".</p>
+<p>The Muse-specific numbers <a href="#ref-1">[1]</a>: the teacher uses bidirectional attention, 40 steps and 3 forward passes per step (120 per block); the student uses block-causal attention with a fixed-length KV cache, 2 steps and no CFG (2 per block), a 60× reduction in network calls. In human preference the student slightly beats the teacher, 55% : 45%, consistent with what the DMD papers observe: distribution matching removes the oversaturation that high CFG causes, and the picture looks more natural.</p>
+<p><span class="tag i">Inferred (medium)</span> The reverse KL favors locking onto high-density modes, which for avatars may show up as smaller motion amplitude. DynaForcing <a href="#ref-18">[18]</a> calls the tendency of the student to become static when distilling avatars with Self-Forcing + DMD "dynamic collapse", and mitigates it with rollouts anchored to real dynamics, motion rewards and similar means. The blog does not say whether Muse ran into this problem or how it was handled.</p>
+
+<h2 id="8-reaching-25-fps">8. How it reaches 25 fps</h2>
+<ul>
+<li>25 fps → a 40 ms budget per frame; 8 frames per block correspond to 320 ms of playback.</li>
+<li><span class="tag b">Blog</span> A single session on a GB200 takes 20 ms per block, or 2.5 ms per frame; throughput is 8× that of a "2-step BF16 baseline", and one GB200 runs 12 real-time sessions <a href="#ref-1">[1]</a>.</li>
+<li><span class="tag i">Inferred</span> 20–40 ms for a single session against 320 ms of playback is roughly an 8–16× real-time margin, and that margin is what gets spent on running many sessions concurrently.</li>
+</ul>
+<h3 id="81-systems-and-kernels">8.1 Systems and kernel engineering</h3>
+<p><span class="tag b">Blog</span> The blog lists the optimizations below; the specific details are <span class="tag i">Inferred</span>. For the general principles, see <a href="/deep-learning/en/fast-video-diffusion/#sec-8">the real-time video diffusion post, Section 8</a>.</p>
+<ul>
+<li><b>4-bit QAT</b>: the GB200 is Blackwell, with native FP4 (NVFP4) tensor cores; QAT keeps image quality at 4 bits, and probably accounts for the bulk of the 8× throughput.</li>
+<li><b>Persistent KV cache</b>: kept in GPU memory for the whole session; <b>cache-aware routing</b> pins the requests of a session to the GPU that holds its cache.</li>
+<li><b>Latency-aware dynamic batching</b>: blocks from many sessions are batched together while making sure no session misses its real-time deadline.</li>
+<li><b>Fused kernels + CUDA Graph</b>: with 2 steps and a small batch, inference would be dominated by kernel launch overhead; CUDA Graph records the whole forward pass as a graph and submits it in one go.</li>
+<li>Joint optimization with NVIDIA; an in-house real-time video engine; end-to-end audio-video orchestration.</li>
+</ul>
+<h3 id="82-870-ms-breakdown">8.2 A rough breakdown of the 870 ms</h3>
+<p><span class="tag i">Inferred (low)</span> The blog gives only the total; every row below is an estimate.</p>
+<table>
+<tr><th>Stage</th><th>Estimate</th></tr>
+<tr><td>Endpoint detection (deciding the user has finished)</td><td>100–300 ms</td></tr>
+<tr><td>LLM first token + first batch of Voice speech tokens</td><td>200–400 ms</td></tr>
+<tr><td>Avatar first block (2 forward passes + VAE decoding)</td><td>30–60 ms</td></tr>
+<tr><td>Watermark, encoding, network</td><td>50–150 ms</td></tr>
+</table>
+<p>Video generation takes only a small part, and the bottleneck is on the conversation side. This also shows that distilling to 2 steps is enough, with no need to push for 1 step.</p>
+
+<h2 id="9-latency-analysis">9. End-to-end latency analysis</h2>
+<p>Muse's low latency does not come from one model being especially fast, but from <b>the whole chain being streaming from start to finish</b>: each stage starts working as soon as it has a little input, without waiting for the previous stage to finish a whole sentence. The video model is the cheapest link in this chain. This section analyzes five aspects: streaming granularity, latency allocation, an always-on video stream, look-ahead, and compute.</p>
+
+<h3 id="91-token-level-streaming">9.1 Token-level streaming, not sentence-by-sentence</h3>
+<p><span class="tag b">Blog</span> The blog describes the three components as forming "a single streaming system", with Realtime Voice "producing a stream of speech tokens" and the audio decoder and the Avatar model "consuming the same stream" <a href="#ref-1">[1]</a>. So there is no step where "the speech model generates a whole sentence and then hands it to the video model".</p>
+<ul>
+<li>The Avatar needs 8 frames per block, that is, the tokens for 320 ms of speech. As soon as Voice has emitted the tokens for those 320 ms, the first block of video can start computing, without waiting for the whole sentence.</li>
+<li>Speech tokens are generated much faster than they are played (speech models typically run several to over ten times faster than real time), so "collecting 320 ms of tokens" itself takes only a few tens of milliseconds.</li>
+<li>The Avatar takes 20 ms per block <span class="tag b">Blog</span>; with VAE decoding, the first block of video can come out within a few tens of milliseconds of receiving the tokens, finishing at about the same time as audio decoding.</li>
+</ul>
+<p>So adding the avatar picture costs only a few tens to roughly a hundred milliseconds over a voice-only conversation <span class="tag i">Inferred (medium)</span>.</p>
+
+<figure>
+<svg viewBox="0 0 1040 360" role="img" aria-label="Streaming timeline of one reply">
+ <text class="sm" x="537" y="18" text-anchor="middle">⟵ about 870 ms (blog): user stops → first A/V byte ⟶</text>
+ <path d="M320 26 V32 H755 V26" fill="none" stroke="var(--fg)" stroke-width="1.2"/>
+ <line x1="320" y1="36" x2="320" y2="322" stroke="var(--muted)" stroke-dasharray="4 4"/>
+ <line x1="755" y1="36" x2="755" y2="322" stroke="var(--green)" stroke-dasharray="4 4"/>
+ <text class="lbl" x="10" y="62">User speaking</text>
+ <rect class="io" x="120" y="47" width="200" height="22" rx="4"/><text class="xs" x="220" y="62" text-anchor="middle">…last sentence</text>
+ <text class="lbl" x="10" y="96">Endpointing</text>
+ <rect class="box dash" x="320" y="81" width="100" height="22" rx="4"/><text class="xs" x="370" y="96" text-anchor="middle">end of speech</text>
+ <text class="lbl" x="10" y="130">Muse LLM</text>
+ <rect class="grey" x="420" y="115" width="125" height="22" rx="4"/><text class="xs" x="482" y="130" text-anchor="middle">first token</text>
+ <rect class="grey" x="545" y="115" width="475" height="22" rx="4" opacity=".55"/><text class="xs" x="780" y="130" text-anchor="middle">streams output while thinking</text>
+ <text class="lbl" x="10" y="164">Speech tokens</text>
+ <rect class="violet" x="545" y="149" width="475" height="22" rx="4"/>
+ <g stroke="var(--violet)" stroke-width="1"><line x1="560" y1="152" x2="560" y2="168"/><line x1="575" y1="152" x2="575" y2="168"/><line x1="590" y1="152" x2="590" y2="168"/><line x1="605" y1="152" x2="605" y2="168"/><line x1="620" y1="152" x2="620" y2="168"/><line x1="635" y1="152" x2="635" y2="168"/></g>
+ <text class="xs" x="800" y="164" text-anchor="middle">faster than real time; builds up hundreds of ms ahead</text>
+ <text class="lbl" x="10" y="198">Avatar DiT</text>
+ <rect class="grey" x="120" y="183" width="10" height="22"/><rect class="grey" x="280" y="183" width="10" height="22"/><rect class="grey" x="440" y="183" width="10" height="22"/>
+ <text class="xs" x="205" y="223" text-anchor="middle">idle / listening motion continues</text>
+ <rect class="blue" x="580" y="183" width="12" height="22"/><rect class="blue" x="740" y="183" width="12" height="22"/><rect class="blue" x="900" y="183" width="12" height="22"/>
+ <text class="xs" x="600" y="223">8 frames per block, 20 ms compute</text>
+ <text class="lbl" x="10" y="250">Audio decode</text>
+ <rect class="box" x="580" y="235" width="12" height="22"/><rect class="box" x="740" y="235" width="12" height="22"/><rect class="box" x="900" y="235" width="12" height="22"/>
+ <text class="lbl" x="10" y="284">Encode / net</text>
+ <rect class="green dash" x="600" y="269" width="155" height="22" rx="4"/><text class="xs" x="677" y="284" text-anchor="middle">watermark · encode · stream</text>
+ <text class="lbl" x="10" y="318">Playback</text>
+ <rect class="blue" x="755" y="303" width="160" height="22" rx="4"/><text class="xs" x="835" y="318" text-anchor="middle">block 1 · 320 ms</text>
+ <rect class="blue" x="915" y="303" width="105" height="22" rx="4" opacity=".7"/><text class="xs" x="967" y="318" text-anchor="middle">block 2 …</text>
+ <g class="mono"><text x="120" y="348" text-anchor="middle">−400</text><text x="320" y="348" text-anchor="middle">0</text><text x="420" y="348" text-anchor="middle">200</text><text x="520" y="348" text-anchor="middle">400</text><text x="620" y="348" text-anchor="middle">600</text><text x="720" y="348" text-anchor="middle">800</text><text x="820" y="348" text-anchor="middle">1000</text><text x="920" y="348" text-anchor="middle">1200</text><text x="1015" y="348" text-anchor="end">ms</text></g>
+ <line x1="120" y1="334" x2="1020" y2="334" stroke="var(--line)"/>
+</svg>
+<figcaption><b>Figure 5. Streaming timeline of one reply (schematic; the durations of each stage are inferred).</b> The horizontal axis is 0 at the moment the user stops speaking. Only the 870 ms total and "8 frames per block, 20 ms compute" come from the blog. The Avatar and audio decoding are just a few thin bars on the timeline; most of the time goes to endpointing, the LLM's first token and the network.</figcaption>
+</figure>
+
+<h3 id="92-where-the-870-ms-goes">9.2 Where the 870 ms goes: video hardly takes any time</h3>
+<p>The table in <a href="#sec-8.2">Section 8.2</a> gave rough estimates: endpoint detection 100–300 ms, LLM first token plus the first speech tokens 200–400 ms, Avatar first block 30–60 ms, watermark, encoding and network 50–150 ms <span class="tag i">Inferred (low)</span>. Video accounts for only about 5%. So end-to-end latency is determined mainly by the conversation side, and the goal on the video side is <b>not to hold things up</b>.</p>
+<p>Some common ways to speed up the conversation side (general industry practice; Meta has not disclosed which ones Muse uses) <span class="tag i">Inferred (medium)</span>:</p>
+<ul>
+<li><b>Predictive endpoint detection</b>: instead of waiting for 500 ms of silence, use a model to decide from semantics and intonation that "the sentence is finished", and even start generating an answer before the user has finished speaking; use it if the user has finished, and discard it if not.</li>
+<li><b>Streaming LLM output</b>: the LLM generates while downstream consumes; speech synthesis starts as soon as the first short piece of the reply appears, without waiting for the whole answer.</li>
+<li><b>The form of the speech model</b>: if Realtime Voice is an end-to-end speech LLM (generating speech tokens directly from the conversation), the "text → TTS" hop can also be saved. The press coverage only confirms that it can be interrupted at any time and has over a hundred voices, and does not disclose whether it is end-to-end or an LLM + TTS cascade.</li>
+</ul>
+
+<h3 id="93-the-video-stream-never-stops">9.3 An easily overlooked point: the video stream never stops</h3>
+<p><span class="tag b">Blog</span> The blog says generation continues "throughout the conversation", with the model generating on indefinitely with a rolling window. <span class="tag i">Inferred (medium)</span> This means that while the user is speaking, the Avatar keeps generating idle and listening frames (blinking, slight sway), so the video stream and the streaming channel are always warm. When it is the avatar's turn to speak, the only change is that the input speech tokens go from "silence" to "content"; there is no cold-start cost of "starting the model, setting up a connection, loading the reference image". The reference-image tokens were already computed and placed in the KV cache at the start of the session.</p>
+
+<h3 id="94-look-ahead-is-nearly-free">9.4 Look-ahead is nearly free</h3>
+<p>This is a big advantage of driving with speech tokens over driving with microphone audio <span class="tag i">Inferred (medium)</span>. When people speak, the mouth moves before the sound, so a lip-sync model ideally sees the audio a few hundred milliseconds into the future.</p>
+<ul>
+<li>For comparison: the public streaming avatar paper AvatarForcing <a href="#ref-15">[15]</a> (Zhejiang University, Kuaishou Kling and others, 2026) is driven by real audio, and to see the future it has to wait an extra 0.48 s, which is most of its 0.51 s total latency.</li>
+<li>Muse's audio is generated by its own speech model, and generated faster than it is played. So when block n of video is generated, the tokens for the next few hundred milliseconds often already exist, and looking into the future <b>adds no extra latency</b>; only the first block of each reply has to wait a little. The blog does not say whether it is used, but it fits the design very naturally.</li>
+</ul>
+
+<h3 id="95-compute-12-sessions">9.5 The compute budget: how 12 sessions per card is computed</h3>
+<ul>
+<li>One session: each 320 ms of playback needs only 20 ms of compute <span class="tag b">Blog</span>, a 16× real-time margin.</li>
+<li>12 sessions: 12 × 20 ms = 240 ms, 75% of 320 ms <span class="tag i">Inferred</span>. The remaining 25% is left for batch scheduling and deadline jitter. This matches the blog's "latency-aware dynamic batching": fill the GPU as much as possible while making sure no session exceeds its 320 ms deadline.</li>
+<li>Why stop at 2 steps instead of pushing for 1: the video side already takes only a few tens of milliseconds out of 870 ms, so cutting one more step barely changes what the user feels, and the main gain would be cost. Zuckerberg said on the October earnings call that Muse has not launched globally yet because compute is too expensive (as relayed by PPC Land <a href="#ref-19">[19]</a>), which suggests that the optimization focus now is throughput and cost, not latency.</li>
+</ul>
+
+<h3 id="96-comparison">9.6 Comparison with public real-time avatar systems</h3>
+<table>
+<tr><th>System</th><th>Organization</th><th>Steps</th><th>Speed / latency</th><th>Audio condition</th></tr>
+<tr><td><b>Muse Realtime Avatar</b></td><td>Meta</td><td>2 (no CFG)</td><td>2.5 ms/frame (GB200), 870 ms end to end, 448×768@25fps</td><td>VQ tokens from the speech model</td></tr>
+<tr><td>AvatarForcing <a href="#ref-15">[15]</a></td><td>Zhejiang University / Kuaishou Kling and others</td><td>1</td><td>34 ms/frame, 0.51 s latency (including 0.48 s look-ahead), 832×480@25fps</td><td>Streaming Wav2Vec</td></tr>
+<tr><td>LiveTalk <a href="#ref-16">[16]</a></td><td>SJTU GAIR and others</td><td>4</td><td>First frame 0.33 s, 24.8 fps, 512×512; multi-turn average 1.16 s per turn</td><td>Qwen3-Omni streaming speech output</td></tr>
+<tr><td>FlowAct-R1 <a href="#ref-17">[17]</a></td><td>ByteDance</td><td>3</td><td>First frame about 1.5 s (A100), 480p@25fps, FP8</td><td>Whisper features</td></tr>
+</table>
+<p>None of these papers is from Meta, and none mentions Muse; they are listed only as references for similar technology. What they share with Muse: a bidirectional teacher distilled into a few-step causal student (the Self-Forcing / DMD family), the reference image as an attention sink, a rolling KV cache, and DiT and VAE decoding pipelined in parallel. Where Muse leads is a per-frame compute cost an order of magnitude lower (FP4 + 2 steps + a lot of kernel engineering), and using speech tokens rather than audio features, which removes the audio encoder and the look-ahead wait. LiveTalk is the public system closest to Muse's overall form: likewise a cascade of "speech LLM streaming output → video model".</p>
+
+<h3 id="97-known-and-unknown">9.7 What is certain and what is still unknown</h3>
+<ul>
+<li><b>Certain</b>: token-level streaming shared between voice and video, 8 frames per block in 20 ms, 870 ms end to end, a 2-step causal student, 12 sessions per GB200, interruptible at any time, over a hundred voices.</li>
+<li><b>Not disclosed</b>: whether Realtime Voice is end-to-end or a cascade, the bitrate and codebooks of the speech tokens, whether look-ahead is used, how endpoint detection works, the streaming protocol. Meta has published no paper or model card, and the press coverage contains no interview details from the researchers.</li>
+</ul>
+
+<h2 id="10-lip-sync-expressions-body">10. Lip sync, expressions and body</h2>
+<ul>
+<li><b>Lip sync</b> <span class="tag b">Blog</span> The shared token stream keeps sound, lips and expressions in sync, and the lip sync dimension beats Runway Characters and HeyGen LiveAvatar. <span class="tag i">Inferred</span> There are no explicit visemes / blendshapes / 3DMM; the DiT learns end to end from tokens to pixels. The bidirectional teacher can see future audio and learns coarticulation patterns such as opening the mouth ahead of time, and the distilled student inherits this distribution.</li>
+<li><b>Expressions / emotion</b> <span class="tag b">Blog</span> The tokens carry delivery, and expression intensity changes with how the speech is delivered; there is no explicit emotion-control interface.</li>
+<li><b>Body</b> <span class="tag b">Blog</span> Full-body illustrations make gestures and change pose. <span class="tag i">Inferred (high)</span> Again there is no skeleton / SMPL intermediate representation; the gestures are a co-speech gesture distribution learned implicitly from large amounts of human video with audio. The mannerism dimension is a tie against Runway, which suggests this is not yet a strength.</li>
+<li><b>Silence / listening</b> <span class="tag i">Inferred</span> With no speech, the token stream should be silence tokens, and the model generates idle motion such as blinking and slight sway. The blog does not say whether it produces "listening reactions" to the user's speech; Meta FAIR's Seamless Interaction <a href="#ref-13">[13]</a> specifically studies listening behavior in two-person conversations.</li>
+</ul>
+
+<h2 id="11-training-data">11. Training data (not mentioned in the blog at all; everything below is inferred)</h2>
+<ol>
+<li><b>Video base pretraining</b> <span class="tag i">High</span>: that animals, objects and illustrations can be made to "speak" suggests the base is an image-to-video model pretrained on massive general video (Meta has Movie Gen <a href="#ref-7">[7]</a>, as well as speech-driven character work such as MoCha <a href="#ref-9">[9]</a>), rather than a dedicated model trained only on face data.</li>
+<li><b>Speaker / full-body talking video</b> <span class="tag i">High</span>: thousands to tens of thousands of hours of single-person video with synchronized audio (interviews, vlogs, lectures), covering head-and-shoulders to full body; it must be filtered for A/V desynchronization, multiple people, shot cuts and subtitle occlusion.</li>
+<li><b>Meta's own conversation data</b> <span class="tag i">Medium</span>: the Seamless Interaction dataset FAIR open-sourced in 2025 (4000+ hours of face-to-face two-person conversation <a href="#ref-13">[13]</a>) covers exactly the expressions, gestures and listening reactions of natural conversation.</li>
+<li><b>Stylized data</b> <span class="tag i">Medium</span>: talking videos or synthetic data of anime / illustrated / 3D characters.</li>
+<li><b>Condition construction</b>: the audio of every training video has to go through the Muse Voice tokenizer to get VQ tokens.</li>
+<li><b>Distillation stage</b>: DMD / Self-Forcing depend mainly on the teacher's distribution and need essentially no paired real video (DMD2 <a href="#ref-4">[4]</a> can additionally add a GAN loss and use a small amount of real data to improve quality).</li>
+</ol>
+
+<h2 id="12-results">12. Results and evaluation</h2>
+<p><span class="tag b">Blog</span> Everything in this section comes from the blog <a href="#ref-1">[1]</a>.</p>
+<ul>
+<li>The comparison is against Runway Characters and HeyGen LiveAvatar, each using its native real-time call product; raters held 2–3 minute conversations, with identities matched.</li>
+<li>Overall preference: <b>78% vs 22%</b> (against Runway), <b>88% vs 12%</b> (against HeyGen).</li>
+<li>It leads on every dimension: facial expressiveness, motion naturalness, lip sync, character consistency and small movements; only mannerism is a statistical tie against Runway.</li>
+<li>For the evaluation figures and example videos, see <a href="https://research.meta.ai/blog/bringing-your-muse-to-life">the blog post</a>.</li>
+</ul>
+
+<h2 id="13-related-work">13. Related work</h2>
+<table>
+<tr><th>Work</th><th>Relation</th></tr>
+<tr><td>CausVid <a href="#ref-5">[5]</a></td><td>Not mentioned in the blog. The DMD distillation framework from a bidirectional teacher to a few-step block-causal student; the direct methodological source of Muse</td></tr>
+<tr><td>Self-Forcing <a href="#ref-6">[6]</a></td><td>Training on self-generated context to fix autoregressive drift; named in the blog as used</td></tr>
+<tr><td>DMD <a href="#ref-3">[3]</a> / DMD2 <a href="#ref-4">[4]</a></td><td>Distribution matching distillation + CFG distillation; named in the blog as used</td></tr>
+<tr><td>Meta MoCha <a href="#ref-9">[9]</a></td><td>Talking characters driven by speech + text, a likely technical predecessor</td></tr>
+<tr><td>Meta Movie Gen <a href="#ref-7">[7]</a></td><td>Video foundation model and spatiotemporal VAE, a likely base</td></tr>
+<tr><td>Seamless Interaction <a href="#ref-13">[13]</a></td><td>Two-person conversation motion data and models, a likely data source</td></tr>
+<tr><td>Audio2Photoreal <a href="#ref-12">[12]</a> / Codec Avatars</td><td>The alternative route: audio → 3D motion → neural rendering; Muse does not take this route</td></tr>
+<tr><td>OmniHuman <a href="#ref-10">[10]</a>, Hallo3 <a href="#ref-11">[11]</a></td><td>Non-real-time audio-driven DiT avatars with a similar multi-condition CFG idea</td></tr>
+<tr><td>DynaForcing <a href="#ref-18">[18]</a></td><td>The motion collapse problem when distilling avatars with Self-Forcing + DMD</td></tr>
+</table>
+<p>For detailed explanations of DMD, Self-Forcing, CFG distillation, 4-bit quantization and related techniques, see the companion post <a href="/deep-learning/en/fast-video-diffusion/">Real-time video diffusion: DMD, Self-Forcing and inference acceleration</a>.</p>
+
+<h2 id="14-summary">14. Summary</h2>
+<p>The table below puts side by side, for each module, what the blog states and what this post infers.</p>
+<table>
+<tr><th>Module</th><th>Stated in the blog</th><th>Inferred (confidence)</th></tr>
+<tr><td>Driving signal</td><td>Speech tokens (VQs) go to both the audio decoder and the video model</td><td>Number of codebooks, bitrate, whether look-ahead is used (medium)</td></tr>
+<tr><td>Backbone</td><td>Audio-driven Diffusion Transformer, block-causal</td><td>Video VAE compression ratio, 2–5B parameters, cross-attention injection of speech (medium / low)</td></tr>
+<tr><td>Long-form generation</td><td>Reference media + rolling window, fixed-length KV cache, memory-aware positional encodings</td><td>RoPE time index remapped per window (medium)</td></tr>
+<tr><td>Distillation</td><td>Bidirectional teacher with 40 steps and three-branch CFG → causal student with 2 steps and no CFG, Self-Forcing + DMD, preference 55% : 45%</td><td>CausVid-style ODE initialization (medium)</td></tr>
+<tr><td>Inference engineering</td><td>4-bit QAT, CUDA Graph, fused kernels, cache-aware routing, dynamic batching; 20 ms per block, 12 sessions per GB200</td><td>4-bit accounts for the bulk of the 8× throughput (medium)</td></tr>
+<tr><td>End-to-end latency</td><td>About 870 ms</td><td>Video takes only a few tens of milliseconds; the bottleneck is endpoint detection and the LLM's first token (low)</td></tr>
+<tr><td>Training data</td><td>None</td><td>General video pretraining + speaker video + conversation data (high / medium)</td></tr>
+</table>
+
+<h2 id="15-self-check">15. Self-check</h2>
+<ol>
+<li>Why does Muse drive the video with speech tokens rather than waveforms or wav2vec features? What is the cost?</li>
+<li>With 8 frames per block at 25 fps, what is the upper bound on the time to generate a block? How large a real-time margin does the blog's single-session compute time give?</li>
+<li>How many network calls does the teacher need per block? And the student? How is each computed?</li>
+<li>Under the assumptions of "4× in time, 8× in space, 16 channels, 2×2 patches", how many video tokens does a block of 8 frames have?</li>
+<li>What role do the reference-image tokens play in attention? Why do they not take more compute as the session gets longer?</li>
+<li>What problem is "memory-aware positional encoding" most likely solving? What would happen without it?</li>
+<li>Why does a student distilled with DMD not need CFG at inference?</li>
+<li>What problem does Self-Forcing solve? How is it related to DMD?</li>
+<li>Of the 870 ms end-to-end latency, roughly how much is video generation? Why is "distilling to 2 steps is enough" a reasonable claim?</li>
+<li>Compared with systems like AvatarForcing that are driven by microphone audio, why does Muse's look-ahead add almost no latency?</li>
+</ol>
+
+<details>
+<summary>Answers</summary>
+<ol>
+<li>As soon as a speech token comes out, it can go to both the audio decoder and the video model, which removes the latency of waveform decoding and an audio encoder; the two branches come from the same token sequence and are synchronized by construction; and the tokens already encode phonemes and prosody. The cost is that the video model is tied to the speech tokenizer, so changing the speech model means retraining the conditioning branch (inferred).</li>
+<li>\(8/25 = 0.32\) seconds, that is, 320 ms. A single session takes 20 ms per block, and \(320/20 = 16\), a 16× margin.</li>
+<li>Teacher: 40 steps × 3 calls per step (three-branch CFG) = 120; student: 2 steps × 1 call = 2, a 60× reduction.</li>
+<li>8 frames → 2 latent frames, each 96×56 → after patching 48×28 = 1344 tokens, so 2688 tokens per block.</li>
+<li>The reference tokens sit at the front of the KV cache, and every block can attend to them, acting as an identity anchor (attention sink) that keeps appearance consistent across turns. Their K/V are computed only once at the start of the session and are then read-only, while the history window keeps only the latest W blocks, so the total length is fixed.</li>
+<li>A conversation can go on for a long time; if RoPE used global frame numbers, the position indices would go far beyond the range seen in training and the picture would collapse. After remapping per window, in-window positions always stay within the training range (inferred).</li>
+<li>CFG is used only on the teacher (real score) side, and the student matches the "distribution with guidance", so a single student call directly outputs a result with the effect of guidance.</li>
+<li>It solves exposure bias in autoregressive generation: during training the context is real video, but at inference it is the model's own frames with errors, and the errors accumulate block by block. Self-Forcing is a way of producing training samples (rolling out block by block during training, as at inference); the loss is still DMD.</li>
+<li>A rough 30–60 ms, about 5%; end-to-end latency is determined mainly by endpoint detection, the LLM's first token and the network. Cutting from 2 steps to 1 would barely affect latency, and the gain would mainly be cost.</li>
+<li>The speech tokens are generated by Muse's own speech model faster than they are played, so when block n of video is generated, the tokens for the next few hundred milliseconds often already exist; microphone audio arrives only in real time, so looking into the future means waiting.</li>
+</ol>
+</details>
+
+<h2 id="16-key-takeaways">16. Key takeaways</h2>
+<ul>
+<li>Muse's real-time avatar is an audio-driven block-causal DiT that generates frames directly in the video latent space, without going through 3D face or skeletal animation.</li>
+<li><b>Token-level coupling</b>: one speech token stream drives both voice and video, giving low latency and built-in synchronization; it is worth borrowing whenever you control the TTS.</li>
+<li><b>Quality comes from the teacher, speed from distillation</b>: a bidirectional teacher with 40 steps and three-branch CFG is distilled with Self-Forcing + DMD into a causal student with 2 steps and no CFG, cutting network calls by 60× while preference actually rises slightly.</li>
+<li><b>Bounded context + a reference anchor</b> is the key to unbounded generation: the KV cache keeps only the reference and the latest few blocks, and the positional encoding needs special handling.</li>
+<li><b>Inference engineering</b>: 4-bit QAT, CUDA Graph, fused kernels and dynamic batching bring each block to just 20 ms, so one GB200 runs 12 sessions.</li>
+<li><b>The end-to-end latency bottleneck is on the conversation side</b>; once the video side is down to 2 steps, what remains is mostly a throughput and cost problem.</li>
+<li><b>Open questions</b>: the bitrate and codebook structure of the speech tokens, whether there is look-ahead, whether a listening state is modeled, the parameter count, the VAE compression ratio, the scale of the training data.</li>
+<li><b>Pitfalls</b>: the blog gives only conclusion-level numbers; the architecture details, shapes, parameter counts and training data are all inferred, so distinguish "blog" from "inferred" when citing; Self-Forcing is not a new loss but a way of producing training samples; 8 frames corresponding to 2 latent frames is only an estimate based on the common VAE configuration.</li>
+</ul>
+
+<p class="meta">All figures are original schematics, not official Meta figures.</p>
+</div>
