@@ -25,13 +25,13 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 
 | 组件 | GPT-2 | Llama | 主要为了什么 |
 |---|---|---|---|
-| 归一化 | LayerNorm（[神经网络基础第 10 节](/deep-learning/nn-basics/#10-归一化)） | **RMSNorm**（[第 3 节](#3-rmsnorm)） | 更简单、更快，效果相当 |
-| 位置信息 | 学出来的位置表，加在输入上 | **RoPE**（rotary position embedding，旋转位置编码，[第 4 节](#4-rope旋转位置编码)），在注意力里旋转 Q 和 K | 注意力只依赖相对位置；不受位置表长度限制 |
-| MLP | $$d \to 4d \to d$$，GELU（[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-常用激活函数)） | **SwiGLU**（[第 5 节](#5-swiglu)），三个矩阵、带门控 | 同样参数量下效果更好 |
-| 注意力的 K、V | 每个头各一份 | **GQA**（grouped-query attention，分组查询注意力，[第 6 节](#6-kv-cache-和-gqa)），几个头共用一份 | 生成时 KV Cache 小几倍 |
+| 归一化 | LayerNorm（[神经网络基础第 10 节](/deep-learning/nn-basics/#10-归一化)） | **RMSNorm**（[第 4 节](#4-rmsnorm)） | 更简单、更快，效果相当 |
+| 位置信息 | 学出来的位置表，加在输入上 | **RoPE**（rotary position embedding，旋转位置编码，[第 5 节](#5-rope旋转位置编码)），在注意力里旋转 Q 和 K | 注意力只依赖相对位置；不受位置表长度限制 |
+| MLP | $$d \to 4d \to d$$，GELU（[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-常用激活函数)） | **SwiGLU**（[第 6 节](#6-swiglu)），三个矩阵、带门控 | 同样参数量下效果更好 |
+| 注意力的 K、V | 每个头各一份 | **GQA**（grouped-query attention，分组查询注意力，[第 7 节](#7-kv-cache-和-gqa)），几个头共用一份 | 生成时 KV Cache 小几倍 |
 | 偏置 | 线性层和 LayerNorm 都有 | **全部去掉** | 训练更稳定，参数更少 |
 
-本文逐个讲这五处：旧做法有什么问题，新做法的公式和直观含义，代码怎么写，然后在 GPT-2 的代码上只改这一处。生成时必不可少的 **KV Cache**（缓存已经算过的 K、V）也在这里一起讲原理和实现（[第 6.1 节](#61-kv-cache生成时不重复计算)），因为 GQA 就是为了缩小它而设计的；它的显存账和系统层面的优化见[高效推理篇](/deep-learning/efficient-inference/#2-kv-cache)。实现和 Hugging Face 的 `LlamaForCausalLM` 使用相同的参数名，能直接加载真实的 Llama 结构模型。
+本文逐个讲这五处：旧做法有什么问题，新做法的公式和直观含义，代码怎么写，然后在 GPT-2 的代码上只改这一处。生成时必不可少的 **KV Cache**（缓存已经算过的 K、V）也在这里一起讲原理和实现（[第 7.1 节](#71-kv-cache生成时不重复计算)），因为 GQA 就是为了缩小它而设计的；它的显存账和系统层面的优化见[高效推理篇](/deep-learning/efficient-inference/#2-kv-cache)。实现和 Hugging Face 的 `LlamaForCausalLM` 使用相同的参数名，能直接加载真实的 Llama 结构模型。
 
 ## 参考资料
 
@@ -44,9 +44,20 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 - <a id="ref-5"></a>**[5] SwiGLU 和 RMSNorm**：Noam Shazeer. *GLU Variants Improve Transformer*. 2020. [arXiv:2002.05202](https://arxiv.org/abs/2002.05202)；Biao Zhang, Rico Sennrich. *Root Mean Square Layer Normalization*. NeurIPS 2019. [arXiv:1910.07467](https://arxiv.org/abs/1910.07467)。
 - <a id="ref-6"></a>**[6] 参考实现**：Hugging Face transformers 的 [`modeling_llama.py`](https://github.com/huggingface/transformers/blob/main/src/transformers/models/llama/modeling_llama.py)，以及 Meta 的 [llama](https://github.com/meta-llama/llama/blob/main/llama/model.py) 仓库。
 
-## 背景
+## 0. 全文路线
 
-本节介绍后文用到的基础知识和基本概念。
+| 节 | 内容 | 要点 |
+|---|---|---|
+| 1 | 背景 | 为什么不直接用 GPT-2 的结构；几代模型的配置 |
+| 2 | 符号约定 | |
+| 3 | 整体结构 | 一个 block 的前后对比；参数名和 Hugging Face 一致 |
+| 4 | RMSNorm | 只除以均方根，不减均值 |
+| 5 | RoPE | 旋转 Q 和 K；内积只依赖相对位置；两种维度配对方式 |
+| 6 | SwiGLU | 门控 MLP，隐藏宽度取 $$8d/3$$ 使参数量不变 |
+| 7 | KV Cache 和 GQA | 生成时缓存 K、V；GQA 让几个头共用 K、V，缓存小几倍 |
+| 8 | 完整模型和真实权重 | 和 Hugging Face 逐位一致；加载 SmolLM2-135M |
+| 9 | 实验 | 逐项替换；长度外推；KV Cache 的速度 |
+| 10–12 | 总结、自检、要点回顾 | |
 
 ### 前置知识
 
@@ -55,13 +66,19 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 - **LayerNorm、GELU 等激活函数**：见 [神经网络基础](/deep-learning/nn-basics/)第 [10](/deep-learning/nn-basics/#10-归一化) 节；那里也简单提到了 RMSNorm 和 GEGLU。
 - **二维旋转矩阵**：把平面上的向量逆时针转 $$\theta$$ 角，是乘以 $$\begin{pmatrix}\cos\theta & -\sin\theta\\ \sin\theta & \cos\theta\end{pmatrix}$$。旋转不改变向量长度，两个向量各转一个角度后，内积只取决于转角之差。RoPE 就建立在这一点上。
 
-### 为什么不直接用 GPT-2 的结构
+## 1. 背景
+
+### 1.1 改动从哪里来
 
 GPT-2 之后，GPT-3（2020）几乎没改结构，只是放大。改动来自之后几年各家模型的经验：PaLM（Google 2022 年的 5400 亿参数模型）用了 SwiGLU 和去掉偏置，GPT-NeoX 和 GPT-J（EleutherAI 的开源 GPT 复现）用了 RoPE，T5 和 Gopher（Google、DeepMind 的模型）用了 RMSNorm。Llama 1 的论文 [[1]](#ref-1) 把这些经过验证的改动集中到一起，并且公开了权重，此后这套结构就成了开源模型的默认选择。
 
+### 1.2 推理成本和 KV Cache
+
 Llama 的另一个出发点是**推理成本**。Chinchilla（DeepMind 2022 年关于模型和数据配比的研究）的结论是“给定训练算力，模型参数和数据量应按约 1:20 分配”（[LLM 基础第 7 节](/deep-learning/llm-basics/#7-scaling-law模型和数据该多大)），但模型训练一次、要被调用无数次，小模型推理更便宜。Llama 因此用远超 Chinchilla 比例的数据训练较小的模型：7B 模型训练了 1 万亿 token，Llama 3 的 8B 模型训练了超过 15 万亿 token。推理成本成为主要矛盾之后，KV Cache 的大小就很重要（推理为什么受显存限制，见[高效推理篇的背景部分](/deep-learning/efficient-inference/#为什么-decode-卡在显存带宽上)），这是 GQA 出现的原因。
 
-几代模型的配置：
+### 1.3 几代模型的配置
+
+下面是几代模型的配置：
 
 | 模型 | 参数量 | $$L$$ | $$d$$ | 头数 $$h$$ | K/V 头数 $$h_{kv}$$ | MLP 隐藏宽度 | 词表 | 上下文 | RoPE 的 $$\theta$$ |
 |---|---|---|---|---|---|---|---|---|---|
@@ -70,67 +87,13 @@ Llama 的另一个出发点是**推理成本**。Chinchilla（DeepMind 2022 年�
 | Llama 2 7B | 67.4 亿 | 32 | 4096 | 32 | 32 | 11008 | 32000 | 4096 | 10000 |
 | Llama 3 8B | 80.3 亿 | 32 | 4096 | 32 | 8 | 14336 | 128256 | 8192 | 500000 |
 
-SmolLM2-135M 是 Hugging Face 训练的一个 Llama 结构小模型，大小和 GPT-2 small 相当，本文用它检验实现是否正确（[第 7 节](#7-完整模型和真实权重)）。表中的参数量都是用本文的代码在这些配置上数出来的，和官方数字一致。
+SmolLM2-135M 是 Hugging Face 训练的一个 Llama 结构小模型，大小和 GPT-2 small 相当，本文用它检验实现是否正确（[第 8 节](#8-完整模型和真实权重)）。表中的参数量都是用本文的代码在这些配置上数出来的，和官方数字一致。
 
-### 数值示例：Llama 3 8B 一次前向的张量形状
+### 1.4 读完应该知道什么
 
-batch $$B = 1$$、序列长度 $$T = 8$$：
+读完本文应该知道：Llama 相对 GPT-2 的五处改动各自解决什么问题，公式和代码怎么写，以及它们怎样拼成一个能加载真实权重的模型。后面先看整体结构（[第 3 节](#3-整体结构)），再依次讲 RMSNorm（[第 4 节](#4-rmsnorm)）、RoPE（[第 5 节](#5-rope旋转位置编码)）、SwiGLU（[第 6 节](#6-swiglu)）、KV Cache 和 GQA（[第 7 节](#7-kv-cache-和-gqa)），最后拼成完整模型并和 Hugging Face 对齐（[第 8 节](#8-完整模型和真实权重)），在小数据上做逐项替换的实验（[第 9 节](#9-实验在-tiny-shakespeare-上从-gpt-2-逐项换成-llama)）。
 
-| 步骤 | 张量 | 形状 |
-|---|---|---|
-| 输入 token | `idx` | `[1, 8]` |
-| token embedding（没有位置 embedding） | `x` | `[1, 8, 4096]` |
-| Q，32 个头，每头 128 维 | `q` | `[1, 32, 8, 128]` |
-| K、V，只有 8 个头 | `k`, `v` | `[1, 8, 8, 128]` |
-| K、V 复制给 32 个查询头用 | `k`, `v` | `[1, 32, 8, 128]` |
-| RoPE 旋转 Q 和 K | `q`, `k` | 形状不变 |
-| 注意力输出，拼回来 | `y` | `[1, 8, 4096]` |
-| SwiGLU 的中间层（两路相乘） | `h` | `[1, 8, 14336]` |
-| 32 个 block 之后 | `x` | `[1, 8, 4096]` |
-| 输出 logits | `logits` | `[1, 8, 128256]` |
-
-和 [GPT-2 的形状表](/deep-learning/gpt2-from-scratch/#3-整体结构)相比，只有 K、V 的头数和 MLP 的宽度不同，位置信息不再加到输入上。
-
-### 一个可以运行的最小例子：RoPE 只看相对位置
-
-RoPE 把位置 $$m$$ 处的向量按 $$m$$ 的倍数旋转。下面验证“查询在位置 $$m$$、键在位置 $$n$$ 时，旋转后的内积只依赖 $$n - m$$”：
-
-```python
-import torch
-
-def rope(x, m, theta=10000.0):
-    """把 x 的第 i 维和第 i + d/2 维看成一对，旋转 m * theta^(-2i/d) 弧度。"""
-    d = x.shape[-1]
-    ang = m * theta ** (-torch.arange(0, d, 2).float() / d)    # 每一对的转角
-    cos, sin = ang.cos(), ang.sin()
-    x1, x2 = x[: d // 2], x[d // 2:]
-    return torch.cat([x1 * cos - x2 * sin, x1 * sin + x2 * cos])
-
-torch.manual_seed(0)
-q, k = torch.randn(64), torch.randn(64)
-print(rope(q, 5) @ rope(k, 2))        # n - m = -3
-print(rope(q, 105) @ rope(k, 102))    # n - m = -3，结果相同
-print(rope(q, 2) @ rope(k, 5))        # n - m = 3，结果不同
-print(q.norm(), rope(q, 77).norm())   # 旋转不改变长度
-```
-
-前两行相同（本文代码给出 −4.39186 和 −4.39188，差别来自浮点误差），第三行不同：注意力分数只依赖两个 token 之间的距离和方向，与它们在序列中的绝对位置无关。
-
-## 0. 全文路线
-
-| 节 | 内容 | 要点 |
-|---|---|---|
-| 1 | 符号约定 | |
-| 2 | 整体结构 | 一个 block 的前后对比；参数名和 Hugging Face 一致 |
-| 3 | RMSNorm | 只除以均方根，不减均值 |
-| 4 | RoPE | 旋转 Q 和 K；内积只依赖相对位置；两种维度配对方式 |
-| 5 | SwiGLU | 门控 MLP，隐藏宽度取 $$8d/3$$ 使参数量不变 |
-| 6 | KV Cache 和 GQA | 生成时缓存 K、V；GQA 让几个头共用 K、V，缓存小几倍 |
-| 7 | 完整模型和真实权重 | 和 Hugging Face 逐位一致；加载 SmolLM2-135M |
-| 8 | 实验 | 逐项替换；长度外推；KV Cache 的速度 |
-| 9–11 | 总结、自检、要点回顾 | |
-
-## 1. 符号约定
+## 2. 符号约定
 
 | 公式符号 | 含义 | 代码变量 | shape |
 |---|---|---|---|
@@ -147,7 +110,7 @@ print(q.norm(), rope(q, 77).norm())   # 旋转不改变长度
 | $$q_m$$, $$k_n$$ | 某个头在位置 $$m$$ 的查询、位置 $$n$$ 的键 | `q`, `k` | `[B, h, T, d_h]`、`[B, h_kv, T, d_h]` |
 | $$g$$ | RMSNorm 的缩放参数 | `weight` | `[d]` |
 
-## 2. 整体结构
+## 3. 整体结构
 
 Llama 的前向和 GPT-2 一样分四步：查 embedding，过 $$L$$ 个 block，最后一个归一化，乘以输出矩阵得到 logits（见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)）。一个 block 内部：
 
@@ -217,7 +180,26 @@ $$
 
 K、V 的投影只有 $$h_{kv} d_h = 8 \times 128 = 1024$$ 行，这就是 GQA。
 
-## 3. RMSNorm
+#### 数值示例：Llama 3 8B 一次前向的张量形状
+
+batch $$B = 1$$、序列长度 $$T = 8$$：
+
+| 步骤 | 张量 | 形状 |
+|---|---|---|
+| 输入 token | `idx` | `[1, 8]` |
+| token embedding（没有位置 embedding） | `x` | `[1, 8, 4096]` |
+| Q，32 个头，每头 128 维 | `q` | `[1, 32, 8, 128]` |
+| K、V，只有 8 个头 | `k`, `v` | `[1, 8, 8, 128]` |
+| K、V 复制给 32 个查询头用 | `k`, `v` | `[1, 32, 8, 128]` |
+| RoPE 旋转 Q 和 K | `q`, `k` | 形状不变 |
+| 注意力输出，拼回来 | `y` | `[1, 8, 4096]` |
+| SwiGLU 的中间层（两路相乘） | `h` | `[1, 8, 14336]` |
+| 32 个 block 之后 | `x` | `[1, 8, 4096]` |
+| 输出 logits | `logits` | `[1, 8, 128256]` |
+
+和 [GPT-2 的形状表](/deep-learning/gpt2-from-scratch/#3-整体结构)相比，只有 K、V 的头数和 MLP 的宽度不同，位置信息不再加到输入上。
+
+## 4. RMSNorm
 
 **为什么要归一化。** 残差流是逐层累加的，不同 token、不同层的向量大小可能差很多。子层（注意力、MLP）如果直接吃这样的输入，有的位置分数过大、softmax 饱和，有的位置信号太弱，训练不稳定。pre-LN 结构在每个子层的入口先把向量“标准化”到固定的尺度，子层看到的输入大小总是差不多，学习率也就更好设（归一化的一般讨论见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-归一化)）。
 
@@ -258,16 +240,16 @@ class RMSNorm(nn.Module):
 > 2. **$$\epsilon$$ 要和 checkpoint 一致。** Llama 1 用 $$10^{-6}$$，Llama 2/3 和 SmolLM2 用 $$10^{-5}$$；加载权重时从配置里读，不要写死。
 > 3. **`weight` 初始化为 1，不是随机数**，否则一开始每一维被随机缩放。
 
-## 4. RoPE：旋转位置编码
+## 5. RoPE：旋转位置编码
 
-### 4.1 学出来的位置表有什么问题
+### 5.1 学出来的位置表有什么问题
 
 GPT-2 给每个位置学一个向量 $$W_P[m]$$，加到 token embedding 上（[GPT-2 式 (1)](/deep-learning/gpt2-from-scratch/#eq-1)）。它有两个问题：
 
 1. **长度固定。** 表只有 1024 行，位置 1024 及以后没有向量可用，模型根本不能处理更长的输入。
 2. **编码的是绝对位置。** 但语言里重要的往往是相对位置：“前一个词是什么”比“这是第 517 个词”有用得多。用绝对位置时，“相隔 3 个词”这个关系在每个位置都要重新学一遍。
 
-### 4.2 二维情形：旋转让内积只依赖相对位置
+### 5.2 二维情形：旋转让内积只依赖相对位置
 
 注意力分数是查询和键的内积 $$q_m^\top k_n$$。RoPE 的想法是：**不给输入加位置向量，而是把位置 $$m$$ 的查询和键按 $$m$$ 的倍数旋转。** 先看二维，把位置 $$m$$ 的向量逆时针旋转 $$m\omega$$ 角：
 
@@ -291,7 +273,7 @@ $$
 - 旋转不改变向量长度，不会像加位置向量那样改变 token 表示本身的大小；
 - 没有要学的参数，也没有长度上限，任何位置都能算出 $$R_m$$。
 
-### 4.3 高维：每一对维度一个频率
+### 5.3 高维：每一对维度一个频率
 
 每个头的 $$d_h$$ 维向量被分成 $$d_h/2$$ 对，第 $$i$$ 对按频率 $$\omega_i$$ 旋转：
 
@@ -337,7 +319,34 @@ $$\omega_0 = 1$$，每个位置转 1 弧度，转得最快；$$\omega_{d_h/2-1} 
 <figcaption>RoPE 把每个头的向量分成 d_h/2 对，每对是一个二维平面上的向量，按位置旋转，不同的对转速不同。</figcaption>
 </figure>
 
-### 4.4 代码：两种维度配对方式
+### 5.4 代码：两种维度配对方式
+
+#### 最小版本：RoPE 只看相对位置
+
+RoPE 把位置 $$m$$ 处的向量按 $$m$$ 的倍数旋转。下面验证“查询在位置 $$m$$、键在位置 $$n$$ 时，旋转后的内积只依赖 $$n - m$$”：
+
+```python
+import torch
+
+def rope(x, m, theta=10000.0):
+    """把 x 的第 i 维和第 i + d/2 维看成一对，旋转 m * theta^(-2i/d) 弧度。"""
+    d = x.shape[-1]
+    ang = m * theta ** (-torch.arange(0, d, 2).float() / d)    # 每一对的转角
+    cos, sin = ang.cos(), ang.sin()
+    x1, x2 = x[: d // 2], x[d // 2:]
+    return torch.cat([x1 * cos - x2 * sin, x1 * sin + x2 * cos])
+
+torch.manual_seed(0)
+q, k = torch.randn(64), torch.randn(64)
+print(rope(q, 5) @ rope(k, 2))        # n - m = -3
+print(rope(q, 105) @ rope(k, 102))    # n - m = -3，结果相同
+print(rope(q, 2) @ rope(k, 5))        # n - m = 3，结果不同
+print(q.norm(), rope(q, 77).norm())   # 旋转不改变长度
+```
+
+前两行相同（本文代码给出 −4.39186 和 −4.39188，差别来自浮点误差），第三行不同：注意力分数只依赖两个 token 之间的距离和方向，与它们在序列中的绝对位置无关。
+
+#### 用向量运算实现
 
 实现时不需要构造旋转矩阵。第 $$i$$ 对 $$(x_a, x_b)$$ 旋转 $$\phi$$ 角，就是 $$(x_a\cos\phi - x_b\sin\phi,\; x_a\sin\phi + x_b\cos\phi)$$。把所有对写成向量运算：
 
@@ -378,20 +387,20 @@ v = self.v_proj(x).view(B, T, self.h_kv, self.hd).transpose(1, 2)
 q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)              # v 不旋转
 ```
 
-### 4.5 基数 $$\theta$$ 和更长的上下文
+### 5.5 基数 $$\theta$$ 和更长的上下文
 
 最慢那一对的周期约为 $$2\pi\theta$$ 个位置。$$\theta = 10000$$ 时约 6 万，对 2K 到 4K 的上下文足够；Llama 3 要支持更长的上下文，把 $$\theta$$ 提高到 500000，让慢的那几对转得更慢，在很长的距离上转角仍然能区分。要把训练好的模型扩展到更长的上下文，常用的办法也是调整这些频率（位置插值、NTK 缩放、YaRN 等，都是按不同规则把频率调慢，让训练时见过的转角范围覆盖更长的距离），再用长文本继续训练一小段；Llama 3.1 用这类方法把上下文扩展到了 128K。
 
-RoPE 虽然能算出任意位置的旋转，但**模型没有在超过训练长度的位置上训练过**，直接用更长的输入效果会变差，[第 8.2 节](#82-长度外推)的实验能看到这一点。“能运行”和“能外推”是两回事。
+RoPE 虽然能算出任意位置的旋转，但**模型没有在超过训练长度的位置上训练过**，直接用更长的输入效果会变差，[第 9.2 节](#92-长度外推)的实验能看到这一点。“能运行”和“能外推”是两回事。
 
 > **易错点**
 >
 > 1. **只旋转 Q 和 K，不旋转 V。** 位置信息只需要进入注意力分数；V 是被加权求和的内容。
 > 2. **两种配对方式不能混用。** 用相邻配对的代码加载 Hugging Face 的权重（或者反过来），形状完全对得上，不会报错，输出却是错的。
-> 3. **用 KV Cache 生成时，新 token 的位置是 `start_pos`，不是 0。** 每一步只输入一个 token，如果每步都从位置 0 算转角，所有新 token 都被当成第一个 token（[第 6.1 节](#61-kv-cache生成时不重复计算)）。
+> 3. **用 KV Cache 生成时，新 token 的位置是 `start_pos`，不是 0。** 每一步只输入一个 token，如果每步都从位置 0 算转角，所有新 token 都被当成第一个 token（[第 7.1 节](#71-kv-cache生成时不重复计算)）。
 > 4. **在分头之后做旋转。** 旋转作用在每个头的 $$d_h$$ 维上，不是整个 $$d$$ 维。
 
-## 5. SwiGLU
+## 6. SwiGLU
 
 [神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-常用激活函数)介绍过 GLU 门控和 SiLU 激活，Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）用的 GEGLU 也是同一类结构；这里讲 Llama 用的 SwiGLU。
 
@@ -425,9 +434,9 @@ class MLP(nn.Module):
 > 1. **`gate_proj` 和 `up_proj` 不能交换。** $$\mathrm{silu}$$ 只作用在 `gate_proj` 的输出上；加载权重时两个矩阵形状相同，弄反了不会报错。
 > 2. **比较结构时要让参数量相同。** 直接把 GELU MLP 换成隐藏宽度 $$4d$$ 的 SwiGLU，参数量多了一半，效果变好不能说明门控本身更好。
 
-## 6. KV Cache 和 GQA
+## 7. KV Cache 和 GQA
 
-### 6.1 KV Cache：生成时不重复计算
+### 7.1 KV Cache：生成时不重复计算
 
 本节讲 KV Cache 的原理和实现。它在推理服务里占多少显存、怎样分页管理和复用，见[高效推理篇第 2 节](/deep-learning/efficient-inference/#2-kv-cache)和[第 4 节](/deep-learning/efficient-inference/#4-批处理和显存管理)。
 
@@ -465,11 +474,11 @@ def forward(self, x, cos, sin, start_pos=0, use_cache=False):
 
 代码里有三处要和缓存对齐：
 
-1. **RoPE 的位置。** 新 token 的转角从 `start_pos` 开始算（[第 7.2 节](#72-模型主体)的 `rope_cos_sin(T, …, start_pos)`），而不是从 0 开始；否则每个新 token 都被当成序列的第一个 token。
+1. **RoPE 的位置。** 新 token 的转角从 `start_pos` 开始算（[第 8.2 节](#82-模型主体)的 `rope_cos_sin(T, …, start_pos)`），而不是从 0 开始；否则每个新 token 都被当成序列的第一个 token。
 2. **掩码按右下角对齐。** 这一步有 $$T$$ 个查询、$$S$$ 个键（$$S$$ 包括缓存），第 $$t$$ 个查询（$$t = 0, \dots, T-1$$）在整条序列里的位置是 $$S - T + t$$，能看到位置 $$\le S - T + t$$ 的键。所以掩码是 $$T \times S$$ 的下三角、对角线向右偏移 $$S - T$$，即 `tril(S - T)`。例如 $$S = 5$$、$$T = 2$$ 时两行分别是 `1 1 1 1 0` 和 `1 1 1 1 1`。`is_causal=True` 按左上角对齐，只在 $$T = S$$ 时正确；decode 时 $$T = 1$$，新 token 能看到全部缓存，也可以不加掩码。
-3. **缓存从哪里开始。** `start_pos == 0` 时把缓存整个替换掉，这样每次新的生成都从空缓存开始；之后每一步 `start_pos` 加上这一步输入的 token 数（[第 7.2 节](#72-模型主体)的 `generate`）。
+3. **缓存从哪里开始。** `start_pos == 0` 时把缓存整个替换掉，这样每次新的生成都从空缓存开始；之后每一步 `start_pos` 加上这一步输入的 token 数（[第 8.2 节](#82-模型主体)的 `generate`）。
 
-生成 $$n$$ 个 token，不用缓存要做 $$1 + 2 + \dots + n = O(n^2)$$ 个 token 的前向；用缓存每步只算 1 个 token，共 $$O(n)$$ 个（注意力本身每步仍要读整个缓存）。[第 7.3 节](#73-检验和-hugging-face-逐位一致)检查了用和不用缓存的生成结果完全相同，[第 8.3 节](#83-kv-cache-的速度)测了速度。代价是显存：**每个 token 在每一层都要存一份 K 和一份 V**，
+生成 $$n$$ 个 token，不用缓存要做 $$1 + 2 + \dots + n = O(n^2)$$ 个 token 的前向；用缓存每步只算 1 个 token，共 $$O(n)$$ 个（注意力本身每步仍要读整个缓存）。[第 8.3 节](#83-检验和-hugging-face-逐位一致)检查了用和不用缓存的生成结果完全相同，[第 9.3 节](#93-kv-cache-的速度)测了速度。代价是显存：**每个 token 在每一层都要存一份 K 和一份 V**，
 
 <span id="eq-7"></span>
 
@@ -480,10 +489,10 @@ $$
 
 > **易错点**
 >
-> 1. **RoPE 位置或掩码写错时，模型照样能输出**，只是结果变差，很难从样本上看出来。检查的办法是用和不用缓存各贪心生成一段，两者必须逐个 token 相同（[第 7.3 节](#73-检验和-hugging-face-逐位一致)）。
-> 2. **缓存按 $$h_{kv}$$ 个头存。** 如果先把 K、V 复制给所有查询头（[第 6.2 节](#62-mhamqagqa)）再存进缓存，结果不变，但缓存大了 $$h/h_{kv}$$ 倍，GQA 就白做了。
+> 1. **RoPE 位置或掩码写错时，模型照样能输出**，只是结果变差，很难从样本上看出来。检查的办法是用和不用缓存各贪心生成一段，两者必须逐个 token 相同（[第 8.3 节](#83-检验和-hugging-face-逐位一致)）。
+> 2. **缓存按 $$h_{kv}$$ 个头存。** 如果先把 K、V 复制给所有查询头（[第 7.2 节](#72-mhamqagqa)）再存进缓存，结果不变，但缓存大了 $$h/h_{kv}$$ 倍，GQA 就白做了。
 
-### 6.2 MHA、MQA、GQA
+### 7.2 MHA、MQA、GQA
 
 按式 (7) 算，bf16 下每个 token 的 KV Cache：
 
@@ -545,9 +554,9 @@ v = v.repeat_interleave(rep, dim=1)
 >
 > 1. **`repeat_interleave` 和 `repeat` 不一样。** 前者得到 $$k_0, k_0, k_1, k_1$$（K/V 头 $$j$$ 服务查询头 $$j \cdot \text{rep}$$ 到 $$(j+1)\cdot\text{rep}-1$$），后者得到 $$k_0, k_1, k_0, k_1$$。Hugging Face 的 checkpoint 按前者训练，用后者形状相同、结果错误。
 
-## 7. 完整模型和真实权重
+## 8. 完整模型和真实权重
 
-### 7.1 其余的小改动
+### 8.1 其余的小改动
 
 - **去掉偏置。** 所有线性层都没有偏置，RMSNorm 也没有。偏置在大模型里作用很小：每个子层的输入都先经过归一化，输出又加回宽度上千的残差流，一个常数平移很容易被其他参数吸收。PaLM 报告去掉偏置让大模型训练更稳定，参数也少一点。
 - **输出层是否和 embedding 共享。** Llama 的 7B 及以上不共享（词表 128K 时，共享能省的参数只占总量的 6%，不共享更灵活）；SmolLM2 这类小模型仍然共享，因为 embedding 占小模型参数的比例很大（SmolLM2-135M 里约 21%）。
@@ -555,7 +564,7 @@ v = v.repeat_interleave(rep, dim=1)
 - **上下文变长**：2048（Llama 1）、4096（Llama 2）、8192（Llama 3）、128K（Llama 3.1）。
 - **训练配方基本不变**：AdamW（[神经网络基础第 6 节](/deep-learning/nn-basics/#6-优化器与学习率)）$$(0.9, 0.95)$$、权重衰减 0.1、预热加余弦、梯度裁剪 1.0，和 [GPT-2 篇第 9.1 节](/deep-learning/gpt2-from-scratch/#91-训练配方)相同。
 
-### 7.2 模型主体
+### 8.2 模型主体
 
 ```python
 class Llama(nn.Module):
@@ -600,7 +609,7 @@ def generate(self, idx, max_new_tokens, temperature=1.0, top_k=None):
     return out
 ```
 
-### 7.3 检验：和 Hugging Face 逐位一致
+### 8.3 检验：和 Hugging Face 逐位一致
 
 参数名和 Hugging Face 相同，加载权重就是 `load_state_dict`，不需要任何转置或改名：
 
@@ -649,9 +658,9 @@ liked to be alone, while others wanted to be with friends.
 
 同一台机器上生成 200 个 token：用 KV Cache 2.3 秒，不用 8.6 秒。
 
-## 8. 实验：在 Tiny Shakespeare 上从 GPT-2 逐项换成 Llama
+## 9. 实验：在 Tiny Shakespeare 上从 GPT-2 逐项换成 Llama
 
-### 8.1 逐项替换
+### 9.1 逐项替换
 
 数据、分词器和训练配方与 [GPT-2 篇第 12 节](/deep-learning/gpt2-from-scratch/#12-实验在-tiny-shakespeare-上训练小-gpt)相同（BPE-1024，batch 32 × 128，随机窗口，dropout 0.2，AdamW，峰值学习率 $$10^{-3}$$，余弦衰减到 $$10^{-4}$$），只是总步数从 2000 减到 600、预热从 100 步改为 50 步；模型 6 层、$$d = 192$$、6 个头，输出层不共享。从 GPT-2 出发，每一行在上一行的基础上多换一处，各训练 600 步（CPU 上每个约 6 分钟），报告整个验证集上的损失：
 
@@ -674,7 +683,7 @@ GPT-2 和最后一行各用另一个随机种子重跑了一次，第 600 步分
 
 这个实验的规模很小（300 万参数、600 步），能说明的是“每一处改动在这里都有效或无害，并且方向和文献一致”。各项改动在几十亿参数的模型上的收益要小得多，不能把这里的数字直接外推到大模型上；Llama 选择这套结构，依据的是各家在大模型上反复验证的结果。
 
-### 8.2 长度外推
+### 9.2 长度外推
 
 两个模型都只在长度 128 的窗口上训练过。用不同长度的窗口评估验证损失：
 
@@ -684,10 +693,10 @@ GPT-2 和最后一行各用另一个随机种子重跑了一次，第 600 步分
 | RoPE（“+ RoPE” 一行） | 3.665 | **3.651** | 3.709 | 3.900 |
 
 1. 学出来的位置表只有 128 行，位置 128 及以后没有向量，模型根本无法处理更长的输入。
-2. RoPE 可以处理任意长度，但**超过训练长度后损失变差**：256 时比 128 高 0.06，512 时高 0.25。更长的上下文本来应该让预测更准，这里却更差，因为注意力从没见过这么大的相对距离，那些转角组合对模型来说是陌生的。这就是 [第 4.5 节](#45-基数-theta-和更长的上下文) 说的“能运行不等于能外推”，也是长上下文模型都要在长文本上继续训练、并调整 RoPE 频率的原因。
+2. RoPE 可以处理任意长度，但**超过训练长度后损失变差**：256 时比 128 高 0.06，512 时高 0.25。更长的上下文本来应该让预测更准，这里却更差，因为注意力从没见过这么大的相对距离，那些转角组合对模型来说是陌生的。这就是 [第 5.5 节](#55-基数-theta-和更长的上下文) 说的“能运行不等于能外推”，也是长上下文模型都要在长文本上继续训练、并调整 RoPE 频率的原因。
 3. 窗口 64 比 128 略差，是因为每个位置能看到的上文更短。
 
-### 8.3 KV Cache 的速度
+### 9.3 KV Cache 的速度
 
 一个随机初始化的 3400 万参数模型（8 层、$$d = 512$$、8 个头，词表 8192），从 16 个 token 的提示开始贪心生成 512 个 token，CPU：
 
@@ -699,9 +708,9 @@ GPT-2 和最后一行各用另一个随机种子重跑了一次，第 600 步分
 
 1. **KV Cache 快 7.8 倍**（29.24 / 3.73），而且生成越长差距越大：不用缓存时第 $$n$$ 步要算 $$n$$ 个 token，用缓存时只算 1 个。
 2. **GQA 的缓存小 4 倍**，速度也略快（K、V 的投影更小，每步读的缓存也更少）。在 GPU 上 decode 主要受显存带宽限制，缓存小带来的加速比 CPU 上更明显。
-3. 这里是随机初始化的模型，只测速度。真实模型上的结果见 [第 7.3 节](#73-检验和-hugging-face-逐位一致)：SmolLM2-135M 生成 200 个 token，用缓存 2.3 秒，不用 8.6 秒。
+3. 这里是随机初始化的模型，只测速度。真实模型上的结果见 [第 8.3 节](#83-检验和-hugging-face-逐位一致)：SmolLM2-135M 生成 200 个 token，用缓存 2.3 秒，不用 8.6 秒。
 
-## 9. 总结
+## 10. 总结
 
 | 改动 | 公式或做法 | 代码要点 | 主要收益 |
 |---|---|---|---|
@@ -712,7 +721,7 @@ GPT-2 和最后一行各用另一个随机种子重跑了一次，第 600 步分
 | GQA | $$h$$ 个查询头分 $$h_{kv}$$ 组共用 K、V | K、V 投影只有 $$h_{kv} d_h$$ 维；`repeat_interleave` | 缓存小 $$h/h_{kv}$$ 倍，[式 (7)](#eq-7) |
 | 其余 | 去掉偏置；大模型不共享输出层；更大的词表和更长的上下文 | 参数名和 Hugging Face 一致，直接加载 | |
 
-## 10. 自检
+## 11. 自检
 
 1. Llama 相对 GPT-2 改了哪五处？哪些地方没有变？
 2. RMSNorm 和 LayerNorm 的区别是什么？为什么平方和要在 fp32 里算？
@@ -749,7 +758,7 @@ GPT-2 和最后一行各用另一个随机种子重跑了一次，第 600 步分
 
 </details>
 
-## 11. 要点回顾
+## 12. 要点回顾
 
 - Llama 相对 GPT-2 只改了五处：**RMSNorm**、**RoPE**、**SwiGLU**、**GQA**、**去掉偏置**；pre-norm 残差结构、因果注意力和训练配方都不变。
 - RMSNorm 只除以均方根（[式 (2)](#eq-2)），在 fp32 里算。
