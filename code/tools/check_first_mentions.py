@@ -32,6 +32,10 @@ SHORT = {
     "gpt2-to-llama": "Llama 篇", "large-scale-training": "大规模训练", "efficient-inference": "高效推理", "sft-dpo": "SFT 和 DPO 篇", "grpo": "GRPO 篇", "metrics": "评测指标篇", "moe": "MoE 篇", "llava": "LLaVA 篇", "3d-basics": "三维基础篇", "3d-animation": "三维动画篇", "nerf": "NeRF 篇", "triplane": "Triplane 篇", "3dgs": "3DGS 篇",
     "3dgen-overview": "三维生成全景篇",
     "3dgen-mesh": "从场到 mesh 篇",
+    "3dgen-vecset": "Vecset 篇",
+    "3dgen-sparse": "稀疏体素篇",
+    "3dgen-texture-mv": "多视角贴图篇",
+    "3dgen-pbr": "PBR 篇",
 }
 SKIP_POSTS = {"glossary", "generative-models", "ddpm-code-01"}
 

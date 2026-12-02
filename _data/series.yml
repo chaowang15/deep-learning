@@ -110,6 +110,10 @@
   posts:
     - /3dgen-overview/
     - /3dgen-mesh/
+    - /3dgen-vecset/
+    - /3dgen-sparse/
+    - /3dgen-texture-mv/
+    - /3dgen-pbr/
 
 - name: "工程专题"
   name_en: "Engineering"

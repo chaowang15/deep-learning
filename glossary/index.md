@@ -235,7 +235,26 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **DMTet** | Deep Marching Tetrahedra | 可形变的四面体网格加 Marching Tetrahedra：没有歧义、顶点对 SDF 可微，用于从 SDF 可微地得到 mesh。 | [从 mesh 到训练数据，再从场回到 mesh · 5.6 可微的表面提取：DMTet](/deep-learning/3dgen-mesh/#56-可微的表面提取dmtet) |
 | **O-Voxel** |  | TRELLIS.2 的稀疏体素表示：每个体素存对偶顶点、边相交标志和材质，直接从 mesh 计算，不经过任何场，能表示开放曲面。 | [从 mesh 到训练数据，再从场回到 mesh · 7.5 O-Voxel：Flexible Dual Grid](/deep-learning/3dgen-mesh/#75-o-voxelflexible-dual-grid) |
 | **原生 3D latent** | native 3D latent | 用三维 VAE 把形状（和外观）压成 latent，再在 latent 上直接训练扩散或 flow matching 模型的三维生成方式。 | [三维生成全景 · 6.1 两阶段管线的天花板](/deep-learning/3dgen-overview/#61-两阶段管线的天花板) |
-| **vecset** | vector set latent | 把形状编码成一组不带空间坐标的 latent 向量，查询点对它做交叉注意力得到 occupancy 或 SDF。 | [三维生成全景 · 6.2 Vecset 和稀疏体素](/deep-learning/3dgen-overview/#62-vecset-和稀疏体素) |
+| **vecset** | vector set latent | 把形状编码成一组不带空间坐标的 latent 向量，查询点对它做交叉注意力得到 occupancy 或 SDF；可以看成去掉锚点坐标的核回归。 | [Vecset 路线 · 3.3 去掉坐标：交叉注意力](/deep-learning/3dgen-vecset/#33-去掉坐标交叉注意力)<br>另见 [三维生成全景 · 6.2 Vecset 和稀疏体素](/deep-learning/3dgen-overview/#62-vecset-和稀疏体素) |
+| **最远点采样** | farthest point sampling | 每次选离已选点集最远的点，选出的点在表面上分布均匀；vecset 编码器用它从点云里选查询。 | [Vecset 路线 · 4.3 编码器：谁当查询](/deep-learning/3dgen-vecset/#43-编码器谁当查询)<br>另见 [从 mesh 到训练数据，再从场回到 mesh · 4.4 表面采样：VAE 的输入](/deep-learning/3dgen-mesh/#44-表面采样vae-的输入) |
+| **MMDiT** | multimodal diffusion transformer | SD3 和 FLUX 的 DiT 结构：两种 token 各用一套权重、在注意力里拼接（双流），之后拼成一个序列共用权重（单流）。 | [Vecset 路线 · 5.3 MMDiT：双流和单流](/deep-learning/3dgen-vecset/#53-mmdit双流和单流) |
+| **DINOv2** |  | 自监督训练的 ViT，patch 特征保留局部的几何和结构，三维生成模型常用它编码条件图像。 | [Vecset 路线 · 5.5 图像条件：DINOv2 和 CLIP](/deep-learning/3dgen-vecset/#55-图像条件dinov2-和-clip) |
+| **VoxSet** |  | LATTICE 的表示：vecset 的 latent 锚定在粗体素的中心上，token 有位置，可以加 RoPE、测试时加 token。 | [Vecset 路线 · 7.3 LATTICE 的 VoxSet](/deep-learning/3dgen-vecset/#73-lattice-的-voxset) |
+| **稀疏张量** | sparse tensor | 只存表面经过的体素：一张坐标表加一张特征表；三维表面上的活跃体素数按分辨率的平方增长。 | [稀疏体素路线 · 3.1 稀疏张量：坐标加特征](/deep-learning/3dgen-sparse/#31-稀疏张量坐标加特征) |
+| **子流形稀疏卷积** | submanifold sparse convolution | 只在活跃位置上输出、只累加活跃邻居的卷积，不会让稀疏集合膨胀。 | [稀疏体素路线 · 3.2 子流形稀疏卷积](/deep-learning/3dgen-sparse/#32-子流形稀疏卷积) |
+| **space-to-channel** |  | 把 2×2×2 个相邻体素的特征拼成一个 token 的通道，token 数减到约 1/4（表面上），用于压缩稀疏体素的 token。 | [稀疏体素路线 · 3.5 space-to-channel：把空间换成通道](/deep-learning/3dgen-sparse/#35-space-to-channel把空间换成通道) |
+| **SLAT** | structured latent | TRELLIS 的表示：64³ 网格上的活跃体素，每个体素带一个局部 latent，可解码成高斯、辐射场或 mesh。 | [稀疏体素路线 · 4.1 SLAT：稀疏体素上的结构化 latent](/deep-learning/3dgen-sparse/#41-slat稀疏体素上的结构化-latent) |
+| **SC-VAE** | sparse compression VAE | TRELLIS.2 的全稀疏卷积 VAE：逐级下采样并用 space-to-channel 打包，把 1024³ 的 O-Voxel 压到 64³ 左右的稀疏 latent。 | [稀疏体素路线 · 5.3 SC-VAE：全稀疏卷积的压缩](/deep-learning/3dgen-sparse/#53-sc-vae全稀疏卷积的压缩) |
+| **UV 展开** | UV unwrapping | 把三维表面切开、摊平到二维的 [0,1]² 里，每个顶点得到一个 UV 坐标，贴图按 UV 贴回表面。 | [多视角贴图 · 3.1 UV 展开和接缝](/deep-learning/3dgen-texture-mv/#31-uv-展开和接缝) |
+| **接缝** | seam | UV 展开时切开的边：同一条三维边在贴图里出现两次，两侧的 texel 不相邻，容易出现颜色断裂。 | [多视角贴图 · 3.1 UV 展开和接缝](/deep-learning/3dgen-texture-mv/#31-uv-展开和接缝) |
+| **texel** | texture element | 贴图上的一个像素；它对应表面上的一小块区域。 | [多视角贴图 · 3.1 UV 展开和接缝](/deep-learning/3dgen-texture-mv/#31-uv-展开和接缝) |
+| **烘焙** | baking | 把多视角图像按可见性和入射角加权写回 UV 贴图的过程。 | [多视角贴图 · 3.3 反投影：从图像写回贴图](/deep-learning/3dgen-texture-mv/#33-反投影从图像写回贴图) |
+| **CCM** | canonical coordinate map | 每个像素存它对应的表面点在物体坐标系下的三维坐标，与视角无关，作多视角贴图模型的几何条件。 | [多视角贴图 · 3.6 几何条件图](/deep-learning/3dgen-texture-mv/#36-几何条件图) |
+| **PBR** | physically based rendering | 按物理规律计算表面反射的渲染方式；材质用 base color、metallic、roughness 描述，渲染器在任何光照下重新计算颜色。 | [PBR 材质 · 1.2 PBR 是什么，为什么是标准](/deep-learning/3dgen-pbr/#12-pbr-是什么为什么是标准) |
+| **BRDF** | bidirectional reflectance distribution function | 从一个方向来的光有多少被反射到另一个方向；PBR 里写成 Lambert 漫反射加微表面镜面反射。 | [PBR 材质 · 3.2 BRDF：漫反射加镜面反射](/deep-learning/3dgen-pbr/#32-brdf漫反射加镜面反射) |
+| **GGX** | Trowbridge-Reitz distribution | 微表面的法线分布函数，α = roughness²；光滑时峰又高又窄，形成小而亮的高光。 | [PBR 材质 · 3.3 法线分布 D：GGX](/deep-learning/3dgen-pbr/#33-法线分布-dggx) |
+| **金属度-粗糙度工作流** | metallic-roughness workflow | glTF 的材质参数化：base color、metallic、roughness；metallic 把 F0 从 0.04 换成 base color 并关掉漫反射。 | [PBR 材质 · 3.6 金属度-粗糙度工作流](/deep-learning/3dgen-pbr/#36-金属度-粗糙度工作流) |
+| **去光照** | delighting | 从带光照的图像里恢复物体本身的颜色；是病态问题，高光和金属处尤其困难。 | [PBR 材质 · 4.1 分解是病态的](/deep-learning/3dgen-pbr/#41-分解是病态的) |
 | **Objaverse** |  | 最大的公开三维资产数据集（约 82 万个，XL 版约 1000 万个），质量参差，需要清洗。 | [三维生成全景 · 7.1 数据：Objaverse 和清洗](/deep-learning/3dgen-overview/#71-数据objaverse-和清洗) |
 
 ## 训练与推理工程

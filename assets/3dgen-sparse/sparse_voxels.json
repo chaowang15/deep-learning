@@ -1,0 +1,276 @@
+{
+ "sphere": {
+  "levels": [
+   {
+    "n": 16,
+    "active": 968,
+    "tested": 4096,
+    "dense": 4096,
+    "frac_of_dense": 0.236328125,
+    "child_frac": null
+   },
+   {
+    "n": 32,
+    "active": 3680,
+    "tested": 7744,
+    "dense": 32768,
+    "frac_of_dense": 0.1123046875,
+    "child_frac": 0.47520661157024796
+   },
+   {
+    "n": 64,
+    "active": 14120,
+    "tested": 29440,
+    "dense": 262144,
+    "frac_of_dense": 0.053863525390625,
+    "child_frac": 0.4796195652173913
+   },
+   {
+    "n": 128,
+    "active": 57488,
+    "tested": 112960,
+    "dense": 2097152,
+    "frac_of_dense": 0.02741241455078125,
+    "child_frac": 0.5089235127478754
+   },
+   {
+    "n": 256,
+    "active": 228296,
+    "tested": 459904,
+    "dense": 16777216,
+    "frac_of_dense": 0.013607501983642578,
+    "child_frac": 0.4963992485388255
+   },
+   {
+    "n": 512,
+    "active": 910280,
+    "tested": 1826368,
+    "dense": 134217728,
+    "frac_of_dense": 0.006782114505767822,
+    "child_frac": 0.4984099590005957
+   },
+   {
+    "n": 1024,
+    "active": 3647000,
+    "tested": 7282240,
+    "dense": 1073741824,
+    "frac_of_dense": 0.00339653342962265,
+    "child_frac": 0.5008074438634267
+   }
+  ],
+  "sec": 1.0224862098693848,
+  "slope_256_1024": 1.9988663562000406
+ },
+ "torus": {
+  "levels": [
+   {
+    "n": 16,
+    "active": 432,
+    "tested": 4096,
+    "dense": 4096,
+    "frac_of_dense": 0.10546875,
+    "child_frac": null
+   },
+   {
+    "n": 32,
+    "active": 1992,
+    "tested": 3456,
+    "dense": 32768,
+    "frac_of_dense": 0.060791015625,
+    "child_frac": 0.5763888888888888
+   },
+   {
+    "n": 64,
+    "active": 7664,
+    "tested": 15936,
+    "dense": 262144,
+    "frac_of_dense": 0.02923583984375,
+    "child_frac": 0.48092369477911645
+   },
+   {
+    "n": 128,
+    "active": 30976,
+    "tested": 61312,
+    "dense": 2097152,
+    "frac_of_dense": 0.0147705078125,
+    "child_frac": 0.5052192066805845
+   },
+   {
+    "n": 256,
+    "active": 119704,
+    "tested": 247808,
+    "dense": 16777216,
+    "frac_of_dense": 0.007134914398193359,
+    "child_frac": 0.48305139462809915
+   },
+   {
+    "n": 512,
+    "active": 497816,
+    "tested": 957632,
+    "dense": 134217728,
+    "frac_of_dense": 0.0037090182304382324,
+    "child_frac": 0.5198406068301811
+   },
+   {
+    "n": 1024,
+    "active": 1971224,
+    "tested": 3982528,
+    "dense": 1073741824,
+    "frac_of_dense": 0.001835845410823822,
+    "child_frac": 0.49496802031272596
+   }
+  ],
+  "sec": 0.6254448890686035,
+  "slope_256_1024": 2.020774229684952
+ },
+ "plate": {
+  "levels": [
+   {
+    "n": 16,
+    "active": 280,
+    "tested": 4096,
+    "dense": 4096,
+    "frac_of_dense": 0.068359375,
+    "child_frac": null
+   },
+   {
+    "n": 32,
+    "active": 800,
+    "tested": 2240,
+    "dense": 32768,
+    "frac_of_dense": 0.0244140625,
+    "child_frac": 0.35714285714285715
+   },
+   {
+    "n": 64,
+    "active": 3200,
+    "tested": 6400,
+    "dense": 262144,
+    "frac_of_dense": 0.01220703125,
+    "child_frac": 0.5
+   },
+   {
+    "n": 128,
+    "active": 12168,
+    "tested": 25600,
+    "dense": 2097152,
+    "frac_of_dense": 0.005802154541015625,
+    "child_frac": 0.4753125
+   },
+   {
+    "n": 256,
+    "active": 48664,
+    "tested": 97344,
+    "dense": 16777216,
+    "frac_of_dense": 0.0029006004333496094,
+    "child_frac": 0.49991781722550954
+   },
+   {
+    "n": 512,
+    "active": 189728,
+    "tested": 389312,
+    "dense": 134217728,
+    "frac_of_dense": 0.001413583755493164,
+    "child_frac": 0.4873417721518987
+   },
+   {
+    "n": 1024,
+    "active": 758912,
+    "tested": 1517824,
+    "dense": 1073741824,
+    "frac_of_dense": 0.000706791877746582,
+    "child_frac": 0.5
+   }
+  ],
+  "sec": 0.1697089672088623,
+  "slope_256_1024": 1.9815028962588994
+ },
+ "beads": {
+  "levels": [
+   {
+    "n": 16,
+    "active": 702,
+    "tested": 4096,
+    "dense": 4096,
+    "frac_of_dense": 0.17138671875,
+    "child_frac": null
+   },
+   {
+    "n": 32,
+    "active": 1434,
+    "tested": 5616,
+    "dense": 32768,
+    "frac_of_dense": 0.04376220703125,
+    "child_frac": 0.2553418803418803
+   },
+   {
+    "n": 64,
+    "active": 3816,
+    "tested": 11472,
+    "dense": 262144,
+    "frac_of_dense": 0.014556884765625,
+    "child_frac": 0.33263598326359833
+   },
+   {
+    "n": 128,
+    "active": 12766,
+    "tested": 30528,
+    "dense": 2097152,
+    "frac_of_dense": 0.006087303161621094,
+    "child_frac": 0.41817348008385746
+   },
+   {
+    "n": 256,
+    "active": 48883,
+    "tested": 102128,
+    "dense": 16777216,
+    "frac_of_dense": 0.00291365385055542,
+    "child_frac": 0.4786444461851794
+   },
+   {
+    "n": 512,
+    "active": 193310,
+    "tested": 391064,
+    "dense": 134217728,
+    "frac_of_dense": 0.0014402717351913452,
+    "child_frac": 0.4943180655851728
+   },
+   {
+    "n": 1024,
+    "active": 771041,
+    "tested": 1546480,
+    "dense": 1073741824,
+    "frac_of_dense": 0.0007180878892540932,
+    "child_frac": 0.4985780611453106
+   }
+  ],
+  "sec": 14.615527391433716,
+  "slope_256_1024": 1.9897014223134448
+ },
+ "tokens": {
+  "sphere": {
+   "trellis_64_active": 14120,
+   "trellis2_1024_f16": 14120,
+   "trellis2_512_f16": 3680,
+   "voxels_1024": 3647000
+  },
+  "torus": {
+   "trellis_64_active": 7664,
+   "trellis2_1024_f16": 7664,
+   "trellis2_512_f16": 1992,
+   "voxels_1024": 1971224
+  },
+  "plate": {
+   "trellis_64_active": 3200,
+   "trellis2_1024_f16": 3200,
+   "trellis2_512_f16": 800,
+   "voxels_1024": 758912
+  },
+  "beads": {
+   "trellis_64_active": 3816,
+   "trellis2_1024_f16": 3816,
+   "trellis2_512_f16": 1434,
+   "voxels_1024": 771041
+  }
+ }
+}
