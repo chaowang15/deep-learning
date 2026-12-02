@@ -26,8 +26,8 @@ Many things are hard to say in words: a specific art style, a person's face, the
 
 [T2I-Adapter](/deep-learning/en/t2i-adapter/) and [ControlNet](/deep-learning/en/controlnet/) provide **spatial** conditions: the condition map is aligned with the output pixels, and it controls where things go and what shape they have. IP-Adapter provides a **content and style** condition: the reference image does not need to be aligned with the output, and it controls what the result looks like. It works like this:
 
-1. A frozen CLIP image encoder (see [the ViT and CLIP post, Section 4](/deep-learning/en/vit-clip/#sec-4)) extracts a global feature from the reference image and projects it into **4 image tokens**.
-2. In every cross-attention of the U-Net (see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#sec-12.2); for cross-attention see [the LDM post, Section 8.1](/deep-learning/en/latent-diffusion/#sec-8.1)), a **new pair of K, V projections** handles these 4 tokens. Their attention is **computed separately from the original text attention, and the two results are added**.
+1. A frozen CLIP image encoder (see [the ViT and CLIP post, Section 4](/deep-learning/en/vit-clip/#4-clip)) extracts a global feature from the reference image and projects it into **4 image tokens**.
+2. In every cross-attention of the U-Net (see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#122-u-net); for cross-attention see [the LDM post, Section 8.1](/deep-learning/en/latent-diffusion/#81-cross-attention-a-general-interface-for-conditions)), a **new pair of K, V projections** handles these 4 tokens. Their attention is **computed separately from the original text attention, and the two results are added**.
 3. Only the projection layer and the new K, V projections are trained, about **22 million parameters** in total. The U-Net and both encoders stay frozen.
 
 A trained IP-Adapter can be attached to fine-tuned versions of the same base model, and can be used together with text prompts, ControlNet and T2I-Adapter.
@@ -38,8 +38,8 @@ This post mainly follows the original IP-Adapter paper [[1]](#ref-1) and the off
 
 - <a id="ref-1"></a>**[1] Main paper**: Ye et al. *IP-Adapter: Text Compatible Image Prompt Adapter for Text-to-Image Diffusion Models*. 2023. [arxiv.org/abs/2308.06721](https://arxiv.org/abs/2308.06721). Decoupled cross-attention, the image projection, the training data and the dropout rates all come from this paper (Sections 4 and 5).
 - <a id="ref-2"></a>**[2] Official repository**: tencent-ailab/IP-Adapter [github.com/tencent-ailab/IP-Adapter](https://github.com/tencent-ailab/IP-Adapter). Training scripts and the implementations of variants such as Plus and FaceID.
-- <a id="ref-3"></a>**[3] Diffusers documentation**: Hugging Face Diffusers: IP-Adapter [huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter](https://huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter). Loading, adjusting the scale and caching embeddings in [Section 8](#sec-8).
-- <a id="ref-4"></a>**[4] Weights**: h94/IP-Adapter [huggingface.co/h94/IP-Adapter](https://huggingface.co/h94/IP-Adapter). The weight files listed in [Section 8.4](#sec-8.4).
+- <a id="ref-3"></a>**[3] Diffusers documentation**: Hugging Face Diffusers: IP-Adapter [huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter](https://huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter). Loading, adjusting the scale and caching embeddings in [Section 8](#8-using-diffusers).
+- <a id="ref-4"></a>**[4] Weights**: h94/IP-Adapter [huggingface.co/h94/IP-Adapter](https://huggingface.co/h94/IP-Adapter). The weight files listed in [Section 8.4](#84-common-weights).
 
 ## 0. Roadmap
 
@@ -58,9 +58,9 @@ This post mainly follows the original IP-Adapter paper [[1]](#ref-1) and the off
 
 ### Prerequisites
 
-- **CLIP image encoder**: encodes an image into a vector aligned with text, see [the ViT and CLIP post, Section 4](/deep-learning/en/vit-clip/#sec-4).
-- **cross-attention**: every U-Net position uses a query to read the key / value of the text tokens, see [the LDM post, Section 8.1](/deep-learning/en/latent-diffusion/#sec-8.1).
-- **softmax**: attention weights are normalized over all keys and sum to 1, see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#sec-4.1).
+- **CLIP image encoder**: encodes an image into a vector aligned with text, see [the ViT and CLIP post, Section 4](/deep-learning/en/vit-clip/#4-clip).
+- **cross-attention**: every U-Net position uses a query to read the key / value of the text tokens, see [the LDM post, Section 8.1](/deep-learning/en/latent-diffusion/#81-cross-attention-a-general-interface-for-conditions).
+- **softmax**: attention weights are normalized over all keys and sum to 1, see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#41-logits-and-softmax).
 - **ControlNet and T2I-Adapter**: the same "freeze SD and add a small module" idea, but with spatial conditions, see [the ControlNet post](/deep-learning/en/controlnet/) and [the T2I-Adapter post](/deep-learning/en/t2i-adapter/).
 
 ## 1. Background
@@ -72,14 +72,14 @@ Text prompts leave a lot unsaid: the same sentence "a dog in a park" allows coun
 ### 1.2 Why the naive approaches are not enough
 
 - **img2img**: add noise to the reference image and denoise from there. What it keeps is pixel-level layout and color, not semantics and style.
-- **Fine-tuning such as [DreamBooth](/deep-learning/en/lora/#sec-8.1) or [LoRA](/deep-learning/en/lora/#sec-4)**: fine-tune the model on a few images. This can learn very accurately, but every new person or style needs another round of training.
+- **Fine-tuning such as [DreamBooth](/deep-learning/en/lora/#81-how-dreambooth-works) or [LoRA](/deep-learning/en/lora/#4-the-lora-formula)**: fine-tune the model on a few images. This can learn very accurately, but every new person or style needs another round of training.
 - **unCLIP, which retrains the whole model conditioned on image embeddings**: every base model has to be trained from scratch or fully fine-tuned, which is expensive.
 
-There is also one more natural lightweight idea: leave the model alone, turn the image feature into a few tokens, append them to the text tokens, and run the original cross-attention. This has a subtler problem, which the next subsection covers. A side-by-side comparison of the first three approaches is in [Section 3.1](#sec-3.1).
+There is also one more natural lightweight idea: leave the model alone, turn the image feature into a few tokens, append them to the text tokens, and run the original cross-attention. This has a subtler problem, which the next subsection covers. A side-by-side comparison of the first three approaches is in [Section 3.1](#31-several-ways-to-refer-to-an-image).
 
 ### 1.3 Image tokens cannot just be squeezed in with text tokens
 
-IP-Adapter turns the reference image into 4 tokens for the U-Net cross-attention to read. The most direct way is to append them to the 77 text tokens, but then the two kinds of tokens compete for attention in the same softmax. IP-Adapter instead gives the image tokens their own key / value and their own softmax, and then adds the result to the text attention output with weight $$\lambda$$ ([Section 4.3](#sec-4.3), [Section 4.4](#sec-4.4)).
+IP-Adapter turns the reference image into 4 tokens for the U-Net cross-attention to read. The most direct way is to append them to the 77 text tokens, but then the two kinds of tokens compete for attention in the same softmax. IP-Adapter instead gives the image tokens their own key / value and their own softmax, and then adds the result to the text attention output with weight $$\lambda$$ ([Section 4.3](#43-decoupled-cross-attention), [Section 4.4](#44-why-decoupling-is-necessary)).
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 210" role="img" aria-label="Attention received by image tokens under concatenation and under decoupling">
@@ -100,9 +100,9 @@ IP-Adapter turns the reference image into 4 tokens for the U-Net cross-attention
 
 ### 1.4 What makes IP-Adapter clever, and what you should know after reading
 
-The idea of IP-Adapter fits in one sentence: **image and text each compute their own attention, and the results are added at the end**. The reference image first goes through a frozen CLIP image encoder and becomes a few image tokens. In every cross-attention, the image tokens get their own trainable K, V; one softmax is computed decoupled from the text attention, and the result is added with strength $$\lambda$$. The base model and the encoders stay untouched, and only a small add-on is trained. After training once, any reference image can be used directly, and the adapter can be attached to different fine-tuned versions of the same base model. The overall structure is in [Section 4.1](#sec-4.1).
+The idea of IP-Adapter fits in one sentence: **image and text each compute their own attention, and the results are added at the end**. The reference image first goes through a frozen CLIP image encoder and becomes a few image tokens. In every cross-attention, the image tokens get their own trainable K, V; one softmax is computed decoupled from the text attention, and the result is added with strength $$\lambda$$. The base model and the encoders stay untouched, and only a small add-on is trained. After training once, any reference image can be used directly, and the adapter can be attached to different fine-tuned versions of the same base model. The overall structure is in [Section 4.1](#41-overall-data-flow).
 
-After reading this post, you should be able to answer these questions: why CLIP image features can carry semantics and style but not details ([Section 3](#sec-3)); the equation of decoupled cross-attention and why decoupling is necessary ([Section 4](#sec-4)); how to implement and verify it exactly, layer by layer, on SD 1.5 ([Section 5](#sec-5)); how to train and run inference ([Section 6](#sec-6), [Section 7](#sec-7)); and how Diffusers is used and what the variants are ([Section 8](#sec-8), [Section 9](#sec-9)).
+After reading this post, you should be able to answer these questions: why CLIP image features can carry semantics and style but not details ([Section 3](#3-what-image-prompting-must-solve)); the equation of decoupled cross-attention and why decoupling is necessary ([Section 4](#4-architecture-and-equations)); how to implement and verify it exactly, layer by layer, on SD 1.5 ([Section 5](#5-an-exact-implementation-on-sd-15)); how to train and run inference ([Section 6](#6-training), [Section 7](#7-inference)); and how Diffusers is used and what the variants are ([Section 8](#8-using-diffusers), [Section 9](#9-variants-and-related-methods)).
 
 ## 2. Notation
 
@@ -136,9 +136,9 @@ The position of IP-Adapter is: like unCLIP, it works as soon as you give it an i
 
 ### 3.2 Why CLIP image features
 
-The image encoder and the text encoder of CLIP are trained to be aligned, so its image embedding naturally encodes semantics such as what the picture shows and what style it has, rather than pixel details. The SD 1.5 version of IP-Adapter uses OpenCLIP **ViT-H/14** (see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#sec-3)) and takes its final projected global image embedding (1024 dimensions).
+The image encoder and the text encoder of CLIP are trained to be aligned, so its image embedding naturally encodes semantics such as what the picture shows and what style it has, rather than pixel details. The SD 1.5 version of IP-Adapter uses OpenCLIP **ViT-H/14** (see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#3-vit)) and takes its final projected global image embedding (1024 dimensions).
 
-This also sets the limits of IP-Adapter: **it sees what CLIP sees**. Semantics, style, color palette and rough composition get through; exact face identity, text and tiny patterns are easily lost, which is exactly what variants such as Plus and FaceID try to fix ([Section 9.1](#sec-9.1)).
+This also sets the limits of IP-Adapter: **it sees what CLIP sees**. Semantics, style, color palette and rough composition get through; exact face identity, text and tiny patterns are easily lost, which is exactly what variants such as Plus and FaceID try to fix ([Section 9.1](#91-variants)).
 
 > **Pitfalls**
 >
@@ -194,7 +194,7 @@ This also sets the limits of IP-Adapter: **it sees what CLIP sees**. Semantics, 
 
 ### 4.2 Image tokens
 
-The CLIP image encoder outputs a 1024-dimensional global embedding $$e_{\text{img}}$$. Using a 1024-dimensional vector directly in cross-attention would give only 1 token, which is too weak, so a linear layer first expands it into $$N = 4$$ tokens, followed by a LayerNorm (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#sec-11.1)) [[1]](#ref-1):
+The CLIP image encoder outputs a 1024-dimensional global embedding $$e_{\text{img}}$$. Using a 1024-dimensional vector directly in cross-attention would give only 1 token, which is too weak, so a linear layer first expands it into $$N = 4$$ tokens, followed by a LayerNorm (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-four-kinds-of-normalization)) [[1]](#ref-1):
 
 $$
 c_i = \operatorname{LN}\big(\operatorname{reshape}(W_p\, e_{\text{img}} + b_p)\big) \in \mathbb{R}^{N \times 768},\qquad W_p \in \mathbb{R}^{(N \cdot 768) \times 1024}
@@ -218,16 +218,16 @@ Z_{\text{new}} = \operatorname{Softmax}\Big(\frac{Q K^\top}{\sqrt d}\Big) V + \l
 K' = c_i W_k',\ V' = c_i W_v'
 $$
 
-$$W_q, W_k, W_v$$ are frozen. What is trained is only the new $$W_k', W_v'$$ in each cross-attention (initialized from $$W_k, W_v$$) and the projection layer above; $$\lambda$$ is 1 during training and set at inference (the shapes of all symbols are in [Section 2](#sec-2)). The SD 1.5 U-Net has 16 cross-attentions (6 in the encoder, 1 in the middle, 9 in the decoder), and each one gets a pair $$W_k', W_v'$$.
+$$W_q, W_k, W_v$$ are frozen. What is trained is only the new $$W_k', W_v'$$ in each cross-attention (initialized from $$W_k, W_v$$) and the projection layer above; $$\lambda$$ is 1 during training and set at inference (the shapes of all symbols are in [Section 2](#2-notation)). The SD 1.5 U-Net has 16 cross-attentions (6 in the encoder, 1 in the middle, 9 in the decoder), and each one gets a pair $$W_k', W_v'$$.
 
 ### 4.4 Why decoupling is necessary
 
 The most direct idea is to append the 4 image tokens to the 77 text tokens, giving 81 tokens, and run the original cross-attention. The paper compares this approach, and it works clearly worse. There are two reasons [[1]](#ref-1):
 
 1. **The projection is wrong.** The original $$W_k, W_v$$ were trained for text tokens and are now frozen. The image tokens can only rely on the small projection layer in front to "imitate" the distribution of text tokens so that $$W_k, W_v$$ can understand them, and this constraint is too tight. With decoupling, the image has its own trainable $$W_k', W_v'$$.
-2. **The two kinds of tokens compete for attention in the same softmax** (see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#sec-4.1)). When concatenated, the attention weights are normalized over 81 tokens: whatever the image tokens take, the text tokens lose, so they squeeze each other, and there is no clean knob for the strength of the image. With decoupling, each softmax is normalized on its own, and $$\lambda$$ is the strength of the image branch.
+2. **The two kinds of tokens compete for attention in the same softmax** (see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#41-logits-and-softmax)). When concatenated, the attention weights are normalized over 81 tokens: whatever the image tokens take, the text tokens lose, so they squeeze each other, and there is no clean knob for the strength of the image. With decoupling, each softmax is normalized on its own, and $$\lambda$$ is the strength of the image branch.
 
-The style adapter in the T2I-Adapter paper uses the concatenation approach (see [the T2I-Adapter post, Section 6.1](/deep-learning/en/t2i-adapter/#sec-6.1)), and IP-Adapter can be seen as an improvement on it.
+The style adapter in the T2I-Adapter paper uses the concatenation approach (see [the T2I-Adapter post, Section 6.1](/deep-learning/en/t2i-adapter/#61-data-and-what-is-frozen)), and IP-Adapter can be seen as an improvement on it.
 
 #### Worked example: how much attention image tokens get under concatenation
 
@@ -236,11 +236,11 @@ Suppose a query has about the same attention score for all tokens. With concaten
 ### 4.5 Two initialization details
 
 - **$$W_k', W_v'$$ are copied from $$W_k, W_v$$.** At the starting point the image branch and the text branch "speak the same language", so training only has to adjust from there, and it converges faster.
-- **There is no zero initialization** (see [the neural network basics post, Section 6.2](/deep-learning/en/nn-basics/#sec-6.2)). Unlike the zero convolutions of ControlNet (see [the ControlNet post, Section 5.1](/deep-learning/en/controlnet/#sec-5.1)), the image branch changes the output from the very first step when $$\lambda = 1$$ (the check in [Section 5.2](#sec-5.2) shows this directly). What guarantees that you can go back to the original model is $$\lambda = 0$$ at inference, not the initialization.
+- **There is no zero initialization** (see [the neural network basics post, Section 6.2](/deep-learning/en/nn-basics/#62-zero-initialization-letting-a-new-module-start-by-doing-nothing)). Unlike the zero convolutions of ControlNet (see [the ControlNet post, Section 5.1](/deep-learning/en/controlnet/#51-zero-convolution)), the image branch changes the output from the very first step when $$\lambda = 1$$ (the check in [Section 5.2](#52-checks-parameter-count-and-λ--0) shows this directly). What guarantees that you can go back to the original model is $$\lambda = 0$$ at inference, not the initialization.
 
 > **Pitfalls**
 >
-> 1. **The residual connection** (see [the neural network basics post, Section 10](/deep-learning/en/nn-basics/#sec-10)) **lives in the Transformer** (see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#sec-3.1)) **block, not in attention.** The SD `BasicTransformerBlock` computes `x = attn2(norm2(x), context) + x`, and the cross-attention itself only returns $$Z_{\text{new}}$$. If you add the input $$x$$ again inside your own decoupled attention, the residual is added twice and the output drifts as a whole (the $$\lambda = 0$$ check will also fail).
+> 1. **The residual connection** (see [the neural network basics post, Section 10](/deep-learning/en/nn-basics/#10-residual-connections)) **lives in the Transformer** (see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#31-the-transformer-flow-chart)) **block, not in attention.** The SD `BasicTransformerBlock` computes `x = attn2(norm2(x), context) + x`, and the cross-attention itself only returns $$Z_{\text{new}}$$. If you add the input $$x$$ again inside your own decoupled attention, the residual is added twice and the output drifts as a whole (the $$\lambda = 0$$ check will also fail).
 > 2. **λ multiplies the attention output, not the image tokens.** If you first multiply $$c_i$$ by $$\lambda$$ and then compute $$K', V'$$, you change the shape of the attention distribution after the softmax, the strength is no longer linear in λ, and it is hard to predict how to tune it.
 
 ## 5. An exact implementation on SD 1.5
@@ -387,7 +387,7 @@ That is only 2.6% of the U-Net (860M), much smaller than T2I-Adapter (77M) and C
 > **Pitfalls**
 >
 > 1. **The split position must match the concatenation.** Here the convention is that the image tokens are the last `num_tokens`. If you put them in front when concatenating, or the Plus version uses 16 tokens while this code still says 4, there is no error, but the K, V of text and image get misaligned.
-> 2. **The negative CFG branch also has image tokens.** The unconditional branch uses the tokens obtained by passing an **all-zero image embedding** through the projection layer (consistent with "dropping the image" in training, see [Section 6.2](#sec-6.2)), not by simply removing these 4 tokens. See CFG in [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#sec-10.2).
+> 2. **The negative CFG branch also has image tokens.** The unconditional branch uses the tokens obtained by passing an **all-zero image embedding** through the projection layer (consistent with "dropping the image" in training, see [Section 6.2](#62-dropout)), not by simply removing these 4 tokens. See CFG in [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg).
 
 ## 6. Training
 
@@ -395,7 +395,7 @@ That is only 2.6% of the U-Net (860M), much smaller than T2I-Adapter (77M) and C
 
 - Data: about 10 million image-text pairs (subsets of LAION-2B and COYO-700M). **The reference image is the target image itself**, so no paired "reference image → result image" data is needed [[1]](#ref-1).
 - Base model: SD 1.5, with OpenCLIP ViT-H/14 as the image encoder; both are frozen, and so is the text encoder.
-- Resolution 512, AdamW (see [the neural network basics post, Section 7.1](/deep-learning/en/nn-basics/#sec-7.1)), learning rate $$10^{-4}$$, weight decay 0.01, about 1 million steps on 8 V100 GPUs (batch size 8 per GPU).
+- Resolution 512, AdamW (see [the neural network basics post, Section 7.1](/deep-learning/en/nn-basics/#71-from-sgd-to-adamw)), learning rate $$10^{-4}$$, weight decay 0.01, about 1 million steps on 8 V100 GPUs (batch size 8 per GPU).
 
 "Reference image = target image" looks like learning to copy, but the global CLIP embedding keeps only semantics and style and throws away most spatial detail. So what the model learns is "generate according to this semantics and style", not a pixel-by-pixel copy.
 
@@ -412,7 +412,7 @@ To make CFG possible at inference, the conditions are dropped with small probabi
 
 ### 6.3 One training step
 
-This uses the modules of [Section 5.1](#sec-5.1). `unet` is an `SD15UNet` that has already gone through `install_ip_adapter`; `vae`, the text encoder and the image encoder are all frozen. The image encoder can be the `CLIPVisionModelWithProjection` from `transformers`, whose `.image_embeds` is the 1024-dimensional global embedding:
+This uses the modules of [Section 5.1](#51-the-projection-layer-and-decoupled-cross-attention). `unet` is an `SD15UNet` that has already gone through `install_ip_adapter`; `vae`, the text encoder and the image encoder are all frozen. The image encoder can be the `CLIPVisionModelWithProjection` from `transformers`, whose `.image_embeds` is the 1024-dimensional global embedding:
 
 ```python
 import torch
@@ -455,7 +455,7 @@ The optimizer contains only `image_proj.parameters()` and the `to_k_ip` and `to_
 > **Pitfalls**
 >
 > 1. **"Dropping the image" means zeroing the embedding, not removing the tokens.** An all-zero embedding through the Linear layer gives the bias $$b_p$$, and then through LayerNorm gives $$\operatorname{LN}(b_p)$$, which is still 4 fixed tokens (in general not equal to the LayerNorm bias $$\beta$$). The negative CFG branch at inference must be obtained in the same way, otherwise training and inference do not match.
-> 2. **CLIP preprocessing and VAE** (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#sec-4)) **preprocessing are two separate pipelines.** The input to the VAE is in $$[-1, 1]$$ at 512×512; the input to CLIP is normalized with CLIP's mean and variance at 224×224. Feeding the VAE input directly to CLIP raises no error, but the embedding is wrong.
+> 2. **CLIP preprocessing and VAE** (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#4-the-vae-derivation)) **preprocessing are two separate pipelines.** The input to the VAE is in $$[-1, 1]$$ at 512×512; the input to CLIP is normalized with CLIP's mean and variance at 224×224. Feeding the VAE input directly to CLIP raises no error, but the embedding is wrong.
 > 3. **A frozen base model does not mean the U-Net forward pass can use no_grad.** Gradients have to flow through the frozen U-Net to reach $$W_k', W_v'$$ and the projection layer.
 
 ## 7. Inference
@@ -495,7 +495,7 @@ Also, because the base model is frozen, the same IP-Adapter can usually be used 
 
 > **Pitfalls**
 >
-> 1. **The image embedding needs to be computed only once per generation.** The CLIP encoder does not depend on $$z_t$$ or $$t$$, so the image tokens stay the same during the whole sampling process. For batch generation, or when one reference image goes with several prompts, cache the embedding ([Section 8.3](#sec-8.3)).
+> 1. **The image embedding needs to be computed only once per generation.** The CLIP encoder does not depend on $$z_t$$ or $$t$$, so the image tokens stay the same during the whole sampling process. For batch generation, or when one reference image goes with several prompts, cache the embedding ([Section 8.3](#83-caching-image-embeddings)).
 > 2. **The background of the reference image is "learned" too.** The CLIP embedding is the semantics of the whole image, so the background, frames and text watermarks in the reference image all affect the result. If you want only the subject, crop the reference image to the subject first.
 
 ## 8. Using Diffusers
@@ -523,7 +523,7 @@ out = pipe(
 ).images[0]
 ```
 
-`load_ip_adapter` also loads the image encoder (`models/image_encoder` in the same repository, which is ViT-H/14) and replaces the U-Net cross-attentions with the decoupled version, which is exactly what [Section 5](#sec-5) did. `pipe.unload_ip_adapter()` unloads it and restores the original model [[3]](#ref-3).
+`load_ip_adapter` also loads the image encoder (`models/image_encoder` in the same repository, which is ViT-H/14) and replaces the U-Net cross-attentions with the decoupled version, which is exactly what [Section 5](#5-an-exact-implementation-on-sd-15) did. `pipe.unload_ip_adapter()` unloads it and restores the original model [[3]](#ref-3).
 
 ### 8.2 Using it together with ControlNet
 
@@ -575,7 +575,7 @@ The SD 1.5 versions in the `h94/IP-Adapter` repository [[4]](#ref-4):
 | `ip-adapter-plus_sd15.bin` | CLIP patch features + resampler | 16 | Closer to the details of the reference image |
 | `ip-adapter-plus-face_sd15.bin` | Same, trained on cropped faces | 16 | Face references |
 
-The FaceID series lives in a separate repository and needs an extra face recognition model and a LoRA ([Section 9.1](#sec-9.1); for LoRA see [the LoRA post, Section 4](/deep-learning/en/lora/#sec-4)). The SDXL weights are in the `sdxl_models` directory of the same repository.
+The FaceID series lives in a separate repository and needs an extra face recognition model and a LoRA ([Section 9.1](#91-variants); for LoRA see [the LoRA post, Section 4](/deep-learning/en/lora/#4-the-lora-formula)). The SDXL weights are in the `sdxl_models` directory of the same repository.
 
 > **Pitfalls**
 >

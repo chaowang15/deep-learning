@@ -21,7 +21,7 @@ description: "Consistency models from scratch: the consistency function, consist
 
 # Consistency models: from the probability flow ODE to one- and two-step generation
 
-[The score SDE post](/deep-learning/en/score-sde/) showed that the deterministic samplers of diffusion models and flow matching (see [the flow matching post, Section 4](/deep-learning/en/flow-matching/#sec-4)) both solve the same **probability flow ODE**: start from noise $$x_1$$ and integrate the velocity field to $$t = 0$$ to get data $$x_0$$. The solution of an ODE is unique, so there is a well-defined map "noise → data". The catch is that this map can only be computed by integrating step by step, which usually takes 20–50 network calls.
+[The score SDE post](/deep-learning/en/score-sde/) showed that the deterministic samplers of diffusion models and flow matching (see [the flow matching post, Section 4](/deep-learning/en/flow-matching/#4-flow-matching)) both solve the same **probability flow ODE**: start from noise $$x_1$$ and integrate the velocity field to $$t = 0$$ to get data $$x_0$$. The solution of an ODE is unique, so there is a well-defined map "noise → data". The catch is that this map can only be computed by integrating step by step, which usually takes 20–50 network calls.
 
 **Consistency models** [[1]](#ref-1) learn this map directly. More precisely, they learn the function $$f(x_t, t)$$ that "jumps from **any point** $$(x_t, t)$$ on an ODE trajectory to the endpoint $$x_0$$ of that trajectory". Once trained, a single network call $$f(x_1, 1)$$ generates a sample from noise. For better quality, you can add noise again and jump again, trading two or three steps for quality.
 
@@ -55,23 +55,23 @@ This post mainly follows the original consistency models paper [[1]](#ref-1), it
 
 ### Prerequisites
 
-- **The probability flow ODE**: the deterministic samplers of diffusion models and flow matching both solve it, and "the same starting point always ends at the same endpoint". See [the score SDE post, Section 6](/deep-learning/en/score-sde/#sec-6).
-- **Straight-line paths and velocity fields** $$x_t = (1-t)x_0 + t\epsilon$$ and $$dx/dt = v(x_t, t)$$, and how Reflow straightens trajectories to enable one-step generation: see [the flow matching post, Section 4](/deep-learning/en/flow-matching/#sec-4) and [Section 5](/deep-learning/en/flow-matching/#sec-5). The experiments here use the network trained in the flow matching post as the teacher.
+- **The probability flow ODE**: the deterministic samplers of diffusion models and flow matching both solve it, and "the same starting point always ends at the same endpoint". See [the score SDE post, Section 6](/deep-learning/en/score-sde/#6-the-probability-flow-ode).
+- **Straight-line paths and velocity fields** $$x_t = (1-t)x_0 + t\epsilon$$ and $$dx/dt = v(x_t, t)$$, and how Reflow straightens trajectories to enable one-step generation: see [the flow matching post, Section 4](/deep-learning/en/flow-matching/#4-flow-matching) and [Section 5](/deep-learning/en/flow-matching/#5-rectified-flow-straight-paths-and-reflow). The experiments here use the network trained in the flow matching post as the teacher.
 - **DDIM**: deterministic ODE sampling cuts the number of steps from thousands to a few dozen. See [the DDIM post](/deep-learning/en/ddim/).
-- **CFG** (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#sec-10.2)): $$\hat v_u + w(\hat v_c - \hat v_u)$$, see [the flow matching post, Section 7.3](/deep-learning/en/flow-matching/#sec-7.3). It makes every step cost two network calls.
+- **CFG** (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg)): $$\hat v_u + w(\hat v_c - \hat v_u)$$, see [the flow matching post, Section 7.3](/deep-learning/en/flow-matching/#73-sampling-euler-heun-and-cfg). It makes every step cost two network calls.
 - **Another family of distillation methods, DMD** (distribution matching distillation): see [the real-time video diffusion post](/deep-learning/en/fast-video-diffusion/#sec-4).
 
 ## 1. Background
 
 ### 1.1 Why few-step generation
 
-The sampling cost of a diffusion model = number of steps × network calls per step × compute per call. Take Stable Diffusion 1.5 (see [the overall flow in the Stable Diffusion post](/deep-learning/en/stable-diffusion/)): 50 DDIM steps with CFG means 100 U-Net calls (see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#sec-12.2)). Video models and real-time avatars have even tighter latency budgets and can afford only a few calls per frame. There are roughly four routes to fewer steps:
+The sampling cost of a diffusion model = number of steps × network calls per step × compute per call. Take Stable Diffusion 1.5 (see [the overall flow in the Stable Diffusion post](/deep-learning/en/stable-diffusion/)): 50 DDIM steps with CFG means 100 U-Net calls (see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#122-u-net)). Video models and real-time avatars have even tighter latency budgets and can afford only a few calls per frame. There are roughly four routes to fewer steps:
 
 | Route | Approach | Typical steps | Cost |
 |---|---|---|---|
 | Better ODE solvers | DPM-Solver and higher-order multistep methods; the network is unchanged | 10–20 | Hard to go lower; the error grows sharply |
 | Progressive distillation [[6]](#ref-6) | The student imitates two teacher steps in one, and this is repeated to halve the steps | 4–8 | Many rounds of training |
-| Straightening the trajectories | Reflow: retrain on pairs generated by the model itself ([the flow matching post, Section 5.3](/deep-learning/en/flow-matching/#sec-5.3)) | 1–4 | Needs a large set of generated pairs first |
+| Straightening the trajectories | Reflow: retrain on pairs generated by the model itself ([the flow matching post, Section 5.3](/deep-learning/en/flow-matching/#53-reflow-retraining-with-the-models-own-pairing)) | 1–4 | Needs a large set of generated pairs first |
 | **Consistency models** | Directly learn the map "any point → trajectory endpoint" | 1–4 | One-step quality is below the multistep teacher |
 | Distribution matching / adversarial | DMD, ADD (SDXL-Turbo): only require the student's output distribution to match the data, with no pointwise correspondence | 1–4 | More complex training; needs extra networks |
 
@@ -110,9 +110,9 @@ The converse also holds: a function that satisfies the boundary condition and is
 
 ### 1.3 What you should know after reading
 
-After reading this post you should know: what the consistency function is, how a parameterization guarantees the boundary condition, how to train it using only the self-consistency of two neighboring points (with a single teacher step, or with no teacher at all), why we need an [EMA](/deep-learning/en/nn-basics/#sec-7.3) target network, why the number of intervals $$N$$ involves a trade-off, and how LCM applies all this to Stable Diffusion.
+After reading this post you should know: what the consistency function is, how a parameterization guarantees the boundary condition, how to train it using only the self-consistency of two neighboring points (with a single teacher step, or with no teacher at all), why we need an [EMA](/deep-learning/en/nn-basics/#73-ema-a-moving-average-of-the-parameters) target network, why the number of intervals $$N$$ involves a trade-off, and how LCM applies all this to Stable Diffusion.
 
-The rest is organized as follows. [Section 3](#sec-3) defines consistency models, gives the parameterization and sampling, and checks them with a 1-D Gaussian worked by hand. [Section 4](#sec-4) and [Section 5](#sec-5) cover consistency distillation and teacher-free consistency training. [Section 6](#sec-6) is LCM, and [Section 7](#sec-7) surveys further developments. [Section 8](#sec-8) gives the implementation, and [Section 9](#sec-9) verifies it with 2-D and FashionMNIST experiments.
+The rest is organized as follows. [Section 3](#3-consistency-models) defines consistency models, gives the parameterization and sampling, and checks them with a 1-D Gaussian worked by hand. [Section 4](#4-consistency-distillation-cd) and [Section 5](#5-consistency-training-ct-no-teacher-needed) cover consistency distillation and teacher-free consistency training. [Section 6](#6-lcm-applying-consistency-distillation-to-stable-diffusion) is LCM, and [Section 7](#7-further-developments) surveys further developments. [Section 8](#8-implementation) gives the implementation, and [Section 9](#9-experiments) verifies it with 2-D and FashionMNIST experiments.
 
 ## 2. Notation
 
@@ -128,12 +128,12 @@ The rest is organized as follows. [Section 3](#sec-3) defines consistency models
 | $$\mu$$ | EMA coefficient of the target network | `MU` | float |
 | $$0 = t_0 < t_1 < \cdots < t_N = 1$$ | Time discretization with $$N$$ intervals | `ts`, `N` | `[N+1]` |
 | $$d(\cdot, \cdot)$$ | Distance function (L2, L1, LPIPS, pseudo-Huber) | `F.mse_loss` | |
-| $$w$$ | CFG strength; $$w = 1$$ is plain conditional generation ([Section 6](#sec-6)) | `W` | float |
+| $$w$$ | CFG strength; $$w = 1$$ is plain conditional generation ([Section 6](#6-lcm-applying-consistency-distillation-to-stable-diffusion)) | `W` | float |
 | $$m,\ \sigma_d$$ | Mean and standard deviation of the 1-D data distribution in the worked example | `m`, `sd` | float |
 
-In this post $$\mu$$ only denotes the EMA coefficient of the target network (see [the neural network basics post, Section 7.3](/deep-learning/en/nn-basics/#sec-7.3)). The LCM paper writes CFG as $$(1+\omega)\epsilon_c - \omega\epsilon_u$$, which corresponds to $$w = 1 + \omega$$ here.
+In this post $$\mu$$ only denotes the EMA coefficient of the target network (see [the neural network basics post, Section 7.3](/deep-learning/en/nn-basics/#73-ema-a-moving-average-of-the-parameters)). The LCM paper writes CFG as $$(1+\omega)\epsilon_c - \omega\epsilon_u$$, which corresponds to $$w = 1 + \omega$$ here.
 
-**Comparison with the original paper's notation.** The original paper [[1]](#ref-1) uses the EDM parameterization: $$x_t = x_0 + t\epsilon$$, $$t \in [\epsilon, T]$$, $$\epsilon = 0.002$$, $$T = 80$$, with the boundary condition at $$t = \epsilon$$, and it writes the probability flow ODE as $$dx/dt = -t\nabla\log p_t(x)$$. This post keeps the straight-line path used throughout this series, with $$t \in [0, 1]$$ and the boundary condition at $$t = 0$$. The two derivations are entirely parallel, and [Section 3.2](#sec-3.2) compares the two parameterizations. The "$$\epsilon$$" in the original paper is the minimum time, not the noise $$\epsilon$$.
+**Comparison with the original paper's notation.** The original paper [[1]](#ref-1) uses the EDM parameterization: $$x_t = x_0 + t\epsilon$$, $$t \in [\epsilon, T]$$, $$\epsilon = 0.002$$, $$T = 80$$, with the boundary condition at $$t = \epsilon$$, and it writes the probability flow ODE as $$dx/dt = -t\nabla\log p_t(x)$$. This post keeps the straight-line path used throughout this series, with $$t \in [0, 1]$$ and the boundary condition at $$t = 0$$. The two derivations are entirely parallel, and [Section 3.2](#32-parameterization-making-the-boundary-condition-hold-automatically) compares the two parameterizations. The "$$\epsilon$$" in the original paper is the minimum time, not the noise $$\epsilon$$.
 
 ## 3. Consistency models
 
@@ -141,10 +141,10 @@ In this post $$\mu$$ only denotes the EMA coefficient of the target network (see
 
 A consistency model $$f_\theta(x_t, t)$$ should approximate the true consistency function $$f$$. If we had many "(start, endpoint)" pairs from the teacher ODE, we could regress on them directly. But generating pairs means solving the ODE for every sample, which is expensive (this is what Reflow does). Consistency models use only two **local** constraints instead:
 
-1. **Boundary condition** $$f_\theta(x, 0) = x$$: guaranteed directly by the parameterization ([Section 3.2](#sec-3.2)), so nothing needs to be learned;
+1. **Boundary condition** $$f_\theta(x, 0) = x$$: guaranteed directly by the parameterization ([Section 3.2](#32-parameterization-making-the-boundary-condition-hold-automatically)), so nothing needs to be learned;
 2. **Self-consistency**: for two **neighboring** times $$t_n < t_{n+1}$$ on an ODE trajectory, require $$f_\theta(x_{t_{n+1}}, t_{n+1}) = f_\theta(x_{t_n}, t_n)$$.
 
-A pair of neighboring points needs only one small ODE step ([Section 4](#sec-4)), or no teacher at all ([Section 5](#sec-5)). The boundary condition pins down the value at $$t_0 = 0$$, and self-consistency then propagates it segment by segment to $$t_1, t_2, \dots, t_N = 1$$. This is just mathematical induction: once every segment is aligned, the value along the whole trajectory equals the endpoint.
+A pair of neighboring points needs only one small ODE step ([Section 4](#4-consistency-distillation-cd)), or no teacher at all ([Section 5](#5-consistency-training-ct-no-teacher-needed)). The boundary condition pins down the value at $$t_0 = 0$$, and self-consistency then propagates it segment by segment to $$t_1, t_2, \dots, t_N = 1$$. This is just mathematical induction: once every segment is aligned, the value along the whole trajectory equals the endpoint.
 
 ### 3.2 Parameterization: making the boundary condition hold automatically
 
@@ -193,7 +193,7 @@ $$
 3. **Self-consistency.** $$f(0.329, 0.5) = 2 + 0.5 \times \frac{0.329 - 1}{0.559} = 2 - 0.6 = 1.4$$, the same as in step 1.
 4. **Comparison: one Euler step.** At $$t = 1$$, $$x_1 = \epsilon$$ is independent of $$x_0$$, and the velocity field is $$v(x_1, 1) = \mathbb{E}[\epsilon - x_0 \mid x_1] = x_1 - m$$. One Euler step gives $$x_1 - v(x_1, 1) = m = 2$$: **it lands on the mean no matter where it starts**. One Euler step gives the "average answer", while the consistency function gives "the actual endpoint of this trajectory".
 
-Step 4 explains why multistep samplers get blurry with few steps: one Euler step equals the $$\mathbb{E}[x_0 \mid x_t]$$ given by Tweedie's formula (see [the math foundations post, Section 10.4](/deep-learning/en/math-foundation/#sec-10.4)), which is the average over all possible $$x_0$$ ([the score SDE post, Section 3.2](/deep-learning/en/score-sde/#sec-3.2)).
+Step 4 explains why multistep samplers get blurry with few steps: one Euler step equals the $$\mathbb{E}[x_0 \mid x_t]$$ given by Tweedie's formula (see [the math foundations post, Section 10.4](/deep-learning/en/math-foundation/#104-tweedies-formula-predicting-the-noise-is-equivalent-to-estimating-the-score)), which is the average over all possible $$x_0$$ ([the score SDE post, Section 3.2](/deep-learning/en/score-sde/#32-denoising-score-matching)).
 
 #### A minimal version: one-step generation and checking self-consistency
 
@@ -236,7 +236,7 @@ x_\tau = (1-\tau)\,\hat x_0 + \tau\,z,\ \ z \sim \mathcal{N}(0, I);\quad
 \tag{3}
 $$
 
-Each re-noising uses **fresh** random noise $$z$$, so multistep sampling is stochastic, much like ancestral sampling in DDPM (see [the overall structure in the diffusion principles post](/deep-learning/en/diffusion-study/#sec-1.1)). The intuition: the first step gets the result roughly right but with errors in the details. Adding a little noise "wipes out" the details while keeping the overall structure, and then we jump once more from this less noisy point. The smaller $$\tau$$ is, the less the second step changes. On CIFAR-10, the original paper [[1]](#ref-1) reports an FID (see [the evaluation metrics post, Section 5](/deep-learning/en/metrics/#sec-5)) of 3.55 for one-step consistency distillation and 2.93 for two steps.
+Each re-noising uses **fresh** random noise $$z$$, so multistep sampling is stochastic, much like ancestral sampling in DDPM (see [the overall structure in the diffusion principles post](/deep-learning/en/diffusion-study/#11-what-a-diffusion-model-does)). The intuition: the first step gets the result roughly right but with errors in the details. Adding a little noise "wipes out" the details while keeping the overall structure, and then we jump once more from this less noisy point. The smaller $$\tau$$ is, the less the second step changes. On CIFAR-10, the original paper [[1]](#ref-1) reports an FID (see [the evaluation metrics post, Section 5](/deep-learning/en/metrics/#5-fid)) of 3.55 for one-step consistency distillation and 2.93 for two steps.
 
 > **Pitfalls**
 > - Multistep sampling is not "two steps along the ODE": each step jumps straight to the endpoint and then re-noises. So more steps are not guaranteed to be monotonically better, and the choice of $$\tau$$ matters (the original paper picks it with a greedy search).
@@ -277,7 +277,7 @@ $$
 \tag{6}
 $$
 
-The original paper uses $$\mu = 0.95$$ for CD. If both sides used $$\theta$$ and we backpropagated through both, the easiest solution would be for $$f_\theta$$ to output the same constant for every input. Self-consistency would be satisfied perfectly, the boundary condition would constrain it only at the single point $$t=0$$, and training would collapse. Stop-gradient and EMA (see [the neural network basics post, Section 7.3](/deep-learning/en/nn-basics/#sec-7.3)) make information flow only from $$t_0$$ outward to later times.
+The original paper uses $$\mu = 0.95$$ for CD. If both sides used $$\theta$$ and we backpropagated through both, the easiest solution would be for $$f_\theta$$ to output the same constant for every input. Self-consistency would be satisfied perfectly, the boundary condition would constrain it only at the single point $$t=0$$, and training would collapse. Stop-gradient and EMA (see [the neural network basics post, Section 7.3](/deep-learning/en/nn-basics/#73-ema-a-moving-average-of-the-parameters)) make information flow only from $$t_0$$ outward to later times.
 
 **Distance function.** The original paper compares L2, L1 and LPIPS (a perceptual distance), and LPIPS works best on images. $$\lambda(t_n)$$ is a per-interval weight; taking it to be 1 is fine for CD.
 
@@ -289,11 +289,11 @@ $$
 \sup_{n, x}\ \big\lVert f_\theta(x, t_n) - f(x, t_n)\big\rVert = O\big((\Delta t)^p\big),\qquad \Delta t = \max_n (t_{n+1} - t_n)
 $$
 
-The proof is the induction from [Section 3.1](#sec-3.1): the error at $$t_0$$ is 0. From $$t_n$$ to $$t_{n+1}$$, the student's error = its error at $$t_n$$ + the solver's one-step error, which is $$O((\Delta t)^{p+1})$$. Summing over $$N \approx 1/\Delta t$$ segments gives a total error of $$O((\Delta t)^p)$$. This is the same order as the global error of "running this solver for $$N$$ steps": **what a consistency model learns is the endpoint map that the teacher gets from an $$N$$-step solver**, compressed into a single network call.
+The proof is the induction from [Section 3.1](#31-the-learning-goal): the error at $$t_0$$ is 0. From $$t_n$$ to $$t_{n+1}$$, the student's error = its error at $$t_n$$ + the solver's one-step error, which is $$O((\Delta t)^{p+1})$$. Summing over $$N \approx 1/\Delta t$$ segments gives a total error of $$O((\Delta t)^p)$$. This is the same order as the global error of "running this solver for $$N$$ steps": **what a consistency model learns is the endpoint map that the teacher gets from an $$N$$-step solver**, compressed into a single network call.
 
 ### 4.3 The trade-off in the number of intervals N
 
-The larger $$N$$ is, the shorter each segment, the smaller the teacher's one-step error, and the closer the learned map is to the true ODE endpoint. But each training sample then constrains only a short segment, and the signal has to propagate through more segments to get from $$t_0$$ to $$t = 1$$, so training is slower and depends more on the stability of the target network. The original paper uses $$N = 18$$ for CD on CIFAR-10. [Section 9.1](#sec-9.1) compares $$N = 4, 20, 80$$ on 2-D data.
+The larger $$N$$ is, the shorter each segment, the smaller the teacher's one-step error, and the closer the learned map is to the true ODE endpoint. But each training sample then constrains only a short segment, and the signal has to propagate through more segments to get from $$t_0$$ to $$t = 1$$, so training is slower and depends more on the stability of the target network. The original paper uses $$N = 18$$ for CD on CIFAR-10. [Section 9.1](#91-2-d-distillation-reflow-and-few-step-sampling-of-the-teacher) compares $$N = 4, 20, 80$$ on 2-D data.
 
 ## 5. Consistency training (CT): no teacher needed
 
@@ -310,7 +310,7 @@ $$
 
 In other words, **noising the same pair $$(x_0, \epsilon)$$ to the two times $$t_n$$ and $$t_{n+1}$$** gives a training pair with no teacher network at all. This is consistency training (CT) [[1]](#ref-1).
 
-It is the same trick as "replace the marginal velocity with the conditional velocity" in [the flow matching post, Section 4.3](/deep-learning/en/flow-matching/#sec-4.3): the conditional velocity is an unbiased estimate of the marginal velocity, because $$\mathbb{E}[\epsilon - x_0 \mid x_t] = v(x_t, t)$$. The original paper states this in an equivalent way (under the EDM parameterization, $$-(x_t - x_0)/t^2$$ is an unbiased estimate of the score). The paper also proves that in the limit $$\Delta t \to 0$$, CT and CD have the same loss gradient.
+It is the same trick as "replace the marginal velocity with the conditional velocity" in [the flow matching post, Section 4.3](/deep-learning/en/flow-matching/#43-the-conditional-flow-matching-loss): the conditional velocity is an unbiased estimate of the marginal velocity, because $$\mathbb{E}[\epsilon - x_0 \mid x_t] = v(x_t, t)$$. The original paper states this in an equivalent way (under the EDM parameterization, $$-(x_t - x_0)/t^2$$ is an unbiased estimate of the score). The paper also proves that in the limit $$\Delta t \to 0$$, CT and CD have the same loss gradient.
 
 ### 5.2 Why CT is harder
 
@@ -331,13 +331,13 @@ Song and Dhariwal [[2]](#ref-2) analyzed the problems of CT and proposed several
 > **Pitfalls**
 > - The two times in CT must use the **same** $$\epsilon$$ ([Eq. (7)](#eq-7)). If you draw the noise separately, there is no correspondence between the two points, and the loss just pushes the output toward the mean.
 > - Do not generalize "remove the EMA" to CD: iCT's analysis is about CT, and CD still uses an EMA target network.
-> - In CD the student network is usually initialized from the teacher ([Section 3.2](#sec-3.2)), while CT starts from random initialization.
+> - In CD the student network is usually initialized from the teacher ([Section 3.2](#32-parameterization-making-the-boundary-condition-hold-automatically)), while CT starts from random initialization.
 
 ## 6. LCM: applying consistency distillation to Stable Diffusion
 
 LCM (Latent Consistency Models) [[3]](#ref-3) applies consistency distillation to latent text-to-image models such as Stable Diffusion. It generates 768×768 images in 2–4 steps, and training takes only about 32 A100 GPU hours. It makes three changes on top of CD.
 
-**1. Distill in latent space.** The teacher is the U-Net of [Latent Diffusion](/deep-learning/en/latent-diffusion/), and the student learns the consistency function on the latents of the VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#sec-4)). This is not essentially different from CD in pixel space.
+**1. Distill in latent space.** The teacher is the U-Net of [Latent Diffusion](/deep-learning/en/latent-diffusion/), and the student learns the consistency function on the latents of the VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#4-the-vae-derivation)). This is not essentially different from CD in pixel space.
 
 **2. Distill CFG at the same time.** Text-to-image generation needs CFG, and CFG calls the network twice per step. In LCM, the teacher step in [Eq. (4)](#eq-4) follows the **guided ODE**:
 
@@ -350,11 +350,11 @@ $$
 
 Eq. (8) uses this series' CFG notation, where $$w = 1$$ is plain conditional generation. The student learns the endpoint map of this "augmented ODE". The guidance strength is drawn at random from an interval during training: the LCM paper writes guidance as $$(1+\omega)\,\epsilon_c - \omega\,\epsilon_u$$ with $$\omega \in [2, 14]$$, which is $$w = 1 + \omega \in [3, 15]$$ in this post's notation. The drawn strength is fed to the student as an extra condition (like the timestep embedding). At sampling time the student is called once and no second CFG call is needed, and $$w$$ is an input that directly controls the guidance strength.
 
-**3. Skipping steps.** SD has 1000 discrete timesteps, and neighboring ones are almost identical, so by the analysis in [Section 4.3](#sec-4.3) the signal is too weak. LCM lets the teacher skip $$k = 20$$ timesteps at a time (using DDIM or DPM-Solver as the solver), that is, $$t_{n+k} \to t_n$$, which is equivalent to $$N = 50$$.
+**3. Skipping steps.** SD has 1000 discrete timesteps, and neighboring ones are almost identical, so by the analysis in [Section 4.3](#43-the-trade-off-in-the-number-of-intervals-n) the signal is too weak. LCM lets the teacher skip $$k = 20$$ timesteps at a time (using DDIM or DPM-Solver as the solver), that is, $$t_{n+k} \to t_n$$, which is equivalent to $$N = 50$$.
 
 **LCM-LoRA** [[4]](#ref-4) restricts the trainable parameters of the distillation to [LoRA](/deep-learning/en/lora/). The resulting LoRA weights can be seen as an "acceleration vector" that can be added directly to other fine-tuned versions of the same base model (all kinds of style models), so they can generate in about 4 steps without redistilling. This is why LCM is widely used in the community.
 
-The teacher step in the FashionMNIST experiment of this post is also written in a CFG form (`teacher_step` in [Section 8](#sec-8)); with $$w = 1$$ it reduces to the unguided case.
+The teacher step in the FashionMNIST experiment of this post is also written in a CFG form (`teacher_step` in [Section 8](#8-implementation)); with $$w = 1$$ it reduces to the unguided case.
 
 ## 7. Further developments
 
@@ -362,14 +362,14 @@ The teacher step in the FashionMNIST experiment of this post is also written in 
 |---|---|---|
 | sCM [[5]](#ref-5) | Continuous-time ($$N \to \infty$$) consistency models | As $$\Delta t \to 0$$, the discrete loss becomes a constraint on the time derivative of $$f_\theta$$ along the trajectory. With a new path parameterization (TrigFlow) and several tricks for stable training, it scales to 1.5B parameters and reaches a two-step FID of 1.88 on ImageNet 512×512 |
 | Consistency trajectory models (CTM) | Learn jumps between arbitrary times $$t \to s$$, not only to the endpoint | Consistency models (jump only to 0) and ODE solvers (take only a small step) are its two extremes |
-| MeanFlow | Directly learn the average velocity over an interval | As [Section 3.2](#sec-3.2) noted, $$F_\theta$$ is the average velocity over $$[0, t]$$. MeanFlow generalizes it to any interval $$[r, t]$$ and replaces the target network with an identity |
+| MeanFlow | Directly learn the average velocity over an interval | As [Section 3.2](#32-parameterization-making-the-boundary-condition-hold-automatically) noted, $$F_\theta$$ is the average velocity over $$[0, t]$$. MeanFlow generalizes it to any interval $$[r, t]$$ and replaces the target network with an identity |
 | Distribution matching (DMD), adversarial (ADD) | No pointwise correspondence | Only require the student's output distribution to match the teacher's (or the data's); see [the real-time video diffusion post](/deep-learning/en/fast-video-diffusion/#sec-4) |
 
 Real systems often combine these methods. For example, first run consistency distillation to get a few-step student, then fine-tune it with a distribution matching or adversarial loss to recover the detail lost in one-step generation.
 
 ## 8. Implementation
 
-The code in this section comes from the FashionMNIST experiment in [Section 9.2](#sec-9.2). The teacher is the class-conditional Tiny U-Net from the [flow matching](/deep-learning/en/flow-matching/) post ($$v_\phi(x_t, t, y)$$). The student and the target network have the same structure as the teacher and are initialized from its weights.
+The code in this section comes from the FashionMNIST experiment in [Section 9.2](#92-fashionmnist-distilling-from-a-flow-matching-teacher). The teacher is the class-conditional Tiny U-Net from the [flow matching](/deep-learning/en/flow-matching/) post ($$v_\phi(x_t, t, y)$$). The student and the target network have the same structure as the teacher and are initialized from its weights.
 
 ### 8.1 The consistency function and one teacher step
 
@@ -476,7 +476,7 @@ All training takes about 6 minutes on a CPU.
 | Consistency distillation CD (N = 20) | 90%, 8/8 | 94%, 8/8 | 99%, 8/8 |
 | Consistency training CT | 53%, 8/8 | 80%, 8/8 | 93%, 8/8 |
 
-1. **One teacher step collapses to the center.** This matches the 1-D Gaussian worked example in [Section 3.2](#sec-3.2) exactly: one Euler step lands on $$\mathbb{E}[x_0 \mid x_1]$$, which for this symmetric data is the origin. With 2 steps the samples fill the whole disk, and only with 4 steps do they roughly land on the ring.
+1. **One teacher step collapses to the center.** This matches the 1-D Gaussian worked example in [Section 3.2](#32-parameterization-making-the-boundary-condition-hold-automatically) exactly: one Euler step lands on $$\mathbb{E}[x_0 \mid x_1]$$, which for this symmetric data is the origin. With 2 steps the samples fill the whole disk, and only with 4 steps do they roughly land on the ring.
 2. **One-step consistency distillation is close to the teacher with 100 steps.** One-step CD has a near-mode fraction of 90%, a level the teacher itself reaches only with 4 or more steps. The average distance from its one-step output to the endpoint of the teacher's 100-step ODE (from the same starting noise) is 0.089, compared with 2.97 for one teacher Euler step and 0.22 for 4 Euler steps. The student really has learned the endpoint map of the teacher's ODE, not just "some good-looking distribution".
 3. **Reflow can also do one step, but is worse than CD.** The one-step result of 2-RF (78%) is much better than one teacher step, but the samples are stretched into thin lines along the ring, and some fall between two Gaussians. Reflow only straightens the trajectories and does not make them fully straight, whereas a consistency model does not require straight trajectories.
 4. **CT needs no teacher, but one-step quality is clearly worse.** One-step CT reaches only 53%, with samples scattered over the whole disk, and it improves quickly with multistep sampling (93% at 4 steps). This agrees with the gap in the original paper on CIFAR-10 between one-step CT (FID 8.70) and one-step CD (3.55).
@@ -493,13 +493,13 @@ All training takes about 6 minutes on a CPU.
 | CT, fixed N = 20, μ = 0.95 | 31% | 8/8 | 0.652 |
 | CT, N from 10 to 80, μ = 0 | 12% | 3/8 | 0.970 |
 
-- **N in CD**: with $$N = 4$$, one teacher step spans too much, and the learned endpoint map deviates from the ODE. With $$N = 80$$, each segment's constraint is too weak, and the signal cannot reach $$t = 1$$ within 6000 steps. The middle value $$N = 20$$ is best, in line with the analysis in [Section 4.3](#sec-4.3).
+- **N in CD**: with $$N = 4$$, one teacher step spans too much, and the learned endpoint map deviates from the ODE. With $$N = 80$$, each segment's constraint is too weak, and the signal cannot reach $$t = 1$$ within 6000 steps. The middle value $$N = 20$$ is best, in line with the analysis in [Section 4.3](#43-the-trade-off-in-the-number-of-intervals-n).
 - **The N curriculum in CT**: fixed $$N = 20$$ is much worse than "from 10 to 80". Early on the intervals are long and the signal is strong, and later they are short and the bias is small.
 - **CT without EMA ($$\mu = 0$$)**: in this small experiment training collapses, and one step covers only 3 Gaussians. When iCT [[2]](#ref-2) removes the EMA, it also uses the pseudo-Huber distance, log-normal time sampling and far more training steps than here, so removing the EMA alone does not reproduce its effect.
 
 ### 9.2 FashionMNIST: distilling from a flow matching teacher
 
-**Setup.** The teacher is the class-conditional Tiny U-Net from the [flow matching](/deep-learning/en/flow-matching/) post (0.46M parameters, trained further to 7500 steps in [the DiT post, Section 8.1](/deep-learning/en/dit/#sec-8.1)); [the score SDE post, Section 9.4](/deep-learning/en/score-sde/#sec-9.4) also uses it. The student and the target network are copied from the teacher, with $$N = 20$$, $$\mu = 0.95$$, L2 distance, Adam with learning rate $$10^{-4}$$, batch size 128, and 1500 training steps (about 17 minutes on a CPU). No CFG is used ($$w = 1$$). The evaluation is the same as in [the score SDE post, Section 9.4](/deep-learning/en/score-sde/#sec-9.4): 100 images per class, 1000 in total, and a small classifier computes the class accuracy and the feature FD (lower is better).
+**Setup.** The teacher is the class-conditional Tiny U-Net from the [flow matching](/deep-learning/en/flow-matching/) post (0.46M parameters, trained further to 7500 steps in [the DiT post, Section 8.1](/deep-learning/en/dit/#81-dit-vs-u-net)); [the score SDE post, Section 9.4](/deep-learning/en/score-sde/#94-fashionmnist-one-network-sampled-with-an-ode-and-with-an-sde) also uses it. The student and the target network are copied from the teacher, with $$N = 20$$, $$\mu = 0.95$$, L2 distance, Adam with learning rate $$10^{-4}$$, batch size 128, and 1500 training steps (about 17 minutes on a CPU). No CFG is used ($$w = 1$$). The evaluation is the same as in [the score SDE post, Section 9.4](/deep-learning/en/score-sde/#94-fashionmnist-one-network-sampled-with-an-ode-and-with-an-sde): 100 images per class, 1000 in total, and a small classifier computes the class accuracy and the feature FD (lower is better).
 
 ![FashionMNIST: teacher Euler and the consistency model](/deep-learning/assets/consistency-models/fmnist_samples.png)
 

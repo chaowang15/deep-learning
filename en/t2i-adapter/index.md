@@ -38,7 +38,7 @@ This post mainly follows the original T2I-Adapter paper [[1]](#ref-1) and the of
 
 - <a id="ref-1"></a>**[1] Main paper**: Mou et al. *T2I-Adapter: Learning Adapters to Dig out More Controllable Ability for Text-to-Image Diffusion Models*. AAAI 2024. [arxiv.org/abs/2302.08453](https://arxiv.org/abs/2302.08453). The architecture (Figure 3 of the paper), multi-scale feature addition, composable control and cubic timestep sampling all come from this paper.
 - <a id="ref-2"></a>**[2] Official repository**: TencentARC/T2I-Adapter [github.com/TencentARC/T2I-Adapter](https://github.com/TencentARC/T2I-Adapter). Adapter weights for various conditions, and the training code.
-- <a id="ref-3"></a>**[3] Diffusers documentation**: Hugging Face Diffusers: T2I-Adapter [huggingface.co/docs/diffusers/en/using-diffusers/t2i_adapter](https://huggingface.co/docs/diffusers/en/using-diffusers/t2i_adapter). Inference and `MultiAdapter` in [Section 8](#sec-8).
+- <a id="ref-3"></a>**[3] Diffusers documentation**: Hugging Face Diffusers: T2I-Adapter [huggingface.co/docs/diffusers/en/using-diffusers/t2i_adapter](https://huggingface.co/docs/diffusers/en/using-diffusers/t2i_adapter). Inference and `MultiAdapter` in [Section 8](#8-using-diffusers).
 
 
 ## 0. Roadmap
@@ -77,7 +77,7 @@ The most naive approach is to feed the condition map as an extra input and fine-
 [ControlNet](/deep-learning/en/controlnet/) is one way to do exactly that: copy the first half of the U-Net to process the condition map, and add the result back into the frozen U-Net. It controls very precisely, but the cost shows up in two places:
 
 - **Many parameters**: the copied branch has 360M parameters on SD 1.5, which is not light for training or storage.
-- **Runs at every step**: the input of the copied branch contains the current noisy image and the timestep, which differ at every denoising step, so the branch must be recomputed at every sampling step. The longer the sampling and the more CFG is used (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#sec-10.2)), the more expensive it gets (see [Section 9](#sec-9) for concrete numbers).
+- **Runs at every step**: the input of the copied branch contains the current noisy image and the timestep, which differ at every denoising step, so the branch must be recomputed at every sampling step. The longer the sampling and the more CFG is used (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg)), the more expensive it gets (see [Section 9](#9-comparison-with-controlnet) for concrete numbers).
 
 So the question becomes: to tell the model "where to draw", do we really need a network this big that must be recomputed at every step?
 
@@ -88,7 +88,7 @@ T2I-Adapter's answer is no. SD can already draw structured images; what is missi
 - can be very small: about 77M parameters, just a convolutional network;
 - looks only at the condition map, not at the noisy image or the timestep, so its output stays **the same throughout sampling**. It therefore needs to be computed only once, and every later step simply reuses it.
 
-The overall flow is: condition map → small network → features at 4 resolutions → added to the matching layers of the frozen U-Net encoder. The details of the architecture are in [Section 4](#sec-4); an intuitive picture of "why once is enough" is in the next subsection, and the derivation is in [Section 4.4](#sec-4.4). The price is that every timestep receives the same guidance, so the precision is slightly lower than ControlNet's.
+The overall flow is: condition map → small network → features at 4 resolutions → added to the matching layers of the frozen U-Net encoder. The details of the architecture are in [Section 4](#4-architecture-and-equations); an intuitive picture of "why once is enough" is in the next subsection, and the derivation is in [Section 4.4](#44-why-it-only-needs-to-run-once). The price is that every timestep receives the same guidance, so the precision is slightly lower than ControlNet's.
 
 ### 1.4 A network that sees only the condition map runs once
 
@@ -113,11 +113,11 @@ The overall flow is: condition map → small network → features at 4 resolutio
 
 After reading this post, you should be able to answer:
 
-- Why spatial conditions need separate handling instead of being stuffed into the text ([Section 3](#sec-3)).
-- The structure of the adapter, where its features are added in the U-Net, and how several adapters are combined ([Section 4](#sec-4)).
-- The exact implementation on SD 1.5, and the timestep sampling trick used in training ([Section 5](#sec-5), [Section 6](#sec-6)).
-- How an adapter performs when trained on a small dataset ([Section 7](#sec-7)), and how to use it in Diffusers ([Section 8](#sec-8)).
-- Compared with ControlNet, how much cheaper it is, how much precision it gives up, and how to choose ([Section 9](#sec-9)).
+- Why spatial conditions need separate handling instead of being stuffed into the text ([Section 3](#3-the-problem-to-solve)).
+- The structure of the adapter, where its features are added in the U-Net, and how several adapters are combined ([Section 4](#4-architecture-and-equations)).
+- The exact implementation on SD 1.5, and the timestep sampling trick used in training ([Section 5](#5-the-exact-implementation-on-sd-15), [Section 6](#6-training)).
+- How an adapter performs when trained on a small dataset ([Section 7](#7-experiment-training-a-canny-adapter-on-fashionmnist)), and how to use it in Diffusers ([Section 8](#8-using-diffusers)).
+- Compared with ControlNet, how much cheaper it is, how much precision it gives up, and how to choose ([Section 9](#9-comparison-with-controlnet)).
 
 ## 2. Notation
 
@@ -161,7 +161,7 @@ The second point is the most fundamental difference from ControlNet: the input o
 
 > **Pitfalls**
 >
-> 1. **"Lightweight" is relative to ControlNet.** The full adapter for SD 1.5 still has 77M parameters, about 300 MB in fp32, much larger than a LoRA (see [the LoRA post, Section 4](/deep-learning/en/lora/#sec-4)).
+> 1. **"Lightweight" is relative to ControlNet.** The full adapter for SD 1.5 still has 77M parameters, about 300 MB in fp32, much larger than a LoRA (see [the LoRA post, Section 4](/deep-learning/en/lora/#4-the-lora-formula)).
 > 2. **An adapter is tied to its base model.** It learns "what to add to these particular features of this U-Net", so a base model with a different channel count or structure (for example SD 1.5 vs. SDXL) needs its own adapter. Fine-tuned models with the same structure (community SD 1.5 fine-tunes) can usually use it directly.
 
 ## 4. Architecture and equations
@@ -235,11 +235,11 @@ $$
 \mathcal{L} = \mathbb{E}_{z_0,\,t,\,c_{\text{text}},\,C,\,\epsilon}\Big[\big\lVert \epsilon - \epsilon_\theta\big(z_t,\ t,\ c_{\text{text}},\ \mathcal{F}_{\text{AD}}(C)\big)\big\rVert_2^2\Big]
 $$
 
-The gradient updates only the parameters of $$\mathcal{F}_{\text{AD}}$$; the U-Net, the VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#sec-4)) and the text encoder are all frozen. The shape of each symbol on SD 1.5 is listed in [Section 2](#sec-2).
+The gradient updates only the parameters of $$\mathcal{F}_{\text{AD}}$$; the U-Net, the VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#4-the-vae-derivation)) and the text encoder are all frozen. The shape of each symbol on SD 1.5 is listed in [Section 2](#2-notation).
 
 ### 4.3 Where exactly the features are added
 
-Each of the 4 downsampling blocks of the SD 1.5 encoder consists of "ResBlock → Transformer (see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#sec-3.1))" repeated twice, followed (in the first 3 blocks) by a downsampling convolution. The adapter features are added **to the output of the last ResBlock/Transformer pair of each block, before downsampling**:
+Each of the 4 downsampling blocks of the SD 1.5 encoder consists of "ResBlock → Transformer (see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#31-the-transformer-flow-chart))" repeated twice, followed (in the first 3 blocks) by a downsampling convolution. The adapter features are added **to the output of the last ResBlock/Transformer pair of each block, before downsampling**:
 
 ```text
 Down 1:  Res → Attn → Res → Attn → (+ ω·F_c^1) → skip → Downsample → skip
@@ -268,7 +268,7 @@ $$
 
 With 50 sampling steps, the extra cost of T2I-Adapter is one forward pass of a small network. ControlNet needs 50 forward passes of "half a U-Net" (twice that with CFG). This is the main reason the paper stresses that the method is "simple and lightweight".
 
-The drawback comes from the same place: the adapter does not know how much noise there currently is, so it can only give the same guidance to every timestep. ControlNet can handle composition at high noise and details at low noise; the adapter cannot. The timestep sampling trick in [Section 6.2](#sec-6.2) is meant to mitigate this problem.
+The drawback comes from the same place: the adapter does not know how much noise there currently is, so it can only give the same guidance to every timestep. ControlNet can handle composition at high noise and details at low noise; the adapter cannot. The timestep sampling trick in [Section 6.2](#62-non-uniform-timestep-sampling) is meant to mitigate this problem.
 
 ### 4.5 Combining multiple adapters
 
@@ -282,8 +282,8 @@ Each adapter is trained separately, and **no retraining is needed** when combini
 
 > **Pitfalls**
 >
-> 1. **The features are added inside the blocks, not on the skips.** If you implement this yourself and add the adapter features to the skips like ControlNet residuals, the code runs, but the condition does not reach the deeper encoder layers and the result is much worse. Diffusers uses different argument names for the two kinds of injection (see pitfall 1 in [Section 8.3](#sec-8.3)).
-> 2. **The adapter has no zero initialization** (see [the neural network basics post, Section 6.2](/deep-learning/en/nn-basics/#sec-6.2)). Unlike ControlNet, the paper's adapter uses ordinary initialization, so it perturbs the U-Net features right from the start of training. In the small experiment in [Section 7](#sec-7), the samples at step 0 are already clearly scrambled. The upside is that there is no ControlNet-style "nothing happens for the first few hundred steps and then it suddenly converges": the control effect starts to improve from the very first step. If you want the starting point to be exactly the original model, you can add a zero-initialized 1×1 convolution after each output; this is an optional modification, not the paper's original recipe.
+> 1. **The features are added inside the blocks, not on the skips.** If you implement this yourself and add the adapter features to the skips like ControlNet residuals, the code runs, but the condition does not reach the deeper encoder layers and the result is much worse. Diffusers uses different argument names for the two kinds of injection (see pitfall 1 in [Section 8.3](#83-writing-a-training-step-yourself)).
+> 2. **The adapter has no zero initialization** (see [the neural network basics post, Section 6.2](/deep-learning/en/nn-basics/#62-zero-initialization-letting-a-new-module-start-by-doing-nothing)). Unlike ControlNet, the paper's adapter uses ordinary initialization, so it perturbs the U-Net features right from the start of training. In the small experiment in [Section 7](#7-experiment-training-a-canny-adapter-on-fashionmnist), the samples at step 0 are already clearly scrambled. The upside is that there is no ControlNet-style "nothing happens for the first few hundred steps and then it suddenly converges": the control effect starts to improve from the very first step. If you want the starting point to be exactly the original model, you can add a zero-initialized 1×1 convolution after each output; this is an optional modification, not the paper's original recipe.
 > 3. **Running once applies only to inference.** During training the condition maps differ from batch to batch, so the adapter needs a forward and a backward pass at every step.
 
 ## 5. The exact implementation on SD 1.5
@@ -466,7 +466,7 @@ Each kind of condition gets its own adapter. The data are "image + text + condit
 | Segmentation | Semantic segmentation, colored by class | 3 |
 | Color | The image heavily downsampled and then enlarged, giving a map of color blocks | 3 |
 
-Besides these spatial conditions, the paper also has a **style adapter**: a CLIP image encoder (see [the ViT and CLIP post, Section 4](/deep-learning/en/vit-clip/#sec-4)) extracts the features of a reference image and turns them into a few tokens appended after the text tokens. It does not use the convolutional structure above, and its idea is closer to the later IP-Adapter. [The IP-Adapter post, Section 4.4](/deep-learning/en/ip-adapter/#sec-4.4) discusses why "appending after the text" works worse than a decoupled cross-attention (see [the LDM post, Section 8.1](/deep-learning/en/latent-diffusion/#sec-8.1)).
+Besides these spatial conditions, the paper also has a **style adapter**: a CLIP image encoder (see [the ViT and CLIP post, Section 4](/deep-learning/en/vit-clip/#4-clip)) extracts the features of a reference image and turns them into a few tokens appended after the text tokens. It does not use the convolutional structure above, and its idea is closer to the later IP-Adapter. [The IP-Adapter post, Section 4.4](/deep-learning/en/ip-adapter/#44-why-decoupling-is-necessary) discusses why "appending after the text" works worse than a decoupled cross-attention (see [the LDM post, Section 8.1](/deep-learning/en/latent-diffusion/#81-cross-attention-a-general-interface-for-conditions)).
 
 During training the U-Net, VAE and text encoder are all frozen, and only the adapter is trained. Because the network is small and the forward pass does not go through a copy of the U-Net, training is much cheaper than for ControlNet.
 
@@ -493,22 +493,22 @@ t = sample_timesteps_cubic(100000)
 print((t >= 500).float().mean())                                # about 0.79; uniform gives 0.5
 ```
 
-This is the same issue as the limitation described in [Section 4.4](#sec-4.4): the adapter can only give all timesteps the same features, so we let it first learn the timesteps that matter most for structure.
+This is the same issue as the limitation described in [Section 4.4](#44-why-it-only-needs-to-run-once): the adapter can only give all timesteps the same features, so we let it first learn the timesteps that matter most for structure.
 
 > **Pitfalls**
 >
 > 1. **The condition map must be strictly aligned with the image.** Data augmentation (random crop, flip) must apply exactly the same transform to the image and the condition map, otherwise the adapter learns misaligned control.
 > 2. **Preprocessing must match between training and inference.** If you train on sketches extracted by PiDiNet but feed hand-drawn sketches at inference, or train with Canny thresholds 100/200 and use other thresholds at inference, the results get worse.
-> 3. **Multiply the latent by `scaling_factor`.** As in all SD training, the latent encoded by the VAE must be multiplied by 0.18215 before noise is added (see the code in [Section 8.3](#sec-8.3)). Forgetting it raises no error, but the trained adapter will not match the distribution of the base model.
+> 3. **Multiply the latent by `scaling_factor`.** As in all SD training, the latent encoded by the VAE must be multiplied by 0.18215 before noise is added (see the code in [Section 8.3](#83-writing-a-training-step-yourself)). Forgetting it raises no error, but the trained adapter will not match the distribution of the base model.
 
 ## 7. Experiment: training a Canny adapter on FashionMNIST
 
-We use **exactly the same** setup as [the ControlNet post, Section 6](/deep-learning/en/controlnet/#sec-6) and only replace the ControlNet branch with a T2I-Adapter, so the two can be compared directly:
+We use **exactly the same** setup as [the ControlNet post, Section 6](/deep-learning/en/controlnet/#6-experiments-training-a-canny-controlnet-on-fashionmnist) and only replace the ControlNet branch with a T2I-Adapter, so the two can be compared directly:
 
 - Frozen base: the class-conditional Tiny U-Net trained in the DDPM post (FashionMNIST, $$T = 300$$, 48 base channels, 460K parameters), which has two resolutions ($$28 \times 28$$ and $$14 \times 14$$).
 - Condition: edge maps extracted by OpenCV Canny (thresholds 50/150).
-- Training: batch 64, AdamW (see [the neural network basics post, Section 7.1](/deep-learning/en/nn-basics/#sec-7.1)), learning rate $$10^{-4}$$, 2000 steps, class labels dropped with 50% probability; uniform timestep sampling (kept the same as in the ControlNet experiment).
-- Evaluation: use the edge maps of the first 64 test images as conditions, give no class, and run DDIM (see [the DDIM post, Section 3](/deep-learning/en/ddim/#sec-3)) for 20 steps; extract Canny edges from the generated images and compute the F1 against the condition edge maps (with a 1-pixel tolerance). Without control, F1 is about 0.64.
+- Training: batch 64, AdamW (see [the neural network basics post, Section 7.1](/deep-learning/en/nn-basics/#71-from-sgd-to-adamw)), learning rate $$10^{-4}$$, 2000 steps, class labels dropped with 50% probability; uniform timestep sampling (kept the same as in the ControlNet experiment).
+- Evaluation: use the edge maps of the first 64 test images as conditions, give no class, and run DDIM (see [the DDIM post, Section 3](/deep-learning/en/ddim/#3-constructing-a-reverse-process-that-can-skip-steps)) for 20 steps; extract Canny edges from the generated images and compute the F1 against the condition edge maps (with a 1-pixel tolerance). Without control, F1 is about 0.64.
 
 ### 7.1 Tiny T2I-Adapter
 
@@ -566,7 +566,7 @@ This adapter has **236,160** parameters; the control branch in the ControlNet ex
 | F1 at step 2000 | 0.849 | 0.820 |
 | Generate 64 images, DDIM 20 steps (CPU) | 1.90 s | 1.45 s |
 
-(All F1 values are computed on the 64 evaluation images; the level without control is 0.64; running the frozen base alone takes 1.21 s. The ControlNet column comes from the same training run as in [the ControlNet post, Section 6](/deep-learning/en/controlnet/#sec-6).)
+(All F1 values are computed on the 64 evaluation images; the level without control is 0.64; running the frozen base alone takes 1.21 s. The ControlNet column comes from the same training run as in [the ControlNet post, Section 6](/deep-learning/en/controlnet/#6-experiments-training-a-canny-controlnet-on-fashionmnist).)
 
 - **The start is completely different.** ControlNet's F1 does not move for the first 250 steps (the zero convolutions make the output equal to the base) and starts to rise suddenly at around step 300. The adapter has no zero initialization and already changes the output at step 0, so its F1 rises from the first step and stays ahead for the first 500 steps. But the step-0 samples also show the cost: an adapter with ordinary initialization scrambles the generated images at first (second row in the figure above).
 - **ControlNet has higher final precision.** ControlNet overtakes after 600 steps, and at 2000 steps it is 0.849 against 0.820. In the samples, the adapter follows the outlines of shoes and tops well, but the trousers in column 3 do not come out as trousers while ControlNet gets them right (in column 4 neither does well). This agrees with the paper and with community experience: T2I-Adapter controls the large-scale structure but its detail precision is below ControlNet's. The reason is also straightforward: the adapter does not know the current $$z_t$$ and $$t$$, and can only give all timesteps the same features.
@@ -637,7 +637,7 @@ pipe = StableDiffusionAdapterPipeline.from_pretrained(
 print(adapter.config.in_channels)
 ```
 
-`adapter_conditioning_factor` corresponds to the observation in [Section 6.2](#sec-6.2): setting it to 0.5 adds the adapter features only in the first half of the denoising steps (the high-noise ones) and lets the model generate details freely in the second half. The structure stays basically the same, and textures and details often look more natural.
+`adapter_conditioning_factor` corresponds to the observation in [Section 6.2](#62-non-uniform-timestep-sampling): setting it to 0.5 adds the adapter features only in the first half of the denoising steps (the high-noise ones) and lets the model generate details freely in the second half. The structure stays basically the same, and textures and details often look more natural.
 
 ### 8.2 Composing multiple adapters
 
@@ -658,7 +658,7 @@ out = pipe(
 
 ### 8.3 Writing a training step yourself
 
-Compared with the training step in [the ControlNet post, Section 9.2](/deep-learning/en/controlnet/#sec-9.2), there are three differences: the adapter does not take $$z_t$$ and $$t$$; timesteps use cubic sampling; and the features are passed to the U-Net through `down_intrablock_additional_residuals`.
+Compared with the training step in [the ControlNet post, Section 9.2](/deep-learning/en/controlnet/#92-one-training-step), there are three differences: the adapter does not take $$z_t$$ and $$t$$; timesteps use cubic sampling; and the features are passed to the U-Net through `down_intrablock_additional_residuals`.
 
 ```python
 import torch
@@ -692,9 +692,9 @@ def t2i_adapter_training_step(batch, vae, text_encoder, unet, adapter, noise_sch
 
 > **Pitfalls**
 >
-> 1. **The argument name is `down_intrablock_additional_residuals`.** Early versions of Diffusers used `down_block_additional_residuals` to receive both ControlNet residuals and T2I-Adapter features. In current versions the old argument name still works but is deprecated: if you pass only it and not `mid_block_additional_residual`, the U-Net emits a deprecation warning and still treats it as an adapter (adding inside the blocks); only if the mid residual is passed too is it treated as ControlNet residuals added to the skips (the difference from [Section 4.3](#sec-4.3)). Behavior may differ across versions, so new code should simply use `down_intrablock_additional_residuals`.
+> 1. **The argument name is `down_intrablock_additional_residuals`.** Early versions of Diffusers used `down_block_additional_residuals` to receive both ControlNet residuals and T2I-Adapter features. In current versions the old argument name still works but is deprecated: if you pass only it and not `mid_block_additional_residual`, the U-Net emits a deprecation warning and still treats it as an adapter (adding inside the blocks); only if the mid residual is passed too is it treated as ControlNet residuals added to the skips (the difference from [Section 4.3](#43-where-exactly-the-features-are-added)). Behavior may differ across versions, so new code should simply use `down_intrablock_additional_residuals`.
 > 2. **Pass a fresh list on every call.** The U-Net internally `pop`s the features out of this list one by one, so the same list passed in a second time is empty. When reusing the features in a sampling loop, pass `[f.clone() for f in feats]` or at least `list(feats)`; the pipeline does exactly this internally.
-> 3. **With CFG** (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#sec-10.2)), **the features must be duplicated too.** Both the conditional and the unconditional branch need the adapter features (the condition map does not change with the prompt), so when the batch is concatenated the features must be duplicated along the batch dimension as well.
+> 3. **With CFG** (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg)), **the features must be duplicated too.** Both the conditional and the unconditional branch need the adapter features (the condition map does not change with the prompt), so when the batch is concatenated the features must be duplicated along the batch dimension as well.
 
 ## 9. Comparison with ControlNet
 
@@ -714,12 +714,12 @@ How to choose: if memory and speed matter (mobile, real-time preview, several co
 
 #### Worked example: how big is the cost difference
 
-SD 1.5, DDIM (see [the DDIM post, Section 3](/deep-learning/en/ddim/#sec-3)) with 50 steps and CFG (the U-Net runs twice per step, see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#sec-10.2)):
+SD 1.5, DDIM (see [the DDIM post, Section 3](/deep-learning/en/ddim/#3-constructing-a-reverse-process-that-can-skip-steps)) with 50 steps and CFG (the U-Net runs twice per step, see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg)):
 
 - **ControlNet**: the 361M-parameter network also runs twice per step, 100 times in total; that is roughly 42% extra U-Net compute at every step.
 - **T2I-Adapter**: 77M parameters, run only once for the entire sampling, which is negligible next to 100 U-Net forward passes.
 
-The cost comes from the same place: all timesteps receive the **same** control features and cannot adapt to the current $$z_t$$ as ControlNet does, so the control precision is slightly lower (the experiment in [Section 7.2](#sec-7.2): edge F1 of 0.820 vs. 0.849 at 2000 steps).
+The cost comes from the same place: all timesteps receive the **same** control features and cannot adapt to the current $$z_t$$ as ControlNet does, so the control precision is slightly lower (the experiment in [Section 7.2](#72-results): edge F1 of 0.820 vs. 0.849 at 2000 steps).
 
 ## 10. Summary
 

@@ -970,7 +970,7 @@ def segmentation_condition(labels, num_classes, size):
 7. control scale 和 CFG 的 guidance scale 分别控制什么？
 8. 为什么训练时要以 50% 的概率置空文本（或类别）条件？
 9. 先冻结 U-Net 再 `deepcopy` 会出什么问题？
-10. ControlNet 和 T2I-Adapter（见[T3I-Adapter 篇第 4 节](/deep-learning/t2i-adapter/#4-结构和公式)）、IP-Adapter（见[IP-Adapter 篇第 4 节](/deep-learning/ip-adapter/#4-结构和公式)）各自适合什么条件？
+10. ControlNet 和 T2I-Adapter（见[T2I-Adapter 篇第 4 节](/deep-learning/t2i-adapter/#4-结构和公式)）、IP-Adapter（见[IP-Adapter 篇第 4 节](/deep-learning/ip-adapter/#4-结构和公式)）各自适合什么条件？
 
 <details markdown="1">
 <summary>参考答案</summary>

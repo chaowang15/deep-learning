@@ -29,7 +29,7 @@ description: "How ControlNet adds edge, depth and pose control to a frozen diffu
 
 The approach comes down to three steps:
 
-1. **Freeze** a trained diffusion U-Net (see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#sec-12.2)) and do not change a single parameter;
+1. **Freeze** a trained diffusion U-Net (see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#122-u-net)) and do not change a single parameter;
 2. **Copy the first half of this U-Net (the encoder and the middle block)**. The copy is trainable and also receives the condition image;
 3. Pass the copy's output at each resolution through a **zero-initialized convolution** and add it back, as a residual, to the frozen U-Net's skip connections and middle block.
 
@@ -41,7 +41,7 @@ This post mainly follows the original ControlNet paper [[1]](#ref-1) and the off
 
 - <a id="ref-1"></a>**[1] Main paper**: Zhang, Rao, Agrawala. *Adding Conditional Control to Text-to-Image Diffusion Models*. ICCV 2023. [arxiv.org/abs/2302.05543](https://arxiv.org/abs/2302.05543). The trainable copy, zero convolutions, sudden convergence and guess mode all come from this paper.
 - <a id="ref-2"></a>**[2] Official repository**: lllyasviel/ControlNet [github.com/lllyasviel/ControlNet](https://github.com/lllyasviel/ControlNet). Preprocessors for the various condition images, and the ControlNet weights for SD 1.5.
-- <a id="ref-3"></a>**[3] Diffusers training docs**: Hugging Face Diffusers: ControlNet training [huggingface.co/docs/diffusers/en/training/controlnet](https://huggingface.co/docs/diffusers/en/training/controlnet). Describes the official script that [Section 9](#sec-9) (training and inference code) corresponds to.
+- <a id="ref-3"></a>**[3] Diffusers training docs**: Hugging Face Diffusers: ControlNet training [huggingface.co/docs/diffusers/en/training/controlnet](https://huggingface.co/docs/diffusers/en/training/controlnet). Describes the official script that [Section 9](#9-training-and-inference-with-diffusers) (training and inference code) corresponds to.
 
 ## 0. Roadmap
 
@@ -63,7 +63,7 @@ This post mainly follows the original ControlNet paper [[1]](#ref-1) and the off
 ### Prerequisites
 
 - **Training and sampling of diffusion models**: the MSE noise-prediction loss, DDIM sampling and CFG; see [DDPM from scratch](/deep-learning/en/ddpm-from-scratch/) and [the DDIM post](/deep-learning/en/ddim/).
-- **U-Net and skip connections**: features from each encoder layer are sent to the decoder through skip connections, and ControlNet's residuals are added onto these skips; see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#sec-12.2).
+- **U-Net and skip connections**: features from each encoder layer are sent to the decoder through skip connections, and ControlNet's residuals are added onto these skips; see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#122-u-net).
 - **Stable Diffusion**: the text-to-image U-Net in latent space; see [the Stable Diffusion post](/deep-learning/en/stable-diffusion/) and [the LDM post](/deep-learning/en/latent-diffusion/).
 - **Backpropagation**: the weight gradient of a layer equals the output gradient times the input; see [the neural network basics post](/deep-learning/en/nn-basics/).
 
@@ -73,20 +73,20 @@ Text-to-image models such as Stable Diffusion already draw convincing pictures, 
 
 ### 1.1 Text cannot describe precise spatial structure
 
-Suppose you want a person in the picture to have "the left hand raised above the head and the body leaning slightly right", or you want an object's outline and the depth of foreground and background to match a sketch you already have. Text barely helps here: even a very long prompt cannot say where each pixel should go. This kind of information is naturally an image, so the most natural way to provide it is to **give the model another image of the same size as the output** (an edge map, a depth map, a human skeleton, and so on) and require the generated result to follow it at every position. The difficulty is that this model originally only reads text, and now it must also understand an image (details in [Section 3.1](#sec-3.1)).
+Suppose you want a person in the picture to have "the left hand raised above the head and the body leaning slightly right", or you want an object's outline and the depth of foreground and background to match a sketch you already have. Text barely helps here: even a very long prompt cannot say where each pixel should go. This kind of information is naturally an image, so the most natural way to provide it is to **give the model another image of the same size as the output** (an edge map, a depth map, a human skeleton, and so on) and require the generated result to follow it at every position. The difficulty is that this model originally only reads text, and now it must also understand an image (details in [Section 3.1](#31-text-decides-what-to-draw-the-condition-image-decides-how-to-arrange-it)).
 
 ### 1.2 Why the naive approaches fall short
 
 Two approaches come to mind first:
 
 - **Train a model with the condition image from scratch.** The cost is as large as training Stable Diffusion itself, and every new type of condition image means starting over.
-- **Concatenate the condition image to the input and fine-tune the whole model.** Paired data with conditions is far smaller than the image-text data used to train the original model, and fine-tuning a huge network easily leads to [overfitting](/deep-learning/en/nn-basics/#sec-8.1), which hurts both image quality and text understanding. Concatenation also changes the number of input channels of the first layer, so the new weights can only be randomly initialized, and the original model is broken from the very start (numbers and details in [Section 3.2](#sec-3.2)).
+- **Concatenate the condition image to the input and fine-tune the whole model.** Paired data with conditions is far smaller than the image-text data used to train the original model, and fine-tuning a huge network easily leads to [overfitting](/deep-learning/en/nn-basics/#81-underfitting-overfitting-and-generalization), which hurts both image quality and text understanding. Concatenation also changes the number of input channels of the first layer, so the new weights can only be randomly initialized, and the original model is broken from the very start (numbers and details in [Section 3.2](#32-why-not-fine-tune-the-whole-model-directly)).
 
 What the two approaches have in common is that learning a new skill puts existing skills at risk.
 
 ### 1.3 Freeze the original model and add a branch that starts from zero
 
-ControlNet's idea is to leave the original model alone. The original model is frozen as a whole and keeps all its drawing ability. Separately, a part of it is copied to serve as a "control branch" that learns only how to read the condition image. The branch's output is then added back to the original model through convolutions that are **initialized to all zeros**. At the start of training this branch outputs nothing, so the model is **exactly the same** as before, and training starts from this point and gradually learns to "modify the features according to the condition image". The figure below shows what this looks like on one block. For the full structure see [Section 4](#sec-4), and for why a zero convolution can still learn when it is all zeros see [Section 4.4](#sec-4.4).
+ControlNet's idea is to leave the original model alone. The original model is frozen as a whole and keeps all its drawing ability. Separately, a part of it is copied to serve as a "control branch" that learns only how to read the condition image. The branch's output is then added back to the original model through convolutions that are **initialized to all zeros**. At the start of training this branch outputs nothing, so the model is **exactly the same** as before, and training starts from this point and gradually learns to "modify the features according to the condition image". The figure below shows what this looks like on one block. For the full structure see [Section 4](#4-structure-and-formulas), and for why a zero convolution can still learn when it is all zeros see [Section 4.4](#44-why-all-zero-weights-can-still-learn).
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 250" role="img" aria-label="One ControlNet block: the frozen layer, the trainable copy and two zero convolutions">
@@ -119,12 +119,12 @@ ControlNet's idea is to leave the original model alone. The original model is fr
   <text x="590" y="146" class="sm">branch outputs 0, so y is</text>
   <text x="590" y="162" class="sm">identical to the original model</text>
 </svg>
-<figcaption>ControlNet on one block (a simplified version of [Section 4.1](#sec-4.1)). The condition image c goes through a zero convolution and is added to the copy's input, and the copy's output goes through another zero convolution and is added back to the original layer's output. The weights and biases of both zero convolutions are initialized to 0.</figcaption>
+<figcaption>ControlNet on one block (a simplified version of [Section 4.1](#41-controlnet-on-one-block)). The condition image c goes through a zero convolution and is added to the copy's input, and the copy's output goes through another zero convolution and is added back to the original layer's output. The weights and biases of both zero convolutions are initialized to 0.</figcaption>
 </figure>
 
 ### 1.4 What you should know after reading
 
-After reading the whole post, you should be able to answer: why freezing the original model and adding a branch is more stable than fine-tuning directly; why a zero convolution guarantees that step 0 equals the original model and why it can still learn ([Section 4](#sec-4)); how to implement and train it from scratch on a small model ([Section 5](#sec-5), [Section 6](#sec-6)); what the exact structure on SD 1.5 looks like ([Section 7](#sec-7)); and how to use knobs such as control scale and CFG at inference time ([Section 8](#sec-8)).
+After reading the whole post, you should be able to answer: why freezing the original model and adding a branch is more stable than fine-tuning directly; why a zero convolution guarantees that step 0 equals the original model and why it can still learn ([Section 4](#4-structure-and-formulas)); how to implement and train it from scratch on a small model ([Section 5](#5-minimal-implementation-tiny-controlnet), [Section 6](#6-experiments-training-a-canny-controlnet-on-fashionmnist)); what the exact structure on SD 1.5 looks like ([Section 7](#7-the-exact-controlnet-on-sd-15)); and how to use knobs such as control scale and CFG at inference time ([Section 8](#8-inference-control-scale-cfg-and-how-they-combine)).
 
 ## 2. Notation
 
@@ -158,7 +158,7 @@ The condition image is **pixel-aligned** with the output: the information at pos
 
 The most direct idea is to collect paired "condition image, image" data, concatenate the condition image to the U-Net input (for example `torch.cat([z_t, cond], dim=1)`), and fine-tune the whole network. The problems are:
 
-- **The data gap is too large.** Stable Diffusion was trained on billions of image-text pairs, while a Canny or pose dataset usually has only tens of thousands to a few million pairs. Fine-tuning the whole 860M-parameter U-Net on such a small dataset easily leads to **overfitting** (see [the neural network basics post, Section 8.1](/deep-learning/en/nn-basics/#sec-8.1)) **and catastrophic forgetting**, so image quality and text understanding get worse together.
+- **The data gap is too large.** Stable Diffusion was trained on billions of image-text pairs, while a Canny or pose dataset usually has only tens of thousands to a few million pairs. Fine-tuning the whole 860M-parameter U-Net on such a small dataset easily leads to **overfitting** (see [the neural network basics post, Section 8.1](/deep-learning/en/nn-basics/#81-underfitting-overfitting-and-generalization)) **and catastrophic forgetting**, so image quality and text understanding get worse together.
 - **The input layer changes.** Concatenation changes the number of input channels of the first convolution, and the new weights of this layer can only be randomly initialized, which damages the original model right at the start of training.
 - **The condition enters only once, at the entrance.** It has to pass through many layers before it can affect the deep features, and the signal may be diluted.
 
@@ -174,7 +174,7 @@ ControlNet's goal is: **lose none of the original model's abilities, and still l
 | Condition encoder | Trained | Newly created; turns the condition image into features |
 | Zero convolutions | Trained | Newly created; initialized to 0 |
 
-"Frozen" only means that the optimizer does not update these parameters. **The forward computation is not skipped at all**, and the gradient must still flow from the loss through the frozen decoder back to the control residuals (see pitfall 2 in [Section 5.3](#sec-5.3)).
+"Frozen" only means that the optimizer does not update these parameters. **The forward computation is not skipped at all**, and the gradient must still flow from the loss through the frozen decoder back to the control residuals (see pitfall 2 in [Section 5.3](#53-combining-it-with-the-frozen-u-net)).
 
 ## 4. Structure and formulas
 
@@ -253,7 +253,7 @@ $$
 \tilde h_{\text{mid}} = h_{\text{mid}} + s \cdot r_{\text{mid}}
 $$
 
-Everything else stays the same: the training objective is still the MSE of noise prediction, and the sampler is still DDPM (see [the diffusion principles post, overall structure](/deep-learning/en/diffusion-study/#sec-1.1)), DDIM (see [the DDIM post, Section 3](/deep-learning/en/ddim/#sec-3)) or DPM-Solver. **ControlNet only changes the computation inside the "noise prediction network" black box.**
+Everything else stays the same: the training objective is still the MSE of noise prediction, and the sampler is still DDPM (see [the diffusion principles post, overall structure](/deep-learning/en/diffusion-study/#11-what-a-diffusion-model-does)), DDIM (see [the DDIM post, Section 3](/deep-learning/en/ddim/#3-constructing-a-reverse-process-that-can-skip-steps)) or DPM-Solver. **ControlNet only changes the computation inside the "noise prediction network" black box.**
 
 $$
 \mathcal{L} = \mathbb{E}_{z_0,\,t,\,c_{\text{text}},\,c_{\text{f}},\,\epsilon}\Big[\big\lVert \epsilon - \epsilon_\theta(z_t,\ t,\ c_{\text{text}},\ c_{\text{f}})\big\rVert_2^2\Big]
@@ -262,7 +262,7 @@ $$
 > **Pitfalls**
 >
 > 1. **Residuals are added to the skips and the middle block, not to the main path of the encoder.** The frozen U-Net's encoder runs as usual, and the control residuals only affect "what is passed to the decoder". Adding them to the encoder's main path would change the input of every later layer, and that is no longer the ControlNet structure.
-> 2. **The copy does not need a decoder.** ControlNet's job is to produce a correction, and the final output is still produced by the frozen decoder. So the copy is only "half a U-Net", with about 42% of the original U-Net's parameters ([Section 7](#sec-7)).
+> 2. **The copy does not need a decoder.** ControlNet's job is to produce a correction, and the final output is still produced by the frozen decoder. So the copy is only "half a U-Net", with about 42% of the original U-Net's parameters ([Section 7](#7-the-exact-controlnet-on-sd-15)).
 > 3. **There is only one condition image, but ControlNet must be recomputed at every step.** The residuals depend on the current $$z_t$$ and $$t$$, so they cannot be computed once and cached; every denoising step needs one extra "half U-Net" pass. The paper reports the training overhead: compared with training SD directly, each iteration uses about 23% more GPU memory and about 34% more time [[1]](#ref-1).
 
 ### 4.3 Why zero initialization
@@ -273,9 +273,9 @@ $$
 \tilde h_i = h_i + \underbrace{\text{random noise}}_{\text{immediately breaks the original model}}
 $$
 
-The output of the original model is scrambled, the first part of training has to be spent "cancelling these random perturbations", and large gradients propagate all the way back to the copy and also disturb the good weights it inherited from the original model. Zero initialization guarantees that the starting point is the original model, and training only adds control on top of it little by little. The experiment in [Section 6.2](#sec-6.2) compares the two initializations directly.
+The output of the original model is scrambled, the first part of training has to be spent "cancelling these random perturbations", and large gradients propagate all the way back to the copy and also disturb the good weights it inherited from the original model. Zero initialization guarantees that the starting point is the original model, and training only adds control on top of it little by little. The experiment in [Section 6.2](#62-zero-initialization-vs-random-initialization) compares the two initializations directly.
 
-Zero initialization is not mathematically necessary: any design in which "the newly added path outputs 0 at the start" achieves the same goal, for example a zero-initialized scalar gate, or initializing the $$B$$ matrix to 0 in LoRA (see [the LoRA post, Section 4](/deep-learning/en/lora/#sec-4)). What matters is that property, not the convolution itself.
+Zero initialization is not mathematically necessary: any design in which "the newly added path outputs 0 at the start" achieves the same goal, for example a zero-initialized scalar gate, or initializing the $$B$$ matrix to 0 in LoRA (see [the LoRA post, Section 4](/deep-learning/en/lora/#4-the-lora-formula)). What matters is that property, not the convolution itself.
 
 ### 4.4 Why all-zero weights can still learn
 
@@ -296,12 +296,12 @@ Following the same reasoning layer by layer toward the front, the real order of 
 2. Once they are non-zero, at step 2 the gradient flows into the copy; the input of the input-side zero convolution is the condition feature (not 0), so it also starts to move at step 2;
 3. The condition encoder sits **before** the input-side zero convolution, so it has to wait until the input-side zero convolution becomes non-zero and only gets a gradient at step 3.
 
-The code in [Section 5.4](#sec-5.4) checks step 1, and [the minimal version at the start of Section 5](#sec-5) shows step 2.
+The code in [Section 5.4](#54-one-training-step) checks step 1, and [the minimal version at the start of Section 5](#5-minimal-implementation-tiny-controlnet) shows step 2.
 
 > **Pitfalls**
 >
 > 1. **Zero out both the weight and the bias.** If you only zero the weight, the default bias initialization makes the output a non-zero constant, and the model no longer equals the original at step 0.
-> 2. **"Zero convolutions learn slowly" is a misunderstanding.** They update at the very first step; in the paper the copy learns at about the same speed as ordinary fine-tuning. What is really slow is the task of "learning to follow the condition image" itself; see "sudden convergence" in [Section 6.1](#sec-6.1).
+> 2. **"Zero convolutions learn slowly" is a misunderstanding.** They update at the very first step; in the paper the copy learns at about the same speed as ordinary fine-tuning. What is really slow is the task of "learning to follow the condition image" itself; see "sudden convergence" in [Section 6.1](#61-sudden-convergence).
 
 #### Worked example
 
@@ -317,7 +317,7 @@ Conversely, the layers **before** the zero convolution (the copy) get no gradien
 
 ## 5. Minimal implementation: Tiny ControlNet
 
-This section adds ControlNet to the Tiny U-Net of [the DDPM post, Section 6.4](/deep-learning/en/ddpm-from-scratch/#sec-6.4). The Tiny U-Net has only one downsampling layer, so there is one skip and one middle layer, and ControlNet only needs to output two residuals. The structure is exactly the same as on SD, only small enough to train on a CPU.
+This section adds ControlNet to the Tiny U-Net of [the DDPM post, Section 6.4](/deep-learning/en/ddpm-from-scratch/#64-tiny-u-net). The Tiny U-Net has only one downsampling layer, so there is one skip and one middle layer, and ControlNet only needs to output two residuals. The structure is exactly the same as on SD, only small enough to train on a CPU.
 
 #### Minimal version
 
@@ -391,7 +391,7 @@ def make_zero_conv(in_channels, out_channels=None, kernel_size=1):
 <figcaption>The control branch: the condition image goes through the condition encoder and a zero convolution and is added to x_t; the sum then runs through the copied encoder, downsampling and bottleneck; each of the two outputs goes through a zero convolution, giving the two residuals to be added back to the U-Net. In the figure, time_cond comes from the shared time embedding; the code below gives the copy its own time MLP, consistent with ControlNet on SD.</figcaption>
 </figure>
 
-This corresponds to the formula in [Section 4.1](#sec-4.1): $$\mathcal{Z}(c;\Theta_{z1})$$ is `cond_zero(cond_encoder(cond))`, $$\mathcal{F}(\cdot;\Theta_c)$$ is the copied `encoder → down → bottleneck`, and $$\mathcal{Z}(\cdot;\Theta_{z2})$$ is `skip_zero` and `mid_zero`.
+This corresponds to the formula in [Section 4.1](#41-controlnet-on-one-block): $$\mathcal{Z}(c;\Theta_{z1})$$ is `cond_zero(cond_encoder(cond))`, $$\mathcal{F}(\cdot;\Theta_c)$$ is the copied `encoder → down → bottleneck`, and $$\mathcal{Z}(\cdot;\Theta_{z2})$$ is `skip_zero` and `mid_zero`.
 
 ```python
 class TinyControlBranch(nn.Module):
@@ -466,7 +466,7 @@ class TinyControlNet(nn.Module):
 >
 > 1. **`deepcopy` first, then freeze.** `copy.deepcopy` copies `requires_grad` along with the weights. If you call `requires_grad_(False)` on the base first and copy afterwards, the copied encoder, down and bottleneck are frozen too, so only the condition encoder and the zero convolutions are actually trained, and ControlNet degrades into a very weak adapter. **This mistake raises no error**, and the loss still goes down, but the control effect is much worse. After building the model, check the trainable parameter count with `sum(p.numel() for p in model.parameters() if p.requires_grad)`.
 > 2. **Frozen ≠ `torch.no_grad()`.** The forward pass of the frozen U-Net cannot be wrapped in `no_grad` as a whole: the residual $$r$$ affects the loss through the frozen decoder, so the gradient must flow from the loss through the decoder back to $$r$$. Only computations unrelated to the residuals (VAE encoding, text encoding) can go inside `no_grad`.
-> 3. **`model.train()` also switches the frozen base into training mode.** If the base contains Dropout or BatchNorm (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#sec-11.1)), the frozen model will behave differently from the original during training. Override `train()` so that the base is always in `eval()`.
+> 3. **`model.train()` also switches the frozen base into training mode.** If the base contains Dropout or BatchNorm (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-four-kinds-of-normalization)), the frozen model will behave differently from the original during training. Override `train()` so that the base is always in `eval()`.
 > 4. **The copy needs its own time MLP.** In the hand-drawn diagram both sides share one frozen time encoding, which also works; but ControlNet on SD copies the whole first half, including the time embedding layers, so the copy can learn its own response to time.
 
 ### 5.4 One training step
@@ -494,7 +494,7 @@ def controlnet_training_step(model, optimizer, x0, cond, sched):
 # optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=1e-4)
 ```
 
-A randomly initialized Tiny U-Net is enough to verify several conclusions of [Section 4.3](#sec-4.3) and [Section 4.4](#sec-4.4):
+A randomly initialized Tiny U-Net is enough to verify several conclusions of [Section 4.3](#43-why-zero-initialization) and [Section 4.4](#44-why-all-zero-weights-can-still-learn):
 
 ```python
 torch.manual_seed(0)
@@ -541,9 +541,9 @@ def sample_controlnet_ddim(model, cond, sched, num_steps=50, control_scale=1.0):
 
 ## 6. Experiments: training a Canny ControlNet on FashionMNIST
 
-We take the class-conditional Tiny U-Net trained in the DDPM post (FashionMNIST, $$T = 300$$, base channels 48, 460K parameters) as the frozen base. Using OpenCV's Canny (thresholds 50/150), we extract an edge map from every training image as the condition, and train the control branch of [Section 5.2](#sec-5.2) (330K trainable parameters, including the copied class embedding):
+We take the class-conditional Tiny U-Net trained in the DDPM post (FashionMNIST, $$T = 300$$, base channels 48, 460K parameters) as the frozen base. Using OpenCV's Canny (thresholds 50/150), we extract an edge map from every training image as the condition, and train the control branch of [Section 5.2](#52-the-control-branch) (330K trainable parameters, including the copied class embedding):
 
-- Batch 64, AdamW (see [the neural network basics post, Section 7.1](/deep-learning/en/nn-basics/#sec-7.1)), learning rate $$10^{-4}$$, 3000 steps (about 12 minutes on a CPU);
+- Batch 64, AdamW (see [the neural network basics post, Section 7.1](/deep-learning/en/nn-basics/#71-from-sgd-to-adamw)), learning rate $$10^{-4}$$, 3000 steps (about 12 minutes on a CPU);
 - As in the paper, the text condition is **dropped with 50% probability** during training; here that means dropping the class label (replacing it with ∅), which forces ControlNet to recognize what the object is from the edge map alone;
 - Evaluation: take the edge maps of the first 64 test images as conditions, give no class, generate with 20 DDIM steps, extract Canny edges from the generated images, and compute the F1 against the condition edge maps (allowing a 1-pixel error).
 
@@ -559,7 +559,7 @@ As a reference, a real image against its own edge map gives F1 = 1.0, while a **
 Several observations [[1]](#ref-1):
 
 - **Step 0 and step 200 look almost identical**, both equal to the frozen base's unconditional generation. This is exactly the effect of the zero convolutions: at the start of training ControlNet has no influence on the output at all, and the base's generation ability is kept as is, so it is not "broken" first by the addition of a new branch.
-- **Around step 300 it suddenly starts to learn**: the F1 computed on the 64 evaluation images (the curve in [Section 6.2](#sec-6.2)) stays around 0.62 for the first 250 steps, starts to rise at step 300, and reaches 0.79 by step 600; the 8 samples in the figure above gradually match their outlines between steps 400 and 600, with shoes and trousers first. The paper calls this *sudden convergence* (on SD it usually appears within 10K steps: for the first few thousand steps it looks as if "nothing has been learned", and then at some step the model suddenly starts to follow the condition image). The reason is that the zero convolutions' weights first have to grow from 0 to a certain size before the residuals have a real effect on the output; until then the loss hardly moves.
+- **Around step 300 it suddenly starts to learn**: the F1 computed on the 64 evaluation images (the curve in [Section 6.2](#62-zero-initialization-vs-random-initialization)) stays around 0.62 for the first 250 steps, starts to rise at step 300, and reaches 0.79 by step 600; the 8 samples in the figure above gradually match their outlines between steps 400 and 600, with shoes and trousers first. The paper calls this *sudden convergence* (on SD it usually appears within 10K steps: for the first few thousand steps it looks as if "nothing has been learned", and then at some step the model suddenly starts to follow the condition image). The reason is that the zero convolutions' weights first have to grow from 0 to a certain size before the residuals have a real effect on the output; until then the loss hardly moves.
 - After 3000 steps the outlines mostly match, but textures (the "Lee" lettering, plaid shirts) do not appear: the edge map only says "where there are edges", and the Tiny base itself cannot draw such fine textures.
 
 ### 6.2 Zero initialization vs. random initialization
@@ -582,7 +582,7 @@ Replace the two output zero convolutions `skip_zero` and `mid_zero` with ordinar
 
 ### 6.3 Control scale
 
-At inference time we multiply the residuals by a coefficient $$s$$ ([Section 8.1](#sec-8.1)), and sweep $$s$$ with the model trained for 3000 steps and the same set of $$x_T$$:
+At inference time we multiply the residuals by a coefficient $$s$$ ([Section 8.1](#81-control-scale-and-cfg-are-two-independent-knobs)), and sweep $$s$$ with the model trained for 3000 steps and the same set of $$x_T$$:
 
 <figure class="ddpm-fig">
   <img src="/deep-learning/assets/controlnet/control_scale_sweep.png" alt="Generation results under different control scales">
@@ -593,23 +593,23 @@ At inference time we multiply the residuals by a coefficient $$s$$ ([Section 8.1
 |---|---|---|---|---|---|---|
 | Edge F1 (8 images) | 0.68 | 0.72 | 0.78 | 0.88 | 0.94 | 0.97 |
 
-- $$s = 0$$ reduces exactly to the base (the first row matches step 0 in the figure of [Section 6.1](#sec-6.1)), and the larger $$s$$ is, the closer the result follows the edge map. This table uses only the first 8 images of the evaluation set, so the 0.68 at $$s = 0$$ differs from the 0.62 at step 0 in the F1 curve (64 images): both are the base's own output, and the difference comes only from the number of samples.
+- $$s = 0$$ reduces exactly to the base (the first row matches step 0 in the figure of [Section 6.1](#61-sudden-convergence)), and the larger $$s$$ is, the closer the result follows the edge map. This table uses only the first 8 images of the evaluation set, so the 0.68 at $$s = 0$$ differs from the 0.62 at step 0 in the F1 curve (64 images): both are the base's own output, and the difference comes only from the number of samples.
 - $$s > 1$$ is a setting not seen during training: here the edges fit better, but brightness and texture start to look "hard" (trousers get thinner, colors get darker). On SD, typical symptoms of a too-large scale are oversaturation and brittle textures, so in practice it is usually tuned between 0.5 and 1.2.
 
 > **Pitfalls (experiments)**
 >
 > 1. **Do not read the absolute F1 value.** Even without control the F1 is about 0.64, so compare against the "mismatched edge maps" baseline; without this comparison it is easy to think that step 0 already has "60% of the control effect".
-> 2. **If the loss and the samples do not move for the first few hundred steps, it does not mean the code is wrong.** This is the normal behavior of zero convolutions plus sudden convergence; to judge whether the code is correct, use the checks of [Section 5.4](#sec-5.4) (the initial output equals the base, and at the first step the gradient lands only on the output zero convolutions).
+> 2. **If the loss and the samples do not move for the first few hundred steps, it does not mean the code is wrong.** This is the normal behavior of zero convolutions plus sudden convergence; to judge whether the code is correct, use the checks of [Section 5.4](#54-one-training-step) (the initial output equals the base, and at the first step the gradient lands only on the output zero convolutions).
 > 3. **Fix $$x_T$$ and the condition images when evaluating.** Otherwise the differences between steps are drowned out by sampling noise.
-> 4. **Do not skip class dropout.** If the class is always given during training, ControlNet gets lazy and relies on the class information, and then cannot control the output when no class is given at inference time; this corresponds to the paper's practice of dropping the prompt 50% of the time ([Section 9.2](#sec-9.2)).
+> 4. **Do not skip class dropout.** If the class is always given during training, ControlNet gets lazy and relies on the class information, and then cannot control the output when no class is given at inference time; this corresponds to the paper's practice of dropping the prompt 50% of the time ([Section 9.2](#92-one-training-step)).
 
 ## 7. The exact ControlNet on SD 1.5
 
-The Tiny version and the SD 1.5 version differ in only three ways: the U-Net is the large 4-level U-Net in latent space; the condition image is 8 times larger than the latent, so it needs a condition encoder that downsamples; and there are not 2 residuals but 12 + 1. The code below directly reuses `SD15UNet` and its blocks from [the Stable Diffusion post, Section 7](/deep-learning/en/stable-diffusion/#sec-7). [[2]](#ref-2)
+The Tiny version and the SD 1.5 version differ in only three ways: the U-Net is the large 4-level U-Net in latent space; the condition image is 8 times larger than the latent, so it needs a condition encoder that downsamples; and there are not 2 residuals but 12 + 1. The code below directly reuses `SD15UNet` and its blocks from [the Stable Diffusion post, Section 7](/deep-learning/en/stable-diffusion/#7-the-exact-sd-15-u-net-module-by-module). [[2]](#ref-2)
 
 ### 7.1 Condition encoder: reducing a 512×512 condition image to 64×64
 
-The condition image is `[B, 3, 512, 512]` in pixel space, while the U-Net works on a latent of `[B, 4, 64, 64]`. ControlNet uses a very small convolutional network to reduce the condition image by a factor of 8, outputs 320 channels, and adds the result to the output of the copy's `conv_in` (corresponding to $$x + \mathcal{Z}(c)$$ in the formula of [Section 4.1](#sec-4.1)). Note that it **does not go through the VAE** (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#sec-4)): the condition image is encoded directly in pixel space by this small network.
+The condition image is `[B, 3, 512, 512]` in pixel space, while the U-Net works on a latent of `[B, 4, 64, 64]`. ControlNet uses a very small convolutional network to reduce the condition image by a factor of 8, outputs 320 channels, and adds the result to the output of the copy's `conv_in` (corresponding to $$x + \mathcal{Z}(c)$$ in the formula of [Section 4.1](#41-controlnet-on-one-block)). Note that it **does not go through the VAE** (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#4-the-vae-derivation)): the condition image is encoded directly in pixel space by this small network.
 
 ```text
 cond [B,3,512,512] → conv 3→16 → (conv 16→16, conv 16→32 stride 2) → [B,32,256,256]
@@ -642,7 +642,7 @@ class ControlNetConditioningEmbedding(nn.Module):
 
 ### 7.2 ControlNet itself: 13 zero convolutions
 
-The encoder of the SD 1.5 U-Net pushes 12 skips onto a stack (see the table in [Section 7.5 of the SD post](/deep-learning/en/stable-diffusion/#sec-7.5)). ControlNet gives each skip a 1×1 zero convolution with a matching channel count, plus one more for the middle block:
+The encoder of the SD 1.5 U-Net pushes 12 skips onto a stack (see the table in [Section 7.5 of the SD post](/deep-learning/en/stable-diffusion/#75-sd15downblock-2-layers-stores-2-to-3-skips)). ControlNet gives each skip a 1×1 zero convolution with a matching channel count, plus one more for the middle block:
 
 | Residual | Source (position in the copy) | Shape (512×512) |
 |---|---|---|
@@ -743,7 +743,7 @@ Parameter count:
 > **Pitfalls**
 >
 > 1. **The condition image does not go into the VAE.** It enters ControlNet's own condition encoder directly as pixels (`[0, 1]`); only the target image is encoded into a latent by the VAE. The size must be exactly 8 times the latent, otherwise it will not line up when added to the output of `conv_in`.
-> 2. **ControlNet also sees the text.** The cross-attention in the copy (see [the LDM post, Section 8.1](/deep-learning/en/latent-diffusion/#sec-8.1)) receives `encoder_hidden_states` as usual. So for the same edge map, different prompts give different residuals.
+> 2. **ControlNet also sees the text.** The cross-attention in the copy (see [the LDM post, Section 8.1](/deep-learning/en/latent-diffusion/#81-cross-attention-a-general-interface-for-conditions)) receives `encoder_hidden_states` as usual. So for the same edge map, different prompts give different residuals.
 > 3. **The number, order, channels and resolution of the residuals must match the U-Net's skips one to one.** To switch to a base with a different number of layers or channels (for example SDXL), ControlNet must be copied and retrained from that base; you cannot just change ControlNet's configuration. The ControlNet for SD 1.5 also cannot be plugged directly into SD 2.x (the text dimension changes from 768 to 1024).
 > 4. **DownBlock 4, at the lowest resolution, has no attention, and its two residuals also come from ResBlocks**, exactly as in the base U-Net, because the copy is made from it.
 
@@ -762,7 +762,7 @@ $$
 \hat\epsilon = \epsilon_\theta(z_t, t, c_{\text{neg}}, c_{\text{f}}) + w\,\big(\epsilon_\theta(z_t, t, c_{\text{text}}, c_{\text{f}}) - \epsilon_\theta(z_t, t, c_{\text{neg}}, c_{\text{f}})\big)
 $$
 
-So the condition image affects both branches. CFG (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#sec-10.2)) amplifies only "the difference brought by the text", and the spatial structure is determined by the residuals that both sides share.
+So the condition image affects both branches. CFG (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg)) amplifies only "the difference brought by the text", and the spatial structure is determined by the residuals that both sides share.
 
 ### 8.2 Guess mode: what to do without a prompt
 
@@ -862,11 +862,11 @@ out = pipe(
 ).images[0]
 ```
 
-With multiple ControlNets, pass a list for `controlnet`, and pass lists of the same length for `image` and `controlnet_conditioning_scale`; internally the pipeline does exactly the weighted sum of [Section 8.4](#sec-8.4). [[3]](#ref-3)
+With multiple ControlNets, pass a list for `controlnet`, and pass lists of the same length for `image` and `controlnet_conditioning_scale`; internally the pipeline does exactly the weighted sum of [Section 8.4](#84-multiple-controlnets). [[3]](#ref-3)
 
 ### 9.2 One training step
 
-Compared with one SD training step ([the SD post, Section 8](/deep-learning/en/stable-diffusion/#sec-8)), there is only the extra forward pass of ControlNet, and passing its outputs to the frozen U-Net:
+Compared with one SD training step ([the SD post, Section 8](/deep-learning/en/stable-diffusion/#8-one-training-step)), there is only the extra forward pass of ControlNet, and passing its outputs to the frozen U-Net:
 
 ```python
 import torch
@@ -909,7 +909,7 @@ For full training (multiple GPUs, mixed precision, gradient accumulation, resumi
 >
 > 1. **The target image and the condition image have different value ranges.** The target image goes into the VAE and is normalized to $$[-1, 1]$$; the condition image goes into ControlNet's own encoder, and the Diffusers convention is $$[0, 1]$$. Getting them backwards raises no error and simply learns poorly.
 > 2. **Randomly replace some captions with the empty string during training.** The paper uses 50% (the official script's option is `--proportion_empty_prompts`). This forces ControlNet to understand the content of the picture from the condition image alone, makes it more robust at inference time when the prompt is incomplete or inaccurate, and makes guess mode possible.
-> 3. **"Sudden convergence".** The paper observes that the model does not learn to follow the condition image gradually: at some step (usually before 10K steps) it suddenly starts obeying the condition image, and before that the generated images look unrelated to it ([Section 6.1](#sec-6.1) reproduces this phenomenon on a small model). So do not rush to tune hyperparameters when you see no effect early in training; instead, periodically generate images with fixed validation condition images and seeds and watch them.
+> 3. **"Sudden convergence".** The paper observes that the model does not learn to follow the condition image gradually: at some step (usually before 10K steps) it suddenly starts obeying the condition image, and before that the generated images look unrelated to it ([Section 6.1](#61-sudden-convergence) reproduces this phenomenon on a small model). So do not rush to tune hyperparameters when you see no effect early in training; instead, periodically generate images with fixed validation condition images and seeds and watch them.
 > 4. **Keep the learning rate small.** The copy starts from good weights; the paper and the official script use about $$10^{-5}$$, and a larger value quickly destroys the inherited features.
 > 5. **GPU memory.** ControlNet has 360M trainable parameters, and AdamW stores two extra states for every parameter. If memory is short, consider in this order: gradient checkpointing, gradient accumulation (see [the large-scale training post, Section 3.3](/deep-learning/en/large-scale-training/#sec-3.3)), mixed precision (see [the large-scale training post, Section 3.2](/deep-learning/en/large-scale-training/#sec-3.2)), 8-bit Adam, and a smaller batch.
 
@@ -985,14 +985,14 @@ def segmentation_condition(labels, num_classes, size):
 
 1. Why not fine-tune the whole diffusion model directly, or concatenate the condition image to the input?
 2. Why does ControlNet copy the original U-Net's encoder instead of creating a randomly initialized network?
-3. The output of a zero convolution is 0 at first, so why can it still learn? What is $$W$$ after the one SGD step in the hand calculation of [Section 4.4](#sec-4.4)?
+3. The output of a zero convolution is 0 at first, so why can it still learn? What is $$W$$ after the one SGD step in the hand calculation of [Section 4.4](#44-why-all-zero-weights-can-still-learn)?
 4. At the first training step, can the copy before the zero convolutions get a gradient? Why?
 5. What is "sudden convergence"? If the samples do not change in the first few hundred steps of training, does that mean the code has a problem?
 6. In this post's experiment, what was different when the output zero convolutions were replaced by random initialization? Why might the effect be larger on a large model such as SD?
 7. What do control scale and the CFG guidance scale each control?
 8. Why drop the text (or class) condition with 50% probability during training?
 9. What goes wrong if you freeze the U-Net first and then `deepcopy` it?
-10. What kinds of conditions are ControlNet, T2I-Adapter (see [the T2I-Adapter post, Section 4](/deep-learning/en/t2i-adapter/#sec-4)) and IP-Adapter (see [the IP-Adapter post, Section 4](/deep-learning/en/ip-adapter/#sec-4)) each suited to?
+10. What kinds of conditions are ControlNet, T2I-Adapter (see [the T2I-Adapter post, Section 4](/deep-learning/en/t2i-adapter/#4-architecture-and-equations)) and IP-Adapter (see [the IP-Adapter post, Section 4](/deep-learning/en/ip-adapter/#4-architecture-and-equations)) each suited to?
 
 <details markdown="1">
 <summary>Answers</summary>

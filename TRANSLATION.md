@@ -214,7 +214,7 @@ $J build -q -d /tmp/site_en                              # 能构建、没有报
 | 3 | diffusion-study, ddpm-from-scratch, ddim, flow-matching |
 | 3b | score-sde, metrics（完成） |
 | 4 | vit-clip, latent-diffusion, stable-diffusion, dit（完成） |
-| 5 | lora, controlnet, t2i-adapter, ip-adapter, consistency-models |
+| 5 | lora, controlnet, t2i-adapter, ip-adapter, consistency-models（完成） |
 | 6 | fast-video-diffusion, muse-realtime-avatar, llm-basics, gpt2-from-scratch |
 | 7 | gpt2-to-llama, sft-dpo, grpo, moe, llava |
 | 8 | 3d-basics, 3d-animation, nerf, 3dgs, triplane |
@@ -381,3 +381,22 @@ $J build -q -d /tmp/site_en                              # 能构建、没有报
 - SVG 在浏览器里量过：真正被裁掉的是 vit-clip 图 1、图 2 和 latent-diffusion 图 1 的底部说明，已缩短或拆成两行；其余提到的“偏紧”都在框内。
 - 英文图：vit-clip 的 `data_size`、`clip_curves` 只读已有结果，已生成 `-en` 版本并改了引用（`clip_curves` 的英文标题缩短过）；其余需要权重的图列进 PLAN.md 的“英文版的实验图”。stable-diffusion 的 15 张图逐张看过，都是英文。
 - “原文疑似有误”：stable-diffusion 的 7%、30 倍、5 倍并不矛盾（分别是信号系数、方差比、标准差比），没改；metrics 8.2 观察 5 改成“FID、KID、IS 和召回率最好，精确率接近最高”，8.3 的 KID 误差棒按 `metrics_results.json` 改成“N ≥ 500 时约 0.5，N = 250 时约 1.4”（中英文都改）；DiT 第 7.1 节存在，链接没问题。
+
+### 批次 5（2026-12-02，独立 worktree 并行合并）
+
+- 完成：lora, controlnet, t2i-adapter, ip-adapter, consistency-models（各一个 `en: translate <slug>` 提交，另有一个 `figs: FIG_LANG=en for consistency-models` 提交；`check_translation.py` 全部 ok，`jekyll build` 无错误；已运行 `resolve_section_links.py` 解析所有已翻译页面的 `#sec-N` 锚点）。
+- 术语：沿用 `_data/glossary.yml` 与前几批习惯；`adapter` 一律保留英文；“零初始化”译 zero initialization，“组合”译 composing/combining。
+- SVG（按字符宽度估算，待后续浏览器抽查）：
+  - lora：7.1 节（SD U-Net 里的 LoRA 位置）、8.1 节（DreamBooth）、9.1 节（AnimateDiff）部分较长标签在框内偏紧。
+  - controlnet：第 1 张单 block 图右下角三行说明与 “trainable, starts from F's weights” 偏紧；第 2 张整体结构图 “Cond. encoder”“zero conv last” 偏紧。
+  - t2i-adapter：3 张 SVG 均已缩短文字避免压框。
+  - ip-adapter：1.3 节和 4.1 节两张图里部分说明文字在框内偏紧。
+  - consistency-models：1.2 节唯一一张 SVG 底部说明已缩成一行。
+- 含中文的图片文件：
+  - lora、controlnet、t2i-adapter 的 matplotlib 图标签本来就是英文；ip-adapter 全为内联 SVG。
+  - consistency-models 的 2 张图已加 `FIG_LANG=en` 开关（未重跑，英文页暂沿用原文件名）：
+    - `assets/consistency-models/toy_grid.png`（`code/consistency/toy_figs.py`，需 `/tmp/cm_toy_samples.pt`）
+    - `assets/consistency-models/fmnist_samples.png`（`code/consistency/eval_fmnist.py`，需 `/tmp/cm_cd.pt` 等权重）
+- 原文小修：顺手修正了 `controlnet/index.md` 第 13 节自检第 10 题的笔误 “T3I-Adapter 篇” → “T2I-Adapter 篇”。
+- 剩余 404 链接（均指向尚未翻译的后续批次文章）：`fast-video-diffusion`（3 处）、`large-scale-training`（4 处）、`efficient-inference`（1 处）。
+

@@ -31,16 +31,16 @@ LoRA (Low-Rank Adaptation; Hu et al., ICLR 2022, in the paper *LoRA: Low-Rank Ad
 
 This post mainly follows the original LoRA paper [[1]](#ref-1) and the official code [[2]](#ref-2). For Stable Diffusion usage we follow the Diffusers documentation [[3]](#ref-3); the two applications come from DreamBooth [[4]](#ref-4) and AnimateDiff [[5]](#ref-5). Specific sources are cited in the text as [n].
 
-- <a id="ref-1"></a>**[1] Main paper**: Hu et al. *LoRA: Low-Rank Adaptation of Large Language Models*. ICLR 2022. [arxiv.org/abs/2106.09685](https://arxiv.org/abs/2106.09685). The formula, initialization, α/r scaling, the GPT-3 results, and the low-rank analysis in [Section 4.5](#sec-4.5) (Section 7 of the paper).
-- <a id="ref-2"></a>**[2] Official code**: microsoft/LoRA [github.com/microsoft/LoRA](https://github.com/microsoft/LoRA). `loralib`; the implementation in [Section 5](#sec-5) can be compared against it.
-- <a id="ref-3"></a>**[3] Diffusers LoRA training docs**: Hugging Face Diffusers: LoRA [huggingface.co/docs/diffusers/en/training/lora](https://huggingface.co/docs/diffusers/en/training/lora). The training script and loading methods for SD in [Section 7](#sec-7).
-- <a id="ref-4"></a>**[4] DreamBooth**: Ruiz et al. *DreamBooth: Fine Tuning Text-to-Image Diffusion Models for Subject-Driven Generation*. CVPR 2023. [arxiv.org/abs/2208.12242](https://arxiv.org/abs/2208.12242). The rare token and prior preservation loss in [Section 8](#sec-8).
-- <a id="ref-5"></a>**[5] AnimateDiff**: Guo et al. *AnimateDiff: Animate Your Personalized Text-to-Image Diffusion Models without Specific Tuning*. ICLR 2024. [arxiv.org/abs/2307.04725](https://arxiv.org/abs/2307.04725). The motion module and MotionLoRA in [Section 9](#sec-9); code at [guoyww/AnimateDiff](https://github.com/guoyww/AnimateDiff).
-- <a id="ref-6"></a>**[6] QLoRA**: Dettmers et al. *QLoRA: Efficient Finetuning of Quantized LLMs*. NeurIPS 2023. [arxiv.org/abs/2305.14314](https://arxiv.org/abs/2305.14314). The first row of the variants table in [Section 11](#sec-11).
-- <a id="ref-7"></a>**[7] LyCORIS**: KohakuBlueleaf/LyCORIS [github.com/KohakuBlueleaf/LyCORIS](https://github.com/KohakuBlueleaf/LyCORIS); paper: Yeh et al. *Navigating Text-To-Image Customization: From LyCORIS Fine-Tuning to Model Evaluation*. ICLR 2024. [arxiv.org/abs/2309.14859](https://arxiv.org/abs/2309.14859). LoCon in [Section 5.2](#sec-5.2), and LoHa / LoKr in [Section 11](#sec-11).
-- <a id="ref-8"></a>**[8] DoRA**: Liu et al. *DoRA: Weight-Decomposed Low-Rank Adaptation*. ICML 2024. [arxiv.org/abs/2402.09353](https://arxiv.org/abs/2402.09353). DoRA in the variants table in [Section 11](#sec-11).
-- <a id="ref-9"></a>**[9] LoRA+**: Hayou et al. *LoRA+: Efficient Low Rank Adaptation of Large Models*. ICML 2024. [arxiv.org/abs/2402.12354](https://arxiv.org/abs/2402.12354). LoRA+ in the variants table in [Section 11](#sec-11).
-- <a id="ref-10"></a>**[10] LCM-LoRA**: Luo et al. *LCM-LoRA: A Universal Stable-Diffusion Acceleration Module*. 2023. [arxiv.org/abs/2311.05556](https://arxiv.org/abs/2311.05556). The last row of the variants table in [Section 11](#sec-11).
+- <a id="ref-1"></a>**[1] Main paper**: Hu et al. *LoRA: Low-Rank Adaptation of Large Language Models*. ICLR 2022. [arxiv.org/abs/2106.09685](https://arxiv.org/abs/2106.09685). The formula, initialization, α/r scaling, the GPT-3 results, and the low-rank analysis in [Section 4.5](#45-why-low-rank-is-enough-the-papers-analysis) (Section 7 of the paper).
+- <a id="ref-2"></a>**[2] Official code**: microsoft/LoRA [github.com/microsoft/LoRA](https://github.com/microsoft/LoRA). `loralib`; the implementation in [Section 5](#5-implementation) can be compared against it.
+- <a id="ref-3"></a>**[3] Diffusers LoRA training docs**: Hugging Face Diffusers: LoRA [huggingface.co/docs/diffusers/en/training/lora](https://huggingface.co/docs/diffusers/en/training/lora). The training script and loading methods for SD in [Section 7](#7-lora-in-stable-diffusion).
+- <a id="ref-4"></a>**[4] DreamBooth**: Ruiz et al. *DreamBooth: Fine Tuning Text-to-Image Diffusion Models for Subject-Driven Generation*. CVPR 2023. [arxiv.org/abs/2208.12242](https://arxiv.org/abs/2208.12242). The rare token and prior preservation loss in [Section 8](#8-application-1-customizing-characters-objects-and-styles).
+- <a id="ref-5"></a>**[5] AnimateDiff**: Guo et al. *AnimateDiff: Animate Your Personalized Text-to-Image Diffusion Models without Specific Tuning*. ICLR 2024. [arxiv.org/abs/2307.04725](https://arxiv.org/abs/2307.04725). The motion module and MotionLoRA in [Section 9](#9-application-2-lora-in-video-generation); code at [guoyww/AnimateDiff](https://github.com/guoyww/AnimateDiff).
+- <a id="ref-6"></a>**[6] QLoRA**: Dettmers et al. *QLoRA: Efficient Finetuning of Quantized LLMs*. NeurIPS 2023. [arxiv.org/abs/2305.14314](https://arxiv.org/abs/2305.14314). The first row of the variants table in [Section 11](#11-common-variants).
+- <a id="ref-7"></a>**[7] LyCORIS**: KohakuBlueleaf/LyCORIS [github.com/KohakuBlueleaf/LyCORIS](https://github.com/KohakuBlueleaf/LyCORIS); paper: Yeh et al. *Navigating Text-To-Image Customization: From LyCORIS Fine-Tuning to Model Evaluation*. ICLR 2024. [arxiv.org/abs/2309.14859](https://arxiv.org/abs/2309.14859). LoCon in [Section 5.2](#52-convolution-layer), and LoHa / LoKr in [Section 11](#11-common-variants).
+- <a id="ref-8"></a>**[8] DoRA**: Liu et al. *DoRA: Weight-Decomposed Low-Rank Adaptation*. ICML 2024. [arxiv.org/abs/2402.09353](https://arxiv.org/abs/2402.09353). DoRA in the variants table in [Section 11](#11-common-variants).
+- <a id="ref-9"></a>**[9] LoRA+**: Hayou et al. *LoRA+: Efficient Low Rank Adaptation of Large Models*. ICML 2024. [arxiv.org/abs/2402.12354](https://arxiv.org/abs/2402.12354). LoRA+ in the variants table in [Section 11](#11-common-variants).
+- <a id="ref-10"></a>**[10] LCM-LoRA**: Luo et al. *LCM-LoRA: A Universal Stable-Diffusion Acceleration Module*. 2023. [arxiv.org/abs/2311.05556](https://arxiv.org/abs/2311.05556). The last row of the variants table in [Section 11](#11-common-variants).
 
 ## 0. Roadmap
 
@@ -62,9 +62,9 @@ This post mainly follows the original LoRA paper [[1]](#ref-1) and the official 
 ### Prerequisites
 
 - **Linear layers and matrix multiplication**: a linear layer is just $$y = W x$$, where $$W$$ is a $$d \times k$$ matrix; see [the neural network basics post](/deep-learning/en/nn-basics/).
-- **Matrix rank and SVD**: the rank is the number of linearly independent directions in a matrix; truncated SVD gives the best low-rank approximation. See [the math foundations post, Section 12.4](/deep-learning/en/math-foundation/#sec-12.4).
+- **Matrix rank and SVD**: the rank is the number of linearly independent directions in a matrix; truncated SVD gives the best low-rank approximation. See [the math foundations post, Section 12.4](/deep-learning/en/math-foundation/#124-svd-and-low-rank-approximation).
 - **The q / k / v projections in attention**: these are the linear layers LoRA is most often added to; see [the Transformer post](/deep-learning/en/transformer-study/).
-- **Adam**: it stores two extra states per parameter (first and second moments); see [the neural network basics post, Section 7.1](/deep-learning/en/nn-basics/#sec-7.1).
+- **Adam**: it stores two extra states per parameter (first and second moments); see [the neural network basics post, Section 7.1](/deep-learning/en/nn-basics/#71-from-sgd-to-adamw).
 - **The Stable Diffusion U-Net**: the target of the applications in Sections 7–9; see [the Stable Diffusion post](/deep-learning/en/stable-diffusion/).
 
 ## 1. Background
@@ -78,7 +78,7 @@ A pretrained large model already knows a lot, but to make it learn an art style,
 - **GPU memory**: besides the parameter itself, each trainable parameter also needs a gradient and optimizer states, about 16 bytes in total with Adam. Fully fine-tuning the 175B-parameter GPT-3 needs 2.8 TB for these alone;
 - **One full copy of the weights per task**: learning one art style means storing an entire model (the SD 1.5 U-Net is about 3.4 GB in fp32). To serve several tasks you either keep several copies in memory or swap whole sets of weights frequently.
 
-The detailed accounting is in [Section 3.1](#sec-3.1).
+The detailed accounting is in [Section 3.1](#31-three-costs).
 
 ### 1.2 Why naive alternatives fall short
 
@@ -87,11 +87,11 @@ Since full fine-tuning is too expensive, the natural idea is to "train only a sm
 - **Adapter layers**: insert a small bottleneck module **in series** in each layer. There are fewer parameters, but the Adapter adds extra computation at inference time that cannot be removed, which clearly hurts low-latency settings;
 - **Prompt / prefix tuning**: prepend learnable tokens to the input. This uses the fewest parameters, but it consumes sequence length, training is unstable, and quality does not improve monotonically with the number of parameters.
 
-In other words, it was hard to get "few parameters", "no slower inference" and "no loss in quality" all at once; see [Section 3.2](#sec-3.2) for details.
+In other words, it was hard to get "few parameters", "no slower inference" and "no loss in quality" all at once; see [Section 3.2](#32-existing-parameter-efficient-methods) for details.
 
 ### 1.3 Learn only a low-rank increment
 
-The clever part of LoRA (Low-Rank Adaptation) is that it changes the viewpoint: **it leaves the original weights alone and learns only the "change in the weights" $$\Delta W$$, written as the product of two very thin matrices $$B A$$**. The reasoning is that the $$\Delta W$$ produced by fine-tuning is already close to low rank, and a few directions contain almost all of the change ([Section 3.3](#sec-3.3)), so there is no need to learn a full large matrix.
+The clever part of LoRA (Low-Rank Adaptation) is that it changes the viewpoint: **it leaves the original weights alone and learns only the "change in the weights" $$\Delta W$$, written as the product of two very thin matrices $$B A$$**. The reasoning is that the $$\Delta W$$ produced by fine-tuning is already close to low rank, and a few directions contain almost all of the change ([Section 3.3](#33-the-low-rank-hypothesis)), so there is no need to learn a full large matrix.
 
 This has three benefits. First, only $$B$$ and $$A$$ need gradients and optimizer states, so memory and storage drop sharply. Second, $$BA$$ is a branch **in parallel** with the original layer, so after training it can be added straight back into $$W_0$$ and inference is as fast as the original model. Third, only $$B$$ and $$A$$ are saved, so the file is small and can be loaded at any time, scaled in strength, and stacked with other LoRAs. The figure below shows a single linear layer:
 
@@ -120,7 +120,7 @@ This has three benefits. First, only $$B$$ and $$A$$ need gradients and optimize
 
 ### 1.4 What you should know after reading
 
-After reading this post you should be able to answer: what the LoRA formula is, why $$B$$ is initialized to 0, why we multiply by $$\alpha/r$$, and why merging gives zero inference overhead ([Section 4](#sec-4)); how to implement it with a runnable `LoRALinear` ([Section 5](#sec-5)) and verify it on a tiny diffusion model ([Section 6](#sec-6)); where it goes in Stable Diffusion and how large it is ([Section 7](#sec-7)); how it is used for character/style customization and video generation ([Sections 8–9](#sec-8)); how multiple LoRAs are combined; and what the common variants are.
+After reading this post you should be able to answer: what the LoRA formula is, why $$B$$ is initialized to 0, why we multiply by $$\alpha/r$$, and why merging gives zero inference overhead ([Section 4](#4-the-lora-formula)); how to implement it with a runnable `LoRALinear` ([Section 5](#5-implementation)) and verify it on a tiny diffusion model ([Section 6](#6-experiment-training-a-line-art-style-lora-on-a-tiny-diffusion-model)); where it goes in Stable Diffusion and how large it is ([Section 7](#7-lora-in-stable-diffusion)); how it is used for character/style customization and video generation ([Sections 8–9](#8-application-1-customizing-characters-objects-and-styles)); how multiple LoRAs are combined; and what the common variants are.
 
 ## 2. Notation
 
@@ -141,7 +141,7 @@ How this relates to the notation used across the site: this post follows the not
 
 ### 3.1 Three costs
 
-Take the Adam optimizer and fp32 training as an example. Each trainable parameter takes 4 bytes for the parameter itself, 4 bytes for its gradient and 8 bytes for Adam's two moments, about 16 bytes in total. Fully fine-tuning the 175B-parameter GPT-3 needs 2.8 TB of GPU memory for these alone. Even for a U-Net like SD 1.5 with 860M parameters (see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#sec-12.2)), full fine-tuning needs more than ten GB, and:
+Take the Adam optimizer and fp32 training as an example. Each trainable parameter takes 4 bytes for the parameter itself, 4 bytes for its gradient and 8 bytes for Adam's two moments, about 16 bytes in total. Fully fine-tuning the 175B-parameter GPT-3 needs 2.8 TB of GPU memory for these alone. Even for a U-Net like SD 1.5 with 860M parameters (see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#122-u-net)), full fine-tuning needs more than ten GB, and:
 
 1. **Training memory**: gradients and optimizer states scale with the number of trainable parameters;
 2. **Storage and distribution**: every fine-tuning task needs a full copy of the model (the SD 1.5 U-Net is about 3.4 GB in fp32 / 1.7 GB in fp16);
@@ -151,7 +151,7 @@ Take the Adam optimizer and fp32 training as an example. Each trainable paramete
 
 Before LoRA, the common methods that "train only a small subset of parameters" fell into two families, both with clear drawbacks:
 
-- **Adapter layers**: insert a small bottleneck MLP in series in every layer of the Transformer **(see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#sec-3.1))**. It has few parameters, but because it is **in series**, every layer does one extra computation at inference time. This clearly hurts small-batch, low-latency settings, and it cannot be removed.
+- **Adapter layers**: insert a small bottleneck MLP in series in every layer of the Transformer **(see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#31-the-transformer-flow-chart))**. It has few parameters, but because it is **in series**, every layer does one extra computation at inference time. This clearly hurts small-batch, low-latency settings, and it cannot be removed.
 - **Prefix / prompt tuning**: prepend learnable tokens to the input. It has even fewer parameters, but it uses up sequence length, training is unstable, and quality does not change monotonically with the number of trainable parameters.
 
 LoRA starts from this question: can we add a trainable branch **in parallel** and, after training, **merge it back into the original weights**, so that inference has no extra overhead at all?
@@ -212,7 +212,7 @@ Key points:
 
 - **Parameter count**: for a $$d \times k$$ layer, full fine-tuning trains $$dk$$ parameters, while LoRA trains only $$r(d + k)$$. For example, with $$d = k = 768$$ and $$r = 4$$ it is 6144 versus 589,824, about 1%.
 - **Computation**: in the forward pass we first compute $$Ax$$ (down to $$r$$ dimensions) and then multiply by $$B$$. The $$d \times k$$ matrix $$BA$$ is never built explicitly, and the extra computation is also only on the order of $$r(d + k)$$.
-- **Gradients**: $$W_0$$ needs no gradient and no optimizer state. But backpropagation **(see [the neural network basics post, Section 5](/deep-learning/en/nn-basics/#sec-5))** still has to **pass through** $$W_0$$ (to send gradients to the earlier layers and to $$A$$), so those activations cannot be saved.
+- **Gradients**: $$W_0$$ needs no gradient and no optimizer state. But backpropagation **(see [the neural network basics post, Section 5](/deep-learning/en/nn-basics/#5-backpropagation-and-autograd))** still has to **pass through** $$W_0$$ (to send gradients to the earlier layers and to $$A$$), so those activations cannot be saved.
 
 #### Worked example: how much is saved
 
@@ -222,7 +222,7 @@ Take a $$768 \times 768$$ linear layer (the width of the SD 1.5 text encoder and
 - LoRA with $$r = 8$$: $$B$$ is $$768 \times 8$$ and $$A$$ is $$8 \times 768$$, for a total of $$8 \times (768 + 768) = 12{,}288$$, about 2.1%, and the Adam states shrink to 2.1% as well;
 - Saved file: only $$B$$ and $$A$$, about 24 KB in fp16, while the layer itself is about 1.2 MB.
 
-Why LoRA does not lose much quality: the paper found that the weight increment $$\Delta W$$ learned in fine-tuning is already "low-rank", with a few directions containing almost all of the change ([Section 4.5](#sec-4.5)).
+Why LoRA does not lose much quality: the paper found that the weight increment $$\Delta W$$ learned in fine-tuning is already "low-rank", with a few directions containing almost all of the change ([Section 4.5](#45-why-low-rank-is-enough-the-papers-analysis)).
 
 ### 4.2 Initialization: why B = 0
 
@@ -255,7 +255,7 @@ After merging we have an ordinary linear layer, and **inference is exactly as fa
 
 ### 4.5 Why low rank is enough: the paper's analysis
 
-On GPT-3 175B, the paper adds LoRA only to the self-attention (see [the Transformer post, Section 3.4](/deep-learning/en/transformer-study/#sec-3.4)) matrices $$W_q$$ and $$W_v$$ (the MLP and all other layers are frozen), and observes [[1]](#ref-1):
+On GPT-3 175B, the paper adds LoRA only to the self-attention (see [the Transformer post, Section 3.4](/deep-learning/en/transformer-study/#34-scaled-dot-product-attention-single-head)) matrices $$W_q$$ and $$W_v$$ (the MLP and all other layers are frozen), and observes [[1]](#ref-1):
 
 - **About 10,000 times fewer trainable parameters and about 3 times less training memory** (1.2 TB → 350 GB). The weight file per task drops from 350 GB to about 35 MB, and training throughput also improves by about 25% (most parameters need no gradient). It matches or beats full fine-tuning on several benchmarks.
 - **A very small $$r$$ is enough**: when adapting only $$W_q$$ and $$W_v$$, $$r = 1$$ or 2 is already very close to $$r = 64$$. The $$\Delta W$$ learned with different $$r$$ share highly overlapping top singular directions, and the extra directions gained by increasing $$r$$ are mostly noise.
@@ -266,14 +266,14 @@ On GPT-3 175B, the paper adds LoRA only to the self-attention (see [the Transfor
 >
 > 1. **LoRA does not save the forward and backward activations.** What it saves are gradients, optimizer states and storage; backpropagation still has to pass through the frozen $$W_0$$. So the memory reduction in LoRA fine-tuning comes mainly from the optimizer, and activations must be saved by other means such as gradient checkpointing (see [the large-scale training post, Section 3.4](/deep-learning/en/large-scale-training/#sec-3.4)) and mixed precision (see [the large-scale training post, Section 3.2](/deep-learning/en/large-scale-training/#sec-3.2)).
 > 2. **$$A$$ and $$B$$ cannot both be initialized to 0.** If both are 0, the gradients are always 0; only $$B = 0$$ both keeps the initial output unchanged and still lets the model learn.
-> 3. **A larger $$r$$ is not always better.** A larger $$r$$ means more parameters and a higher risk of overfitting (see [the neural network basics post, Section 8.1](/deep-learning/en/nn-basics/#sec-8.1)), especially on small datasets (for example a dozen photos of a person). Start with a small $$r$$.
+> 3. **A larger $$r$$ is not always better.** A larger $$r$$ means more parameters and a higher risk of overfitting (see [the neural network basics post, Section 8.1](/deep-learning/en/nn-basics/#81-underfitting-overfitting-and-generalization)), especially on small datasets (for example a dozen photos of a person). Start with a small $$r$$.
 > 4. **The $$\alpha$$ convention must match.** When you switch training tools or load someone else's LoRA, first check $$\alpha$$ and $$r$$, or the strength can be far off.
 
 ## 5. Implementation
 
 #### Minimal version
 
-We use SVD to see where the energy of a low-rank increment is concentrated, and check that with $$B = 0$$ the LoRA layer's output is identical to the original layer's ([Section 4.2](#sec-4.2)):
+We use SVD to see where the energy of a low-rank increment is concentrated, and check that with $$B = 0$$ the LoRA layer's output is identical to the original layer's ([Section 4.2](#42-initialization-why-b--0)):
 
 ```python
 import torch
@@ -427,7 +427,7 @@ with torch.no_grad():
 > 1. **Freeze first, then inject.** The first line of `inject_lora` calls `requires_grad_(False)` on the whole model, and the newly created `lora_A` and `lora_B` have `requires_grad=True` by default. If you reverse the order, the LoRA parameters you just created are frozen too. Put only the parameters with `requires_grad` into the optimizer.
 > 2. **Save only the LoRA weights.** `lora_state_dict` picks only the tensors whose names contain `lora_`; saving the whole `state_dict` defeats the purpose of a small file.
 > 3. **After merging, the strength can no longer be adjusted.** Merging bakes $$s$$ into the weights; if you want to adjust the strength or stack other LoRAs, do not merge yet.
-> 4. **Biases, normalization layers and Embeddings** (see [the neural network basics post, Section 13.1](/deep-learning/en/nn-basics/#sec-13.1)) **do not get LoRA by default.** They either have few parameters (and can simply be trained in full) or are not matrix multiplications. The transposed convolution (see [the neural network basics post, Section 9.3](/deep-learning/en/nn-basics/#sec-9.3)) `up` in this post's Tiny U-Net also gets no LoRA; if needed, you can write one following `LoRAConv2d`.
+> 4. **Biases, normalization layers and Embeddings** (see [the neural network basics post, Section 13.1](/deep-learning/en/nn-basics/#131-embedding)) **do not get LoRA by default.** They either have few parameters (and can simply be trained in full) or are not matrix multiplications. The transposed convolution (see [the neural network basics post, Section 9.3](/deep-learning/en/nn-basics/#93-transposed-convolution)) `up` in this post's Tiny U-Net also gets no LoRA; if needed, you can write one following `LoRAConv2d`.
 
 ## 6. Experiment: training a "line-art style" LoRA on a tiny diffusion model
 
@@ -437,7 +437,7 @@ We simulate the most common LoRA scenario: **we already have a trained generativ
 - **New style**: "line art". We run Canny edge detection on every training image to get white lines on a black background, use these as the new training target, and keep the class labels unchanged;
 - **Four kinds of fine-tuning**: full fine-tuning (learning rate $$10^{-4}$$), and LoRA on all convolution and linear layers with $$r = 1, 4, 16$$ ($$\alpha = r$$, learning rate $$10^{-3}$$);
 - Each is trained for 1000 steps with batch size 64 and 10% label dropout. For evaluation we use the line-art versions of 512 test images and compute the denoising loss at fixed timesteps and noise;
-- Sampling: DDIM (see [the DDIM post, Section 3](/deep-learning/en/ddim/#sec-3)) with 50 steps and CFG $$w = 3$$, one image per class, with the same initial noise for all four methods.
+- Sampling: DDIM (see [the DDIM post, Section 3](/deep-learning/en/ddim/#3-constructing-a-reverse-process-that-can-skip-steps)) with 50 steps and CFG $$w = 3$$, one image per class, with the same initial noise for all four methods.
 
 ### 6.1 Strength s: a smooth transition from the original model to the new style
 
@@ -472,7 +472,7 @@ We simulate the most common LoRA scenario: **we already have a trained generativ
 (The base model's loss on line art is 0.224.)
 
 - **$$r = 4$$ reaches most of the effect of full fine-tuning with 5.6% of the parameters**, and $$r = 16$$ is essentially on par with full fine-tuning. $$r = 1$$ is clearly worse, but it already brings the loss down from 0.224 to 0.095, and its generated images are in the line-art style too.
-- This base model is tiny (460K parameters), so the share taken by LoRA looks fairly large. The parameter count is $$r(d + k)$$ versus $$dk$$, so the wider the layer, the smaller the ratio: with the same $$r = 4$$, it is only 0.09% on SD 1.5 ([Section 7](#sec-7)).
+- This base model is tiny (460K parameters), so the share taken by LoRA looks fairly large. The parameter count is $$r(d + k)$$ versus $$dk$$, so the wider the layer, the smaller the ratio: with the same $$r = 4$$, it is only 0.09% on SD 1.5 ([Section 7](#7-lora-in-stable-diffusion)).
 - Merge check: after merging the $$r = 4$$ LoRA into the weights and sampling again, the maximum difference from the unmerged result is $$4 \times 10^{-5}$$ (floating-point error). The merged model contains no LoRA layers, so inference is as fast as the original model.
 
 > **Pitfalls (experiment)**
@@ -485,7 +485,7 @@ We simulate the most common LoRA scenario: **we already have a trained generativ
 
 ### 7.1 Where it goes
 
-When the SD community first applied LoRA to diffusion models (late 2022), it followed the paper's "adapt only attention" idea: add LoRA to **$$W_q, W_k, W_v, W_{\text{out}}$$ of every attention module** in the U-Net, in both self-attention and cross-attention (see [the LDM post, Section 8.1](/deep-learning/en/latent-diffusion/#sec-8.1)). The Diffusers training script targets exactly these four by default (called `to_q`, `to_k`, `to_v`, `to_out.0` in Diffusers).
+When the SD community first applied LoRA to diffusion models (late 2022), it followed the paper's "adapt only attention" idea: add LoRA to **$$W_q, W_k, W_v, W_{\text{out}}$$ of every attention module** in the U-Net, in both self-attention and cross-attention (see [the LDM post, Section 8.1](/deep-learning/en/latent-diffusion/#81-cross-attention-a-general-interface-for-conditions)). The Diffusers training script targets exactly these four by default (called `to_q`, `to_k`, `to_v`, `to_out.0` in Diffusers).
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 250" role="img" aria-label="Where LoRA goes in a Transformer block of the SD U-Net">
@@ -513,7 +513,7 @@ When the SD community first applied LoRA to diffusion models (late 2022), it fol
 <figcaption>The red text marks where LoRA is added by default. The k and v of cross-attention act directly on the text tokens, so here LoRA changes the "text → image" correspondence, which is the most effective place for learning new concepts and styles.</figcaption>
 </figure>
 
-We can count it with the `SD15UNet` from [the Stable Diffusion post, Section 7](/deep-learning/en/stable-diffusion/#sec-7) (adapting only the four attention projections, 128 linear layers):
+We can count it with the `SD15UNet` from [the Stable Diffusion post, Section 7](/deep-learning/en/stable-diffusion/#7-the-exact-sd-15-u-net-module-by-module) (adapting only the four attention projections, 128 linear layers):
 
 ```python
 def inject_lora_by_name(model, names=("to_q", "to_k", "to_v", "to_out"), r=4, alpha=4.0):
@@ -542,7 +542,7 @@ Common SD 1.5 LoRA files in the community range from a few MB to one or two hund
 
 ### 7.2 Training with Diffusers
 
-The training loop is exactly the same as full fine-tuning in [the Stable Diffusion post, Section 8](/deep-learning/en/stable-diffusion/#sec-8), with only three differences: the U-Net is frozen and LoRA is attached, the optimizer holds only the LoRA parameters, and only the LoRA weights are saved. Diffusers implements LoRA through the PEFT library [[3]](#ref-3):
+The training loop is exactly the same as full fine-tuning in [the Stable Diffusion post, Section 8](/deep-learning/en/stable-diffusion/#8-one-training-step), with only three differences: the U-Net is frozen and LoRA is attached, the optimizer holds only the LoRA parameters, and only the LoRA weights are saved. Diffusers implements LoRA through the PEFT library [[3]](#ref-3):
 
 ```python
 from peft import LoraConfig
@@ -783,7 +783,7 @@ export_to_gif(frames, "lighthouse.gif")
 
 ### 9.3 LoRA on large video models
 
-Open-source video diffusion models since 2024 (DiT-based, with billions to tens of billions of parameters) are even costlier to fully fine-tune, and LoRA is almost the only realistic way for the community to customize them: training character consistency, specific art styles, and special effects (action effects such as "explosion" or "melting"). The method is the same as for images: LoRA is added to the Transformer's attention (sometimes the feed-forward layers too). The difference is that the training data are short video clips with captions, and the memory per step is far larger than for images, so it is often combined with low resolution, few frames and gradient checkpointing. If memory is still not enough, the frozen base model can also be quantized (see [the efficient inference post, Section 6](/deep-learning/en/efficient-inference/#sec-6)), keeping only the LoRA in high precision. This is the idea of QLoRA in [Section 11](#sec-11).
+Open-source video diffusion models since 2024 (DiT-based, with billions to tens of billions of parameters) are even costlier to fully fine-tune, and LoRA is almost the only realistic way for the community to customize them: training character consistency, specific art styles, and special effects (action effects such as "explosion" or "melting"). The method is the same as for images: LoRA is added to the Transformer's attention (sometimes the feed-forward layers too). The difference is that the training data are short video clips with captions, and the memory per step is far larger than for images, so it is often combined with low resolution, few frames and gradient checkpointing. If memory is still not enough, the frozen base model can also be quantized (see [the efficient inference post, Section 6](/deep-learning/en/efficient-inference/#sec-6)), keeping only the LoRA in high precision. This is the idea of QLoRA in [Section 11](#11-common-variants).
 
 > **Pitfalls (video)**
 >
@@ -803,7 +803,7 @@ $$
 
 For example, a character LoRA plus a style LoRA can draw "this character in this style". Stacking is linear and independent of loading order, but the network as a whole is nonlinear, so **when two LoRAs modify the same layers they interfere with each other**: each works well alone, but stacked the character stops looking right, or the style gets weaker. The usual mitigations are to lower each strength to 0.5–0.8, or to make one LoRA handle only content and the other only style during training (for example, the style LoRA is added to only some of the layers).
 
-Using the modules from [Section 5](#sec-5), merge several LoRAs into the same model one after another:
+Using the modules from [Section 5](#5-implementation), merge several LoRAs into the same model one after another:
 
 ```python
 def merge_loras_into(base_model_fn, loras, r=4, alpha=4.0):
@@ -823,7 +823,7 @@ def merge_loras_into(base_model_fn, loras, r=4, alpha=4.0):
 
 The inference-time strength $$s$$ is the most commonly used knob:
 
-- $$s = 0$$ is exactly the original model (the experiment in [Section 6](#sec-6) shows this directly);
+- $$s = 0$$ is exactly the original model (the experiment in [Section 6](#6-experiment-training-a-line-art-style-lora-on-a-tiny-diffusion-model) shows this directly);
 - as $$s$$ goes from 0 to 1, the effect transitions continuously from the original model to the effect seen in training;
 - $$s > 1$$ is extrapolation: the style gets heavier, but oversaturation and structural breakdown become likely;
 - you can also use the LoRA only at some of the denoising steps, or use different strengths for different layers (the community calls this "LoRA block weight"), for fine-grained control over whether it changes the composition or the details.
@@ -848,7 +848,7 @@ The inference-time strength $$s$$ is the most commonly used knob:
 | Method | What it changes | Problem it solves |
 |---|---|---|
 | **QLoRA** (2023) [[6]](#ref-6) | The base model is quantized to 4 bits (NF4 format) and frozen, while the LoRA is still trained in 16 bits; adds paged optimizers | Memory: a single 48 GB GPU can fine-tune a 65B language model |
-| **LoCon** (LyCORIS) [[7]](#ref-7) | Adds LoRA to convolution layers too (the form in [Section 5.2](#sec-5.2)) | Style details are not fully learned when only attention is adapted |
+| **LoCon** (LyCORIS) [[7]](#ref-7) | Adds LoRA to convolution layers too (the form in [Section 5.2](#52-convolution-layer)) | Style details are not fully learned when only attention is adapted |
 | **LoHa / LoKr** (LyCORIS) [[7]](#ref-7) | $$\Delta W$$ is represented as an element-wise (Hadamard) product / Kronecker product of low-rank matrices | Can represent a higher-rank $$\Delta W$$ with the same number of parameters |
 | **DoRA** (2024) [[8]](#ref-8) | Splits the weight into "magnitude × direction"; the direction is updated with LoRA and the magnitude is learned separately | Makes LoRA's learning behavior closer to full fine-tuning |
 | **LoRA+** (2024) [[9]](#ref-9) | Sets the learning rate of $$B$$ much larger than that of $$A$$ | Convergence is slow when $$A$$ and $$B$$ share one learning rate |
