@@ -29,7 +29,7 @@ DiT（Diffusion Transformer，Peebles 和 Xie，2023）[[1]](#ref-1) 把 U-Net �
 
 ## 参考资料
 
-本文主要参考 DiT 原论文 [1] 和官方代码 [2]，ViT 的背景来自 [3]；[第 8 节](#8-后续发展)的后续工作参考 SiT [4]、PixArt-α [5] 和 SD3 [6]。正文中用 [n] 标注具体出处。
+本文主要参考 DiT 原论文 [1] 和官方代码 [2]，ViT 的背景来自 [3]；[第 9 节](#9-后续发展)的后续工作参考 SiT [4]、PixArt-α [5] 和 SD3 [6]。正文中用 [n] 标注具体出处。
 
 - <a id="ref-1"></a>**[1] 主论文**：Peebles, Xie. *Scalable Diffusion Models with Transformers*. ICCV 2023. [arxiv.org/abs/2212.09748](https://arxiv.org/abs/2212.09748)。模型结构、四种条件注入方式的对比、配置表和缩放实验都来自这篇。
 - <a id="ref-2"></a>**[2] 官方代码**：[facebookresearch/DiT](https://github.com/facebookresearch/DiT)。只有几百行，`models.py` 是整个模型。本文的实现按它逐模块对应，初始化方式也相同。
@@ -38,20 +38,36 @@ DiT（Diffusion Transformer，Peebles 和 Xie，2023）[[1]](#ref-1) 把 U-Net �
 - <a id="ref-5"></a>**[5] PixArt-α**：Chen et al. *PixArt-α: Fast Training of Diffusion Transformer for Photorealistic Text-to-Image Synthesis*. ICLR 2024. [arxiv.org/abs/2310.00426](https://arxiv.org/abs/2310.00426)。把 DiT 用到文生图：cross-attention 接文本，adaLN-single 减少参数。
 - <a id="ref-6"></a>**[6] SD3**：Esser et al. *Scaling Rectified Flow Transformers for High-Resolution Image Synthesis*. ICML 2024. [arxiv.org/abs/2403.03206](https://arxiv.org/abs/2403.03206)。MM-DiT：文本 token 和图像 token 各用一套权重，在同一个注意力里交互。
 
-## 背景
+## 0. 全文路线
 
-本节介绍后文用到的基础知识和基本概念。熟悉 ViT（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-vit)）和 Stable Diffusion U-Net 结构的读者可以直接阅读[第 0 节](#0-全文路线)。
+| 节 | 内容 | 要点 |
+|---|---|---|
+| 1 | 背景 | U-Net 的局限、Transformer 带来什么、DiT 要解决的三个问题；ViT 的对照 |
+| 2 | 符号约定 | 沿用 ViT / DiT 论文的 $$D$$、$$N$$，和全站记号的对应关系 |
+| 3 | 整体结构和前向过程 | 五步：patchify、加位置编码、L 个 block、final layer、unpatchify |
+| 4 | Patchify 与位置编码 | token 数 $$N = (I/p)^2$$；固定的二维 sin-cos 编码 |
+| 5 | 条件注入，完整代码 | 四种方式，adaLN-Zero 最好；零初始化让每个 block 起初是恒等映射；代码检查 |
+| 6 | 配置、计算量和缩放 | 代码算出的参数量和 Gflops 与论文一致；FID 跟着 Gflops 走 |
+| 7 | 训练和采样 | 论文的 DDPM 设定；换成 Flow Matching 只改输出通道 |
+| 8 | FashionMNIST 实验 | DiT 和 U-Net 对比；四种条件注入方式对比 |
+| 9 | 后续发展 | SiT、PixArt-α、MM-DiT（SD3）、FLUX、视频 DiT |
+| 10–12 | 总结、自检、要点回顾 | |
 
 ### 前置知识
+
+下面列出读本文需要的前置知识。
 
 - **Transformer**：self-attention、多头注意力、LayerNorm（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）、残差（见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)）和前馈网络。见 [Transformer](/deep-learning/transformer-study/)。DiT 只用到 encoder 部分（没有 causal mask，也没有 decoder）。
 - **U-Net 主干**：时间嵌入、ResBlock、下采样/上采样、skip connection、cross-attention。见 [Stable Diffusion 拆解第 5 节](/deep-learning/stable-diffusion/#5-u-net带时间和文本条件的去噪网络)、[第 6 节](/deep-learning/stable-diffusion/#6-精确的-sd-15-u-net逐模块实现)和 [DDPM 第 6 节](/deep-learning/ddpm-from-scratch/#6-噪声预测网络)。
 - **latent 空间**：自编码器（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder)）把 $$256 \times 256 \times 3$$ 的图像压成 $$32 \times 32 \times 4$$ 的 latent，扩散在 latent 里进行。见 [LDM](/deep-learning/latent-diffusion/)。
-- **训练目标**：DiT 论文用 DDPM（预测噪声 $$\epsilon$$，外加学习方差），本文的实验用 [Flow Matching](/deep-learning/flow-matching/)（预测速度 $$\epsilon - z_0$$）。主干网络和训练目标是两件独立的事，[第 6 节](#6-训练和采样)会说明换目标时网络只需改输出通道数。
+- **训练目标**：DiT 论文用 DDPM（预测噪声 $$\epsilon$$，外加学习方差），本文的实验用 [Flow Matching](/deep-learning/flow-matching/)（预测速度 $$\epsilon - z_0$$）。主干网络和训练目标是两件独立的事，[第 7 节](#7-训练和采样)会说明换目标时网络只需改输出通道数。
 
-### 为什么要用 DiT
+## 1. 背景
 
-#### 扩散模型主干网络的演化
+DiT 的出发点是一个问题：扩散模型的去噪网络一直是 U-Net，能不能换成语言和视觉领域已经被验证可以靠加大规模稳定变好的 Transformer？下面从 U-Net 的演化和局限讲起，说明换成 Transformer 带来什么、需要解决什么，再对照 [ViT](/deep-learning/vit-clip/#3-vit)，看 DiT 的输入部分和它有什么不同。
+
+
+### 扩散模型主干网络的演化
 
 从 2020 年到 2023 年，扩散模型的主干一直是 U-Net，并且越做越大、越改越复杂；2023 年之后，主流模型几乎全部换成了 Transformer：
 
@@ -68,7 +84,7 @@ DiT（Diffusion Transformer，Peebles 和 Xie，2023）[[1]](#ref-1) 把 U-Net �
 
 这张表反映了一个趋势：U-Net 每做大一次，都要重新设计结构（ADM 的结构搜索、SDXL 的注意力块重新分配）；而 Transformer 的放大方式是固定的，只要增加层数、宽度或 token 数。
 
-#### U-Net 的长处和局限
+### U-Net 的长处和局限
 
 U-Net 并不是一个“差”的结构，它适合图像有明确的原因：
 
@@ -84,7 +100,7 @@ U-Net 并不是一个“差”的结构，它适合图像有明确的原因：
 4. **难以和其他模态统一。** 文本、音频、视频帧都是序列。U-Net 只能通过 cross-attention 单向地“读”文本；做视频时要在空间卷积之外另加时间卷积和时间注意力层，结构越来越复杂。
 5. **工程生态是分开的。** 2020 年以后，大规模训练的基础设施（FlashAttention、张量并行和序列并行、混合精度、各种推理优化）几乎都是围绕 Transformer 发展的。U-Net 的卷积和多分辨率结构很难直接用上这些工具。
 
-#### Transformer 带来了什么
+### Transformer 带来了什么
 
 在 DiT 之前，Transformer 已经在其他领域显示出两个重要性质：
 
@@ -93,16 +109,16 @@ U-Net 并不是一个“差”的结构，它适合图像有明确的原因：
 
 此外，Transformer 的结构是**同一个 block 重复 $$L$$ 次**，所有层处理同样长度的 token 序列。放大模型只有三个旋钮：层数 $$L$$、维度 $$D$$、token 数 $$N$$（由 patch 大小决定），这让系统地研究缩放规律成为可能。
 
-#### DiT 回答的两个问题
+### DiT 回答的两个问题
 
 DiT 之前已经有工作尝试把 ViT 直接用作扩散模型的主干（如 GenViT），但生成质量明显不如 U-Net，同期的 U-ViT 则保留了 U-Net 式的长跳连。DiT [[1]](#ref-1) 系统地研究了 Transformer 主干的设计选择和缩放行为，回答了两个问题：
 
 - **U-Net 的卷积归纳偏置对扩散模型是不是必需的？** 结论：不是。在 latent 上工作的标准 Transformer，在足够的训练规模下效果超过了当时所有 U-Net 扩散模型。
 - **扩散模型能不能像语言模型一样，靠加大 Transformer 稳定变好？** 结论：能。用 FID（见[评测指标篇第 5 节](/deep-learning/metrics/#5-fid)）衡量的生成质量和网络的计算量（Gflops）高度相关，无论计算量来自更深更宽的网络，还是来自更多的 token（更小的 patch）。
 
-注意第一个结论里的“足够的训练规模”：DiT 的实验在 ImageNet 上训练 40 万到 700 万步。和 ViT 一样，Transformer 主干的优势是在数据和算力足够时才体现出来的；数据少、训练短时，带着图像先验的 U-Net 反而更容易训好。[第 7 节](#7-实验fashionmnist)的小规模实验正好可以看到这一点。
+注意第一个结论里的“足够的训练规模”：DiT 的实验在 ImageNet 上训练 40 万到 700 万步。和 ViT 一样，Transformer 主干的优势是在数据和算力足够时才体现出来的；数据少、训练短时，带着图像先验的 U-Net 反而更容易训好。[第 8 节](#8-实验fashionmnist)的小规模实验正好可以看到这一点。
 
-#### U-Net 和 DiT 的取舍
+### U-Net 和 DiT 的取舍
 
 | | U-Net | DiT |
 |---|---|---|
@@ -115,7 +131,7 @@ DiT 之前已经有工作尝试把 ViT 直接用作扩散模型的主干（如 G
 | 工程生态 | 卷积专用优化 | 直接复用 LLM 的训练和推理基础设施 |
 | 计算量 | 随像素数线性增长 | 注意力随 token 数平方增长，必须在 latent 上并配合 patchify |
 
-#### DiT 适合什么场景、在什么条件下优于 U-Net
+### DiT 适合什么场景、在什么条件下优于 U-Net
 
 综合上面的取舍，DiT 的优势在下面这些条件下最明显：
 
@@ -124,20 +140,20 @@ DiT 之前已经有工作尝试把 ViT 直接用作扩散模型的主干（如 G
 - **需要继续放大模型。** 有缩放规律可循：可以先训练小模型，再按趋势估计大模型的效果，决定投入多少算力。
 - **输入是长序列或多模态。** 文生图时文本 token 和图像 token 可以放在同一个注意力里（SD3、FLUX）；视频生成时，所有帧的时空 patch 组成一个序列，每个 token 能直接看到其他帧的任意位置，不需要单独设计时间层。
 
-因此 DiT 的典型应用是**大规模文生图**（PixArt-α、SD3、FLUX）和**视频生成**（Sora、Movie Gen、Wan、HunyuanVideo 等，见[第 8 节](#8-后续发展)）。视频是 Transformer 主干收益最大的场景之一：数据量极大，token 数多，时间和空间的长距离依赖都很重要，而序列并行等大模型工程手段可以直接用来处理很长的 token 序列。
+因此 DiT 的典型应用是**大规模文生图**（PixArt-α、SD3、FLUX）和**视频生成**（Sora、Movie Gen、Wan、HunyuanVideo 等，见[第 9 节](#9-后续发展)）。视频是 Transformer 主干收益最大的场景之一：数据量极大，token 数多，时间和空间的长距离依赖都很重要，而序列并行等大模型工程手段可以直接用来处理很长的 token 序列。
 
-反过来，**数据少、算力有限、图像小**（例如几万张 $$28 \times 28$$ 的图、训练几千步）时，U-Net 通常更容易训好：卷积先验相当于“免费”给了模型一部分知识。[第 7 节](#7-实验fashionmnist)在 FashionMNIST 上的小实验就是这种情况，它可以用来验证实现的正确性、观察 adaLN-Zero 的作用，但**不能用来证明 DiT 比 U-Net 更好**；DiT 的优势需要在大数据、长训练的规模上才能体现。
+反过来，**数据少、算力有限、图像小**（例如几万张 $$28 \times 28$$ 的图、训练几千步）时，U-Net 通常更容易训好：卷积先验相当于“免费”给了模型一部分知识。[第 8 节](#8-实验fashionmnist)在 FashionMNIST 上的小实验就是这种情况，它可以用来验证实现的正确性、观察 adaLN-Zero 的作用，但**不能用来证明 DiT 比 U-Net 更好**；DiT 的优势需要在大数据、长训练的规模上才能体现。
 
-#### 用 Transformer 做生成要解决的三个具体问题
+### 用 Transformer 做生成要解决的三个具体问题
 
 把 Transformer 用在扩散上，需要解决三个具体问题，也就是 DiT 的三个设计：
 
 
 | 问题 | 原因 | DiT 的做法 |
 |---|---|---|
-| token 太多 | 256×256 的像素图有 65536 个像素，注意力的代价和 token 数的平方成正比 | 在 LDM 的 $$32\times32\times4$$ latent 上工作，再把 $$p \times p$$ 的小块合成一个 token（patchify），[第 3 节](#3-patchify-与位置编码) |
-| 怎样注入时间和类别 | U-Net 把时间嵌入加到每个 ResBlock 的特征上；Transformer 没有现成的位置 | 比较了四种方式，选 adaLN-Zero：用条件生成每层 LayerNorm 的缩放、平移和残差门控，门控初始化为 0，[第 4 节](#4-条件注入) |
-| 输出要是一张图 | Transformer 输出的是 token 序列 | 每个 token 线性映射回 $$p \times p$$ 个位置的预测值，再按位置拼回（unpatchify），[第 4.6 节](#46-final-layer-和-unpatchify) |
+| token 太多 | 256×256 的像素图有 65536 个像素，注意力的代价和 token 数的平方成正比 | 在 LDM 的 $$32\times32\times4$$ latent 上工作，再把 $$p \times p$$ 的小块合成一个 token（patchify），[第 4 节](#4-patchify-与位置编码) |
+| 怎样注入时间和类别 | U-Net 把时间嵌入加到每个 ResBlock 的特征上；Transformer 没有现成的位置 | 比较了四种方式，选 adaLN-Zero：用条件生成每层 LayerNorm 的缩放、平移和残差门控，门控初始化为 0，[第 5 节](#5-条件注入) |
+| 输出要是一张图 | Transformer 输出的是 token 序列 | 每个 token 线性映射回 $$p \times p$$ 个位置的预测值，再按位置拼回（unpatchify），[第 5.6 节](#56-final-layer-和-unpatchify) |
 
 ### ViT：把图像当成 token 序列
 
@@ -147,8 +163,8 @@ DiT 的输入部分直接来自 ViT [[3]](#ref-3)：把图像切成 $$p \times p
 |---|---|---|
 | 输入 | $$224 \times 224 \times 3$$ 的像素图，$$p = 16$$，196 个 token | $$32 \times 32 \times 4$$ 的 latent，$$p = 2$$，256 个 token |
 | [CLS] token | 有，用它的输出做分类 | 没有：扩散要对**每个位置**输出预测值，每个 token 的输出都要用 |
-| 位置编码 | 可学习的一维编码 | 固定的二维 sin-cos 编码（[第 3.2 节](#32-二维-sin-cos-位置编码)） |
-| 条件 | 无 | 时间和类别通过 adaLN-Zero 进入每一层（[第 4 节](#4-条件注入)） |
+| 位置编码 | 可学习的一维编码 | 固定的二维 sin-cos 编码（[第 4.2 节](#42-二维-sin-cos-位置编码)） |
+| 条件 | 无 | 时间和类别通过 adaLN-Zero 进入每一层（[第 5 节](#5-条件注入)） |
 | 输出 | [CLS] 过分类头 | 每个 token 映射回 $$p \times p$$ 个位置，拼回图像（unpatchify） |
 
 <figure class="ddpm-fig">
@@ -187,16 +203,70 @@ DiT 的输入部分直接来自 ViT [[3]](#ref-3)：把图像切成 $$p \times p
 <figcaption>DiT 的整体结构（对应论文图 3 左）。I 是 latent 的边长，p 是 patch 边长，N = (I/p)²，D 是 token 维度。</figcaption>
 </figure>
 
-### 数值示例：一张 256×256 图像经过 DiT-XL/2
+读完本节应当知道：DiT 只是把去噪网络换成了 Transformer，扩散的训练和采样不变；它要解决 token 太多、条件怎样注入、输出怎样变回图像三个问题；U-Net 在小数据小规模下仍然有优势。后面各章的展开顺序是：[第 2 节](#2-符号约定)约定符号，[第 3 节](#3-整体结构和前向过程)给出整体结构，[第 4 节](#4-patchify-与位置编码)讲 patchify 和位置编码，[第 5 节](#5-条件注入)讲条件注入，[第 6 节](#6-配置计算量和缩放规律)讲配置和缩放规律，[第 7 节](#7-训练和采样)讲训练和采样，[第 8 节](#8-实验fashionmnist)做 FashionMNIST 实验。
 
-1. **编码到 latent。** SD 的自编码器下采样 8 倍：$$256 \times 256 \times 3 \to 32 \times 32 \times 4$$，即 $$I = 32$$、$$C = 4$$。
-2. **Patchify。** patch 边长 $$p = 2$$：每个 $$2 \times 2 \times 4 = 16$$ 个数合成一个 token，共 $$N = (32/2)^2 = 256$$ 个 token。一个线性层把 16 维映射到 $$D = 1152$$ 维。
-3. **28 个 DiT block。** 每层对 256 个 token 做 self-attention 和 MLP，同时用条件向量 $$c$$ 调制。整个网络约 6.75 亿参数，一次前向约 118.6 GFLOPs（[第 5 节](#5-配置计算量和缩放规律)用代码验证这两个数）。
-4. **输出。** 最后一层把每个 token 从 1152 维映射到 $$p \times p \times 2C = 2 \times 2 \times 8 = 32$$ 维，拼回 $$32 \times 32 \times 8$$：前 4 个通道是预测的噪声 $$\epsilon$$，后 4 个通道用于方差 $$\Sigma$$。
+## 2. 符号约定
 
-如果改用 $$p = 4$$，token 数变成 64，计算量降到约 1/4（29.1 GFLOPs），参数量几乎不变：patch 大小只影响输入、输出两个线性层。
+| 公式符号 | 含义 | 代码变量 | shape |
+|---|---|---|---|
+| $$z_t$$ | 带噪的 latent（像素空间实验中就是图像） | `z_t` | `[B, C, I, I]` |
+| $$C$$ | 输入通道数（SD latent 为 4，灰度图为 1） | `in_channels` | |
+| $$I$$ | latent 的边长（256 图像 → 32） | `input_size` | |
+| $$p$$ | patch 边长 | `patch_size` | |
+| $$N = (I/p)^2$$ | token 数 | `num_patches` | |
+| $$D$$ | token 维度（hidden size） | `hidden_size` | |
+| $$h$$ | 注意力头数 | `num_heads` | |
+| $$d_h = D/h$$ | 每个头的维度 | `D // self.h` | |
+| $$L$$ | block 数（depth） | `depth` | |
+| $$t$$ | 时间步（DDPM 为 $$0 \dots 999$$；Flow Matching 为 $$[0,1]$$，输入前乘 1000） | `t` | `[B]` |
+| $$K$$ | 类别数（ImageNet 为 1000） | `num_classes` | |
+| $$y$$ | 类别标签，$$y = K$$ 表示空类别（CFG 用） | `y` | `[B]` |
+| $$c$$ | 条件向量：时间嵌入 + 类别嵌入 | `c` | `[B, D]` |
+| $$\gamma, \beta$$ | adaLN 的缩放和平移，由 $$c$$ 回归得到 | `scale`, `shift` | `[B, D]` |
+| $$\alpha$$ | adaLN-Zero 的残差门控，初始化为 0 | `gate` | `[B, D]` |
+| $$C_{\text{out}}$$ | 输出通道：学习方差时 $$2C$$，否则 $$C$$ | `out_channels` | |
 
-### 一个可以运行的最小例子：patchify 和 unpatchify
+和全站记号的对应关系：本文沿用 ViT 和 DiT 论文的写法（和 [ViT 与 CLIP 篇](/deep-learning/vit-clip/)相同），$$D$$ 就是全站的 Transformer 宽度 $$d$$，$$N$$ 就是序列长度（全站记作 $$T$$；本文的 $$T$$ 留给扩散的总步数）。$$h$$、$$d_h = D/h$$、$$B$$ 与全站相同，注意力的缩放分母是 $$\sqrt{d_h}$$。
+
+论文里 adaLN 的公式写作 $$\gamma \cdot \mathrm{LN}(x) + \beta$$，官方代码写作 $$\mathrm{LN}(x)\cdot(1 + \gamma) + \beta$$。两者只差参数化方式：代码的写法下 $$\gamma = \beta = 0$$ 正好是恒等变换，和零初始化配合。本文的公式按代码的写法。
+
+## 3. 整体结构和前向过程
+
+把上面的流程图写成公式：
+
+$$
+\begin{aligned}
+h^{(0)} &= \mathrm{Patchify}(z_t) + E_{\text{pos}} &&\in \mathbb{R}^{N \times D} \\
+c &= \mathrm{Emb}_t(t) + \mathrm{Emb}_y(y) &&\in \mathbb{R}^{D} \\
+h^{(\ell)} &= \mathrm{Block}_\ell\big(h^{(\ell-1)},\ c\big), \quad \ell = 1, \dots, L \\
+\text{out} &= \mathrm{Unpatchify}\big(\mathrm{FinalLayer}(h^{(L)}, c)\big) &&\in \mathbb{R}^{C_{\text{out}} \times I \times I}
+\end{aligned}
+\tag{1}
+$$
+
+对应的代码（完整模型见[第 5.7 节](#57-完整模型和初始化)）：
+
+```python
+def forward(self, z_t, t, y):
+    # [B, N, D]，式 (1) 第一行
+    x = self.x_embedder(z_t).flatten(2).transpose(1, 2) + self.pos_embed
+    c = self.t_embedder(t) + self.y_embedder(y, self.training)  # [B, D]，第二行
+    for blk in self.blocks:                                                 # 第三行，L 次
+        x = blk(x, c)
+    x = self.final_layer(x, c)  # [B, N, p*p*C_out]
+    return self.unpatchify(x)   # [B, C_out, I, I]，第四行
+```
+
+和 U-Net 相比，这里没有下采样、上采样和 skip connection：所有 block 都在同一个分辨率（$$N$$ 个 token）上工作，每个 token 从第一层起就能通过注意力看到全图。
+
+## 4. Patchify 与位置编码
+
+### 4.1 Patchify
+
+Patchify 把 latent 切成 $$p \times p$$ 的小块，每块变成一个 token。
+
+#### 最小例子：patchify 和 unpatchify
+
 
 Patchify 有两种等价写法：显式切块后做线性层，或者用一个 kernel 和 stride 都等于 $$p$$ 的卷积。下面验证两者相同，以及 unpatchify 能把 token 精确拼回原图：
 
@@ -227,85 +297,15 @@ print(torch.equal(img, z))                                   # True
 
 注意两段代码里 token 内部的数值顺序不同：patchify 时卷积权重按 (通道, 块内行, 块内列) 排列，网络输出时按 (块内行, 块内列, 通道) 排列。只要 unpatchify 和最后一层的输出约定一致即可，网络会自己学会这个顺序。
 
-## 0. 全文路线
+#### patch 大小 $$p$$ 的影响
 
-| 节 | 内容 | 要点 |
-|---|---|---|
-| 1 | 符号约定 | 沿用 ViT / DiT 论文的 $$D$$、$$N$$，和全站记号的对应关系 |
-| 2 | 整体结构和前向过程 | 五步：patchify、加位置编码、L 个 block、final layer、unpatchify |
-| 3 | Patchify 与位置编码 | token 数 $$N = (I/p)^2$$；固定的二维 sin-cos 编码 |
-| 4 | 条件注入，完整代码 | 四种方式，adaLN-Zero 最好；零初始化让每个 block 起初是恒等映射；代码检查 |
-| 5 | 配置、计算量和缩放 | 代码算出的参数量和 Gflops 与论文一致；FID 跟着 Gflops 走 |
-| 6 | 训练和采样 | 论文的 DDPM 设定；换成 Flow Matching 只改输出通道 |
-| 7 | FashionMNIST 实验 | DiT 和 U-Net 对比；四种条件注入方式对比 |
-| 8 | 后续发展 | SiT、PixArt-α、MM-DiT（SD3）、FLUX、视频 DiT |
-| 9–11 | 总结、自检、要点回顾 | |
-
-## 1. 符号约定
-
-| 公式符号 | 含义 | 代码变量 | shape |
-|---|---|---|---|
-| $$z_t$$ | 带噪的 latent（像素空间实验中就是图像） | `z_t` | `[B, C, I, I]` |
-| $$C$$ | 输入通道数（SD latent 为 4，灰度图为 1） | `in_channels` | |
-| $$I$$ | latent 的边长（256 图像 → 32） | `input_size` | |
-| $$p$$ | patch 边长 | `patch_size` | |
-| $$N = (I/p)^2$$ | token 数 | `num_patches` | |
-| $$D$$ | token 维度（hidden size） | `hidden_size` | |
-| $$h$$ | 注意力头数 | `num_heads` | |
-| $$d_h = D/h$$ | 每个头的维度 | `D // self.h` | |
-| $$L$$ | block 数（depth） | `depth` | |
-| $$t$$ | 时间步（DDPM 为 $$0 \dots 999$$；Flow Matching 为 $$[0,1]$$，输入前乘 1000） | `t` | `[B]` |
-| $$K$$ | 类别数（ImageNet 为 1000） | `num_classes` | |
-| $$y$$ | 类别标签，$$y = K$$ 表示空类别（CFG 用） | `y` | `[B]` |
-| $$c$$ | 条件向量：时间嵌入 + 类别嵌入 | `c` | `[B, D]` |
-| $$\gamma, \beta$$ | adaLN 的缩放和平移，由 $$c$$ 回归得到 | `scale`, `shift` | `[B, D]` |
-| $$\alpha$$ | adaLN-Zero 的残差门控，初始化为 0 | `gate` | `[B, D]` |
-| $$C_{\text{out}}$$ | 输出通道：学习方差时 $$2C$$，否则 $$C$$ | `out_channels` | |
-
-和全站记号的对应关系：本文沿用 ViT 和 DiT 论文的写法（和 [ViT 与 CLIP 篇](/deep-learning/vit-clip/)相同），$$D$$ 就是全站的 Transformer 宽度 $$d$$，$$N$$ 就是序列长度（全站记作 $$T$$；本文的 $$T$$ 留给扩散的总步数）。$$h$$、$$d_h = D/h$$、$$B$$ 与全站相同，注意力的缩放分母是 $$\sqrt{d_h}$$。
-
-论文里 adaLN 的公式写作 $$\gamma \cdot \mathrm{LN}(x) + \beta$$，官方代码写作 $$\mathrm{LN}(x)\cdot(1 + \gamma) + \beta$$。两者只差参数化方式：代码的写法下 $$\gamma = \beta = 0$$ 正好是恒等变换，和零初始化配合。本文的公式按代码的写法。
-
-## 2. 整体结构和前向过程
-
-把上面的流程图写成公式：
-
-$$
-\begin{aligned}
-h^{(0)} &= \mathrm{Patchify}(z_t) + E_{\text{pos}} &&\in \mathbb{R}^{N \times D} \\
-c &= \mathrm{Emb}_t(t) + \mathrm{Emb}_y(y) &&\in \mathbb{R}^{D} \\
-h^{(\ell)} &= \mathrm{Block}_\ell\big(h^{(\ell-1)},\ c\big), \quad \ell = 1, \dots, L \\
-\text{out} &= \mathrm{Unpatchify}\big(\mathrm{FinalLayer}(h^{(L)}, c)\big) &&\in \mathbb{R}^{C_{\text{out}} \times I \times I}
-\end{aligned}
-\tag{1}
-$$
-
-对应的代码（完整模型见[第 4.7 节](#47-完整模型和初始化)）：
-
-```python
-def forward(self, z_t, t, y):
-    # [B, N, D]，式 (1) 第一行
-    x = self.x_embedder(z_t).flatten(2).transpose(1, 2) + self.pos_embed
-    c = self.t_embedder(t) + self.y_embedder(y, self.training)  # [B, D]，第二行
-    for blk in self.blocks:                                                 # 第三行，L 次
-        x = blk(x, c)
-    x = self.final_layer(x, c)  # [B, N, p*p*C_out]
-    return self.unpatchify(x)   # [B, C_out, I, I]，第四行
-```
-
-和 U-Net 相比，这里没有下采样、上采样和 skip connection：所有 block 都在同一个分辨率（$$N$$ 个 token）上工作，每个 token 从第一层起就能通过注意力看到全图。
-
-## 3. Patchify 与位置编码
-
-### 3.1 Patchify
-
-如背景中的例子，patchify 就是一个 kernel 和 stride 都为 $$p$$ 的卷积，输出 $$[B, D, I/p, I/p]$$，拉平成 $$N$$ 个 token。$$p$$ 是 DiT 最重要的超参数之一 [[1]](#ref-1)：
+patchify 就是一个 kernel 和 stride 都为 $$p$$ 的卷积，输出 $$[B, D, I/p, I/p]$$，拉平成 $$N$$ 个 token。$$p$$ 是 DiT 最重要的超参数之一 [[1]](#ref-1)：
 
 - **$$p$$ 减半，token 数变成 4 倍**，注意力的计算量约变成 16 倍（$$N^2$$），MLP 约变成 4 倍，总 Gflops 约变成 4 倍；
 - **参数量几乎不变**，只有 patchify 和输出层的权重和 $$p^2$$ 成正比；
 - 论文的结论是：**参数量固定时，更小的 patch（更多计算）FID 明显更好**。DiT-XL/2（$$p=2$$）是最终模型。
 
-### 3.2 二维 sin-cos 位置编码
+### 4.2 二维 sin-cos 位置编码
 
 Transformer 的注意力对 token 顺序不敏感，必须加位置信息。DiT 用固定（不训练）的二维正弦编码：$$D$$ 维向量的前一半编码 token 所在的列，后一半编码所在的行，每一半都是 $$D/2$$ 维的一维 sin-cos 编码。和代码一致，一维编码把所有 sin 放在前一段、所有 cos 放在后一段：
 
@@ -341,9 +341,9 @@ def get_2d_sincos_pos_embed(D, grid_size):
 > 1. **编码和 token 的顺序要一致。** 卷积输出 `flatten(2)` 后 token 按行优先排列（先第 0 行的所有列），`meshgrid(..., indexing="xy")` 得到的网格也是行优先，第 $$k$$ 个 token 位于第 $$\lfloor k / (I/p) \rfloor$$ 行、第 $$k \bmod (I/p)$$ 列。换成 `indexing="ij"` 会把行列对调。
 > 2. **可学习位置编码不能直接换分辨率；固定编码可以直接重算。** 可学习的编码和训练时的网格大小绑定，换分辨率要插值（见[ViT 和 CLIP 篇第 3.4 节](/deep-learning/vit-clip/#34-位置编码)）；DiT 用固定编码的好处之一是换分辨率时只需按新网格重新计算这张表；后来的 SD3、FLUX 改用 RoPE（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）或可插值的编码来支持多种分辨率和长宽比。
 
-## 4. 条件注入
+## 5. 条件注入
 
-### 4.1 时间和类别的嵌入
+### 5.1 时间和类别的嵌入
 
 时间 $$t$$ 先做 256 维的正弦编码（和 [DDPM 篇第 6.2 节](/deep-learning/ddpm-from-scratch/#62-时间步编码sinusoidal-timestep-embedding)相同），再经过一个两层 MLP 映射到 $$D$$ 维；类别 $$y$$ 查一张 $$(K + 1) \times D$$ 的嵌入表，多出来的一行是空类别。训练时以 10% 的概率把标签换成空类别，用于 classifier-free guidance（和 [DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#10-条件生成与-classifier-free-guidance)相同）。
 
@@ -381,9 +381,9 @@ class LabelEmbedder(nn.Module):
         return self.table(y)
 ```
 
-两者相加得到 $$c = \mathrm{Emb}_t(t) + \mathrm{Emb}_y(y)$$。文本条件（[第 8 节](#8-后续发展)）不能这样压成一个向量，需要别的办法。
+两者相加得到 $$c = \mathrm{Emb}_t(t) + \mathrm{Emb}_y(y)$$。文本条件（[第 9 节](#9-后续发展)）不能这样压成一个向量，需要别的办法。
 
-### 4.2 四种注入方式
+### 5.2 四种注入方式
 
 怎样把 $$c$$ 送进 Transformer？论文比较了四种 block 设计 [[1]](#ref-1)：
 
@@ -394,7 +394,7 @@ class LabelEmbedder(nn.Module):
 | **adaLN** | 把 LayerNorm 的缩放和平移换成由 $$c$$ 回归出来的 $$\gamma, \beta$$ | 很少 |
 | **adaLN-Zero** | 在 adaLN 的基础上，每个残差分支再乘一个由 $$c$$ 回归的门控 $$\alpha$$，并把回归层初始化为 0 | 很少 |
 
-论文在 DiT-XL/2 上训练 40 万步的对比中，**adaLN-Zero 的 FID 明显最低**，in-context 最差，cross-attention 和 adaLN 居中；adaLN-Zero 的计算量又和最便宜的方式相当。所以最终模型全部用 adaLN-Zero。[第 7.2 节](#72-四种条件注入方式)在小规模上重复了这个对比。
+论文在 DiT-XL/2 上训练 40 万步的对比中，**adaLN-Zero 的 FID 明显最低**，in-context 最差，cross-attention 和 adaLN 居中；adaLN-Zero 的计算量又和最便宜的方式相当。所以最终模型全部用 adaLN-Zero。[第 8.2 节](#82-四种条件注入方式)在小规模上重复了这个对比。
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 360" role="img" aria-label="adaLN-Zero DiT block 的结构">
@@ -430,7 +430,7 @@ class LabelEmbedder(nn.Module):
 <figcaption>adaLN-Zero block。LayerNorm 本身不带可学习参数，缩放和平移全部来自条件 c。</figcaption>
 </figure>
 
-### 4.3 adaLN：让条件控制每一层的归一化
+### 5.3 adaLN：让条件控制每一层的归一化
 
 普通 LayerNorm 对每个 token 的 $$D$$ 维向量做标准化，再乘一个可学习的缩放、加一个可学习的平移，这两个参数对所有输入都一样。**adaLN**（adaptive LayerNorm）把它们换成由条件回归出来的值：
 
@@ -443,7 +443,7 @@ $$
 
 它比 cross-attention 更适合 $$t$$ 和 $$y$$：条件只是一个向量，不需要逐 token 地“查询”它；而它又比 in-context 更直接：条件作用在每一层，而不是只靠注意力从两个额外 token 里慢慢读出来。
 
-### 4.4 adaLN-Zero：每个 block 从恒等映射开始
+### 5.4 adaLN-Zero：每个 block 从恒等映射开始
 
 adaLN-Zero 在每个残差分支的输出上再乘一个门控 $$\alpha(c)$$，一个 block 的完整计算是：
 
@@ -467,9 +467,9 @@ $$
 
 - **深层网络更容易训练。** 残差网络在初始时如果每个分支都输出 0，信号和梯度都能无损地穿过所有层，训练初期不会因为几十层随机变换的叠加而不稳定。这和 ResNet 训练中把每个残差块最后一个 BN 的缩放初始化为 0（zero-γ）、以及 [ControlNet](/deep-learning/controlnet/) 的零卷积是同一个思路。
 - **门控本身也受条件控制。** $$\alpha(c)$$ 随时间和类别变化，网络可以学到“在某些时间步，某一层的注意力分支更重要”。
-- **零初始化不会让训练卡住。** 门控线性层的权重为 0 时，它对自身权重的梯度是 $$\partial \mathcal{L} / \partial \alpha \cdot \mathrm{SiLU}(c)^\top$$，只要传到 $$\alpha$$ 的梯度不为 0，它就不为 0。第一步时最后的输出层也是 0，梯度还传不进各个 block；第一步只更新输出层，从第二步起门控就开始离开 0，各分支逐渐起作用（[第 4.9 节](#49-代码检查)的第 5 项验证了这一点）。[第 7.3 节](#73-门控学到了什么)测量了训练后门控的大小。
+- **零初始化不会让训练卡住。** 门控线性层的权重为 0 时，它对自身权重的梯度是 $$\partial \mathcal{L} / \partial \alpha \cdot \mathrm{SiLU}(c)^\top$$，只要传到 $$\alpha$$ 的梯度不为 0，它就不为 0。第一步时最后的输出层也是 0，梯度还传不进各个 block；第一步只更新输出层，从第二步起门控就开始离开 0，各分支逐渐起作用（[第 5.9 节](#59-代码检查)的第 5 项验证了这一点）。[第 8.3 节](#83-门控学到了什么)测量了训练后门控的大小。
 
-### 4.5 代码：DiT block
+### 5.5 代码：DiT block
 
 ```python
 def modulate(x, shift, scale):
@@ -526,7 +526,7 @@ class Mlp(nn.Module):
         return self.fc2(F.gelu(self.fc1(x), approximate="tanh"))
 ```
 
-### 4.6 Final layer 和 unpatchify
+### 5.6 Final layer 和 unpatchify
 
 最后一层同样用 adaLN（只有平移和缩放，没有门控），再用一个线性层把每个 token 映射到 $$p \cdot p \cdot C_{\text{out}}$$ 维：
 
@@ -553,7 +553,7 @@ def unpatchify(self, x):
     return x.reshape(B, c, h * p, h * p)
 ```
 
-### 4.7 完整模型和初始化
+### 5.7 完整模型和初始化
 
 ```python
 class DiT(nn.Module):
@@ -595,10 +595,10 @@ class DiT(nn.Module):
         nn.init.zeros_(self.final_layer.linear.weight)  # 初始输出为 0
         nn.init.zeros_(self.final_layer.linear.bias)
 
-    # forward 见第 2 节，unpatchify 见第 4.6 节
+    # forward 见第 3 节，unpatchify 见第 5.6 节
 ```
 
-实验代码里的版本多一个 `cond_mode` 参数，用来切换[第 4.2 节](#42-四种注入方式)的四种 block；默认的 `adaln_zero` 和上面完全相同。
+实验代码里的版本多一个 `cond_mode` 参数，用来切换[第 5.2 节](#52-四种注入方式)的四种 block；默认的 `adaln_zero` 和上面完全相同。
 
 > **易错点**
 >
@@ -608,7 +608,7 @@ class DiT(nn.Module):
 > 4. **chunk 的顺序。** 官方代码的顺序是 `shift, scale, gate`（先平移后缩放），和论文公式里 $$\gamma, \beta$$ 的书写顺序相反。自己实现时顺序随意，但加载官方权重时必须一致。
 > 5. **条件对所有 token 相同。** `shift`、`scale`、`gate` 的 shape 是 `[B, D]`，用之前要 `unsqueeze(1)` 变成 `[B, 1, D]` 再广播到 $$N$$ 个 token。
 
-### 4.8 一次前向的完整流程
+### 5.8 一次前向的完整流程
 
 | 步骤 | 计算 | shape（DiT-XL/2，256 图像） |
 |---|---|---|
@@ -620,7 +620,7 @@ class DiT(nn.Module):
 | 6 | Final layer：adaLN + Linear | `[B, 256, 32]` |
 | 7 | Unpatchify | `[B, 8, 32, 32]`：$$\epsilon$$ 和方差各 4 个通道 |
 
-### 4.9 代码检查
+### 5.9 代码检查
 
 下面的检查不需要训练，用于确认实现的结构没有写错：
 
@@ -664,9 +664,9 @@ print("all checks passed")
 
 第 5 项值得说明：初始时最后的输出线性层为 0，所以第一步反向传播（见[神经网络基础第 4 节](/deep-learning/nn-basics/#4-反向传播与-autograd)）时，梯度传不到更早的层（输出层权重为 0，传回 token 的梯度为 0）；第一步更新后输出层不再为 0，第二步各 block 的门控才收到非零梯度。这是零初始化网络的正常行为，不影响训练。
 
-## 5. 配置、计算量和缩放规律
+## 6. 配置、计算量和缩放规律
 
-### 5.1 四种规模
+### 6.1 四种规模
 
 论文沿用 ViT 的命名，定义了四种规模，每种再配三种 patch 大小（DiT-XL/2 表示 XL 规模、$$p = 2$$）[[1]](#ref-1)：
 
@@ -690,7 +690,17 @@ with FlopCounterMode(display=False) as fc, torch.no_grad():
 print(fc.get_total_flops() / 2 / 1e9)                            # 118.6（G 乘加）
 ```
 
-### 5.2 缩放规律
+#### 手算一遍：一张 256×256 图像经过 DiT-XL/2
+
+
+1. **编码到 latent。** SD 的自编码器下采样 8 倍：$$256 \times 256 \times 3 \to 32 \times 32 \times 4$$，即 $$I = 32$$、$$C = 4$$。
+2. **Patchify。** patch 边长 $$p = 2$$：每个 $$2 \times 2 \times 4 = 16$$ 个数合成一个 token，共 $$N = (32/2)^2 = 256$$ 个 token。一个线性层把 16 维映射到 $$D = 1152$$ 维。
+3. **28 个 DiT block。** 每层对 256 个 token 做 self-attention 和 MLP，同时用条件向量 $$c$$ 调制。整个网络约 6.75 亿参数，一次前向约 118.6 GFLOPs（上面用代码验证这两个数）。
+4. **输出。** 最后一层把每个 token 从 1152 维映射到 $$p \times p \times 2C = 2 \times 2 \times 8 = 32$$ 维，拼回 $$32 \times 32 \times 8$$：前 4 个通道是预测的噪声 $$\epsilon$$，后 4 个通道用于方差 $$\Sigma$$。
+
+如果改用 $$p = 4$$，token 数变成 64，计算量降到约 1/4（29.1 GFLOPs），参数量几乎不变：patch 大小只影响输入、输出两个线性层。
+
+### 6.2 缩放规律
 
 论文在 ImageNet 256×256 上训练了全部 12 个模型，得到三个结论 [[1]](#ref-1)：
 
@@ -700,9 +710,9 @@ print(fc.get_total_flops() / 2 / 1e9)                            # 118.6（G 乘
 
 最终的 DiT-XL/2 训练 700 万步，在 ImageNet 256×256 类别条件生成上 FID 达到 2.27（CFG 尺度 1.5），超过了当时所有基于 U-Net 的扩散模型；并且它每次前向只需 118.6 GFLOPs，比像素空间的 ADM（约 1120 GFLOPs）少一个数量级，和 LDM-4（103.6 GFLOPs）相当。
 
-## 6. 训练和采样
+## 7. 训练和采样
 
-### 6.1 论文的设定
+### 7.1 论文的设定
 
 DiT 本身只是一个网络结构，训练方式完全沿用已有的做法 [[1]](#ref-1)：
 
@@ -711,7 +721,7 @@ DiT 本身只是一个网络结构，训练方式完全沿用已有的做法 [[1
 - **优化**：AdamW（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-从-sgd-到-adamw)），学习率 $$10^{-4}$$ 恒定，无 weight decay，无 warmup（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-学习率调度)），batch 256，EMA（见[神经网络基础第 6.3 节](/deep-learning/nn-basics/#63-ema参数的滑动平均)）衰减 0.9999；数据增强只有水平翻转。论文特别指出：不需要学习率 warmup 和额外的正则化，训练就很稳定，这在很大程度上归功于 adaLN-Zero 的初始化。
 - **采样**：250 步 DDPM，CFG。
 
-### 6.2 换成 Flow Matching
+### 7.2 换成 Flow Matching
 
 训练目标和网络是解耦的：[Flow Matching篇第 7 节](/deep-learning/flow-matching/#7-实现)的训练和采样代码，只要把 Tiny U-Net 换成 DiT 就能直接用。需要改的只有两处：
 
@@ -730,7 +740,7 @@ def fm_loss(model, z0, y):
 
 这正是 SiT [[4]](#ref-4) 做的事：网络和 DiT 完全相同，只把训练目标换成插值/速度预测，ImageNet 256 上的 FID 从 2.27 降到 2.06。
 
-### 6.3 CFG 的一个实现细节
+### 7.3 CFG 的一个实现细节
 
 官方代码的 `forward_with_cfg` 只对输出的**前 3 个通道**做 guidance，代码注释说明这是为了复现论文数值，标准做法是对全部 $$C$$ 个噪声通道做 guidance（方差通道不做）。自己实现或者用于其他通道数时，应对全部噪声通道做 guidance。
 
@@ -740,9 +750,9 @@ def fm_loss(model, z0, y):
 > 2. **latent 的缩放因子。** 输入 DiT 前要乘 0.18215，解码前要除回去，否则 latent 的方差和标准高斯不匹配（LDM 篇已详细讨论）。
 > 3. **标签丢弃的训练和推理开关。** 标签丢弃只在 `model.train()` 时生效；采样前要 `model.eval()`，并且显式传空类别 id 来得到无条件分支，不能依赖随机丢弃。
 
-## 7. 实验：FashionMNIST
+## 8. 实验：FashionMNIST
 
-用[第 6.2 节](#62-换成-flow-matching)的 Flow Matching 损失，在 FashionMNIST（$$28 \times 28 \times 1$$，像素空间）上训练一个小的类别条件 DiT：$$p = 4$$（49 个 token）、$$D = 192$$、$$L = 6$$、3 个头，约 4.2M 参数。优化器 AdamW，学习率 $$3 \times 10^{-4}$$（100 步 warmup 后恒定），batch 128，EMA 0.999，训练 2500 步，4 核 CPU 上约 23 分钟。另外训练了一个 $$p = 2$$ 的版本（196 个 token，$$D = 128$$、$$L = 6$$、4 个头，约 1.9M 参数，2500 步约 60 分钟），并把 $$p = 4$$ 的模型从 2500 步继续训练到 7500 步（再用约 41 分钟，优化器状态重新初始化）。为了做相同步数的对比，U-Net 也用完全相同的方式从 2500 步继续训练到 7500 步（约 39 分钟）。
+用[第 7.2 节](#72-换成-flow-matching)的 Flow Matching 损失，在 FashionMNIST（$$28 \times 28 \times 1$$，像素空间）上训练一个小的类别条件 DiT：$$p = 4$$（49 个 token）、$$D = 192$$、$$L = 6$$、3 个头，约 4.2M 参数。优化器 AdamW，学习率 $$3 \times 10^{-4}$$（100 步 warmup 后恒定），batch 128，EMA 0.999，训练 2500 步，4 核 CPU 上约 23 分钟。另外训练了一个 $$p = 2$$ 的版本（196 个 token，$$D = 128$$、$$L = 6$$、4 个头，约 1.9M 参数，2500 步约 60 分钟），并把 $$p = 4$$ 的模型从 2500 步继续训练到 7500 步（再用约 41 分钟，优化器状态重新初始化）。为了做相同步数的对比，U-Net 也用完全相同的方式从 2500 步继续训练到 7500 步（约 39 分钟）。
 
 对照组是 [Flow Matching篇第 8 节](/deep-learning/flow-matching/#8-实验fashionmnist)训练的 Tiny U-Net：损失、batch、步数、采样器都相同。U-Net 和 $$p = 4$$ 的 DiT 每张图一次前向的计算量几乎相同（0.131 和 0.137 G 乘加），每步训练耗时也相近（约 0.5 秒），所以 2500 步时是一个**相同计算量**下的对比；$$p = 2$$ 的 DiT 参数更少，但 token 多 4 倍，计算量约为 0.29 G 乘加。
 
@@ -751,7 +761,7 @@ def fm_loss(model, z0, y):
 - **类别准确率**：分类器认为生成的图属于指定类别的比例；
 - **特征 Fréchet 距离（FD）**：在分类器倒数第二层的 128 维特征上，生成图和 1 万张测试图的高斯分布距离（和 FID 的计算方式相同，只是特征提取器换成了这个小分类器）。越小越好。
 
-### 7.1 DiT 和 U-Net
+### 8.1 DiT 和 U-Net
 
 ![DiT 和 U-Net 的生成结果](/deep-learning/assets/dit/dit_vs_unet.png)
 
@@ -765,7 +775,7 @@ def fm_loss(model, z0, y):
 | U-Net | 0.46M | 0.131 | 7500 | 78.4% / 97.4% | 26.1 / 26.9 |
 | DiT $$p=4$$ | 4.17M | 0.137 | 7500 | 83.9% / 99.3% | 9.7 / 25.3 |
 
-**训练 2500 步时，DiT 明显不如 U-Net。** 图像轮廓和类别大体正确，但表面布满斑点状的噪声，$$p=4$$ 时还能看到 $$4 \times 4$$ 的块状边界。这不是实现错误：[第 5 节](#5-配置计算量和缩放规律)的参数量和计算量与论文完全一致，训练损失也正常下降。按时间步拆开测量测试集上的速度误差，可以看到 DiT 落后的位置：
+**训练 2500 步时，DiT 明显不如 U-Net。** 图像轮廓和类别大体正确，但表面布满斑点状的噪声，$$p=4$$ 时还能看到 $$4 \times 4$$ 的块状边界。这不是实现错误：[第 6 节](#6-配置计算量和缩放规律)的参数量和计算量与论文完全一致，训练损失也正常下降。按时间步拆开测量测试集上的速度误差，可以看到 DiT 落后的位置：
 
 | $$t$$ | 0.02 | 0.05 | 0.1 | 0.3 | 0.5 | 0.8 | 0.95 |
 |---|---|---|---|---|---|---|---|
@@ -799,15 +809,15 @@ def fm_loss(model, z0, y):
 3. **只有一个随机种子**，生成指标用 1000 张图、一个小分类器的特征计算。准确率差 2 个百分点、$$w = 3$$ 时 FD 差 1.6，都在可能的随机波动范围内；$$w = 1$$ 时 FD 的差距（9.7 对 26.1）比较大，相对可信一些。
 4. **两者都还没有训练到收敛**，再训练下去结果可能还会变化。
 
-所以能得出的结论是：**在这个小数据集上，训练量足够后，DiT 至少能追上同计算量的 U-Net，并在不用 CFG 的生成指标和高噪声端的误差上略好；训练初期 U-Net 明显更好。** 这和背景里的说法一致：卷积先验让 U-Net 起步更快，训练量增加后这个优势逐渐消失。但这个结果不能说明 DiT 在大规模上更好，也不能说明它在这个数据集上一定更好。
+所以能得出的结论是：**在这个小数据集上，训练量足够后，DiT 至少能追上同计算量的 U-Net，并在不用 CFG 的生成指标和高噪声端的误差上略好；训练初期 U-Net 明显更好。** 这和[第 1 节](#1-背景)的说法一致：卷积先验让 U-Net 起步更快，训练量增加后这个优势逐渐消失。但这个结果不能说明 DiT 在大规模上更好，也不能说明它在这个数据集上一定更好。
 
-**这个实验能说明什么、不能说明什么。** FashionMNIST 只有 6 万张 $$28 \times 28$$ 的灰度图，训练几千步，正是背景中“数据少、训练短”的情况，U-Net 的卷积先验让它在训练初期明显占优，训练量增加后 DiT 追了上来，这和背景中的分析一致。DiT 相对 U-Net 的优势（效果随计算量稳定提升、大规模时超过 U-Net）是在 ImageNet、数十万到数百万步的规模上得出的，这里的小实验无法复现，也不应该用它来判断哪种结构更好。它能验证的是：实现正确、adaLN-Zero 收敛更快（[第 7.2 节](#72-四种条件注入方式)）、门控随时间步变化（[第 7.3 节](#73-门控学到了什么)）。
+**这个实验能说明什么、不能说明什么。** FashionMNIST 只有 6 万张 $$28 \times 28$$ 的灰度图，训练几千步，正是[第 1 节](#1-背景)中“数据少、训练短”的情况，U-Net 的卷积先验让它在训练初期明显占优，训练量增加后 DiT 追了上来，这和[第 1 节](#1-背景)的分析一致。DiT 相对 U-Net 的优势（效果随计算量稳定提升、大规模时超过 U-Net）是在 ImageNet、数十万到数百万步的规模上得出的，这里的小实验无法复现，也不应该用它来判断哪种结构更好。它能验证的是：实现正确、adaLN-Zero 收敛更快（[第 8.2 节](#82-四种条件注入方式)）、门控随时间步变化（[第 8.3 节](#83-门控学到了什么)）。
 
-**$$p = 2$$ 和 $$p = 4$$。** $$p = 2$$ 的模型参数少一半多，但 token 多 4 倍、计算量约 2 倍，训练损失更低（[第 7.2 节](#72-四种条件注入方式)的图），在最低噪声端（$$t \le 0.05$$）误差明显更小，块状边界也消失了；但在 2500 步时，中间时间段的误差和 $$p = 4$$ 相当，生成指标反而略差。这个规模下“更小的 patch 更好”只在训练损失和细节上体现出来，要看到论文那样明确的结论，需要更长的训练。
+**$$p = 2$$ 和 $$p = 4$$。** $$p = 2$$ 的模型参数少一半多，但 token 多 4 倍、计算量约 2 倍，训练损失更低（[第 8.2 节](#82-四种条件注入方式)的图），在最低噪声端（$$t \le 0.05$$）误差明显更小，块状边界也消失了；但在 2500 步时，中间时间段的误差和 $$p = 4$$ 相当，生成指标反而略差。这个规模下“更小的 patch 更好”只在训练损失和细节上体现出来，要看到论文那样明确的结论，需要更长的训练。
 
-### 7.2 四种条件注入方式
+### 8.2 四种条件注入方式
 
-把 block 换成[第 4.2 节](#42-四种注入方式)的另外三种，其余设置完全相同，各训练 400 步（adaLN-Zero 用主实验的前 400 步），比较训练损失（右图；左图是[第 7.1 节](#71-dit-和-u-net)三个模型 2500 步的训练损失）：
+把 block 换成[第 5.2 节](#52-四种注入方式)的另外三种，其余设置完全相同，各训练 400 步（adaLN-Zero 用主实验的前 400 步），比较训练损失（右图；左图是[第 8.1 节](#81-dit-和-u-net)三个模型 2500 步的训练损失）：
 
 ![训练损失曲线](/deep-learning/assets/dit/dit_curves.png)
 
@@ -821,7 +831,7 @@ def fm_loss(model, z0, y):
 - **adaLN 和 adaLN-Zero 的唯一区别是门控和零初始化**，前期差距明显，说明“每个 block 从恒等映射开始”确实让训练更顺利。
 - 这个规模下四种方式最终差距不大，论文里的差距是在 DiT-XL/2、40 万步上测出来的。这里只能作为趋势参考。
 
-### 7.3 门控学到了什么
+### 8.3 门控学到了什么
 
 对训练 7500 步的 $$p = 4$$ 模型，在三个时间步上计算每个 block 的门控 $$\lvert\alpha_1\rvert$$（注意力分支）和 $$\lvert\alpha_2\rvert$$（MLP 分支）的平均值（对 10 个类别和 192 维取平均）。初始时它们全为 0：
 
@@ -834,7 +844,7 @@ def fm_loss(model, z0, y):
 - 所有门控都离开了 0，整体上越深的 block 门控越大。
 - **门控随时间步变化。** 注意力分支的门控在高噪声端（$$t = 0.95$$）更大，MLP 分支的门控在低噪声端的深层最大（0.55）。一种可能的解释是：输入几乎全是噪声时，整体结构要靠 token 之间交换的全局信息决定；最后去除少量噪声时，主要是逐 token 的局部修正。这正是“门控由条件 $$c$$ 回归”的作用：同一个网络在不同时间步自动调整各分支的权重。
 
-## 8. 后续发展
+## 9. 后续发展
 
 DiT 之后，几乎所有大规模图像和视频生成模型都改用 Transformer 主干，主要的变化集中在两处：**训练目标**（从 DDPM 换成 Flow Matching）和**文本条件的注入方式**（类别是一个向量，文本是一串 token）。
 
@@ -858,7 +868,7 @@ $$
 
 这样文本和图像可以双向交流（cross-attention 只能图像读文本），同时两种模态的表示又不必共用一套权重。
 
-## 9. 总结
+## 10. 总结
 
 DiT 只换了扩散模型的主干网络，训练目标和采样器都沿用已有的做法。把全文的结论放在一起：
 
@@ -875,7 +885,7 @@ DiT 只换了扩散模型的主干网络，训练目标和采样器都沿用已�
 
 四种条件注入方式里，adaLN-Zero 效果最好，计算量又和最便宜的方式相当。DiT-XL/8 和 DiT-B/2 的对比说明，决定效果的是计算量而不是参数量。换成 Flow Matching 只需要改输出通道和时间输入，这条路线后来发展成 SiT、SD3 和 FLUX。
 
-## 10. 自检
+## 11. 自检
 
 1. DiT 相对 U-Net 去掉了什么、保留了什么？它回答了哪两个问题？
 2. DiT 和 ViT 的输入部分有哪些不同？为什么 DiT 不需要 [CLS] token？
@@ -908,7 +918,7 @@ DiT 只换了扩散模型的主干网络，训练目标和采样器都沿用已�
 
 </details>
 
-## 11. 要点回顾
+## 12. 要点回顾
 
 - **DiT 解决的问题。** 证明扩散模型不需要 U-Net，标准 Transformer 就够；并且 Transformer 主干的生成质量随计算量稳定提升，可以沿用其他领域的缩放经验。
 - **结构只有五步。** Patchify（$$p \times p$$ 小块变 token）→ 加固定的二维 sin-cos 位置编码 → $$L$$ 个 Transformer block → final layer → unpatchify。在 LDM 的 latent 上工作，token 数才可控。
