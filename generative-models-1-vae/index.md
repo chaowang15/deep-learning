@@ -27,22 +27,22 @@ description: "VAE derivation (ELBO, reconstruction and KL terms), how the ELBO b
 
 VAE 全称是 Variational AutoEncoder（变分自编码器），是针对普通 AutoEncoder（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder)）的改进：它让 latent code 服从一个已知的分布，从而既能重建输入，又能从这个分布里采样、生成新的数据。VQ-VAE 把连续的高斯 latent 换成一个离散的码本，是 VQGAN（见[GAN 篇第 5.6 节](/deep-learning/generative-models-2-gan/#56-vqgan)）、Latent Diffusion（见[LDM 篇第 3 节](/deep-learning/latent-diffusion/#3-论文的整体结构)）的 VQ 版本以及很多图像、视频 tokenizer 的基础。
 
-本文先从零讲 VAE 要解决什么问题、它的想法是什么（[第 1 节](#1-背景从-autoencoder-到-vae)），再从数学上说明为什么需要一个 Encoder（[第 3 节](#3-数学引子)），推导证据下界 ELBO（见[数学基础第 8.2 节](/deep-learning/math-foundation/#82-证据下界-elbo)）和最终的 loss（[第 4 节](#4-vae-原理推导)），然后给出完整的代码和实验（[第 5 节](#5-vae-代码实现)、[第 6 节](#6-vae-变种卷积-vae)），最后详细介绍 VQ-VAE（[第 7 节](#7-vq-vae离散的-latent)）和后续工作（[第 8 节](#8-后续工作)）。
+本文先从零讲 VAE 要解决什么问题、它的想法是什么（[第 1 节](#1-背景latent-空间的空白)），再从数学上说明为什么需要一个 Encoder（[第 3 节](#3-数学引子)），推导证据下界 ELBO（见[数学基础第 8.2 节](/deep-learning/math-foundation/#82-证据下界-elbo)）和最终的 loss（[第 4 节](#4-vae-原理推导)），然后给出完整的代码和实验（[第 5 节](#5-vae-代码实现)、[第 6 节](#6-vae-变种卷积-vae)），最后详细介绍 VQ-VAE（[第 7 节](#7-vq-vae离散的-latent)）和后续工作（[第 8 节](#8-后续工作)）。
 
 ## 参考资料
 
 本文的推导主要参考 VAE 原论文 [1]、Doersch 的教程 [2] 和 Stanford CS231n 课程 [3]，VQ-VAE 部分主要参考原论文 [17]。正文中用 [n] 标注具体出处。
 
 - <a id="ref-1"></a>**[1] VAE 原论文**：Kingma, Welling. *Auto-Encoding Variational Bayes*. ICLR 2014. [arxiv.org/abs/1312.6114](https://arxiv.org/abs/1312.6114)。ELBO、重参数化、Appendix B 的高斯 KL 闭式解都出自这篇。
-- <a id="ref-2"></a>**[2] 最清楚的教程论文**：Doersch. *Tutorial on Variational Autoencoders*. 2016. [arxiv.org/abs/1606.05908](https://arxiv.org/abs/1606.05908)。很长，但前半部分把 VAE 的出发点和推导讲得非常清楚；[第 1.5 节](#15-生成从先验采样交给-decoder)的分布映射图是它的图 2。
+- <a id="ref-2"></a>**[2] 最清楚的教程论文**：Doersch. *Tutorial on Variational Autoencoders*. 2016. [arxiv.org/abs/1606.05908](https://arxiv.org/abs/1606.05908)。很长，但前半部分把 VAE 的出发点和推导讲得非常清楚；[第 1 节](#1-背景latent-空间的空白)的分布映射图是它的图 2。
 - <a id="ref-3"></a>**[3] Stanford CS231n Lecture 12**：[视频（从 VAE 部分开始）](https://youtu.be/5WoItGTWV54?t=26m32s)，[课件](http://cs231n.stanford.edu/slides/2021/lecture_12.pdf)。[第 3 节](#3-数学引子)、[第 4.5 节](#45-重参数化)的几张图来自这份课件。
 - <a id="ref-4"></a>**[4] 推导很细的视频**：Ali Ghodsi, *Deep Learning, Variational Autoencoder*. [YouTube](https://www.youtube.com/watch?v=gErs0bAM63E)。
 - <a id="ref-5"></a>**[5] 总结全面的博客**：Lilian Weng. *From Autoencoder to Beta-VAE*. [lilianweng.github.io/posts/2018-08-12-vae/](https://lilianweng.github.io/posts/2018-08-12-vae/)。β-VAE、VQ-VAE、VQ-VAE-2 都有涉及；[第 4.6 节](#46-vae-最终流程图)的流程图来自这里。
 - <a id="ref-6"></a>**[6] 中文教程**：张振虎，变分自编码器。[zhangzhenhu.com](https://www.zhangzhenhu.com/aigc/%E5%8F%98%E5%88%86%E8%87%AA%E7%BC%96%E7%A0%81%E5%99%A8.html)。总结全面，后续还会引出扩散模型，[第 4.1 节](#41-vae-的推导以及证据下界-elbo)的推导部分参考了它。
 - <a id="ref-7"></a>**[7] 变分推断入门博客**：Eric Jang. *A Beginner's Guide to Variational Methods: Mean-Field Approximation*. [blog.evjang.com](https://blog.evjang.com/2016/08/variational-bayes.html)。图文展示了 KL 散度和 ELBO 的推导。
 - <a id="ref-8"></a>**[8] 博客**：*The Variational Autoencoder*. [dfdazac.github.io/01-vae.html](https://dfdazac.github.io/01-vae.html)。
-- <a id="ref-9"></a>**[9] 直观例子多的博客**：Jeremy Jordan. *Variational autoencoders*. [jeremyjordan.me/variational-autoencoders/](https://www.jeremyjordan.me/variational-autoencoders/)。[第 1.2 节](#12-autoencoder能压缩也能重建)、[第 1.4 节](#14-vae-的想法用分布表示属性再把分布拉向先验)的属性分布图来自这里。
-- <a id="ref-10"></a>**[10] 博客**：*Intuitively Understanding Variational Autoencoders*. [towardsdatascience.com](https://towardsdatascience.com/intuitively-understanding-variational-autoencoders-1bfe67eb5daf)。[第 1.3 节](#13-为什么-autoencoder-不能直接拿来生成latent-里有空白) latent 分布的例子来自这里。
+- <a id="ref-9"></a>**[9] 直观例子多的博客**：Jeremy Jordan. *Variational autoencoders*. [jeremyjordan.me/variational-autoencoders/](https://www.jeremyjordan.me/variational-autoencoders/)。[第 1 节](#1-背景latent-空间的空白)的属性分布图来自这里。
+- <a id="ref-10"></a>**[10] 博客**：*Intuitively Understanding Variational Autoencoders*. [towardsdatascience.com](https://towardsdatascience.com/intuitively-understanding-variational-autoencoders-1bfe67eb5daf)。[第 1 节](#1-背景latent-空间的空白) latent 分布的例子来自这里。
 - <a id="ref-11"></a>**[11] 博客**：*A Wizard's Guide to Adversarial Autoencoders, Part 2*. [towardsdatascience.com](https://towardsdatascience.com/a-wizards-guide-to-adversarial-autoencoders-part-2-exploring-latent-space-with-adversarial-2d53a6f8a4f9)。讲 GAN 的文章，开头部分介绍了 VAE 的原理。
 - <a id="ref-12"></a>**[12] 中文教程**：变分自编码器介绍、推导及实现。[zhuanlan.zhihu.com/p/83865427](https://zhuanlan.zhihu.com/p/83865427)。基本是 [4] 的推导整理，符号不太统一。
 - <a id="ref-13"></a>**[13] 重建项为什么是 MSE / BCE**：Stack Exchange 上的两个问答：[Help understanding reconstruction loss in VAE](https://stats.stackexchange.com/questions/323568/help-understanding-reconstruction-loss-in-variational-autoencoder)，[Why reconstruction term is same to square loss?](https://stats.stackexchange.com/questions/347378/variational-autoencoder-why-reconstruction-term-is-same-to-square-loss)。另有两个高斯 KL 的推导：[KL divergence between two univariate Gaussians](https://stats.stackexchange.com/questions/7440/kl-divergence-between-two-univariate-gaussians)。
@@ -59,7 +59,7 @@ VAE 全称是 Variational AutoEncoder（变分自编码器），是针对普通 
 
 | 节 | 内容 | 要点 |
 |---|---|---|
-| 1 | 背景：想生成新图像，AutoEncoder 为什么不够，VAE 怎么改 | Encoder 输出分布，KL 项把分布拉向先验 $$\mathcal N(0, I)$$，latent 的空白被填满，生成时从先验采样 |
+| 1 | 背景：普通 AutoEncoder 的 latent 有什么问题 | latent 要服从一个已知的分布，才能从中采样生成 |
 | 2 | 符号约定 | 公式记号和代码变量的对应 |
 | 3 | 数学引子：$$p(x)$$ 的积分为什么算不出来 | 后验 $$p(z \mid x)$$ 同样算不出来，所以引入 Encoder $$q_\phi(z \mid x)$$ 近似它 |
 | 4 | ELBO 的推导、重建项和 KL 项、从 ELBO 到实际 loss、手算 KL、重参数化 | $$\log p_\theta(x) = \mathrm{ELBO} + \mathrm{KL}$$；重建项和 KL 项都要按每张图求和 |
@@ -71,88 +71,21 @@ VAE 全称是 Variational AutoEncoder（变分自编码器），是针对普通 
 
 ### 前置知识
 
-[第 1 节](#1-背景从-autoencoder-到-vae)只需要知道生成模型想做什么、AutoEncoder 是什么，以及 KL 散度（见[数学基础第 6.2 节](/deep-learning/math-foundation/#62-kl-散度)）是“衡量两个分布差多少”的量；其余几项到推导和实现时才用到。
+[第 1 节](#1-背景latent-空间的空白)只需要知道生成模型想做什么、AutoEncoder 是什么，以及 KL 散度（见[数学基础第 6.2 节](/deep-learning/math-foundation/#62-kl-散度)）是“衡量两个分布差多少”的量；其余几项到推导和实现时才用到。
 
 | 内容 | 用在哪里 | 详细讲解 |
 |---|---|---|
-| 生成模型要学什么、生成模型的分类、FVBN | [第 1.1 节](#11-我们想做什么生成新的图像)、[第 3 节](#3-数学引子)的出发点 | [生成模型概览](/deep-learning/generative-models/) |
-| AutoEncoder | [第 1 节](#1-背景从-autoencoder-到-vae) | [神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder) |
+| 生成模型要学什么、生成模型的分类、FVBN | [第 1 节](#1-背景latent-空间的空白)、[第 3 节](#3-数学引子)的出发点 | [生成模型概览](/deep-learning/generative-models/) |
+| AutoEncoder | [第 1 节](#1-背景latent-空间的空白) | [神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder) |
 | Jensen 不等式、ELBO | [第 4.1 节](#41-vae-的推导以及证据下界-elbo) | [数学基础第 8 节](/deep-learning/math-foundation/#8-jensen-不等式与-elbo) |
-| 高斯分布、KL 散度、两个高斯之间的 KL | [第 1.4 节](#14-vae-的想法用分布表示属性再把分布拉向先验)、[第 4.2 节](#42-vae-损失的计算) | [数学基础第 6 节](/deep-learning/math-foundation/#6-信息论熵交叉熵与-kl-散度) |
+| 高斯分布、KL 散度、两个高斯之间的 KL | [第 1 节](#1-背景latent-空间的空白)、[第 4.2 节](#42-vae-损失的计算) | [数学基础第 6 节](/deep-learning/math-foundation/#6-信息论熵交叉熵与-kl-散度) |
 | 卷积、转置卷积 | [第 6 节](#6-vae-变种卷积-vae)、[第 7 节](#7-vq-vae离散的-latent) | [神经网络基础第 8 节](/deep-learning/nn-basics/#8-卷积神经网络) |
 
-## 1. 背景：从 AutoEncoder 到 VAE
+## 1. 背景：latent 空间的空白
 
-### 1.1 我们想做什么：生成新的图像
+生成模型想从训练数据中学到数据的分布，再从中采样得到新的数据（见[生成模型概览](/deep-learning/generative-models/)）。AutoEncoder（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder)）用 Encoder 把输入压缩成 latent，再用 Decoder 从 latent 重建输入，它的 Decoder 看起来已经很像一个生成器。
 
-假设手上有几万张人脸照片，或者 FashionMNIST 里的衣服、鞋子图片。我们想让模型画出**新的**图：训练集里没有，但看起来和训练集里的图一样真实。这就是生成模型要做的事：从训练数据中学到“真实的图长什么样”这个分布，再从中采样。它要学什么、难在哪里、有哪几类方法，[生成模型概览](/deep-learning/generative-models/)已经讲过，这里不再重复。
-
-对本文来说只需要抓住一点：“所有真实人脸”这个分布非常复杂，我们不知道怎么直接从里面采样；但从标准正态分布这样的简单分布里采样很容易。所以一个理想的生成器是这样工作的：**随手抽一组简单的随机数，经过一个网络，变成一张图**。VAE 就是一种训练出这样一个网络的方法。
-
-### 1.2 AutoEncoder：能压缩，也能重建
-
-一个很自然的起点是 AutoEncoder（自编码器，见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder)）。它由两部分组成：Encoder 把一张图 $$x$$ 压缩成一个短得多的向量 $$z$$，叫做 latent（隐变量）或 latent code；Decoder 再从 $$z$$ 还原出一张图 $$\hat x$$。训练目标只有一个：$$\hat x$$ 尽量接近 $$x$$。28×28 的图有 784 个像素，而 $$z$$ 往往只有几十维甚至 2 维，网络没法简单地“复制”输入，只能学会把最重要的信息压进 $$z$$。
-
-可以把 $$z$$ 想象成一张“属性表” [[9]](#ref-9)。理想情况下，它的每一维对应图片的一个核心属性，例如笑容（Smile）、肤色、性别、胡子、眼镜、发色，Decoder 根据这张表画出图片：
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/vae-attributes-point.png" alt="AutoEncoder 把一张人脸编码成一组属性值，再解码还原">
-<figcaption>普通 AutoEncoder：Encoder 把人脸编码成一组固定的属性值（Smile 0.99、Beard 0.85 等），Decoder 再还原。图源：<a href="#ref-9">[9]</a>。</figcaption>
-</figure>
-
-这样看，Decoder 已经很像我们想要的生成器了：给它一组属性值，它就画出一张脸。那么，能不能随便填一组属性值，让它画一张新的脸？
-
-### 1.3 为什么 AutoEncoder 不能直接拿来生成：latent 里有空白
-
-问题出在“随便填”上。AutoEncoder 的训练只要求每张训练图编码再解码后能还原，从来没有规定 latent 应该落在哪里、整体长成什么形状。结果，训练图的 latent 往往挤在空间中的几个小区域里，区域之间是 Decoder 从没见过的大片空白（[生成模型概览第 5.4 节](/deep-learning/generative-models/#54-为什么普通-autoencoder-不能直接生成)也讨论了这一点）。
-
-下图是普通 AutoEncoder 在 MNIST 上训练时，某一个 latent 维度的实际分布 [[10]](#ref-10)（换一次训练，分布可能又不同）：
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/ae-latent-histogram.png" alt="AutoEncoder 某个 latent 维度的分布随训练的变化">
-<figcaption>右：这一维的取值随训练步数（横轴）的变化，训练初期大致以 0 为中心、负值偏多，之后越来越偏向负数。左：各个时刻的直方图，大部分取值挤在负数的一个小区域里，取值区间中留下大片空白。图源：<a href="#ref-10">[10]</a>。</figcaption>
-</figure>
-
-想从这样的 latent 里采样生成，会遇到两个困难：
-
-1. **不知道该从哪里取值。** latent 不服从任何已知的分布，每一维的范围、中心都随训练而变，我们无从下手采样。
-2. **取到的值很可能落在空白处。** 即使在大致的范围里随便取一个，它也很可能落在两团编码之间。Decoder 在那里从来没有受过训练，解码出来往往不是一张合理的图。
-
-latent 是二维时可以直接画出来。我们想要的是下图左边那样：相似的输入编码到相近的位置，全部数据的编码连续地铺满一块区域；右边那样类与类之间有空白的 latent，就会出现上面的问题：
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/latent-good-vs-bad.png" alt="两种二维 latent 分布的对比">
-<figcaption>MNIST 的二维 latent，颜色表示类别。左（Good）：各类紧挨在一起，整体连续地铺满一个圆形区域。右（Bad）：各类分散在不同方向，类与类之间有空白。图源：<a href="#ref-10">[10]</a>。</figcaption>
-</figure>
-
-### 1.4 VAE 的想法：用分布表示属性，再把分布拉向先验
-
-VAE 对 AutoEncoder 做了两处改动，分别针对上面两个困难。
-
-**第一处：每张图编码成一个分布，而不是一个点** [[9]](#ref-9)。回到属性表的例子：一张图的笑容不必用一个精确的数来记，更适合用**一个范围**来表示。笑容很明确的图，范围窄；表情模棱两可的图，范围宽一些。
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/vae-smile-point-vs-distribution.png" alt="四张图的笑容属性：单个值和概率分布">
-<figcaption>四张图的笑容属性。左列：用一个值表示；右列：用一个概率分布表示，笑容越明确，分布越窄。图源：<a href="#ref-9">[9]</a>。</figcaption>
-</figure>
-
-于是 Encoder 对每个属性输出一个分布（例如高斯分布，用均值和方差两个数描述），而不是一个值：
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/vae-attributes-distribution.png" alt="Encoder 对每个属性输出一个分布">
-<figcaption>VAE 的 Encoder 对每个属性输出一个分布，而不是一个值。图源：<a href="#ref-9">[9]</a>。</figcaption>
-</figure>
-
-训练时，从这些分布中随机采一组属性值交给 Decoder，并要求解码结果仍然接近原图。同一组分布里采到的不同值都要还原出相近的图像，所以 Decoder 不能只在几个孤立的点上正常工作，而要在每个分布覆盖的整片区域上都给出合理的输出：
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/vae-attributes-sample-decode.png" alt="从属性分布中采样两次，分别解码">
-<figcaption>从每个属性的分布中采样两次（黄色和红色），得到两组不同的属性值，解码出的图像都应接近原图。图源：<a href="#ref-9">[9]</a>。</figcaption>
-</figure>
-
-**第二处：把所有分布都拉向同一个先验。** 只有第一处改动还不够：Encoder 完全可以把各张图的分布放得彼此很远、把方差压得很小，分布又退化成一个个孤立的点，空白还在，取值范围也还是未知的。所以 VAE 再规定一个所有图共用的“标准位置”，即**先验分布**，取标准正态分布 $$\mathcal N(0, I)$$（每一维均值为 0、方差为 1，各维相互独立），并在 loss 里加一项，惩罚每张图的分布离先验太远。“离多远”用 KL 散度（衡量两个分布差多少的量，见[数学基础第 6.2 节](/deep-learning/math-foundation/#62-kl-散度)）来衡量，这一项的具体形式在[第 4.2 节](#42-vae-损失的计算)推导。
-
-两个要求互相拉扯：重建要求不同的图编码到不同的位置、分布窄一些，否则 Decoder 分不清谁是谁；KL 项要求所有分布都靠近 $$\mathcal N(0, I)$$。权衡的结果是：每张图的分布仍然带着这张图的信息，但各张图的分布互相重叠，合起来铺满先验的高概率区域，空白就被填上了。下图用一维的 latent 对比两者：
+[生成模型概览第 5.4 节](/deep-learning/generative-models/#54-为什么普通-autoencoder-不能直接生成)说明了普通 AutoEncoder 为什么不能直接生成：它把每张图编码成 latent 空间里的一个点，这些点可能挤在几个小区域里，区域之间是 Decoder 从没见过的空白。VAE 做了两处改动：Encoder 输出一个分布 $$q_\phi(z \mid x)$$ 而不是一个点；训练时用 KL 项把这些分布拉向标准高斯先验 $$\mathcal N(0, I)$$。于是各张图的分布互相重叠，合起来铺满先验的高概率区域，生成时从 $$\mathcal N(0, I)$$ 采一个 $$z$$ 送进 Decoder 即可。
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 300" role="img" aria-label="AutoEncoder 和 VAE 的一维 latent 对比">
@@ -197,24 +130,58 @@ VAE 对 AutoEncoder 做了两处改动，分别针对上面两个困难。
 <figcaption>一维 latent 的示意，三种颜色是三类图像。上：AutoEncoder 的编码点之间有大片空白。下：VAE 的每个编码是一个高斯，KL 项让它们靠近先验、互相重叠。</figcaption>
 </figure>
 
-### 1.5 生成：从先验采样，交给 Decoder
+本节用两组更具体的例子说明 VAE 想要什么样的 latent。
 
-训练好之后，生成一张新图只需要两步：从先验 $$\mathcal N(0, I)$$ 里采一个 $$z$$，交给 Decoder 解码。Encoder 在生成时用不到。这之所以可行，是因为训练保证了先验的高概率区域都被某些训练图的分布覆盖过，Decoder 在那里见过、学过，采到的 $$z$$ 都能解码成像样的图。这正是 [1.1 节](#11-我们想做什么生成新的图像)说的理想生成器：抽一组简单的随机数，经过一个网络，变成一张图。
+**用分布而不是单个值表示属性** [[9]](#ref-9)。一种“理想”的 latent code 能表示图片的核心属性，每个值对应一个属性，例如笑容（Smile）、肤色、性别、胡子、眼镜、发色，Decoder 再从这些属性值还原出图片：
 
-换个角度看，VAE 的 Decoder 学到的是一个**从标准正态分布到数据分布的映射**。这听起来很难，其实一个确定的函数就能把简单的分布变成形状完全不同的分布：
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/vae-attributes-point.png" alt="AutoEncoder 把一张人脸编码成一组属性值，再解码还原">
+<figcaption>普通 AutoEncoder：Encoder 把人脸编码成一组固定的属性值（Smile 0.99、Beard 0.85 等），Decoder 再还原。图源：<a href="#ref-9">[9]</a>。</figcaption>
+</figure>
+
+每个属性只用一个值来记录。但一个属性更适合用**一个范围**来表示：以笑容为例，每张图对应笑容轴上的一个分布，而不是一个点。
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/vae-smile-point-vs-distribution.png" alt="四张图的笑容属性：单个值和概率分布">
+<figcaption>四张图的笑容属性。左列：用一个值表示；右列：用一个概率分布表示，笑容越明确，分布越窄。图源：<a href="#ref-9">[9]</a>。</figcaption>
+</figure>
+
+于是 Encoder 对每个属性输出一个分布（例如高斯分布）：
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/vae-attributes-distribution.png" alt="Encoder 对每个属性输出一个分布">
+<figcaption>VAE 的 Encoder 对每个属性输出一个分布，而不是一个值。图源：<a href="#ref-9">[9]</a>。</figcaption>
+</figure>
+
+解码时从这些分布中采样一组属性值，再交给 Decoder。同一组分布里采到的不同值都应该还原出相近的图像，这要求 Decoder 在分布覆盖的整个区域上都能正常工作，而不只是在几个孤立的点上。
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/vae-attributes-sample-decode.png" alt="从属性分布中采样两次，分别解码">
+<figcaption>从每个属性的分布中采样两次（黄色和红色），得到两组不同的属性值，解码出的图像都应接近原图。图源：<a href="#ref-9">[9]</a>。</figcaption>
+</figure>
+
+**普通 AutoEncoder 的 latent 实际长什么样** [[10]](#ref-10)。下图是普通 AutoEncoder 在 MNIST 上训练时某一个 latent 维度的分布（换一次训练，分布可能又不同）：
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/ae-latent-histogram.png" alt="AutoEncoder 某个 latent 维度的分布随训练的变化">
+<figcaption>右：这一维的取值随训练步数（横轴）的变化，训练初期大致以 0 为中心、负值偏多，之后越来越偏向负数。左：各个时刻的直方图，大部分取值挤在负数的一个小区域里，取值区间中留下大片空白。图源：<a href="#ref-10">[10]</a>。</figcaption>
+</figure>
+
+落在空白处的 latent code，Decoder 很可能重建出奇怪的结果。我们希望相似的输入编码到相近的位置，同时全部数据的编码连续地铺满整个空间：
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/latent-good-vs-bad.png" alt="两种二维 latent 分布的对比">
+<figcaption>MNIST 的二维 latent，颜色表示类别。左（Good）：各类紧挨在一起，整体连续地铺满一个圆形区域。右（Bad）：各类分散在不同方向，类与类之间有空白。图源：<a href="#ref-10">[10]</a>。</figcaption>
+</figure>
+
+所以 VAE 要同时做到两点：latent code 能重建输入（普通 AutoEncoder 已经做到），并且 latent 的分布服从一个先验，例如标准正态分布。做到后一点，就可以**从先验里采一个 $$z$$ 交给 Decoder，生成一张新的图**。换个角度看，VAE 的 Decoder 学到的是一个从标准正态分布到数据分布的映射：
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/doersch-gaussian-to-ring.png" alt="一个确定的函数把二维高斯样本映射成圆环">
 <figcaption>左：二维高斯的样本。右：同一批样本经过函数 g(z) = z/10 + z/‖z‖ 后形成一个圆环。一个确定的函数就能把简单的分布变成形状完全不同的分布；VAE 的 Decoder 就是从数据中学到的这样一个函数。图源：Doersch 教程 <a href="#ref-2">[2]</a> 的图 2。</figcaption>
 </figure>
 
-所以，VAE 大致相当于一个**编码时加了随机性、latent 受到约束的 AutoEncoder**：结构仍然是 Encoder + Decoder；Encoder 输出一个分布并从中采样，loss 在重建误差之外多了一项 KL，把 latent 的整体分布约束成 $$\mathcal N(0, I)$$。训练完成后，Decoder 单独拿出来，就是一个以标准正态噪声为输入的生成器。
-
-### 1.6 本章小结和后文安排
-
-读完这一章，应该知道：VAE 要解决的是“AutoEncoder 能重建、却不能采样生成”的问题；它的办法是让 Encoder 输出分布，并用 KL 项把这些分布拉向 $$\mathcal N(0, I)$$，训练时在“重建得准”和“贴近先验”之间权衡；生成时只用 Decoder，输入从先验采样的 $$z$$。
-
-后面各章把这些直观的说法变成精确的数学和代码：[第 2 节](#2-符号约定)约定符号；[第 3 节](#3-数学引子)从“最大化数据出现的概率”出发，说明为什么需要一个 Encoder 去近似一个算不出来的后验分布；[第 4 节](#4-vae-原理推导)推导 ELBO，得到“重建 + KL”形式的 loss 和重参数化，并手算一个 KL 的例子；[第 5 节](#5-vae-代码实现)、[第 6 节](#6-vae-变种卷积-vae)给出代码和实验，包括 loss 尺度写错、KL 项压过重建项时出现的后验坍缩；[第 7 节](#7-vq-vae离散的-latent)把连续的高斯 latent 换成离散的码本，得到 VQ-VAE。
+**本章小结和后文安排。** 普通 AutoEncoder 只要求重建，latent 中留有空白，也不服从已知的分布，所以不能直接从中采样生成；VAE 让 Encoder 输出一个分布，并用 KL 项把这些分布拉向先验 $$\mathcal N(0, I)$$，生成时从先验采样再交给 Decoder。[第 3 节](#3-数学引子)从最大化 $$p(x)$$ 出发，说明为什么需要一个 Encoder 去近似算不出来的后验；[第 4 节](#4-vae-原理推导)推导 ELBO，得到“重建 + KL”的 loss 和重参数化。[第 5 节](#5-vae-代码实现)、[第 6 节](#6-vae-变种卷积-vae)给出代码和实验，[第 7 节](#7-vq-vae离散的-latent)把连续的 latent 换成离散的码本，得到 VQ-VAE。
 
 ## 2. 符号约定
 
@@ -239,7 +206,7 @@ Decoder 的参数是 $$\theta$$，Encoder 的参数是 $$\phi$$，全文一致�
 
 和[生成模型概览](/deep-learning/generative-models/)中介绍的 FVBN 类似，VAE 同样想**估计显式的概率分布** $$P(X)$$，只是出发点不同 [[3]](#ref-3)。本节用大写字母表示随机变量，小写字母表示它的一个取值。
 
-出发点是一个合理的假设：**训练数据 $$X$$ 是由一个潜在的、未观测到的 latent（隐变量）$$Z$$ 生成的**。例如 $$X$$ 是人脸图片时，$$Z$$ 可以是头发、表情、年龄、朝向等属性，就像[第 1.2 节](#12-autoencoder能压缩也能重建)的属性表。
+出发点是一个合理的假设：**训练数据 $$X$$ 是由一个潜在的、未观测到的 latent（隐变量）$$Z$$ 生成的**。例如 $$X$$ 是人脸图片时，$$Z$$ 可以是头发、表情、年龄、朝向等属性，就像[第 1 节](#1-背景latent-空间的空白)的例子。
 
 不妨假设 $$Z$$ 有一个先验分布 $$P(Z)$$。一个合理的选择是标准正态分布 $$\mathcal{N}(0, I)$$，用来描述头发长短、年龄大小、笑容大小这类连续属性。生成 $$X$$ 的过程是：先从先验中采样一个取值 $$z$$，再把它输入一个参数为 $$\theta$$ 的 Decoder，得到 $$X$$。
 
@@ -487,7 +454,7 @@ $$
 **两种分解并不矛盾。** 除了上面三处细节，还有一个常见的疑问：[4.1 节](#41-vae-的推导以及证据下界-elbo)的第一种形式说，最大化 ELBO 会让 $$q_\phi(z \mid x)$$ 接近**真实后验** $$p_\theta(z \mid x)$$；第二种形式里却有一项要让 $$q_\phi(z \mid x)$$ 接近**先验** $$p(z)$$。两者看似冲突，其实第二种形式中的 KL 项从来不是单独最小化的：
 
 - 如果只最小化 $$\mathrm{KL}(q_\phi(z \mid x)\Vert p(z))$$，最优解是对所有 $$x$$ 都有 $$q_\phi(z \mid x) = p(z)$$，$$z$$ 和 $$x$$ 无关，重建项会变得很差。这正是上面的后验坍缩；
-- 如果只最大化重建项，Encoder 会把方差压到接近 0，退化成普通的 AutoEncoder，latent 空间出现[第 1.3 节](#13-为什么-autoencoder-不能直接拿来生成latent-里有空白)说的空白，从先验里采的 $$z$$ 解码出来会很奇怪；
+- 如果只最大化重建项，Encoder 会把方差压到接近 0，退化成普通的 AutoEncoder，latent 空间出现[第 1 节](#1-背景latent-空间的空白)说的空白，从先验里采的 $$z$$ 解码出来会很奇怪；
 - 两项的和才等于第一种形式中的 $$\log p_\theta(x) - \mathrm{KL}(q_\phi(z \mid x)\Vert p_\theta(z \mid x))$$。最优的 $$q_\phi(z \mid x)$$ 是真实后验：对每个 $$x$$ 来说比先验“窄”、带着 $$x$$ 的信息；但对所有数据平均后，$$\int q_\phi(z \mid x)\,p_{\text{data}}(x)\,dx$$ 接近先验 $$\mathcal{N}(0, I)$$，所以才能从先验采样生成。
 
 **最终形式。** 对伯努利 Decoder（本文代码用的就是这一种），一个 batch 的 loss 是
@@ -513,7 +480,7 @@ $$
 - $$\mu = 0$$、$$\sigma = 1$$：KL = 0，但编码和输入无关，$$z$$ 不携带任何信息，Decoder 只能输出“平均图”。这就是[第 5.4 节](#54-实验正确的-loss-和尺度写错的-loss)实验里的后验坍缩。
 - $$\sigma \to 0$$：编码退化成一个点，回到普通 AutoEncoder，KL 趋于无穷。
 
-训练就是在“重建得准”（要求 $$\mu$$ 各不相同、$$\sigma$$ 小）和“KL 小”（要求贴近先验）之间权衡，也就是[第 1.4 节](#14-vae-的想法用分布表示属性再把分布拉向先验)说的两个要求互相拉扯。
+训练就是在“重建得准”（要求 $$\mu$$ 各不相同、$$\sigma$$ 小）和“KL 小”（要求贴近先验）之间权衡。
 
 ### 4.5 重参数化
 
@@ -728,7 +695,7 @@ $$\sigma^2$$ 越小，重建越准、KL 越大、用到的维度越多；$$\sigm
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models-1-vae/vae_latent2d.png" alt="二维 latent 空间">
-<figcaption>左：测试集每张图的编码均值 μ(x)，按类别着色。同类聚在一起，整体大致占据 N(0, I) 的高概率区域，没有<a href="#13-为什么-autoencoder-不能直接拿来生成latent-里有空白">第 1.3 节</a>那样的大片空白。右：在 z 平面的网格上解码（坐标取标准正态的分位点）。相邻位置的图像平滑过渡：鞋类在下方，上衣在上方，裤子在左侧，包在右侧，和左图的类别分布一致。</figcaption>
+<figcaption>左：测试集每张图的编码均值 μ(x)，按类别着色。同类聚在一起，整体大致占据 N(0, I) 的高概率区域，没有<a href="#1-背景latent-空间的空白">第 1 节</a>那样的大片空白。右：在 z 平面的网格上解码（坐标取标准正态的分位点）。相邻位置的图像平滑过渡：鞋类在下方，上衣在上方，裤子在左侧，包在右侧，和左图的类别分布一致。</figcaption>
 </figure>
 
 ## 6. VAE 变种：卷积 VAE
