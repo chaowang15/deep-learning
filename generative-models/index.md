@@ -58,9 +58,9 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 
 | 内容 | 用在哪里 | 详细讲解 |
 |---|---|---|
-| 条件概率、链式法则 | [第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)的分解 | [数学基础第 2.2 节](/deep-learning/math-foundation/#22-联合边缘和条件分布) |
-| 最大似然、KL 散度 | [第 1 节](#1-背景)的训练目标 | [数学基础第 7 节](/deep-learning/math-foundation/#7-最大似然估计)、[第 6.2 节](/deep-learning/math-foundation/#62-kl-散度) |
-| 卷积、交叉熵、BCE | [第 4 节](#4-自回归模型pixelrnn-与-pixelcnn) PixelCNN、[第 5 节](#5-autoencoder从压缩到生成的桥)的重建损失 | [神经网络基础第 8 节](/deep-learning/nn-basics/#8-卷积神经网络)、[第 3.3 节](/deep-learning/nn-basics/#33-bce-和回归损失) |
+| 条件概率、链式法则 | [第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)的分解 | [数学基础第 3.2 节](/deep-learning/math-foundation/#32-联合边缘和条件分布) |
+| 最大似然、KL 散度 | [第 1 节](#1-背景)的训练目标 | [数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)、[第 7.2 节](/deep-learning/math-foundation/#72-kl-散度) |
+| 卷积、交叉熵、BCE | [第 4 节](#4-自回归模型pixelrnn-与-pixelcnn) PixelCNN、[第 5 节](#5-autoencoder从压缩到生成的桥)的重建损失 | [神经网络基础第 9 节](/deep-learning/nn-basics/#9-卷积神经网络)、[第 4.3 节](/deep-learning/nn-basics/#43-bce-和回归损失) |
 
 
 ## 1. 背景
@@ -110,7 +110,7 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 <figcaption>左边是训练数据，来自 p_data；右边是模型生成的样本，来自 p_model（即本文的 p_θ）。生成模型希望两者像是同一个分布。图源：CS231n [1]。</figcaption>
 </figure>
 
-**“接近”怎么衡量。** 最常用的是**最大似然估计**（MLE，见[数学基础第 7 节](/deep-learning/math-foundation/#7-最大似然估计)）：选让训练数据出现概率最大的参数：
+**“接近”怎么衡量。** 最常用的是**最大似然估计**（MLE，见[数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)）：选让训练数据出现概率最大的参数：
 
 <span id="eq-1"></span>
 
@@ -118,7 +118,7 @@ $$
 \theta^* = \arg\max_\theta \sum_{j=1}^{N}\log p_\theta\big(x^{(j)}\big). \tag{1}
 $$
 
-数据足够多时，它等价于最小化真实分布到模型分布的 **KL 散度**（衡量两个分布差多少的量，见[数学基础第 6.2 节](/deep-learning/math-foundation/#62-kl-散度)）：
+数据足够多时，它等价于最小化真实分布到模型分布的 **KL 散度**（衡量两个分布差多少的量，见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）：
 
 <span id="eq-2"></span>
 
@@ -140,7 +140,7 @@ $$
 **读完本章应该知道什么。** 生成模型要学的是 $$p_{\text{data}}$$，用最大似然训练，同时要能算 $$\log p_\theta(x)$$、能高效采样。后面各类方法就是围绕这两点各自取舍，各自在解决上一类方法留下的问题：
 
 - **自回归模型**（[第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)）用链式法则把似然拆成精确可算的条件概率，解决“似然怎么算”，代价是采样串行、很慢；
-- **AutoEncoder**（[第 5 节](#5-autoencoder从压缩到生成的桥)）本身不能采样，但它的 latent 引出 **VAE**：用 ELBO（见[数学基础第 8.2 节](/deep-learning/math-foundation/#82-证据下界-elbo)）近似似然，换来一次前向就能采样；
+- **AutoEncoder**（[第 5 节](#5-autoencoder从压缩到生成的桥)）本身不能采样，但它的 latent 引出 **VAE**：用 ELBO（见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-证据下界-elbo)）近似似然，换来一次前向就能采样；
 - **GAN** 干脆不写出 $$p(x)$$，用对抗训练直接得到快速采样的生成器；
 - **扩散模型**和 **Flow Matching** 用多步采样换来稳定的训练和高质量的样本。
 
@@ -216,12 +216,12 @@ Goodfellow 的教程 [[2]](#ref-2) 按“是否显式写出 $$p_\theta(x)$$”�
 
 - **显式密度，精确可算**：模型直接写出 $$p_\theta(x)$$，并且能精确计算。
   - **自回归模型**（autoregressive model）用概率的链式法则把 $$p(x)$$ 拆成一串一维条件概率的乘积，每一项用网络预测。早期叫 FVBN（Fully Visible Belief Network，“所有变量都可见”，没有 latent），代表是 PixelRNN、PixelCNN [[3]](#ref-3)，LLM 也属于这一类。见[第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)。
-  - **Normalizing Flow** 用一串**可逆**的变换把高斯噪声 $$z$$ 变成数据 $$x$$，用变量替换公式（见[数学基础第 5 节](/deep-learning/math-foundation/#5-变量替换与-jacobian)）精确算出 $$p(x)$$ [[9]](#ref-9)。代价是每一层都必须可逆、Jacobian 行列式要好算，网络结构受限。
+  - **Normalizing Flow** 用一串**可逆**的变换把高斯噪声 $$z$$ 变成数据 $$x$$，用变量替换公式（见[数学基础第 6 节](/deep-learning/math-foundation/#6-变量替换与-jacobian)）精确算出 $$p(x)$$ [[9]](#ref-9)。代价是每一层都必须可逆、Jacobian 行列式要好算，网络结构受限。
 - **显式密度，近似**：$$p_\theta(x)$$ 写得出但算不出，只能优化它的一个下界。
-  - **VAE** 引入 latent $$z$$，$$p(x) = \int p(z)\,p(x \mid z)\,dz$$ 积不出来，于是最大化**证据下界 ELBO**（见[数学基础第 8.2 节](/deep-learning/math-foundation/#82-证据下界-elbo)）。见 [VAE 与 VQ-VAE](/deep-learning/generative-models-1-vae/)。
+  - **VAE** 引入 latent $$z$$，$$p(x) = \int p(z)\,p(x \mid z)\,dz$$ 积不出来，于是最大化**证据下界 ELBO**（见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-证据下界-elbo)）。见 [VAE 与 VQ-VAE](/deep-learning/generative-models-1-vae/)。
   - **DDPM** 把“逐步加噪”的每一步当作 latent，训练目标同样是 ELBO。见[扩散模型原理](/deep-learning/diffusion-study/)。
 - **隐式密度**：不写出 $$p_\theta(x)$$，只学一个能采样的生成器。**GAN** 用一个判别器和生成器对抗训练，判别器提供“生成的样本像不像真的”这一信号。见 [GAN](/deep-learning/generative-models-2-gan/)。
-- **学习向量场**：不直接表示 $$p(x)$$，而是学一个把噪声逐步搬到数据的“方向”。Score SDE 学 **score**（$$\nabla_x \log p(x)$$，见[数学基础第 9 节](/deep-learning/math-foundation/#9-score-函数)），Flow Matching 学速度场；生成时解一个 SDE 或 ODE。见 [Score SDE](/deep-learning/score-sde/) 和 [Flow Matching](/deep-learning/flow-matching/)。
+- **学习向量场**：不直接表示 $$p(x)$$，而是学一个把噪声逐步搬到数据的“方向”。Score SDE 学 **score**（$$\nabla_x \log p(x)$$，见[数学基础第 10 节](/deep-learning/math-foundation/#10-score-函数)），Flow Matching 学速度场；生成时解一个 SDE 或 ODE。见 [Score SDE](/deep-learning/score-sde/) 和 [Flow Matching](/deep-learning/flow-matching/)。
 
 几类方法的对比：
 
@@ -241,7 +241,7 @@ Goodfellow 的教程 [[2]](#ref-2) 按“是否显式写出 $$p_\theta(x)$$”�
 
 ### 4.1 链式法则：把联合分布拆成条件分布
 
-一张图片 $$x$$ 的概率 $$p(x)$$ 是它所有像素的联合概率 $$p(x_1, x_2, \dots, x_n)$$。按某个固定顺序（通常是从左上角开始逐行扫描，即 raster scan）排列像素，由概率的乘法法则（见[数学基础第 2.2 节](/deep-learning/math-foundation/#22-联合边缘和条件分布)）可以把它**精确地**写成 [[1]](#ref-1)：
+一张图片 $$x$$ 的概率 $$p(x)$$ 是它所有像素的联合概率 $$p(x_1, x_2, \dots, x_n)$$。按某个固定顺序（通常是从左上角开始逐行扫描，即 raster scan）排列像素，由概率的乘法法则（见[数学基础第 3.2 节](/deep-learning/math-foundation/#32-联合边缘和条件分布)）可以把它**精确地**写成 [[1]](#ref-1)：
 
 <span id="eq-3"></span>
 
@@ -261,7 +261,7 @@ $$
 
 ### 4.2 PixelRNN：用 RNN 记住前面的像素
 
-最直接的做法是用一个 [RNN / LSTM](/deep-learning/nn-basics/#122-rnn)（循环神经网络：按顺序读入序列，用一个隐状态记住之前读过的内容）按扫描顺序依次读入像素，用隐状态记住“前面所有像素”，再预测下一个像素 [[3]](#ref-3)。
+最直接的做法是用一个 [RNN / LSTM](/deep-learning/nn-basics/#132-rnn)（循环神经网络：按顺序读入序列，用一个隐状态记住之前读过的内容）按扫描顺序依次读入像素，用隐状态记住“前面所有像素”，再预测下一个像素 [[3]](#ref-3)。
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/pixelrnn-dependency.png" alt="PixelRNN：从左上角开始，用 LSTM 建模和之前像素的依赖">
@@ -272,7 +272,7 @@ $$
 
 ### 4.3 PixelCNN：用 masked convolution 并行训练
 
-PixelCNN [[3]](#ref-3) 换用卷积（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-卷积神经网络)）：位置 $$i$$ 的输出只由它周围一个窗口内的像素计算。为了满足 [式 (3)](#eq-3) “只能看前面的像素”，把卷积核中对应“当前像素之后”的那些权重**固定为 0**，这叫 **masked convolution**（带掩码的卷积）。
+PixelCNN [[3]](#ref-3) 换用卷积（见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-卷积神经网络)）：位置 $$i$$ 的输出只由它周围一个窗口内的像素计算。为了满足 [式 (3)](#eq-3) “只能看前面的像素”，把卷积核中对应“当前像素之后”的那些权重**固定为 0**，这叫 **masked convolution**（带掩码的卷积）。
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 220" role="img" aria-label="5x5 卷积核的两种 mask：mask A 不看中心像素，mask B 可以看中心像素">
@@ -403,7 +403,7 @@ def sample(model, n, H=28, W=28):               # 生成：H*W 次前向，逐�
 | 公式 | 代码 | 说明 |
 |---|---|---|
 | $$p(x_i = 1 \mid x_{<i})$$ | `sigmoid(model(x))` | 一次前向得到所有位置的条件概率，位置 $$(i, j)$$ 取 `[:, :, i, j]` |
-| $$-\log p(x) = \sum_i -\log p(x_i \mid x_{<i})$$ | `nll()` | 用 `binary_cross_entropy_with_logits(..., reduction='sum')`。每个像素是一个伯努利分布，[BCE](/deep-learning/nn-basics/#33-bce-和回归损失) 就是它的负对数似然；对像素**求和**才是整张图的 NLL |
+| $$-\log p(x) = \sum_i -\log p(x_i \mid x_{<i})$$ | `nll()` | 用 `binary_cross_entropy_with_logits(..., reduction='sum')`。每个像素是一个伯努利分布，[BCE](/deep-learning/nn-basics/#43-bce-和回归损失) 就是它的负对数似然；对像素**求和**才是整张图的 NLL |
 | 只依赖 $$x_{<i}$$ | `weight * mask` | 每次前向都乘 mask，被 mask 的权重即使有梯度也不起作用 |
 | 按 [式 (3)](#eq-3) 的顺序采样 | `sample()` | 双重循环，每次只取第 $$(i, j)$$ 个位置的输出，其余位置的输出被丢弃 |
 
@@ -451,7 +451,7 @@ def sample(model, n, H=28, W=28):               # 生成：H*W 次前向，逐�
 
 ## 5. AutoEncoder：从压缩到生成的桥
 
-AutoEncoder（自编码器）本身不是生成模型，但它是理解 VAE 的起点：VAE 的结构就是一个 AutoEncoder，只是对中间的 latent 加了约束。AutoEncoder 的基础内容（包括一个可运行的和 PCA 对比的小实验）在[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder)，这里只讲和生成模型有关的部分。
+AutoEncoder（自编码器）本身不是生成模型，但它是理解 VAE 的起点：VAE 的结构就是一个 AutoEncoder，只是对中间的 latent 加了约束。AutoEncoder 的基础内容（包括一个可运行的和 PCA 对比的小实验）在[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)，这里只讲和生成模型有关的部分。
 
 ### 5.1 结构：编码器和解码器
 
@@ -506,7 +506,7 @@ $$
 
 ### 5.3 和 PCA 的关系
 
-**PCA**（主成分分析）把数据投影到方差最大的 $$k$$ 个方向上，是最经典的线性降维方法。可以证明：如果 AutoEncoder 的编码器和解码器**都是线性的**、损失用 MSE，那么它的最优解张成的子空间就是 PCA 的前 $$k$$ 个主成分 [[6]](#ref-6)（数值验证见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder)）。加入非线性激活之后，AutoEncoder 可以学到弯曲的低维结构，在同样的维度下重建得更好：
+**PCA**（主成分分析）把数据投影到方差最大的 $$k$$ 个方向上，是最经典的线性降维方法。可以证明：如果 AutoEncoder 的编码器和解码器**都是线性的**、损失用 MSE，那么它的最优解张成的子空间就是 PCA 的前 $$k$$ 个主成分 [[6]](#ref-6)（数值验证见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）。加入非线性激活之后，AutoEncoder 可以学到弯曲的低维结构，在同样的维度下重建得更好：
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/autoencoder-vs-pca-mnist.png" alt="MNIST 上 30 维深度 AutoEncoder、logistic PCA 和 PCA 的重建对比">

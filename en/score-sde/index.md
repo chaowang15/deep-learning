@@ -22,7 +22,7 @@ description: "Score-based generative modeling through SDEs from scratch: score m
 
 # Score-based generative models and SDEs: one framework for DDPM, DDIM and flow matching
 
-The earlier posts looked at diffusion-type models from three angles: [DDPM](/deep-learning/en/ddpm-from-scratch/) is a Markov chain that adds noise step by step and removes it step by step (see [the math foundations post, Section 2.5](/deep-learning/en/math-foundation/#25-markov-chains)), with a network that predicts the noise; [DDIM](/deep-learning/en/ddim/) found that deterministic sampling is solving an ODE; [flow matching](/deep-learning/en/flow-matching/) learns the velocity field of that ODE directly. The formulas in the three posts look quite different, yet they can be converted into one another.
+The earlier posts looked at diffusion-type models from three angles: [DDPM](/deep-learning/en/ddpm-from-scratch/) is a Markov chain that adds noise step by step and removes it step by step (see [the math foundations post, Section 3.5](/deep-learning/en/math-foundation/#35-markov-chains)), with a network that predicts the noise; [DDIM](/deep-learning/en/ddim/) found that deterministic sampling is solving an ODE; [flow matching](/deep-learning/en/flow-matching/) learns the velocity field of that ODE directly. The formulas in the three posts look quite different, yet they can be converted into one another.
 
 The **score SDE** of Song et al. (2021) [[1]](#ref-1) gives a unified explanation. At its core is one quantity, the **score** of the data distribution:
 
@@ -70,7 +70,7 @@ This post mainly follows the score SDE paper [[1]](#ref-1) and its predecessor N
 - **The forward noising of DDPM** $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ and the "predict the noise" training objective: see [the DDPM post, Section 5](/deep-learning/en/ddpm-from-scratch/#5-forward-noising-the-forward-process), [Section 6](/deep-learning/en/ddpm-from-scratch/#6-the-noise-prediction-network) and [Section 11](/deep-learning/en/ddpm-from-scratch/#11-what-the-network-should-predict-ε-x-or-v).
 - **ODEs and the Euler method**, and "deterministic DDIM is an ODE": see the Background section of [the DDIM post](/deep-learning/en/ddim/), and [Section 6](#6-the-probability-flow-ode) of this post.
 - **Velocity fields, probability paths and the continuity equation**: see [the flow matching post, Section 3](/deep-learning/en/flow-matching/#3-generating-data-with-an-ode) and [Section 4](/deep-learning/en/flow-matching/#4-flow-matching). [Section 6](#6-the-probability-flow-ode) of this post uses the same style of derivation and interprets the velocity field of flow matching as a probability flow ODE.
-- **The score function, Langevin sampling, Tweedie's formula, and the basic concepts of ODEs and SDEs**: see [the math foundations post, Section 9](/deep-learning/en/math-foundation/#9-the-score-function) (score, Langevin, Tweedie) and [Section 10](/deep-learning/en/math-foundation/#10-odes-and-numerical-solvers) (ODEs and numerical methods). [Section 1](#1-background) briefly restates the parts used later.
+- **The score function, Langevin sampling, Tweedie's formula, and the basic concepts of ODEs and SDEs**: see [the math foundations post, Section 10](/deep-learning/en/math-foundation/#10-the-score-function) (score, Langevin, Tweedie) and [Section 11](/deep-learning/en/math-foundation/#11-odes-and-numerical-solvers) (ODEs and numerical methods). [Section 1](#1-background) briefly restates the parts used later.
 
 ## 1. Background
 
@@ -84,7 +84,7 @@ $$
 p_\theta(x) = \frac{e^{-E_\theta(x)}}{Z_\theta},\qquad Z_\theta = \int e^{-E_\theta(x)}\,dx
 $$
 
-$$E_\theta$$ can be any network (called the energy function). The difficulty is the normalizing constant $$Z_\theta$$: it is an integral over the whole high-dimensional space and cannot be computed, so the likelihood $$\log p_\theta(x)$$ cannot be computed either, and we cannot train directly by maximum likelihood (see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation)). Different families of generative models get around $$Z_\theta$$ in different ways:
+$$E_\theta$$ can be any network (called the energy function). The difficulty is the normalizing constant $$Z_\theta$$: it is an integral over the whole high-dimensional space and cannot be computed, so the likelihood $$\log p_\theta(x)$$ cannot be computed either, and we cannot train directly by maximum likelihood (see [the math foundations post, Section 8](/deep-learning/en/math-foundation/#8-maximum-likelihood-estimation)). Different families of generative models get around $$Z_\theta$$ in different ways:
 
 | Method | How it avoids $$Z_\theta$$ | Cost |
 |---|---|---|
@@ -611,7 +611,7 @@ $$
 
 How to compute it: starting from the data $$x_0$$, integrate [Eq. (10)](#eq-10) **forward** from $$t = 0$$ to $$t = 1$$, accumulating the divergence of the velocity field $$\nabla\cdot u = \sum_i \partial u_i/\partial x_i$$ along the way, and finally add the log density $$\log p_1(x_1)$$ of the prior.
 
-- **The divergence.** In $$D$$ dimensions, computing it exactly takes $$D$$ backward passes **(see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd))**. For high-dimensional data we use the **Hutchinson estimator**: $$\nabla\cdot u = \mathbb{E}_z\big[z^\top (\partial u/\partial x)\,z\big]$$, with $$z$$ a standard Gaussian or Rademacher vector; each estimate needs just one vector-Jacobian product (see [the GPT-2 post, Section 13.2](/deep-learning/gpt2-from-scratch/#132-每一层的接口前向存缓存反向收梯度)).
+- **The divergence.** In $$D$$ dimensions, computing it exactly takes $$D$$ backward passes **(see [the neural network basics post, Section 5](/deep-learning/en/nn-basics/#5-backpropagation-and-autograd))**. For high-dimensional data we use the **Hutchinson estimator**: $$\nabla\cdot u = \mathbb{E}_z\big[z^\top (\partial u/\partial x)\,z\big]$$, with $$z$$ a standard Gaussian or Rademacher vector; each estimate needs just one vector-Jacobian product (see [the GPT-2 post, Section 13.2](/deep-learning/gpt2-from-scratch/#132-每一层的接口前向存缓存反向收梯度)).
 - **Significance.** A diffusion model could originally only compute a lower bound of the likelihood (the ELBO of DDPM); the probability flow ODE lets it compute the exact likelihood (with respect to the model defined by this ODE). The original paper obtained 2.99 bits/dim on CIFAR-10 [[1]](#ref-1). [Section 9.3](#93-likelihood) verifies [Eq. (13)](#eq-13) on two-dimensional data.
 
 > **Pitfalls**
@@ -885,11 +885,11 @@ Using the code of [Section 8.5](#85-likelihood), we integrate the probability fl
 | VP | 2.039 | 2.040 | 2.066 |
 | VE | 2.038 | 2.042 | 2.065 |
 
-"ODE + exact score" differs from the true value by less than 0.005 nat, which shows that [Eq. (13)](#eq-13) itself is correct; the small remaining error comes from numerical integration and prior mismatch (slightly larger for VE, for the same reason as in the previous subsection). With the learned score there is about 0.026 nat extra, which is the error of the model itself: the KL divergence between the data distribution and the model distribution defined by this ODE (see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence)) is about this order of magnitude.
+"ODE + exact score" differs from the true value by less than 0.005 nat, which shows that [Eq. (13)](#eq-13) itself is correct; the small remaining error comes from numerical integration and prior mismatch (slightly larger for VE, for the same reason as in the previous subsection). With the learned score there is about 0.026 nat extra, which is the error of the model itself: the KL divergence between the data distribution and the model distribution defined by this ODE (see [the math foundations post, Section 7.2](/deep-learning/en/math-foundation/#72-kl-divergence)) is about this order of magnitude.
 
 ### 9.4 FashionMNIST: one network, sampled with an ODE and with an SDE
 
-[Section 6.3](#63-ddim-flow-matching-and-edm-are-all-probability-flow-odes) said that the velocity field trained by flow matching is also a score model. Here we **do not train a new network**; we take the class-conditional Tiny U-Net of [the flow matching post](/deep-learning/en/flow-matching/) (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)) directly and sample from it with the family of sampling processes of [Section 6.2](#62-a-family-of-sampling-processes-between-the-ode-and-the-sde). This network has 0.46M parameters and was trained further to 7500 steps in [the DiT post, Section 8.1](/deep-learning/en/dit/#81-dit-vs-u-net).
+[Section 6.3](#63-ddim-flow-matching-and-edm-are-all-probability-flow-odes) said that the velocity field trained by flow matching is also a score model. Here we **do not train a new network**; we take the class-conditional Tiny U-Net of [the flow matching post](/deep-learning/en/flow-matching/) (see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#122-u-net)) directly and sample from it with the family of sampling processes of [Section 6.2](#62-a-family-of-sampling-processes-between-the-ode-and-the-sde). This network has 0.46M parameters and was trained further to 7500 steps in [the DiT post, Section 8.1](/deep-learning/en/dit/#81-dit-vs-u-net).
 
 **Conversion.** On the straight path, $$\hat\epsilon = x_t + (1-t)\hat v$$ and $$s_\theta = -\hat\epsilon/t$$. Taking the strength of the random term as $$\nu(t)^2 = 2\eta\,t$$, one step of [Eq. (11)](#eq-11) (from $$t$$ to $$t-h$$) simplifies to
 

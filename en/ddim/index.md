@@ -26,7 +26,7 @@ With the model trained in the previous post, [DDPM from scratch](/deep-learning/
 This post is organized around three questions:
 
 1. **Why can steps be skipped?** The key is that the training of DDPM uses only the marginal distribution $$q(x_t \mid x_0)$$.
-2. **Why is the result still accurate after skipping steps?** Deterministic DDIM is equivalent to solving a smooth ODE with Euler's method (see [the math foundations post, Section 10.2](/deep-learning/en/math-foundation/#102-the-euler-and-heun-methods)), and the step size can be large.
+2. **Why is the result still accurate after skipping steps?** Deterministic DDIM is equivalent to solving a smooth ODE with Euler's method (see [the math foundations post, Section 11.2](/deep-learning/en/math-foundation/#112-the-euler-and-heun-methods)), and the step size can be large.
 3. **How is it implemented?** We give code for choosing time steps, the single-step update, the complete sampling loop and DDIM inversion, with variable names matching the formulas one to one, and list the pitfalls.
 
 Finally, we run experiments with the very model trained on FashionMNIST in the previous post; all figures are real run results.
@@ -56,8 +56,8 @@ This post mainly follows the original DDIM paper [1], which builds on DDPM [3]. 
 ### Prerequisites
 
 - **DDPM forward noising, recovering $$\hat x_0$$, and one reverse step**: see [DDPM from scratch](/deep-learning/en/ddpm-from-scratch/). The three formulas used here are listed at the start of [Section 3.1](#31-the-formula), with the matching sections of the DDPM post.
-- **Markov chains and marginal distributions** (see [the math foundations post, Section 2.5](/deep-learning/en/math-foundation/#25-markov-chains)): explained where they are used, in [Section 1.1](#11-why-ddpm-is-slow) and [Section 1.2](#12-the-key-observation-training-uses-only-the-marginal-distribution).
-- **ODEs and Euler's method** (see [the math foundations post, Section 10.2](/deep-learning/en/math-foundation/#102-the-euler-and-heun-methods)): explained where they are used, in [Section 4.2](#42-deterministic-ddim-is-eulers-method-for-an-ode).
+- **Markov chains and marginal distributions** (see [the math foundations post, Section 3.5](/deep-learning/en/math-foundation/#35-markov-chains)): explained where they are used, in [Section 1.1](#11-why-ddpm-is-slow) and [Section 1.2](#12-the-key-observation-training-uses-only-the-marginal-distribution).
+- **ODEs and Euler's method** (see [the math foundations post, Section 11.2](/deep-learning/en/math-foundation/#112-the-euler-and-heun-methods)): explained where they are used, in [Section 4.2](#42-deterministic-ddim-is-eulers-method-for-an-ode).
 
 ## 1. Background
 
@@ -65,7 +65,7 @@ This chapter is the starting point of the whole post: first why DDPM sampling is
 
 ### 1.1 Why DDPM is slow
 
-**Markov chain** (see [the math foundations post, Section 2.5](/deep-learning/en/math-foundation/#25-markov-chains)): a sequence of random variables $$x_0, x_1, \dots, x_T$$, each depending only on the previous one, that is, $$x_t$$ is determined by $$x_{t-1}$$ alone. The forward noising of DDPM is such a chain: each step adds a little noise to the result of the previous step.
+**Markov chain** (see [the math foundations post, Section 3.5](/deep-learning/en/math-foundation/#35-markov-chains)): a sequence of random variables $$x_0, x_1, \dots, x_T$$, each depending only on the previous one, that is, $$x_t$$ is determined by $$x_{t-1}$$ alone. The forward noising of DDPM is such a chain: each step adds a little noise to the result of the previous step.
 
 The reverse process of DDPM is a Markov chain, and each step goes from $$x_t$$ to $$x_{t-1}$$:
 
@@ -195,7 +195,7 @@ $$
 >
 > 1. **The $$\sigma$$ formula has $$\bar\alpha_t / \bar\alpha_s$$, not $$\beta_t$$.** When skipping steps, many $$\beta$$'s lie between the two steps, and the "effective $$\beta$$" of this jump is $$1 - \bar\alpha_t/\bar\alpha_s$$. Plugging in the DDPM $$\beta_t$$ directly makes the random term an order of magnitude smaller.
 > 2. **The noise direction uses the predicted noise $$\epsilon_\theta$$, not newly sampled noise.** New noise appears only in the $$\sigma z$$ term. If the direction term is also replaced with `randn`, sampling is no longer deterministic: this amounts to taking $$\sigma$$ at its maximum $$\sqrt{1-\bar\alpha_s}$$ with the direction term's coefficient being 0; the marginals are still correct, so it is still a usable sampler, but each step throws away the noise information already in $$x_t$$, and quality drops noticeably with few steps.
-> 3. **The determinism at $$\eta = 0$$ comes only from the sampler itself.** If the network has dropout (see [the neural network basics post, Section 7](/deep-learning/en/nn-basics/#7-regularization-and-train--eval-modes)) and you forget `model.eval()`, or the logic that randomly drops labels in training is also called at sampling time, the result for the same $$x_T$$ will still change.
+> 3. **The determinism at $$\eta = 0$$ comes only from the sampler itself.** If the network has dropout (see [the neural network basics post, Section 8](/deep-learning/en/nn-basics/#8-regularization-and-train--eval-modes)) and you forget `model.eval()`, or the logic that randomly drops labels in training is also called at sampling time, the result for the same $$x_T$$ will still change.
 
 ### 3.5 Numerical example: skipping steps on one pixel
 
@@ -224,7 +224,7 @@ A real network cannot do this: on a very noisy $$x_T$$, the best it can do is pr
 
 ### 4.2 Deterministic DDIM is Euler's method for an ODE
 
-First, a review of the two concepts needed here: ordinary differential equations and Euler's method (see [the math foundations post, Section 10.2](/deep-learning/en/math-foundation/#102-the-euler-and-heun-methods)).
+First, a review of the two concepts needed here: ordinary differential equations and Euler's method (see [the math foundations post, Section 11.2](/deep-learning/en/math-foundation/#112-the-euler-and-heun-methods)).
 
 An **ordinary differential equation (ODE)** $$\frac{dy}{dx} = f(y, x)$$ describes "at each position, which direction and how fast $$y$$ should change". Knowing the starting point and the slope $$f$$ everywhere, we can follow the slopes to trace out the whole trajectory.
 
@@ -585,7 +585,7 @@ Take 8 real images from the test set (unseen during model training), run DDIM in
 | Typical step count | $$T$$ (hundreds to 1000) | 20–100 | 10–25 |
 | Same $$x_T$$ | Different result each time | Fixed result, invertible | Fixed result |
 
-The `DDIMScheduler`, `EulerDiscreteScheduler` and `DPMSolverMultistepScheduler` in libraries such as Stable Diffusion (see [the overall flow in the Stable Diffusion post](/deep-learning/en/stable-diffusion/)) are exactly the different columns of this table: the U-Net (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)) is the same, and only how to walk from $$\epsilon_\theta$$ to $$x_0$$ step by step changes. Once you understand DDIM's "predict $$\hat x_0$$, then re-noise" and its ODE interpretation, the other samplers all improve accuracy on top of it.
+The `DDIMScheduler`, `EulerDiscreteScheduler` and `DPMSolverMultistepScheduler` in libraries such as Stable Diffusion (see [the overall flow in the Stable Diffusion post](/deep-learning/en/stable-diffusion/)) are exactly the different columns of this table: the U-Net (see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#122-u-net)) is the same, and only how to walk from $$\epsilon_\theta$$ to $$x_0$$ step by step changes. Once you understand DDIM's "predict $$\hat x_0$$, then re-noise" and its ODE interpretation, the other samplers all improve accuracy on top of it.
 
 ## 9. Summary
 

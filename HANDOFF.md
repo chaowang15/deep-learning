@@ -12,15 +12,13 @@
 - 作者在意 token 消耗：子 agent 用 Sonnet Medium（`claude-sonnet-5-5-medium`）做机械性的重组 / 翻译，质量已验证可以；主 agent 少读大块内容（用 `rg` 看标题和需要的几行，不整段读 SVG）。
 - 作者自己当年手写的“出发点 / 回顾”章节（VAE 的 latent 空白、GAN 的两人博弈、Transformer 的 RNN 回顾、DDIM 的“DDPM 为什么慢”）要保持原流程；可以改错、往里补解释，但不另起一章、不大面积改写。
 
-## 当前在做的事：把全站文章改成新骨架
+## 已完成：全站 37 篇文章都改成了新骨架（2026-12-01）
 
-新骨架见 `README.md`“文章骨架”：`0. 全文路线`（下面 `### 前置知识`）→ `1. 背景`（从问题出发的科普式导读）→ `2. 符号约定` → 正文；手算例子放在它验证的结论之后，最小代码放在实现一节开头。
+新骨架见 `README.md`“文章骨架”：`0. 全文路线`（下面 `### 前置知识`）→ `1. 背景`（从问题出发的科普式导读）→ `2. 符号约定` → 正文；手算例子放在它验证的结论之后，最小代码放在实现一节开头。参考型的 math-foundation、nn-basics 只做了最小挪动。
 
-- **已完成（33 篇）**：3dgen-overview、ddpm-from-scratch、generative-models-1-vae、transformer-study、generative-models-2-gan、diffusion-study、generative-models、ddim、flow-matching、score-sde、metrics、vit-clip、latent-diffusion、stable-diffusion、dit、llm-basics、3d-basics、nerf、gpt2-from-scratch、3dgs、lora、gpt2-to-llama、controlnet、t2i-adapter、ip-adapter、consistency-models、sft-dpo、grpo、moe、llava、fast-video-diffusion、3d-animation、triplane。
-- **待做（4 篇）**：large-scale-training、efficient-inference，以及参考型的 math-foundation、nn-basics（最后做，背景不好写，可以只做最小的挪动）。作者建议由浅入深、先做基础的；后面一篇讲多种方法的文章，背景按“这个方向要解决什么问题”来写。
-- 有英文版的文章（`en/<slug>/`）中英文一起改；没有英文版的只改中文。
+以后新写的文章直接按新骨架写。如果某篇文章还要整体重编号，下面的流程仍然适用。
 
-### 每批的流程（已经跑通 10 批）
+### 重编号的流程（改骨架时跑了 11 批）
 
 1. 先给当前站点拍快照（修链要用旧锚点）：
    `J=$(ls -d /opt/homebrew/lib/ruby/gems/*/bin | head -1)/jekyll; $J build -q -d /tmp/site_old`
@@ -36,7 +34,7 @@
 
 ## 其他进行中 / 待办
 
-- **英文版翻译**：已上线 17 / 39 篇。下一批是第 5 批（lora、controlnet、t2i-adapter、ip-adapter、consistency-models），由作者用轻量 agent 翻译、主 agent 审阅，流程见 `TRANSLATION.md`。建议这些文章先改完新骨架再翻译，免得返工。
+- **英文版翻译**：已上线 17 / 39 篇。下一批是第 5 批（lora、controlnet、t2i-adapter、ip-adapter、consistency-models），由作者用轻量 agent 翻译、主 agent 审阅，流程见 `TRANSLATION.md`。这些文章都已改成新骨架，可以开始翻译。
 - **三维生成系列**（新分类“三维生成”，规划在 `PLAN.md` 和 `_notes/3d-generation-survey.md`）：第 1 篇 3dgen-overview 已上线；下一篇是第 2 篇“从场到 mesh：SDF、watertight 化与表面提取”。新文章中英文一起写。第 4 篇按作者要求写成更一般的“稀疏体素路线：TRELLIS、TRELLIS.2 与相关工作”。
 - **小问题**：generative-models 有 11 个术语首次出现没加链接（改骨架之前就有）；`PLAN.md` 里还有 GPU 待跑实验、英文版实验图、需要重画的图、手机端表格和公式横向溢出等待办。
 

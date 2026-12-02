@@ -50,7 +50,7 @@ The whole post revolves around four questions: how the forward noising is define
 | 1 | Background | The coefficients and the loss in the code need a derivation to explain them; the main line: forward closed form → Gaussian approximation of one reverse step → ELBO → posterior given $$x_0$$ → predicting the noise |
 | 2 | Notation | $$t$$ is numbered from 1, $$T = 1000$$; the single-step noise $$\epsilon_t$$ differs from the merged noise $$\epsilon$$ |
 | 3 | The forward process: adding noise step by step | One step is $$\sqrt{\alpha_t}\,x_{t-1}$$ plus noise; the closed form $$q(x_t \mid x_0)$$ gives any $$x_t$$ in one step during training; a one-pixel worked example with code that checks it; the coefficients have square roots to preserve the variance; the choice of noise schedule |
-| 4 | The reverse process and the training objective | For small steps one reverse step is approximately Gaussian; two decompositions of the ELBO derived from maximum likelihood (see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation)); the mean and variance of the posterior $$q(x_{t-1} \mid x_t, x_0)$$; simplification to the noise-prediction MSE |
+| 4 | The reverse process and the training objective | For small steps one reverse step is approximately Gaussian; two decompositions of the ELBO derived from maximum likelihood (see [the math foundations post, Section 8](/deep-learning/en/math-foundation/#8-maximum-likelihood-estimation)); the mean and variance of the posterior $$q(x_{t-1} \mid x_t, x_0)$$; simplification to the noise-prediction MSE |
 | 5 | Training and sampling | Algorithms 1 and 2 of DDPM; each step removes only about 0.6% to 2% of the noise estimate; a runnable 2-D example |
 | 6–8 | Summary, self-check, key takeaways | |
 
@@ -58,7 +58,7 @@ The whole post revolves around four questions: how the forward noising is define
 
 The derivation only uses basic probability, and the facts below come up again and again; for more detailed derivations see [the math foundations post](/deep-learning/en/math-foundation/). The ELBO in [Section 4.2](#42-the-evidence-lower-bound-elbo) follows the same idea as the derivation for [the VAE](/deep-learning/en/generative-models-1-vae/); having read the VAE post makes it easier, but it is not required.
 
-**1. The Gaussian distribution and reparameterization** (see [the math foundations post, Section 4.3](/deep-learning/en/math-foundation/#43-reparameterization))**.** If $$x \sim \mathcal{N}(\mu, \sigma^2 I)$$, it can be written as
+**1. The Gaussian distribution and reparameterization** (see [the math foundations post, Section 5.3](/deep-learning/en/math-foundation/#53-reparameterization))**.** If $$x \sim \mathcal{N}(\mu, \sigma^2 I)$$, it can be written as
 
 $$
 x = \mu + \sigma \epsilon, \qquad \epsilon \sim \mathcal{N}(0, I).
@@ -70,9 +70,9 @@ So "sampling from a distribution" becomes "applying a deterministic linear trans
 
 **3. Bayes' rule.** $$p(a \mid b) = \dfrac{p(b \mid a)\,p(a)}{p(b)}$$, and with an extra condition $$c$$ it still holds: $$p(a \mid b, c) = \dfrac{p(b \mid a, c)\,p(a \mid c)}{p(b \mid c)}$$.
 
-**4. Markov chains** (see [the math foundations post, Section 2.5](/deep-learning/en/math-foundation/#25-markov-chains))**.** If $$x_t$$ depends only on $$x_{t-1}$$, the joint distribution can be written as a product of conditional distributions of adjacent steps: $$q(x_{0:T}) = q(x_0)\prod_{t=1}^{T} q(x_t \mid x_{t-1})$$. Here $$x_{0:T}$$ is shorthand for $$x_0, x_1, \dots, x_T$$.
+**4. Markov chains** (see [the math foundations post, Section 3.5](/deep-learning/en/math-foundation/#35-markov-chains))**.** If $$x_t$$ depends only on $$x_{t-1}$$, the joint distribution can be written as a product of conditional distributions of adjacent steps: $$q(x_{0:T}) = q(x_0)\prod_{t=1}^{T} q(x_t \mid x_{t-1})$$. Here $$x_{0:T}$$ is shorthand for $$x_0, x_1, \dots, x_T$$.
 
-**5. KL divergence** (see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence))**.** It measures the difference between two distributions $$q$$ and $$p$$, $$\mathrm{KL}(q \,\Vert\, p) = \mathbb{E}_{q}\big[\log \frac{q}{p}\big] \ge 0$$, and is 0 when the two are equal. The KL between two Gaussians has a closed form, which we give in [Section 4.4](#44-from-kl-to-predicting-the-noise) where it is needed.
+**5. KL divergence** (see [the math foundations post, Section 7.2](/deep-learning/en/math-foundation/#72-kl-divergence))**.** It measures the difference between two distributions $$q$$ and $$p$$, $$\mathrm{KL}(q \,\Vert\, p) = \mathbb{E}_{q}\big[\log \frac{q}{p}\big] \ge 0$$, and is 0 when the two are equal. The KL between two Gaussians has a closed form, which we give in [Section 4.4](#44-from-kl-to-predicting-the-noise) where it is needed.
 
 ## 1. Background
 
@@ -445,7 +445,7 @@ $$
 
 The other two terms work the same way, and we write $$\mathbb{E}\big[\log \frac{p}{q}\big]$$ as $$-\mathrm{KL}(q \,\Vert\, p)$$.
 
-This decomposition is intuitive, but it has a practical problem: the consistency term takes an expectation over **two** random variables, $$x_{t-1}$$ and $$x_{t+1}$$, so its Monte Carlo estimate (see [the math foundations post, Section 3.4](/deep-learning/en/math-foundation/#34-monte-carlo-estimation)) has high variance and training is unstable [[4]](#ref-4). What DDPM actually uses is the second decomposition below.
+This decomposition is intuitive, but it has a practical problem: the consistency term takes an expectation over **two** random variables, $$x_{t-1}$$ and $$x_{t+1}$$, so its Monte Carlo estimate (see [the math foundations post, Section 4.4](/deep-learning/en/math-foundation/#44-monte-carlo-estimation)) has high variance and training is unstable [[4]](#ref-4). What DDPM actually uses is the second decomposition below.
 
 #### The second decomposition: conditioning on $$x_0$$
 
@@ -652,7 +652,7 @@ The figure below sketches a few steps of the reverse process: at each step the n
 
 ### 5.2 A small runnable example
 
-Below we train and sample a complete diffusion model on 2-D data (points on the unit circle), with a small MLP in place of the U-Net (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)); it takes about 15 seconds on a CPU. The code corresponds line by line to the two algorithms above.
+Below we train and sample a complete diffusion model on 2-D data (points on the unit circle), with a small MLP in place of the U-Net (see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#122-u-net)); it takes about 15 seconds on a CPU. The code corresponds line by line to the two algorithms above.
 
 ```python
 import math

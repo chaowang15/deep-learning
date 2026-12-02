@@ -66,9 +66,9 @@ Mixtral 的参数是 Llama 3 8B 的近 6 倍，每个 token 的计算量却只�
 
 - **Llama 的整体结构**：每层是“注意力 + FFN”，都带残差和 RMSNorm，见[从 GPT-2 到 Llama 第 3 节](/deep-learning/gpt2-to-llama/#3-整体结构)。MoE 只替换其中的 FFN，注意力不变。
 - **SwiGLU**：Llama 的 FFN，$$W_{\text{down}}\big(\operatorname{silu}(W_{\text{gate}} x) \odot W_{\text{up}} x\big)$$，见[从 GPT-2 到 Llama 第 6 节](/deep-learning/gpt2-to-llama/#6-swiglu)。本文的每个专家就是一个 SwiGLU。
-- **softmax 和 logits**：见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)。路由网络给每个专家打的分就是 logits。
+- **softmax 和 logits**：见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)。路由网络给每个专家打的分就是 logits。
 - **scaling law**：损失随参数量和数据量按幂律下降，见[LLM 基础第 7 节](/deep-learning/llm-basics/#7-scaling-law模型和数据该多大)。
-- **all-to-all 通信和专家并行**：多卡训练时把专家放在不同卡上，见[大规模训练第 3.1 节](/deep-learning/large-scale-training/#31-集合通信)和[第 7.4 节](/deep-learning/large-scale-training/#74-序列并行和上下文并行)。本文只在[第 8 节](#8-训练和部署中的实际问题)用到。
+- **all-to-all 通信和专家并行**：多卡训练时把专家放在不同卡上，见[大规模训练第 4.1 节](/deep-learning/large-scale-training/#41-集合通信)和[第 8.4 节](/deep-learning/large-scale-training/#84-序列并行和上下文并行)。本文只在[第 8 节](#8-训练和部署中的实际问题)用到。
 
 ## 1. 背景
 
@@ -302,7 +302,7 @@ $$\tfrac{Nk}{E}$$ 是完全均匀时每个专家分到的分配数。容量因�
 
 ### 4.4 router z-loss
 
-ST-MoE [[3]](#ref-3) 发现，大规模 MoE 的训练不稳定常常来自路由的 logits 越来越大：数值大时 softmax 和 bf16（见[大规模训练第 2.2 节](/deep-learning/large-scale-training/#22-混合精度)）的舍入误差都被放大。它加了一个惩罚 logits 大小的项：
+ST-MoE [[3]](#ref-3) 发现，大规模 MoE 的训练不稳定常常来自路由的 logits 越来越大：数值大时 softmax 和 bf16（见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)）的舍入误差都被放大。它加了一个惩罚 logits 大小的项：
 
 $$
 \mathcal L_z = c_z \cdot \frac{1}{N} \sum_{n=1}^{N} \Big(\log \sum_{i=1}^{E} e^{s^{(n)}_i}\Big)^2, \qquad c_z \approx 10^{-3}.
@@ -328,7 +328,7 @@ $$
 
 $$c_i$$ 是专家 $$i$$ 这一步分到的分配数，$$\bar c$$ 是平均值，$$\gamma$$ 是更新速度（DeepSeek-V3 用 0.001）。$$\operatorname{sign}$$ 是符号函数，正数取 $$+1$$、负数取 $$-1$$，所以每步偏置只按固定步长 $$\gamma$$ 加或减，不看负载差了多少。
 
-偏置不是参数，不参与反向传播（见[神经网络基础第 4 节](/deep-learning/nn-basics/#4-反向传播与-autograd)），所以它不会给语言模型的损失加任何额外的梯度，只改变“谁被选中”。这避免了辅助损失和主损失互相拉扯。DeepSeek-V3 另外保留了一个权重很小的序列级辅助损失，防止单条序列内部极端不均衡。
+偏置不是参数，不参与反向传播（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)），所以它不会给语言模型的损失加任何额外的梯度，只改变“谁被选中”。这避免了辅助损失和主损失互相拉扯。DeepSeek-V3 另外保留了一个权重很小的序列级辅助损失，防止单条序列内部极端不均衡。
 
 | 方法 | 怎么起作用 | 对主损失的干扰 | 额外的超参数 |
 |---|---|---|---|
@@ -589,7 +589,7 @@ loss = loss + model.aux_loss()          # 所有层的辅助损失之和；balan
 
 ### 7.1 设置
 
-沿用[从 GPT-2 到 Llama 第 9 节](/deep-learning/gpt2-to-llama/#9-实验在-tiny-shakespeare-上从-gpt-2-逐项换成-llama)的设置：Tiny Shakespeare，词表 1024 的 BPE 分词（见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-bpe-的训练)），6 层、$$d = 192$$、6 个头的 Llama（RMSNorm、RoPE、SwiGLU、无偏置），batch $$32 \times 128$$，AdamW（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-从-sgd-到-adamw)），学习率 $$10^{-3}$$，warmup（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-学习率调度)）50 步后余弦下降，训练 600 步，dropout（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-dropout)）0.2。每 100 步在整个验证集上算一次损失，并统计每层每个专家分到的分配比例。
+沿用[从 GPT-2 到 Llama 第 9 节](/deep-learning/gpt2-to-llama/#9-实验在-tiny-shakespeare-上从-gpt-2-逐项换成-llama)的设置：Tiny Shakespeare，词表 1024 的 BPE 分词（见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-bpe-的训练)），6 层、$$d = 192$$、6 个头的 Llama（RMSNorm、RoPE、SwiGLU、无偏置），batch $$32 \times 128$$，AdamW（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)），学习率 $$10^{-3}$$，warmup（见[神经网络基础第 7.2 节](/deep-learning/nn-basics/#72-学习率调度)）50 步后余弦下降，训练 600 步，dropout（见[神经网络基础第 8.3 节](/deep-learning/nn-basics/#83-dropout)）0.2。每 100 步在整个验证集上算一次损失，并统计每层每个专家分到的分配比例。
 
 | 模型 | FFN | 总参数 | 激活参数 |
 |---|---|---|---|
@@ -657,7 +657,7 @@ MoE 15×128 top-3 + 1 共享和 MoE 8×256 top-2 的总参数、激活参数都�
 
 ### 8.1 专家并行和 all-to-all
 
-一个 MoE 模型的专家通常放不进一张卡。**专家并行**（expert parallelism）把不同的专家放在不同的卡上：每张卡先算自己那份 token 的路由，按第 5.2 节的方法排好序，然后用一次 all-to-all 把每段 token 发到对应专家所在的卡上（all-to-all 是一种集合通信：$$n$$ 张卡中，每张卡都给其余每张卡发一段不同的数据，同时也从每张卡收一段，好比 $$n$$ 个人互相交换信件）；专家算完，再用一次 all-to-all 发回原来的卡，合并成输出（见[大规模训练第 7.4 节](/deep-learning/large-scale-training/#74-序列并行和上下文并行)）。
+一个 MoE 模型的专家通常放不进一张卡。**专家并行**（expert parallelism）把不同的专家放在不同的卡上：每张卡先算自己那份 token 的路由，按第 5.2 节的方法排好序，然后用一次 all-to-all 把每段 token 发到对应专家所在的卡上（all-to-all 是一种集合通信：$$n$$ 张卡中，每张卡都给其余每张卡发一段不同的数据，同时也从每张卡收一段，好比 $$n$$ 个人互相交换信件）；专家算完，再用一次 all-to-all 发回原来的卡，合并成输出（见[大规模训练第 8.4 节](/deep-learning/large-scale-training/#84-序列并行和上下文并行)）。
 
 每个 MoE 层前后各一次 all-to-all，通信量和 token 数成正比，往往是 MoE 训练的主要开销。这也是负载均衡在多卡上格外重要的原因：一个专家过载，它所在的卡最晚算完，所有卡都要等它。DeepSeek-V3 还限制每个 token 最多发往 4 个节点，减少跨节点的通信 [[7]](#ref-7)。
 
@@ -665,14 +665,14 @@ MoE 15×128 top-3 + 1 共享和 MoE 8×256 top-2 的总参数、激活参数都�
 
 MoE 省的是计算，不是显存：推理时所有专家都要装在显存里，因为下一个 token 可能用到任何一个。Mixtral 8x7B 的计算量和一个 13B 的稠密模型差不多，显存却要按 47B 准备（bf16 约 94 GB，即 87 GiB）。
 
-批量大小也会改变 MoE 的速度优势。生成时每步只有少数几个 token，几乎每个专家都至少被一个 token 选中，所有专家的权重都要从显存读一遍。这时速度受显存带宽限制（见[高效推理篇](/deep-learning/efficient-inference/#为什么-decode-卡在显存带宽上)），读的字节数接近总参数，而不是激活参数。只有 batch 足够大、每个专家分到很多 token 时，“只算激活参数”的优势才完全体现出来。
+批量大小也会改变 MoE 的速度优势。生成时每步只有少数几个 token，几乎每个专家都至少被一个 token 选中，所有专家的权重都要从显存读一遍。这时速度受显存带宽限制（见[高效推理篇](/deep-learning/efficient-inference/#12-为什么-decode-卡在显存带宽上)），读的字节数接近总参数，而不是激活参数。只有 batch 足够大、每个专家分到很多 token 时，“只算激活参数”的优势才完全体现出来。
 
 ### 8.3 训练稳定性和微调
 
 ST-MoE [[3]](#ref-3) 总结了大规模 MoE 的几个常见问题：
 
 - **训练发散**：路由的 logits 变大后，bf16 下的 softmax 误差被放大，损失突然变大。对策是 router z-loss（[第 4.4 节](#44-router-z-loss)），以及路由的计算用 fp32。
-- **微调过拟合**（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-欠拟合过拟合与泛化)）：MoE 的参数多，而单个专家在微调数据上分到的 token 少，比同样激活参数的稠密模型更容易过拟合。常用的做法是微调时冻结专家、只训练其他部分，或者用更大的 dropout。
+- **微调过拟合**（见[神经网络基础第 8.1 节](/deep-learning/nn-basics/#81-欠拟合过拟合与泛化)）：MoE 的参数多，而单个专家在微调数据上分到的 token 少，比同样激活参数的稠密模型更容易过拟合。常用的做法是微调时冻结专家、只训练其他部分，或者用更大的 dropout。
 - **专家并不按“主题”分工**：Mixtral 的论文 [[4]](#ref-4) 分析了路由，发现专家的分工主要和语法、token 的类型有关（比如缩进、某些标点总是去同一个专家），而不是“数学专家”“生物专家”这样的领域划分。
 
 ### 8.4 真实模型的配置

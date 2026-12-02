@@ -103,7 +103,7 @@ description: "Meta Muse 实时数字人：音频驱动块因果 DiT 的网络架
 <li><b>扩散 Transformer（DiT）</b>：把 latent 切成 patch token，用 Transformer 去噪，扩散时间通过 adaLN 调制每一层。见 <a href="/deep-learning/dit/#3-整体结构和前向过程">DiT 篇第 3 节</a>。</li>
 <li><b>Flow Matching</b>：从数据到噪声的直线路径，网络预测速度 \(v\)。见 <a href="/deep-learning/flow-matching/">Flow Matching</a>。</li>
 <li><b>少步蒸馏与因果视频扩散</b>：多条件 CFG、DMD、CausVid、Self-Forcing 和 4-bit 量化在 <a href="/deep-learning/fast-video-diffusion/">实时视频扩散的关键技术</a> 里有完整推导，本文只讲 Muse 怎样组合它们。</li>
-<li><b>KV Cache</b>：自回归生成时缓存历史 token 的 K、V，见 <a href="/deep-learning/efficient-inference/#2-kv-cache">高效推理第 2 节</a>。</li>
+<li><b>KV Cache</b>：自回归生成时缓存历史 token 的 K、V，见 <a href="/deep-learning/efficient-inference/#3-kv-cache">高效推理第 3 节</a>。</li>
 </ul>
 
 <h3 id="直观解释">直观解释</h3>

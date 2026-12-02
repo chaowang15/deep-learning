@@ -73,9 +73,9 @@ description: "An overview of 3D asset generation, the first post of a series: wh
 ### 前置知识
 
 - **扩散模型和预测噪声**：前向加噪 $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$、去噪网络预测噪声 $$\hat\epsilon$$ 的训练目标，见 [DDPM 篇第 7 节](/deep-learning/ddpm-from-scratch/#7-训练)。本文用连续时间的写法（[Score SDE 篇第 5 节](/deep-learning/score-sde/#5-连续时间sde)）。
-- **score 和 Tweedie 公式**：预测噪声等价于估计 score，$$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t(x_t)$$，见[数学基础第 9.4 节](/deep-learning/math-foundation/#94-tweedie-公式预测噪声等价于估计-score)和 [Score SDE 篇的“什么是 score”](/deep-learning/score-sde/#12-什么是-score)。SDS 的推导全靠这个关系。
+- **score 和 Tweedie 公式**：预测噪声等价于估计 score，$$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t(x_t)$$，见[数学基础第 10.4 节](/deep-learning/math-foundation/#104-tweedie-公式预测噪声等价于估计-score)和 [Score SDE 篇的“什么是 score”](/deep-learning/score-sde/#12-什么是-score)。SDS 的推导全靠这个关系。
 - **CFG**：$$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$，$$w = 1$$ 是普通的条件生成，见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)。论文写成 $$(1+\omega)\hat\epsilon_c - \omega\hat\epsilon_u$$ 时要换算成 $$w = 1 + \omega$$。
-- **前向 KL 和反向 KL**：反向 KL 会“锁定”一个峰（mode seeking），见[数学基础第 6.3 节](/deep-learning/math-foundation/#63-前向-kl-与反向-kl)。
+- **前向 KL 和反向 KL**：反向 KL 会“锁定”一个峰（mode seeking），见[数学基础第 7.3 节](/deep-learning/math-foundation/#73-前向-kl-与反向-kl)。
 - **三维表示和可微渲染**：NeRF 和体渲染（[NeRF 篇](/deep-learning/nerf/)）、3D Gaussian Splatting（[3DGS 篇](/deep-learning/3dgs/)）、Triplane 和 LRM（[Triplane 篇第 6.6 节](/deep-learning/triplane/#66-前馈重建和生成里的-triplane)）。本文把它们都当作“一个可微的渲染器 $$g(\theta, c)$$”来用，不再重讲。
 - **相机**：内参、外参和球面上的相机位姿，见[三维基础篇第 6 节](/deep-learning/3d-basics/#6-相机模型)。
 - **LoRA**：VSD 用一个 LoRA 去拟合当前三维物体的渲染分布，见 [LoRA 篇](/deep-learning/lora/)。
@@ -121,7 +121,7 @@ description: "An overview of 3D asset generation, the first post of a series: wh
 1. 泥塑是一个三维表示，例如一个随机初始化的 NeRF，它的参数记作 $$\theta$$；
 2. 拍照是可微渲染：随机选一个相机，渲染出一张图 $$x$$；
 3. 评委是一个冻结的文生图扩散模型，它给出“这张图该怎样改才更像提示词”的方向；
-4. 把照片上的修改对应回泥塑，就是把这个方向经过可微渲染器反向传播（见[神经网络基础第 4 节](/deep-learning/nn-basics/#4-反向传播与-autograd)）到 $$\theta$$ 上，更新三维物体；
+4. 把照片上的修改对应回泥塑，就是把这个方向经过可微渲染器反向传播（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）到 $$\theta$$ 上，更新三维物体；
 5. 换一个相机，重复上万步。
 
 这套做法的名字就是 **SDS**，**Score Distillation Sampling**（分数蒸馏采样）的缩写，由 Google 的 DreamFusion 在 2022 年 9 月提出。它不是一个模型，也不是一种三维表示，而是**一种损失（准确地说是一个梯度）**：它让一个只会生成二维图像的扩散模型，能够给任意一个可微的三维表示提供“往哪里改”的信号。DreamFusion 用它第一次做到了不用任何三维训练数据的 text-to-3D。
@@ -136,7 +136,7 @@ $$
 
 **名字里的三个词。**
 
-- **分数（score）**：指 score 函数（见[数学基础第 9.1 节](/deep-learning/math-foundation/#91-定义)）$$\nabla_x\log p(x)$$，即“往哪个方向改，图像的概率密度增加得最快”。预测噪声和 score 只差一个系数（$$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t$$，见前置知识），所以 SDS 用的修改方向本质上就是扩散模型给出的 score。
+- **分数（score）**：指 score 函数（见[数学基础第 10.1 节](/deep-learning/math-foundation/#101-定义)）$$\nabla_x\log p(x)$$，即“往哪个方向改，图像的概率密度增加得最快”。预测噪声和 score 只差一个系数（$$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t$$，见前置知识），所以 SDS 用的修改方向本质上就是扩散模型给出的 score。
 - **蒸馏（distillation）**：把一个模型学到的知识转移到另一个东西上。通常的知识蒸馏是让一个小网络模仿大网络的输出；SDS 里的“学生”不是网络，而是一个三维物体（例如 NeRF 的权重）：二维模型关于“柯基长什么样”的知识，被一步步灌进这个物体里。DreamFusion 把这个过程叫概率密度蒸馏（第 3.3 节）。
 - **采样（sampling）**：DreamFusion 希望优化出来的三维物体，就像从扩散模型的分布里抽出的一个样本。这个词其实不准确：第 3.3–3.5 节会看到，SDS 做的是找分布的峰（mode seeking），不是真正的采样。这正是它颜色过饱和、多样性差的根源，也是 VSD 要修正的地方。
 
@@ -339,7 +339,7 @@ $$
 \tag{2}
 $$
 
-中间那一项是扩散模型的输出对输入的 Jacobian（见[数学基础第 5 节](/deep-learning/math-foundation/#5-变量替换与-jacobian)）。DreamFusion 发现它有两个问题 [[1]](#ref-1)：要对整个 U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)）反向传播，很贵；而且在噪声很小的时间步上条件数很差（它近似的是缩放过的边缘密度的 Hessian），去掉它反而得到了有效的梯度。把它去掉，再把 $$\alpha_t$$ 并入 $$\omega(t)$$，就得到**分数蒸馏采样**（Score Distillation Sampling，SDS）的梯度：
+中间那一项是扩散模型的输出对输入的 Jacobian（见[数学基础第 6 节](/deep-learning/math-foundation/#6-变量替换与-jacobian)）。DreamFusion 发现它有两个问题 [[1]](#ref-1)：要对整个 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)）反向传播，很贵；而且在噪声很小的时间步上条件数很差（它近似的是缩放过的边缘密度的 Hessian），去掉它反而得到了有效的梯度。把它去掉，再把 $$\alpha_t$$ 并入 $$\omega(t)$$，就得到**分数蒸馏采样**（Score Distillation Sampling，SDS）的梯度：
 
 <span id="eq-3"></span>
 
@@ -354,7 +354,7 @@ $$\hat\epsilon_\phi$$ 前面减掉的 $$\epsilon$$ 是什么？$$\epsilon$$ 和 
 
 ### 3.3 SDS 在优化什么：一个反向 KL
 
-去掉 U-Net Jacobian 听起来像一个粗暴的近似，其实不是：式 (3) 恰好是一个 KL 散度（见[数学基础第 6.2 节](/deep-learning/math-foundation/#62-kl-散度)）的**精确**梯度。设 $$q(x_t \mid x) = \mathcal N(\alpha_t x, \sigma_t^2 I)$$ 是把渲染图 $$x$$ 加噪后的分布，$$p_\phi(x_t; y, t)$$ 是扩散模型在时间 $$t$$ 表示的分布。DreamFusion 证明了 [[1]](#ref-1)：
+去掉 U-Net Jacobian 听起来像一个粗暴的近似，其实不是：式 (3) 恰好是一个 KL 散度（见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）的**精确**梯度。设 $$q(x_t \mid x) = \mathcal N(\alpha_t x, \sigma_t^2 I)$$ 是把渲染图 $$x$$ 加噪后的分布，$$p_\phi(x_t; y, t)$$ 是扩散模型在时间 $$t$$ 表示的分布。DreamFusion 证明了 [[1]](#ref-1)：
 
 <span id="eq-4"></span>
 
@@ -363,7 +363,7 @@ $$
 \tag{4}
 $$
 
-推导只有三步。把 KL 写成 $$\mathbb E_{x_t \sim q}[\log q(x_t \mid x) - \log p_\phi(x_t)]$$，再用重参数化 $$x_t = \alpha_t x + \sigma_t\epsilon$$（见[数学基础第 4.3 节](/deep-learning/math-foundation/#43-重参数化)）：
+推导只有三步。把 KL 写成 $$\mathbb E_{x_t \sim q}[\log q(x_t \mid x) - \log p_\phi(x_t)]$$，再用重参数化 $$x_t = \alpha_t x + \sigma_t\epsilon$$（见[数学基础第 5.3 节](/deep-learning/math-foundation/#53-重参数化)）：
 
 1. **第一项和 $$\theta$$ 无关。** $$\log q(\alpha_t x + \sigma_t\epsilon \mid x) = -\Vert\epsilon\Vert^2/2 + \text{常数}$$：一个高斯平移之后熵不变，$$x$$ 在哪里都一样。
 2. **第二项只需要 score 本身。** $$\nabla_\theta[-\log p_\phi(x_t)] = -\nabla_{x_t}\log p_\phi(x_t)\cdot\alpha_t\,\partial x/\partial\theta$$。由 Tweedie 公式 $$\nabla_{x_t}\log p_\phi = -\hat\epsilon_\phi/\sigma_t$$，它等于 $$(\alpha_t/\sigma_t)\,\hat\epsilon_\phi\,\partial x/\partial\theta$$。这里只用到 $$\log p$$ 的一阶导数，也就是网络的输出，**不需要网络输出对输入的导数**。
@@ -371,7 +371,7 @@ $$
 
 所以“去掉 U-Net Jacobian”的真正理由是：式 (1) 本来就不是我们想优化的东西。它衡量的是“网络预测这张图上的噪声预测得准不准”，对 $$\theta$$ 最小化它，会去找让网络好预测的图，而不是概率高的图；式 (4) 才是“让渲染图在扩散模型下概率高”。DreamFusion 把这个过程叫**概率密度蒸馏**（probability density distillation）：把扩散模型表示的密度“蒸馏”进一个参数化的图像生成器 $$g(\theta, \cdot)$$。同期的 SJC [[4]](#ref-4) 从另一个方向得到了几乎相同的更新：把 score 看成 $$\nabla_x\log p$$，用链式法则乘上渲染器的 Jacobian，就是三维参数的“score”（score Jacobian chaining）。
 
-式 (4) 还揭示了 SDS 的行为。KL 的期望在 $$q$$ 下取，这是**反向 KL**（见[数学基础第 6.3 节](/deep-learning/math-foundation/#63-前向-kl-与反向-kl)）；而且 $$q$$ 是一个以 $$\alpha_t x$$ 为中心、宽度**固定**为 $$\sigma_t$$ 的高斯，能动的只有中心。最小化它等于最大化 $$\mathbb E_{q}[\log p_\phi(x_t)]$$：把渲染图推到“平滑过的 log 密度”的一个局部最大值上。对比 [Langevin 动力学](/deep-learning/math-foundation/#92-langevin-采样只用-score-就能采样)：它的每一步也沿 score 走，但还加了一项随机噪声，所以最后得到的是**样本**；SDS 没有这一项，得到的是**峰值**。下一小节在一维里手算验证这一点（$$\theta$$ 一定收敛到 2），它也是后面几个问题的根源。
+式 (4) 还揭示了 SDS 的行为。KL 的期望在 $$q$$ 下取，这是**反向 KL**（见[数学基础第 7.3 节](/deep-learning/math-foundation/#73-前向-kl-与反向-kl)）；而且 $$q$$ 是一个以 $$\alpha_t x$$ 为中心、宽度**固定**为 $$\sigma_t$$ 的高斯，能动的只有中心。最小化它等于最大化 $$\mathbb E_{q}[\log p_\phi(x_t)]$$：把渲染图推到“平滑过的 log 密度”的一个局部最大值上。对比 [Langevin 动力学](/deep-learning/math-foundation/#102-langevin-采样只用-score-就能采样)：它的每一步也沿 score 走，但还加了一项随机噪声，所以最后得到的是**样本**；SDS 没有这一项，得到的是**峰值**。下一小节在一维里手算验证这一点（$$\theta$$ 一定收敛到 2），它也是后面几个问题的根源。
 
 ### 3.4 手算一遍：一维 SDS
 

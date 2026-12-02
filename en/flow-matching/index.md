@@ -21,7 +21,7 @@ description: "Flow matching and rectified flow from scratch: velocity fields, th
 
 # Flow matching and rectified flow: from velocity fields to SD3
 
-[DDPM](/deep-learning/en/ddpm-from-scratch/) splits generation into hundreds of small steps of "remove a little noise"; [DDIM](/deep-learning/en/ddim/) found that deterministic sampling is actually solving an ODE, so it can finish in a few dozen steps. **Flow matching** takes this observation to its conclusion: since an ODE is what we end up using, **learn the velocity field of this ODE directly**, without the wrapper of a "noising Markov chain" (see [the math foundations post, Section 2.5](/deep-learning/en/math-foundation/#25-markov-chains)) and "predicting the noise".
+[DDPM](/deep-learning/en/ddpm-from-scratch/) splits generation into hundreds of small steps of "remove a little noise"; [DDIM](/deep-learning/en/ddim/) found that deterministic sampling is actually solving an ODE, so it can finish in a few dozen steps. **Flow matching** takes this observation to its conclusion: since an ODE is what we end up using, **learn the velocity field of this ODE directly**, without the wrapper of a "noising Markov chain" (see [the math foundations post, Section 3.5](/deep-learning/en/math-foundation/#35-markov-chains)) and "predicting the noise".
 
 Its most common form (rectified flow) is just two lines:
 
@@ -62,7 +62,7 @@ This post mainly follows the original flow matching paper [1] and the original r
 ### Prerequisites
 
 - **The forward noising of DDPM** $$x_t = a_t x_0 + s_t \epsilon$$ ($$a_t = \sqrt{\bar\alpha_t}$$, $$s_t = \sqrt{1-\bar\alpha_t}$$), and the three prediction targets ε / x₀ / v: see [DDPM from scratch, Section 5](/deep-learning/en/ddpm-from-scratch/#5-forward-noising-the-forward-process) and [Section 11](/deep-learning/en/ddpm-from-scratch/#11-what-the-network-should-predict-ε-x-or-v).
-- **ODEs and Euler's method** (see [the math foundations post, Section 10.2](/deep-learning/en/math-foundation/#102-the-euler-and-heun-methods)), and "deterministic DDIM is Euler's method for an ODE": see the Background section of [DDIM](/deep-learning/en/ddim/) and [Section 6](#6-relation-to-ddpm-and-ddim) of this post.
+- **ODEs and Euler's method** (see [the math foundations post, Section 11.2](/deep-learning/en/math-foundation/#112-the-euler-and-heun-methods)), and "deterministic DDIM is Euler's method for an ODE": see the Background section of [DDIM](/deep-learning/en/ddim/) and [Section 6](#6-relation-to-ddpm-and-ddim) of this post.
 - **The problem generative models solve** (turning sampling from a simple distribution into sampling from the data distribution): see [VAE](/deep-learning/en/generative-models-1-vae/) and [GAN](/deep-learning/en/generative-models-2-gan/). The 2-D experiment in this post uses the same "8 Gaussians" data as the GAN post, so the two can be compared.
 
 ## 1. Background
@@ -198,7 +198,7 @@ It expresses "conservation of probability mass": the change of density at a plac
 
 ### 3.3 Where the difficulty lies
 
-The idea of using an ODE as a generative model is older than flow matching, and is called a Continuous Normalizing Flow (CNF). CNFs are trained with maximum likelihood (see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation)): to compute $$\log p_0(x)$$, the ODE has to be solved from start to end, and the divergence of the velocity field has to be integrated along the way. Every training sample needs one run of the ODE solver, so training is extremely slow and hard to scale to images.
+The idea of using an ODE as a generative model is older than flow matching, and is called a Continuous Normalizing Flow (CNF). CNFs are trained with maximum likelihood (see [the math foundations post, Section 8](/deep-learning/en/math-foundation/#8-maximum-likelihood-estimation)): to compute $$\log p_0(x)$$, the ODE has to be solved from start to end, and the divergence of the velocity field has to be integrated along the way. Every training sample needs one run of the ODE solver, so training is extremely slow and hard to scale to images.
 
 Flow matching takes a different approach: **specify the probability path $$p_t$$ by hand first, then regress directly the velocity field that generates it**, with no ODE solving at all during training. The difficulty is that the marginal velocity field $$u_t(x)$$ on the path cannot be written down. [Section 4](#4-flow-matching) solves this problem.
 
@@ -524,7 +524,7 @@ The standard deviation is 0.48 rather than 0.5; the shortfall is the discretizat
 
 ### 7.2 Training
 
-Write Eq. (7) directly as code. The network keeps the class-conditional Tiny U-Net of the DDPM post (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)), with only the time input changed from integer steps to fractions in $$[0, 1]$$:
+Write Eq. (7) directly as code. The network keeps the class-conditional Tiny U-Net of the DDPM post (see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#122-u-net)), with only the time input changed from integer steps to fractions in $$[0, 1]$$:
 
 ```python
 import torch
@@ -683,7 +683,7 @@ print("all checks passed")
 
 ## 8. Experiments: FashionMNIST
 
-The network is the same as in the DDPM post (class-conditional Tiny U-Net, `base_channels = 48`, 460K parameters), trained with the loss of [Section 7.2](#72-training) for 2500 steps (batch 128, Adam, peak learning rate $$10^{-3}$$, EMA 0.999), about 19 minutes on a 4-core CPU. The training setup differs from the experiment in [Section 7.3 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#73-results) (there it was AdamW, no EMA, 4000 steps), so the comparisons with the DDPM model below are only qualitative. All the sampling below uses the EMA weights (see [the neural network basics post, Section 6.3](/deep-learning/en/nn-basics/#63-ema-a-moving-average-of-the-parameters)) and CFG $$w = 3$$.
+The network is the same as in the DDPM post (class-conditional Tiny U-Net, `base_channels = 48`, 460K parameters), trained with the loss of [Section 7.2](#72-training) for 2500 steps (batch 128, Adam, peak learning rate $$10^{-3}$$, EMA 0.999), about 19 minutes on a 4-core CPU. The training setup differs from the experiment in [Section 7.3 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#73-results) (there it was AdamW, no EMA, 4000 steps), so the comparisons with the DDPM model below are only qualitative. All the sampling below uses the EMA weights (see [the neural network basics post, Section 7.3](/deep-learning/en/nn-basics/#73-ema-a-moving-average-of-the-parameters)) and CFG $$w = 3$$.
 
 ![Flow matching training loss](/deep-learning/assets/flow-matching/fmnist_curve.png)
 
@@ -753,7 +753,7 @@ FLUX uses the same function, written $$t' = e^{\mu}/(e^{\mu} + (1/t - 1))$$, i.e
 ### 9.3 Other points
 
 - **Backbone.** SD3 and FLUX both replace the U-Net with a Transformer (MM-DiT, see [the DiT post, Section 9](/deep-learning/en/dit/#9-further-developments) and [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#31-the-transformer-flow-chart)), where text tokens and image tokens interact in the same attention. Flow matching decides only the training objective and the sampling method, and is independent of the network architecture; the Tiny U-Net of this post can be replaced by any network that takes $$x_t, t$$ and outputs a velocity of the same shape.
-- **Latent space.** As in [LDM](/deep-learning/en/latent-diffusion/), $$x_0$$ is the latent of an autoencoder (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)), not pixels. The latent of SD3 has 16 channels (SD 1.5 has 4).
+- **Latent space.** As in [LDM](/deep-learning/en/latent-diffusion/), $$x_0$$ is the latent of an autoencoder (see [the neural network basics post, Section 12.1](/deep-learning/en/nn-basics/#121-autoencoder)), not pixels. The latent of SD3 has 16 channels (SD 1.5 has 4).
 - **Sampling steps.** SD3 uses 28 Euler steps by default; on a linear path this is 28 DDIM steps ([Section 6.4](#64-on-a-linear-path-one-euler-step-is-one-ddim-step)).
 - **Guidance distillation.** FLUX.1-dev distills the CFG $$w$$ into the network as an input (like the time $$t$$), so only one network call per step is needed instead of two; FLUX.1-schnell is distilled further to 1–4 steps.
 

@@ -26,9 +26,9 @@ description: "VAE derivation (ELBO, reconstruction and KL terms), how the ELBO b
 
 # VAE and VQ-VAE: from derivation to implementation
 
-VAE stands for Variational AutoEncoder. It improves on the plain AutoEncoder (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)) by making the latent code follow a known distribution, so that the model can both reconstruct its input and sample from this distribution to generate new data. VQ-VAE replaces the continuous Gaussian latent with a discrete codebook, and is the basis of VQGAN (see [the GAN post, Section 5.6](/deep-learning/en/generative-models-2-gan/#56-vqgan)), of the VQ version of Latent Diffusion (see [the LDM post, Section 4](/deep-learning/en/latent-diffusion/#4-the-papers-overall-architecture)), and of many image and video tokenizers.
+VAE stands for Variational AutoEncoder. It improves on the plain AutoEncoder (see [the neural network basics post, Section 12.1](/deep-learning/en/nn-basics/#121-autoencoder)) by making the latent code follow a known distribution, so that the model can both reconstruct its input and sample from this distribution to generate new data. VQ-VAE replaces the continuous Gaussian latent with a discrete codebook, and is the basis of VQGAN (see [the GAN post, Section 5.6](/deep-learning/en/generative-models-2-gan/#56-vqgan)), of the VQ version of Latent Diffusion (see [the LDM post, Section 4](/deep-learning/en/latent-diffusion/#4-the-papers-overall-architecture)), and of many image and video tokenizers.
 
-This post starts from scratch with the problem the VAE solves and the idea behind it ([Section 1](#1-background-the-gaps-in-the-latent-space)), then explains mathematically why an Encoder is needed ([Section 3](#3-a-mathematical-primer)), derives the evidence lower bound ELBO (see [the math foundations post, Section 8.2](/deep-learning/en/math-foundation/#82-the-evidence-lower-bound-elbo)) and the final loss ([Section 4](#4-the-vae-derivation)), then gives complete code and experiments ([Section 5](#5-vae-implementation), [Section 6](#6-a-vae-variant-the-convolutional-vae)), and finally covers VQ-VAE in detail ([Section 7](#7-vq-vae-discrete-latents)) and the follow-up work ([Section 8](#8-follow-up-work)).
+This post starts from scratch with the problem the VAE solves and the idea behind it ([Section 1](#1-background-the-gaps-in-the-latent-space)), then explains mathematically why an Encoder is needed ([Section 3](#3-a-mathematical-primer)), derives the evidence lower bound ELBO (see [the math foundations post, Section 9.2](/deep-learning/en/math-foundation/#92-the-evidence-lower-bound-elbo)) and the final loss ([Section 4](#4-the-vae-derivation)), then gives complete code and experiments ([Section 5](#5-vae-implementation), [Section 6](#6-a-vae-variant-the-convolutional-vae)), and finally covers VQ-VAE in detail ([Section 7](#7-vq-vae-discrete-latents)) and the follow-up work ([Section 8](#8-follow-up-work)).
 
 ## References
 
@@ -72,21 +72,21 @@ The derivation mainly follows the original VAE paper [1], Doersch's tutorial [2]
 
 ### Prerequisites
 
-[Section 1](#1-background-the-gaps-in-the-latent-space) only needs to know what a generative model is trying to do, what an AutoEncoder is, and that the KL divergence (see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence)) is "a measure of how different two distributions are"; the other items are needed only for the derivation and the implementation.
+[Section 1](#1-background-the-gaps-in-the-latent-space) only needs to know what a generative model is trying to do, what an AutoEncoder is, and that the KL divergence (see [the math foundations post, Section 7.2](/deep-learning/en/math-foundation/#72-kl-divergence)) is "a measure of how different two distributions are"; the other items are needed only for the derivation and the implementation.
 
 | Topic | Where it is used | Detailed explanation |
 |---|---|---|
 | What generative models learn, the taxonomy of generative models, FVBN | [Section 1](#1-background-the-gaps-in-the-latent-space), the starting point in [Section 3](#3-a-mathematical-primer) | [The generative models overview](/deep-learning/en/generative-models/) |
-| AutoEncoder | [Section 1](#1-background-the-gaps-in-the-latent-space) | [The neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder) |
-| Jensen's inequality, ELBO | [Section 4.1](#41-deriving-the-vae-and-the-evidence-lower-bound-elbo) | [The math foundations post, Section 8](/deep-learning/en/math-foundation/#8-jensens-inequality-and-the-elbo) |
-| Gaussian distribution, KL divergence, KL between two Gaussians | [Section 1](#1-background-the-gaps-in-the-latent-space), [Section 4.2](#42-computing-the-vae-loss) | [The math foundations post, Section 6](/deep-learning/en/math-foundation/#6-information-theory-entropy-cross-entropy-and-kl-divergence) |
-| Convolution, transposed convolution | [Section 6](#6-a-vae-variant-the-convolutional-vae), [Section 7](#7-vq-vae-discrete-latents) | [The neural network basics post, Section 8](/deep-learning/en/nn-basics/#8-convolutional-neural-networks) |
+| AutoEncoder | [Section 1](#1-background-the-gaps-in-the-latent-space) | [The neural network basics post, Section 12.1](/deep-learning/en/nn-basics/#121-autoencoder) |
+| Jensen's inequality, ELBO | [Section 4.1](#41-deriving-the-vae-and-the-evidence-lower-bound-elbo) | [The math foundations post, Section 9](/deep-learning/en/math-foundation/#9-jensens-inequality-and-the-elbo) |
+| Gaussian distribution, KL divergence, KL between two Gaussians | [Section 1](#1-background-the-gaps-in-the-latent-space), [Section 4.2](#42-computing-the-vae-loss) | [The math foundations post, Section 7](/deep-learning/en/math-foundation/#7-information-theory-entropy-cross-entropy-and-kl-divergence) |
+| Convolution, transposed convolution | [Section 6](#6-a-vae-variant-the-convolutional-vae), [Section 7](#7-vq-vae-discrete-latents) | [The neural network basics post, Section 9](/deep-learning/en/nn-basics/#9-convolutional-neural-networks) |
 
 ## 1. Background: the gaps in the latent space
 
 A generative model tries to learn the distribution of its training data and then sample from it to get new data (see [the generative models overview](/deep-learning/en/generative-models/)): images that are not in the training set but look just as real as the ones that are. A distribution like "all real faces" is extremely complex, and we do not know how to sample from it directly; sampling from a simple distribution such as the standard normal, on the other hand, is easy. So an ideal generator works like this: **draw a few simple random numbers, pass them through a network, and get an image**. VAE is one way to train such a network.
 
-A natural starting point is the AutoEncoder (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)): the Encoder compresses the input into a much shorter vector, called the latent (latent variable) or latent code, and the Decoder reconstructs the input from the latent; the only training objective is that the reconstruction be close to the original. A 28×28 image has 784 pixels, while the latent often has only a few dozen dimensions or even 2, so the network cannot simply copy its input and has to learn to squeeze the most important information into the latent. Seen this way, the Decoder already looks a lot like a generator: give it a latent and it draws an image. So can we fill in an arbitrary latent and have it draw a new image? [Section 5.4 of the generative models overview](/deep-learning/en/generative-models/#54-why-a-plain-autoencoder-cannot-generate-directly) briefly explains why not; below, two more concrete sets of examples show where the problem lies and what kind of latent VAE wants.
+A natural starting point is the AutoEncoder (see [the neural network basics post, Section 12.1](/deep-learning/en/nn-basics/#121-autoencoder)): the Encoder compresses the input into a much shorter vector, called the latent (latent variable) or latent code, and the Decoder reconstructs the input from the latent; the only training objective is that the reconstruction be close to the original. A 28×28 image has 784 pixels, while the latent often has only a few dozen dimensions or even 2, so the network cannot simply copy its input and has to learn to squeeze the most important information into the latent. Seen this way, the Decoder already looks a lot like a generator: give it a latent and it draws an image. So can we fill in an arbitrary latent and have it draw a new image? [Section 5.4 of the generative models overview](/deep-learning/en/generative-models/#54-why-a-plain-autoencoder-cannot-generate-directly) briefly explains why not; below, two more concrete sets of examples show where the problem lies and what kind of latent VAE wants.
 
 **Represent an attribute with a distribution rather than a single value** [[9]](#ref-9). An "ideal" latent code would represent the core attributes of an image, with each value corresponding to one attribute, for example smile, skin tone, gender, beard, glasses and hair color, and the Decoder would reconstruct the image from these attribute values:
 
@@ -130,7 +130,7 @@ A latent code that lands in a gap is likely to be decoded into something strange
 <figcaption>Two-dimensional latents of MNIST, with color showing the class. Left (Good): the classes sit next to each other and together cover a circular region continuously. Right (Bad): the classes are scattered in different directions with gaps between them. Source: <a href="#ref-10">[10]</a>.</figcaption>
 </figure>
 
-So VAE has to achieve two things at once: the latent code must reconstruct the input (a plain AutoEncoder already does this), and the distribution of the latent must follow a prior, for example the standard normal distribution $$\mathcal N(0, I)$$. To get there, VAE makes two changes, one for each of the two difficulties above: the Encoder outputs a distribution for each image (written $$q_\phi(z \mid x)$$ later on) instead of a point, which is the "range" of the smile example earlier; and training adds a KL-divergence term (a measure of how far apart two distributions are, see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence)) that pulls all these distributions toward the same prior. The first change alone is not enough: the Encoder could simply place the distributions of different images far apart and shrink their variances, so that they degenerate back into isolated points. The two requirements pull against each other: reconstruction wants different images encoded to different places, otherwise the Decoder cannot tell them apart; the KL term wants every distribution close to $$\mathcal N(0, I)$$. The compromise is that the distributions of different images overlap and together cover the high-probability region of the prior, so the gaps are filled. The figure below compares the two with a one-dimensional latent:
+So VAE has to achieve two things at once: the latent code must reconstruct the input (a plain AutoEncoder already does this), and the distribution of the latent must follow a prior, for example the standard normal distribution $$\mathcal N(0, I)$$. To get there, VAE makes two changes, one for each of the two difficulties above: the Encoder outputs a distribution for each image (written $$q_\phi(z \mid x)$$ later on) instead of a point, which is the "range" of the smile example earlier; and training adds a KL-divergence term (a measure of how far apart two distributions are, see [the math foundations post, Section 7.2](/deep-learning/en/math-foundation/#72-kl-divergence)) that pulls all these distributions toward the same prior. The first change alone is not enough: the Encoder could simply place the distributions of different images far apart and shrink their variances, so that they degenerate back into isolated points. The two requirements pull against each other: reconstruction wants different images encoded to different places, otherwise the Decoder cannot tell them apart; the KL term wants every distribution close to $$\mathcal N(0, I)$$. The compromise is that the distributions of different images overlap and together cover the high-probability region of the prior, so the gaps are filled. The figure below compares the two with a one-dimensional latent:
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 300" role="img" aria-label="One-dimensional latents of an AutoEncoder and a VAE compared">
@@ -224,7 +224,7 @@ $$
 
 An integral is needed because we observe only $$X$$ and do not know $$Z$$, so we have to integrate (marginalize) over all possible $$z$$. The second equality is the product rule of probability, $$P(X, z) = P(z)\,P(X \mid z)$$.
 
-The problem is that, although we have assumed $$P(Z)$$ is Gaussian and can compute $$P(X \mid z;\theta)$$ with the Decoder, **this integral cannot be computed**: $$z$$ is a continuous high-dimensional variable, and we cannot enumerate all of its values. Even if we approximate it with Monte Carlo (see [the math foundations post, Section 3.4](/deep-learning/en/math-foundation/#34-monte-carlo-estimation)) by drawing many $$z$$ from $$P(Z)$$, for the great majority of $$z$$ the value $$P(X \mid z)$$ is almost 0 (an image decoded from a random $$z$$ has almost nothing to do with the given $$X$$), and the number of samples needed is unacceptably large.
+The problem is that, although we have assumed $$P(Z)$$ is Gaussian and can compute $$P(X \mid z;\theta)$$ with the Decoder, **this integral cannot be computed**: $$z$$ is a continuous high-dimensional variable, and we cannot enumerate all of its values. Even if we approximate it with Monte Carlo (see [the math foundations post, Section 4.4](/deep-learning/en/math-foundation/#44-monte-carlo-estimation)) by drawing many $$z$$ from $$P(Z)$$, for the great majority of $$z$$ the value $$P(X \mid z)$$ is almost 0 (an image decoded from a random $$z$$ has almost nothing to do with the given $$X$$), and the number of samples needed is unacceptably large.
 
 Take another approach and use Bayes' formula:
 
@@ -247,7 +247,7 @@ With this Encoder we can write down a **lower bound** of $$\log P(X)$$ that can 
 
 ### 4.1 Deriving the VAE and the evidence lower bound ELBO
 
-This derivation mainly follows [[6]](#ref-6); you can also compare it with Section 2 of [[1]](#ref-1) and with [[2]](#ref-2). [The math foundations post, Section 8.2](/deep-learning/en/math-foundation/#82-the-evidence-lower-bound-elbo) derived the ELBO for an arbitrary $$q(z)$$ (Eqs. (28) and (29)); here we derive it in full in the VAE's notation and explain what each of the two decompositions means.
+This derivation mainly follows [[6]](#ref-6); you can also compare it with Section 2 of [[1]](#ref-1) and with [[2]](#ref-2). [The math foundations post, Section 9.2](/deep-learning/en/math-foundation/#92-the-evidence-lower-bound-elbo) derived the ELBO for an arbitrary $$q(z)$$ (Eqs. (28) and (29)); here we derive it in full in the VAE's notation and explain what each of the two decompositions means.
 
 Given a set of observed data $$\mathcal{D}$$, we want to maximize their probability. The VAE encodes $$x$$ into a latent variable $$z$$ and reconstructs $$x$$ from $$z$$. The probability of $$x$$ is the integral of the joint distribution $$p(x, z)$$ over all $$z$$:
 
@@ -260,7 +260,7 @@ The notation follows [Section 2](#2-notation):
 - The Decoder's parameters are $$\theta$$. The Decoder decodes from $$z$$ to $$x$$, which corresponds to the likelihood $$p_\theta(x \mid z)$$;
 - The Encoder's parameters are $$\phi$$. The Encoder encodes from $$x$$ to $$z$$, which corresponds to the approximate posterior $$q_\phi(z \mid x)$$.
 
-By maximum likelihood (see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation)), the model parameters can be found by **maximizing the probability of the observed samples**. If both $$x$$ and $$z$$ could be observed, that is, the dataset were $$\mathcal{D}=\{(z^{(1)},x^{(1)}),\cdots,(z^{(N)},x^{(N)})\}$$, the objective to maximize would be
+By maximum likelihood (see [the math foundations post, Section 8](/deep-learning/en/math-foundation/#8-maximum-likelihood-estimation)), the model parameters can be found by **maximizing the probability of the observed samples**. If both $$x$$ and $$z$$ could be observed, that is, the dataset were $$\mathcal{D}=\{(z^{(1)},x^{(1)}),\cdots,(z^{(N)},x^{(N)})\}$$, the objective to maximize would be
 
 $$
 \ell(\theta;\mathcal{D}) = \sum_{i=1}^{N} \log p_{\theta}(x^{(i)},z^{(i)})
@@ -291,7 +291,7 @@ $$
 \end{aligned}
 $$
 
-Line 5 uses Jensen's inequality (Eq. (27) of [the math foundations post, Section 8.1](/deep-learning/en/math-foundation/#81-jensens-inequality)): $$\log$$ is a concave function, so for any positive random variable $$Y$$ we have $$\log \mathbb{E}[Y] \ge \mathbb{E}[\log Y]$$, and here $$Y = p_\theta(x, z) / q_\phi(z \mid x)$$. Writing the result in the form of expectations:
+Line 5 uses Jensen's inequality (Eq. (27) of [the math foundations post, Section 9.1](/deep-learning/en/math-foundation/#91-jensens-inequality)): $$\log$$ is a concave function, so for any positive random variable $$Y$$ we have $$\log \mathbb{E}[Y] \ge \mathbb{E}[\log Y]$$, and here $$Y = p_\theta(x, z) / q_\phi(z \mid x)$$. Writing the result in the form of expectations:
 
 <span id="eq-vae-2"></span>
 
@@ -319,7 +319,7 @@ $$
 \end{aligned}
 $$
 
-The second term in the second line applies the definition of the KL divergence, $$\mathrm{KL}(q \Vert p) = \mathbb{E}_{q}[\log q - \log p]$$ (Eq. (20) of [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence)); what is inside the braces is $$\mathbb{E}_q[\log p - \log q]$$, which differs by exactly a minus sign. Rearranging:
+The second term in the second line applies the definition of the KL divergence, $$\mathrm{KL}(q \Vert p) = \mathbb{E}_{q}[\log q - \log p]$$ (Eq. (20) of [the math foundations post, Section 7.2](/deep-learning/en/math-foundation/#72-kl-divergence)); what is inside the braces is $$\mathbb{E}_q[\log p - \log q]$$, which differs by exactly a minus sign. Rearranging:
 
 $$
 \underbrace{ \ell(\theta;x)  }_{\text{log-likelihood (evidence)}}= \underbrace{ \mathrm{ELBO} }_{\text{evidence lower bound}}+  \underbrace{  \mathrm{KL}\big(q_{\phi}(z \mid x)\,\Vert\, p_{\theta}( z \mid x )\big)}_{\ge\ 0}
@@ -361,7 +361,7 @@ $$
 
 Here $$\mu_x$$ is the mean parameter of $$x$$, and $$\mu_\theta(z)$$ is the mapping from $$z$$ to $$\mu_x$$. (In the first CS231n figure of [Section 4.5](#45-reparameterization), the Decoder outputs both $$\mu_{x \mid z}$$ and $$\Sigma_{x \mid z}$$, which is the more general form; in practice almost everyone outputs only the mean.) Maximizing $$\log p_\theta(x \mid z)$$ is therefore the same as making the Decoder's output, the mean $$\hat{x}$$, close to the actual observation $$x$$, that is, minimizing a reconstruction loss.
 
-The concrete form of the reconstruction loss depends on the assumed likelihood distribution. Let $$\hat{x}$$ be the Decoder's output, $$x$$ the observation, and $$x_i$$ the $$i$$-th pixel. The VAE paper [[1]](#ref-1) gives two common forms (consistent with the table at the end of [the math foundations post, Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation)):
+The concrete form of the reconstruction loss depends on the assumed likelihood distribution. Let $$\hat{x}$$ be the Decoder's output, $$x$$ the observation, and $$x_i$$ the $$i$$-th pixel. The VAE paper [[1]](#ref-1) gives two common forms (consistent with the table at the end of [the math foundations post, Section 8](/deep-learning/en/math-foundation/#8-maximum-likelihood-estimation)):
 
 (1) If $$x$$ is binary data (for example a binary image), the Decoder is usually designed as an MLP + Sigmoid. The Sigmoid restricts every output value $$\hat{x}_i$$ to $$[0,1]$$, meaning "the probability that the $$i$$-th pixel is 1". We can then take $$p_\theta(x \mid z)$$ to be a **multivariate Bernoulli distribution** [[14]](#ref-14), with the pixels independent of each other:
 
@@ -375,7 +375,7 @@ $$
 \log p_\theta(x \mid z)=\sum_i \Big[ x_i \log \hat{x}_i + (1-x_i) \log (1-\hat{x}_i) \Big]
 $$
 
-This is exactly the **negative of the binary cross-entropy (BCE, see [the neural network basics post, Section 3.2](/deep-learning/en/nn-basics/#32-cross-entropy-and-one-hot)) summed over all pixels**. Maximizing this term is therefore the same as minimizing the BCE. For the definition of BCE see the PyTorch documentation [BCELoss](https://pytorch.org/docs/stable/generated/torch.nn.BCELoss.html).
+This is exactly the **negative of the binary cross-entropy (BCE, see [the neural network basics post, Section 4.2](/deep-learning/en/nn-basics/#42-cross-entropy-and-one-hot)) summed over all pixels**. Maximizing this term is therefore the same as minimizing the BCE. For the definition of BCE see the PyTorch documentation [BCELoss](https://pytorch.org/docs/stable/generated/torch.nn.BCELoss.html).
 
 The pixels of MNIST and FashionMNIST are actually gray values in $$[0,1]$$, not strictly 0 or 1. In practice BCE is used all the same, treating the gray values as "soft labels", and it works very well; strictly speaking, though, it is then no longer a normalized probability distribution, and for a rigorous treatment see the continuous Bernoulli [[14]](#ref-14).
 
@@ -401,7 +401,7 @@ The second term, $$\mathrm{KL}(q_{\phi}(z \mid x)\Vert p(z))$$, is the KL diverg
 
 In a plain AutoEncoder, $$z$$ is a deterministic value, and the Encoder outputs the value of $$z$$ directly. In a VAE, $$z$$ is a random variable: the Encoder does not output $$z$$ directly but the mean and variance of the distribution of $$z$$, and $$z$$ is then sampled from this distribution.
 
-The KL between two Gaussians has a closed form, derived in [the math foundations post, Section 6.4](/deep-learning/en/math-foundation/#64-kl-between-two-gaussians). Substituting $$q_\phi(z \mid x) = \mathcal{N} (\mu_z,\Sigma_z)$$ as the first distribution and $$p(z) = \mathcal{N} (0,I)$$ as the second into its multidimensional formula (Eq. (22)) [[13]](#ref-13):
+The KL between two Gaussians has a closed form, derived in [the math foundations post, Section 7.4](/deep-learning/en/math-foundation/#74-kl-between-two-gaussians). Substituting $$q_\phi(z \mid x) = \mathcal{N} (\mu_z,\Sigma_z)$$ as the first distribution and $$p(z) = \mathcal{N} (0,I)$$ as the second into its multidimensional formula (Eq. (22)) [[13]](#ref-13):
 
 $$
 \mathrm{KL}\big(q_{\phi}(z \mid x)\,\Vert\, p(z)\big) = \frac{1}{2} \left( - \log \lvert\Sigma_z\rvert -d + \operatorname{tr}(\Sigma_z) + \mu_z^\top\mu_z \right)
@@ -470,7 +470,7 @@ The official PyTorch example [[15]](#ref-15) also sums over the batch (without d
 
 ### 4.4 Worked example: the KL term for one image
 
-The KL term in [Eq. (5)](#eq-vae-5) is the KL divergence from each image's code distribution $$\mathcal N(\mu, \sigma^2)$$ to the prior. Take the one-dimensional case and use the one-dimensional formula of [Section 4.2](#42-computing-the-vae-loss) (which is Eq. (23) of [the math foundations post, Section 6.4](/deep-learning/en/math-foundation/#64-kl-between-two-gaussians) with $$d = 1$$, where $$\log$$ is the natural logarithm):
+The KL term in [Eq. (5)](#eq-vae-5) is the KL divergence from each image's code distribution $$\mathcal N(\mu, \sigma^2)$$ to the prior. Take the one-dimensional case and use the one-dimensional formula of [Section 4.2](#42-computing-the-vae-loss) (which is Eq. (23) of [the math foundations post, Section 7.4](/deep-learning/en/math-foundation/#74-kl-between-two-gaussians) with $$d = 1$$, where $$\log$$ is the natural logarithm):
 
 $$
 \mathrm{KL}\big(\mathcal N(\mu, \sigma^2)\,\Vert\,\mathcal N(0, 1)\big) = \tfrac12\big(\mu^2 + \sigma^2 - 1 - \log\sigma^2\big)
@@ -496,7 +496,7 @@ The flow of the VAE's Encoder + Decoder in code is:
 <figcaption>The forward pass of a VAE (bottom to top). The Encoder q<sub>φ</sub>(z | x) outputs the mean μ<sub>z|x</sub> and covariance Σ<sub>z|x</sub>, and z is sampled from this Gaussian; the Decoder p<sub>θ</sub>(x | z) outputs μ<sub>x|z</sub> and Σ<sub>x|z</sub> (in practice usually only the mean). Source: CS231n slides <a href="#ref-3">[3]</a>.</figcaption>
 </figure>
 
-There is a problem here: $$z$$ is obtained by **randomly sampling** from $$q_\phi(z \mid x)$$, and the "sampling" operation is not differentiable with respect to the distribution's parameters $$\mu, \sigma$$. The implementation requires every step to be differentiable so that backpropagation works (see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd)) and the gradient of the reconstruction loss can be passed back to the Encoder.
+There is a problem here: $$z$$ is obtained by **randomly sampling** from $$q_\phi(z \mid x)$$, and the "sampling" operation is not differentiable with respect to the distribution's parameters $$\mu, \sigma$$. The implementation requires every step to be differentiable so that backpropagation works (see [the neural network basics post, Section 5](/deep-learning/en/nn-basics/#5-backpropagation-and-autograd)) and the gradient of the reconstruction loss can be passed back to the Encoder.
 
 The VAE solves this with the reparameterization trick, which uses a property of the Gaussian distribution [[1]](#ref-1):
 
@@ -622,7 +622,7 @@ A few points to note:
 
 ### 5.3 Full training and generation
 
-Below we train this VAE on FashionMNIST. The only difference from [Section 5.2](#52-core-code) is that the Decoder returns logits (without the sigmoid, see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax)) and the loss uses `binary_cross_entropy_with_logits`, which is numerically more stable (when the sigmoid output is close to 0 or 1, the $$\log$$ inside `binary_cross_entropy` can easily overflow):
+Below we train this VAE on FashionMNIST. The only difference from [Section 5.2](#52-core-code) is that the Decoder returns logits (without the sigmoid, see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#41-logits-and-softmax)) and the loss uses `binary_cross_entropy_with_logits`, which is numerically more stable (when the sigmoid output is close to 0 or 1, the $$\log$$ inside `binary_cross_entropy` can easily overflow):
 
 ```python
 def vae_loss(logits, x, mu, logvar):
@@ -703,7 +703,7 @@ Finally, setting the latent dimension to $$d = 2$$ lets us plot the latent space
 
 ## 6. A VAE variant: the convolutional VAE
 
-A convolutional VAE (Conv-VAE) is built very much like the plain VAE [[16]](#ref-16); the only difference is that it is designed specifically for images: the MLPs in the Encoder are replaced by convolutional layers, and the MLPs in the Decoder are replaced by transposed convolution layers (also called deconvolution, see [the neural network basics post, Section 8.3](/deep-learning/en/nn-basics/#83-transposed-convolution)). Everything else stays the same, for example the loss computation, the latent code dimension and reparameterization.
+A convolutional VAE (Conv-VAE) is built very much like the plain VAE [[16]](#ref-16); the only difference is that it is designed specifically for images: the MLPs in the Encoder are replaced by convolutional layers, and the MLPs in the Decoder are replaced by transposed convolution layers (also called deconvolution, see [the neural network basics post, Section 9.3](/deep-learning/en/nn-basics/#93-transposed-convolution)). Everything else stays the same, for example the loss computation, the latent code dimension and reparameterization.
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/conv-autoencoder.png" alt="Structure of a convolutional autoencoder">
@@ -937,7 +937,7 @@ rec = F.binary_cross_entropy_with_logits(logits, x, reduction="sum") / len(x)
 loss = rec + 784 * vq_loss
 ```
 
-The structure matches the paper: two stride-2 convolutions, two residual blocks (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#9-residual-connections)), and a symmetric Decoder; the codebook size $$K$$ and the codeword dimension $$D$$ are both far smaller than the ImageNet setting in the paper ($$K = 512$$), because FashionMNIST is much simpler.
+The structure matches the paper: two stride-2 convolutions, two residual blocks (see [the neural network basics post, Section 10](/deep-learning/en/nn-basics/#10-residual-connections)), and a symmetric Decoder; the codebook size $$K$$ and the codeword dimension $$D$$ are both far smaller than the ImageNet setting in the paper ($$K = 512$$), because FashionMNIST is much simpler.
 
 > **Pitfalls**
 >
@@ -945,7 +945,7 @@ The structure matches the paper: two stride-2 convolutions, two residual blocks 
 > 2. **Write the straight-through estimator as `z_e + (z_q - z_e).detach()`.** Writing `z_q.detach()` means the Encoder receives no reconstruction gradient at all; using `z_q` directly makes the gradient stop at the codebook (the gradient of `e[idx]` goes only to the codebook), so the Encoder again learns nothing from the reconstruction.
 > 3. **`permute` first, then `reshape`.** `z_e` is `[B, D, H, W]`; first move $$D$$ to the last dimension so that there is "one $$D$$-dimensional vector per position"; a direct `view(-1, D)` mixes the channels of different positions, raising no error but giving wrong results.
 > 4. **The scales of the loss terms must match.** `F.mse_loss` averages over all elements by default, while the reconstruction loss is summed over pixels. The ratio between the two changes the effective weights of the commitment and codebook losses, for the same reason as in [Section 4.3](#43-the-final-form-of-the-vae-loss). This post multiplies the VQ term by 784 to align it with the "per image" scale; you can also use means for everything, as long as the ratio stays consistent.
-> 5. **Watch the codebook utilization.** Some codewords may never be chosen (dead codes); they receive no gradient from the codebook loss and are never updated. During training, monitor how many codewords are used and the perplexity ([Section 7.5](#75-experiment); see [the LLM basics post, Section 3.2](/deep-learning/llm-basics/#32-训练目标交叉熵和困惑度)). When utilization is too low, you can update the codebook with EMA (see [the neural network basics post, Section 6.3](/deep-learning/en/nn-basics/#63-ema-a-moving-average-of-the-parameters)), or reset long-unused codewords to random $$z_e$$ ([Section 7.6](#76-common-improvements)).
+> 5. **Watch the codebook utilization.** Some codewords may never be chosen (dead codes); they receive no gradient from the codebook loss and are never updated. During training, monitor how many codewords are used and the perplexity ([Section 7.5](#75-experiment); see [the LLM basics post, Section 3.2](/deep-learning/llm-basics/#32-训练目标交叉熵和困惑度)). When utilization is too low, you can update the codebook with EMA (see [the neural network basics post, Section 7.3](/deep-learning/en/nn-basics/#73-ema-a-moving-average-of-the-parameters)), or reset long-unused codewords to random $$z_e$$ ([Section 7.6](#76-common-improvements)).
 > 6. **The scale of the codebook initialization.** If the codewords are initialized too far from the distribution of $$z_e$$, all positions will choose the same one or two codewords at the start. The paper and most implementations initialize with a very small uniform distribution; you can also initialize with k-means on the $$z_e$$ of the first batch.
 
 ### 7.4 Stage 2: learning the prior
@@ -956,7 +956,7 @@ $$
 p(k_1, \dots, k_{N}) = \prod_{n=1}^{N} p(k_n \mid k_1, \dots, k_{n-1})
 $$
 
-That is, the grid is unrolled in raster order (left to right, top to bottom) into a sequence of length 49; at each step the model predicts the categorical distribution of the next token from the preceding tokens, and it is trained with cross-entropy (see [the neural network basics post, Section 3.2](/deep-learning/en/nn-basics/#32-cross-entropy-and-one-hot)), exactly like a language model. The paper [[17]](#ref-17) used PixelCNN, and later work mostly uses Transformers. At generation time:
+That is, the grid is unrolled in raster order (left to right, top to bottom) into a sequence of length 49; at each step the model predicts the categorical distribution of the next token from the preceding tokens, and it is trained with cross-entropy (see [the neural network basics post, Section 4.2](/deep-learning/en/nn-basics/#42-cross-entropy-and-one-hot)), exactly like a language model. The paper [[17]](#ref-17) used PixelCNN, and later work mostly uses Transformers. At generation time:
 
 1. Sample the 49 indices one by one with the autoregressive model;
 2. Look up the codebook to get $$z_q$$;
@@ -1101,7 +1101,7 @@ MAGVIT-v2 [[20]](#ref-20) summarizes visual tokenizers within the VQ-VAE framewo
 ## 10. Self-check
 
 1. Why can't a plain AutoEncoder generate by sampling directly from the latent space? Which loss term of the VAE solves this problem?
-2. Why can't $$p_\theta(x) = \int p(z)\,p_\theta(x \mid z)\,dz$$ be computed? Why can't we simply sample from $$p(z)$$ and do Monte Carlo (see [the math foundations post, Section 3.4](/deep-learning/en/math-foundation/#34-monte-carlo-estimation))?
+2. Why can't $$p_\theta(x) = \int p(z)\,p_\theta(x \mid z)\,dz$$ be computed? Why can't we simply sample from $$p(z)$$ and do Monte Carlo (see [the math foundations post, Section 4.4](/deep-learning/en/math-foundation/#44-monte-carlo-estimation))?
 3. Write down the difference between $$\log p_\theta(x)$$ and the ELBO. When is the lower bound tight?
 4. In [Section 4.4](#44-worked-example-the-kl-term-for-one-image), what is the KL for $$\mu = 1$$, $$\sigma = 0.5$$? And for $$\mu = 0$$, $$\sigma = 1$$? What is the problem with the latter?
 5. Why does reparameterization let the gradient flow back to the Encoder?

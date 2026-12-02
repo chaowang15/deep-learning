@@ -69,9 +69,9 @@ Suggested reading order: read [[2]](#ref-2) first for FID, then [[5]](#ref-5) fo
 
 ### Prerequisites
 
-- **Expectation, covariance and the Gaussian distribution**: see [the math foundations post, Section 3](/deep-learning/en/math-foundation/#3-expectation-variance-and-covariance) and [Section 4](/deep-learning/en/math-foundation/#4-the-gaussian-distribution).
-- **KL divergence**: see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence).
-- **Softmax and classifiers**: see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax).
+- **Expectation, covariance and the Gaussian distribution**: see [the math foundations post, Section 4](/deep-learning/en/math-foundation/#4-expectation-variance-and-covariance) and [Section 5](/deep-learning/en/math-foundation/#5-the-gaussian-distribution).
+- **KL divergence**: see [the math foundations post, Section 7.2](/deep-learning/en/math-foundation/#72-kl-divergence).
+- **Softmax and classifiers**: see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#41-logits-and-softmax).
 - **Wasserstein distance**: the minimum cost of "moving" one distribution into another; see [the GAN post, Section 5.2](/deep-learning/en/generative-models-2-gan/#52-wgan-and-wgan-gp).
 - **CLIP**: a dual encoder that maps images and text into the same vector space; see [the ViT and CLIP post, Section 4](/deep-learning/en/vit-clip/#4-clip).
 
@@ -84,7 +84,7 @@ A classifier has a ground truth: compute accuracy on a test set and you are done
 - **Quality (fidelity)**: every generated image looks real;
 - **Diversity**: taken together, the generated images cover the variety of the real data instead of producing only a few kinds.
 
-Another route is to compute the likelihood the model assigns to a test set (see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation)); the ELBO of a VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#4-the-vae-derivation)) is compared this way. But a GAN has no likelihood. A diffusion model's likelihood can be computed (see [the score SDE post](/deep-learning/en/score-sde/)), yet a high likelihood does not mean good-looking samples: the likelihood is dominated by pixel-level details the human eye does not care about. So in practice we compare samples directly.
+Another route is to compute the likelihood the model assigns to a test set (see [the math foundations post, Section 8](/deep-learning/en/math-foundation/#8-maximum-likelihood-estimation)); the ELBO of a VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#4-the-vae-derivation)) is compared this way. But a GAN has no likelihood. A diffusion model's likelihood can be computed (see [the score SDE post](/deep-learning/en/score-sde/)), yet a high likelihood does not mean good-looking samples: the likelihood is dominated by pixel-level details the human eye does not care about. So in practice we compare samples directly.
 
 <figure class="lm-fig">
 <svg viewBox="0 0 780 235" xmlns="http://www.w3.org/2000/svg">

@@ -55,9 +55,9 @@ ChatGPT、Claude、Llama 这些 LLM（large language model，大语言模型）�
 ### 前置知识
 
 - **Transformer**：自注意力、多头注意力、编码器和解码器、训练时的掩码。见 [Transformer 篇第 3 节](/deep-learning/transformer-study/#3-transformer-框架和流程)。本文用到的是其中的**解码器**部分（[第 3.8 节](/deep-learning/transformer-study/#38-decoder-全流程)）。
-- **交叉熵与 softmax**：分类网络输出 logits，经过 softmax 得到概率，用交叉熵训练。见 [神经网络基础第 3 节](/deep-learning/nn-basics/#3-输出层与损失函数)。
-- **最大似然、熵与 KL 散度**：见 [数学基础第 6 节](/deep-learning/math-foundation/#6-信息论熵交叉熵与-kl-散度)、[第 7 节](/deep-learning/math-foundation/#7-最大似然估计)。
-- **残差连接、LayerNorm、AdamW**：见 [神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)、[第 10 节](/deep-learning/nn-basics/#10-归一化)、[第 6 节](/deep-learning/nn-basics/#6-优化器与学习率)。
+- **交叉熵与 softmax**：分类网络输出 logits，经过 softmax 得到概率，用交叉熵训练。见 [神经网络基础第 4 节](/deep-learning/nn-basics/#4-输出层与损失函数)。
+- **最大似然、熵与 KL 散度**：见 [数学基础第 7 节](/deep-learning/math-foundation/#7-信息论熵交叉熵与-kl-散度)、[第 8 节](/deep-learning/math-foundation/#8-最大似然估计)。
+- **残差连接、LayerNorm、AdamW**：见 [神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)、[第 11 节](/deep-learning/nn-basics/#11-归一化)、[第 7 节](/deep-learning/nn-basics/#7-优化器与学习率)。
 
 ## 1. 背景
 
@@ -148,7 +148,7 @@ p_\theta(x_1, \dots, x_T) = \prod_{t=1}^{T} p_\theta(x_t \mid x_{<t})
 \tag{1}
 $$
 
-这一步没有任何近似，任何序列分布都可以这样分解。模型的设计只决定条件概率 $$p_\theta(x_t \mid x_{<t})$$ 怎样计算：n-gram 只看最近 $$n-1$$ 个 token，RNN（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-rnn)）把前文压成一个固定长度的向量，Transformer 直接对前文的所有 token 做注意力。
+这一步没有任何近似，任何序列分布都可以这样分解。模型的设计只决定条件概率 $$p_\theta(x_t \mid x_{<t})$$ 怎样计算：n-gram 只看最近 $$n-1$$ 个 token，RNN（见[神经网络基础第 13.2 节](/deep-learning/nn-basics/#132-rnn)）把前文压成一个固定长度的向量，Transformer 直接对前文的所有 token 做注意力。
 
 ### 3.2 训练目标：交叉熵和困惑度
 
@@ -416,13 +416,13 @@ $$
 这里的 $$x$$ 是残差流，形状 $$[B, T, d]$$（不带下标，和 token $$x_t$$ 区分）。
 
 - **注意力**：$$h$$ 个头，每头维度 $$d_h = d/h$$，带因果掩码；
-- **MLP**：$$d \to 4d \to d$$，激活函数是 GELU（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-常用激活函数)）；
+- **MLP**：$$d \to 4d \to d$$，激活函数是 GELU（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)）；
 - 所有 block 之后再接一个 LayerNorm，然后是输出层（LM head）：$$z = \mathrm{LN}_f(x)\,W_E^\top$$，把隐藏向量映射成 $$V$$ 维的 logits。
 
 **为什么是 pre-LN 而不是 post-LN。** 原始 Transformer 是 post-LN：先相加再归一化，$$x \leftarrow \mathrm{LN}\big(x + \mathrm{Attn}(x)\big)$$。两者的区别在残差路径上有没有 LayerNorm：
 
 - **post-LN**：每个 block 的输出都要再过一次 LayerNorm，从第 1 层到第 $$L$$ 层，信号和反向传播的梯度要连续穿过 $$L$$ 个 LayerNorm。层数一多，靠近输入的层梯度很小，训练初期很不稳定，必须用学习率预热（warmup）小心地起步，否则损失会发散。
-- **pre-LN**：LayerNorm 只作用在送进子层的那一支上，残差路径本身是 $$x^{(L)} = x^{(0)} + \sum_\ell f_\ell(\cdot)$$ 这样的纯加法。对 $$x^{(0)}$$ 求导时恒有一项单位矩阵，梯度可以不衰减地直达底层（残差连接的这一性质见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)）。代价是残差流的数值会随层数逐渐变大，所以在所有 block 之后要补一个最终的 LayerNorm $$\mathrm{LN}_f$$。
+- **pre-LN**：LayerNorm 只作用在送进子层的那一支上，残差路径本身是 $$x^{(L)} = x^{(0)} + \sum_\ell f_\ell(\cdot)$$ 这样的纯加法。对 $$x^{(0)}$$ 求导时恒有一项单位矩阵，梯度可以不衰减地直达底层（残差连接的这一性质见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)）。代价是残差流的数值会随层数逐渐变大，所以在所有 block 之后要补一个最终的 LayerNorm $$\mathrm{LN}_f$$。
 
 GPT-2 起几乎所有 LLM 都用 pre-LN，因为它在几十上百层时依然好训练。
 
@@ -452,7 +452,7 @@ $$
 | 最终 LayerNorm | 1,536 |
 | **合计** | **124,439,808** |
 
-这就是“GPT-2 124M”的来历。用 100 亿个 token 训练它，$$N$$ 取含 embedding 的总参数量，计算量约 $$6 \times 1.24\times10^8 \times 10^{10} \approx 7.5 \times 10^{18}$$ FLOPs；一张 A100 的 BF16（见[大规模训练篇第 2.2 节](/deep-learning/large-scale-training/#22-混合精度)）峰值约 $$3\times10^{14}$$ FLOPs/s，按 40% 的利用率算约 17 小时。
+这就是“GPT-2 124M”的来历。用 100 亿个 token 训练它，$$N$$ 取含 embedding 的总参数量，计算量约 $$6 \times 1.24\times10^8 \times 10^{10} \approx 7.5 \times 10^{18}$$ FLOPs；一张 A100 的 BF16（见[大规模训练篇第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)）峰值约 $$3\times10^{14}$$ FLOPs/s，按 40% 的利用率算约 17 小时。
 
 ### 5.5 GPT 系列的规模
 
@@ -492,7 +492,7 @@ def generate(model, idx, max_new_tokens, temperature=1.0, top_k=None, top_p=None
     return idx
 ```
 
-每生成一个 token 都要把整段前文重新算一遍，大部分计算是重复的。实际系统用 **KV Cache** 把前文的 K、V 存下来，每步只算新 token，原理和实现见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)，显存和系统层面的优化见[高效推理篇第 2 节](/deep-learning/efficient-inference/#2-kv-cache)。
+每生成一个 token 都要把整段前文重新算一遍，大部分计算是重复的。实际系统用 **KV Cache** 把前文的 K、V 存下来，每步只算新 token，原理和实现见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)，显存和系统层面的优化见[高效推理篇第 3 节](/deep-learning/efficient-inference/#3-kv-cache)。
 
 ### 6.2 贪心和 beam search
 
@@ -622,7 +622,7 @@ $$
 
 - **奖励模型**只学两个回答的分数之差：人只需比较、不必给绝对分数，奖励整体平移也不影响结果。
 - **PPO（见[GRPO 篇第 4 节](/deep-learning/grpo/#4-ppo)）**：奖励对参数不可导，所以用策略梯度**（见[GRPO 篇第 3 节](/deep-learning/grpo/#3-策略梯度)）**，提高得分高于基线的回答的概率、降低低于基线的。基线由一个价值网络估计（来自 actor-critic 方法）；PPO 自己的贡献是**裁剪**，限制每次更新时策略变化的幅度。
-- **KL 项**（KL 散度见[数学基础第 6 节](/deep-learning/math-foundation/#6-信息论熵交叉熵与-kl-散度)）：奖励模型只在训练数据附近可靠，没有约束时策略会钻它的漏洞（如回答越写越长），这叫 **reward hacking**（奖励投机）。
+- **KL 项**（KL 散度见[数学基础第 7 节](/deep-learning/math-foundation/#7-信息论熵交叉熵与-kl-散度)）：奖励模型只在训练数据附近可靠，没有约束时策略会钻它的漏洞（如回答越写越长），这叫 **reward hacking**（奖励投机）。
 
 InstructGPT 的结果是：13 亿参数的 RLHF 模型，人类评估更喜欢它的回答，而不是 1750 亿参数的 GPT-3。
 
@@ -677,7 +677,7 @@ $$
 | BPE-1024，验证 | 3.65 | **2.63** | 2.84 | 3.44 | 3.85 | 4.07 |
 
 1. **上下文越长，训练损失越低，但验证损失先降后升。** 字节级在 $$n = 4$$（看前 3 个字符）时验证最好，BPE 在 $$n = 2$$（看前 1 个 token）时最好。再长的上下文组合在训练集里大多只出现过一两次，模型只是在背训练集，遇到新组合就只能靠平滑猜。这就是 n-gram 的根本限制：**它不能在相似的上下文之间共享统计**。
-2. **BPE 让同样的 $$n$$ 覆盖更长的文本**：一个 BPE token 平均约 2.3 个字符，所以 BPE 的 2-gram 已经和字节级的 4-gram 差不多好。但 BPE 的组合数也多得多，过拟合（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-欠拟合过拟合与泛化)）来得更早。
+2. **BPE 让同样的 $$n$$ 覆盖更长的文本**：一个 BPE token 平均约 2.3 个字符，所以 BPE 的 2-gram 已经和字节级的 4-gram 差不多好。但 BPE 的组合数也多得多，过拟合（见[神经网络基础第 8.1 节](/deep-learning/nn-basics/#81-欠拟合过拟合与泛化)）来得更早。
 3. **最好的 n-gram 是约 2.6 bpc。** [GPT-2 从零实现第 12 节](/deep-learning/gpt2-from-scratch/#12-实验在-tiny-shakespeare-上训练小-gpt)用一个 290 万参数的小 GPT 在同样的数据上训练，验证集降到 2.20 bpc：神经网络把“见过的上下文”推广到“相似的上下文”，这正是 n-gram 做不到的。
 
 ### 9.3 采样
@@ -734,7 +734,7 @@ $$
 6. 统计所有相邻对的出现次数，把最频繁的一对合并成新 token 并记下规则。编码时要按学到的顺序应用合并，否则得到的切分和训练时不一致，同一段文本会被编成模型没见过的 token 序列。
 7. 字节级保证任何文本都能表示，没有未登录词，基础词表只有 256。预切分让合并不跨越词、数字和标点的边界，避免学出 `dog.`、`dog!` 这样的冗余 token。
 8. 数单词中的字母（模型看到的是子词编号，不是字母）；算术（数字被切成长短不一的片段）；非英语的 token 数更多；提示末尾的空格改变切分。
-9. pre-LN 把 LayerNorm 放在子层之前，残差路径是纯粹的恒等映射；post-LN 在残差相加之后归一化。pre-LN 的梯度可以沿恒等路径直接传到底层，深层网络训练更稳定，对学习率预热（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-学习率调度)）的依赖更小。
+9. pre-LN 把 LayerNorm 放在子层之前，残差路径是纯粹的恒等映射；post-LN 在残差相加之后归一化。pre-LN 的梯度可以沿恒等路径直接传到底层，深层网络训练更稳定，对学习率预热（见[神经网络基础第 7.2 节](/deep-learning/nn-basics/#72-学习率调度)）的依赖更小。
 10. 注意力有 $$W_Q, W_K, W_V, W_O$$ 四个 $$d \times d$$ 矩阵，共 $$4d^2$$；MLP 有 $$d \times 4d$$ 和 $$4d \times d$$ 两个矩阵，共 $$8d^2$$。前向每个参数每 token 一次乘加，即 $$2N$$ FLOPs；反向对激活和权重各求一次梯度，约 $$4N$$；合计 $$6N$$ 每 token，乘以 $$D$$。
 11. 温度缩放 logits，控制分布的尖锐程度；top-k 只保留概率最大的 $$k$$ 个；top-p 保留累计概率达到 $$p$$ 的最小集合。top-p 的候选数随分布自适应：分布尖时只留很少几个，分布平时保留更多。
 12. 损失乘以 $$2^{-0.076} \approx 0.95$$，约下降 5%。在对数坐标下幂律是一条直线，用一批小模型拟合出直线，就能在训练大模型之前预测它的损失，从而决定投入多大规模。

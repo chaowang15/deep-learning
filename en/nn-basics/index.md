@@ -338,7 +338,7 @@ $$
 
 Here $$z$$ is the logits of one sample and $$y$$ is its true class index; $$\mathbb{1}[k = y]$$ is the indicator function, equal to 1 when $$k = y$$ and 0 otherwise, which is exactly entry $$k$$ of the one-hot vector; $$\log$$ is the natural logarithm. Only the term with $$k = y$$ in the sum is nonzero, so it simplifies to the form on the far right. The loss of a batch is the average of the losses of its $$B$$ samples.
 
-The closer the probability the model gives to the correct class is to 1, the closer the loss is to 0. It is also the negative log-likelihood under a categorical distribution assumption; see [the math foundations post, Section 6.1](/deep-learning/en/math-foundation/#61-entropy-and-cross-entropy) and [Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation).
+The closer the probability the model gives to the correct class is to 1, the closer the loss is to 0. It is also the negative log-likelihood under a categorical distribution assumption; see [the math foundations post, Section 7.1](/deep-learning/en/math-foundation/#71-entropy-and-cross-entropy) and [Section 8](/deep-learning/en/math-foundation/#8-maximum-likelihood-estimation).
 
 PyTorch's `F.cross_entropy(logits, y)` **takes logits and integer labels** and does `log_softmax` internally; do not apply softmax yourself first and then pass the result in.
 
@@ -545,7 +545,7 @@ print(f"{w.item():.2f} {((w * x - y) ** 2).item():.2f}")   # 1.30 0.16
 **autograd** is the mechanism by which PyTorch performs backpropagation automatically: during the forward computation it records the computation graph, and when `backward()` is called it computes all the gradients along the graph. It does for us everything we did by hand in [Section 5.1](#51-the-computation-graph-and-the-chain-rule) (for how it works see [Section 5.4](#54-implementing-a-minimal-autograd-from-scratch)). The following behaviors are used often in training code:
 
 - Operations involving tensors with `requires_grad=True` are recorded in the computation graph; `loss.backward()` writes the gradients into the `.grad` of every **leaf tensor**. A leaf tensor is a tensor created directly by the user and not obtained from operations on other tensors; the parameters of a model are all leaf tensors.
-- **Gradients accumulate**: if `backward()` is called twice in a row, `.grad` is the sum of the two. This is why `optimizer.zero_grad()` is needed before every training step. The gradient accumulation in [the large-scale training post, Section 2.3](/deep-learning/large-scale-training/#23-梯度累积) makes use of exactly this.
+- **Gradients accumulate**: if `backward()` is called twice in a row, `.grad` is the sum of the two. This is why `optimizer.zero_grad()` is needed before every training step. The gradient accumulation in [the large-scale training post, Section 3.3](/deep-learning/large-scale-training/#33-梯度累积) makes use of exactly this.
 - Operations inside `with torch.no_grad():` do not build a graph; it is used for inference and EMA updates, and saves memory.
 - `x.detach()` returns a tensor that shares data but cuts off the gradient. When training the discriminator of a GAN, calling `detach()` on the generated fake images keeps the discriminator's loss from passing gradients into the generator.
 
@@ -795,7 +795,7 @@ $$
 
 Here $$\lambda$$ is the weight decay coefficient (commonly 0.01 to 0.1), which shrinks the parameters to $$1 - \eta\lambda$$ times their value at each step. For the relation between weight decay and "L2 regularization" see [Section 8.2](#82-regularization-l2-and-l1).
 
-This is now the default optimizer for training Transformers and diffusion models. Adam stores two extra states, $$m$$ and $$v$$, for every parameter, which is the main reason optimizer states take up so much GPU memory for large models ([the large-scale training post, Section 2.1](/deep-learning/large-scale-training/#21-显存账本)).
+This is now the default optimizer for training Transformers and diffusion models. Adam stores two extra states, $$m$$ and $$v$$, for every parameter, which is the main reason optimizer states take up so much GPU memory for large models ([the large-scale training post, Section 3.1](/deep-learning/large-scale-training/#31-显存账本)).
 
 Below we write SGD with momentum and AdamW in NumPy, give the same sequence of random gradients to them and to `torch.optim`, and the parameter trajectories are exactly the same:
 
@@ -1391,7 +1391,7 @@ $$
 
 Here $$x$$ is the input (for example the flattened vector of an image), $$f_\phi$$ is the encoder, and the subscript $$\phi$$ denotes its parameters; $$z$$ is the code, also called the latent; $$g_\theta$$ is the decoder, with parameters $$\theta$$; $$\hat x$$ is the reconstruction; $$\lVert\cdot\rVert^2$$ is the sum of the squared differences of the components. The dimension of the middle $$z$$ is much smaller than that of $$x$$, so the network is forced to learn a compressed representation of the data. It needs no labels, and is a form of unsupervised learning.
 
-**Relation to PCA.** **PCA** (principal component analysis) is a classic linear dimensionality reduction method: it finds the $$k$$ mutually orthogonal directions (principal components) along which the data has the largest variance and projects the data onto them, and it can be computed directly with the singular value decomposition (SVD, see [the math foundations post, Section 11.4](/deep-learning/en/math-foundation/#114-svd-and-low-rank-approximation)) of a matrix. When the encoder and decoder are both **linear layers without activation functions** and the loss is MSE, the subspace spanned by the optimal solution of the autoencoder is the first $$k$$ principal components of PCA, and the reconstruction error is the same as PCA's. With nonlinearity added, the autoencoder can learn curved low-dimensional structure, which PCA cannot.
+**Relation to PCA.** **PCA** (principal component analysis) is a classic linear dimensionality reduction method: it finds the $$k$$ mutually orthogonal directions (principal components) along which the data has the largest variance and projects the data onto them, and it can be computed directly with the singular value decomposition (SVD, see [the math foundations post, Section 12.4](/deep-learning/en/math-foundation/#124-svd-and-low-rank-approximation)) of a matrix. When the encoder and decoder are both **linear layers without activation functions** and the loss is MSE, the subspace spanned by the optimal solution of the autoencoder is the first $$k$$ principal components of PCA, and the reconstruction error is the same as PCA's. With nonlinearity added, the autoencoder can learn curved low-dimensional structure, which PCA cannot.
 
 ```python
 # 20-dimensional data with intrinsic dimension 3

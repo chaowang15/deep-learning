@@ -28,7 +28,7 @@ description: "How ControlNet adds edge, depth and pose control to a frozen diffu
 
 它的做法可以概括成三句话：
 
-1. **冻结**一个已经训练好的扩散 U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)），一个参数都不动；
+1. **冻结**一个已经训练好的扩散 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)），一个参数都不动；
 2. 把这个 U-Net 的**前半段（编码器和中间层）复制一份**，这份拷贝是可训练的，额外接收条件图；
 3. 拷贝在每个分辨率上的输出经过**零初始化的卷积**，作为残差加回冻结 U-Net 的 skip 连接和中间层。
 
@@ -61,7 +61,7 @@ description: "How ControlNet adds edge, depth and pose control to a frozen diffu
 
 ### 前置知识
 - **扩散模型的训练和采样**：预测噪声的 MSE、DDIM 采样、CFG，见 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/)和 [DDIM 篇](/deep-learning/ddim/)。
-- **U-Net 和 skip 连接**：编码器各层的特征通过 skip 送到解码器，ControlNet 的残差就加在这些 skip 上，见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)。
+- **U-Net 和 skip 连接**：编码器各层的特征通过 skip 送到解码器，ControlNet 的残差就加在这些 skip 上，见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)。
 - **Stable Diffusion**：latent 空间里的文生图 U-Net，见 [Stable Diffusion 篇](/deep-learning/stable-diffusion/)和 [Latent Diffusion 篇](/deep-learning/latent-diffusion/)。
 - **反向传播**：一层的权重梯度等于输出梯度乘以输入，见[神经网络基础](/deep-learning/nn-basics/)。
 
@@ -78,7 +78,7 @@ Stable Diffusion 这类文生图模型已经能画出很像样的图，但“画
 最先想到的有两条路：
 
 - **从头训一个带条件图的模型。** 代价和训练 Stable Diffusion 本身一样大，而且每换一种条件图就要重来一遍。
-- **把条件图拼到输入上，微调整个模型。** 带条件的配对数据远少于训练原模型用的图文数据，微调一个庞大的网络容易[过拟合](/deep-learning/nn-basics/#71-欠拟合过拟合与泛化)，画质和对文本的理解都会变差；拼接还改了第一层的输入通道，新权重只能随机初始化，一开始就把原模型弄坏（数字和展开见[第 3.2 节](#32-为什么不直接微调整个模型)）。
+- **把条件图拼到输入上，微调整个模型。** 带条件的配对数据远少于训练原模型用的图文数据，微调一个庞大的网络容易[过拟合](/deep-learning/nn-basics/#81-欠拟合过拟合与泛化)，画质和对文本的理解都会变差；拼接还改了第一层的输入通道，新权重只能随机初始化，一开始就把原模型弄坏（数字和展开见[第 3.2 节](#32-为什么不直接微调整个模型)）。
 
 这两条路的共同毛病是：想学新本事，就得拿已有的本事冒险。
 
@@ -155,7 +155,7 @@ ControlNet 的思路是不去动原模型：原模型整个冻住，保留全部
 
 最直接的想法是收集“条件图–图像”配对数据，把条件图拼到 U-Net 的输入上（例如 `torch.cat([z_t, cond], dim=1)`），再微调整个网络。问题在于：
 
-- **数据量差距太大。** Stable Diffusion 是在几十亿张图文对上训练的，一个 Canny 或姿态数据集通常只有几万到几百万对。拿小数据微调整个 8.6 亿参数的 U-Net，很容易**过拟合**（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-欠拟合过拟合与泛化)）**、灾难性遗忘**，画质和对文本的理解一起变差。
+- **数据量差距太大。** Stable Diffusion 是在几十亿张图文对上训练的，一个 Canny 或姿态数据集通常只有几万到几百万对。拿小数据微调整个 8.6 亿参数的 U-Net，很容易**过拟合**（见[神经网络基础第 8.1 节](/deep-learning/nn-basics/#81-欠拟合过拟合与泛化)）**、灾难性遗忘**，画质和对文本的理解一起变差。
 - **改了输入层。** 拼接会改变第一层卷积的输入通道数，这一层的新权重只能随机初始化，训练一开始就破坏了原模型。
 - **条件只在入口进入一次。** 要经过很多层才能影响到深层特征，信号可能被冲淡。
 
@@ -453,7 +453,7 @@ class TinyControlNet(nn.Module):
 >
 > 1. **先 `deepcopy` 再冻结。** `copy.deepcopy` 会把 `requires_grad` 一起复制。如果先对 base 调 `requires_grad_(False)`，再复制，拷贝出来的 encoder、down、bottleneck 也全是冻结的，真正在训练的只剩条件编码器和零卷积，ControlNet 退化成一个很弱的适配器。**这个错误不会报错**，loss 也会下降，只是控制效果差很多。建好之后用 `sum(p.numel() for p in model.parameters() if p.requires_grad)` 核对一下可训练参数量。
 > 2. **冻结 ≠ `torch.no_grad()`。** 冻结 U-Net 的前向不能整体包在 `no_grad` 里：残差 $$r$$ 要经过冻结的 decoder 才影响 loss，梯度必须从 loss 穿过 decoder 传回 $$r$$。只有和残差无关的计算（VAE 编码、文本编码）可以放进 `no_grad`。
-> 3. **`model.train()` 会把冻结的 base 也切到训练模式。** 如果 base 里有 Dropout 或 BatchNorm（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)），冻结的模型在训练时就会表现得和原模型不一样。重写 `train()`，让 base 始终 `eval()`。
+> 3. **`model.train()` 会把冻结的 base 也切到训练模式。** 如果 base 里有 Dropout 或 BatchNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)），冻结的模型在训练时就会表现得和原模型不一样。重写 `train()`，让 base 始终 `eval()`。
 > 4. **拷贝要有自己的时间 MLP。** 手绘图里两边共用一个冻结的时间编码，也能工作；但 SD 上的 ControlNet 复制的是整个前半段，包括时间嵌入层，拷贝可以学自己的时间响应。
 
 ### 5.4 训练一步
@@ -528,7 +528,7 @@ def sample_controlnet_ddim(model, cond, sched, num_steps=50, control_scale=1.0):
 
 拿 DDPM 篇里训练好的类别条件 Tiny U-Net（FashionMNIST，$$T = 300$$，基础通道 48，46 万参数）做冻结的 base，用 OpenCV 的 Canny（阈值 50/150）从每张训练图提取边缘图作为条件，训练 [5.2 节](#52-控制分支)的控制分支（33 万可训练参数，包括复制的类别嵌入）：
 
-- batch 64，AdamW（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-从-sgd-到-adamw)），学习率 $$10^{-4}$$，3000 步（CPU 上约 12 分钟）；
+- batch 64，AdamW（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)），学习率 $$10^{-4}$$，3000 步（CPU 上约 12 分钟）；
 - 和论文一样，训练时以 50% 的概率**丢掉文本条件**，这里换成丢掉类别标签（用 ∅ 代替），逼着 ControlNet 只看边缘图也能认出是什么东西；
 - 评估：取测试集前 64 张图的边缘图作条件，不给类别，DDIM 20 步生成，再对生成图提取 Canny 边缘，和条件边缘图算 F1（允许 1 像素误差）。
 
@@ -889,7 +889,7 @@ def controlnet_sd_training_step(batch, vae, text_encoder, unet, controlnet,
 > 2. **训练时随机把一部分 caption 换成空串。** 论文用的比例是 50%（官方脚本里是 `--proportion_empty_prompts`）。这会逼 ControlNet 只靠条件图也能理解画面内容，推理时对 prompt 不完整、不准确更鲁棒，也让 guess mode 成为可能。
 > 3. **“突然收敛”。** 论文观察到模型不是逐渐学会听条件图的，而是在某一步（通常不到 1 万步）突然开始遵守条件图，之前生成的图看上去和条件图无关（[6.1 节](#61-突然收敛)在小模型上复现了这个现象）。所以训练前期看不到效果不要急着调参，用固定的验证条件图和种子定期出图观察。
 > 4. **学习率要小。** 拷贝是从好权重开始的，论文和官方脚本用 $$10^{-5}$$ 左右；太大会把继承来的特征很快破坏掉。
-> 5. **显存。** ControlNet 有 3.6 亿可训练参数，AdamW 还要为每个参数存两份状态。显存不够时依次考虑：梯度检查点、梯度累积（见[大规模训练第 2.3 节](/deep-learning/large-scale-training/#23-梯度累积)）、混合精度（见[大规模训练第 2.2 节](/deep-learning/large-scale-training/#22-混合精度)）、8-bit Adam、更小的 batch。
+> 5. **显存。** ControlNet 有 3.6 亿可训练参数，AdamW 还要为每个参数存两份状态。显存不够时依次考虑：梯度检查点、梯度累积（见[大规模训练第 3.3 节](/deep-learning/large-scale-training/#33-梯度累积)）、混合精度（见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)）、8-bit Adam、更小的 batch。
 
 ## 10. 不同的条件图
 

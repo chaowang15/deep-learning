@@ -25,7 +25,7 @@ description: "Why DDIM can sample in a few dozen steps with an unchanged DDPM mo
 本文围绕三个问题展开：
 
 1. **为什么可以跳步？** 关键在于：DDPM 的训练只用到了边缘分布 $$q(x_t \mid x_0)$$。
-2. **为什么跳了步结果还准？** 确定性的 DDIM 等价于用 Euler 法（见[数学基础第 10.2 节](/deep-learning/math-foundation/#102-euler-法和-heun-法)）求解一个平滑的 ODE，步长可以很大。
+2. **为什么跳了步结果还准？** 确定性的 DDIM 等价于用 Euler 法（见[数学基础第 11.2 节](/deep-learning/math-foundation/#112-euler-法和-heun-法)）求解一个平滑的 ODE，步长可以很大。
 3. **具体怎么实现？** 给出时间步选择、单步更新、完整采样循环和 DDIM 反演的代码，变量名和公式一一对应，并列出易错点。
 
 最后用上一篇在 FashionMNIST 上训练的同一个模型做实验，所有图都是真实运行结果。
@@ -55,8 +55,8 @@ description: "Why DDIM can sample in a few dozen steps with an unchanged DDPM mo
 ### 前置知识
 
 - **DDPM 的前向加噪、$$\hat x_0$$ 反推和反向一步**：见 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/)。本文用到的三个公式在[第 3.1 节](#31-公式)开头列出，并附上 DDPM 篇的对应章节。
-- **马尔可夫链和边缘分布**（见[数学基础第 2.5 节](/deep-learning/math-foundation/#25-马尔可夫链)）：在[第 1.1 节](#11-ddpm-为什么慢)和[第 1.2 节](#12-关键观察训练只用到了边缘分布)里用到时再解释。
-- **ODE 和 Euler 法**（见[数学基础第 10.2 节](/deep-learning/math-foundation/#102-euler-法和-heun-法)）：在[第 4.2 节](#42-确定性-ddim-是一个-ode-的-euler-法)里用到时再解释。
+- **马尔可夫链和边缘分布**（见[数学基础第 3.5 节](/deep-learning/math-foundation/#35-马尔可夫链)）：在[第 1.1 节](#11-ddpm-为什么慢)和[第 1.2 节](#12-关键观察训练只用到了边缘分布)里用到时再解释。
+- **ODE 和 Euler 法**（见[数学基础第 11.2 节](/deep-learning/math-foundation/#112-euler-法和-heun-法)）：在[第 4.2 节](#42-确定性-ddim-是一个-ode-的-euler-法)里用到时再解释。
 
 ## 1. 背景
 
@@ -64,7 +64,7 @@ description: "Why DDIM can sample in a few dozen steps with an unchanged DDPM mo
 
 ### 1.1 DDPM 为什么慢
 
-**马尔可夫链**（见[数学基础第 2.5 节](/deep-learning/math-foundation/#25-马尔可夫链)）：一串随机变量 $$x_0, x_1, \dots, x_T$$，每一个只依赖于前一个，即 $$x_t$$ 只由 $$x_{t-1}$$ 决定。DDPM 的前向加噪就是这样一条链：每步在上一步的结果上加一点噪声。
+**马尔可夫链**（见[数学基础第 3.5 节](/deep-learning/math-foundation/#35-马尔可夫链)）：一串随机变量 $$x_0, x_1, \dots, x_T$$，每一个只依赖于前一个，即 $$x_t$$ 只由 $$x_{t-1}$$ 决定。DDPM 的前向加噪就是这样一条链：每步在上一步的结果上加一点噪声。
 
 DDPM 的反向过程是一条马尔可夫链，每一步从 $$x_t$$ 走到 $$x_{t-1}$$：
 
@@ -194,7 +194,7 @@ $$
 >
 > 1. **$$\sigma$$ 公式里是 $$\bar\alpha_t / \bar\alpha_s$$，不是 $$\beta_t$$。** 跳步时两步之间隔了很多个 $$\beta$$，这一跳的“等效 $$\beta$$”是 $$1 - \bar\alpha_t/\bar\alpha_s$$。直接套 DDPM 的 $$\beta_t$$ 会让随机项小一个数量级。
 > 2. **噪声方向用的是预测噪声 $$\epsilon_\theta$$，不是新采样的噪声。** 新噪声只出现在 $$\sigma z$$ 这一项。如果把方向项也换成 `randn`，采样就不再是确定的：这相当于 $$\sigma$$ 取最大值 $$\sqrt{1-\bar\alpha_s}$$、方向项系数为 0，边缘分布仍然正确，所以还是一个能用的采样器，但每步丢掉了 $$x_t$$ 里已有的噪声信息，少步时质量明显变差。
-> 3. **$$\eta = 0$$ 的确定性只来自采样器本身。** 如果网络里有 dropout（见[神经网络基础第 7 节](/deep-learning/nn-basics/#7-正则化与-train--eval-模式)）却忘了 `model.eval()`，或者训练时随机丢标签的逻辑在采样时也被调用了，同一个 $$x_T$$ 的结果仍然会变。
+> 3. **$$\eta = 0$$ 的确定性只来自采样器本身。** 如果网络里有 dropout（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-正则化与-train--eval-模式)）却忘了 `model.eval()`，或者训练时随机丢标签的逻辑在采样时也被调用了，同一个 $$x_T$$ 的结果仍然会变。
 
 ### 3.5 数值示例：一个像素的跳步
 
@@ -223,7 +223,7 @@ $$
 
 ### 4.2 确定性 DDIM 是一个 ODE 的 Euler 法
 
-先回顾要用到的两个概念：常微分方程和 Euler 法（见[数学基础第 10.2 节](/deep-learning/math-foundation/#102-euler-法和-heun-法)）。
+先回顾要用到的两个概念：常微分方程和 Euler 法（见[数学基础第 11.2 节](/deep-learning/math-foundation/#112-euler-法和-heun-法)）。
 
 **常微分方程（ODE）** $$\frac{dy}{dx} = f(y, x)$$ 描述的是“在每个位置，$$y$$ 该朝哪个方向、以多快的速度变化”。知道起点和每处的斜率 $$f$$，就能沿着斜率一路走出整条轨迹。
 
@@ -579,7 +579,7 @@ $$
 | 常用步数 | $$T$$（几百到 1000） | 20～100 | 10～25 |
 | 同一个 $$x_T$$ | 每次结果不同 | 结果固定，可反演 | 结果固定 |
 
-Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）等库里的 `DDIMScheduler`、`EulerDiscreteScheduler`、`DPMSolverMultistepScheduler` 就是这张表里的不同列：U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)）是同一个，换的只是怎么从 $$\epsilon_\theta$$ 一步步走到 $$x_0$$。理解了 DDIM 的“预测 $$\hat x_0$$，再重新加噪”和它的 ODE 解释，其余采样器都是在此基础上提高精度。
+Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）等库里的 `DDIMScheduler`、`EulerDiscreteScheduler`、`DPMSolverMultistepScheduler` 就是这张表里的不同列：U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)）是同一个，换的只是怎么从 $$\epsilon_\theta$$ 一步步走到 $$x_0$$。理解了 DDIM 的“预测 $$\hat x_0$$，再重新加噪”和它的 ODE 解释，其余采样器都是在此基础上提高精度。
 
 ## 9. 总结
 

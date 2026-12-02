@@ -66,18 +66,18 @@ GAN（Generative Adversarial Network，生成对抗网络）[[1]](#ref-1) 用两
 
 ### 前置知识
 
-[第 1 节](#1-背景两人博弈)只需要知道生成模型想做什么、二分类器怎样用交叉熵（见[神经网络基础第 3.2 节](/deep-learning/nn-basics/#32-交叉熵与-one-hot)）训练；其余几项到推导和实现时才用到。
+[第 1 节](#1-背景两人博弈)只需要知道生成模型想做什么、二分类器怎样用交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）训练；其余几项到推导和实现时才用到。
 
 | 内容 | 用在哪里 | 详细讲解 |
 |---|---|---|
 | 生成模型要学什么、生成模型的分类（显式密度 vs 隐式） | [第 1 节](#1-背景两人博弈) | [生成模型概览](/deep-learning/generative-models/) |
-| 交叉熵、KL 散度、JS 散度 | [第 3 节](#3-gan-原理和推导)的推导 | [数学基础第 6 节](/deep-learning/math-foundation/#6-信息论熵交叉熵与-kl-散度) |
-| 卷积、转置卷积、BatchNorm | [第 4 节](#4-代码实现) DCGAN | [神经网络基础第 8 节](/deep-learning/nn-basics/#8-卷积神经网络)、[第 10 节](/deep-learning/nn-basics/#10-归一化) |
+| 交叉熵、KL 散度、JS 散度 | [第 3 节](#3-gan-原理和推导)的推导 | [数学基础第 7 节](/deep-learning/math-foundation/#7-信息论熵交叉熵与-kl-散度) |
+| 卷积、转置卷积、BatchNorm | [第 4 节](#4-代码实现) DCGAN | [神经网络基础第 9 节](/deep-learning/nn-basics/#9-卷积神经网络)、[第 11 节](/deep-learning/nn-basics/#11-归一化) |
 | VQ-VAE | [第 5.6 节](#56-vqgan) VQGAN | [VAE 与 VQ-VAE 第 7 节](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent) |
 
 ## 1. 背景：两人博弈
 
-生成模型想从训练数据中学到数据的分布 $$p_{\text{data}}$$，再从中采样得到新的数据（见[生成模型概览](/deep-learning/generative-models/)）。概览中介绍的 FVBN（自回归模型）和 [VAE](/deep-learning/generative-models-1-vae/) 都在优化一个显式的密度函数：模型写得出每个 $$x$$ 的概率 $$p_\theta(x)$$，用最大似然（见[数学基础第 7 节](/deep-learning/math-foundation/#7-最大似然估计)）训练。FVBN 精确计算似然，VAE 优化似然的下界。
+生成模型想从训练数据中学到数据的分布 $$p_{\text{data}}$$，再从中采样得到新的数据（见[生成模型概览](/deep-learning/generative-models/)）。概览中介绍的 FVBN（自回归模型）和 [VAE](/deep-learning/generative-models-1-vae/) 都在优化一个显式的密度函数：模型写得出每个 $$x$$ 的概率 $$p_\theta(x)$$，用最大似然（见[数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)）训练。FVBN 精确计算似然，VAE 优化似然的下界。
 
 GAN 的出发点不同：它不定义任何密度函数，而是直接学习“从随机噪声生成像训练数据一样的样本” [[3]](#ref-3)。生成器把噪声 $$z$$ 变成样本 $$G(z)$$，每采一个新的 $$z$$ 就得到一个新样本，这些样本的分布记为 $$p_g$$。$$p_g$$ 是隐式的：能从中采样，却写不出 $$p_g(x)$$ 的值，所以没法算似然，也就没法用最大似然训练。那么生成器造得好不好、该往哪里改，由谁来告诉它？GAN 的回答是：再训练一个网络，当它的对手。
 
@@ -95,7 +95,7 @@ GAN 由生成器（Generator）和判别器（Discriminator）两个网络组成
 <figcaption>判别器的输入是来自数据集的真图和来自生成器的假图，输出真（1）或假（0）。图源：<a href="#ref-5">[5]</a>。</figcaption>
 </figure>
 
-**生成器**的输入是一个随机向量，输出一张图。它的结构和 AutoEncoder（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder)）中的 Decoder 几乎一样，区别在于训练方式：Decoder 靠重建 loss 训练，生成器则完全靠判别器给出的信号训练，它从来不直接看真实数据。VAE 的 Decoder 也是这样一个网络，它和 Encoder 一起用“重建 + KL”的 loss 训练（见 [VAE 篇](/deep-learning/generative-models-1-vae/)），每个训练样本都有一张原图可以逐像素对照；GAN 的生成器没有原图可对照，只能从判别器那里知道自己造的图“像不像真的”。
+**生成器**的输入是一个随机向量，输出一张图。它的结构和 AutoEncoder（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）中的 Decoder 几乎一样，区别在于训练方式：Decoder 靠重建 loss 训练，生成器则完全靠判别器给出的信号训练，它从来不直接看真实数据。VAE 的 Decoder 也是这样一个网络，它和 Encoder 一起用“重建 + KL”的 loss 训练（见 [VAE 篇](/deep-learning/generative-models-1-vae/)），每个训练样本都有一张原图可以逐像素对照；GAN 的生成器没有原图可对照，只能从判别器那里知道自己造的图“像不像真的”。
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/gan-generator-noise-to-image.png" alt="生成器把随机向量映射成一张假图">
@@ -166,7 +166,7 @@ GAN 由生成器（Generator）和判别器（Discriminator）两个网络组成
 
 [第 1 节](#1-背景两人博弈)用博弈的语言介绍了 GAN，本节把它写成一个目标函数。具体来说：从随机噪声 $$z$$ 出发，生成器生成假数据 $$G(z)$$；判别器是一个二分类器，要把 $$G(z)$$ 分类为假（0），把真实数据 $$x$$ 分类为真（1）。
 
-判别器的训练目标就是普通的二分类交叉熵（见[神经网络基础第 3.2 节](/deep-learning/nn-basics/#32-交叉熵与-one-hot)）。对真实样本（标签 1），交叉熵是 $$-\log D(x)$$；对生成样本（标签 0），交叉熵是 $$-\log(1 - D(G(z)))$$。判别器要最小化交叉熵，等价于最大化
+判别器的训练目标就是普通的二分类交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）。对真实样本（标签 1），交叉熵是 $$-\log D(x)$$；对生成样本（标签 0），交叉熵是 $$-\log(1 - D(G(z)))$$。判别器要最小化交叉熵，等价于最大化
 
 <span id="eq-gan-1"></span>
 
@@ -236,7 +236,7 @@ $$
 - $$p_{\text{data}}(x) = 0.3$$、$$p_g(x) = 0.1$$：$$D^* = 0.3 / 0.4 = 0.75$$，这里真实数据更多，判别器倾向判真；
 - $$p_{\text{data}}(x) = p_g(x)$$：$$D^* = 0.5$$，判别器只能猜。
 
-生成器的目标是让所有 $$x$$ 上都 $$p_g = p_{\text{data}}$$，此时 $$D^* \equiv 0.5$$。[第 3.4 节](#34-全局最优生成器的目标是-js-散度)会把 $$D^*$$ 代回价值函数，得到 $$-\log 4 + 2\,\mathrm{JS}(p_{\text{data}} \Vert p_g)$$（JS 散度见[数学基础第 6.5 节](/deep-learning/math-foundation/#65-js-散度)），它在两个分布相同时取最小值 $$-\log 4 \approx -1.386$$。
+生成器的目标是让所有 $$x$$ 上都 $$p_g = p_{\text{data}}$$，此时 $$D^* \equiv 0.5$$。[第 3.4 节](#34-全局最优生成器的目标是-js-散度)会把 $$D^*$$ 代回价值函数，得到 $$-\log 4 + 2\,\mathrm{JS}(p_{\text{data}} \Vert p_g)$$（JS 散度见[数学基础第 7.5 节](/deep-learning/math-foundation/#75-js-散度)），它在两个分布相同时取最小值 $$-\log 4 \approx -1.386$$。
 
 ### 3.4 全局最优：生成器的目标是 JS 散度
 
@@ -255,7 +255,7 @@ C(G) &= \mathbb{E}_{x \sim p_{\text{data}}}\left[\log\frac{p_{\text{data}}(x)}{m
 \end{aligned}
 $$
 
-两个 KL 之和正好是 **Jensen-Shannon 散度**（JS 散度）的 2 倍。JS 散度（见[数学基础第 6.5 节](/deep-learning/math-foundation/#65-js-散度)）的定义是 $$\mathrm{JS}(p \Vert q) = \frac12 \mathrm{KL}(p \Vert m) + \frac12 \mathrm{KL}(q \Vert m)$$，它是对称的，取值在 $$[0, \log 2]$$ 之间，当且仅当 $$p = q$$ 时为 0。于是（论文 Theorem 1）[[1]](#ref-1)：
+两个 KL 之和正好是 **Jensen-Shannon 散度**（JS 散度）的 2 倍。JS 散度（见[数学基础第 7.5 节](/deep-learning/math-foundation/#75-js-散度)）的定义是 $$\mathrm{JS}(p \Vert q) = \frac12 \mathrm{KL}(p \Vert m) + \frac12 \mathrm{KL}(q \Vert m)$$，它是对称的，取值在 $$[0, \log 2]$$ 之间，当且仅当 $$p = q$$ 时为 0。于是（论文 Theorem 1）[[1]](#ref-1)：
 
 <span id="eq-gan-4"></span>
 
@@ -385,7 +385,7 @@ print((x ** 2 + y ** 2) ** 0.5)            # 1.39：一直绕圈，既不发散�
 
 GAN 的交替训练就是第二种。实际中的 loss 曲线因此经常上下振荡，不像普通监督学习那样单调下降，**loss 的大小也不能说明生成质量的好坏**。
 
-**（4）难以评价。** GAN 没有似然，不能像 VAE 那样用测试集上的 ELBO（见[数学基础第 8.2 节](/deep-learning/math-foundation/#82-证据下界-elbo)）来比较模型。常用的指标是 FID（见[评测指标篇第 5 节](/deep-learning/metrics/#5-fid)）[[18]](#ref-18)：用预训练的 Inception 网络提取真实图像和生成图像的特征，各自拟合一个高斯分布，计算两个高斯之间的 Fréchet 距离，越小越好。FID 同时反映了样本质量和多样性。
+**（4）难以评价。** GAN 没有似然，不能像 VAE 那样用测试集上的 ELBO（见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-证据下界-elbo)）来比较模型。常用的指标是 FID（见[评测指标篇第 5 节](/deep-learning/metrics/#5-fid)）[[18]](#ref-18)：用预训练的 Inception 网络提取真实图像和生成图像的特征，各自拟合一个高斯分布，计算两个高斯之间的 Fréchet 距离，越小越好。FID 同时反映了样本质量和多样性。
 
 ## 4. 代码实现
 
@@ -414,7 +414,7 @@ for mu in (-2.0, 0.0, 1.0, 2.0):                         # 生成器输出的分
           f"-log4+2JSD={-np.log(4) + 2 * jsd:7.4f}  D*(2)={d2:.3f}")
 ```
 
-输出里两列完全相等，$$\mu = 2$$ 时取到 $$-1.3863$$，$$D^*(2) = 0.5$$。注意 $$\mu = -2$$ 时价值已经接近 0（JS 散度接近上限 $$\log 2$$），继续把 $$\mu$$ 往左移，它几乎不再变化：两个分布几乎不重叠时，JS 散度（见[数学基础第 6.5 节](/deep-learning/math-foundation/#65-js-散度)）给不出“往哪边走”的信号。这就是[第 3.8 节](#38-训练中的难点)的训练难点和 [WGAN](#52-wgan-和-wgan-gp) 的出发点。
+输出里两列完全相等，$$\mu = 2$$ 时取到 $$-1.3863$$，$$D^*(2) = 0.5$$。注意 $$\mu = -2$$ 时价值已经接近 0（JS 散度接近上限 $$\log 2$$），继续把 $$\mu$$ 往左移，它几乎不再变化：两个分布几乎不重叠时，JS 散度（见[数学基础第 7.5 节](/deep-learning/math-foundation/#75-js-散度)）给不出“往哪边走”的信号。这就是[第 3.8 节](#38-训练中的难点)的训练难点和 [WGAN](#52-wgan-和-wgan-gp) 的出发点。
 
 ### 4.2 架构技巧
 
@@ -425,8 +425,8 @@ for mu in (-2.0, 0.0, 1.0, 2.0):                         # 生成器输出的分
 
 DCGAN [[6]](#ref-6) 总结了稳定训练卷积 GAN 的架构准则：
 
-1. 不用池化层：判别器用步长卷积下采样，生成器用转置卷积（见[神经网络基础第 8.3 节](/deep-learning/nn-basics/#83-转置卷积)）上采样；
-2. 生成器和判别器都使用 BatchNorm（但生成器的输出层和判别器的输入层不用，见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）；
+1. 不用池化层：判别器用步长卷积下采样，生成器用转置卷积（见[神经网络基础第 9.3 节](/deep-learning/nn-basics/#93-转置卷积)）上采样；
+2. 生成器和判别器都使用 BatchNorm（但生成器的输出层和判别器的输入层不用，见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）；
 3. 深层网络去掉全连接隐层；
 4. 生成器除输出层外都用 ReLU，输出层用 Tanh（所以数据要归一化到 $$[-1, 1]$$）；
 5. 判别器全部使用 LeakyReLU。
@@ -556,7 +556,7 @@ optimizer_D.step()
 代码注意：
 
 - 用 BCELoss 计算判别器的输出和对应标签之间的 loss：生成样本的标签是 0，真实图像的标签是 1。
-- **计算判别器在生成样本上的 loss（`fake_loss`）时，要用 `gen_imgs.detach()`。** `gen_imgs` 是生成器的输出，梯度可以一路回传到生成器。训练判别器时生成器应当固定，所以要切断这条路径。`real_imgs` 不需要 `detach()`，因为它和生成器无关。这个细节很关键：如果不 detach，`d_loss.backward()` 会把梯度也算到生成器的参数上（方向是让生成器“更容易被识破”），虽然这里 `optimizer_D.step()` 不会更新生成器，但这些梯度会留在生成器参数的 `.grad` 里，并且多做了一次没用的反向传播（见[神经网络基础第 4 节](/deep-learning/nn-basics/#4-反向传播与-autograd)）。
+- **计算判别器在生成样本上的 loss（`fake_loss`）时，要用 `gen_imgs.detach()`。** `gen_imgs` 是生成器的输出，梯度可以一路回传到生成器。训练判别器时生成器应当固定，所以要切断这条路径。`real_imgs` 不需要 `detach()`，因为它和生成器无关。这个细节很关键：如果不 detach，`d_loss.backward()` 会把梯度也算到生成器的参数上（方向是让生成器“更容易被识破”），虽然这里 `optimizer_D.step()` 不会更新生成器，但这些梯度会留在生成器参数的 `.grad` 里，并且多做了一次没用的反向传播（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）。
 - 反过来，训练生成器时**不能** detach：`g_loss` 的梯度要经过判别器传回生成器。这一步也会在判别器的参数上留下梯度，所以下一次训练判别器前必须 `optimizer_D.zero_grad()`。
 - 判别器的最终 loss `d_loss` 是 `real_loss` 和 `fake_loss` 之和的一半。除以 2 只是让数值和生成器的 loss 处于同一量级，不影响最优解。
 - 这份代码先训练生成器、再训练判别器，和 [3.7 节](#37-总结gan-的训练算法)的算法顺序相反。两种顺序都可以，因为是交替进行的。
@@ -789,7 +789,7 @@ def wgan_g_loss(D, x_fake):
 > **易错点**
 >
 > 1. **`create_graph=True`。** 梯度惩罚本身要对 critic 的参数求导，是“梯度的梯度”，必须保留计算图。
-> 2. **critic 里不要用 BatchNorm。** 梯度惩罚是对**每个样本**单独施加的，BatchNorm 让一个样本的输出依赖于同一 batch 的其他样本，破坏了这个前提。论文建议改用 LayerNorm（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）或不用归一化。
+> 2. **critic 里不要用 BatchNorm。** 梯度惩罚是对**每个样本**单独施加的，BatchNorm 让一个样本的输出依赖于同一 batch 的其他样本，破坏了这个前提。论文建议改用 LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）或不用归一化。
 > 3. **critic 最后不加 sigmoid，loss 里没有 log。**
 > 4. **`x_fake` 要 detach。** 训练 critic 时生成样本来自 `G(z).detach()`；插值点 `x_hat` 自己需要梯度（`requires_grad_(True)`）。
 > 5. **Adam 的 $$\beta_1$$ 取 0 到 0.5，并且 critic 多更新几步。** 动量太大在这种博弈中容易振荡。
@@ -828,7 +828,7 @@ def hinge_g_loss(logit_fake):
 
 ### 5.4 图像翻译：Pix2Pix、PatchGAN 和 CycleGAN
 
-**Pix2Pix** [[15]](#ref-15) 是条件 GAN 在“图像到图像”任务上的应用：输入一张图 $$y$$（例如边缘图、语义分割图、黑白照片），输出对应的另一张图 $$x$$（照片、彩色照片）。生成器是 U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)），loss 是条件 GAN loss 加上 L1 重建：
+**Pix2Pix** [[15]](#ref-15) 是条件 GAN 在“图像到图像”任务上的应用：输入一张图 $$y$$（例如边缘图、语义分割图、黑白照片），输出对应的另一张图 $$x$$（照片、彩色照片）。生成器是 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)），loss 是条件 GAN loss 加上 L1 重建：
 
 $$
 G^* = \arg\min_G\max_D\ \mathcal{L}_{\text{cGAN}}(G, D) + \lambda\,\mathbb{E}_{x, y}\big[\lVert x - G(y) \rVert_1\big], \qquad \lambda = 100

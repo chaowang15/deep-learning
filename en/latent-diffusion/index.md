@@ -28,7 +28,7 @@ description: "Why latent diffusion runs DDPM inside an autoencoder's latent spac
 
 [DDPM](/deep-learning/en/ddpm-from-scratch/) adds and removes noise on pixels. In theory there is nothing wrong with that, but at a resolution like $$512 \times 512$$ the U-Net has to process hundreds of thousands of pixels at every step, and sampling repeats this for dozens or hundreds of steps, so both training and inference are very expensive. The Latent Diffusion Model (LDM, Rombach et al., CVPR 2022, the paper *High-Resolution Image Synthesis with Latent Diffusion Models*) takes a direct approach:
 
-1. First train a separate **autoencoder** (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)) that compresses an image into a much smaller latent that is nearly lossless perceptually (for example $$512 \times 512 \times 3 \to 64 \times 64 \times 4$$).
+1. First train a separate **autoencoder** (see [the neural network basics post, Section 12.1](/deep-learning/en/nn-basics/#121-autoencoder)) that compresses an image into a much smaller latent that is nearly lossless perceptually (for example $$512 \times 512 \times 3 \to 64 \times 64 \times 4$$).
 2. Freeze it, and then run **completely standard DDPM in the latent space**.
 3. At generation time, denoise in the latent space and decode once with the decoder at the end to get the image.
 
@@ -131,7 +131,7 @@ $$B$$ is the batch size. As elsewhere on this site, cross-attention writes token
 
 ### 3.1 Where the compute goes
 
-A $$512 \times 512$$ RGB image has $$3 \times 512 \times 512 = 786{,}432$$ numbers. Pixel-space DDPM runs the U-Net at this resolution at every sampling step (convolution and attention costs both grow with the number of pixels, and self-attention grows quadratically), and during training it also has to store the activations of every layer for backpropagation (see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd)). The latent of SD 1.x has $$4 \times 64 \times 64 = 16{,}384$$ numbers, **48 times fewer**. The U-Net does not become exactly 48 times faster (the channel counts and the number of layers stay), but the spatial size is 8 times smaller in each dimension, and the costs of both convolution and attention drop sharply. This is why an LDM can be trained on a single GPU and can generate $$512^2$$ or even larger images.
+A $$512 \times 512$$ RGB image has $$3 \times 512 \times 512 = 786{,}432$$ numbers. Pixel-space DDPM runs the U-Net at this resolution at every sampling step (convolution and attention costs both grow with the number of pixels, and self-attention grows quadratically), and during training it also has to store the activations of every layer for backpropagation (see [the neural network basics post, Section 5](/deep-learning/en/nn-basics/#5-backpropagation-and-autograd)). The latent of SD 1.x has $$4 \times 64 \times 64 = 16{,}384$$ numbers, **48 times fewer**. The U-Net does not become exactly 48 times faster (the channel counts and the number of layers stay), but the spatial size is 8 times smaller in each dimension, and the costs of both convolution and attention drop sharply. This is why an LDM can be trained on a single GPU and can generate $$512^2$$ or even larger images.
 
 #### Worked example: where the savings come from
 
@@ -370,7 +370,7 @@ def generator_gan_loss(logits_fake):
 
 The paper experiments with two regularizers, which correspond to two kinds of models (this is what KL / VQ in the names refer to) [[1]](#ref-1):
 
-**KL-reg**: the encoder outputs a diagonal Gaussian $$q(z \mid x) = \mathcal{N}(\mu, \operatorname{diag}\sigma^2)$$, samples from it with the reparameterization trick (see [the math foundations post, Section 4.3](/deep-learning/en/math-foundation/#43-reparameterization)), and adds a KL penalty toward $$\mathcal{N}(0, I)$$:
+**KL-reg**: the encoder outputs a diagonal Gaussian $$q(z \mid x) = \mathcal{N}(\mu, \operatorname{diag}\sigma^2)$$, samples from it with the reparameterization trick (see [the math foundations post, Section 5.3](/deep-learning/en/math-foundation/#53-reparameterization)), and adds a KL penalty toward $$\mathcal{N}(0, I)$$:
 
 $$
 z = \mu + \sigma \odot \xi,\ \ \xi \sim \mathcal{N}(0, I),\qquad
@@ -672,7 +672,7 @@ $$
 
 With multiple heads, the $$d$$ dimensions are split into $$h$$ heads of $$d_h = d/h$$ dimensions each; each head computes the formula above, and the results are concatenated and projected back to $$d_\epsilon^{(i)}$$ dimensions. With a single head, $$d_h = d$$. The attention matrix is $$hw \times M$$. The paper writes the projection as a left multiplication $$W_Q^{(i)} \cdot \varphi_i(z_t)$$; here we write it as a right multiplication, as elsewhere on this site, and the two differ only by a transpose.
 
-**The query comes from the image features, and the key and value come from the condition**: every spatial position "looks up" the information it needs among the $$M$$ tokens of the condition. The output has the same shape as $$\varphi_i(z_t)$$ and is added back as a residual (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#9-residual-connections)). In actual implementations it is part of a Transformer block (self-attention → cross-attention → feed-forward); for the full code see [the Stable Diffusion post, Section 6.5](/deep-learning/en/stable-diffusion/#65-spatial-cross-attention-injecting-text-into-the-feature-map) and [Sections 6.2–6.4](/deep-learning/en/stable-diffusion/#72-multi-head-attention-self-and-cross-are-the-same-class).
+**The query comes from the image features, and the key and value come from the condition**: every spatial position "looks up" the information it needs among the $$M$$ tokens of the condition. The output has the same shape as $$\varphi_i(z_t)$$ and is added back as a residual (see [the neural network basics post, Section 10](/deep-learning/en/nn-basics/#10-residual-connections)). In actual implementations it is part of a Transformer block (self-attention → cross-attention → feed-forward); for the full code see [the Stable Diffusion post, Section 6.5](/deep-learning/en/stable-diffusion/#65-spatial-cross-attention-injecting-text-into-the-feature-map) and [Sections 6.2–6.4](/deep-learning/en/stable-diffusion/#72-multi-head-attention-self-and-cross-are-the-same-class).
 
 $$\tau_\theta$$ varies with the task:
 
@@ -730,7 +730,7 @@ We train a complete small LDM in two stages, and then train a control group in p
 
 - Data: FashionMNIST, padded to $$32 \times 32$$ (so that the resolution is divisible by the downsampling factor), range $$[-1, 1]$$.
 - Stage 1: the `TinyAutoencoderKL` of [Section 5.3](#53-a-minimal-kl-autoencoder), $$f = 4$$, 4 channels, L1 + $$10^{-6}$$ KL, Adam $$2 \times 10^{-4}$$, 2000 steps.
-- Stage 2: the `ClassConditionedTinyUNet` of the DDPM post (base channels 64, about 780 thousand parameters), $$T = 300$$, AdamW (see [the neural network basics post, Section 6.1](/deep-learning/en/nn-basics/#61-from-sgd-to-adamw)) $$2 \times 10^{-4}$$, batch 64, 3000 steps, 10% label dropout.
+- Stage 2: the `ClassConditionedTinyUNet` of the DDPM post (base channels 64, about 780 thousand parameters), $$T = 300$$, AdamW (see [the neural network basics post, Section 7.1](/deep-learning/en/nn-basics/#71-from-sgd-to-adamw)) $$2 \times 10^{-4}$$, batch 64, 3000 steps, 10% label dropout.
 - Sampling: DDIM with 50 steps, CFG $$w = 3$$, 8 images per class, fixed initial noise.
 - Control group: exactly the same U-Net and hyperparameters, only with `in_channels=1`, trained directly on $$32 \times 32$$ pixels.
 

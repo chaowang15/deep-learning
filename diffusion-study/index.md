@@ -49,7 +49,7 @@ description: "Diffusion models and DDPM from first principles: forward process, 
 | 1 | 背景 | 代码里的系数和损失需要推导来解释；推导主线：前向闭式解 → 反向一步用高斯近似 → ELBO → 已知 $$x_0$$ 的后验 → 预测噪声 |
 | 2 | 符号约定 | $$t$$ 从 1 编号，$$T = 1000$$；单步噪声 $$\epsilon_t$$ 和合并后的噪声 $$\epsilon$$ 不同 |
 | 3 | 前向过程：逐步加噪 | 单步是 $$\sqrt{\alpha_t}\,x_{t-1}$$ 加噪声；闭式解 $$q(x_t \mid x_0)$$ 让训练时一步得到任意 $$x_t$$；一个像素的手算和验证代码；系数带根号是为了保持方差；noise schedule 的选择 |
-| 4 | 反向过程与训练目标 | 小步时反向一步近似高斯；从最大似然（见[数学基础第 7 节](/deep-learning/math-foundation/#7-最大似然估计)）推出 ELBO 的两种分解；后验 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差；化简成预测噪声的 MSE |
+| 4 | 反向过程与训练目标 | 小步时反向一步近似高斯；从最大似然（见[数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)）推出 ELBO 的两种分解；后验 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差；化简成预测噪声的 MSE |
 | 5 | 训练与采样 | DDPM 的算法 1、2；每一步只去掉约 0.6%～2% 的噪声估计；一个可运行的二维小例子 |
 | 6–8 | 总结、自检、要点回顾 | |
 
@@ -57,7 +57,7 @@ description: "Diffusion models and DDPM from first principles: forward process, 
 
 推导只用到概率论的基础知识，下面几条会反复出现，更详细的推导见[数学基础篇](/deep-learning/math-foundation/)。[第 4.2 节](#42-证据下界-elbo)的 ELBO 和 [VAE](/deep-learning/generative-models-1-vae/) 的推导思路相同，读过 VAE 篇会更容易，但不是必须的。
 
-**1. 高斯分布与重参数化**（见[数学基础第 4.3 节](/deep-learning/math-foundation/#43-重参数化)）**。** 若 $$x \sim \mathcal{N}(\mu, \sigma^2 I)$$，则可以写成
+**1. 高斯分布与重参数化**（见[数学基础第 5.3 节](/deep-learning/math-foundation/#53-重参数化)）**。** 若 $$x \sim \mathcal{N}(\mu, \sigma^2 I)$$，则可以写成
 
 $$
 x = \mu + \sigma \epsilon, \qquad \epsilon \sim \mathcal{N}(0, I).
@@ -69,9 +69,9 @@ $$
 
 **3. 贝叶斯公式。** $$p(a \mid b) = \dfrac{p(b \mid a)\,p(a)}{p(b)}$$，加上条件 $$c$$ 时同样成立：$$p(a \mid b, c) = \dfrac{p(b \mid a, c)\,p(a \mid c)}{p(b \mid c)}$$。
 
-**4. 马尔可夫链**（见[数学基础第 2.5 节](/deep-learning/math-foundation/#25-马尔可夫链)）**。** 若 $$x_t$$ 只依赖 $$x_{t-1}$$，联合分布可以写成相邻两步条件分布的连乘：$$q(x_{0:T}) = q(x_0)\prod_{t=1}^{T} q(x_t \mid x_{t-1})$$。这里 $$x_{0:T}$$ 是 $$x_0, x_1, \dots, x_T$$ 的简写。
+**4. 马尔可夫链**（见[数学基础第 3.5 节](/deep-learning/math-foundation/#35-马尔可夫链)）**。** 若 $$x_t$$ 只依赖 $$x_{t-1}$$，联合分布可以写成相邻两步条件分布的连乘：$$q(x_{0:T}) = q(x_0)\prod_{t=1}^{T} q(x_t \mid x_{t-1})$$。这里 $$x_{0:T}$$ 是 $$x_0, x_1, \dots, x_T$$ 的简写。
 
-**5. KL 散度**（见[数学基础第 6.2 节](/deep-learning/math-foundation/#62-kl-散度)）**。** 衡量两个分布 $$q$$、$$p$$ 的差异，$$\mathrm{KL}(q \,\Vert\, p) = \mathbb{E}_{q}\big[\log \frac{q}{p}\big] \ge 0$$，两者相等时为 0。两个高斯之间的 KL 有闭式解，[第 4.4 节](#44-从-kl-到预测噪声)用到时再给出。
+**5. KL 散度**（见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）**。** 衡量两个分布 $$q$$、$$p$$ 的差异，$$\mathrm{KL}(q \,\Vert\, p) = \mathbb{E}_{q}\big[\log \frac{q}{p}\big] \ge 0$$，两者相等时为 0。两个高斯之间的 KL 有闭式解，[第 4.4 节](#44-从-kl-到预测噪声)用到时再给出。
 
 ## 1. 背景
 
@@ -444,7 +444,7 @@ $$
 
 其余两项同理，并把 $$\mathbb{E}\big[\log \frac{p}{q}\big]$$ 写成 $$-\mathrm{KL}(q \,\Vert\, p)$$。
 
-这个分解很直观，但有一个实际问题：一致性项要对 $$x_{t-1}$$ 和 $$x_{t+1}$$ **两个**随机变量求期望，用蒙特卡洛估计（见[数学基础第 3.4 节](/deep-learning/math-foundation/#34-蒙特卡洛估计)）时方差很大，训练不稳定 [[4]](#ref-4)。DDPM 实际用的是下面第二种分解。
+这个分解很直观，但有一个实际问题：一致性项要对 $$x_{t-1}$$ 和 $$x_{t+1}$$ **两个**随机变量求期望，用蒙特卡洛估计（见[数学基础第 4.4 节](/deep-learning/math-foundation/#44-蒙特卡洛估计)）时方差很大，训练不稳定 [[4]](#ref-4)。DDPM 实际用的是下面第二种分解。
 
 #### 第二种分解：以 $$x_0$$ 为条件
 
@@ -651,7 +651,7 @@ $$
 
 ### 5.2 一个可运行的小例子
 
-下面在二维数据（单位圆上的点）上完整地训练并采样一个扩散模型，用一个小 MLP 代替 U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)），CPU 上约 15 秒。代码和上面两个算法逐行对应。
+下面在二维数据（单位圆上的点）上完整地训练并采样一个扩散模型，用一个小 MLP 代替 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)），CPU 上约 15 秒。代码和上面两个算法逐行对应。
 
 ```python
 import math

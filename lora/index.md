@@ -61,9 +61,9 @@ LoRA（Low-Rank Adaptation，Hu 等人，ICLR 2022，论文 *LoRA: Low-Rank Adap
 ### 前置知识
 
 - **线性层和矩阵乘法**：一个线性层就是 $$y = W x$$，$$W$$ 是 $$d \times k$$ 的矩阵，见[神经网络基础](/deep-learning/nn-basics/)。
-- **矩阵的秩和 SVD**：秩是矩阵里线性无关的方向数；截断 SVD 给出最好的低秩近似，见[数学基础第 11.4 节](/deep-learning/math-foundation/#114-svd-与低秩近似)。
+- **矩阵的秩和 SVD**：秩是矩阵里线性无关的方向数；截断 SVD 给出最好的低秩近似，见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)。
 - **注意力的 q / k / v 投影**：LoRA 最常加在这几个线性层上，见 [Transformer 篇](/deep-learning/transformer-study/)。
-- **Adam**：每个参数要额外存两份状态（一阶、二阶矩），见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-从-sgd-到-adamw)。
+- **Adam**：每个参数要额外存两份状态（一阶、二阶矩），见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)。
 - **Stable Diffusion 的 U-Net**：第 7～9 节的应用对象，见 [Stable Diffusion 篇](/deep-learning/stable-diffusion/)。
 
 ## 1. 背景
@@ -140,7 +140,7 @@ LoRA（Low-Rank Adaptation）的巧妙在于换了一个角度：**不改动原�
 
 ### 3.1 三份成本
 
-以 Adam 优化器、fp32 训练为例，每个可训练参数要占：参数本身 4 字节、梯度 4 字节、Adam 的两个动量 8 字节，一共约 16 字节。一个 175B 参数的 GPT-3 全量微调光这些就要 2.8 TB 显存。即使是 SD 1.5 这样 8.6 亿参数的 U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)），全量微调也要十几 GB，并且：
+以 Adam 优化器、fp32 训练为例，每个可训练参数要占：参数本身 4 字节、梯度 4 字节、Adam 的两个动量 8 字节，一共约 16 字节。一个 175B 参数的 GPT-3 全量微调光这些就要 2.8 TB 显存。即使是 SD 1.5 这样 8.6 亿参数的 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)），全量微调也要十几 GB，并且：
 
 1. **训练显存**：梯度和优化器状态正比于可训练参数量；
 2. **存储和分发**：每个微调任务都要存一整份模型（SD 1.5 的 U-Net 约 3.4 GB fp32 / 1.7 GB fp16）；
@@ -211,7 +211,7 @@ $$
 
 - **参数量**：一个 $$d \times k$$ 的层，全量微调要训练 $$dk$$ 个参数，LoRA 只训练 $$r(d + k)$$ 个。例如 $$d = k = 768$$、$$r = 4$$ 时是 6144 对 589,824，约 1%。
 - **计算方式**：前向时先算 $$Ax$$（降到 $$r$$ 维）再乘 $$B$$，从不显式构造 $$d \times k$$ 的 $$BA$$，额外计算量也只有 $$r(d + k)$$ 量级。
-- **梯度**：$$W_0$$ 不需要梯度，也不需要优化器状态；反向传播**（见[神经网络基础第 4 节](/deep-learning/nn-basics/#4-反向传播与-autograd)）**仍然要**穿过** $$W_0$$（把梯度传给前面的层和 $$A$$），这部分激活不能省。
+- **梯度**：$$W_0$$ 不需要梯度，也不需要优化器状态；反向传播**（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）**仍然要**穿过** $$W_0$$（把梯度传给前面的层和 $$A$$），这部分激活不能省。
 
 #### 数值示例：省了多少
 
@@ -263,9 +263,9 @@ $$
 
 > **易错点（原理）**
 >
-> 1. **LoRA 不省前向和反向的激活。** 省的是梯度、优化器状态和存储；反向传播仍然要穿过冻结的 $$W_0$$。所以 LoRA 微调的显存降幅主要来自优化器，激活要靠 gradient checkpointing（见[大规模训练第 2.4 节](/deep-learning/large-scale-training/#24-激活重计算)）、混合精度（见[大规模训练第 2.2 节](/deep-learning/large-scale-training/#22-混合精度)）等手段另外省。
+> 1. **LoRA 不省前向和反向的激活。** 省的是梯度、优化器状态和存储；反向传播仍然要穿过冻结的 $$W_0$$。所以 LoRA 微调的显存降幅主要来自优化器，激活要靠 gradient checkpointing（见[大规模训练第 3.4 节](/deep-learning/large-scale-training/#34-激活重计算)）、混合精度（见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)）等手段另外省。
 > 2. **$$A$$、$$B$$ 不能都初始化为 0。** 两个都为 0 时梯度永远为 0；只有 $$B = 0$$ 才能既保证初始输出不变，又能学。
-> 3. **$$r$$ 不是越大越好。** $$r$$ 大了参数变多、更容易过拟合（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-欠拟合过拟合与泛化)），在小数据（比如十几张人物照片）上尤其明显；先从小 $$r$$ 试。
+> 3. **$$r$$ 不是越大越好。** $$r$$ 大了参数变多、更容易过拟合（见[神经网络基础第 8.1 节](/deep-learning/nn-basics/#81-欠拟合过拟合与泛化)），在小数据（比如十几张人物照片）上尤其明显；先从小 $$r$$ 试。
 > 4. **$$\alpha$$ 的约定要对上。** 换训练工具或者加载别人的 LoRA 时，先确认 $$\alpha$$ 和 $$r$$，否则强度会差很多。
 
 ## 5. 实现
@@ -419,7 +419,7 @@ with torch.no_grad():
 > 1. **先冻结、再注入。** `inject_lora` 第一行把整个模型 `requires_grad_(False)`，之后新建的 `lora_A`、`lora_B` 默认 `requires_grad=True`。顺序反过来，就会把刚建的 LoRA 参数也冻住。优化器只放 `requires_grad` 的参数。
 > 2. **只保存 LoRA 权重。** `lora_state_dict` 只挑名字里带 `lora_` 的张量；把整个 `state_dict` 存下来就失去了“文件很小”的意义。
 > 3. **合并后不能再调强度。** 合并把 $$s$$ 烘焙进了权重；要调强度或者叠加别的 LoRA，就先别合并。
-> 4. **bias、归一化层、Embedding**（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-embedding)）**默认不加 LoRA。** 它们要么参数很少（可以直接全量训练），要么不是矩阵乘法。本文的 Tiny U-Net 里转置卷积（见[神经网络基础第 8.3 节](/deep-learning/nn-basics/#83-转置卷积)） `up` 也没有加，需要时可以仿照 `LoRAConv2d` 写一个。
+> 4. **bias、归一化层、Embedding**（见[神经网络基础第 13.1 节](/deep-learning/nn-basics/#131-embedding)）**默认不加 LoRA。** 它们要么参数很少（可以直接全量训练），要么不是矩阵乘法。本文的 Tiny U-Net 里转置卷积（见[神经网络基础第 9.3 节](/deep-learning/nn-basics/#93-转置卷积)） `up` 也没有加，需要时可以仿照 `LoRAConv2d` 写一个。
 
 ## 6. 实验：给小扩散模型训练一个“线稿风格” LoRA
 
@@ -771,7 +771,7 @@ export_to_gif(frames, "lighthouse.gif")
 
 ### 9.3 大型视频模型上的 LoRA
 
-2024 年以后的开源视频扩散模型（DiT 结构，参数从几十亿到上百亿）全量微调的代价更高，LoRA 几乎是社区定制它们的唯一现实方式：训练人物一致性、特定画风、特效（比如“爆炸”“融化”这类动作效果）。做法和图像上一样，LoRA 加在 Transformer 的注意力（有时也包括前馈层）上；区别是训练数据换成短视频片段加描述，单步显存远大于图像，因此常配合低分辨率、少帧数和 gradient checkpointing 一起用。显存仍然不够时，还可以把冻结的底模量化（见[高效推理第 5 节](/deep-learning/efficient-inference/#5-量化)），只让 LoRA 保持高精度，这就是[第 11 节](#11-常见变体)里 QLoRA 的思路。
+2024 年以后的开源视频扩散模型（DiT 结构，参数从几十亿到上百亿）全量微调的代价更高，LoRA 几乎是社区定制它们的唯一现实方式：训练人物一致性、特定画风、特效（比如“爆炸”“融化”这类动作效果）。做法和图像上一样，LoRA 加在 Transformer 的注意力（有时也包括前馈层）上；区别是训练数据换成短视频片段加描述，单步显存远大于图像，因此常配合低分辨率、少帧数和 gradient checkpointing 一起用。显存仍然不够时，还可以把冻结的底模量化（见[高效推理第 6 节](/deep-learning/efficient-inference/#6-量化)），只让 LoRA 保持高精度，这就是[第 11 节](#11-常见变体)里 QLoRA 的思路。
 
 > **易错点（视频）**
 >

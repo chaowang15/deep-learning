@@ -26,7 +26,7 @@ description: "Classic Stable Diffusion 1.x module by module: CLIP text encoding,
 
 # Stable Diffusion, module by module: from prompt to image
 
-The previous post, [the LDM post](/deep-learning/en/latent-diffusion/), covered the framework "compress the image with an autoencoder first (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)), then run diffusion in the latent space". Stable Diffusion is that framework scaled up on large image-text datasets. The diffusion model itself (how to add noise, how to train a network that predicts the noise, how to sample step by step or with skipped steps) is a prerequisite; see [the DDPM post](/deep-learning/en/ddpm-from-scratch/) and [the DDIM post](/deep-learning/en/ddim/). Stable Diffusion does not change this math. It adds a few things around it:
+The previous post, [the LDM post](/deep-learning/en/latent-diffusion/), covered the framework "compress the image with an autoencoder first (see [the neural network basics post, Section 12.1](/deep-learning/en/nn-basics/#121-autoencoder)), then run diffusion in the latent space". Stable Diffusion is that framework scaled up on large image-text datasets. The diffusion model itself (how to add noise, how to train a network that predicts the noise, how to sample step by step or with skipped steps) is a prerequisite; see [the DDPM post](/deep-learning/en/ddpm-from-scratch/) and [the DDIM post](/deep-learning/en/ddim/). Stable Diffusion does not change this math. It adds a few things around it:
 
 - **Training objective**: identical to DDPM, an MSE on the predicted noise;
 - **Diffusion in latent space**: a VAE (see [the VAE post, Section 4](/deep-learning/en/generative-models-1-vae/#4-the-vae-derivation)) compresses the image into a much smaller latent, and noise is added and removed in that latent (see [the LDM post](/deep-learning/en/latent-diffusion/));
@@ -291,7 +291,7 @@ $$
 
 $$0.18215 \approx 1/5.49$$ is the reciprocal of the latent standard deviation estimated on the training data. In code you should read `vae.config.scaling_factor` and not hard-code it (SDXL uses 0.13025).
 
-The `vae.encode(images).latent_dist` of Diffusers is not a tensor but a diagonal Gaussian distribution $$q(z \mid x) = \mathcal{N}(\mu, \operatorname{diag}(\sigma^2))$$. The convolutional encoder outputs 8 channels (`moments`, `[B, 8, 64, 64]`): the first 4 are $$\mu$$ and the last 4 are $$\log\sigma^2$$. `sample()` does one reparameterized (see [the math foundations post, Section 4.3](/deep-learning/en/math-foundation/#43-reparameterization)) draw $$z = \mu + \sigma \odot \xi$$, and `mode()` returns $$\mu$$ directly (for the KL regularization and how this distribution is written, see [the LDM post, Section 5.2](/deep-learning/en/latent-diffusion/#52-two-regularizers-kl-reg-and-vq-reg) and [Section 5.3](/deep-learning/en/latent-diffusion/#53-a-minimal-kl-autoencoder)).
+The `vae.encode(images).latent_dist` of Diffusers is not a tensor but a diagonal Gaussian distribution $$q(z \mid x) = \mathcal{N}(\mu, \operatorname{diag}(\sigma^2))$$. The convolutional encoder outputs 8 channels (`moments`, `[B, 8, 64, 64]`): the first 4 are $$\mu$$ and the last 4 are $$\log\sigma^2$$. `sample()` does one reparameterized (see [the math foundations post, Section 5.3](/deep-learning/en/math-foundation/#53-reparameterization)) draw $$z = \mu + \sigma \odot \xi$$, and `mode()` returns $$\mu$$ directly (for the KL regularization and how this distribution is written, see [the LDM post, Section 5.2](/deep-learning/en/latent-diffusion/#52-two-regularizers-kl-reg-and-vq-reg) and [Section 5.3](/deep-learning/en/latent-diffusion/#53-a-minimal-kl-autoencoder)).
 
 ```python
 @torch.no_grad()
@@ -462,7 +462,7 @@ The three kinds of information enter the network in three places:
 
 The output must have the same shape as the input: the network predicts the noise added to every element of $$z_0$$.
 
-Below we first implement the basic modules and then assemble the full U-Net. All the code shares these imports and one GroupNorm (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#101-four-kinds-of-normalization)) factory function:
+Below we first implement the basic modules and then assemble the full U-Net. All the code shares these imports and one GroupNorm (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-four-kinds-of-normalization)) factory function:
 
 ```python
 import math
@@ -661,9 +661,9 @@ class SpatialCrossAttention(nn.Module):
 >
 > 1. **Q comes from the image, K and V come from the text.** Writing it the other way round may still give matching shapes (if the dimensions happen to line up), but the meaning is completely different. The input dimension of `to_k` and `to_v` is the text's 768, not the image's channel count.
 > 2. **Flattening needs `transpose` before `reshape`.** Calling `reshape(B, HW, C)` directly on `[B, C, H, W]` mixes channels with spatial positions: the shape is right but the result is wrong (the same trap as in [Section 6.5 of the DDPM post](/deep-learning/en/ddpm-from-scratch/#65-optional-self-attention-in-the-bottleneck)). The same goes for converting back.
-> 3. **Softmax** (see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax)) **is taken over the last dimension (the 77 words).** For each spatial position, the weights over all words sum to 1, not the weights of each word over all positions.
+> 3. **Softmax** (see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#41-logits-and-softmax)) **is taken over the last dimension (the 77 words).** For each spatial position, the weights over all words sum to 1, not the weights of each word over all positions.
 > 4. **Cross-attention is much cheaper than self-attention.** The attention matrix is $$HW \times 77$$; self-attention at the same resolution is $$HW \times HW$$, which at $$64 \times 64$$ is $$4096^2 \approx 17$$ million elements per head. This is also why the highest-resolution attention of SD 1.5 uses the most GPU memory.
-> 5. **The real SD uses a Spatial Transformer.** Each attention position is actually: GroupNorm → 1×1 projection → [LayerNorm (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#101-four-kinds-of-normalization)) → **self-attention** → LayerNorm → **cross-attention** → LayerNorm → feed-forward network (GEGLU)] → 1×1 projection → residual (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#9-residual-connections)). Here we keep only the most essential part, the cross-attention.
+> 5. **The real SD uses a Spatial Transformer.** Each attention position is actually: GroupNorm → 1×1 projection → [LayerNorm (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-four-kinds-of-normalization)) → **self-attention** → LayerNorm → **cross-attention** → LayerNorm → feed-forward network (GEGLU)] → 1×1 projection → residual (see [the neural network basics post, Section 10](/deep-learning/en/nn-basics/#10-residual-connections)). Here we keep only the most essential part, the cross-attention.
 
 ### 6.6 DownBlock, MidBlock, UpBlock
 
@@ -848,7 +848,7 @@ predicted_noise = unet(
 
 ## 7. The exact SD 1.5 U-Net: module by module
 
-The teaching version in [Section 6](#6-u-net-the-denoising-network-with-time-and-text-conditions) keeps only the information flow. This section replaces every module with the **real structure in SD 1.5**: the ResBlock gets dropout (see [the neural network basics post, Section 7](/deep-learning/en/nn-basics/#7-regularization-and-train--eval-modes)), the attention position becomes a full Spatial Transformer (self-attention + cross-attention + feed-forward network), each DownBlock has 2 layers, each UpBlock has 3 layers, for 12 skips in total. The assembled network has **859,520,964** parameters, digit for digit the same as the official SD 1.5 `UNet2DConditionModel` (verified at the end of [Section 7.8](#78-assembling-the-full-sd15unet)). [[2]](#ref-2)[[3]](#ref-3)
+The teaching version in [Section 6](#6-u-net-the-denoising-network-with-time-and-text-conditions) keeps only the information flow. This section replaces every module with the **real structure in SD 1.5**: the ResBlock gets dropout (see [the neural network basics post, Section 8](/deep-learning/en/nn-basics/#8-regularization-and-train--eval-modes)), the attention position becomes a full Spatial Transformer (self-attention + cross-attention + feed-forward network), each DownBlock has 2 layers, each UpBlock has 3 layers, for 12 skips in total. The assembled network has **859,520,964** parameters, digit for digit the same as the official SD 1.5 `UNet2DConditionModel` (verified at the end of [Section 7.8](#78-assembling-the-full-sd15unet)). [[2]](#ref-2)[[3]](#ref-3)
 
 How the modules contain one another:
 
@@ -973,7 +973,7 @@ class Attention(nn.Module):
 
 The feed-forward network uses **GEGLU** (GELU-gated linear unit). First, a recap of two activation functions:
 
-- **GELU** (Gaussian Error Linear Unit, see [the neural network basics post, Section 2.3](/deep-learning/en/nn-basics/#23-common-activation-functions)): $$\operatorname{GELU}(x) = x\,\Phi(x)$$, where $$\Phi$$ is the CDF of the standard normal distribution. Unlike the hard cutoff of ReLU, it smoothly suppresses small or negative inputs and keeps large positive ones.
+- **GELU** (Gaussian Error Linear Unit, see [the neural network basics post, Section 3.3](/deep-learning/en/nn-basics/#33-common-activation-functions)): $$\operatorname{GELU}(x) = x\,\Phi(x)$$, where $$\Phi$$ is the CDF of the standard normal distribution. Unlike the hard cutoff of ReLU, it smoothly suppresses small or negative inputs and keeps large positive ones.
 - **GLU** (Gated Linear Unit): one linear layer outputs two halves $$[v, g]$$, and the result is $$v \odot \sigma(g)$$. $$\sigma(g) \in (0, 1)$$ acts like a soft switch that decides how much of each dimension of the value passes through.
 
 GEGLU replaces the sigmoid with GELU:
@@ -1335,11 +1335,11 @@ def stable_diffusion_training_step(images, prompts, tokenizer, text_encoder, vae
 >
 > 1. **Frozen modules need `eval()` and `requires_grad_(False)`, and the optimizer should contain only the U-Net's parameters.** Otherwise GPU memory fills up with the gradients of CLIP and the VAE, and they get silently modified.
 > 2. **A dropped caption is replaced by the empty string `""`, not by an all-zero vector.** At inference the unconditional branch also uses `encode_prompts([""])`, and the two sides must agree. The encoding of the empty string is still `<BOS><EOS><PAD>...`, and the vectors are not zero.
-> 3. **Compute the loss in float32.** In mixed-precision training (see [the large-scale training post, Section 2.2](/deep-learning/large-scale-training/#22-混合精度)) the U-Net output is fp16, and an MSE computed directly on it is not precise enough, so call `.float()` first.
+> 3. **Compute the loss in float32.** In mixed-precision training (see [the large-scale training post, Section 3.2](/deep-learning/large-scale-training/#32-混合精度)) the U-Net output is fp16, and an MSE computed directly on it is not precise enough, so call `.float()` first.
 > 4. **Training runs the U-Net only once; it does not run the reverse chain or the VAE decoder.** Large-scale training also precomputes and stores the latents of all images, so the VAE encoder does not even run during training.
 > 5. **`clip_grad_norm_` is not required, but it is cheap.** When the gradient of a batch is occasionally very large, it rescales the overall norm to `max_norm`, avoiding a sudden loss spike or NaN. `zero_grad(set_to_none=True)` sets the gradients to `None` instead of 0, which saves memory and also makes the optimizer skip parameters that received no gradient.
-> 6. **Separating "preparing the data" from "updating one step" makes testing easier.** Here everything is in one function to stay compact; real code is often split into three layers: `prepare_batch` (the frozen VAE, CLIP and caption dropout, under `no_grad`), `diffusion_loss` (noising, forward pass, MSE, no side effects) and `train_step` (backward pass and optimizer). That way the loss can be unit-tested on its own, and gradient accumulation (see [the large-scale training post, Section 2.3](/deep-learning/large-scale-training/#23-梯度累积)) and mixed precision only change the outermost layer.
-> 7. **Full training also needs** mixed precision, gradient accumulation, EMA (see [the neural network basics post, Section 6.3](/deep-learning/en/nn-basics/#63-ema-a-moving-average-of-the-parameters)), multiple GPUs, resolution bucketing and so on; here we keep only the core path that determines the learning objective.
+> 6. **Separating "preparing the data" from "updating one step" makes testing easier.** Here everything is in one function to stay compact; real code is often split into three layers: `prepare_batch` (the frozen VAE, CLIP and caption dropout, under `no_grad`), `diffusion_loss` (noising, forward pass, MSE, no side effects) and `train_step` (backward pass and optimizer). That way the loss can be unit-tested on its own, and gradient accumulation (see [the large-scale training post, Section 3.3](/deep-learning/large-scale-training/#33-梯度累积)) and mixed precision only change the outermost layer.
+> 7. **Full training also needs** mixed precision, gradient accumulation, EMA (see [the neural network basics post, Section 7.3](/deep-learning/en/nn-basics/#73-ema-a-moving-average-of-the-parameters)), multiple GPUs, resolution bucketing and so on; here we keep only the core path that determines the learning objective.
 
 ## 9. Full inference and CFG
 

@@ -84,7 +84,7 @@ description: "3D character animation basics: skeletons, joint hierarchies and fo
 - **旋转矩阵、刚体变换和齐次坐标**：$$x' = Rx + t$$ 写成 $$4\times4$$ 矩阵 $$T = \begin{pmatrix}R & t\\ 0 & 1\end{pmatrix}$$，复合就是矩阵相乘，见[三维基础篇第 3.2 节](/deep-learning/3d-basics/#32-旋转矩阵)和[第 4.3 节](/deep-learning/3d-basics/#33-刚体变换和齐次坐标)。本文的骨骼、蒙皮全部建立在这上面。
 - **“谁到谁”的命名**：$$T_{\text{a2b}}$$ 把一个点在坐标系 a 里的坐标换算成在 b 里的坐标，复合时下标像分数一样约分，见[三维基础篇第 3.4 节](/deep-learning/3d-basics/#34-谁到谁变换的命名)。
 - **四元数和 slerp**：四元数 $$q = (w, x, y, z)$$（实部在前），$$q$$ 和 $$-q$$ 是同一个旋转；旋转插值用 slerp。见[三维基础篇第 4.3 节](/deep-learning/3d-basics/#43-四元数)和[第 6 节](/deep-learning/3d-basics/#5-旋转的插值)。第 6 节的对偶四元数和第 9 节的关键帧插值用到它们。
-- **雅可比矩阵和最小二乘**：多元函数的一阶偏导组成的矩阵，见[数学基础第 5 节](/deep-learning/math-foundation/#5-变量替换与-jacobian)；第 10.5 节的 IK 用到伪逆，它和 [SVD](/deep-learning/math-foundation/#114-svd-与低秩近似) 的关系在那里讲过。
+- **雅可比矩阵和最小二乘**：多元函数的一阶偏导组成的矩阵，见[数学基础第 6 节](/deep-learning/math-foundation/#6-变量替换与-jacobian)；第 10.5 节的 IK 用到伪逆，它和 [SVD](/deep-learning/math-foundation/#124-svd-与低秩近似) 的关系在那里讲过。
 
 ## 1. 背景
 
@@ -1182,7 +1182,7 @@ $$
 $$
 
 - **雅可比转置**：$$J^\top e$$ 是误差 $$\tfrac12\lVert e \rVert^2$$ 对 $$\theta$$ 的负梯度方向，所以这就是梯度下降。Buss 建议的步长 $$\alpha = \frac{e \cdot JJ^\top e}{\lVert JJ^\top e\rVert^2}$$ 是沿这个方向、按线性化模型的最优步长。每步便宜，但和所有梯度下降一样，病态时收敛慢。
-- **伪逆**：$$J^+$$ 给出满足 $$J\Delta\theta = e$$ 的最小范数解（[数学基础第 11.4 节](/deep-learning/math-foundation/#114-svd-与低秩近似)的 SVD 可以算它），相当于高斯–牛顿法，收敛快。问题在**奇异位形**附近：链伸直时，沿链方向的末端速度为 0，$$J$$ 的一个奇异值趋于 0，$$J^+$$ 里出现 $$1/\sigma$$，关节角一步跳出很远，表现为抖动。
+- **伪逆**：$$J^+$$ 给出满足 $$J\Delta\theta = e$$ 的最小范数解（[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)的 SVD 可以算它），相当于高斯–牛顿法，收敛快。问题在**奇异位形**附近：链伸直时，沿链方向的末端速度为 0，$$J$$ 的一个奇异值趋于 0，$$J^+$$ 里出现 $$1/\sigma$$，关节角一步跳出很远，表现为抖动。
 - **阻尼最小二乘**（damped least squares，DLS，也叫 Levenberg–Marquardt）：求 $$\min \lVert J\Delta\theta - e\rVert^2 + \lambda^2 \lVert \Delta\theta \rVert^2$$，解就是 [式 (15)](#eq-15) 的第三个。用 SVD 看，伪逆把奇异值 $$\sigma$$ 变成 $$1/\sigma$$，DLS 变成 $$\sigma / (\sigma^2 + \lambda^2)$$：$$\sigma$$ 大时几乎一样，$$\sigma \to 0$$ 时趋于 0 而不是无穷。代价是在目标可达时收敛略慢、目标不可达时停在离最优解稍远的地方。$$\lambda$$ 要调。
 
 雅可比方法的优点是通用：多个末端（双手、双脚同时约束）、末端朝向约束、各关节加权，都只是在 $$J$$ 里多加几行或几列；这也是机器人学的标准做法。代码里每步把 $$e$$ 的长度截到不超过 1，避免离目标很远时线性化失效（Buss 综述里的建议）：
@@ -1207,7 +1207,7 @@ def jacobian_step(theta, l, target, method, lam=0.5, max_err=1.0):
     return theta + d
 ```
 
-IK 也可以直接写成一个可微的优化问题，用 autograd（见[神经网络基础第 4 节](/deep-learning/nn-basics/#4-反向传播与-autograd)）对损失 $$\lVert x(\theta) - x^{\text{target}}\rVert^2$$ 加上姿态先验做梯度下降。SMPLify 这类从图像拟合人体姿态的方法就是这样做的，雅可比转置法是它的一阶特例。
+IK 也可以直接写成一个可微的优化问题，用 autograd（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）对损失 $$\lVert x(\theta) - x^{\text{target}}\rVert^2$$ 加上姿态先验做梯度下降。SMPLify 这类从图像拟合人体姿态的方法就是这样做的，雅可比转置法是它的一阶特例。
 
 ### 10.6 关节限制
 

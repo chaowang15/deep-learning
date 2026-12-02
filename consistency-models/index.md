@@ -64,7 +64,7 @@ description: "Consistency models from scratch: the consistency function, consist
 
 ### 1.1 为什么要少步生成
 
-扩散模型的采样成本 = 步数 × 每步的网络调用次数 × 每次调用的计算量。以 Stable Diffusion 1.5（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）为例，50 步 DDIM 加上 CFG 是 100 次 U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)）调用；视频模型和实时数字人对延迟的要求更高，每一帧只能负担几次调用。减少步数大致有四条路线：
+扩散模型的采样成本 = 步数 × 每步的网络调用次数 × 每次调用的计算量。以 Stable Diffusion 1.5（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）为例，50 步 DDIM 加上 CFG 是 100 次 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)）调用；视频模型和实时数字人对延迟的要求更高，每一帧只能负担几次调用。减少步数大致有四条路线：
 
 | 路线 | 做法 | 典型步数 | 代价 |
 |---|---|---|---|
@@ -109,7 +109,7 @@ $$
 
 ### 1.3 读完应该知道什么
 
-读完这篇，应该知道：一致性函数是什么、怎样用参数化保证边界条件、怎样只靠相邻两点的自一致性训练它（用教师的一小步，或完全不要教师）、为什么需要 [EMA](/deep-learning/nn-basics/#63-ema参数的滑动平均) 目标网络、区间数 $$N$$ 为什么有取舍，以及 LCM 怎样把它用到 Stable Diffusion。
+读完这篇，应该知道：一致性函数是什么、怎样用参数化保证边界条件、怎样只靠相邻两点的自一致性训练它（用教师的一小步，或完全不要教师）、为什么需要 [EMA](/deep-learning/nn-basics/#73-ema参数的滑动平均) 目标网络、区间数 $$N$$ 为什么有取舍，以及 LCM 怎样把它用到 Stable Diffusion。
 
 后面这样展开：[第 3 节](#3-一致性模型)定义一致性模型，给出参数化和采样，并用一维高斯手算验证；[第 4 节](#4-一致性蒸馏cd)和[第 5 节](#5-一致性训练ct不需要教师)分别讲一致性蒸馏和不需要教师的一致性训练；[第 6 节](#6-lcm把一致性蒸馏用到-stable-diffusion)是 LCM；[第 7 节](#7-之后的发展)概述之后的发展；[第 8 节](#8-实现)给出实现，[第 9 节](#9-实验)用二维和 FashionMNIST 实验验证。
 
@@ -130,7 +130,7 @@ $$
 | $$w$$ | CFG 强度，$$w = 1$$ 是普通的条件生成（[第 6 节](#6-lcm把一致性蒸馏用到-stable-diffusion)） | `W` | float |
 | $$m,\ \sigma_d$$ | 数值示例里一维数据分布的均值和标准差 | `m`, `sd` | float |
 
-$$\mu$$ 在本文只表示目标网络的 EMA（见[神经网络基础第 6.3 节](/deep-learning/nn-basics/#63-ema参数的滑动平均)）系数。LCM 论文的 CFG 写成 $$(1+\omega)\epsilon_c - \omega\epsilon_u$$，对应本文的 $$w = 1 + \omega$$。
+$$\mu$$ 在本文只表示目标网络的 EMA（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-ema参数的滑动平均)）系数。LCM 论文的 CFG 写成 $$(1+\omega)\epsilon_c - \omega\epsilon_u$$，对应本文的 $$w = 1 + \omega$$。
 
 **和原论文的记号对照。** 原论文 [[1]](#ref-1) 用的是 EDM 的参数化：$$x_t = x_0 + t\epsilon$$，$$t \in [\epsilon, T]$$，$$\epsilon = 0.002$$，$$T = 80$$，边界条件在 $$t = \epsilon$$ 处；概率流 ODE 写成 $$dx/dt = -t\nabla\log p_t(x)$$。本文沿用本系列的直线路径，$$t \in [0, 1]$$，边界条件在 $$t = 0$$。两者的推导完全平行，[第 3.2 节](#32-参数化让边界条件自动成立)给出两种参数化的对照。原论文里的“$$\epsilon$$”是最小时间，和噪声 $$\epsilon$$ 不是一回事。
 
@@ -192,7 +192,7 @@ $$
 3. **自一致性。** $$f(0.329, 0.5) = 2 + 0.5 \times \frac{0.329 - 1}{0.559} = 2 - 0.6 = 1.4$$，和第 1 步相同。
 4. **对比：Euler 走一步。** 在 $$t = 1$$ 时，$$x_1 = \epsilon$$ 和 $$x_0$$ 独立，速度场 $$v(x_1, 1) = \mathbb{E}[\epsilon - x_0 \mid x_1] = x_1 - m$$。Euler 一步 $$x_1 - v(x_1, 1) = m = 2$$：**不管起点是什么，都落在均值上**。一步 Euler 给出的是“平均答案”，一致性函数给出的是“这条轨迹真正的终点”。
 
-第 4 步解释了为什么多步采样器少步时会模糊：一步 Euler 等于 Tweedie 公式（见[数学基础第 9.4 节](/deep-learning/math-foundation/#94-tweedie-公式预测噪声等价于估计-score)）给出的 $$\mathbb{E}[x_0 \mid x_t]$$，是所有可能的 $$x_0$$ 的平均（[Score SDE 第 3.2 节](/deep-learning/score-sde/#32-去噪-score-matching)）。
+第 4 步解释了为什么多步采样器少步时会模糊：一步 Euler 等于 Tweedie 公式（见[数学基础第 10.4 节](/deep-learning/math-foundation/#104-tweedie-公式预测噪声等价于估计-score)）给出的 $$\mathbb{E}[x_0 \mid x_t]$$，是所有可能的 $$x_0$$ 的平均（[Score SDE 第 3.2 节](/deep-learning/score-sde/#32-去噪-score-matching)）。
 
 #### 最小版本：一步生成并验证自一致性
 
@@ -276,7 +276,7 @@ $$
 \tag{6}
 $$
 
-原论文 CD 用 $$\mu = 0.95$$。如果两边都用 $$\theta$$ 并同时求梯度，最省事的解是让 $$f_\theta$$ 对所有输入输出同一个常数，自一致性完美满足、边界条件只在 $$t=0$$ 一点约束它，训练会塌缩。停止梯度和 EMA（见[神经网络基础第 6.3 节](/deep-learning/nn-basics/#63-ema参数的滑动平均)）让信息只能从 $$t_0$$ 往后传。
+原论文 CD 用 $$\mu = 0.95$$。如果两边都用 $$\theta$$ 并同时求梯度，最省事的解是让 $$f_\theta$$ 对所有输入输出同一个常数，自一致性完美满足、边界条件只在 $$t=0$$ 一点约束它，训练会塌缩。停止梯度和 EMA（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-ema参数的滑动平均)）让信息只能从 $$t_0$$ 往后传。
 
 **距离函数。** 原论文比较了 L2、L1 和 LPIPS（一种感知距离），图像上 LPIPS 最好。$$\lambda(t_n)$$ 是各区间的权重，CD 里取 1 即可。
 

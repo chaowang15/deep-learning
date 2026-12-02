@@ -159,7 +159,7 @@ The cost is just as clear: generating one image calls the network $$T$$ times (3
 
 - **A denoiser used over and over.** The trained network is essentially a denoiser that works at any noise level. Generation applies it to a pure-noise image: remove a little noise, treat the result as a slightly cleaner noisy image, remove a little more, and so on, until the image is clean.
 - **Gradual refinement from outline to detail.** Like sketching a drawing first and refining it afterwards: most steps of the reverse process only settle the rough outline inside the noise, and the details appear only in the last few dozen steps ([Section 8.3](#83-results) shows how one sample actually changes during the reverse process).
-- **A multi-layer VAE whose encoder is fixed and not learned.** If we view noising as "encoding" and denoising as "decoding", a diffusion model is like a VAE with $$T$$ layers of latents, except that the encoder is replaced by the fixed noising formula and every latent layer is as large as the image. Its training objective is indeed simplified from the same evidence lower bound as a VAE's (the ELBO; see [the math foundations post, Section 8.2](/deep-learning/en/math-foundation/#82-the-evidence-lower-bound-elbo)), and reference [[5]](#ref-5) follows exactly this route from VAEs to diffusion models.
+- **A multi-layer VAE whose encoder is fixed and not learned.** If we view noising as "encoding" and denoising as "decoding", a diffusion model is like a VAE with $$T$$ layers of latents, except that the encoder is replaced by the fixed noising formula and every latent layer is as large as the image. Its training objective is indeed simplified from the same evidence lower bound as a VAE's (the ELBO; see [the math foundations post, Section 9.2](/deep-learning/en/math-foundation/#92-the-evidence-lower-bound-elbo)), and reference [[5]](#ref-5) follows exactly this route from VAEs to diffusion models.
 
 ### 1.5 What you should know after this chapter
 
@@ -375,7 +375,7 @@ The right panel is the most important intuition for the forward process: as $$t$
 
 ### 5.1 What it is and why
 
-The forward process is a fixed Markov chain (see [the math foundations post, Section 2.5](/deep-learning/en/math-foundation/#25-markov-chains)), where each step adds a little Gaussian noise on top of the previous step [[1]](#ref-1)[[2]](#ref-2):
+The forward process is a fixed Markov chain (see [the math foundations post, Section 3.5](/deep-learning/en/math-foundation/#35-markov-chains)), where each step adds a little Gaussian noise on top of the previous step [[1]](#ref-1)[[2]](#ref-2):
 
 $$
 q(x_t \mid x_{t-1}) = \mathcal{N}\big(x_t;\ \sqrt{\alpha_t}\,x_{t-1},\ \beta_t I\big)
@@ -499,7 +499,7 @@ $$
 
 This is an "image in, image out" task, so image diffusion models almost all use a **U-Net**: the encoder downsamples step by step to capture the global structure, the decoder upsamples to restore the resolution, and skip connections send high-resolution details directly to the decoder. The one essential difference from an ordinary U-Net is that **the network must know which step it is at**. The same blurry image has very little noise at $$t=10$$ and needs only a light touch-up, but at $$t=290$$ it is almost all noise. So $$t$$ has to be encoded as a vector and injected into every layer of the network.
 
-This section has three components: the timestep encoding, a residual block conditioned on time (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#9-residual-connections)), and a Tiny U-Net that downsamples only once.
+This section has three components: the timestep encoding, a residual block conditioned on time (see [the neural network basics post, Section 10](/deep-learning/en/nn-basics/#10-residual-connections)), and a Tiny U-Net that downsamples only once.
 
 ### 6.2 Timestep encoding (sinusoidal timestep embedding)
 
@@ -588,8 +588,8 @@ class TimeResBlock(nn.Module):
 >
 > 1. **Expand the time bias to `[B, C, 1, 1]`.** It is the same reason as the `[B] → [B, 1, 1, 1]` in forward noising: adding `[B, C]` directly to `[B, C, H, W]` aligns the last two dimensions and raises an error, or silently computes the wrong thing when `C == W`.
 > 2. **When the number of channels changes, the skip must project.** When `in_ch != out_ch`, `x` and `h` cannot be added directly; use a 1×1 convolution to bring `x` to `out_ch` channels.
-> 3. **Should there be a final SiLU** (see [the neural network basics post, Section 2.3](/deep-learning/en/nn-basics/#23-common-activation-functions))**?** What is written here is $$\operatorname{SiLU}(h + \operatorname{skip}(x))$$. In many diffusion implementations the residual block has no final activation and simply returns `h + skip(x)`, keeping the residual path linear. Both can be trained; it is just a design choice.
-> 4. **The teaching version omits normalization.** A real diffusion U-Net usually has a GroupNorm before each convolution (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#101-four-kinds-of-normalization)) and dropout (see [the neural network basics post, Section 7](/deep-learning/en/nn-basics/#7-regularization-and-train--eval-modes)). They are removed here to keep the focus on "how the time condition is injected"; with a small model and simple data the effect is small.
+> 3. **Should there be a final SiLU** (see [the neural network basics post, Section 3.3](/deep-learning/en/nn-basics/#33-common-activation-functions))**?** What is written here is $$\operatorname{SiLU}(h + \operatorname{skip}(x))$$. In many diffusion implementations the residual block has no final activation and simply returns `h + skip(x)`, keeping the residual path linear. Both can be trained; it is just a design choice.
+> 4. **The teaching version omits normalization.** A real diffusion U-Net usually has a GroupNorm before each convolution (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-four-kinds-of-normalization)) and dropout (see [the neural network basics post, Section 8](/deep-learning/en/nn-basics/#8-regularization-and-train--eval-modes)). They are removed here to keep the focus on "how the time condition is injected"; with a small model and simple data the effect is small.
 
 ### 6.4 Tiny U-Net
 
@@ -653,7 +653,7 @@ class TinyUNet(nn.Module):
 
 > **Pitfalls**
 >
-> 1. **H and W must be divisible by 2.** A convolution with `kernel_size=4, stride=2, padding=1` turns 28 into 14, and a transposed convolution (see [the neural network basics post, Section 8.3](/deep-learning/en/nn-basics/#83-transposed-convolution)) turns 14 back into 28. If the input is odd (say 27), upsampling after downsampling does not return to the original size, and the sizes of the skip and `h` do not match at `torch.cat`. With several downsamplings the requirement is stricter: 28 can be downsampled only twice (28→14→7), and at the third time 7 is no longer divisible.
+> 1. **H and W must be divisible by 2.** A convolution with `kernel_size=4, stride=2, padding=1` turns 28 into 14, and a transposed convolution (see [the neural network basics post, Section 9.3](/deep-learning/en/nn-basics/#93-transposed-convolution)) turns 14 back into 28. If the input is odd (say 27), upsampling after downsampling does not return to the original size, and the sizes of the skip and `h` do not match at `torch.cat`. With several downsamplings the requirement is stricter: 28 can be downsampled only twice (28→14→7), and at the third time 7 is no longer divisible.
 > 2. **The channel count doubles after concatenation.** `torch.cat([h, skip], dim=1)` gives `2c` channels, so the decoder's input channels must be `2c`, not `c`. Using concatenation rather than addition for the skip connection is standard for U-Nets.
 > 3. **Do not put an activation on the output layer.** The noise $$\epsilon$$ is an unbounded Gaussian; `tanh` or `sigmoid` would squash the output to a finite interval, and the network could not express larger noise values. The last layer is just an ordinary convolution.
 > 4. **The output channels equal the input channels.** The prediction is noise with the same shape as $$x_t$$, so the output channels of `self.output` are `in_channels` (1 for grayscale, 3 for RGB).
@@ -763,11 +763,11 @@ def train_ddpm(model, optimizer, dataloader, sched, num_epochs, device):
 > 2. **The upper bound of `torch.randint(0, T, ...)` excludes `T`.** It gives `0 … T-1`, exactly all valid indices; writing `randint(1, T+1)` goes out of range.
 > 3. **Record the loss with `.item()` or `.detach()`.** If you store the `loss` with its computation graph in a list directly, the graph is never freed and GPU (host) memory keeps growing.
 > 4. **It is normal for the loss to drop fast and then stay flat.** The MSE of noise prediction is easy at large $$t$$ ($$x_t$$ is almost pure noise) and hard at small $$t$$ (the noise is weak and hard to tell apart); averaged, it drops quickly and then is almost flat (in the run of this post it is about 0.09 at step 1000 and about 0.077 at step 4000). The loss does not directly reflect generation quality; look at the samples.
-> 5. **Real training usually also uses EMA** (see [the neural network basics post, Section 6.3](/deep-learning/en/nn-basics/#63-ema-a-moving-average-of-the-parameters))**.** Sampling with the exponential moving average (EMA) of the model parameters instead of the latest parameters gives more stable generation quality. The teaching version leaves it out for simplicity.
+> 5. **Real training usually also uses EMA** (see [the neural network basics post, Section 7.3](/deep-learning/en/nn-basics/#73-ema-a-moving-average-of-the-parameters))**.** Sampling with the exponential moving average (EMA) of the model parameters instead of the latest parameters gives more stable generation quality. The teaching version leaves it out for simplicity.
 
 ### 7.3 Results
 
-Trained on FashionMNIST: Tiny U-Net (`base_channels=48`, about 460K parameters), $$T=300$$, batch 128, AdamW (see [the neural network basics post, Section 6.1](/deep-learning/en/nn-basics/#61-from-sgd-to-adamw)) with learning rate $$10^{-3}$$, 4000 steps, about 25 minutes on a CPU. What is trained here is actually the class-conditional version of [Section 10](#10-conditional-generation-and-classifier-free-guidance) (10% of the samples drop the class label), so the same model can generate both unconditionally and by class.
+Trained on FashionMNIST: Tiny U-Net (`base_channels=48`, about 460K parameters), $$T=300$$, batch 128, AdamW (see [the neural network basics post, Section 7.1](/deep-learning/en/nn-basics/#71-from-sgd-to-adamw)) with learning rate $$10^{-3}$$, 4000 steps, about 25 minutes on a CPU. What is trained here is actually the class-conditional version of [Section 10](#10-conditional-generation-and-classifier-free-guidance) (10% of the samples drop the class label), so the same model can generate both unconditionally and by class.
 
 ![Training loss](/deep-learning/assets/ddpm-from-scratch/loss.png)
 
@@ -1228,7 +1228,7 @@ Training uses only the closed-form noising and one MSE, and never runs the Marko
 - **Why does each image draw its own $$t$$ in training?** One forward pass covers several noise levels, with lower gradient variance. In the implementation, mind the `[B] → [B, 1, 1, 1]` broadcast.
 - **What does the choice of $$T$$ affect?** If $$T$$ is too small, the last step keeps too much residual signal and the sampling start is inconsistent with the training distribution; if $$T$$ is large, sampling takes many steps and is slow (methods such as DDIM exist to solve this).
 - **How is the time step given to the network?** First turn the integer $$t$$ into a $$d$$-dimensional vector with a sinusoidal encoding, pass it through an MLP, and in each residual block project it to `[B, C, 1, 1]` and add it to the feature map. Feeding $$t$$ directly as one scalar channel usually works worse, since the network can hardly tell adjacent time steps apart (the 2-D toy example in [the diffusion models post](/deep-learning/en/diffusion-study/#52-a-small-runnable-example) does this and it is enough there).
-- **Why is the training objective so simple?** After simplifying the ELBO (see [the math foundations post, Section 8.2](/deep-learning/en/math-foundation/#82-the-evidence-lower-bound-elbo)), every step becomes an MSE on the predicted noise. Training does not walk the Markov chain, and $$x_t$$ for any $$t$$ can be built in one step.
+- **Why is the training objective so simple?** After simplifying the ELBO (see [the math foundations post, Section 9.2](/deep-learning/en/math-foundation/#92-the-evidence-lower-bound-elbo)), every step becomes an MSE on the predicted noise. Training does not walk the Markov chain, and $$x_t$$ for any $$t$$ can be built in one step.
 - **Why does sampling have to go step by step?** The network has only learned to "remove a little noise at noise level $$t$$". DDPM also adds a little random noise back at each step (except the last), so it must run all $$T$$ steps.
 - **Why can DDIM skip steps?** It shares the same trained network with DDPM and only switches to a non-Markovian reverse process: first estimate $$\hat x_0$$, then jump directly to any earlier time step. At $$\eta = 0$$ it is fully deterministic, and the same initial noise always gives the same image.
 - **What does CFG cost?** In training you only replace the label with the null class with 10% probability; in sampling each step needs two network passes (conditional and unconditional), halving the speed, in exchange for stronger class consistency.

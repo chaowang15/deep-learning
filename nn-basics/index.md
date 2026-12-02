@@ -337,7 +337,7 @@ $$
 
 其中 $$z$$ 是一个样本的 logits，$$y$$ 是它的真实类别编号；$$\mathbb{1}[k = y]$$ 是指示函数，$$k = y$$ 时为 1、否则为 0，它就是 one-hot 向量的第 $$k$$ 位；$$\log$$ 是自然对数。求和里只有 $$k = y$$ 那一项不为 0，所以化简成最右边的形式。一个 batch 的损失是 $$B$$ 个样本的损失取平均。
 
-模型给正确类别的概率越接近 1，损失越接近 0。它也是“类别分布”假设下的负对数似然，见[数学基础第 6.1 节](/deep-learning/math-foundation/#61-熵和交叉熵)和[第 7 节](/deep-learning/math-foundation/#7-最大似然估计)。
+模型给正确类别的概率越接近 1，损失越接近 0。它也是“类别分布”假设下的负对数似然，见[数学基础第 7.1 节](/deep-learning/math-foundation/#71-熵和交叉熵)和[第 8 节](/deep-learning/math-foundation/#8-最大似然估计)。
 
 PyTorch 的 `F.cross_entropy(logits, y)` **接收 logits 和整数标签**，内部做 `log_softmax`，不要先自己做 softmax 再传进去。
 
@@ -544,7 +544,7 @@ print(f"{w.item():.2f} {((w * x - y) ** 2).item():.2f}")   # 1.30 0.16
 **autograd** 是 PyTorch 自动完成反向传播的机制：前向计算时记下计算图，调用 `backward()` 时沿图自动算出所有梯度，[第 5.1 节](#51-计算图和链式法则)手写的过程它都替我们做了（它的原理见[第 5.4 节](#54-从零实现一个最小的-autograd)）。下面几个行为在训练代码里经常用到：
 
 - `requires_grad=True` 的张量参与的运算会被记录到计算图中；`loss.backward()` 把梯度写进各个**叶子张量**的 `.grad`。叶子张量指由用户直接创建、而不是由其他张量运算得到的张量，模型的参数都是叶子张量。
-- **梯度是累加的**：连续调用两次 `backward()`，`.grad` 是两次之和。所以每步训练前要 `optimizer.zero_grad()`。[大规模训练第 2.3 节](/deep-learning/large-scale-training/#23-梯度累积)的梯度累积正是利用了这一点。
+- **梯度是累加的**：连续调用两次 `backward()`，`.grad` 是两次之和。所以每步训练前要 `optimizer.zero_grad()`。[大规模训练第 3.3 节](/deep-learning/large-scale-training/#33-梯度累积)的梯度累积正是利用了这一点。
 - `with torch.no_grad():` 内的运算不建图，推理和 EMA 更新时使用，省显存。
 - `x.detach()` 返回一个共享数据、但切断梯度的张量。GAN 训练判别器时对生成的假图 `detach()`，就是不让判别器的损失把梯度传到生成器。
 
@@ -794,7 +794,7 @@ $$
 
 其中 $$\lambda$$ 是 weight decay 系数（常用 0.01 到 0.1），每步把参数缩小为原来的 $$1 - \eta\lambda$$ 倍。weight decay 和“L2 正则”的关系见[第 8.2 节](#82-正则化l2-与-l1)。
 
-这是现在训练 Transformer 和扩散模型的默认优化器。Adam 为每个参数多存 $$m$$、$$v$$ 两份状态，这是大模型优化器状态占显存的主要原因（[大规模训练第 2.1 节](/deep-learning/large-scale-training/#21-显存账本)）。
+这是现在训练 Transformer 和扩散模型的默认优化器。Adam 为每个参数多存 $$m$$、$$v$$ 两份状态，这是大模型优化器状态占显存的主要原因（[大规模训练第 3.1 节](/deep-learning/large-scale-training/#31-显存账本)）。
 
 下面用 NumPy 写出带动量的 SGD 和 AdamW，把同一串随机梯度分别交给它们和 `torch.optim`，参数轨迹完全一致：
 
@@ -1388,7 +1388,7 @@ $$
 
 其中 $$x$$ 是输入（例如一张图拉平的向量），$$f_\phi$$ 是编码器，下标 $$\phi$$ 表示它的参数；$$z$$ 是编码，也叫 latent（隐变量）；$$g_\theta$$ 是解码器，参数为 $$\theta$$；$$\hat x$$ 是重建结果；$$\lVert\cdot\rVert^2$$ 是各分量差的平方和。中间的 $$z$$ 维度远小于 $$x$$，网络被迫学到数据的压缩表示。它不需要标签，是无监督学习的一种。
 
-**和 PCA 的关系。** **PCA**（principal component analysis，主成分分析）是经典的线性降维方法：找出数据方差最大的 $$k$$ 个相互正交的方向（主成分），把数据投影到这些方向上，可以用矩阵的奇异值分解（SVD，见[数学基础第 11.4 节](/deep-learning/math-foundation/#114-svd-与低秩近似)）直接算出。编码器、解码器都是**没有激活函数的线性层**、损失是 MSE 时，自编码器的最优解张成的子空间就是 PCA 的前 $$k$$ 个主成分，重建误差和 PCA 相同。加上非线性后，自编码器能学到弯曲的低维结构，PCA 不能。
+**和 PCA 的关系。** **PCA**（principal component analysis，主成分分析）是经典的线性降维方法：找出数据方差最大的 $$k$$ 个相互正交的方向（主成分），把数据投影到这些方向上，可以用矩阵的奇异值分解（SVD，见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)）直接算出。编码器、解码器都是**没有激活函数的线性层**、损失是 MSE 时，自编码器的最优解张成的子空间就是 PCA 的前 $$k$$ 个主成分，重建误差和 PCA 相同。加上非线性后，自编码器能学到弯曲的低维结构，PCA 不能。
 
 ```python
 # 20 维数据，内在 3 维

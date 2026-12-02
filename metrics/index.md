@@ -68,9 +68,9 @@ description: "How generative models are evaluated: Inception Score, FID, KID, im
 
 ### 前置知识
 
-- **期望、协方差和高斯分布**：见[数学基础第 3 节](/deep-learning/math-foundation/#3-期望方差与协方差)和[第 4 节](/deep-learning/math-foundation/#4-高斯分布)。
-- **KL 散度**：见[数学基础第 6.2 节](/deep-learning/math-foundation/#62-kl-散度)。
-- **softmax 和分类器**：见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)。
+- **期望、协方差和高斯分布**：见[数学基础第 4 节](/deep-learning/math-foundation/#4-期望方差与协方差)和[第 5 节](/deep-learning/math-foundation/#5-高斯分布)。
+- **KL 散度**：见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)。
+- **softmax 和分类器**：见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)。
 - **Wasserstein 距离**：把一个分布“搬”成另一个分布的最小代价，见 [GAN 篇第 5.2 节](/deep-learning/generative-models-2-gan/#52-wgan-和-wgan-gp)。
 - **CLIP**：把图像和文本映射到同一个向量空间的双编码器，见 [ViT 与 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)。
 
@@ -83,7 +83,7 @@ description: "How generative models are evaluated: Inception Score, FID, KID, im
 - **质量（保真度，fidelity）**：每一张生成图都像真的；
 - **多样性（diversity）**：生成图合起来覆盖真实数据的各种变化，而不是只会生成几种。
 
-还有一条路是算模型给测试集的似然（见[数学基础第 7 节](/deep-learning/math-foundation/#7-最大似然估计)），VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）的 ELBO 就是这样比较的。但 GAN 没有似然；扩散模型的似然可以算（见 [Score SDE 篇](/deep-learning/score-sde/)），但似然高不等于样本好看：似然主要由人眼不在乎的像素级细节决定。所以实际中都是直接比较样本。
+还有一条路是算模型给测试集的似然（见[数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)），VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）的 ELBO 就是这样比较的。但 GAN 没有似然；扩散模型的似然可以算（见 [Score SDE 篇](/deep-learning/score-sde/)），但似然高不等于样本好看：似然主要由人眼不在乎的像素级细节决定。所以实际中都是直接比较样本。
 
 <figure class="lm-fig">
 <svg viewBox="0 0 780 235" xmlns="http://www.w3.org/2000/svg">

@@ -27,7 +27,7 @@ description: "Why latent diffusion runs DDPM inside an autoencoder's latent spac
 
 [DDPM](/deep-learning/ddpm-from-scratch/) 在像素上加噪、去噪，理论上没有问题，但放到 $$512 \times 512$$ 这样的分辨率上，U-Net 每一步都要处理几十万个像素，采样还要重复几十上百步，训练和推理都非常贵。Latent Diffusion Model（LDM，Rombach 等人，CVPR 2022，论文 *High-Resolution Image Synthesis with Latent Diffusion Models*）的做法很直接：
 
-1. 先单独训练一个**自编码器**（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder)），把图像压缩成一个小得多、但在感知上几乎无损的 latent（例如 $$512 \times 512 \times 3 \to 64 \times 64 \times 4$$）；
+1. 先单独训练一个**自编码器**（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)），把图像压缩成一个小得多、但在感知上几乎无损的 latent（例如 $$512 \times 512 \times 3 \to 64 \times 64 \times 4$$）；
 2. 冻结它，然后**在 latent 空间里做完全标准的 DDPM**；
 3. 生成时在 latent 里去噪，最后用解码器解码一次得到图像。
 
@@ -130,7 +130,7 @@ $$B$$ 是 batch 大小。cross-attention 按全站习惯把 token 写成行向�
 
 ### 3.1 算力花在哪了
 
-一张 $$512 \times 512$$ 的 RGB 图有 $$3 \times 512 \times 512 = 786{,}432$$ 个数。像素空间的 DDPM 每个采样步都要在这个分辨率上跑一遍 U-Net（卷积、注意力都随像素数增长，自注意力更是平方增长），训练时还要为反向传播（见[神经网络基础第 4 节](/deep-learning/nn-basics/#4-反向传播与-autograd)）存下每层的激活。SD 1.x 的 latent 是 $$4 \times 64 \times 64 = 16{,}384$$ 个数，**少了 48 倍**。U-Net 不会因此严格快 48 倍（通道数、层数还在），但空间尺寸小了 8 倍，卷积和注意力的成本都大幅下降，这正是 LDM 能在单卡上训练、能生成 $$512^2$$ 甚至更大图像的原因。
+一张 $$512 \times 512$$ 的 RGB 图有 $$3 \times 512 \times 512 = 786{,}432$$ 个数。像素空间的 DDPM 每个采样步都要在这个分辨率上跑一遍 U-Net（卷积、注意力都随像素数增长，自注意力更是平方增长），训练时还要为反向传播（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）存下每层的激活。SD 1.x 的 latent 是 $$4 \times 64 \times 64 = 16{,}384$$ 个数，**少了 48 倍**。U-Net 不会因此严格快 48 倍（通道数、层数还在），但空间尺寸小了 8 倍，卷积和注意力的成本都大幅下降，这正是 LDM 能在单卡上训练、能生成 $$512^2$$ 甚至更大图像的原因。
 
 #### 手算一遍：省在哪里
 
@@ -367,7 +367,7 @@ def generator_gan_loss(logits_fake):
 
 论文同时实验了两种正则，对应两类模型（名字里的 KL / VQ 就是指这个）[[1]](#ref-1)：
 
-**KL-reg**：编码器输出一个对角高斯 $$q(z \mid x) = \mathcal{N}(\mu, \operatorname{diag}\sigma^2)$$，用重参数化（见[数学基础第 4.3 节](/deep-learning/math-foundation/#43-重参数化)）采样，加一个对 $$\mathcal{N}(0, I)$$ 的 KL 惩罚：
+**KL-reg**：编码器输出一个对角高斯 $$q(z \mid x) = \mathcal{N}(\mu, \operatorname{diag}\sigma^2)$$，用重参数化（见[数学基础第 5.3 节](/deep-learning/math-foundation/#53-重参数化)）采样，加一个对 $$\mathcal{N}(0, I)$$ 的 KL 惩罚：
 
 $$
 z = \mu + \sigma \odot \xi,\ \ \xi \sim \mathcal{N}(0, I),\qquad
@@ -655,7 +655,7 @@ $$
 
 多头时把 $$d$$ 维拆成 $$h$$ 个头，每个头 $$d_h = d/h$$ 维，各自做上式再拼接、投影回 $$d_\epsilon^{(i)}$$ 维；单头时 $$d_h = d$$。注意力矩阵是 $$hw \times M$$。论文把投影写成左乘 $$W_Q^{(i)} \cdot \varphi_i(z_t)$$，这里按全站习惯写成右乘，两者只差一个转置。
 
-**Query 来自图像特征，Key 和 Value 来自条件**：每个空间位置去条件的 $$M$$ 个 token 里“查”自己需要的信息。输出和 $$\varphi_i(z_t)$$ 同形状，以残差（见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)）形式加回去。实际实现里它是 Transformer block 的一部分（self-attention → cross-attention → 前馈），完整代码见 [SD 篇第 6.5 节](/deep-learning/stable-diffusion/#65-spatial-cross-attention把文本注入特征图)和[第 7.2～6.4 节](/deep-learning/stable-diffusion/#72-多头注意力self-和-cross-是同一个类)。
+**Query 来自图像特征，Key 和 Value 来自条件**：每个空间位置去条件的 $$M$$ 个 token 里“查”自己需要的信息。输出和 $$\varphi_i(z_t)$$ 同形状，以残差（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)）形式加回去。实际实现里它是 Transformer block 的一部分（self-attention → cross-attention → 前馈），完整代码见 [SD 篇第 6.5 节](/deep-learning/stable-diffusion/#65-spatial-cross-attention把文本注入特征图)和[第 7.2～6.4 节](/deep-learning/stable-diffusion/#72-多头注意力self-和-cross-是同一个类)。
 
 $$\tau_\theta$$ 随任务变化：
 
@@ -710,7 +710,7 @@ class ConcatConditionedUNet(nn.Module):
 
 - 数据：FashionMNIST，补边到 $$32 \times 32$$（让分辨率能被下采样整除），范围 $$[-1, 1]$$；
 - 第一阶段：[5.3 节](#53-一个最小的-kl-自编码器)的 `TinyAutoencoderKL`，$$f = 4$$，4 通道，L1 + $$10^{-6}$$ KL，Adam $$2 \times 10^{-4}$$，2000 步；
-- 第二阶段：DDPM 篇的 `ClassConditionedTinyUNet`（基础通道 64，约 78 万参数），$$T = 300$$，AdamW（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-从-sgd-到-adamw)） $$2 \times 10^{-4}$$，batch 64，3000 步，10% 丢标签；
+- 第二阶段：DDPM 篇的 `ClassConditionedTinyUNet`（基础通道 64，约 78 万参数），$$T = 300$$，AdamW（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)） $$2 \times 10^{-4}$$，batch 64，3000 步，10% 丢标签；
 - 采样：DDIM 50 步，CFG $$w = 3$$，每个类别 8 张，固定初始噪声；
 - 对照组：完全相同的 U-Net 和超参数，只是 `in_channels=1`，直接在 $$32 \times 32$$ 像素上训练。
 

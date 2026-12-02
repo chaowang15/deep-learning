@@ -16,55 +16,55 @@
 
 - group: "数学"
   terms:
-    - {term: "马尔可夫链", en: "Markov chain", gloss: "下一个状态只依赖当前状态的随机过程。", home: "/math-foundation/#sec-2.5"}
-    - {term: "蒙特卡洛估计", en: "Monte Carlo estimation", aka: ["蒙特卡洛"], gloss: "用样本平均近似期望。", home: "/math-foundation/#sec-3.4"}
-    - {term: "重参数化", en: "reparameterization", aka: ["reparameterization", "Reparameterization"], gloss: "把随机采样写成确定函数加独立噪声，让梯度能穿过采样。", home: "/math-foundation/#sec-4.3", also: ["/generative-models-1-vae/#sec-4.5"], skip: ["flow-matching"]}
-    - {term: "Jacobian", en: "Jacobian matrix", gloss: "多元函数的一阶偏导矩阵；变量替换时，概率密度要除以正向变换 Jacobian 行列式的绝对值。", home: "/math-foundation/#sec-5"}
-    - {term: "KL 散度", en: "Kullback–Leibler divergence", aka: ["KL divergence"], gloss: "衡量两个分布差异的非对称量，非负，相等时为 0。", home: "/math-foundation/#sec-6.2"}
-    - {term: "JS 散度", en: "Jensen–Shannon divergence", gloss: "KL 散度的对称、有界版本；原始 GAN 的目标等价于最小化它。", home: "/math-foundation/#sec-6.5"}
-    - {term: "最大似然估计", en: "maximum likelihood estimation", aka: ["最大似然"], gloss: "选让观测数据概率最大的参数。", home: "/math-foundation/#sec-7"}
-    - {term: "ELBO", en: "evidence lower bound", aka: ["证据下界"], gloss: "对数似然的下界，VAE 和扩散模型都通过最大化它来训练。", home: "/math-foundation/#sec-8.2", also: ["/diffusion-study/#sec-4.2"]}
-    - {term: "score 函数", en: "score function", aka: ["score function"], gloss: "对数概率密度对输入的梯度，指向概率增大的方向。", home: "/math-foundation/#sec-9.1", also: ["/score-sde/#sec-1.2"]}
-    - {term: "Langevin 动力学", en: "Langevin dynamics", aka: ["Langevin"], gloss: "只用 score 就能从分布中采样的随机迭代。", home: "/math-foundation/#sec-9.2", also: ["/score-sde/#sec-3.1"]}
-    - {term: "Tweedie 公式", en: "Tweedie's formula", aka: ["Tweedie"], gloss: "加噪样本的去噪期望可以用 score 表示，预测噪声因此等价于估计 score。", home: "/math-foundation/#sec-9.4"}
-    - {term: "Euler 法", en: "Euler method", aka: ["Euler 方法"], gloss: "解 ODE 最简单的一阶方法：沿当前导数走一小步。", home: "/math-foundation/#sec-10.2"}
+    - {term: "马尔可夫链", en: "Markov chain", gloss: "下一个状态只依赖当前状态的随机过程。", home: "/math-foundation/#sec-3.5"}
+    - {term: "蒙特卡洛估计", en: "Monte Carlo estimation", aka: ["蒙特卡洛"], gloss: "用样本平均近似期望。", home: "/math-foundation/#sec-4.4"}
+    - {term: "重参数化", en: "reparameterization", aka: ["reparameterization", "Reparameterization"], gloss: "把随机采样写成确定函数加独立噪声，让梯度能穿过采样。", home: "/math-foundation/#sec-5.3", also: ["/generative-models-1-vae/#sec-4.5"], skip: ["flow-matching"]}
+    - {term: "Jacobian", en: "Jacobian matrix", gloss: "多元函数的一阶偏导矩阵；变量替换时，概率密度要除以正向变换 Jacobian 行列式的绝对值。", home: "/math-foundation/#sec-6"}
+    - {term: "KL 散度", en: "Kullback–Leibler divergence", aka: ["KL divergence"], gloss: "衡量两个分布差异的非对称量，非负，相等时为 0。", home: "/math-foundation/#sec-7.2"}
+    - {term: "JS 散度", en: "Jensen–Shannon divergence", gloss: "KL 散度的对称、有界版本；原始 GAN 的目标等价于最小化它。", home: "/math-foundation/#sec-7.5"}
+    - {term: "最大似然估计", en: "maximum likelihood estimation", aka: ["最大似然"], gloss: "选让观测数据概率最大的参数。", home: "/math-foundation/#sec-8"}
+    - {term: "ELBO", en: "evidence lower bound", aka: ["证据下界"], gloss: "对数似然的下界，VAE 和扩散模型都通过最大化它来训练。", home: "/math-foundation/#sec-9.2", also: ["/diffusion-study/#sec-4.2"]}
+    - {term: "score 函数", en: "score function", aka: ["score function"], gloss: "对数概率密度对输入的梯度，指向概率增大的方向。", home: "/math-foundation/#sec-10.1", also: ["/score-sde/#sec-1.2"]}
+    - {term: "Langevin 动力学", en: "Langevin dynamics", aka: ["Langevin"], gloss: "只用 score 就能从分布中采样的随机迭代。", home: "/math-foundation/#sec-10.2", also: ["/score-sde/#sec-3.1"]}
+    - {term: "Tweedie 公式", en: "Tweedie's formula", aka: ["Tweedie"], gloss: "加噪样本的去噪期望可以用 score 表示，预测噪声因此等价于估计 score。", home: "/math-foundation/#sec-10.4"}
+    - {term: "Euler 法", en: "Euler method", aka: ["Euler 方法"], gloss: "解 ODE 最简单的一阶方法：沿当前导数走一小步。", home: "/math-foundation/#sec-11.2"}
     - {term: "SDE", en: "stochastic differential equation", aka: ["随机微分方程"], gloss: "带随机噪声项的微分方程，扩散模型的连续时间写法。", home: "/score-sde/#sec-5", also: ["/score-sde/#sec-1.3"]}
-    - {term: "SVD", en: "singular value decomposition", aka: ["奇异值分解"], gloss: "把矩阵分解成旋转、缩放、旋转；截断它得到最佳低秩近似。", home: "/math-foundation/#sec-11.4"}
+    - {term: "SVD", en: "singular value decomposition", aka: ["奇异值分解"], gloss: "把矩阵分解成旋转、缩放、旋转；截断它得到最佳低秩近似。", home: "/math-foundation/#sec-12.4"}
 
 - group: "神经网络基础"
   terms:
-    - {term: "GELU", en: "Gaussian Error Linear Unit", gloss: "ReLU 的平滑版本，Transformer 里最常用的激活函数。", home: "/nn-basics/#sec-2.3"}
-    - {term: "SiLU", en: "Sigmoid Linear Unit (Swish)", aka: ["Swish"], gloss: "z·sigmoid(z)，平滑的激活函数，扩散模型的 U-Net 和 Llama 的 MLP 都用它。", home: "/nn-basics/#sec-2.3"}
-    - {term: "GEGLU", en: "GELU-gated linear unit", gloss: "用 GELU 做门的门控 MLP，Stable Diffusion 的前馈层用它。", home: "/stable-diffusion/#sec-7.3", also: ["/nn-basics/#sec-2.3"]}
-    - {term: "SwiGLU", en: "Swish-gated linear unit", gloss: "用 SiLU 做门的门控 MLP，Llama 等现代 LLM 的标准 MLP。", home: "/gpt2-to-llama/#sec-6", also: ["/nn-basics/#sec-2.3"]}
-    - {term: "softmax", en: "", gloss: "把一组实数变成和为 1 的概率。", home: "/nn-basics/#sec-3.1"}
-    - {term: "logits", en: "", gloss: "softmax 之前的原始分数。", home: "/nn-basics/#sec-3.1"}
-    - {term: "autograd", en: "automatic differentiation", aka: ["反向传播"], gloss: "按链式法则自动计算梯度。", home: "/nn-basics/#sec-4", also: ["/gpt2-from-scratch/#sec-13"]}
-    - {term: "梯度检查", en: "gradient check", aka: ["gradient check"], gloss: "用有限差分或另一套实现核对手写梯度是否正确。", home: "/nn-basics/#sec-4.1", also: ["/gpt2-from-scratch/#sec-13.8"], skip: ["controlnet"]}
+    - {term: "GELU", en: "Gaussian Error Linear Unit", gloss: "ReLU 的平滑版本，Transformer 里最常用的激活函数。", home: "/nn-basics/#sec-3.3"}
+    - {term: "SiLU", en: "Sigmoid Linear Unit (Swish)", aka: ["Swish"], gloss: "z·sigmoid(z)，平滑的激活函数，扩散模型的 U-Net 和 Llama 的 MLP 都用它。", home: "/nn-basics/#sec-3.3"}
+    - {term: "GEGLU", en: "GELU-gated linear unit", gloss: "用 GELU 做门的门控 MLP，Stable Diffusion 的前馈层用它。", home: "/stable-diffusion/#sec-7.3", also: ["/nn-basics/#sec-3.3"]}
+    - {term: "SwiGLU", en: "Swish-gated linear unit", gloss: "用 SiLU 做门的门控 MLP，Llama 等现代 LLM 的标准 MLP。", home: "/gpt2-to-llama/#sec-6", also: ["/nn-basics/#sec-3.3"]}
+    - {term: "softmax", en: "", gloss: "把一组实数变成和为 1 的概率。", home: "/nn-basics/#sec-4.1"}
+    - {term: "logits", en: "", gloss: "softmax 之前的原始分数。", home: "/nn-basics/#sec-4.1"}
+    - {term: "autograd", en: "automatic differentiation", aka: ["反向传播"], gloss: "按链式法则自动计算梯度。", home: "/nn-basics/#sec-5", also: ["/gpt2-from-scratch/#sec-13"]}
+    - {term: "梯度检查", en: "gradient check", aka: ["gradient check"], gloss: "用有限差分或另一套实现核对手写梯度是否正确。", home: "/nn-basics/#sec-5.1", also: ["/gpt2-from-scratch/#sec-13.8"], skip: ["controlnet"]}
     - {term: "向量-雅可比积", en: "vector-Jacobian product", aka: ["vector-Jacobian product"], gloss: "上游梯度乘以雅可比矩阵；反向传播每一层只算这个乘积，不构造雅可比本身。", home: "/gpt2-from-scratch/#sec-13.2"}
-    - {term: "零初始化", en: "zero initialization", gloss: "把新加模块的最后一层初始化为 0，让它一开始什么都不做。", home: "/nn-basics/#sec-5.2", also: ["/controlnet/#sec-4.3", "/dit/#sec-5.4"]}
-    - {term: "交叉熵", en: "cross-entropy", aka: ["cross entropy", "cross-entropy"], gloss: "真实类别的负对数概率，分类和语言模型的标准损失。", home: "/nn-basics/#sec-3.2"}
-    - {term: "梯度消失", en: "vanishing gradients", aka: ["梯度爆炸"], gloss: "梯度在深层网络里逐层连乘后变得极小，前面的层几乎学不动；反过来变得极大叫梯度爆炸。", home: "/nn-basics/#sec-4.3", skip: ["generative-models-2-gan"]}
-    - {term: "Kaiming 初始化", en: "Kaiming (He) initialization", aka: ["Xavier 初始化"], gloss: "按输入维度设定权重方差，让每层输出的方差保持不变。", home: "/nn-basics/#sec-5.1"}
-    - {term: "AdamW", en: "Adam with decoupled weight decay", gloss: "带解耦权重衰减的 Adam 优化器，现在训练大模型的默认选择。", home: "/nn-basics/#sec-6.1"}
-    - {term: "warmup", en: "learning-rate warmup", aka: ["预热"], gloss: "训练开始时让学习率从很小线性增大，避免初期不稳定。", home: "/nn-basics/#sec-6.2"}
-    - {term: "余弦调度", en: "cosine schedule", aka: ["cosine schedule", "cosine decay"], skip: ["3dgen-overview"], gloss: "学习率按余弦曲线从峰值平滑降到最小值。", home: "/nn-basics/#sec-6.2"}
-    - {term: "EMA", en: "exponential moving average", gloss: "参数的指数滑动平均，扩散模型用 EMA 权重采样。", home: "/nn-basics/#sec-6.3"}
-    - {term: "过拟合", en: "overfitting", gloss: "训练误差很低、在新数据上误差明显更高：模型记住了训练数据的噪声。", home: "/nn-basics/#sec-7.1"}
-    - {term: "正则化", en: "regularization", gloss: "防止过拟合的各种方法（L2 / L1 惩罚、dropout、数据增强等），不是归一化。", home: "/nn-basics/#sec-7.2"}
-    - {term: "dropout", en: "", gloss: "训练时随机把一部分激活置零的正则化方法。", home: "/nn-basics/#sec-7.3"}
-    - {term: "感受野", en: "receptive field", aka: ["receptive field"], gloss: "输出的一个位置能看到的输入区域大小。", home: "/nn-basics/#sec-8.2"}
-    - {term: "转置卷积", en: "transposed convolution", gloss: "把特征图放大的可学习上采样层。", home: "/nn-basics/#sec-8.3"}
-    - {term: "残差连接", en: "residual connection", aka: ["残差"], skip: ["t2i-adapter", "controlnet", "3dgen-overview"], gloss: "输出等于输入加上一个分支，让深层网络容易训练。", home: "/nn-basics/#sec-9"}
-    - {term: "BatchNorm", en: "batch normalization", gloss: "在 batch 维上做归一化。", home: "/nn-basics/#sec-10.1"}
-    - {term: "LayerNorm", en: "layer normalization", gloss: "对每个样本的特征维减均值、除以标准差，Transformer 的标准归一化。", home: "/nn-basics/#sec-10.1"}
-    - {term: "GroupNorm", en: "group normalization", gloss: "把通道分组后在组内归一化，U-Net 常用。", home: "/nn-basics/#sec-10.1"}
-    - {term: "RMSNorm", en: "root mean square normalization", gloss: "LayerNorm 去掉减均值和偏置，只除以均方根。", home: "/gpt2-to-llama/#sec-4", also: ["/nn-basics/#sec-10.1"]}
-    - {term: "adaLN", en: "adaptive layer normalization", aka: ["AdaLN"], gloss: "用条件（时间步、类别）预测归一化后的缩放和平移。", home: "/dit/#sec-5.3", also: ["/nn-basics/#sec-10.2"]}
-    - {term: "自编码器", en: "autoencoder", aka: ["AutoEncoder"], gloss: "把输入压缩成低维编码再重建的网络。", home: "/nn-basics/#sec-11.1"}
-    - {term: "U-Net", en: "", gloss: "带跳跃连接的编码器-解码器卷积网络，扩散模型的经典去噪网络。", home: "/nn-basics/#sec-11.2", also: ["/ddpm-from-scratch/#sec-6", "/stable-diffusion/#sec-6"]}
-    - {term: "Embedding", en: "embedding layer", aka: ["embedding 层"], gloss: "把离散的 id 映射成可学习的向量。", home: "/nn-basics/#sec-12.1"}
-    - {term: "RNN", en: "recurrent neural network", gloss: "按时间步循环处理序列的网络。", home: "/nn-basics/#sec-12.2", also: ["/transformer-study/#sec-1.2"]}
+    - {term: "零初始化", en: "zero initialization", gloss: "把新加模块的最后一层初始化为 0，让它一开始什么都不做。", home: "/nn-basics/#sec-6.2", also: ["/controlnet/#sec-4.3", "/dit/#sec-5.4"]}
+    - {term: "交叉熵", en: "cross-entropy", aka: ["cross entropy", "cross-entropy"], gloss: "真实类别的负对数概率，分类和语言模型的标准损失。", home: "/nn-basics/#sec-4.2"}
+    - {term: "梯度消失", en: "vanishing gradients", aka: ["梯度爆炸"], gloss: "梯度在深层网络里逐层连乘后变得极小，前面的层几乎学不动；反过来变得极大叫梯度爆炸。", home: "/nn-basics/#sec-5.3", skip: ["generative-models-2-gan"]}
+    - {term: "Kaiming 初始化", en: "Kaiming (He) initialization", aka: ["Xavier 初始化"], gloss: "按输入维度设定权重方差，让每层输出的方差保持不变。", home: "/nn-basics/#sec-6.1"}
+    - {term: "AdamW", en: "Adam with decoupled weight decay", gloss: "带解耦权重衰减的 Adam 优化器，现在训练大模型的默认选择。", home: "/nn-basics/#sec-7.1"}
+    - {term: "warmup", en: "learning-rate warmup", aka: ["预热"], gloss: "训练开始时让学习率从很小线性增大，避免初期不稳定。", home: "/nn-basics/#sec-7.2"}
+    - {term: "余弦调度", en: "cosine schedule", aka: ["cosine schedule", "cosine decay"], skip: ["3dgen-overview"], gloss: "学习率按余弦曲线从峰值平滑降到最小值。", home: "/nn-basics/#sec-7.2"}
+    - {term: "EMA", en: "exponential moving average", gloss: "参数的指数滑动平均，扩散模型用 EMA 权重采样。", home: "/nn-basics/#sec-7.3"}
+    - {term: "过拟合", en: "overfitting", gloss: "训练误差很低、在新数据上误差明显更高：模型记住了训练数据的噪声。", home: "/nn-basics/#sec-8.1"}
+    - {term: "正则化", en: "regularization", gloss: "防止过拟合的各种方法（L2 / L1 惩罚、dropout、数据增强等），不是归一化。", home: "/nn-basics/#sec-8.2"}
+    - {term: "dropout", en: "", gloss: "训练时随机把一部分激活置零的正则化方法。", home: "/nn-basics/#sec-8.3"}
+    - {term: "感受野", en: "receptive field", aka: ["receptive field"], gloss: "输出的一个位置能看到的输入区域大小。", home: "/nn-basics/#sec-9.2"}
+    - {term: "转置卷积", en: "transposed convolution", gloss: "把特征图放大的可学习上采样层。", home: "/nn-basics/#sec-9.3"}
+    - {term: "残差连接", en: "residual connection", aka: ["残差"], skip: ["t2i-adapter", "controlnet", "3dgen-overview"], gloss: "输出等于输入加上一个分支，让深层网络容易训练。", home: "/nn-basics/#sec-10"}
+    - {term: "BatchNorm", en: "batch normalization", gloss: "在 batch 维上做归一化。", home: "/nn-basics/#sec-11.1"}
+    - {term: "LayerNorm", en: "layer normalization", gloss: "对每个样本的特征维减均值、除以标准差，Transformer 的标准归一化。", home: "/nn-basics/#sec-11.1"}
+    - {term: "GroupNorm", en: "group normalization", gloss: "把通道分组后在组内归一化，U-Net 常用。", home: "/nn-basics/#sec-11.1"}
+    - {term: "RMSNorm", en: "root mean square normalization", gloss: "LayerNorm 去掉减均值和偏置，只除以均方根。", home: "/gpt2-to-llama/#sec-4", also: ["/nn-basics/#sec-11.1"]}
+    - {term: "adaLN", en: "adaptive layer normalization", aka: ["AdaLN"], gloss: "用条件（时间步、类别）预测归一化后的缩放和平移。", home: "/dit/#sec-5.3", also: ["/nn-basics/#sec-11.2"]}
+    - {term: "自编码器", en: "autoencoder", aka: ["AutoEncoder"], gloss: "把输入压缩成低维编码再重建的网络。", home: "/nn-basics/#sec-12.1"}
+    - {term: "U-Net", en: "", gloss: "带跳跃连接的编码器-解码器卷积网络，扩散模型的经典去噪网络。", home: "/nn-basics/#sec-12.2", also: ["/ddpm-from-scratch/#sec-6", "/stable-diffusion/#sec-6"]}
+    - {term: "Embedding", en: "embedding layer", aka: ["embedding 层"], gloss: "把离散的 id 映射成可学习的向量。", home: "/nn-basics/#sec-13.1"}
+    - {term: "RNN", en: "recurrent neural network", gloss: "按时间步循环处理序列的网络。", home: "/nn-basics/#sec-13.2", also: ["/transformer-study/#sec-1.2"]}
 
 - group: "生成模型"
   terms:
@@ -156,7 +156,7 @@
     - {term: "pre-LN", en: "pre-layer normalization", aka: ["pre-norm"], gloss: "归一化放在子层之前、残差流本身不归一化的 block 结构。", home: "/gpt2-from-scratch/#sec-5.2"}
     - {term: "位置编码", en: "positional encoding", aka: ["positional encoding", "position embedding"], gloss: "给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。", home: "/transformer-study/#sec-3.2.2", skip: ["fast-video-diffusion", "muse-realtime-avatar"], also: ["/vit-clip/#sec-3.4", "/dit/#sec-4.2", "/nerf/#sec-5", "/gpt2-to-llama/#sec-5"]}
     - {term: "RoPE", en: "rotary position embedding", gloss: "按位置旋转 Q 和 K，让注意力分数只依赖相对位置。", home: "/gpt2-to-llama/#sec-5"}
-    - {term: "GQA", en: "grouped-query attention", aka: ["MQA"], gloss: "几个查询头共用一组 K、V，缩小 KV Cache。", home: "/gpt2-to-llama/#sec-7.2", also: ["/efficient-inference/#sec-2.3"], skip: ["llava"]}
+    - {term: "GQA", en: "grouped-query attention", aka: ["MQA"], gloss: "几个查询头共用一组 K、V，缩小 KV Cache。", home: "/gpt2-to-llama/#sec-7.2", also: ["/efficient-inference/#sec-3.3"], skip: ["llava"]}
 
 - group: "三维视觉"
   terms:
@@ -219,19 +219,19 @@
 
 - group: "训练与推理工程"
   terms:
-    - {term: "混合精度", en: "mixed precision", aka: ["bf16", "BF16"], gloss: "用 16 位浮点计算、32 位保存权重，省显存、提速度。", home: "/large-scale-training/#sec-2.2"}
-    - {term: "梯度累积", en: "gradient accumulation", aka: ["gradient accumulation"], gloss: "多个小 batch 的梯度相加再更新一次，模拟大 batch。", home: "/large-scale-training/#sec-2.3", also: ["/gpt2-from-scratch/#sec-9.2"]}
-    - {term: "激活重计算", en: "activation checkpointing", aka: ["gradient checkpointing", "activation checkpointing"], gloss: "反向时重新算一遍前向的激活，用时间换显存。", home: "/large-scale-training/#sec-2.4"}
-    - {term: "all-reduce", en: "", gloss: "所有卡的数据求和后每张卡都拿到结果的集合通信。", home: "/large-scale-training/#sec-3.1"}
-    - {term: "DDP", en: "Distributed Data Parallel", aka: ["数据并行"], gloss: "每张卡一份完整模型、各算一部分数据，梯度 all-reduce。", home: "/large-scale-training/#sec-4"}
-    - {term: "FSDP", en: "Fully Sharded Data Parallel", aka: ["ZeRO"], gloss: "把参数、梯度和优化器状态切到多张卡上的数据并行。", home: "/large-scale-training/#sec-5"}
-    - {term: "张量并行", en: "tensor parallelism", aka: ["tensor parallel"], gloss: "把一层的矩阵切到多张卡上。", home: "/large-scale-training/#sec-6"}
-    - {term: "流水线并行", en: "pipeline parallelism", aka: ["pipeline parallel"], gloss: "把不同的层放到不同的卡上。", home: "/large-scale-training/#sec-7"}
-    - {term: "KV Cache", en: "key-value cache", gloss: "生成时缓存已算过的 K、V，每步只算新 token。", home: "/efficient-inference/#sec-2", also: ["/gpt2-to-llama/#sec-7.1"]}
-    - {term: "prefill", en: "", gloss: "生成的两个阶段：prefill 一次处理整个提示，decode 每步生成一个 token。", home: "/efficient-inference/#sec-2.1", also: ["/gpt2-to-llama/#sec-7.1"]}
-    - {term: "FlashAttention", en: "", gloss: "分块计算注意力、不把 T×T 矩阵写回显存的算法。", home: "/efficient-inference/#sec-3"}
-    - {term: "连续批处理", en: "continuous batching", aka: ["continuous batching"], gloss: "每生成一步就把完成的请求换成新请求，让 GPU 始终满载。", home: "/efficient-inference/#sec-4.2"}
-    - {term: "PagedAttention", en: "", gloss: "像操作系统分页一样管理 KV Cache 的显存。", home: "/efficient-inference/#sec-4.3"}
-    - {term: "量化", en: "quantization", aka: ["quantization"], not_after: ["向量", "矢量", "来", "以", "可", "去", "反"], skip: ["3dgen-overview", "generative-models-1-vae", "generative-models-2-gan", "latent-diffusion"], gloss: "用更少比特表示权重或激活，省显存、提速度。", home: "/efficient-inference/#sec-5"}
-    - {term: "投机解码", en: "speculative decoding", aka: ["speculative decoding"], gloss: "小模型先猜几个 token，大模型一次验证，输出分布不变。", home: "/efficient-inference/#sec-6"}
+    - {term: "混合精度", en: "mixed precision", aka: ["bf16", "BF16"], gloss: "用 16 位浮点计算、32 位保存权重，省显存、提速度。", home: "/large-scale-training/#sec-3.2"}
+    - {term: "梯度累积", en: "gradient accumulation", aka: ["gradient accumulation"], gloss: "多个小 batch 的梯度相加再更新一次，模拟大 batch。", home: "/large-scale-training/#sec-3.3", also: ["/gpt2-from-scratch/#sec-9.2"]}
+    - {term: "激活重计算", en: "activation checkpointing", aka: ["gradient checkpointing", "activation checkpointing"], gloss: "反向时重新算一遍前向的激活，用时间换显存。", home: "/large-scale-training/#sec-3.4"}
+    - {term: "all-reduce", en: "", gloss: "所有卡的数据求和后每张卡都拿到结果的集合通信。", home: "/large-scale-training/#sec-4.1"}
+    - {term: "DDP", en: "Distributed Data Parallel", aka: ["数据并行"], gloss: "每张卡一份完整模型、各算一部分数据，梯度 all-reduce。", home: "/large-scale-training/#sec-5"}
+    - {term: "FSDP", en: "Fully Sharded Data Parallel", aka: ["ZeRO"], gloss: "把参数、梯度和优化器状态切到多张卡上的数据并行。", home: "/large-scale-training/#sec-6"}
+    - {term: "张量并行", en: "tensor parallelism", aka: ["tensor parallel"], gloss: "把一层的矩阵切到多张卡上。", home: "/large-scale-training/#sec-7"}
+    - {term: "流水线并行", en: "pipeline parallelism", aka: ["pipeline parallel"], gloss: "把不同的层放到不同的卡上。", home: "/large-scale-training/#sec-8"}
+    - {term: "KV Cache", en: "key-value cache", gloss: "生成时缓存已算过的 K、V，每步只算新 token。", home: "/efficient-inference/#sec-3", also: ["/gpt2-to-llama/#sec-7.1"]}
+    - {term: "prefill", en: "", gloss: "生成的两个阶段：prefill 一次处理整个提示，decode 每步生成一个 token。", home: "/efficient-inference/#sec-3.1", also: ["/gpt2-to-llama/#sec-7.1"]}
+    - {term: "FlashAttention", en: "", gloss: "分块计算注意力、不把 T×T 矩阵写回显存的算法。", home: "/efficient-inference/#sec-4"}
+    - {term: "连续批处理", en: "continuous batching", aka: ["continuous batching"], gloss: "每生成一步就把完成的请求换成新请求，让 GPU 始终满载。", home: "/efficient-inference/#sec-5.2"}
+    - {term: "PagedAttention", en: "", gloss: "像操作系统分页一样管理 KV Cache 的显存。", home: "/efficient-inference/#sec-5.3"}
+    - {term: "量化", en: "quantization", aka: ["quantization"], not_after: ["向量", "矢量", "来", "以", "可", "去", "反"], skip: ["3dgen-overview", "generative-models-1-vae", "generative-models-2-gan", "latent-diffusion"], gloss: "用更少比特表示权重或激活，省显存、提速度。", home: "/efficient-inference/#sec-6"}
+    - {term: "投机解码", en: "speculative decoding", aka: ["speculative decoding"], gloss: "小模型先猜几个 token，大模型一次验证，输出分布不变。", home: "/efficient-inference/#sec-7"}
     - {term: "QAT", en: "quantization-aware training", aka: ["量化感知训练"], gloss: "训练时模拟量化误差，让模型适应低比特。", home: "/fast-video-diffusion/#sec-8.1"}

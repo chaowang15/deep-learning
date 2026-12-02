@@ -74,9 +74,9 @@ This post mainly follows DreamFusion [[1]](#ref-1), ProlificDreamer [[3]](#ref-3
 ### Prerequisites
 
 - **Diffusion models and noise prediction**: forward noising $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$ and training a network to predict the noise $$\hat\epsilon$$, see [the DDPM post, Section 7](/deep-learning/en/ddpm-from-scratch/#7-training). This post uses the continuous-time notation ([the score SDE post, Section 5](/deep-learning/en/score-sde/#5-continuous-time-sdes)).
-- **Score and Tweedie's formula**: predicting the noise is equivalent to estimating the score, $$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t(x_t)$$, see [the math foundations post, Section 9.4](/deep-learning/en/math-foundation/#94-tweedies-formula-predicting-the-noise-is-equivalent-to-estimating-the-score) and [the score SDE post's "What is the score"](/deep-learning/en/score-sde/). The whole derivation of SDS rests on this relation.
+- **Score and Tweedie's formula**: predicting the noise is equivalent to estimating the score, $$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t(x_t)$$, see [the math foundations post, Section 10.4](/deep-learning/en/math-foundation/#104-tweedies-formula-predicting-the-noise-is-equivalent-to-estimating-the-score) and [the score SDE post's "What is the score"](/deep-learning/en/score-sde/). The whole derivation of SDS rests on this relation.
 - **CFG**: $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$, where $$w = 1$$ is plain conditional generation, see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg). When a paper writes $$(1+\omega)\hat\epsilon_c - \omega\hat\epsilon_u$$, convert with $$w = 1 + \omega$$.
-- **Forward and reverse KL**: the reverse KL locks onto one mode (mode seeking), see [the math foundations post, Section 6.3](/deep-learning/en/math-foundation/#63-forward-kl-versus-reverse-kl).
+- **Forward and reverse KL**: the reverse KL locks onto one mode (mode seeking), see [the math foundations post, Section 7.3](/deep-learning/en/math-foundation/#73-forward-kl-versus-reverse-kl).
 - **3D representations and differentiable rendering**: NeRF and volume rendering ([the NeRF post](/deep-learning/nerf/)), 3D Gaussian Splatting ([the 3DGS post](/deep-learning/3dgs/)), triplanes and LRM ([the triplane post, Section 6.6](/deep-learning/triplane/#66-前馈重建和生成里的-triplane)). This post treats all of them as "a differentiable renderer $$g(\theta, c)$$" and does not explain them again.
 - **Cameras**: intrinsics, extrinsics and camera poses on a sphere, see [the 3D basics post, Section 6](/deep-learning/3d-basics/#6-相机模型).
 - **LoRA**: VSD fits the rendering distribution of the current 3D objects with a LoRA, see [the LoRA post](/deep-learning/lora/).
@@ -122,7 +122,7 @@ The first approach lacks 3D data; the second lacks consistency between views. Dr
 1. The clay is a 3D representation, for example a randomly initialized NeRF with parameters $$\theta$$;
 2. Taking a photo is differentiable rendering: pick a random camera and render an image $$x$$;
 3. The judge is a frozen text-to-image diffusion model, which gives a direction for "how this image should change to look more like the prompt";
-4. Mapping the marks back onto the clay means backpropagating that direction through the differentiable renderer (see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd)) into $$\theta$$ and updating the 3D object;
+4. Mapping the marks back onto the clay means backpropagating that direction through the differentiable renderer (see [the neural network basics post, Section 5](/deep-learning/en/nn-basics/#5-backpropagation-and-autograd)) into $$\theta$$ and updating the 3D object;
 5. Switch to another camera and repeat for tens of thousands of steps.
 
 This procedure is called **SDS**, short for **Score Distillation Sampling**, introduced by Google's DreamFusion in September 2022. It is not a model and not a 3D representation but **a loss (more precisely, a gradient)**: it lets a diffusion model that only generates 2D images provide a "which way to change" signal to any differentiable 3D representation. With it, DreamFusion did text-to-3D for the first time without any 3D training data.
@@ -137,7 +137,7 @@ In other words, $$\hat\epsilon - \epsilon$$ is proportional to the difference be
 
 **The three words in the name.**
 
-- **Score**: the score function (see [the math foundations post, Section 9.1](/deep-learning/en/math-foundation/#91-definition)) $$\nabla_x\log p(x)$$, the direction in which the image's probability density increases fastest. Predicted noise and score differ only by a factor ($$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t$$, see Prerequisites), so the direction SDS uses is essentially the score given by the diffusion model.
+- **Score**: the score function (see [the math foundations post, Section 10.1](/deep-learning/en/math-foundation/#101-definition)) $$\nabla_x\log p(x)$$, the direction in which the image's probability density increases fastest. Predicted noise and score differ only by a factor ($$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t$$, see Prerequisites), so the direction SDS uses is essentially the score given by the diffusion model.
 - **Distillation**: transferring what one model has learned into something else. Usual knowledge distillation trains a small network to imitate a large one; in SDS the "student" is not a network but a 3D object (for example the weights of a NeRF): the 2D model's knowledge of "what a corgi looks like" is poured into the object step by step. DreamFusion calls this probability density distillation (Section 3.3).
 - **Sampling**: DreamFusion hoped the optimized 3D object would be like a sample drawn from the diffusion model's distribution, only in 3D. The word is actually inaccurate: Sections 3.3–3.5 show that SDS seeks a mode of the distribution rather than truly sampling from it. That is the root of its over-saturated colors and poor diversity, and it is what VSD sets out to fix.
 
@@ -340,7 +340,7 @@ $$
 \tag{2}
 $$
 
-The middle factor is the Jacobian (see [the math foundations post, Section 5](/deep-learning/en/math-foundation/#5-change-of-variables-and-the-jacobian)) of the diffusion model's output with respect to its input. DreamFusion found two problems with it [[1]](#ref-1): it requires backpropagating through the whole U-Net (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)), which is expensive; and it is poorly conditioned at small noise levels (it approximates the scaled Hessian of the marginal density). Dropping it actually gives an effective gradient. Remove it, fold $$\alpha_t$$ into $$\omega(t)$$, and you get the gradient of **score distillation sampling** (SDS):
+The middle factor is the Jacobian (see [the math foundations post, Section 6](/deep-learning/en/math-foundation/#6-change-of-variables-and-the-jacobian)) of the diffusion model's output with respect to its input. DreamFusion found two problems with it [[1]](#ref-1): it requires backpropagating through the whole U-Net (see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#122-u-net)), which is expensive; and it is poorly conditioned at small noise levels (it approximates the scaled Hessian of the marginal density). Dropping it actually gives an effective gradient. Remove it, fold $$\alpha_t$$ into $$\omega(t)$$, and you get the gradient of **score distillation sampling** (SDS):
 
 <span id="eq-3"></span>
 
@@ -355,7 +355,7 @@ Why subtract $$\epsilon$$ from $$\hat\epsilon_\phi$$? $$\epsilon$$ does not depe
 
 ### 3.3 What SDS optimizes: a reverse KL
 
-Dropping the U-Net Jacobian sounds like a crude approximation, but it is not: Eq. (3) is the **exact** gradient of a KL divergence (see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence)). Let $$q(x_t \mid x) = \mathcal N(\alpha_t x, \sigma_t^2 I)$$ be the distribution of the noised render $$x$$, and let $$p_\phi(x_t; y, t)$$ be the distribution the diffusion model represents at time $$t$$. DreamFusion shows that [[1]](#ref-1)
+Dropping the U-Net Jacobian sounds like a crude approximation, but it is not: Eq. (3) is the **exact** gradient of a KL divergence (see [the math foundations post, Section 7.2](/deep-learning/en/math-foundation/#72-kl-divergence)). Let $$q(x_t \mid x) = \mathcal N(\alpha_t x, \sigma_t^2 I)$$ be the distribution of the noised render $$x$$, and let $$p_\phi(x_t; y, t)$$ be the distribution the diffusion model represents at time $$t$$. DreamFusion shows that [[1]](#ref-1)
 
 <span id="eq-4"></span>
 
@@ -364,7 +364,7 @@ $$
 \tag{4}
 $$
 
-The derivation takes three steps. Write the KL as $$\mathbb E_{x_t \sim q}[\log q(x_t \mid x) - \log p_\phi(x_t)]$$ and reparameterize $$x_t = \alpha_t x + \sigma_t\epsilon$$ (see [the math foundations post, Section 4.3](/deep-learning/en/math-foundation/#43-reparameterization)):
+The derivation takes three steps. Write the KL as $$\mathbb E_{x_t \sim q}[\log q(x_t \mid x) - \log p_\phi(x_t)]$$ and reparameterize $$x_t = \alpha_t x + \sigma_t\epsilon$$ (see [the math foundations post, Section 5.3](/deep-learning/en/math-foundation/#53-reparameterization)):
 
 1. **The first term does not depend on $$\theta$$.** $$\log q(\alpha_t x + \sigma_t\epsilon \mid x) = -\Vert\epsilon\Vert^2/2 + \text{const}$$: shifting a Gaussian does not change its entropy, wherever $$x$$ is.
 2. **The second term needs only the score itself.** $$\nabla_\theta[-\log p_\phi(x_t)] = -\nabla_{x_t}\log p_\phi(x_t)\cdot\alpha_t\,\partial x/\partial\theta$$. By Tweedie's formula $$\nabla_{x_t}\log p_\phi = -\hat\epsilon_\phi/\sigma_t$$, this equals $$(\alpha_t/\sigma_t)\,\hat\epsilon_\phi\,\partial x/\partial\theta$$. Only the first derivative of $$\log p$$ appears, which is the network output; **the derivative of the network output with respect to its input is never needed**.
@@ -372,7 +372,7 @@ The derivation takes three steps. Write the KL as $$\mathbb E_{x_t \sim q}[\log 
 
 So the real reason for dropping the U-Net Jacobian is that Eq. (1) was never what we wanted to optimize. It measures "how well the network predicts the noise on this image"; minimizing it over $$\theta$$ looks for images on which the network predicts well, not images with high probability. Eq. (4) is "make the render likely under the diffusion model". DreamFusion calls this **probability density distillation**: the density represented by the diffusion model is "distilled" into a parametric image generator $$g(\theta, \cdot)$$. The concurrent SJC [[4]](#ref-4) reached almost the same update from another direction: view the score as $$\nabla_x\log p$$ and multiply by the renderer's Jacobian via the chain rule to get the "score" of the 3D parameters (score Jacobian chaining).
 
-Eq. (4) also explains how SDS behaves. The expectation of the KL is taken under $$q$$, so this is a **reverse KL** (see [the math foundations post, Section 6.3](/deep-learning/en/math-foundation/#63-forward-kl-versus-reverse-kl)). Moreover, $$q$$ is a Gaussian centered at $$\alpha_t x$$ with a **fixed** width $$\sigma_t$$; only its center can move. Minimizing the KL is the same as maximizing $$\mathbb E_{q}[\log p_\phi(x_t)]$$: it pushes the render to a local maximum of a "smoothed log density". Compare with [Langevin dynamics](/deep-learning/en/math-foundation/#92-langevin-sampling-sampling-with-only-the-score): each step also follows the score, but adds random noise, so it ends up with **samples**. SDS has no such term, so it ends up at **peaks**. The next subsection checks this by hand in 1D ($$\theta$$ always converges to 2); it is also the root of the problems that follow.
+Eq. (4) also explains how SDS behaves. The expectation of the KL is taken under $$q$$, so this is a **reverse KL** (see [the math foundations post, Section 7.3](/deep-learning/en/math-foundation/#73-forward-kl-versus-reverse-kl)). Moreover, $$q$$ is a Gaussian centered at $$\alpha_t x$$ with a **fixed** width $$\sigma_t$$; only its center can move. Minimizing the KL is the same as maximizing $$\mathbb E_{q}[\log p_\phi(x_t)]$$: it pushes the render to a local maximum of a "smoothed log density". Compare with [Langevin dynamics](/deep-learning/en/math-foundation/#102-langevin-sampling-sampling-with-only-the-score): each step also follows the score, but adds random noise, so it ends up with **samples**. SDS has no such term, so it ends up at **peaks**. The next subsection checks this by hand in 1D ($$\theta$$ always converges to 2); it is also the root of the problems that follow.
 
 ### 3.4 Worked example: one SDS step in 1D
 

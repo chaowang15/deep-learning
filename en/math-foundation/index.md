@@ -664,7 +664,7 @@ $$
 
 Entropy measures the uncertainty of a distribution: the uniform distribution has the highest entropy, and a deterministic distribution has entropy 0.
 
-**Cross-entropy** (see [the neural network basics post, Section 3.2](/deep-learning/en/nn-basics/#32-cross-entropy-and-one-hot)) is the average amount of information when "the data come from $$p$$ but we encode them with $$q$$":
+**Cross-entropy** (see [the neural network basics post, Section 4.2](/deep-learning/en/nn-basics/#42-cross-entropy-and-one-hot)) is the average amount of information when "the data come from $$p$$ but we encode them with $$q$$":
 
 <span id="eq-19"></span>
 
@@ -672,7 +672,7 @@ $$
 H(p, q) = -\mathbb{E}_{x \sim p}[\log q(x)]. \tag{19}
 $$
 
-The cross-entropy loss for classification is exactly this quantity: $$p$$ is the one-hot true label and $$q$$ is the softmax probability output by the model (see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax)). Only the term for the correct class $$y$$ in the sum is nonzero:
+The cross-entropy loss for classification is exactly this quantity: $$p$$ is the one-hot true label and $$q$$ is the softmax probability output by the model (see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#41-logits-and-softmax)). Only the term for the correct class $$y$$ in the sum is nonzero:
 
 $$
 H(p, q) = -\log q(y),
@@ -1340,7 +1340,7 @@ print("ok")
 1. No. A density is not a probability; a probability is the integral of the density over an interval ([Eq. (1)](#eq-1)). The curve of $$\mathcal{N}(0, 0.1^2)$$ is tall and narrow, and the total area under the curve is still 1.
 2. It holds when the two variables are uncorrelated ([Eq. (7)](#eq-7)); independence is a sufficient condition. The noise added at each DDPM step is independent, so the variances can be added directly, and together with "the sum of independent Gaussians is Gaussian" ([Eq. (15)](#eq-15)), multiple noising steps merge into one.
 3. It outputs the conditional expectation $$\mathbb{E}[x_0 \mid x_t]$$ ([Eq. (9)](#eq-9)). When one $$x_t$$ could have come from several different $$x_0$$, the conditional expectation is their weighted average, and an averaged image is blurry. In the example from the background, the optimal prediction at $$x_t = 0.5$$ is 0.964, not either of $$\pm 1$$.
-4. The sampling step itself is not differentiable, so gradients cannot flow back to $$\mu$$ and $$\sigma$$. After rewriting it as a differentiable transformation of a fixed noise $$\epsilon$$, $$\partial x / \partial \mu = 1$$ and $$\partial x / \partial \sigma = \epsilon$$, and gradients can backpropagate normally ([Eq. (14)](#eq-14); see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd)).
+4. The sampling step itself is not differentiable, so gradients cannot flow back to $$\mu$$ and $$\sigma$$. After rewriting it as a differentiable transformation of a fixed noise $$\epsilon$$, $$\partial x / \partial \mu = 1$$ and $$\partial x / \partial \sigma = \epsilon$$, and gradients can backpropagate normally ([Eq. (14)](#eq-14); see [the neural network basics post, Section 5](/deep-learning/en/nn-basics/#5-backpropagation-and-autograd)).
 5. $$p_x(x) = \varphi(x/3) / 3$$, that is, $$\mathcal{N}(0, 9)$$. The transformation stretches lengths by a factor of 3, the same probability is spread over an interval 3 times as wide, and so the density must be divided by 3 ([Eq. (17)](#eq-17)).
 6. By [Eq. (20)](#eq-20), $$\mathrm{KL}(p \Vert q) = H(p, q) - H(p)$$, and $$H(p_{\text{data}})$$ is determined only by the data and does not depend on the parameters, so the two have the same optimal parameters. Maximum likelihood is also equivalent to them ([Eq. (26)](#eq-26)).
 7. Forward KL requires $$q$$ to cover all regions of $$p$$, and the solution is a wide Gaussian spanning both peaks; reverse KL allows $$q$$ to ignore part of $$p$$, and the solution is a narrow Gaussian sticking to one of the peaks. Maximum likelihood corresponds to the forward KL.

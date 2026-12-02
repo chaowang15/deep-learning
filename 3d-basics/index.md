@@ -63,7 +63,7 @@ description: "3D geometry basics for NeRF and 3D Gaussian Splatting: coordinate 
 
 - **向量的点积和叉积**：点积 $$a \cdot b = \lVert a\rVert \lVert b\rVert \cos\theta$$，衡量两个向量的夹角；叉积 $$a \times b$$ 是一个同时垂直于 $$a$$ 和 $$b$$ 的向量，长度 $$\lVert a\rVert \lVert b\rVert \sin\theta$$，方向按右手定则（右手四指从 $$a$$ 弯向 $$b$$，拇指的方向）。
 - **矩阵乘法、转置、行列式、逆**：线性代数课程的基本内容。本文会用到一条：矩阵 $$A$$ 乘向量 $$x$$，结果是 $$A$$ 的各列以 $$x$$ 的分量为系数的线性组合，$$Ax = x_1 a_1 + x_2 a_2 + x_3 a_3$$。
-- **PyTorch 的张量和批量运算**：代码里的函数都接受任意前导批量维度，例如 `(N, 3, 3)` 表示 N 个旋转矩阵。MLP 和训练循环见[神经网络基础第 2 节](/deep-learning/nn-basics/#2-mlp-与激活函数)和[第 13 节](/deep-learning/nn-basics/#13-一个完整的训练循环)。
+- **PyTorch 的张量和批量运算**：代码里的函数都接受任意前导批量维度，例如 `(N, 3, 3)` 表示 N 个旋转矩阵。MLP 和训练循环见[神经网络基础第 3 节](/deep-learning/nn-basics/#3-mlp-与激活函数)和[第 14 节](/deep-learning/nn-basics/#14-一个完整的训练循环)。
 
 ## 1. 背景
 
@@ -472,7 +472,7 @@ $$
 
 第一步把 $$a_1$$ 归一化，第二步从 $$a_2$$ 中去掉沿 $$b_1$$ 的分量再归一化，第三步用叉积得到第三根轴（保证右手系，行列式为 1）。从旋转得到 6D 是取两列，显然连续；从 6D 回到旋转的 [式 (11)](#eq-11) 也是连续的（只要 $$a_1$$、$$a_2$$ 不平行）。
 
-**9D + SVD。** 另一种连续表示是让网络输出一个任意的 $$3\times3$$ 矩阵 $$M$$，再找离它最近的旋转矩阵：对 $$M$$ 做奇异值分解（见[数学基础第 11.4 节](/deep-learning/math-foundation/#114-svd-与低秩近似)） $$M = U\Sigma V^\top$$，取 $$R = U\,\mathrm{diag}(1, 1, \det(UV^\top))\,V^\top$$。Levinson 等人 [[4]](#ref-4) 分析认为它比 Gram-Schmidt 对各个分量更“公平”（Gram-Schmidt 里第一列的地位特殊），效果略好。
+**9D + SVD。** 另一种连续表示是让网络输出一个任意的 $$3\times3$$ 矩阵 $$M$$，再找离它最近的旋转矩阵：对 $$M$$ 做奇异值分解（见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)） $$M = U\Sigma V^\top$$，取 $$R = U\,\mathrm{diag}(1, 1, \det(UV^\top))\,V^\top$$。Levinson 等人 [[4]](#ref-4) 分析认为它比 Gram-Schmidt 对各个分量更“公平”（Gram-Schmidt 里第一列的地位特殊），效果略好。
 
 ```python
 def rot6d_to_matrix(x):

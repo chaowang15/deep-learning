@@ -54,10 +54,10 @@ This post mainly follows the original ViT paper [1] and the original CLIP paper 
 
 ### Prerequisites
 
-- **Transformer encoder**: self-attention, multi-head attention, LayerNorm (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#101-four-kinds-of-normalization)), residual connections (see [the neural network basics post, Section 9](/deep-learning/en/nn-basics/#9-residual-connections)) and the feed-forward network. See [the Transformer post](/deep-learning/en/transformer-study/). ViT uses only the encoder. CLIP's text encoder also has an encoder structure, but with a causal mask added (each token sees only itself and the tokens before it; see [the LLM basics post, Section 5.2](/deep-learning/llm-basics/#52-因果掩码)).
+- **Transformer encoder**: self-attention, multi-head attention, LayerNorm (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-four-kinds-of-normalization)), residual connections (see [the neural network basics post, Section 10](/deep-learning/en/nn-basics/#10-residual-connections)) and the feed-forward network. See [the Transformer post](/deep-learning/en/transformer-study/). ViT uses only the encoder. CLIP's text encoder also has an encoder structure, but with a causal mask added (each token sees only itself and the tokens before it; see [the LLM basics post, Section 5.2](/deep-learning/llm-basics/#52-因果掩码)).
 - **Patchify**: flatten each $$p \times p$$ block and map it linearly to one token, which is equivalent to a convolution whose kernel size and stride are both $$p$$. See [the DiT post, Section 4.1](/deep-learning/en/dit/#41-patchify).
 - **Where CLIP sits in generative models**: SD 1.x uses the text encoder of CLIP ViT-L/14 to turn a prompt into a $$77 \times 768$$ array of vectors (see [the Stable Diffusion post, Section 3](/deep-learning/en/stable-diffusion/#3-text-encoding-tokenizer--clip)); IP-Adapter uses the CLIP image encoder to extract features from a reference image (see [the IP-Adapter post, Section 4](/deep-learning/ip-adapter/#4-结构和公式)). This post explains how these two encoders are trained and why their vectors "understand" what is in a picture.
-- **Cross-entropy** (see [the neural network basics post, Section 3.2](/deep-learning/en/nn-basics/#32-cross-entropy-and-one-hot)) **and softmax** (see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax)): CLIP's loss treats each row (and each column) of the similarity matrix as a classification problem and applies cross-entropy.
+- **Cross-entropy** (see [the neural network basics post, Section 4.2](/deep-learning/en/nn-basics/#42-cross-entropy-and-one-hot)) **and softmax** (see [the neural network basics post, Section 4.1](/deep-learning/en/nn-basics/#41-logits-and-softmax)): CLIP's loss treats each row (and each column) of the similarity matrix as a classification problem and applies cross-entropy.
 
 ## 1. Background
 This section covers the problem that ViT and CLIP each set out to solve, and what each does about it. Readers who already know both models can go straight to [Section 0](#0-roadmap) and start from the notation in [Section 2](#2-notation).
@@ -133,7 +133,7 @@ ViT has almost none of these priors: only the patch-cutting step uses the 2D str
 
 This leads to the most important experimental conclusion of the ViT paper [[1]](#ref-1):
 
-- **Pretraining only on ImageNet-1k (1.28 million images)**: ViT is worse than a ResNet of similar size (BiT), and the larger ViT-L is even worse than ViT-B, showing that a large model overfits when data is insufficient (see [the neural network basics post, Section 7.1](/deep-learning/en/nn-basics/#71-underfitting-overfitting-and-generalization)).
+- **Pretraining only on ImageNet-1k (1.28 million images)**: ViT is worse than a ResNet of similar size (BiT), and the larger ViT-L is even worse than ViT-B, showing that a large model overfits when data is insufficient (see [the neural network basics post, Section 8.1](/deep-learning/en/nn-basics/#81-underfitting-overfitting-and-generalization)).
 - **Pretraining on ImageNet-21k (14 million images)**: the two are comparable.
 - **Pretraining on JFT-300M (300 million images)**: ViT beats ResNet. ViT-H/14 reaches 88.55% top-1 on ImageNet, higher than the best BiT-L at the time (87.54%), while using about a quarter of the pretraining compute (2.5k versus 9.9k TPUv3 core-days).
 
@@ -143,7 +143,7 @@ The paper's conclusion: **with little data, the inductive biases of convolution 
 
 ViT's conclusion was for a while read as "ViT must be pretrained on 300 million images." Later work showed that the problem lies mainly in the training recipe:
 
-- **DeiT** [[4]](#ref-4): using only ImageNet-1k, with strong data augmentation (RandAugment, Mixup, CutMix, random erasing), stronger regularization (stochastic depth: randomly skip an entire residual branch during training; see [the neural network basics post, Section 7.2](/deep-learning/en/nn-basics/#72-regularization-l2-and-l1)) and longer training, ViT-B reaches 81.8%; adding distillation from a CNN teacher brings it to 83.4%, on par with CNNs of the same size.
+- **DeiT** [[4]](#ref-4): using only ImageNet-1k, with strong data augmentation (RandAugment, Mixup, CutMix, random erasing), stronger regularization (stochastic depth: randomly skip an entire residual branch during training; see [the neural network basics post, Section 8.2](/deep-learning/en/nn-basics/#82-regularization-l2-and-l1)) and longer training, ViT-B reaches 81.8%; adding distillation from a CNN teacher brings it to 83.4%, on par with CNNs of the same size.
 - **Hierarchical ViTs**: Swin Transformer and others bring back local-window attention and stage-by-stage downsampling, which reintroduces some of convolution's priors and suits tasks that need multi-scale features, such as detection and segmentation.
 - **Self-supervised pretraining**: MAE (mask 75% of the patches and have the model reconstruct them) and DINO / DINOv2 let a ViT learn good features from large amounts of unlabeled images.
 
@@ -346,9 +346,9 @@ def interpolate_pos(pos, new_grid):            # pos: (1, 1+g*g, D)
 
 ### 3.5 The Transformer block
 
-ViT's block uses the **Pre-LN** structure: LayerNorm comes before attention and before the MLP, and the residual connects the input directly to the output. The original Transformer ([the Transformer post, Section 3.6](/deep-learning/en/transformer-study/#36-operations-after-attention-in-the-encoder)) is Post-LN, with LayerNorm after the residual addition. In Pre-LN there is no normalization on the residual path, so gradients flow straight to the shallow layers, deep models train more easily, and a long learning-rate warmup is not needed (see [the neural network basics post, Section 6.2](/deep-learning/en/nn-basics/#62-learning-rate-schedules)). GPT-2, CLIP and DiT all use Pre-LN afterward.
+ViT's block uses the **Pre-LN** structure: LayerNorm comes before attention and before the MLP, and the residual connects the input directly to the output. The original Transformer ([the Transformer post, Section 3.6](/deep-learning/en/transformer-study/#36-operations-after-attention-in-the-encoder)) is Post-LN, with LayerNorm after the residual addition. In Pre-LN there is no normalization on the residual path, so gradients flow straight to the shallow layers, deep models train more easily, and a long learning-rate warmup is not needed (see [the neural network basics post, Section 7.2](/deep-learning/en/nn-basics/#72-learning-rate-schedules)). GPT-2, CLIP and DiT all use Pre-LN afterward.
 
-The MLP has two linear layers with an intermediate dimension of $$4D$$ and a GELU activation (see [the neural network basics post, Section 2.3](/deep-learning/en/nn-basics/#23-common-activation-functions)). The attention is standard multi-head scaled dot-product attention:
+The MLP has two linear layers with an intermediate dimension of $$4D$$ and a GELU activation (see [the neural network basics post, Section 3.3](/deep-learning/en/nn-basics/#33-common-activation-functions)). The attention is standard multi-head scaled dot-product attention:
 
 $$
 \mathrm{Attn}(\mathbf{Q}, \mathbf{K}, \mathbf{V}) = \mathrm{softmax}\!\left(\frac{\mathbf{Q}\mathbf{K}^\top}{\sqrt{d_h}}\right)\mathbf{V}, \qquad d_h = D/h
@@ -704,7 +704,7 @@ Under the same training setup, compare the test accuracy of a small CNN and a sm
 
 - **CNN**: two $$3 \times 3$$ convolution layers (32 and 64 channels, each followed by 2x pooling) plus two fully connected layers, 420 thousand parameters, about 4 million multiply-adds per image.
 - **ViT**: $$p = 4$$ ($$7 \times 7 = 49$$ patch tokens plus [CLS]), $$D = 64$$, $$L = 6$$, 4 heads, 310 thousand parameters, about 15 million multiply-adds per image.
-- **Training**: randomly sample 1k, 6k and 60k images from the 60 thousand training images; both models train for 2000 steps with batch size 128 and AdamW (learning rate $$10^{-3}$$, weight decay 0.05, cosine decay after 100 warmup steps; see [the neural network basics post, Section 6.1](/deep-learning/en/nn-basics/#61-from-sgd-to-adamw)), with random shifts of 2 pixels and horizontal flips as data augmentation. Evaluation uses the full 10 thousand test images.
+- **Training**: randomly sample 1k, 6k and 60k images from the 60 thousand training images; both models train for 2000 steps with batch size 128 and AdamW (learning rate $$10^{-3}$$, weight decay 0.05, cosine decay after 100 warmup steps; see [the neural network basics post, Section 7.1](/deep-learning/en/nn-basics/#71-from-sgd-to-adamw)), with random shifts of 2 pixels and horizontal flips as data augmentation. Evaluation uses the full 10 thousand test images.
 
 ![Data size versus accuracy](/deep-learning/assets/vit-clip/data_size-en.png)
 

@@ -210,7 +210,7 @@ $$
 \text{每层激活值（字节）} = s\,b\,h \left(34 + 5\,\frac{a\,s}{h}\right)
 $$
 
-$$34\,sbh$$ 来自各个线性层的输入、LayerNorm（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）、GeLU、dropout（见[神经网络基础第 7 节](/deep-learning/nn-basics/#7-正则化与-train--eval-模式)）掩码等；$$5\,as^2b$$ 来自注意力分数矩阵（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)；$$a$$ 个头，每个 $$s \times s$$），它随序列长度**平方**增长。7B 模型、$$s = 4096$$ 时，后一项是前一项的近 5 倍。FlashAttention（见[高效推理篇第 3 节](/deep-learning/efficient-inference/#3-flashattention)）不把注意力矩阵存下来，反向时重新计算，这一项就没有了。
+$$34\,sbh$$ 来自各个线性层的输入、LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）、GeLU、dropout（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-正则化与-train--eval-模式)）掩码等；$$5\,as^2b$$ 来自注意力分数矩阵（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)；$$a$$ 个头，每个 $$s \times s$$），它随序列长度**平方**增长。7B 模型、$$s = 4096$$ 时，后一项是前一项的近 5 倍。FlashAttention（见[高效推理篇第 4 节](/deep-learning/efficient-inference/#4-flashattention)）不把注意力矩阵存下来，反向时重新计算，这一项就没有了。
 
 这个公式是 Korthikanti 等人 [[7]](#ref-7) 对 GPT 结构推出来的（LayerNorm、GeLU MLP、每层有 dropout）。Llama 结构用 RMSNorm（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rmsnorm)）、SwiGLU（见[Llama 篇第 6 节](/deep-learning/gpt2-to-llama/#6-swiglu)）（中间层是 $$\tfrac{8}{3}h$$ 宽的两路）、没有 dropout，常数 34 和 5 都会有所不同，用它估算 Llama 的激活值只是近似。
 
@@ -218,7 +218,7 @@ $$34\,sbh$$ 来自各个线性层的输入、LayerNorm（见[神经网络基础�
 
 #### 数值示例：一个 7B 模型
 
-以 Llama 结构的 7B 模型为例（$$L = 32$$ 层，隐藏维度 $$h = 4096$$，32 个头，序列长度 4096），用 bf16 混合精度和 Adam 训练。激活值一行用的是 Korthikanti 等人针对 GPT 结构（GeLU MLP、带 dropout）推出的公式 [[7]](#ref-7)，Llama 的 SwiGLU、RMSNorm、没有 dropout（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-dropout)）会让常数项有所不同，所以只是近似：
+以 Llama 结构的 7B 模型为例（$$L = 32$$ 层，隐藏维度 $$h = 4096$$，32 个头，序列长度 4096），用 bf16 混合精度和 Adam 训练。激活值一行用的是 Korthikanti 等人针对 GPT 结构（GeLU MLP、带 dropout）推出的公式 [[7]](#ref-7)，Llama 的 SwiGLU、RMSNorm、没有 dropout（见[神经网络基础第 8.3 节](/deep-learning/nn-basics/#83-dropout)）会让常数项有所不同，所以只是近似：
 
 | 项目 | 显存 | 计算方法 |
 |---|---|---|
@@ -271,7 +271,7 @@ print(round(train_days(P, 2e12, 1) / 365), round(train_days(P, 2e12, 1024), 1)) 
 
 1. **保留一份 fp32 主权重。** 参数更新 $$\theta \leftarrow \theta - \eta g$$ 中，$$\eta g$$ 往往比 $$\theta$$ 小几个数量级，在 16 位下直接加会被舍入掉。所以优化器在 fp32 的主权重上更新，每步再转成 16 位给前向用。
 2. **loss scaling（只有 fp16 需要）。** fp16 的最小正数约为 $$6 \times 10^{-8}$$，很多梯度比这还小，会变成 0。做法是把损失乘以一个大数（如 $$2^{16}$$）再反向，梯度也就放大了同样倍数，更新前再除回来。如果出现 inf，说明放大过头了，跳过这一步并减小倍数。
-3. **某些运算保持 fp32。** softmax（见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)）、LayerNorm、损失函数等对精度敏感，自动混合精度会让它们用 fp32 计算。
+3. **某些运算保持 fp32。** softmax（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）、LayerNorm、损失函数等对精度敏感，自动混合精度会让它们用 fp32 计算。
 
 **bf16 的指数位和 fp32 一样，不会下溢，所以不需要 loss scaling。** 现在大模型训练基本都用 bf16。PyTorch 的写法：
 
@@ -480,7 +480,7 @@ $$
 
 左边是单卡用全局 batch $$B$$ 的梯度，右边是 $$N$$ 张卡各自梯度的平均。所以 DDP 在数学上就是“用 $$N$$ 张卡算一个大 batch”，只是把计算分摊了。本文的示例代码在 2 个和 4 个进程上运行，和单进程大 batch 训练的参数差别在 $$3 \times 10^{-8}$$（浮点舍入误差）以内。
 
-> **易错点：BatchNorm**（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）**不等价。** BatchNorm 的均值和方差只在每张卡自己的 $$B/N$$ 个样本上算，和单卡大 batch 不同。每卡 batch 很小时（检测、分割常见）会影响效果，可以用 `SyncBatchNorm` 在卡之间同步统计量，代价是额外的通信。Transformer 用的 LayerNorm 对每个样本单独归一化，没有这个问题。
+> **易错点：BatchNorm**（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）**不等价。** BatchNorm 的均值和方差只在每张卡自己的 $$B/N$$ 个样本上算，和单卡大 batch 不同。每卡 batch 很小时（检测、分割常见）会影响效果，可以用 `SyncBatchNorm` 在卡之间同步统计量，代价是额外的通信。Transformer 用的 LayerNorm 对每个样本单独归一化，没有这个问题。
 
 ### 5.2 进程、rank 和启动
 
@@ -567,7 +567,7 @@ def main():
 卡多了，全局 batch 通常也会变大。batch 变大后，每个 epoch 的更新次数变少，如果学习率不变，训练会变慢甚至变差。Goyal 等人（2017）在 ImageNet 上给出了两个经验规则：
 
 - **线性缩放**：batch 变成 $$k$$ 倍，学习率也乘 $$k$$。他们用 256 张 GPU、batch 8192（学习率是 batch 256 时的 32 倍）在 1 小时内训完 ResNet-50，精度和小 batch 相同。
-- **warmup**（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-学习率调度)）：前几个 epoch 学习率从小逐渐升到目标值，避免训练初期梯度大时更新过猛。
+- **warmup**（见[神经网络基础第 7.2 节](/deep-learning/nn-basics/#72-学习率调度)）：前几个 epoch 学习率从小逐渐升到目标值，避免训练初期梯度大时更新过猛。
 
 这些规则有适用范围：batch 大到一定程度（ResNet-50 上约 8K 以上）后，线性缩放不再成立，需要 LARS、LAMB 这类按层调整学习率的优化器。对 Adam，常用的经验是学习率按 $$\sqrt{k}$$ 缩放。LLM 通常直接沿用论文里调好的全局 batch 和学习率，数据并行路数变化时，用梯度累积保持全局 batch 不变。
 

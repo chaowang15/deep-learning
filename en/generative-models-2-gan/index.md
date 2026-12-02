@@ -67,18 +67,18 @@ The derivations in this post mainly follow the original GAN paper [1], Goodfello
 
 ### Prerequisites
 
-[Section 1](#1-background-the-two-player-game) only requires knowing what a generative model is after and how a binary classifier is trained with cross-entropy (see [the neural network basics post, Section 3.2](/deep-learning/en/nn-basics/#32-cross-entropy-and-one-hot)); the other items are needed only for the derivation and the implementation.
+[Section 1](#1-background-the-two-player-game) only requires knowing what a generative model is after and how a binary classifier is trained with cross-entropy (see [the neural network basics post, Section 4.2](/deep-learning/en/nn-basics/#42-cross-entropy-and-one-hot)); the other items are needed only for the derivation and the implementation.
 
 | Topic | Where it is used | Detailed explanation |
 |---|---|---|
 | What a generative model learns, taxonomy of generative models (explicit density vs. implicit) | [Section 1](#1-background-the-two-player-game) | [The generative models overview](/deep-learning/en/generative-models/) |
-| Cross-entropy, KL divergence, JS divergence | The derivation in [Section 3](#3-gan-theory-and-derivation) | [The math foundations post, Section 6](/deep-learning/en/math-foundation/#6-information-theory-entropy-cross-entropy-and-kl-divergence) |
-| Convolution, transposed convolution, BatchNorm | DCGAN in [Section 4](#4-implementation) | [The neural network basics post, Section 8](/deep-learning/en/nn-basics/#8-convolutional-neural-networks), [Section 10](/deep-learning/en/nn-basics/#10-normalization) |
+| Cross-entropy, KL divergence, JS divergence | The derivation in [Section 3](#3-gan-theory-and-derivation) | [The math foundations post, Section 7](/deep-learning/en/math-foundation/#7-information-theory-entropy-cross-entropy-and-kl-divergence) |
+| Convolution, transposed convolution, BatchNorm | DCGAN in [Section 4](#4-implementation) | [The neural network basics post, Section 9](/deep-learning/en/nn-basics/#9-convolutional-neural-networks), [Section 11](/deep-learning/en/nn-basics/#11-normalization) |
 | VQ-VAE | VQGAN in [Section 5.6](#56-vqgan) | [The VAE post, Section 7](/deep-learning/en/generative-models-1-vae/#7-vq-vae-discrete-latents) |
 
 ## 1. Background: the two-player game
 
-A generative model tries to learn the data distribution $$p_{\text{data}}$$ from training data and then sample new data from it (see [the generative models overview](/deep-learning/en/generative-models/)). The FVBN (autoregressive models) and [the VAE](/deep-learning/en/generative-models-1-vae/) introduced in the overview both optimize an explicit density function: the model can write down the probability $$p_\theta(x)$$ of every $$x$$ and is trained with maximum likelihood (see [the math foundations post, Section 7](/deep-learning/en/math-foundation/#7-maximum-likelihood-estimation)). The FVBN computes the likelihood exactly, and the VAE optimizes a lower bound of it.
+A generative model tries to learn the data distribution $$p_{\text{data}}$$ from training data and then sample new data from it (see [the generative models overview](/deep-learning/en/generative-models/)). The FVBN (autoregressive models) and [the VAE](/deep-learning/en/generative-models-1-vae/) introduced in the overview both optimize an explicit density function: the model can write down the probability $$p_\theta(x)$$ of every $$x$$ and is trained with maximum likelihood (see [the math foundations post, Section 8](/deep-learning/en/math-foundation/#8-maximum-likelihood-estimation)). The FVBN computes the likelihood exactly, and the VAE optimizes a lower bound of it.
 
 The GAN starts from a different place: it defines no density function at all, and instead learns directly to "generate samples like the training data from random noise" [[3]](#ref-3). The generator turns noise $$z$$ into a sample $$G(z)$$; every new $$z$$ gives a new sample, and we denote the distribution of these samples by $$p_g$$. This $$p_g$$ is implicit: we can sample from it but cannot write down the value of $$p_g(x)$$, so no likelihood can be computed and maximum likelihood cannot be used for training. Then who tells the generator whether its samples are good and which way to improve? The GAN's answer: train a second network to act as its adversary.
 
@@ -96,7 +96,7 @@ The **discriminator** is a binary classifier: it labels the real images from the
 <figcaption>The input of the discriminator is real images from the dataset and fake images from the generator, and the output is real (1) or fake (0). Source: <a href="#ref-5">[5]</a>.</figcaption>
 </figure>
 
-The input of the **generator** is a random vector and its output is an image. Its structure is almost the same as the Decoder of an AutoEncoder (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)); the difference lies in how it is trained: the Decoder is trained with a reconstruction loss, while the generator is trained entirely by the signal from the discriminator, and it never looks at real data directly. The Decoder of a VAE is also such a network; it is trained together with an Encoder on a "reconstruction + KL" loss (see [the VAE post](/deep-learning/en/generative-models-1-vae/)), so every training sample comes with an original image to compare against pixel by pixel. The GAN generator has no original image to compare against; all it learns from the discriminator is whether its images "look real".
+The input of the **generator** is a random vector and its output is an image. Its structure is almost the same as the Decoder of an AutoEncoder (see [the neural network basics post, Section 12.1](/deep-learning/en/nn-basics/#121-autoencoder)); the difference lies in how it is trained: the Decoder is trained with a reconstruction loss, while the generator is trained entirely by the signal from the discriminator, and it never looks at real data directly. The Decoder of a VAE is also such a network; it is trained together with an Encoder on a "reconstruction + KL" loss (see [the VAE post](/deep-learning/en/generative-models-1-vae/)), so every training sample comes with an original image to compare against pixel by pixel. The GAN generator has no original image to compare against; all it learns from the discriminator is whether its images "look real".
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/gan-generator-noise-to-image.png" alt="The generator maps a random vector to a fake image">
@@ -167,7 +167,7 @@ Note that `D(x)` in the code outputs a logit, and only after the sigmoid is it t
 
 [Section 1](#1-background-the-two-player-game) introduced the GAN in the language of a game; this section writes it as an objective function. Specifically: starting from random noise $$z$$, the generator produces fake data $$G(z)$$; the discriminator is a binary classifier that must classify $$G(z)$$ as fake (0) and the real data $$x$$ as real (1).
 
-The training objective of the discriminator is just the ordinary binary cross-entropy (see [the neural network basics post, Section 3.2](/deep-learning/en/nn-basics/#32-cross-entropy-and-one-hot)). For a real sample (label 1) the cross-entropy is $$-\log D(x)$$; for a generated sample (label 0) it is $$-\log(1 - D(G(z)))$$. Minimizing the cross-entropy is equivalent to maximizing
+The training objective of the discriminator is just the ordinary binary cross-entropy (see [the neural network basics post, Section 4.2](/deep-learning/en/nn-basics/#42-cross-entropy-and-one-hot)). For a real sample (label 1) the cross-entropy is $$-\log D(x)$$; for a generated sample (label 0) it is $$-\log(1 - D(G(z)))$$. Minimizing the cross-entropy is equivalent to maximizing
 
 <span id="eq-gan-1"></span>
 
@@ -237,7 +237,7 @@ Plug a few numbers into [Eq. (3)](#eq-gan-3). At some $$x$$:
 - $$p_{\text{data}}(x) = 0.3$$, $$p_g(x) = 0.1$$: $$D^* = 0.3 / 0.4 = 0.75$$; there is more real data here, so the discriminator leans toward "real";
 - $$p_{\text{data}}(x) = p_g(x)$$: $$D^* = 0.5$$, and the discriminator can only guess.
 
-The generator's goal is to make $$p_g = p_{\text{data}}$$ at all $$x$$, at which point $$D^* \equiv 0.5$$. [Section 3.4](#34-the-global-optimum-the-generators-objective-is-the-js-divergence) substitutes $$D^*$$ back into the value function and obtains $$-\log 4 + 2\,\mathrm{JS}(p_{\text{data}} \Vert p_g)$$ (for the JS divergence see [the math foundations post, Section 6.5](/deep-learning/en/math-foundation/#65-js-divergence)), which attains its minimum $$-\log 4 \approx -1.386$$ when the two distributions are the same.
+The generator's goal is to make $$p_g = p_{\text{data}}$$ at all $$x$$, at which point $$D^* \equiv 0.5$$. [Section 3.4](#34-the-global-optimum-the-generators-objective-is-the-js-divergence) substitutes $$D^*$$ back into the value function and obtains $$-\log 4 + 2\,\mathrm{JS}(p_{\text{data}} \Vert p_g)$$ (for the JS divergence see [the math foundations post, Section 7.5](/deep-learning/en/math-foundation/#75-js-divergence)), which attains its minimum $$-\log 4 \approx -1.386$$ when the two distributions are the same.
 
 ### 3.4 The global optimum: the generator's objective is the JS divergence
 
@@ -256,7 +256,7 @@ C(G) &= \mathbb{E}_{x \sim p_{\text{data}}}\left[\log\frac{p_{\text{data}}(x)}{m
 \end{aligned}
 $$
 
-The sum of the two KLs is exactly twice the **Jensen-Shannon divergence** (JS divergence). The JS divergence (see [the math foundations post, Section 6.5](/deep-learning/en/math-foundation/#65-js-divergence)) is defined as $$\mathrm{JS}(p \Vert q) = \frac12 \mathrm{KL}(p \Vert m) + \frac12 \mathrm{KL}(q \Vert m)$$; it is symmetric, takes values in $$[0, \log 2]$$, and is 0 if and only if $$p = q$$. Hence (Theorem 1 of the paper) [[1]](#ref-1):
+The sum of the two KLs is exactly twice the **Jensen-Shannon divergence** (JS divergence). The JS divergence (see [the math foundations post, Section 7.5](/deep-learning/en/math-foundation/#75-js-divergence)) is defined as $$\mathrm{JS}(p \Vert q) = \frac12 \mathrm{KL}(p \Vert m) + \frac12 \mathrm{KL}(q \Vert m)$$; it is symmetric, takes values in $$[0, \log 2]$$, and is 0 if and only if $$p = q$$. Hence (Theorem 1 of the paper) [[1]](#ref-1):
 
 <span id="eq-gan-4"></span>
 
@@ -387,7 +387,7 @@ print((x ** 2 + y ** 2) ** 0.5)            # 1.39: circles, neither diverges nor
 
 The alternating training of a GAN is the second kind. The loss curves in practice therefore often oscillate up and down rather than decreasing monotonically as in ordinary supervised learning, and **the value of the loss says nothing about the quality of the generation**.
 
-**(4) Hard to evaluate.** A GAN has no likelihood, so models cannot be compared with the ELBO on a test set as with a VAE (see [the math foundations post, Section 8.2](/deep-learning/en/math-foundation/#82-the-evidence-lower-bound-elbo)). A commonly used metric is FID (see [the evaluation metrics post, Section 5](/deep-learning/en/metrics/#5-fid)) [[18]](#ref-18): extract the features of real and generated images with a pretrained Inception network, fit a Gaussian to each, and compute the Fréchet distance between the two Gaussians; smaller is better. FID reflects both sample quality and diversity.
+**(4) Hard to evaluate.** A GAN has no likelihood, so models cannot be compared with the ELBO on a test set as with a VAE (see [the math foundations post, Section 9.2](/deep-learning/en/math-foundation/#92-the-evidence-lower-bound-elbo)). A commonly used metric is FID (see [the evaluation metrics post, Section 5](/deep-learning/en/metrics/#5-fid)) [[18]](#ref-18): extract the features of real and generated images with a pretrained Inception network, fit a Gaussian to each, and compute the Fréchet distance between the two Gaussians; smaller is better. FID reflects both sample quality and diversity.
 
 ## 4. Implementation
 
@@ -416,7 +416,7 @@ for mu in (-2.0, 0.0, 1.0, 2.0):                         # generator's p_g = N(m
           f"-log4+2JSD={-np.log(4) + 2 * jsd:7.4f}  D*(2)={d2:.3f}")
 ```
 
-The two columns in the output are exactly equal, and at $$\mu = 2$$ they reach $$-1.3863$$, with $$D^*(2) = 0.5$$. Note that at $$\mu = -2$$ the value is already close to 0 (the JS divergence is close to its upper bound $$\log 2$$), and moving $$\mu$$ further left hardly changes it: when the two distributions barely overlap, the JS divergence (see [the math foundations post, Section 6.5](/deep-learning/en/math-foundation/#65-js-divergence)) gives no signal about "which way to go". This is the training difficulty of [Section 3.8](#38-difficulties-in-training) and the starting point of [WGAN](#52-wgan-and-wgan-gp).
+The two columns in the output are exactly equal, and at $$\mu = 2$$ they reach $$-1.3863$$, with $$D^*(2) = 0.5$$. Note that at $$\mu = -2$$ the value is already close to 0 (the JS divergence is close to its upper bound $$\log 2$$), and moving $$\mu$$ further left hardly changes it: when the two distributions barely overlap, the JS divergence (see [the math foundations post, Section 7.5](/deep-learning/en/math-foundation/#75-js-divergence)) gives no signal about "which way to go". This is the training difficulty of [Section 3.8](#38-difficulties-in-training) and the starting point of [WGAN](#52-wgan-and-wgan-gp).
 
 ### 4.2 Architecture tricks
 
@@ -427,8 +427,8 @@ For images [[3]](#ref-3):
 
 DCGAN [[6]](#ref-6) summarized architecture guidelines for stably training convolutional GANs:
 
-1. No pooling layers: the discriminator downsamples with strided convolutions and the generator upsamples with transposed convolutions (see [the neural network basics post, Section 8.3](/deep-learning/en/nn-basics/#83-transposed-convolution));
-2. Use BatchNorm in both the generator and the discriminator (but not in the output layer of the generator and the input layer of the discriminator, see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#101-four-kinds-of-normalization));
+1. No pooling layers: the discriminator downsamples with strided convolutions and the generator upsamples with transposed convolutions (see [the neural network basics post, Section 9.3](/deep-learning/en/nn-basics/#93-transposed-convolution));
+2. Use BatchNorm in both the generator and the discriminator (but not in the output layer of the generator and the input layer of the discriminator, see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-four-kinds-of-normalization));
 3. Remove the fully connected hidden layers in deep networks;
 4. The generator uses ReLU everywhere except the output layer, which uses Tanh (so the data must be normalized to $$[-1, 1]$$);
 5. The discriminator uses LeakyReLU everywhere.
@@ -561,7 +561,7 @@ optimizer_D.step()
 Notes on the code:
 
 - BCELoss computes the loss between the discriminator's output and the corresponding labels: the label of generated samples is 0 and that of real images is 1.
-- **When computing the discriminator's loss on the generated samples (`fake_loss`), use `gen_imgs.detach()`.** `gen_imgs` is the generator's output, and the gradient can flow all the way back to the generator. The generator should be fixed while the discriminator is trained, so this path has to be cut. `real_imgs` needs no `detach()`, because it has nothing to do with the generator. This detail is crucial: without detach, `d_loss.backward()` also computes gradients for the generator's parameters (in the direction that makes the generator "easier to detect"); although `optimizer_D.step()` does not update the generator here, those gradients stay in the `.grad` of the generator's parameters, and an extra useless backward pass is done (see [the neural network basics post, Section 4](/deep-learning/en/nn-basics/#4-backpropagation-and-autograd)).
+- **When computing the discriminator's loss on the generated samples (`fake_loss`), use `gen_imgs.detach()`.** `gen_imgs` is the generator's output, and the gradient can flow all the way back to the generator. The generator should be fixed while the discriminator is trained, so this path has to be cut. `real_imgs` needs no `detach()`, because it has nothing to do with the generator. This detail is crucial: without detach, `d_loss.backward()` also computes gradients for the generator's parameters (in the direction that makes the generator "easier to detect"); although `optimizer_D.step()` does not update the generator here, those gradients stay in the `.grad` of the generator's parameters, and an extra useless backward pass is done (see [the neural network basics post, Section 5](/deep-learning/en/nn-basics/#5-backpropagation-and-autograd)).
 - Conversely, when training the generator you **must not** detach: the gradient of `g_loss` has to pass through the discriminator back to the generator. This step also leaves gradients on the discriminator's parameters, so `optimizer_D.zero_grad()` is required before the next discriminator update.
 - The discriminator's final loss `d_loss` is half of the sum of `real_loss` and `fake_loss`. Dividing by 2 only puts the value on the same scale as the generator's loss and does not affect the optimum.
 - This code trains the generator first and then the discriminator, the opposite of the order in the algorithm of [Section 3.7](#37-summary-the-gan-training-algorithm). Either order works, since the training alternates.
@@ -796,7 +796,7 @@ def wgan_g_loss(D, x_fake):
 > **Pitfalls**
 >
 > 1. **`create_graph=True`.** The gradient penalty itself has to be differentiated with respect to the critic's parameters, a "gradient of a gradient", so the computation graph must be kept.
-> 2. **Do not use BatchNorm in the critic.** The gradient penalty is applied to **each sample** separately, and BatchNorm makes one sample's output depend on the other samples in the same batch, breaking this premise. The paper suggests LayerNorm instead (see [the neural network basics post, Section 10.1](/deep-learning/en/nn-basics/#101-four-kinds-of-normalization)) or no normalization.
+> 2. **Do not use BatchNorm in the critic.** The gradient penalty is applied to **each sample** separately, and BatchNorm makes one sample's output depend on the other samples in the same batch, breaking this premise. The paper suggests LayerNorm instead (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-four-kinds-of-normalization)) or no normalization.
 > 3. **No sigmoid at the end of the critic, and no log in the loss.**
 > 4. **`x_fake` must be detached.** When training the critic, the generated samples come from `G(z).detach()`; the interpolation points `x_hat` themselves need gradients (`requires_grad_(True)`).
 > 5. **Take Adam's $$\beta_1$$ between 0 and 0.5, and update the critic several more times.** Too much momentum easily causes oscillation in this kind of game.
@@ -835,7 +835,7 @@ Spectral normalization + hinge loss needs no extra gradient-penalty computation 
 
 ### 5.4 Image translation: Pix2Pix, PatchGAN and CycleGAN
 
-**Pix2Pix** [[15]](#ref-15) is the application of the conditional GAN to "image-to-image" tasks: the input is an image $$y$$ (for example an edge map, a semantic segmentation map or a black-and-white photo) and the output is the corresponding image $$x$$ (a photo, a color photo). The generator is a U-Net (see [the neural network basics post, Section 11.2](/deep-learning/en/nn-basics/#112-u-net)), and the loss is the conditional GAN loss plus an L1 reconstruction:
+**Pix2Pix** [[15]](#ref-15) is the application of the conditional GAN to "image-to-image" tasks: the input is an image $$y$$ (for example an edge map, a semantic segmentation map or a black-and-white photo) and the output is the corresponding image $$x$$ (a photo, a color photo). The generator is a U-Net (see [the neural network basics post, Section 12.2](/deep-learning/en/nn-basics/#122-u-net)), and the loss is the conditional GAN loss plus an L1 reconstruction:
 
 $$
 G^* = \arg\min_G\max_D\ \mathcal{L}_{\text{cGAN}}(G, D) + \lambda\,\mathbb{E}_{x, y}\big[\lVert x - G(y) \rVert_1\big], \qquad \lambda = 100
