@@ -68,7 +68,7 @@ The prerequisites for this post are listed below.
 DiT starts from a question: the denoising network of diffusion models has always been a U-Net, so can it be replaced by a Transformer, which has already been shown in language and vision to keep improving as it is scaled up? Below we start from how the U-Net evolved and where it falls short, explain what the Transformer brings and what has to be solved, and then compare with [ViT](/deep-learning/en/vit-clip/#3-vit) to see how the input part of DiT differs from it.
 
 
-### How diffusion backbones evolved
+### 1.1 How diffusion backbones evolved
 
 From 2020 to 2023 the diffusion backbone was always a U-Net, and it kept getting bigger and more complicated; after 2023, almost all leading models switched to Transformers:
 
@@ -85,7 +85,7 @@ From 2020 to 2023 the diffusion backbone was always a U-Net, and it kept getting
 
 The table shows a trend: every time a U-Net is scaled up, its structure has to be redesigned (ADM's architecture search, SDXL's reallocation of attention blocks), whereas a Transformer is scaled up in a fixed way: add layers, width or tokens.
 
-### Strengths and limitations of the U-Net
+### 1.2 Strengths and limitations of the U-Net
 
 The U-Net is not a "bad" architecture, and there are clear reasons why it suits images:
 
@@ -101,7 +101,7 @@ But as models and datasets grow, its limitations become more and more obvious:
 4. **Hard to unify with other modalities.** Text, audio and video frames are all sequences. A U-Net can only "read" text in one direction through cross-attention; for video, temporal convolutions and temporal attention layers must be added on top of the spatial convolutions, and the structure gets more and more complicated.
 5. **A separate engineering ecosystem.** Since 2020, the infrastructure for large-scale training (FlashAttention, tensor and sequence parallelism, mixed precision, various inference optimizations) has been developed almost entirely around Transformers. The convolutions and multi-resolution structure of a U-Net can hardly use these tools directly.
 
-### What the Transformer brings
+### 1.3 What the Transformer brings
 
 Before DiT, the Transformer had already shown two important properties in other fields:
 
@@ -110,7 +110,7 @@ Before DiT, the Transformer had already shown two important properties in other 
 
 In addition, a Transformer is **the same block repeated $$L$$ times**, and every layer processes a token sequence of the same length. Scaling up the model has only three knobs: the number of layers $$L$$, the dimension $$D$$, and the number of tokens $$N$$ (determined by the patch size), which makes a systematic study of scaling laws possible.
 
-### The two questions DiT answers
+### 1.4 The two questions DiT answers
 
 Before DiT, some work had tried using ViT directly as the diffusion backbone (such as GenViT), but its generation quality was clearly worse than that of a U-Net, and the contemporaneous U-ViT kept U-Net-style long skip connections. DiT [[1]](#ref-1) systematically studies the design choices and scaling behavior of a Transformer backbone and answers two questions:
 
@@ -119,7 +119,7 @@ Before DiT, some work had tried using ViT directly as the diffusion backbone (su
 
 Note the phrase "at sufficient training scale" in the first conclusion: the DiT experiments train on ImageNet for 400K to 7M steps. As with ViT, the advantage of a Transformer backbone shows up only when there is enough data and compute; with little data and short training, a U-Net that carries image priors is actually easier to train well. The small-scale experiments in [Section 8](#8-experiments-fashionmnist) let us see exactly this.
 
-### U-Net vs. DiT
+### 1.5 U-Net vs. DiT
 
 | | U-Net | DiT |
 |---|---|---|
@@ -132,7 +132,7 @@ Note the phrase "at sufficient training scale" in the first conclusion: the DiT 
 | Engineering ecosystem | Convolution-specific optimizations | Directly reuses LLM training and inference infrastructure |
 | Compute | Grows linearly with the number of pixels | Attention grows quadratically with the number of tokens, so it must work on latents together with patchify |
 
-### When DiT is a good fit and when it beats the U-Net
+### 1.6 When DiT is a good fit and when it beats the U-Net
 
 Taking the trade-offs above together, the advantages of DiT are most obvious under these conditions:
 
@@ -145,7 +145,7 @@ So the typical applications of DiT are **large-scale text-to-image generation** 
 
 Conversely, with **little data, limited compute and small images** (for example tens of thousands of $$28 \times 28$$ images trained for a few thousand steps), a U-Net is usually easier to train well: the convolutional prior gives the model part of its knowledge "for free". The small experiments on FashionMNIST in [Section 8](#8-experiments-fashionmnist) are of this kind. They can be used to verify that the implementation is correct and to observe the effect of adaLN-Zero, but **they cannot be used to prove that DiT is better than a U-Net**; the advantage of DiT only shows at the scale of large data and long training.
 
-### Three concrete problems in using a Transformer for generation
+### 1.7 Three concrete problems in using a Transformer for generation
 
 Using a Transformer for diffusion requires solving three concrete problems, which correspond to the three design choices of DiT:
 
@@ -156,7 +156,7 @@ Using a Transformer for diffusion requires solving three concrete problems, whic
 | How to inject time and class | A U-Net adds the time embedding to the features of every ResBlock; a Transformer has no such ready-made place | Compare four methods and choose adaLN-Zero: the condition produces the scale, shift and residual gate of each layer's LayerNorm, and the gate is initialized to 0, [Section 5](#5-conditioning) |
 | The output must be an image | A Transformer outputs a token sequence | Map each token linearly back to predictions for $$p \times p$$ positions, then put them back by position (unpatchify), [Section 5.6](#56-final-layer-and-unpatchify) |
 
-### ViT: treating an image as a token sequence
+### 1.8 ViT: treating an image as a token sequence
 
 The input part of DiT comes directly from ViT [[3]](#ref-3): cut the image into $$p \times p$$ patches, map each patch linearly to a token, add position encodings, and feed the tokens to a standard Transformer encoder. The structure of ViT, the [CLS] token and position encoding were covered in detail earlier in [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#3-vit), so here we list only how DiT differs:
 
