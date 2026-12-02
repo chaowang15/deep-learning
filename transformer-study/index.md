@@ -29,31 +29,225 @@ Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的
 本文主要参考 Transformer 原论文 [1] 和 Harvard NLP 的逐行实现 [5]，图解参考 [2][4][6]，注意力的代码入门参考 [3]；正文中用 [n] 标注具体出处。
 
 - <a id="ref-1"></a>**[1] 主论文**：Vaswani et al. *Attention Is All You Need*. NeurIPS 2017. [arxiv.org/abs/1706.03762](https://arxiv.org/abs/1706.03762)。模型结构、缩放点积注意力、位置编码和训练设置都以它为准。
-- <a id="ref-2"></a>**[2] 注意力机制的图解**：Jay Alammar. [Visualizing A Neural Machine Translation Model (Mechanics of Seq2seq Models With Attention)](https://jalammar.github.io/visualizing-neural-machine-translation-mechanics-of-seq2seq-models-with-attention/)。用动图讲 RNN seq2seq 和注意力，[第 2 节](#2-以-rnn-为代表的-seq2seq-模型回顾)、[第 3 节](#3-注意力机制的流程)的动图出自这里。
+- <a id="ref-2"></a>**[2] 注意力机制的图解**：Jay Alammar. [Visualizing A Neural Machine Translation Model (Mechanics of Seq2seq Models With Attention)](https://jalammar.github.io/visualizing-neural-machine-translation-mechanics-of-seq2seq-models-with-attention/)。用动图讲 RNN seq2seq 和注意力，[第 1 节](#1-背景从-rnn-seq2seq-到注意力)的动图出自这里。
 - <a id="ref-3"></a>**[3] 从零写注意力**：Sebastian Raschka. [Understanding and Coding the Self-Attention Mechanism of Large Language Models From Scratch](https://sebastianraschka.com/blog/2023/self-attention-from-scratch.html)。逐行代码实现 Self-Attention，适合最先看；只讲注意力，不涉及完整的 Transformer。
 - <a id="ref-4"></a>**[4] 全流程动画**：Michael Phi. [Illustrated Guide to Transformers – Step by Step Explanation](https://towardsdatascience.com/illustrated-guide-to-transformers-step-by-step-explanation-f74876522bc0)（配套[视频](https://youtu.be/4Bdc55j80l8)）。每一步都有动画，没有代码。
-- <a id="ref-5"></a>**[5] 逐行代码实现**：Harvard NLP. [The Annotated Transformer](https://nlp.seas.harvard.edu/annotated-transformer/)。按论文逐段实现的 PyTorch 代码（不是原作者的代码，原作者的实现在 Google 的 tensor2tensor 中），本文[第 4 节](#4-transformer-框架和流程)的代码以它为基础，下文称为“参考实现”。
+- <a id="ref-5"></a>**[5] 逐行代码实现**：Harvard NLP. [The Annotated Transformer](https://nlp.seas.harvard.edu/annotated-transformer/)。按论文逐段实现的 PyTorch 代码（不是原作者的代码，原作者的实现在 Google 的 tensor2tensor 中），本文[第 3 节](#3-transformer-框架和流程)的代码以它为基础，下文称为“参考实现”。
 - <a id="ref-6"></a>**[6] 结构图解**：Jay Alammar. [The Illustrated Transformer](https://jalammar.github.io/illustrated-transformer/)。全程用图展示张量的流动，没有公式，适合与本文对照阅读。
 
 建议的阅读顺序：先看 [3] 和 [4] 建立直观，再读本文跟一遍公式和代码，最后对照 [5] 动手实现。想进一步理解注意力在大模型中的作用，可以看 Andrej Karpathy 在 Stanford CS25 的讲座 [Introduction to Transformers](https://www.youtube.com/watch?v=XfpMkf4rD6E)。
 
-## 背景
+## 0. 全文路线
 
-本节介绍后文用到的基础知识和基本概念。
+| 节 | 内容 | 要点 |
+|---|---|---|
+| 1. 背景：从 RNN Seq2Seq 到注意力 | 1.1–1.4 seq2seq、Encoder–Decoder、Embedding、单层和多层 RNN 的计算；1.5–1.6 RNN Decoder 上的注意力：打分、softmax、加权求和；1.7 Transformer 的核心想法和大致流程 | RNN 的隐状态必须逐步计算，无法并行，整个输入被压进最后一个隐状态（context vector）；注意力让 Decoder 每一步都对 Encoder 的全部隐状态重新加权；Transformer 去掉 RNN，只用注意力，整句并行 |
+| 2. 符号约定 | 本文的记号，以及和原论文记号的对应 | 原论文的 $$d_{model}$$、$$d_k$$ 在本文写作 $$d$$、$$d_h$$ |
+| 3. Transformer 框架和流程 | 3.1 整体结构；3.2 Embedding 与位置编码；3.3–3.7 Encoder（缩放点积注意力和手算例子、多头注意力、残差与 LayerNorm、FFN）；3.8 Decoder（look-ahead mask、交叉注意力）；3.9 组装；3.10 Label Smoothing 损失；3.11 推理 | 注意力就是把相关度 softmax 成权重，再对 value 加权平均；每个模块的公式和参考实现的代码 |
+| 4–6. 总结、自检、要点回顾 | 按数据流动顺序的总结表、问答题、要点和易错点 | |
 
-### 需要的预备知识
+### 前置知识
+
+[第 1 节](#1-背景从-rnn-seq2seq-到注意力)从 seq2seq 和 RNN 讲起，不需要事先了解它们，只用到下面第一项的神经网络基础；其余几项到[第 3 节](#3-transformer-框架和流程)的公式和代码才用到。
 
 - **神经网络基础**：全连接层 `nn.Linear`、ReLU、softmax（见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)）、交叉熵损失（见[神经网络基础第 3.2 节](/deep-learning/nn-basics/#32-交叉熵与-one-hot)）、反向传播（见[神经网络基础第 4 节](/deep-learning/nn-basics/#4-反向传播与-autograd)）和优化器。
-- **PyTorch 张量操作**：`matmul` 的批量矩阵乘法（只对最后两维做矩阵乘，前面的维度当作 batch）、`view` / `transpose` 改变形状、广播（broadcasting）。[第 4 节](#4-transformer-框架和流程)的代码大量用到这些操作。
+- **PyTorch 张量操作**：`matmul` 的批量矩阵乘法（只对最后两维做矩阵乘，前面的维度当作 batch）、`view` / `transpose` 改变形状、广播（broadcasting）。[第 3 节](#3-transformer-框架和流程)的代码大量用到这些操作。
 - 本站的 [VAE](/deep-learning/generative-models-1-vae/) 和 [GAN](/deep-learning/generative-models-2-gan/) 两篇不是本文的前置，但读完本文后可以接着读 [DiT](/deep-learning/dit/)，它把扩散模型的 U-Net（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-u-net)）换成了本文的 Transformer。
 
-### 基本概念
+## 1. 背景：从 RNN Seq2Seq 到注意力
 
-- **token 与词表（vocabulary）**：文本先被切成一个个 token（单词或子词），每个 token 在词表中有一个整数编号（id）。一个句子就是一个整数序列，例如 `[12, 5, 873, 2]`。
-- **Embedding**（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-embedding)）：用一张可学习的查找表把每个 id 映射成一个 $$d$$ 维向量。长度为 $$T$$ 的句子因此变成一个 $$T\times d$$ 的矩阵，后面所有计算都在这个矩阵上进行。
-- **seq2seq 任务**：输入一个序列、输出另一个序列，例如把英文句子翻译成中文句子。输入和输出的长度一般不同。
-- **Encoder–Decoder**：Encoder 读完整个输入序列，把它编码成一组向量；Decoder 根据这组向量逐个生成输出 token，每一步都把已经生成的 token 作为输入。
-- **注意力（Attention）**：对序列中的某个位置，计算它与所有位置的相关度，把相关度用 softmax 归一化成权重，再对所有位置的向量做加权平均。下图中，第 3 个 token 作为查询（query），与 4 个位置分别计算相关度，得到的权重相加为 1，输出是 4 个向量的加权和。
+本节内容参考 [[1]](#ref-1)[[2]](#ref-2)。
+
+Transformer 最初是为机器翻译设计的：输入一个英文句子，输出一个中文句子。要理解它为什么设计成现在这样，先要看它之前的主流做法：用循环神经网络（RNN）做 seq2seq，以及后来加在 RNN 上的注意力机制。
+
+RNN 和 LSTM 的共同点是每一个隐状态 $$\mathbf{h}_t$$ 的计算都依赖上一步的 $$\mathbf{h}_{t-1}$$，因此一个句子内的计算**无法并行**，训练很慢。LSTM 通过门控（gates）可以记住更长的距离，但仍然有梯度消失（见[神经网络基础第 4.3 节](/deep-learning/nn-basics/#43-梯度消失与爆炸)）问题，能有效利用的上下文长度有限；而且它每一步的计算比 RNN 多，训练有时更慢。
+
+Transformer 原论文 [[1]](#ref-1) 对循环网络的评价：
+
+> Recurrent models typically factor computation along the symbol positions of the input and output sequences. Aligning the positions to steps in computation time, they generate a sequence of hidden states $$h_t$$, as a function of the previous hidden state $$h_{t-1}$$ and the input for position $$t$$.
+
+下面先回顾 RNN 这类循环网络的基本结构（1.1–1.4 节），再引出注意力机制（1.5–1.6 节），最后说明 Transformer 怎样只用注意力来完成整个任务（[1.7 节](#17-从注意力到-transformer)）。
+
+### 1.1 序列到序列（seq2seq）模型
+
+本小节的内容和动图主要来自 [[2]](#ref-2)。
+
+sequence-to-sequence（seq2seq）模型把一个序列映射成另一个序列，例如把英文句子翻译成中文句子，输入和输出的长度一般不同：
+
+<figure><img src="/deep-learning/assets/transformer-study/seq2seq_1.gif" alt="seq2seq 模型把输入序列映射成输出序列"><figcaption>seq2seq 模型：输入一个序列，输出另一个序列。图源：[2]</figcaption></figure>
+
+以机器翻译为例，输入序列是一个句子（单词序列），模型按顺序逐个读入单词：
+
+<figure><img src="/deep-learning/assets/transformer-study/seq2seq_2.gif" alt="机器翻译中逐个读入单词"><figcaption>机器翻译：模型逐个读入源句子的单词，再输出译文。图源：[2]</figcaption></figure>
+
+### 1.2 以 RNN 为代表的 seq2seq 模型原理
+
+seq2seq 模型通常由一个 Encoder 和一个 Decoder 组成：Encoder 读入输入序列，把它编码成一个称为 context vector（或直接叫 context）的向量，再交给 Decoder 解码出输出序列。Decoder 逐个生成输出 token，每一步都把上一步生成的 token 作为输入（[1.6 节](#16-注意力的计算流程)有具体的例子）。
+
+<figure><img src="/deep-learning/assets/transformer-study/seq2seq_3.gif" alt="Encoder 把输入编码成 context，Decoder 解码出输出"><figcaption>Encoder 把输入编码成 context，Decoder 再从 context 解码出输出。图源：[2]</figcaption></figure>
+
+机器翻译也是这样：
+
+<figure><img src="/deep-learning/assets/transformer-study/seq2seq_4.gif" alt="机器翻译中的 Encoder 和 Decoder"><figcaption>机器翻译中的 Encoder–Decoder。图源：[2]</figcaption></figure>
+
+在 Transformer 出现之前，Encoder 和 Decoder 通常都是循环神经网络（recurrent neural network，RNN）。recurrent 指的是同一组权重在每个时间步上重复使用：每读入一个 token，就用这组权重把“当前输入”和“上一步的隐状态”合成新的隐状态。
+
+context vector 就是 **Encoder 最后一个时间步的隐状态** $$\mathbf h_T$$（计算过程见 [1.4.1 节](#141-单层-rnn-的计算步骤)）。它是一个一维向量，长度等于 RNN 隐状态的维度 $$d$$，即 hidden units 的个数（也叫 hidden size）。下图用长度为 4 的 context vector 示意，实际中通常是 256、512 或 1024。
+
+<figure><img src="/deep-learning/assets/transformer-study/context-vector-alammar.png" alt="长度为 4 的 context vector"><figcaption>长度为 4 的 context vector，右边用颜色深浅表示数值大小。图源：[2]</figcaption></figure>
+
+Encoder 每读入一个 token 都会产生一个隐状态，长度为 $$T$$ 的句子共有 $$T$$ 个隐状态，合起来是一个 $$T\times d$$ 的矩阵；不带注意力的 seq2seq 只把其中最后一个 $$\mathbf h_T$$ 作为 context 交给 Decoder。[第 1.5 节](#15-注意力机制)的注意力机制会用到全部 $$T$$ 个隐状态，并在 Decoder 的每一步重新加权，得到这一步自己的 context vector。
+
+### 1.3 输入单词的 Embedding
+
+机器翻译中，单词要先映射成 embedding 向量，再送进 RNN Encoder。文本先被切成一个个 token（单词或子词），每个 token 在词表（vocabulary）中有一个整数编号（id），一个句子就是一个整数序列，例如 `[12, 5, 873, 2]`。代码里分两步：先用这张“token → 整数编号”的词表把每个单词换成 id，再用 `nn.Embedding` 把 id 换成向量，这一步就是 Embedding（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-embedding)）。`nn.Embedding(V, d)` 就是一张 $$\lvert\mathcal V\rvert\times d$$ 的可学习查找表，第 $$i$$ 行是 id 为 $$i$$ 的 token 的向量。长度为 $$T$$ 的句子因此变成一个 $$T$$ 行的矩阵，每行是一个 token 的向量：RNN 逐行读入它，Transformer 则在整个矩阵上一起计算。
+
+Transformer 的 embedding 表随模型一起从头训练：初始值是随机数，训练时和其他参数一样通过反向传播更新。训练之后，用法相近的词的向量往往也相近，但这是训练的结果，不是查找表本身带来的。早期的 RNN 翻译模型常用 word2vec、GloVe 这类单独预训练好的词向量（几百维）初始化这张表，Transformer 原论文没有这样做。
+
+下图用长度为 4 的 embedding 简化示意：
+
+<figure><img src="/deep-learning/assets/transformer-study/word-embedding-alammar.png" alt="3 个单词各自映射成长度为 4 的向量"><figcaption>3 个法语单词各自映射成一个长度为 4 的 embedding 向量（数值为示意）。图源：[2]</figcaption></figure>
+
+下面是 [[3]](#ref-3) 中的一段代码，把一个 6 个单词的句子中的每个单词换成 id，再映射成 16 维的 embedding 向量：
+
+```python
+import torch
+sentence = 'Life is short, eat dessert first'
+sentence_split = sentence.replace(',', '').split()
+dc = {s: i for i, s in enumerate(sorted(sentence_split))}   # 用这句话本身建一个“单词 → id”的词表
+
+sentence_int = torch.tensor([dc[s] for s in sentence_split])
+print(sentence_int)                                          # tensor([0, 4, 5, 2, 1, 3])
+
+torch.manual_seed(123)
+embed = torch.nn.Embedding(6, 16)                            # 词表大小 6，embedding 维度 16
+embedded_sentence = embed(sentence_int).detach()             # (6, 16)
+```
+
+实际中词表是预先建好的（由 tokenizer 定义），不会用一句话现建。
+
+### 1.4 RNN 的计算流程
+
+下面以 RNN 为例说明计算流程。LSTM 在 RNN 的基础上增加了几个门控，增强了对较早信息的记忆能力，整体框架不变。先看动图：
+
+<figure><img src="/deep-learning/assets/transformer-study/RNN_1.gif" alt="RNN 逐个时间步更新隐状态"><figcaption>RNN 逐个时间步读入输入，每一步用上一步的隐状态和当前输入计算新的隐状态。图源：[2]</figcaption></figure>
+
+#### 1.4.1 单层 RNN 的计算步骤
+
+RNN 分为单层和多层，先看单层。
+
+RNN 的隐状态（hidden state）是一个长度为 $$d$$ 的向量，$$d$$ 就是 hidden units 的个数。记第 $$t$$ 步输入的 embedding 为 $$\mathbf v_t$$（长度 $$d_e$$），$$t = 1, \dots, T$$，$$T$$ 是句子的单词数。每读入一个 $$\mathbf v_t$$ 称为一个时间步（time step）。
+
+先只看当前输入。每个 hidden unit $$i$$ 有一个长度为 $$d_e$$ 的权重向量 $$\mathbf w_i$$ 和一个标量 bias $$b_i$$，它做一次点积再加上 bias：
+
+$$
+h_{t,i} = \mathbf w_i^\top \mathbf v_t + b_i
+$$
+
+$$h_{t,i}$$ 是一个标量。以 $$d = 256$$ 为例，每个时间步要做 256 次这样的计算，256 个结果组成这一步的隐状态：
+
+$$
+\mathbf{h}_t = (h_{t,1}, h_{t,2}, \ldots, h_{t,d})
+$$
+
+实际的 RNN 还要用到上一步的隐状态，并在最后过一个非线性激活（标准 RNN 用 tanh），所以完整的计算是：
+
+$$
+h_{t,i}=\tanh\big(\mathbf w_i^\top \mathbf v_t + \mathbf u_i^\top \mathbf h_{t-1} + b_i\big)
+$$
+
+其中 $$\mathbf u_i$$ 是第 $$i$$ 个 hidden unit 作用在上一步隐状态上的循环权重（recurrent weight），长度为 $$d$$；$$\mathbf h_0$$ 是初始隐状态，通常取全 0。把全部 hidden units 写成矩阵形式，就是常见的 $$\mathbf h_t = \tanh(W_{xh}\mathbf v_t + W_{hh}\mathbf h_{t-1} + \mathbf b)$$：$$W_{xh}$$ 的第 $$i$$ 行是 $$\mathbf w_i^\top$$，$$W_{hh}$$ 的第 $$i$$ 行是 $$\mathbf u_i^\top$$。
+
+每个时间步用的都是同一组 $$W_{xh}$$、$$W_{hh}$$、$$\mathbf b$$，不会随时间步变化。重复 $$T$$ 次之后得到最后一步的隐状态 $$\mathbf h_T$$，它就是 [1.2 节](#12-以-rnn-为代表的-seq2seq-模型原理)所说的 context vector，长度为 $$d$$。
+
+下图画出了整个计算过程（为了方便绘制，取 $$d = 8$$）。每个框里的权重是同一组，分开画只是为了看清每一步；对照前面的动图，动图中每个时间步做的就是图中的一个框。
+
+<figure><img src="/deep-learning/assets/transformer-study/rnn-single-layer.png" alt="单层 RNN 的计算过程"><figcaption>单层 RNN 的计算过程，d = 8。图中有两处简化与正文不同：与上一步隐状态相乘的 b<sub>i</sub> 应为循环权重 u<sub>i</sub>（不是 bias），并且省略了 bias 和外面的 tanh；正确的式子见正文。图为作者自绘。</figcaption></figure>
+
+单层 RNN 的参数量是 $$d \times d_e$$（全部 $$\mathbf w_i$$）$$+\ d \times d$$（全部 $$\mathbf u_i$$）$$+\ d$$（全部 $$b_i$$）。PyTorch 的 `nn.RNN` 给两部分各配了一个 bias，所以是 $$d \times d_e + d \times d + 2d$$。
+
+PyTorch 中的 RNN 类模块通常同时返回两样结果：
+
+1. 每个时间步的隐状态 $$\mathbf{h}_1, \mathbf{h}_2, \ldots, \mathbf{h}_T$$；
+2. 最后一个时间步的隐状态 $$\mathbf{h}_T$$，即 context vector。
+
+#### 1.4.2 多层 RNN 结构
+
+多层 RNN 是单层的扩展：把上面这一排看作一层，在它上面再叠几层，每一层在第 $$t$$ 步的输入是下面一层在第 $$t$$ 步输出的隐状态。
+
+下图是两层 RNN 的例子，上标 1、2 表示第 1、2 层。第 2 层的输入不再是 $$\mathbf v_t$$，而是第 1 层的隐状态 $$\mathbf h_t^1$$，其余计算不变。以 PyTorch 的 [`nn.LSTM`](https://pytorch.org/docs/stable/generated/torch.nn.LSTM.html) 为例，它返回：
+
+1. `output`：最后一层（图中是第 2 层）在每个时间步的隐状态 $$\mathbf{h}_1^2, \mathbf{h}_2^2, \ldots, \mathbf{h}_{T}^2$$，形状是 $$(T, B, d)$$（`batch_first=True` 时是 $$(B, T, d)$$）；
+2. `h_n`：每一层在最后一个时间步的隐状态（图中是 $$\mathbf{h}_T^1$$、$$\mathbf{h}_T^2$$），形状是 $$(\text{层数}, B, d)$$。LSTM 还会返回同样形状的细胞状态 `c_n`。
+
+<figure><img src="/deep-learning/assets/transformer-study/rnn-two-layer.png" alt="两层 RNN 的计算过程"><figcaption>两层 RNN 的计算过程，上标表示层号。与上一张图相同，图中与上一步隐状态相乘的 b<sub>i</sub> 应为循环权重 u<sub>i</sub>，并且省略了 bias 和 tanh。图为作者自绘。</figcaption></figure>
+
+#### 1.4.3 RNN 的局限与注意力机制的引出
+
+继续以机器翻译为例，RNN 的工作方式如下：
+
+<figure><img src="/deep-learning/assets/transformer-study/seq2seq_5.gif" alt="RNN Encoder 逐词更新隐状态"><figcaption>RNN Encoder 逐个读入单词、更新隐状态，最后的隐状态作为 context 交给 Decoder。图源：[2]</figcaption></figure>
+
+Decoder 同样维护一个隐状态并逐步向后传递，上图没有画出。
+
+下图是一个完整的 seq2seq 例子。图中把 Encoder 和 Decoder 沿时间展开画了很多份，实际上各自只有一个，每个时间步共用参数。这种结构的问题是：整个输入句子只被压缩成最后一个 context vector，句子越长，前面的信息丢失越多。即使把 Encoder 的全部隐状态都传给 Decoder（例如 LSTM 返回的 `output` 就是全部隐状态），如果只是简单拼接或平均，每个隐状态的权重都相同，Decoder 无法侧重与当前输出最相关的那几个输入。注意力机制就是为了解决这个问题。
+
+<figure><img src="/deep-learning/assets/transformer-study/seq2seq_6.gif" alt="展开后的 RNN seq2seq"><figcaption>沿时间展开的 RNN seq2seq：Encoder 读完整句后，Decoder 从 context 出发逐词生成。图源：[2]</figcaption></figure>
+
+### 1.5 注意力机制
+
+本小节和 1.6 节的内容参考 [[2]](#ref-2)，动图均出自 [[2]](#ref-2)。
+
+与上面的 RNN seq2seq 相比，带注意力的 Decoder 有两点不同：
+
+1. **传入的信息更多**：Encoder 每个时间步的隐状态都传给 Decoder，而不只是最后一步的隐状态。
+2. **多了一步加权**：Decoder 在每一步给每个 Encoder 隐状态打一个分数（score），再按分数加权求和。分数高的隐状态在这一步起的作用大，分数低的作用小。
+
+也就是说，注意力会有选择地把“注意力”放在不同的输入上。机器翻译中，输出的某个单词往往只和输入中的少数几个单词关系密切，注意力能把这些关系密切的输入和输出对应起来。
+
+下图展示了第 1 点：Encoder 的全部隐状态都传给 Decoder。
+
+<figure><img src="/deep-learning/assets/transformer-study/seq2seq_7.gif" alt="Encoder 的全部隐状态传给 Decoder"><figcaption>带注意力的 seq2seq：Encoder 的全部隐状态都传给 Decoder。图源：[2]</figcaption></figure>
+
+下面以时间步 4 为例说明 Decoder 的一步在做什么。延续前面的例子，输入只有 3 个单词，所以时间步 1–3 属于 Encoder，时间步 4 是 Decoder 的第 1 步。Decoder 先给 Encoder 的每个隐状态打分，对分数做 softmax，再用 softmax 后的分数给隐状态加权，最后相加，得到这一步的 context vector。
+
+<figure><img src="/deep-learning/assets/transformer-study/attention-step-alammar.png" alt="Decoder 第 4 个时间步的注意力计算"><figcaption>Decoder 在时间步 4 的注意力：给 3 个 Encoder 隐状态打分（13、9、9），softmax 后得到 0.96、0.02、0.02，加权求和得到这一步的 context vector。图源：[2]</figcaption></figure>
+
+### 1.6 注意力的计算流程
+
+整个注意力的流程如下：
+
+<figure><img src="/deep-learning/assets/transformer-study/attention_tensor_dance.gif" alt="带注意力的 RNN Decoder 的一个时间步"><figcaption>带注意力的 RNN Decoder 的一个时间步：RNN 计算隐状态，与 Encoder 隐状态打分、加权得到 context，两者拼接后经过前馈网络输出单词。图源：[2]</figcaption></figure>
+
+Decoder 的每个时间步都要重新打一次分。以时间步 4（Decoder 第 1 步）为例：
+
+1. Decoder RNN 这一步有两个输入：上一步输出的单词的 embedding（第 1 步还没有输出，用一个表示开始的特殊 token，动图中是 `<END>`）；Decoder RNN 上一步的隐状态（第 1 步用初始隐状态）。Encoder 的隐状态不进 RNN，在第 3 步打分时才用到。
+2. 正常做一步 RNN 计算，得到 Decoder 这一步的隐状态 $$\mathbf h^{\text{dec}}_t$$。
+3. 用 $$\mathbf h^{\text{dec}}_t$$ 和 Encoder 的每个隐状态计算一个分数（例如点积，或一个小的可学习网络），再对所有分数做 softmax，使它们都在 0 到 1 之间、总和为 1。
+4. 用 softmax 后的分数对 Encoder 的隐状态加权求和，得到这一步的 context vector。
+5. 把 context vector 和 $$\mathbf h^{\text{dec}}_t$$ 拼接成一个更长的向量，送进一个前馈网络，输出这一步预测的单词（在整个词表上的分布）。RNN 本身的输出不再使用。
+6. 下一个时间步重复以上过程。
+
+下面是这个流程的一个例子，颜色越深表示分数越高，可以看出单词之间的对应关系：
+
+<figure><img src="/deep-learning/assets/transformer-study/seq2seq_9.gif" alt="逐词翻译时每一步的注意力分布"><figcaption>逐词翻译时每一步的注意力分布，颜色深浅表示分数大小。图源：[2]</figcaption></figure>
+
+另一个更长的英译法例子，对齐关系更明显：
+
+<figure><img src="/deep-learning/assets/transformer-study/attention-alignment-alammar.png" alt="英译法的注意力权重矩阵"><figcaption>英译法时的注意力权重：每一行是一个法语输出单词，每一列是一个英语输入单词，越亮表示权重越大。图源：[2]，原图出自 Bahdanau et al. 2015。</figcaption></figure>
+
+这里的注意力仍然依附在 RNN 上：Decoder 的隐状态还是逐步计算的。Transformer 进一步去掉了 RNN，**只用注意力**来建模序列内部和序列之间的关系，这就是论文标题 *Attention Is All You Need* 的含义。
+
+### 1.7 从注意力到 Transformer
+
+把前面讲的 RNN seq2seq 的问题归纳一下，有两个：
+
+1. **无法并行**：隐状态 $$\mathbf h_t$$ 必须等 $$\mathbf h_{t-1}$$ 算完才能算，一个句子有多少个词就要串行算多少步，训练很慢。
+2. **远距离的信息难以传递**：两个相隔很远的词之间，信息要经过很多步隐状态才能传到；不带注意力时，整个源句子还要被压进一个定长的 context vector，句子越长丢的信息越多。
+
+1.5–1.6 节的注意力解决了第 2 个问题的一半：Decoder 每一步都可以直接从 Encoder 的任意一个隐状态取信息。但 Encoder 和 Decoder 自己仍然是 RNN，第 1 个问题还在。
+
+Transformer 的想法是：既然注意力能让 Decoder 直接从源句子的任意位置取信息，那么同一个句子**内部**的词与词之间也可以用注意力直接交换信息，不再需要 RNN 一步一步地传递。这就是自注意力（self-attention）：句子中的每个 token 都作为查询（query），和同一个句子中的所有 token 计算相关度，用 softmax 把相关度归一化成权重，再对所有 token 的向量做加权平均，得到它自己新的向量。计算方法和 1.6 节的第 3、4 步相同，只是打分的双方换成了同一个句子里的词。下图中，第 3 个 token “它”作为 query，与 4 个位置分别计算相关度，得到的权重相加为 1，输出是 4 个向量的加权和：
 
 <figure class="tf-fig">
 <svg viewBox="0 0 720 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="注意力机制示意图">
@@ -89,71 +283,20 @@ Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的
 <figcaption>注意力的直观含义：代词“它”与“小猫”最相关，输出向量中“小猫”的信息占比最大。权重为示意数值。</figcaption>
 </figure>
 
-### 一个手算的数值例子
+这样做有两个直接的好处。第一，每个 token 的计算只依赖上一层的全部向量，不依赖同一层其他 token 的结果，整个句子可以写成几次矩阵乘法一起算，训练时可以完全并行。第二，任意两个位置之间都只隔一步，距离不再是障碍。[[4]](#ref-4) 把这一点概括为注意力有“无限的参考窗口”（infinite reference window）：RNN 能有效利用的上下文最短，LSTM、GRU 长一些，而注意力理论上可以利用任意长度的上下文，所有相关的历史信息都可以直接用到；代价是计算量随序列长度平方增长，因为每两个 token 之间都要算一个分数。
 
-取 3 个 token，每个是 2 维向量，为了简单令 $$Q=K=V=X$$：
+去掉 RNN 之后还要补上两样东西：自注意力本身不知道词的先后顺序，所以要在输入上加上表示位置的位置编码（[3.2.2 节](#322-位置编码)）；Decoder 生成第 $$t$$ 个词时不能看到后面的词，所以要用 mask 把未来的位置挡住（[3.8.2 节](#382-第一个多头注意力带-mask-的自注意力)）。
 
-$$
-X=\begin{pmatrix}1&0\\0&1\\1&1\end{pmatrix},\qquad
-\frac{QK^\top}{\sqrt{2}}=\frac{1}{\sqrt 2}\begin{pmatrix}1&0&1\\0&1&1\\1&1&2\end{pmatrix}
-$$
+以英译中为例，Transformer 的大致流程如下（完整的结构图和可以逐个模块点开的交互图见 [3.1 节](#31-transformer-流程图)）：
 
-对每一行做 softmax 得到注意力权重 $$A$$，再乘以 $$V$$ 得到输出：
+1. **输入**：源句子切成 token、转成 id，查 embedding 表并加上位置编码，每个 token 得到一个向量。
+2. **Encoder**：若干个相同的层叠起来，每层先做一次自注意力（每个源 token 看所有源 token），再让每个 token 各自经过一个小的前馈网络。输出是每个源 token 一个“看过整句上下文”的向量。
+3. **Decoder**：同样是若干个相同的层。每层先做带 mask 的自注意力（每个目标 token 只看它自己和之前已经生成的 token），再做一次交叉注意力（cross-attention）：用 Decoder 这一侧的向量作为 query，去 Encoder 的输出上打分、加权，作用和 1.5–1.6 节 RNN 上的注意力相同；最后也是一个前馈网络。
+4. **输出**：一个 Linear 层加 softmax，给出下一个词在整个词表上的概率。训练时整个目标句子一次送进去，所有位置并行计算；推理时只能一个词一个词地生成。
 
-| token | 权重（对 x₁, x₂, x₃） | 输出 $$AV$$ |
-|---|---|---|
-| x₁ = (1, 0) | 0.401, 0.198, 0.401 | (0.802, 0.599) |
-| x₂ = (0, 1) | 0.198, 0.401, 0.401 | (0.599, 0.802) |
-| x₃ = (1, 1) | 0.248, 0.248, 0.503 | (0.752, 0.752) |
+读完这一节，应该知道：Transformer 要解决的是 RNN 必须逐步计算、远距离信息难以传递这两个问题；它的核心想法是用注意力代替循环，让每个位置直接对所有位置加权求和；整体上仍是 Encoder–Decoder 结构。[第 2 节](#2-符号约定)约定后文的记号，[第 3 节](#3-transformer-框架和流程)按上面的流程逐个模块给出公式和代码：3.2 节是 embedding 和位置编码，3.3–3.7 节是 Encoder（其中 3.4 节讲清楚注意力具体怎么算，并手算一个例子），3.8 节是 Decoder，3.9 节把它们组装起来，3.10、3.11 节是训练的损失和推理。
 
-可以看到：每一行权重之和为 1；x₁ 与自己和 x₃ 的点积都是 1，与 x₂ 的点积是 0，所以它的输出主要由 x₁、x₃ 组成。输出的每一行都是 $$V$$ 各行的加权平均，形状与输入相同。
-
-### 一个可以运行的最小实现
-
-下面十几行实现了[第 4.4 节](#44-缩放点积注意力单头)的缩放点积注意力，第一部分复现上表，第二部分加上 Decoder 用的因果 mask（每个位置只能看到自己和之前的位置），并与 PyTorch 自带的 `F.scaled_dot_product_attention` 对比：
-
-```python
-import math, torch
-import torch.nn.functional as F
-
-def attention(q, k, v, mask=None):
-    # q: (B, T, d_h), k: (B, S, d_h), v: (B, S, d_h), mask: 可广播到 (B, T, S)，0 表示屏蔽
-    scores = q @ k.transpose(-2, -1) / math.sqrt(q.size(-1))   # (B, T, S)
-    if mask is not None:
-        scores = scores.masked_fill(mask == 0, -1e9)            # 屏蔽位置 softmax 后约为 0
-    a = scores.softmax(dim=-1)                                  # 每一行和为 1
-    return a @ v, a                                             # (B, T, d_h), (B, T, S)
-
-# 1) 上面的数值例子：3 个 token，d = 2，Q = K = V = X
-X = torch.tensor([[[1., 0.], [0., 1.], [1., 1.]]])
-out, a = attention(X, X, X)
-print(a.round(decimals=3)); print(out.round(decimals=3))
-
-# 2) 带因果 mask 的自注意力，并与 PyTorch 自带实现对比
-torch.manual_seed(0)
-B, T, d = 2, 5, 8
-x = torch.randn(B, T, d)
-Wq, Wk, Wv = (torch.nn.Linear(d, d, bias=False) for _ in range(3))
-q, k, v = Wq(x), Wk(x), Wv(x)
-causal = torch.tril(torch.ones(T, T)).unsqueeze(0)              # (1, T, T)，下三角为 1
-y, a = attention(q, k, v, causal)
-y_ref = F.scaled_dot_product_attention(q, k, v, is_causal=True)
-print(y.shape, torch.allclose(y, y_ref, atol=1e-6))             # torch.Size([2, 5, 8]) True
-print(a[0].round(decimals=2))                                   # 上三角全为 0
-```
-
-## 0. 全文路线
-
-| 节 | 内容 | 要点 |
-|---|---|---|
-| 背景 | 预备知识、注意力的直观解释、手算例子、最小实现 | 注意力就是把相关度 softmax 成权重，再对 value 加权平均 |
-| 1. 符号约定 | 本文的记号，以及和原论文记号的对应 | 原论文的 $$d_{model}$$、$$d_k$$ 在本文写作 $$d$$、$$d_h$$ |
-| 2. RNN seq2seq 回顾 | Encoder–Decoder、Embedding、单层和多层 RNN 的计算 | 隐状态必须逐步计算，无法并行；整个输入被压进最后一个隐状态（context vector） |
-| 3. 注意力机制的流程 | RNN Decoder 上的注意力：打分、softmax、加权求和 | Decoder 每一步都用 Encoder 的全部隐状态重新加权，得到这一步自己的 context vector |
-| 4. Transformer 框架和流程 | 4.1 整体结构；4.2 Embedding 与位置编码；4.3–4.7 Encoder（缩放点积注意力、多头注意力、残差与 LayerNorm、FFN）；4.8 Decoder（look-ahead mask、交叉注意力）；4.9 组装；4.10 Label Smoothing 损失；4.11 推理 | 每个模块的公式和参考实现的代码 |
-| 5–7. 总结、自检、要点回顾 | 按数据流动顺序的总结表、问答题、要点和易错点 | |
-
-## 1. 符号约定
+## 2. 符号约定
 
 本文讲的是原始 Transformer。原论文把模型宽度记作 $$d_{model}$$，把每个头的维度记作 $$d_k$$（$$=d_v$$）；本文按全站记号写作 $$d$$ 和 $$d_h = d/h$$。代码沿用参考实现 [[5]](#ref-5) 的变量名，所以代码里仍是 `d_model` 和 `d_k`。
 
@@ -175,199 +318,13 @@ print(a[0].round(decimals=2))                                   # 上三角全�
 | $$PE$$ | 位置编码 | `pe` | $$(1, \mathrm{max\_len}, d)$$ |
 | $$\epsilon_{ls}$$ | label smoothing 系数，例如 0.1 | `smoothing` | 标量 |
 
-[第 2 节](#2-以-rnn-为代表的-seq2seq-模型回顾)回顾 RNN 时，$$d$$ 表示隐状态的维度（hidden units 的个数），$$d_e$$ 表示输入 embedding 的维度，$$T$$ 是句子的单词数；第 $$t$$ 步的隐状态沿用惯例写作粗体 $$\mathbf h_t$$，它和头数 $$h$$ 无关。引用 [3] 的图里用 $$n$$、$$m$$ 表示 token 数，对应本文的 $$T$$、$$S$$。
+上表的记号从[第 3 节](#3-transformer-框架和流程)开始使用。[第 1 节](#1-背景从-rnn-seq2seq-到注意力)回顾 RNN 时，$$d$$ 表示隐状态的维度（hidden units 的个数），$$d_e$$ 表示输入 embedding 的维度，$$T$$ 是句子的单词数；第 $$t$$ 步的隐状态沿用惯例写作粗体 $$\mathbf h_t$$，它和头数 $$h$$ 无关。引用 [3] 的图里用 $$n$$、$$m$$ 表示 token 数，对应本文的 $$T$$、$$S$$。
 
-## 2. 以 RNN 为代表的 Seq2Seq 模型回顾
-
-本节内容参考 [[1]](#ref-1)[[2]](#ref-2)。
-
-RNN 和 LSTM 的共同点是每一个隐状态 $$\mathbf{h}_t$$ 的计算都依赖上一步的 $$\mathbf{h}_{t-1}$$，因此一个句子内的计算**无法并行**，训练很慢。LSTM 通过门控（gates）可以记住更长的距离，但仍然有梯度消失（见[神经网络基础第 4.3 节](/deep-learning/nn-basics/#43-梯度消失与爆炸)）问题，能有效利用的上下文长度有限；而且它每一步的计算比 RNN 多，训练有时更慢。
-
-Transformer 原论文 [[1]](#ref-1) 对循环网络的评价：
-
-> Recurrent models typically factor computation along the symbol positions of the input and output sequences. Aligning the positions to steps in computation time, they generate a sequence of hidden states $$h_t$$, as a function of the previous hidden state $$h_{t-1}$$ and the input for position $$t$$.
-
-下面先回顾 RNN 这类循环网络的基本结构，再引出注意力机制。
-
-### 2.1 序列到序列（seq2seq）模型
-
-本小节的内容和动图主要来自 [[2]](#ref-2)。
-
-sequence-to-sequence（seq2seq）模型把一个序列映射成另一个序列：
-
-<figure><img src="/deep-learning/assets/transformer-study/seq2seq_1.gif" alt="seq2seq 模型把输入序列映射成输出序列"><figcaption>seq2seq 模型：输入一个序列，输出另一个序列。图源：[2]</figcaption></figure>
-
-以机器翻译为例，输入序列是一个句子（单词序列），模型按顺序逐个读入单词：
-
-<figure><img src="/deep-learning/assets/transformer-study/seq2seq_2.gif" alt="机器翻译中逐个读入单词"><figcaption>机器翻译：模型逐个读入源句子的单词，再输出译文。图源：[2]</figcaption></figure>
-
-### 2.2 以 RNN 为代表的 seq2seq 模型原理
-
-seq2seq 模型通常由一个 Encoder 和一个 Decoder 组成：Encoder 读入输入序列，把它编码成一个称为 context vector（或直接叫 context）的向量，再交给 Decoder 解码出输出序列。
-
-<figure><img src="/deep-learning/assets/transformer-study/seq2seq_3.gif" alt="Encoder 把输入编码成 context，Decoder 解码出输出"><figcaption>Encoder 把输入编码成 context，Decoder 再从 context 解码出输出。图源：[2]</figcaption></figure>
-
-机器翻译也是这样：
-
-<figure><img src="/deep-learning/assets/transformer-study/seq2seq_4.gif" alt="机器翻译中的 Encoder 和 Decoder"><figcaption>机器翻译中的 Encoder–Decoder。图源：[2]</figcaption></figure>
-
-在 Transformer 出现之前，Encoder 和 Decoder 通常都是循环神经网络（recurrent neural network，RNN）。recurrent 指的是同一组权重在每个时间步上重复使用：每读入一个 token，就用这组权重把“当前输入”和“上一步的隐状态”合成新的隐状态。
-
-context vector 就是 **Encoder 最后一个时间步的隐状态** $$\mathbf h_T$$（计算过程见 [2.4.1 节](#241-单层-rnn-的计算步骤)）。它是一个一维向量，长度等于 RNN 隐状态的维度 $$d$$，即 hidden units 的个数（也叫 hidden size）。下图用长度为 4 的 context vector 示意，实际中通常是 256、512 或 1024。
-
-<figure><img src="/deep-learning/assets/transformer-study/context-vector-alammar.png" alt="长度为 4 的 context vector"><figcaption>长度为 4 的 context vector，右边用颜色深浅表示数值大小。图源：[2]</figcaption></figure>
-
-Encoder 每读入一个 token 都会产生一个隐状态，长度为 $$T$$ 的句子共有 $$T$$ 个隐状态，合起来是一个 $$T\times d$$ 的矩阵；不带注意力的 seq2seq 只把其中最后一个 $$\mathbf h_T$$ 作为 context 交给 Decoder。[第 3 节](#3-注意力机制的流程)的注意力机制会用到全部 $$T$$ 个隐状态，并在 Decoder 的每一步重新加权，得到这一步自己的 context vector。
-
-### 2.3 输入单词的 Embedding
-
-机器翻译中，单词要先映射成 embedding 向量，再送进 RNN Encoder。代码里分两步：先用一张“单词 → 整数编号”的词表把每个单词换成 id，再用 `nn.Embedding` 把 id 换成向量。`nn.Embedding(V, d)` 就是一张 $$\lvert\mathcal V\rvert\times d$$ 的查找表，第 $$i$$ 行是 id 为 $$i$$ 的 token 的向量。
-
-Transformer 的 embedding 表随模型一起从头训练：初始值是随机数，训练时和其他参数一样通过反向传播更新。训练之后，用法相近的词的向量往往也相近，但这是训练的结果，不是查找表本身带来的。早期的 RNN 翻译模型常用 word2vec、GloVe 这类单独预训练好的词向量（几百维）初始化这张表，Transformer 原论文没有这样做。
-
-下图用长度为 4 的 embedding 简化示意：
-
-<figure><img src="/deep-learning/assets/transformer-study/word-embedding-alammar.png" alt="3 个单词各自映射成长度为 4 的向量"><figcaption>3 个法语单词各自映射成一个长度为 4 的 embedding 向量（数值为示意）。图源：[2]</figcaption></figure>
-
-下面是 [[3]](#ref-3) 中的一段代码，把一个 6 个单词的句子中的每个单词换成 id，再映射成 16 维的 embedding 向量：
-
-```python
-import torch
-sentence = 'Life is short, eat dessert first'
-sentence_split = sentence.replace(',', '').split()
-dc = {s: i for i, s in enumerate(sorted(sentence_split))}   # 用这句话本身建一个“单词 → id”的词表
-
-sentence_int = torch.tensor([dc[s] for s in sentence_split])
-print(sentence_int)                                          # tensor([0, 4, 5, 2, 1, 3])
-
-torch.manual_seed(123)
-embed = torch.nn.Embedding(6, 16)                            # 词表大小 6，embedding 维度 16
-embedded_sentence = embed(sentence_int).detach()             # (6, 16)
-```
-
-实际中词表是预先建好的（由 tokenizer 定义），不会用一句话现建。
-
-### 2.4 RNN 的计算流程
-
-下面以 RNN 为例说明计算流程。LSTM 在 RNN 的基础上增加了几个门控，增强了对较早信息的记忆能力，整体框架不变。先看动图：
-
-<figure><img src="/deep-learning/assets/transformer-study/RNN_1.gif" alt="RNN 逐个时间步更新隐状态"><figcaption>RNN 逐个时间步读入输入，每一步用上一步的隐状态和当前输入计算新的隐状态。图源：[2]</figcaption></figure>
-
-#### 2.4.1 单层 RNN 的计算步骤
-
-RNN 分为单层和多层，先看单层。
-
-RNN 的隐状态（hidden state）是一个长度为 $$d$$ 的向量，$$d$$ 就是 hidden units 的个数。记第 $$t$$ 步输入的 embedding 为 $$\mathbf v_t$$（长度 $$d_e$$），$$t = 1, \dots, T$$，$$T$$ 是句子的单词数。每读入一个 $$\mathbf v_t$$ 称为一个时间步（time step）。
-
-先只看当前输入。每个 hidden unit $$i$$ 有一个长度为 $$d_e$$ 的权重向量 $$\mathbf w_i$$ 和一个标量 bias $$b_i$$，它做一次点积再加上 bias：
-
-$$
-h_{t,i} = \mathbf w_i^\top \mathbf v_t + b_i
-$$
-
-$$h_{t,i}$$ 是一个标量。以 $$d = 256$$ 为例，每个时间步要做 256 次这样的计算，256 个结果组成这一步的隐状态：
-
-$$
-\mathbf{h}_t = (h_{t,1}, h_{t,2}, \ldots, h_{t,d})
-$$
-
-实际的 RNN 还要用到上一步的隐状态，并在最后过一个非线性激活（标准 RNN 用 tanh），所以完整的计算是：
-
-$$
-h_{t,i}=\tanh\big(\mathbf w_i^\top \mathbf v_t + \mathbf u_i^\top \mathbf h_{t-1} + b_i\big)
-$$
-
-其中 $$\mathbf u_i$$ 是第 $$i$$ 个 hidden unit 作用在上一步隐状态上的循环权重（recurrent weight），长度为 $$d$$；$$\mathbf h_0$$ 是初始隐状态，通常取全 0。把全部 hidden units 写成矩阵形式，就是常见的 $$\mathbf h_t = \tanh(W_{xh}\mathbf v_t + W_{hh}\mathbf h_{t-1} + \mathbf b)$$：$$W_{xh}$$ 的第 $$i$$ 行是 $$\mathbf w_i^\top$$，$$W_{hh}$$ 的第 $$i$$ 行是 $$\mathbf u_i^\top$$。
-
-每个时间步用的都是同一组 $$W_{xh}$$、$$W_{hh}$$、$$\mathbf b$$，不会随时间步变化。重复 $$T$$ 次之后得到最后一步的隐状态 $$\mathbf h_T$$，它就是 [2.2 节](#22-以-rnn-为代表的-seq2seq-模型原理)所说的 context vector，长度为 $$d$$。
-
-下图画出了整个计算过程（为了方便绘制，取 $$d = 8$$）。每个框里的权重是同一组，分开画只是为了看清每一步；对照前面的动图，动图中每个时间步做的就是图中的一个框。
-
-<figure><img src="/deep-learning/assets/transformer-study/rnn-single-layer.png" alt="单层 RNN 的计算过程"><figcaption>单层 RNN 的计算过程，d = 8。图中有两处简化与正文不同：与上一步隐状态相乘的 b<sub>i</sub> 应为循环权重 u<sub>i</sub>（不是 bias），并且省略了 bias 和外面的 tanh；正确的式子见正文。图为作者自绘。</figcaption></figure>
-
-单层 RNN 的参数量是 $$d \times d_e$$（全部 $$\mathbf w_i$$）$$+\ d \times d$$（全部 $$\mathbf u_i$$）$$+\ d$$（全部 $$b_i$$）。PyTorch 的 `nn.RNN` 给两部分各配了一个 bias，所以是 $$d \times d_e + d \times d + 2d$$。
-
-PyTorch 中的 RNN 类模块通常同时返回两样结果：
-
-1. 每个时间步的隐状态 $$\mathbf{h}_1, \mathbf{h}_2, \ldots, \mathbf{h}_T$$；
-2. 最后一个时间步的隐状态 $$\mathbf{h}_T$$，即 context vector。
-
-#### 2.4.2 多层 RNN 结构
-
-多层 RNN 是单层的扩展：把上面这一排看作一层，在它上面再叠几层，每一层在第 $$t$$ 步的输入是下面一层在第 $$t$$ 步输出的隐状态。
-
-下图是两层 RNN 的例子，上标 1、2 表示第 1、2 层。第 2 层的输入不再是 $$\mathbf v_t$$，而是第 1 层的隐状态 $$\mathbf h_t^1$$，其余计算不变。以 PyTorch 的 [`nn.LSTM`](https://pytorch.org/docs/stable/generated/torch.nn.LSTM.html) 为例，它返回：
-
-1. `output`：最后一层（图中是第 2 层）在每个时间步的隐状态 $$\mathbf{h}_1^2, \mathbf{h}_2^2, \ldots, \mathbf{h}_{T}^2$$，形状是 $$(T, B, d)$$（`batch_first=True` 时是 $$(B, T, d)$$）；
-2. `h_n`：每一层在最后一个时间步的隐状态（图中是 $$\mathbf{h}_T^1$$、$$\mathbf{h}_T^2$$），形状是 $$(\text{层数}, B, d)$$。LSTM 还会返回同样形状的细胞状态 `c_n`。
-
-<figure><img src="/deep-learning/assets/transformer-study/rnn-two-layer.png" alt="两层 RNN 的计算过程"><figcaption>两层 RNN 的计算过程，上标表示层号。与上一张图相同，图中与上一步隐状态相乘的 b<sub>i</sub> 应为循环权重 u<sub>i</sub>，并且省略了 bias 和 tanh。图为作者自绘。</figcaption></figure>
-
-#### 2.4.3 RNN 的局限与注意力机制的引出
-
-继续以机器翻译为例，RNN 的工作方式如下：
-
-<figure><img src="/deep-learning/assets/transformer-study/seq2seq_5.gif" alt="RNN Encoder 逐词更新隐状态"><figcaption>RNN Encoder 逐个读入单词、更新隐状态，最后的隐状态作为 context 交给 Decoder。图源：[2]</figcaption></figure>
-
-Decoder 同样维护一个隐状态并逐步向后传递，上图没有画出。
-
-下图是一个完整的 seq2seq 例子。图中把 Encoder 和 Decoder 沿时间展开画了很多份，实际上各自只有一个，每个时间步共用参数。这种结构的问题是：整个输入句子只被压缩成最后一个 context vector，句子越长，前面的信息丢失越多。即使把 Encoder 的全部隐状态都传给 Decoder（例如 LSTM 返回的 `output` 就是全部隐状态），如果只是简单拼接或平均，每个隐状态的权重都相同，Decoder 无法侧重与当前输出最相关的那几个输入。注意力机制就是为了解决这个问题。
-
-<figure><img src="/deep-learning/assets/transformer-study/seq2seq_6.gif" alt="展开后的 RNN seq2seq"><figcaption>沿时间展开的 RNN seq2seq：Encoder 读完整句后，Decoder 从 context 出发逐词生成。图源：[2]</figcaption></figure>
-
-## 3. 注意力机制的流程
-
-本节内容参考 [[2]](#ref-2)，动图均出自 [[2]](#ref-2)。
-
-### 3.1 注意力机制
-
-与上一节的 RNN seq2seq 相比，带注意力的 Decoder 有两点不同：
-
-1. **传入的信息更多**：Encoder 每个时间步的隐状态都传给 Decoder，而不只是最后一步的隐状态。
-2. **多了一步加权**：Decoder 在每一步给每个 Encoder 隐状态打一个分数（score），再按分数加权求和。分数高的隐状态在这一步起的作用大，分数低的作用小。
-
-也就是说，注意力会有选择地把“注意力”放在不同的输入上。机器翻译中，输出的某个单词往往只和输入中的少数几个单词关系密切，注意力能把这些关系密切的输入和输出对应起来。
-
-下图展示了第 1 点：Encoder 的全部隐状态都传给 Decoder。
-
-<figure><img src="/deep-learning/assets/transformer-study/seq2seq_7.gif" alt="Encoder 的全部隐状态传给 Decoder"><figcaption>带注意力的 seq2seq：Encoder 的全部隐状态都传给 Decoder。图源：[2]</figcaption></figure>
-
-下面以时间步 4 为例说明 Decoder 的一步在做什么。延续前面的例子，输入只有 3 个单词，所以时间步 1–3 属于 Encoder，时间步 4 是 Decoder 的第 1 步。Decoder 先给 Encoder 的每个隐状态打分，对分数做 softmax，再用 softmax 后的分数给隐状态加权，最后相加，得到这一步的 context vector。
-
-<figure><img src="/deep-learning/assets/transformer-study/attention-step-alammar.png" alt="Decoder 第 4 个时间步的注意力计算"><figcaption>Decoder 在时间步 4 的注意力：给 3 个 Encoder 隐状态打分（13、9、9），softmax 后得到 0.96、0.02、0.02，加权求和得到这一步的 context vector。图源：[2]</figcaption></figure>
-
-### 3.2 注意力的计算流程
-
-整个注意力的流程如下：
-
-<figure><img src="/deep-learning/assets/transformer-study/attention_tensor_dance.gif" alt="带注意力的 RNN Decoder 的一个时间步"><figcaption>带注意力的 RNN Decoder 的一个时间步：RNN 计算隐状态，与 Encoder 隐状态打分、加权得到 context，两者拼接后经过前馈网络输出单词。图源：[2]</figcaption></figure>
-
-Decoder 的每个时间步都要重新打一次分。以时间步 4（Decoder 第 1 步）为例：
-
-1. Decoder RNN 这一步有两个输入：上一步输出的单词的 embedding（第 1 步还没有输出，用一个表示开始的特殊 token，动图中是 `<END>`）；Decoder RNN 上一步的隐状态（第 1 步用初始隐状态）。Encoder 的隐状态不进 RNN，在第 3 步打分时才用到。
-2. 正常做一步 RNN 计算，得到 Decoder 这一步的隐状态 $$\mathbf h^{\text{dec}}_t$$。
-3. 用 $$\mathbf h^{\text{dec}}_t$$ 和 Encoder 的每个隐状态计算一个分数（例如点积，或一个小的可学习网络），再对所有分数做 softmax，使它们都在 0 到 1 之间、总和为 1。
-4. 用 softmax 后的分数对 Encoder 的隐状态加权求和，得到这一步的 context vector。
-5. 把 context vector 和 $$\mathbf h^{\text{dec}}_t$$ 拼接成一个更长的向量，送进一个前馈网络，输出这一步预测的单词（在整个词表上的分布）。RNN 本身的输出不再使用。
-6. 下一个时间步重复以上过程。
-
-下面是这个流程的一个例子，颜色越深表示分数越高，可以看出单词之间的对应关系：
-
-<figure><img src="/deep-learning/assets/transformer-study/seq2seq_9.gif" alt="逐词翻译时每一步的注意力分布"><figcaption>逐词翻译时每一步的注意力分布，颜色深浅表示分数大小。图源：[2]</figcaption></figure>
-
-另一个更长的英译法例子，对齐关系更明显：
-
-<figure><img src="/deep-learning/assets/transformer-study/attention-alignment-alammar.png" alt="英译法的注意力权重矩阵"><figcaption>英译法时的注意力权重：每一行是一个法语输出单词，每一列是一个英语输入单词，越亮表示权重越大。图源：[2]，原图出自 Bahdanau et al. 2015。</figcaption></figure>
-
-这里的注意力仍然依附在 RNN 上：Decoder 的隐状态还是逐步计算的。Transformer 进一步去掉了 RNN，**只用注意力**来建模序列内部和序列之间的关系，这就是论文标题 *Attention Is All You Need* 的含义。
-
-## 4. Transformer 框架和流程
+## 3. Transformer 框架和流程
 
 本节内容参考 [[4]](#ref-4)[[5]](#ref-5)，代码以 [[5]](#ref-5) 为基础。
 
-注意力机制的特点是：生成每个单词时，可以直接关注任意一个历史单词。[[4]](#ref-4) 把这一点概括为注意力有“无限的参考窗口”（infinite reference window）：RNN 能有效利用的上下文最短，LSTM、GRU 长一些，而注意力理论上可以利用任意长度的上下文，所有相关的历史信息都可以直接用到；代价是计算量随序列长度平方增长。
-
-### 4.1 Transformer 流程图
+### 3.1 Transformer 流程图
 
 Transformer 的整体结构如下，左边是 Encoder，右边是 Decoder：
 
@@ -378,24 +335,24 @@ Transformer 的整体结构如下，左边是 Encoder，右边是 Decoder：
 - 数据预处理：输入 embedding 和位置编码，即图中最下面的 Input / Output Embedding 和 Positional Encoding。
 - Encoder：对输入句子编码，核心是多头注意力（Multi-Head Attention）。
 - Decoder：结合 Encoder 的输出和已经生成的输出做解码，核心也是多头注意力。
-- 最上面的 Linear 和 Softmax：把 Decoder 的输出变成词表上的概率分布，参考实现中称为 Generator（[4.9 节](#49-完整的-transformer-实现)）。
+- 最上面的 Linear 和 Softmax：把 Decoder 的输出变成词表上的概率分布，参考实现中称为 Generator（[3.9 节](#39-完整的-transformer-实现)）。
 
-其中的核心模块是多头注意力。它在 Transformer 中有两种用法：Q、K、V 来自同一个序列时称为 **Self-Attention**（Encoder 中的注意力、Decoder 中的第一个注意力）；Q 来自 Decoder、K 和 V 来自 Encoder 输出时称为 **Cross-Attention**（Decoder 中的第二个注意力，见 [4.8.3 节](#483-交叉注意力)）。
+其中的核心模块是多头注意力。它在 Transformer 中有两种用法：Q、K、V 来自同一个序列时称为 **Self-Attention**（Encoder 中的注意力、Decoder 中的第一个注意力）；Q 来自 Decoder、K 和 V 来自 Encoder 输出时称为 **Cross-Attention**（Decoder 中的第二个注意力，见 [3.8.3 节](#383-交叉注意力)）。
 
 下面的交互图把上面的结构图拆开：点选任意模块可以看到它的输入输出形状、公式、参考实现里的代码和对应的小节，带 + 的模块可以展开内部；也可以点“下一步”，按数据流动的顺序走完一次前向。读后面各小节时可以随时回来对照。
 
 <figure class="viz-figure">
-<div class="viz" data-viz="transformer"><p class="viz-fallback">这里是一个交互式的 Transformer 结构浏览器，需要启用 JavaScript 才能显示。整体结构见上图，各模块的形状见第 5 节的总结表。</p></div>
+<div class="viz" data-viz="transformer"><p class="viz-fallback">这里是一个交互式的 Transformer 结构浏览器，需要启用 JavaScript 才能显示。整体结构见上图，各模块的形状见第 4 节的总结表。</p></div>
 <figcaption>Transformer 结构浏览器（英译中的例子，B = 1，S = 7，T = 6）：点选模块查看输入输出形状、公式和代码，带 + 的模块可以展开；“下一步”按顺序走完一次前向；右上角可以修改 d、h，或者把形状换成具体数字。注意力格子里的深浅是示意数值。</figcaption>
 </figure>
 
-### 4.2 数据预处理
+### 3.2 数据预处理
 
 数据预处理包括输入 embedding 和位置编码两部分。
 
-#### 4.2.1 输入 Embedding
+#### 3.2.1 输入 Embedding
 
-与 [2.3 节](#23-输入单词的-embedding)相同：每个 token id 通过一张可学习的查找表映射成一个 $$d$$ 维向量，2.3 节给出了一个 6 个单词的小例子。实际中先用预先定义好的词表（tokenizer）把文本切成 token 并转成 id，再做 embedding。
+与 [1.3 节](#13-输入单词的-embedding)相同：每个 token id 通过一张可学习的查找表映射成一个 $$d$$ 维向量，1.3 节给出了一个 6 个单词的小例子。实际中先用预先定义好的词表（tokenizer）把文本切成 token 并转成 id，再做 embedding。
 
 **参考实现**
 
@@ -415,7 +372,7 @@ class Embeddings(nn.Module):
 
 查表之后，输出还乘了 $$\sqrt d$$。原论文 3.4 节只写了“在 embedding 层把权重乘以 $$\sqrt{d_{model}}$$”，没有给出理由。常见的解释是：embedding 的初始值较小（参考实现用 Xavier 初始化，词表很大时每个元素远小于 1），乘以 $$\sqrt d$$ 之后，它的数值和取值在 $$[-1, 1]$$ 之间的位置编码相当，两者相加时词的信息不至于被位置编码盖过。
 
-#### 4.2.2 位置编码
+#### 3.2.2 位置编码
 
 - 其他参考：[A Gentle Introduction to Positional Encoding in Transformer Models, Part 1 - MachineLearningMastery](https://machinelearningmastery.com/a-gentle-introduction-to-positional-encoding-in-transformer-models-part-1/)。
 
@@ -471,17 +428,17 @@ class PositionalEncoding(nn.Module):
 - 公式中的 $$2i$$ 和 $$2i+1$$ 只是用来区分偶数维和奇数维。`torch.arange(0, d_model, 2)` 直接给出全部偶数下标 $$2i$$，所以 `div_term` 只算一次，再分别用 sin、cos 填进 `pe` 的偶数列和奇数列。
 - `pe` 用 `register_buffer` 注册：它会随 `model.to(device)` 移动、随 `state_dict` 保存，但不在 `model.parameters()` 里，优化器不会更新它。`forward` 里的 `requires_grad_(False)` 因此是多余的，去掉也不影响结果。
 
-### 4.3 Encoder 的结构
+### 3.3 Encoder 的结构
 
-Encoder 由 $$L$$ 个结构相同的层堆叠而成（原论文 $$L = 6$$），每层称为一个 EncoderLayer，对应 [4.1 节](#41-transformer-流程图)结构图左边灰框里的部分：一个多头注意力和一个前馈网络（Feed Forward），各自后面跟一个 Add & Norm。下图是一个 EncoderLayer 的展开：输入是加了位置编码的 embedding，输出是同样形状的向量序列，送给下一层。接下来几小节分别介绍其中的模块。
+Encoder 由 $$L$$ 个结构相同的层堆叠而成（原论文 $$L = 6$$），每层称为一个 EncoderLayer，对应 [3.1 节](#31-transformer-流程图)结构图左边灰框里的部分：一个多头注意力和一个前馈网络（Feed Forward），各自后面跟一个 Add & Norm。下图是一个 EncoderLayer 的展开：输入是加了位置编码的 embedding，输出是同样形状的向量序列，送给下一层。接下来几小节分别介绍其中的模块。
 
 <figure><img src="/deep-learning/assets/transformer-study/encoder-layer-phi.png" alt="一个 Encoder 层的结构"><figcaption>一个 Encoder 层：多头注意力 → Add & Norm → 前馈网络 → Add & Norm，输入和输出都是每个 token 一个向量。图源：[4]</figcaption></figure>
 
-### 4.4 缩放点积注意力（单头）
+### 3.4 缩放点积注意力（单头）
 
 多头注意力由 $$h$$ 个并行的头组成，每个头做的都是同一种计算：缩放点积注意力（scaled dot-product attention）。本节只看一个头。
 
-这里要区分两组概念。单头和多头说的是并行计算几组注意力；自注意力（self-attention）和交叉注意力（cross-attention）说的是 Q、K、V 从哪里来：三者来自同一个序列时是自注意力，Q 来自一个序列、K 和 V 来自另一个序列时是交叉注意力（[4.8.3 节](#483-交叉注意力)）。两组概念互相独立：Encoder 中的注意力是多头自注意力，Decoder 中间的注意力是多头交叉注意力。下面以 Encoder 的自注意力为例。
+这里要区分两组概念。单头和多头说的是并行计算几组注意力；自注意力（self-attention）和交叉注意力（cross-attention）说的是 Q、K、V 从哪里来：三者来自同一个序列时是自注意力，Q 来自一个序列、K 和 V 来自另一个序列时是交叉注意力（[3.8.3 节](#383-交叉注意力)）。两组概念互相独立：Encoder 中的注意力是多头自注意力，Decoder 中间的注意力是多头交叉注意力。下面以 Encoder 的自注意力为例。
 
 注意力的流程如下图。输入 X（加了位置编码的 embedding）分成三路，分别得到 Q、K、V：
 
@@ -533,7 +490,7 @@ $$
 
 scores 的形状是 $$(B, T, T)$$，用 `scores = scores.masked_fill(src_mask == 0, -1e9)` 屏蔽。`masked_fill` 支持广播：$$(B, 1, T)$$ 的 mask 先扩展成 $$(B, T, T)$$，即每一行屏蔽同样的列，然后把 mask 为 0 的位置设成 -1e9（作用相当于 $$-\infty$$）。不设成 0 是因为接下来要做 softmax：$$\text{softmax}(x)_i = e^{x_i}/\sum_j e^{x_j}$$，score 为 0 时 $$e^0=1$$，仍会分到权重；只有 score 趋于 $$-\infty$$ 时 $$e^{x}\to 0$$。代码中用 -1e9 而不用真正的 `-inf`，是为了避免整行都被屏蔽时 softmax 出现 NaN。
 
-Encoder 和 Decoder 使用的 mask 不同。Encoder 的输入是完整的源句子，每个单词都可以看到句子里前后的全部单词，所以 mask 只需要屏蔽 pad。Decoder 逐个预测单词，预测当前单词时不能用到后面的单词（训练时虽然整句一起送进去，也要用 mask 把后面的单词挡住），所以还要屏蔽未来的位置，见 [4.8.2 节](#482-第一个多头注意力带-mask-的自注意力)。
+Encoder 和 Decoder 使用的 mask 不同。Encoder 的输入是完整的源句子，每个单词都可以看到句子里前后的全部单词，所以 mask 只需要屏蔽 pad。Decoder 逐个预测单词，预测当前单词时不能用到后面的单词（训练时虽然整句一起送进去，也要用 mask 把后面的单词挡住），所以还要屏蔽未来的位置，见 [3.8.2 节](#382-第一个多头注意力带-mask-的自注意力)。
 
 #### 5) softmax
 
@@ -543,7 +500,7 @@ $$
 A=\text{softmax}(\text{Scores})
 $$
 
-softmax 在最后一维（`dim=-1`）上做，即每个 query（每一行）在所有 key 上归一化。[背景中的数值例子](#一个手算的数值例子)给出了一个具体的 $$A$$。
+softmax 在最后一维（`dim=-1`）上做，即每个 query（每一行）在所有 key 上归一化。本节后面的[手算例子](#手算一遍)给出了一个具体的 $$A$$。
 
 #### 6) 与 V 相乘
 
@@ -553,7 +510,7 @@ $$
 \text{Output}=AV
 $$
 
-注意顺序是 $$A$$ 在前、$$V$$ 在后：$$A$$ 是 $$T \times T$$，$$V$$ 是 $$T \times d_v$$，乘积是 $$T \times d_v$$。输出的第 $$i$$ 行是 $$V$$ 的各行按 $$A$$ 第 $$i$$ 行的权重做的加权平均，背景中的数值例子演示了这一步。
+注意顺序是 $$A$$ 在前、$$V$$ 在后：$$A$$ 是 $$T \times T$$，$$V$$ 是 $$T \times d_v$$，乘积是 $$T \times d_v$$。输出的第 $$i$$ 行是 $$V$$ 的各行按 $$A$$ 第 $$i$$ 行的权重做的加权平均，本节后面的手算例子演示了这一步。
 
 Query、Key、Value 这三个名字可以类比检索系统（出自 Cross Validated 上的[一个回答](https://stats.stackexchange.com/questions/421935/what-exactly-are-keys-queries-and-values-inattention-mechanisms)）：在视频网站上搜索时，搜索引擎把 query（搜索框中输入的文字）和数据库中每个视频的 key（标题、描述等）做匹配，再把最匹配的视频（value）呈现出来。对应到注意力：query 与每个 key 的点积就是这条数据的匹配分数，输出是所有 value 按匹配分数加权后的结果。区别在于检索系统只返回最匹配的几条，注意力返回的是所有 value 的“软”加权平均。
 
@@ -571,9 +528,28 @@ A &= \text{softmax}(\text{Scores})\\
 \end{aligned}
 $$
 
+#### 手算一遍
+
+取 3 个 token，每个是 2 维向量，为了简单令 $$Q=K=V=X$$：
+
+$$
+X=\begin{pmatrix}1&0\\0&1\\1&1\end{pmatrix},\qquad
+\frac{QK^\top}{\sqrt{2}}=\frac{1}{\sqrt 2}\begin{pmatrix}1&0&1\\0&1&1\\1&1&2\end{pmatrix}
+$$
+
+对每一行做 softmax 得到注意力权重 $$A$$，再乘以 $$V$$ 得到输出：
+
+| token | 权重（对 x₁, x₂, x₃） | 输出 $$AV$$ |
+|---|---|---|
+| x₁ = (1, 0) | 0.401, 0.198, 0.401 | (0.802, 0.599) |
+| x₂ = (0, 1) | 0.198, 0.401, 0.401 | (0.599, 0.802) |
+| x₃ = (1, 1) | 0.248, 0.248, 0.503 | (0.752, 0.752) |
+
+可以看到：每一行权重之和为 1；x₁ 与自己和 x₃ 的点积都是 1，与 x₂ 的点积是 0，所以它的输出主要由 x₁、x₃ 组成。输出的每一行都是 $$V$$ 各行的加权平均，形状与输入相同。
+
 #### 参考实现
 
-以下代码来自 [[5]](#ref-5)，注释是本文加的。PyTorch 2.0 之后也自带了同样功能的 `F.scaled_dot_product_attention`（背景中的最小实现用它做了对比）。这里只给出 attention 函数本身：它的输入已经是 Q、K、V，三个 Linear 层在调用前完成，这样自注意力和交叉注意力可以共用这一个函数，只是传入的 Q、K、V 不同。
+以下代码来自 [[5]](#ref-5)，注释是本文加的。PyTorch 2.0 之后也自带了同样功能的 `F.scaled_dot_product_attention`（后面的例子会和它对比）。这里只给出 attention 函数本身：它的输入已经是 Q、K、V，三个 Linear 层在调用前完成，这样自注意力和交叉注意力可以共用这一个函数，只是传入的 Q、K、V 不同。
 
 ```python
 def attention(query, key, value, mask=None, dropout=None):
@@ -595,7 +571,32 @@ def attention(query, key, value, mask=None, dropout=None):
     return torch.matmul(p_attn, value), p_attn      # (..., T, d_h), (..., T, S)
 ```
 
-### 4.5 多头注意力
+下面用这个函数复现上面的手算例子，再加上 Decoder 用的因果 mask（每个位置只能看到自己和之前的位置，见 [3.8.2 节](#382-第一个多头注意力带-mask-的自注意力)），并与 PyTorch 自带的 `F.scaled_dot_product_attention` 对比：
+
+```python
+import math, torch
+import torch.nn.functional as F
+# attention() 即上面的函数
+
+# 1) 手算例子：3 个 token，d = 2，Q = K = V = X
+X = torch.tensor([[[1., 0.], [0., 1.], [1., 1.]]])
+out, a = attention(X, X, X)
+print(a.round(decimals=3)); print(out.round(decimals=3))
+
+# 2) 带因果 mask 的自注意力，并与 PyTorch 自带实现对比
+torch.manual_seed(0)
+B, T, d = 2, 5, 8
+x = torch.randn(B, T, d)
+Wq, Wk, Wv = (torch.nn.Linear(d, d, bias=False) for _ in range(3))
+q, k, v = Wq(x), Wk(x), Wv(x)
+causal = torch.tril(torch.ones(T, T)).unsqueeze(0)              # (1, T, T)，下三角为 1
+y, a = attention(q, k, v, causal)
+y_ref = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+print(y.shape, torch.allclose(y, y_ref, atol=1e-6))             # torch.Size([2, 5, 8]) True
+print(a[0].round(decimals=2))                                   # 上三角全为 0
+```
+
+### 3.5 多头注意力
 
 多头注意力（Multi-Head Attention）就是把缩放点积注意力复制 $$h$$ 份并行计算。各个头相互独立，每个头有自己的 query、key、value 投影（这和多层 RNN 不同，多层 RNN 的层与层之间是串联的）。出发点是让每个头学到不同类型的关联。
 
@@ -616,7 +617,7 @@ $$
 
 以下代码来自 [[5]](#ref-5)，多头注意力内部调用前面的 attention 函数。
 
-多头时，Q、K、V 的形状从 $$(B, T, d)$$ 变成 $$(B, h, T, d_h)$$：先把最后一维 $$d$$ 拆成 $$h$$ 和 $$d_h$$ 两维，再交换第 1、2 维，即 $$(B, T, d) \to (B, T, h, d_h) \to (B, h, T, d_h)$$。attention 函数只在最后两维上计算，多出的 $$h$$ 维和 $$B$$ 一样被当作 batch，所以函数不需要改动。例如 $$d = 512$$、$$h = 8$$ 时 $$d_h = 64$$，这就是 4.4 节中每个头的维度。
+多头时，Q、K、V 的形状从 $$(B, T, d)$$ 变成 $$(B, h, T, d_h)$$：先把最后一维 $$d$$ 拆成 $$h$$ 和 $$d_h$$ 两维，再交换第 1、2 维，即 $$(B, T, d) \to (B, T, h, d_h) \to (B, h, T, d_h)$$。attention 函数只在最后两维上计算，多出的 $$h$$ 维和 $$B$$ 一样被当作 batch，所以函数不需要改动。例如 $$d = 512$$、$$h = 8$$ 时 $$d_h = 64$$，这就是 3.4 节中每个头的维度。
 
 ```python
 def clones(module, N):
@@ -660,9 +661,9 @@ class MultiHeadedAttention(nn.Module):
         return self.linears[-1](x)   # 输出投影 W^O，(B, T, d)
 ```
 
-### 4.6 Encoder 中注意力之后的操作
+### 3.6 Encoder 中注意力之后的操作
 
-多头注意力之后还有几个操作：两个 Add & Norm，中间夹一个前馈网络（Feed Forward），对应 [4.1 节](#41-transformer-流程图)结构图左边灰框中多头注意力上面的部分。下面分别说明。
+多头注意力之后还有几个操作：两个 Add & Norm，中间夹一个前馈网络（Feed Forward），对应 [3.1 节](#31-transformer-流程图)结构图左边灰框中多头注意力上面的部分。下面分别说明。
 
 #### 1) 残差连接
 
@@ -697,7 +698,7 @@ $$
 
 残差连接和 LayerNorm 各用了两次。
 
-**论文和参考实现的 LayerNorm 位置不一样。**上面的公式是原论文的写法，先残差相加再 LayerNorm，即 $$X = \text{LayerNorm}(X + \text{Sublayer}(X))$$，称为 Post-LN。而下面参考实现 [[5]](#ref-5) 里的 `SublayerConnection` 写的是 `x + dropout(sublayer(norm(x)))`，即先对子层的输入做 LayerNorm，再残差相加：$$X = X + \text{Sublayer}(\text{LayerNorm}(X))$$，称为 Pre-LN。Pre-LN 训练更稳定，后来的 GPT 等模型基本都用它；代价是残差相加后的结果没有被归一化，所以 Encoder 和 Decoder 的最后都要再补一层 LayerNorm（[4.7.3 节](#473-encoderlayer-和-encoder)代码里的 `self.norm`）。
+**论文和参考实现的 LayerNorm 位置不一样。**上面的公式是原论文的写法，先残差相加再 LayerNorm，即 $$X = \text{LayerNorm}(X + \text{Sublayer}(X))$$，称为 Post-LN。而下面参考实现 [[5]](#ref-5) 里的 `SublayerConnection` 写的是 `x + dropout(sublayer(norm(x)))`，即先对子层的输入做 LayerNorm，再残差相加：$$X = X + \text{Sublayer}(\text{LayerNorm}(X))$$，称为 Pre-LN。Pre-LN 训练更稳定，后来的 GPT 等模型基本都用它；代价是残差相加后的结果没有被归一化，所以 Encoder 和 Decoder 的最后都要再补一层 LayerNorm（[3.7.3 节](#373-encoderlayer-和-encoder)代码里的 `self.norm`）。
 
 #### 参考实现
 
@@ -731,27 +732,27 @@ class PositionwiseFeedForward(nn.Module):
     def forward(self, x):
         return self.w_2(self.dropout(self.w_1(x).relu()))
 
-# 在 EncoderLayer 中的用法（完整代码见 4.7.3 节）
+# 在 EncoderLayer 中的用法（完整代码见 3.7.3 节）
 self.sublayer = clones(SublayerConnection(size, dropout), 2)
 x = self.sublayer[0](x, lambda x: self.self_attn(x, x, x, mask))   # 多头自注意力
 x = self.sublayer[1](x, self.feed_forward)                         # 前馈网络
 ```
 
-### 4.7 完整的 Encoder 实现
+### 3.7 完整的 Encoder 实现
 
 本小节把前面各小节的代码组合成完整的 Encoder，代码来自 [[5]](#ref-5)；另有一份基于 [[5]](#ref-5) 的英译中实现 [Annotated-Transformer-English-to-Chinese-Translator](https://github.com/cuicaihao/Annotated-Transformer-English-to-Chinese-Translator) 补充了更多图示，可以参考。
 
 Encoder 包括 $$L$$ 个 EncoderLayer，每个 EncoderLayer 由前面讲的基础模块组成。
 
-#### 4.7.1 注意力和多头注意力
+#### 3.7.1 注意力和多头注意力
 
-直接使用 [4.4 节](#44-缩放点积注意力单头)的 `attention` 函数和 [4.5 节](#45-多头注意力)的 `clones`、`MultiHeadedAttention`，这里不再重复。
+直接使用 [3.4 节](#34-缩放点积注意力单头)的 `attention` 函数和 [3.5 节](#35-多头注意力)的 `clones`、`MultiHeadedAttention`，这里不再重复。
 
-#### 4.7.2 用 SublayerConnection 实现子层加 Add & Norm
+#### 3.7.2 用 SublayerConnection 实现子层加 Add & Norm
 
-直接使用 [4.6 节](#46-encoder-中注意力之后的操作)的 `SublayerConnection` 和 `PositionwiseFeedForward`：先创建 `SublayerConnection` 实例，调用 `forward()` 时再传入不同的 sublayer。
+直接使用 [3.6 节](#36-encoder-中注意力之后的操作)的 `SublayerConnection` 和 `PositionwiseFeedForward`：先创建 `SublayerConnection` 实例，调用 `forward()` 时再传入不同的 sublayer。
 
-#### 4.7.3 EncoderLayer 和 Encoder
+#### 3.7.3 EncoderLayer 和 Encoder
 
 一个 Encoder 实例包含 $$L$$ 个相同的 EncoderLayer。
 
@@ -792,18 +793,18 @@ class Encoder(nn.Module):
         # x: (B, T, d)，mask: (B, 1, T)，返回 (B, T, d)
         for layer in self.layers:
             x = layer(x, mask)
-        # 结构图上没有这一层 LayerNorm：这份代码是 Pre-LN（见 4.6 节），残差相加后的结果没有归一化，
+        # 结构图上没有这一层 LayerNorm：这份代码是 Pre-LN（见 3.6 节），残差相加后的结果没有归一化，
         # 所以最后补一层，让送进 Decoder 的输出是归一化过的
         return self.norm(x)
 ```
 
-#### 4.7.4 建立 Encoder 实例
+#### 3.7.4 建立 Encoder 实例
 
-Encoder 的实例在 `make_model` 中创建：`Encoder(EncoderLayer(d_model, c(attn), c(ff), dropout), N)`。`make_model` 同时创建了 Decoder、Generator 等模块，完整代码见 [4.9 节](#49-完整的-transformer-实现)。
+Encoder 的实例在 `make_model` 中创建：`Encoder(EncoderLayer(d_model, c(attn), c(ff), dropout), N)`。`make_model` 同时创建了 Decoder、Generator 等模块，完整代码见 [3.9 节](#39-完整的-transformer-实现)。
 
-### 4.8 Decoder 全流程
+### 3.8 Decoder 全流程
 
-Decoder 是 [4.1 节](#41-transformer-流程图)结构图的右半部分：同样由 $$L$$ 个相同的层（DecoderLayer）堆叠而成，每层自下而上依次是带 mask 的多头自注意力（Masked Multi-Head Attention）、多头交叉注意力和前馈网络，各自后面跟一个 Add & Norm；最上面是 Linear 和 Softmax。
+Decoder 是 [3.1 节](#31-transformer-流程图)结构图的右半部分：同样由 $$L$$ 个相同的层（DecoderLayer）堆叠而成，每层自下而上依次是带 mask 的多头自注意力（Masked Multi-Head Attention）、多头交叉注意力和前馈网络，各自后面跟一个 Add & Norm；最上面是 Linear 和 Softmax。
 
 Decoder 的特点：
 
@@ -811,11 +812,11 @@ Decoder 的特点：
 - 和 Encoder 不同，Decoder 中间的多头注意力同时用到 Encoder 的输出和 Decoder 前一个子层的输出，用来建立输入句子和输出句子之间的关联。
 - 另一点不同是，**Decoder 逐词预测下一个 token**，因此不能看到输出句子中未来的信息。它预测每一个单词时，会用到 Encoder 对**整个输入句子**的输出（通过交叉注意力），以及 Decoder 已经生成的全部单词。推理时它只能一个一个单词地生成；训练时则把整个目标句子一次性送进去（teacher forcing），靠 look-ahead mask 保证每个位置只能看到它之前的单词，这样不用写循环也能并行训练。
 
-#### 4.8.1 数据预处理
+#### 3.8.1 数据预处理
 
-与 Encoder 之前的数据预处理完全相同（[4.2 节](#42-数据预处理)），只是用的是目标语言的词表。
+与 Encoder 之前的数据预处理完全相同（[3.2 节](#32-数据预处理)），只是用的是目标语言的词表。
 
-#### 4.8.2 第一个多头注意力（带 mask 的自注意力）
+#### 3.8.2 第一个多头注意力（带 mask 的自注意力）
 
 Decoder 中的第一个多头注意力仍然是自注意力，Q、K、V 都来自 Decoder 的输入 tgt，结构和 Encoder 中的多头注意力完全相同，区别在于 mask。Decoder 逐词预测，每次用之前的所有单词预测下一个单词；训练时为了并行，整个目标句子是一次性输入的，所以在算出 scores（即 $$QK^\top/\sqrt{d_h}$$）之后、softmax 之前，必须屏蔽掉与未来位置有关的分数。
 
@@ -833,11 +834,11 @@ $$
 
 第 $$i$$ 行是第 $$i$$ 个 token 的注意力权重：屏蔽之后，每一行只在它自己和之前的位置上分配权重，总和仍为 1。例如 `I` 所在的第 2 行只关注 `<start>` 和 `I`。
 
-这里填的是 $$-\infty$$（代码中用 -1e9）而不是 0，原因与 [4.4 节](#44-缩放点积注意力单头)第 4 步相同：softmax 之后只有 $$e^{-\infty}=0$$ 才能让这些位置的权重为 0。
+这里填的是 $$-\infty$$（代码中用 -1e9）而不是 0，原因与 [3.4 节](#34-缩放点积注意力单头)第 4 步相同：softmax 之后只有 $$e^{-\infty}=0$$ 才能让这些位置的权重为 0。
 
 Decoder 的输入同样有 pad，所以 Decoder 自注意力的 mask 要同时屏蔽 pad 和未来位置。几种 mask 的用法如下：
 
-- `src_mask` 只屏蔽源句子中的 pad（pad mask 的做法见 [4.4 节](#44-缩放点积注意力单头)第 4 步），用在 Encoder 的自注意力和 Decoder 的交叉注意力中（交叉注意力的 K、V 来自 Encoder，要屏蔽的是源句子里的 pad）。它的实现是 `src_mask = (src != pad).unsqueeze(-2)`，`src` 是建 batch 时得到的 $$(B, S)$$ token id 张量。
+- `src_mask` 只屏蔽源句子中的 pad（pad mask 的做法见 [3.4 节](#34-缩放点积注意力单头)第 4 步），用在 Encoder 的自注意力和 Decoder 的交叉注意力中（交叉注意力的 K、V 来自 Encoder，要屏蔽的是源句子里的 pad）。它的实现是 `src_mask = (src != pad).unsqueeze(-2)`，`src` 是建 batch 时得到的 $$(B, S)$$ token id 张量。
 - `tgt_mask` 只用在 Decoder 的自注意力中，它既要屏蔽目标句子中的 pad，也要屏蔽未来位置，等于 pad mask 和 look-ahead mask 做“且”运算的结果。
 
 代码实现时，先用 `torch.triu()` 得到上三角矩阵，取反得到下三角的 look-ahead mask，再与 pad mask 做“且”运算得到 `tgt_mask`：
@@ -863,9 +864,9 @@ def subsequent_mask(size):
     return subsequent_mask == 0
 ```
 
-#### 4.8.3 交叉注意力
+#### 3.8.3 交叉注意力
 
-Decoder 中的第二个注意力是交叉注意力（Cross-Attention），即 4.1 节结构图右边中间的那个 Multi-Head Attention，它的一路输入来自左边的 Encoder。和自注意力相比，它的 Q 和 K、V 来自两个不同的序列，因此称为“交叉”。
+Decoder 中的第二个注意力是交叉注意力（Cross-Attention），即 3.1 节结构图右边中间的那个 Multi-Head Attention，它的一路输入来自左边的 Encoder。和自注意力相比，它的 Q 和 K、V 来自两个不同的序列，因此称为“交叉”。
 
 它的计算和自注意力完全相同，区别只有两点：
 
@@ -874,11 +875,11 @@ Decoder 中的第二个注意力是交叉注意力（Cross-Attention），即 4.
 
 <figure><img src="/deep-learning/assets/transformer-study/cross-attention-shapes-raschka.png" alt="交叉注意力每一步的形状"><figcaption>交叉注意力每一步的形状：Q 来自 x<sub>1</sub>（Decoder 一侧，n 个 token），K、V 来自 x<sub>2</sub>（Encoder 输出，m 个 token），标 *new* 的是与自注意力不同的地方。图中的 n、m 对应本文的 T、S。图源：[3]</figcaption></figure>
 
-#### 4.8.4 整个 Decoder 的实现
+#### 3.8.4 整个 Decoder 的实现
 
 Decoder 中剩下的模块，例如 Add & Norm 和前馈网络，原理都和 Encoder 中的完全相同，这里不再重复。
 
-代码实现中，和 Encoder 类似，Decoder 也先定义 DecoderLayer，再由 Decoder 包含 $$L$$ 个相同的 DecoderLayer。与 EncoderLayer 相比，DecoderLayer 多了一个交叉注意力加 Add & Norm 的子层（对照 4.1 节结构图的右半部分）。
+代码实现中，和 Encoder 类似，Decoder 也先定义 DecoderLayer，再由 Decoder 包含 $$L$$ 个相同的 DecoderLayer。与 EncoderLayer 相比，DecoderLayer 多了一个交叉注意力加 Add & Norm 的子层（对照 3.1 节结构图的右半部分）。
 
 ```python
 class DecoderLayer(nn.Module):
@@ -919,9 +920,9 @@ class Decoder(nn.Module):
         return self.norm(x)   # 与 Encoder 相同，Pre-LN 需要在最后补一层 LayerNorm
 ```
 
-### 4.9 完整的 Transformer 实现
+### 3.9 完整的 Transformer 实现
 
-除了 Encoder 和 Decoder，Decoder 后面还有一个 Linear 和一个 Softmax（4.1 节结构图最上面的两个模块），参考实现把它们合起来称为 Generator。它把 Decoder 输出的 $$(B, T, d)$$ 变成 $$(B, T, \lvert\mathcal V\rvert)$$，$$\lvert\mathcal V\rvert$$ 是目标语言的词表大小。模型通过预测概率来预测单词：每个位置都输出整个词表上的概率分布，训练希望正确单词的概率最大、其他单词的概率很小。
+除了 Encoder 和 Decoder，Decoder 后面还有一个 Linear 和一个 Softmax（3.1 节结构图最上面的两个模块），参考实现把它们合起来称为 Generator。它把 Decoder 输出的 $$(B, T, d)$$ 变成 $$(B, T, \lvert\mathcal V\rvert)$$，$$\lvert\mathcal V\rvert$$ 是目标语言的词表大小。模型通过预测概率来预测单词：每个位置都输出整个词表上的概率分布，训练希望正确单词的概率最大、其他单词的概率很小。
 
 整个 Transformer 就由 Encoder、Decoder、Generator 这几个模块组成。Generator 和整个 Transformer 类的代码：
 
@@ -935,7 +936,7 @@ class Generator(nn.Module):
 
     def forward(self, x):
         # x: (B, T, d) -> (B, T, |V|)
-        # 输出的是 log(softmax)，所以 4.10 节的损失用 KLDivLoss
+        # 输出的是 log(softmax)，所以 3.10 节的损失用 KLDivLoss
         return F.log_softmax(self.proj(x), dim=-1)
 
 class Transformer(nn.Module):
@@ -946,7 +947,7 @@ class Transformer(nn.Module):
 
     def __init__(self, encoder, decoder, src_embed, tgt_embed, generator):
         # src_embed、tgt_embed 都是 nn.Sequential(Embeddings, PositionalEncoding)
-        # generator 只保存下来，不在 forward 中调用，由外面（4.10.2 节的损失）显式调用
+        # generator 只保存下来，不在 forward 中调用，由外面（3.10.2 节的损失）显式调用
         super(Transformer, self).__init__()
         self.encoder = encoder
         self.decoder = decoder
@@ -992,9 +993,9 @@ def make_model(src_vocab, tgt_vocab, N=6, d_model=512, d_ff=2048, h=8, dropout=0
     return model
 ```
 
-### 4.10 损失函数
+### 3.10 损失函数
 
-#### 4.10.1 Label Smoothing 损失
+#### 3.10.1 Label Smoothing 损失
 
 Label Smoothing 出自 Szegedy et al. *Rethinking the Inception Architecture for Computer Vision*（[arXiv:1512.00567](https://arxiv.org/abs/1512.00567)），Transformer 原论文训练时使用了 $$\epsilon_{ls}=0.1$$ [[1]](#ref-1)。
 
@@ -1043,7 +1044,7 @@ class LabelSmoothing(nn.Module):
         return self.criterion(x, true_dist)
 ```
 
-#### 4.10.2 最终的损失实现
+#### 3.10.2 最终的损失实现
 
 参考实现 [[5]](#ref-5) 把最终的损失计算封装在 `SimpleLossCompute` 类中，并实现了 `__call__()`，这样它的实例可以像普通的损失函数一样调用。它在初始化时还传入了 Generator，即 `__call__()` 中同时完成了 Generator 的前向计算（也可以把 Generator 放进 Transformer 的 `forward()`，两种写法结果相同）。使用时先创建 `LabelSmoothing` 实例，再传给 `SimpleLossCompute`。因为 Generator 在这里调用，传入的 `x` 是 Decoder 的输出（即 Generator 的输入），形状是 $$(B, T, d)$$。
 
@@ -1087,7 +1088,7 @@ class SimpleLossCompute:
 
 要预测的是目标句子在位置 $$t$$ 的单词，即 `batch.tgt[:, t]`。
 
-实现中把所有位置的预测目标放在一起：输入 `batch.tgt[:, :-1]`，目标是 `batch.tgt[:, 1:]`，两者错开一位，每个位置的目标都是它的下一个单词。这就是 `loss(x, y)` 中的 `y`（参考实现中的 `batch.tgt_y`），这样不需要写循环，一次前向就能算出所有位置的损失。推理时（[4.11 节](#411-推理)）只取最后一个位置的预测，即 `out[:, -1]`。
+实现中把所有位置的预测目标放在一起：输入 `batch.tgt[:, :-1]`，目标是 `batch.tgt[:, 1:]`，两者错开一位，每个位置的目标都是它的下一个单词。这就是 `loss(x, y)` 中的 `y`（参考实现中的 `batch.tgt_y`），这样不需要写循环，一次前向就能算出所有位置的损失。推理时（[3.11 节](#311-推理)）只取最后一个位置的预测，即 `out[:, -1]`。
 
 ```python
 # 提前定义损失实例
@@ -1121,7 +1122,7 @@ def run_epoch(self, data, loss_compute):
     return total_loss / total_tokens
 ```
 
-### 4.11 推理
+### 3.11 推理
 
 推理时没有目标句子，Decoder 只能逐个生成单词（自回归，autoregressive）。下面的实现使用最简单的贪心解码：每一步取概率最大的单词（原论文使用的是 beam search）。需要注意几点：
 
@@ -1152,7 +1153,7 @@ def evaluate(self, src, pad=0, bos_id=2, max_len=50):
     return tgt
 ```
 
-## 5. 总结
+## 4. 总结
 
 下表按数据流动的顺序总结整个 Transformer（以机器翻译、参考实现的默认超参数为例）：
 
@@ -1175,7 +1176,7 @@ $$
 
 $$M$$ 是 mask：允许的位置为 0，屏蔽的位置为 $$-\infty$$。
 
-## 6. 自检
+## 5. 自检
 
 1. RNN 做 seq2seq 有哪两个主要问题？注意力怎样解决？
 2. 写出缩放点积注意力的公式。为什么要除以 $$\sqrt{d_h}$$？
@@ -1204,7 +1205,7 @@ $$M$$ 是 mask：允许的位置为 0，屏蔽的位置为 $$-\infty$$。
 
 </details>
 
-## 7. 要点回顾
+## 6. 要点回顾
 
 1. RNN 必须逐步计算隐状态，无法并行，且整个输入被压缩进定长向量；注意力让每个位置直接访问所有位置，Transformer 进一步去掉了 RNN，只用注意力。
 2. 缩放点积注意力：$$\text{softmax}(QK^\top/\sqrt{d_h})V$$。除以 $$\sqrt{d_h}$$ 是为了让点积的方差保持在 1 附近，避免 softmax 饱和、梯度消失。
