@@ -223,7 +223,26 @@
     - {term: "DMTet", en: "Deep Marching Tetrahedra", gloss: "可形变的四面体网格加 Marching Tetrahedra：没有歧义、顶点对 SDF 可微，用于从 SDF 可微地得到 mesh。", home: "/3dgen-mesh/#sec-5.6"}
     - {term: "O-Voxel", en: "", gloss: "TRELLIS.2 的稀疏体素表示：每个体素存对偶顶点、边相交标志和材质，直接从 mesh 计算，不经过任何场，能表示开放曲面。", home: "/3dgen-mesh/#sec-7.5"}
     - {term: "原生 3D latent", en: "native 3D latent", gloss: "用三维 VAE 把形状（和外观）压成 latent，再在 latent 上直接训练扩散或 flow matching 模型的三维生成方式。", home: "/3dgen-overview/#sec-6.1"}
-    - {term: "vecset", en: "vector set latent", aka: ["VecSet"], gloss: "把形状编码成一组不带空间坐标的 latent 向量，查询点对它做交叉注意力得到 occupancy 或 SDF。", home: "/3dgen-overview/#sec-6.2"}
+    - {term: "vecset", en: "vector set latent", aka: ["VecSet"], gloss: "把形状编码成一组不带空间坐标的 latent 向量，查询点对它做交叉注意力得到 occupancy 或 SDF；可以看成去掉锚点坐标的核回归。", home: "/3dgen-vecset/#sec-3.3", also: ["/3dgen-overview/#sec-6.2"]}
+    - {term: "最远点采样", en: "farthest point sampling", aka: ["FPS", "farthest point sampling"], gloss: "每次选离已选点集最远的点，选出的点在表面上分布均匀；vecset 编码器用它从点云里选查询。", home: "/3dgen-vecset/#sec-4.3", also: ["/3dgen-mesh/#sec-4.4"]}
+    - {term: "MMDiT", en: "multimodal diffusion transformer", aka: ["双流", "double-stream"], gloss: "SD3 和 FLUX 的 DiT 结构：两种 token 各用一套权重、在注意力里拼接（双流），之后拼成一个序列共用权重（单流）。", home: "/3dgen-vecset/#sec-5.3"}
+    - {term: "DINOv2", en: "", aka: ["DINOv3"], gloss: "自监督训练的 ViT，patch 特征保留局部的几何和结构，三维生成模型常用它编码条件图像。", home: "/3dgen-vecset/#sec-5.5"}
+    - {term: "VoxSet", en: "", gloss: "LATTICE 的表示：vecset 的 latent 锚定在粗体素的中心上，token 有位置，可以加 RoPE、测试时加 token。", home: "/3dgen-vecset/#sec-7.3"}
+    - {term: "稀疏张量", en: "sparse tensor", aka: ["活跃体素", "active voxel"], gloss: "只存表面经过的体素：一张坐标表加一张特征表；三维表面上的活跃体素数按分辨率的平方增长。", home: "/3dgen-sparse/#sec-3.1"}
+    - {term: "子流形稀疏卷积", en: "submanifold sparse convolution", aka: ["稀疏卷积", "submanifold sparse convolution"], gloss: "只在活跃位置上输出、只累加活跃邻居的卷积，不会让稀疏集合膨胀。", home: "/3dgen-sparse/#sec-3.2"}
+    - {term: "space-to-channel", en: "", gloss: "把 2×2×2 个相邻体素的特征拼成一个 token 的通道，token 数减到约 1/4（表面上），用于压缩稀疏体素的 token。", home: "/3dgen-sparse/#sec-3.5"}
+    - {term: "SLAT", en: "structured latent", aka: ["结构化 latent"], gloss: "TRELLIS 的表示：64³ 网格上的活跃体素，每个体素带一个局部 latent，可解码成高斯、辐射场或 mesh。", home: "/3dgen-sparse/#sec-4.1"}
+    - {term: "SC-VAE", en: "sparse compression VAE", gloss: "TRELLIS.2 的全稀疏卷积 VAE：逐级下采样并用 space-to-channel 打包，把 1024³ 的 O-Voxel 压到 64³ 左右的稀疏 latent。", home: "/3dgen-sparse/#sec-5.3"}
+    - {term: "UV 展开", en: "UV unwrapping", aka: ["UV", "UV 坐标", "贴图集"], gloss: "把三维表面切开、摊平到二维的 [0,1]² 里，每个顶点得到一个 UV 坐标，贴图按 UV 贴回表面。", home: "/3dgen-texture-mv/#sec-3.1"}
+    - {term: "接缝", en: "seam", gloss: "UV 展开时切开的边：同一条三维边在贴图里出现两次，两侧的 texel 不相邻，容易出现颜色断裂。", home: "/3dgen-texture-mv/#sec-3.1"}
+    - {term: "texel", en: "texture element", gloss: "贴图上的一个像素；它对应表面上的一小块区域。", home: "/3dgen-texture-mv/#sec-3.1"}
+    - {term: "烘焙", en: "baking", aka: ["反投影", "back-projection"], gloss: "把多视角图像按可见性和入射角加权写回 UV 贴图的过程。", home: "/3dgen-texture-mv/#sec-3.3"}
+    - {term: "CCM", en: "canonical coordinate map", aka: ["规范坐标图", "位置图"], gloss: "每个像素存它对应的表面点在物体坐标系下的三维坐标，与视角无关，作多视角贴图模型的几何条件。", home: "/3dgen-texture-mv/#sec-3.6"}
+    - {term: "PBR", en: "physically based rendering", aka: ["基于物理的渲染", "PBR 材质"], gloss: "按物理规律计算表面反射的渲染方式；材质用 base color、metallic、roughness 描述，渲染器在任何光照下重新计算颜色。", home: "/3dgen-pbr/#sec-1.2"}
+    - {term: "BRDF", en: "bidirectional reflectance distribution function", aka: ["双向反射分布函数"], gloss: "从一个方向来的光有多少被反射到另一个方向；PBR 里写成 Lambert 漫反射加微表面镜面反射。", home: "/3dgen-pbr/#sec-3.2"}
+    - {term: "GGX", en: "Trowbridge-Reitz distribution", aka: ["Trowbridge-Reitz"], gloss: "微表面的法线分布函数，α = roughness²；光滑时峰又高又窄，形成小而亮的高光。", home: "/3dgen-pbr/#sec-3.3"}
+    - {term: "金属度-粗糙度工作流", en: "metallic-roughness workflow", aka: ["metallic", "roughness", "金属度", "粗糙度", "base color", "albedo", "MR 图"], gloss: "glTF 的材质参数化：base color、metallic、roughness；metallic 把 F0 从 0.04 换成 base color 并关掉漫反射。", home: "/3dgen-pbr/#sec-3.6"}
+    - {term: "去光照", en: "delighting", aka: ["delighting", "本征图像分解"], gloss: "从带光照的图像里恢复物体本身的颜色；是病态问题，高光和金属处尤其困难。", home: "/3dgen-pbr/#sec-4.1"}
     - {term: "Objaverse", en: "", aka: ["Objaverse-XL"], gloss: "最大的公开三维资产数据集（约 82 万个，XL 版约 1000 万个），质量参差，需要清洗。", home: "/3dgen-overview/#sec-7.1"}
 
 - group: "训练与推理工程"

@@ -1,0 +1,31 @@
+{
+ "baked": {
+  "same": {
+   "rgb_texture_relit": 0.0825340883345289,
+   "rgb_texture_unlit": 0.0,
+   "pbr": 0.0
+  },
+  "side": {
+   "rgb_texture_relit": 0.18532484240700356,
+   "rgb_texture_unlit": 0.2689384932779909,
+   "pbr": 0.0
+  },
+  "below": {
+   "rgb_texture_relit": 0.1999103247357657,
+   "rgb_texture_unlit": 0.2978230306093219,
+   "pbr": 0.0
+  }
+ },
+ "delight_rmse": {
+  "metallic_0_rough_0.1": 0.8099867060229771,
+  "metallic_0_rough_0.3": 0.0873273270506337,
+  "metallic_0_rough_0.5": 0.02947646231670955,
+  "metallic_0_rough_0.7": 0.012526265428591615,
+  "metallic_0_rough_0.9": 0.008636248724854913,
+  "metallic_1_rough_0.1": 7.87334042636743,
+  "metallic_1_rough_0.3": 1.0168486305207707,
+  "metallic_1_rough_0.5": 0.4192980517632326,
+  "metallic_1_rough_0.7": 0.27355803443990984,
+  "metallic_1_rough_0.9": 0.2758819723446935
+ }
+}
