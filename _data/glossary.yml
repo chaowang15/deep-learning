@@ -224,7 +224,7 @@
     - {term: "O-Voxel", en: "", gloss: "TRELLIS.2 的稀疏体素表示：每个体素存对偶顶点、边相交标志和材质，直接从 mesh 计算，不经过任何场，能表示开放曲面。", home: "/3dgen-mesh/#sec-7.5"}
     - {term: "原生 3D latent", en: "native 3D latent", gloss: "用三维 VAE 把形状（和外观）压成 latent，再在 latent 上直接训练扩散或 flow matching 模型的三维生成方式。", home: "/3dgen-overview/#sec-6.1"}
     - {term: "vecset", en: "vector set latent", aka: ["VecSet"], gloss: "把形状编码成一组不带空间坐标的 latent 向量，查询点对它做交叉注意力得到 occupancy 或 SDF；可以看成去掉锚点坐标的核回归。", home: "/3dgen-vecset/#sec-3.3", also: ["/3dgen-overview/#sec-6.2"]}
-    - {term: "最远点采样", en: "farthest point sampling", aka: ["FPS", "farthest point sampling"], gloss: "每次选离已选点集最远的点，选出的点在表面上分布均匀；vecset 编码器用它从点云里选查询。", home: "/3dgen-vecset/#sec-4.3", also: ["/3dgen-mesh/#sec-4.4"]}
+    - {term: "最远点采样", en: "farthest point sampling", aka: ["FPS", "farthest point sampling"], gloss: "每次选离已选点集最远的点，选出的点在表面上分布均匀；vecset 编码器用它从点云里选查询。", home: "/3dgen-vecset/#sec-4.3", also: ["/3dgen-mesh/#sec-4.4"], skip: ["3dgs", "fast-video-diffusion"]}
     - {term: "MMDiT", en: "multimodal diffusion transformer", aka: ["双流", "double-stream"], gloss: "SD3 和 FLUX 的 DiT 结构：两种 token 各用一套权重、在注意力里拼接（双流），之后拼成一个序列共用权重（单流）。", home: "/3dgen-vecset/#sec-5.3"}
     - {term: "DINOv2", en: "", aka: ["DINOv3"], gloss: "自监督训练的 ViT，patch 特征保留局部的几何和结构，三维生成模型常用它编码条件图像。", home: "/3dgen-vecset/#sec-5.5"}
     - {term: "VoxSet", en: "", gloss: "LATTICE 的表示：vecset 的 latent 锚定在粗体素的中心上，token 有位置，可以加 RoPE、测试时加 token。", home: "/3dgen-vecset/#sec-7.3"}
@@ -236,10 +236,10 @@
     - {term: "UV 展开", en: "UV unwrapping", aka: ["UV", "UV 坐标", "贴图集"], gloss: "把三维表面切开、摊平到二维的 [0,1]² 里，每个三角形的每个角得到一个 UV 坐标，贴图按 UV 贴回表面。", home: "/uv-texture/#sec-3.1", also: ["/3dgen-texture-mv/#sec-3.1"]}
     - {term: "接缝", en: "seam", gloss: "UV 展开时切开的边：同一条三维边在贴图里出现两次，两侧的 texel 不相邻，容易出现颜色断裂；顶点在接缝处要拆分。", home: "/uv-texture/#sec-3.1", also: ["/3dgen-texture-mv/#sec-3.1"]}
     - {term: "texel", en: "texture element", gloss: "贴图上的一个像素；它对应表面上的一小块区域。", aka: ["texel 密度"], home: "/uv-texture/#sec-3.4", also: ["/3dgen-texture-mv/#sec-3.1"]}
-    - {term: "烘焙", en: "baking", aka: ["反投影", "back-projection"], gloss: "把某种来源（三维颜色场、顶点色、点云、高模、多视角图像）的信息写进贴图：每个 texel 找到对应的表面点，再查询来源。", home: "/uv-texture/#sec-6.1", also: ["/3dgen-texture-mv/#sec-3.3"]}
+    - {term: "烘焙", en: "baking", aka: ["反投影", "back-projection"], gloss: "把某种来源（三维颜色场、顶点色、点云、高模、多视角图像）的信息写进贴图：每个 texel 找到对应的表面点，再查询来源。", home: "/uv-texture/#sec-6.1", also: ["/3dgen-texture-mv/#sec-3.3"], skip: ["3d-animation", "lora"]}
     - {term: "LSCM", en: "least squares conformal maps", aka: ["最小二乘共形映射"], gloss: "按面积加权最小化每个三角形违反 Cauchy-Riemann 方程的平方误差，固定两点后解一个稀疏线性方程组得到 UV；保角，面积失真可能大。", home: "/uv-texture/#sec-4.2"}
-    - {term: "图块", en: "UV chart / island", aka: ["UV island", "chart", "图集", "atlas"], gloss: "UV 里连在一起的一块三角形；所有图块打包进一张图就是图集。", home: "/uv-texture/#sec-4.4"}
-    - {term: "扩边", en: "dilation / edge padding", aka: ["padding", "gutter", "dilation"], gloss: "烘焙后把每个图块的颜色向外扩几个 texel，避免双线性插值、mipmap 和压缩把背景色带进图块；扩 2^L 个 texel 保护前 L 级 mipmap。", home: "/uv-texture/#sec-5.2"}
+    - {term: "图块", en: "UV chart / island", aka: ["UV island", "chart", "图集", "atlas"], gloss: "UV 里连在一起的一块三角形；所有图块打包进一张图就是图集。", home: "/uv-texture/#sec-4.4", skip: ["3dgs"]}
+    - {term: "扩边", en: "dilation / edge padding", aka: ["padding", "gutter", "dilation"], gloss: "烘焙后把每个图块的颜色向外扩几个 texel，避免双线性插值、mipmap 和压缩把背景色带进图块；扩 2^L 个 texel 保护前 L 级 mipmap。", home: "/uv-texture/#sec-5.2", skip: ["gpt2-from-scratch", "nn-basics", "sft-dpo", "stable-diffusion", "vit-clip"]}
     - {term: "mipmap", en: "", gloss: "贴图的多级缩小版本，第 L 级每边缩小 2^L 倍，远处的表面用低级别采样。", home: "/uv-texture/#sec-5.2"}
     - {term: "法线贴图", en: "normal map", aka: ["normal map", "高模到低模烘焙"], gloss: "把高模的表面法线烘焙进低模的贴图，渲染时代替插值法线，让平的几何表现出凹凸。", home: "/uv-texture/#sec-6.3"}
     - {term: "切线空间", en: "tangent space", aka: ["TBN", "MikkTSpace"], gloss: "由法线、沿 u 的切线、沿 v 的副切线组成的局部坐标系；切线空间法线贴图的切线计算要和渲染器一致（MikkTSpace）。", home: "/uv-texture/#sec-6.4"}

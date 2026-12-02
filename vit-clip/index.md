@@ -144,7 +144,7 @@ ViT 的结论一度被理解为“ViT 必须用 3 亿张图预训练”。后续
 
 - **DeiT** [[4]](#ref-4)：只用 ImageNet-1k，加上强数据增强（RandAugment、Mixup、CutMix、随机擦除）、更强的正则化（stochastic depth：训练时随机跳过整个残差分支，见[神经网络基础第 8.2 节](/deep-learning/nn-basics/#82-正则化l2-与-l1)）和更长的训练，ViT-B 达到 81.8%；再加上从 CNN 教师蒸馏，达到 83.4%，和同等规模的 CNN 相当。
 - **分层 ViT**：Swin Transformer 等把局部窗口注意力和逐级下采样加回来，相当于重新引入一部分卷积的先验，更适合检测、分割这类需要多尺度特征的任务。
-- **自监督预训练**：MAE（遮住 75% 的 patch 让模型重建）、DINO / DINOv2 让 ViT 不需要标注就能从大量图像中学到好的特征。
+- **自监督预训练**：MAE（遮住 75% 的 patch 让模型重建）、DINO / DINOv2（见[Vecset 篇第 5.5 节](/deep-learning/3dgen-vecset/#55-图像条件dinov2-和-clip)） 让 ViT 不需要标注就能从大量图像中学到好的特征。
 
 反过来，ConvNeXt（2022）把 CNN 按 ViT 的训练方法和一些结构细节“现代化”之后，在 ImageNet 规模上和 Swin 打成平手。所以在 ImageNet 这个规模上，两种结构的差距很大一部分来自训练方法；ViT 真正明显的优势在更大的规模和多模态上。
 

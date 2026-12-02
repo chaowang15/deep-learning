@@ -513,4 +513,13 @@
   );
 
   headings.forEach((heading) => observer.observe(heading));
+
+  // Wrap Markdown tables in a horizontal scroll container so wide tables scroll cleanly on mobile.
+  document.querySelectorAll(".note-article table").forEach((table) => {
+    if (table.closest(".note-table-wrap")) return;
+    const wrap = document.createElement("div");
+    wrap.className = "note-table-wrap";
+    table.parentNode.insertBefore(wrap, table);
+    wrap.appendChild(table);
+  });
 })();

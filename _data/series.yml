@@ -27,14 +27,15 @@
 
 - name: "扩散模型核心"
   name_en: "Diffusion models"
-  desc: "从原理、从零实现到跳步采样和统一视角：DDPM、DDIM、Flow Matching、Score SDE；以及怎样评测生成模型（FID 等指标）。"
-  desc_en: "From first principles and a from-scratch implementation to skipping steps and a unified view: DDPM, DDIM, Flow Matching, Score SDE; plus how generative models are evaluated (FID and friends)."
+  desc: "从原理、从零实现到跳步采样、少步生成和统一视角：DDPM、DDIM、Flow Matching、Score SDE、一致性模型；以及怎样评测生成模型（FID 等指标）。"
+  desc_en: "From first principles and a from-scratch implementation to skipping steps, few-step generation and a unified view: DDPM, DDIM, Flow Matching, Score SDE and consistency models; plus how generative models are evaluated (FID and friends)."
   posts:
     - /diffusion-study/
     - /ddpm-from-scratch/
     - /ddim/
     - /flow-matching/
     - /score-sde/
+    - /consistency-models/
     - /metrics/
 
 - name: "Transformer"
@@ -63,13 +64,6 @@
     - /controlnet/
     - /t2i-adapter/
     - /ip-adapter/
-
-- name: "快速生成"
-  name_en: "Fast generation"
-  desc: "让扩散模型只用一到几步采样（少步生成）：一致性模型，以及把多步模型蒸馏成少步模型的方法。实时视频和数字人都依赖这一步。"
-  desc_en: "Sampling a diffusion model in one to a few steps: consistency models, and distilling a many-step model into a few-step one. Real-time video and avatars depend on this."
-  posts:
-    - /consistency-models/
 
 - name: "视频与数字人"
   name_en: "Video and avatars"
