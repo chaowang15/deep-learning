@@ -49,7 +49,7 @@ description: "Post-training from scratch: supervised fine-tuning (chat templates
 ### 前置知识
 
 - **语言模型的训练目标**：预测下一个 token，损失是交叉熵（见[神经网络基础第 3.2 节](/deep-learning/nn-basics/#32-交叉熵与-one-hot)），生成时逐个 token 采样（见 [LLM 基础第 6 节](/deep-learning/llm-basics/#6-生成解码策略)）。
-- **模型代码**：本文直接用[从 GPT-2 到 Llama 第 7 节](/deep-learning/gpt2-to-llama/#7-完整模型和真实权重)写好的 `Llama` 类，以及它的 KV Cache 生成。
+- **模型代码**：本文直接用[从 GPT-2 到 Llama 第 8 节](/deep-learning/gpt2-to-llama/#8-完整模型和真实权重)写好的 `Llama` 类，以及它的 KV Cache 生成。
 - **sigmoid 和 log-sigmoid**：$$\sigma(z) = 1/(1+e^{-z})$$ 把任意实数压到 (0, 1)。$$-\log\sigma(z)$$ 在 $$z$$ 很大时接近 0，在 $$z$$ 很负时接近 $$-z$$；PyTorch 里写 `-F.logsigmoid(z)`，比先算 sigmoid 再取对数数值更稳定。
 - **KL 散度**：衡量两个分布的差异（见[数学基础第 6.2 节](/deep-learning/math-foundation/#62-kl-散度)）。
 
@@ -366,7 +366,7 @@ def collate(examples, pad_id=toy.END):
     return X, Y
 ```
 
-右侧 padding 不需要额外的注意力掩码：因果掩码（见 [LLM 基础第 5.2 节](/deep-learning/llm-basics/#52-因果掩码)）保证每个位置只看前面，后面补了什么都不影响它。左侧 padding 则不同，真实 token 会看到前面的 pad，需要显式的 attention mask，RoPE（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）的位置也要相应调整。推理时批量生成常用左侧 padding，本文的生成代码改为把长度相同的提示放进一个 batch，回避了这个问题。
+右侧 padding 不需要额外的注意力掩码：因果掩码（见 [LLM 基础第 5.2 节](/deep-learning/llm-basics/#52-因果掩码)）保证每个位置只看前面，后面补了什么都不影响它。左侧 padding 则不同，真实 token 会看到前面的 pad，需要显式的 attention mask，RoPE（见[Llama 篇第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)）的位置也要相应调整。推理时批量生成常用左侧 padding，本文的生成代码改为把长度相同的提示放进一个 batch，回避了这个问题。
 
 另一种做法是 **packing**：把多条样本首尾相接拼成固定长度的序列，没有 padding 浪费。这时要注意让注意力不跨越样本边界，或者至少保证每条样本的标签只在自己的回答上。数据量大、长度差异大时 packing 能明显提速，TRL 的 `SFTTrainer` 支持这个选项 [[3]](#ref-3)。
 
@@ -921,7 +921,7 @@ dpo.train()     # 日志里的 rewards/accuracies、rewards/margins、logps/chos
 1. 预训练语料里没有 `<|user|>`、`<|assistant|>` 这些特殊 token，模型不知道看到它们之后该做什么，只会续写成它见过的原始事实。技能本身是会的，用 `Q: ... A:` 或 `a+b=` 的写法提问就能答对。SFT 教的是格式，不是技能。
 2. 前 13 个。第 14 个位置的输入是 `<|assistant|>`，它的标签是回答的第一个 token，必须保留。屏蔽了 14 个，模型永远学不到回答的第一个 token，推理时开头就可能出错。
 3. 推理时模型要自己生成 `<|end|>` 才会停。去掉之后每条样本少一个要预测的 token，损失可能还略低，但模型不会停，会一直写下去（第 4.4 节的反例）。
-4. 因果注意力里每个位置只看前面的 token，补在后面的 pad 不会被真实 token 看到；补在前面的 pad 会被看到，必须用 mask 屏蔽，位置编码（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）也要从第一个真实 token 开始算。
+4. 因果注意力里每个位置只看前面的 token，补在后面的 pad 不会被真实 token 看到；补在前面的 pad 会被看到，必须用 mask 屏蔽，位置编码（见[Llama 篇第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)）也要从第一个真实 token 开始算。
 5. $$\pi^*(y) \propto \pi_{\text{ref}}(y)\exp(r(y)/\beta)$$。$$\beta \to 0$$ 时只剩奖励最高的回答（贪心地最大化奖励）；$$\beta \to \infty$$ 时 $$\pi^* = \pi_{\text{ref}}$$，完全不动。
 6. 两个回答对应同一个提示 $$x$$，Bradley–Terry 模型只用奖励之差，$$\beta\log Z(x)$$ 在相减时抵消。来自不同提示时 $$Z$$ 不同，消不掉，所以偏好对必须共享提示。
 7. $$\log 2 \approx 0.693$$。开始时 $$\pi_\theta = \pi_{\text{ref}}$$，两个隐式奖励都是 0，$$-\log\sigma(0) = \log 2$$。不是这个值，通常是参考模型和策略不是同一份权重，或者两者的模板、标签不一致，或者参考模型处在 train 模式。

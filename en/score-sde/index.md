@@ -948,7 +948,7 @@ $$
 - **Classifier-free guidance (CFG).** The same network learns both the conditional and the unconditional score. By [Eq. (14)](#eq-14), $$\nabla\log p(y \mid x) = \nabla\log p(x \mid y) - \nabla\log p(x)$$, so $$\nabla\log p(x) + w\big[\nabla\log p(x \mid y) - \nabla\log p(x)\big]$$ needs no separate classifier. Converted to noise prediction it is the familiar $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$ from Stable Diffusion, and converted to velocity it is the $$v_u + w(v_c - v_u)$$ of the flow matching post.
 - **Inpainting and other inverse problems.** Given some of the pixels $$y$$, the approach of the original paper is: at every step, replace the known region with the result of "noising $$y$$ to the current time", and let the model generate only the unknown region [[1]](#ref-1). No retraining is needed, and any unconditional score model can use it.
 
-All these methods modify the score **at sampling time**, leaving the trained model untouched. This is also the starting point of a class of "control" ideas other than ControlNet (see [the ControlNet post, Section 3](/deep-learning/controlnet/#3-结构和公式)) and IP-Adapter (see [the IP-Adapter post, Section 3](/deep-learning/ip-adapter/#3-结构和公式)).
+All these methods modify the score **at sampling time**, leaving the trained model untouched. This is also the starting point of a class of "control" ideas other than ControlNet (see [the ControlNet post, Section 4](/deep-learning/controlnet/#4-结构和公式)) and IP-Adapter (see [the IP-Adapter post, Section 3](/deep-learning/ip-adapter/#3-结构和公式)).
 
 ## 11. Summary
 

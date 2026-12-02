@@ -36,13 +36,13 @@
     - {term: "GELU", en: "Gaussian Error Linear Unit", gloss: "ReLU 的平滑版本，Transformer 里最常用的激活函数。", home: "/nn-basics/#sec-2.3"}
     - {term: "SiLU", en: "Sigmoid Linear Unit (Swish)", aka: ["Swish"], gloss: "z·sigmoid(z)，平滑的激活函数，扩散模型的 U-Net 和 Llama 的 MLP 都用它。", home: "/nn-basics/#sec-2.3"}
     - {term: "GEGLU", en: "GELU-gated linear unit", gloss: "用 GELU 做门的门控 MLP，Stable Diffusion 的前馈层用它。", home: "/stable-diffusion/#sec-7.3", also: ["/nn-basics/#sec-2.3"]}
-    - {term: "SwiGLU", en: "Swish-gated linear unit", gloss: "用 SiLU 做门的门控 MLP，Llama 等现代 LLM 的标准 MLP。", home: "/gpt2-to-llama/#sec-5", also: ["/nn-basics/#sec-2.3"]}
+    - {term: "SwiGLU", en: "Swish-gated linear unit", gloss: "用 SiLU 做门的门控 MLP，Llama 等现代 LLM 的标准 MLP。", home: "/gpt2-to-llama/#sec-6", also: ["/nn-basics/#sec-2.3"]}
     - {term: "softmax", en: "", gloss: "把一组实数变成和为 1 的概率。", home: "/nn-basics/#sec-3.1"}
     - {term: "logits", en: "", gloss: "softmax 之前的原始分数。", home: "/nn-basics/#sec-3.1"}
     - {term: "autograd", en: "automatic differentiation", aka: ["反向传播"], gloss: "按链式法则自动计算梯度。", home: "/nn-basics/#sec-4", also: ["/gpt2-from-scratch/#sec-13"]}
     - {term: "梯度检查", en: "gradient check", aka: ["gradient check"], gloss: "用有限差分或另一套实现核对手写梯度是否正确。", home: "/nn-basics/#sec-4.1", also: ["/gpt2-from-scratch/#sec-13.8"], skip: ["controlnet"]}
     - {term: "向量-雅可比积", en: "vector-Jacobian product", aka: ["vector-Jacobian product"], gloss: "上游梯度乘以雅可比矩阵；反向传播每一层只算这个乘积，不构造雅可比本身。", home: "/gpt2-from-scratch/#sec-13.2"}
-    - {term: "零初始化", en: "zero initialization", gloss: "把新加模块的最后一层初始化为 0，让它一开始什么都不做。", home: "/nn-basics/#sec-5.2", also: ["/controlnet/#sec-3.3", "/dit/#sec-5.4"]}
+    - {term: "零初始化", en: "zero initialization", gloss: "把新加模块的最后一层初始化为 0，让它一开始什么都不做。", home: "/nn-basics/#sec-5.2", also: ["/controlnet/#sec-4.3", "/dit/#sec-5.4"]}
     - {term: "交叉熵", en: "cross-entropy", aka: ["cross entropy", "cross-entropy"], gloss: "真实类别的负对数概率，分类和语言模型的标准损失。", home: "/nn-basics/#sec-3.2"}
     - {term: "梯度消失", en: "vanishing gradients", aka: ["梯度爆炸"], gloss: "梯度在深层网络里逐层连乘后变得极小，前面的层几乎学不动；反过来变得极大叫梯度爆炸。", home: "/nn-basics/#sec-4.3", skip: ["generative-models-2-gan"]}
     - {term: "Kaiming 初始化", en: "Kaiming (He) initialization", aka: ["Xavier 初始化"], gloss: "按输入维度设定权重方差，让每层输出的方差保持不变。", home: "/nn-basics/#sec-5.1"}
@@ -59,7 +59,7 @@
     - {term: "BatchNorm", en: "batch normalization", gloss: "在 batch 维上做归一化。", home: "/nn-basics/#sec-10.1"}
     - {term: "LayerNorm", en: "layer normalization", gloss: "对每个样本的特征维减均值、除以标准差，Transformer 的标准归一化。", home: "/nn-basics/#sec-10.1"}
     - {term: "GroupNorm", en: "group normalization", gloss: "把通道分组后在组内归一化，U-Net 常用。", home: "/nn-basics/#sec-10.1"}
-    - {term: "RMSNorm", en: "root mean square normalization", gloss: "LayerNorm 去掉减均值和偏置，只除以均方根。", home: "/gpt2-to-llama/#sec-3", also: ["/nn-basics/#sec-10.1"]}
+    - {term: "RMSNorm", en: "root mean square normalization", gloss: "LayerNorm 去掉减均值和偏置，只除以均方根。", home: "/gpt2-to-llama/#sec-4", also: ["/nn-basics/#sec-10.1"]}
     - {term: "adaLN", en: "adaptive layer normalization", aka: ["AdaLN"], gloss: "用条件（时间步、类别）预测归一化后的缩放和平移。", home: "/dit/#sec-5.3", also: ["/nn-basics/#sec-10.2"]}
     - {term: "自编码器", en: "autoencoder", aka: ["AutoEncoder"], gloss: "把输入压缩成低维编码再重建的网络。", home: "/nn-basics/#sec-11.1"}
     - {term: "U-Net", en: "", gloss: "带跳跃连接的编码器-解码器卷积网络，扩散模型的经典去噪网络。", home: "/nn-basics/#sec-11.2", also: ["/ddpm-from-scratch/#sec-6", "/stable-diffusion/#sec-6"]}
@@ -97,9 +97,9 @@
     - {term: "adaLN-Zero", en: "adaLN with zero-initialized gates", gloss: "adaLN 加上初始化为零的门控，让每个 block 从恒等映射开始。", home: "/dit/#sec-5.4"}
     - {term: "LoRA", en: "low-rank adaptation", gloss: "冻结原权重，只训练一个低秩增量 BA 的微调方法。", home: "/lora/#sec-4"}
     - {term: "DreamBooth", en: "", gloss: "用几张图把特定人物或物体绑定到一个稀有词上的微调方法。", home: "/lora/#sec-8.1"}
-    - {term: "ControlNet", en: "", gloss: "复制编码器、用零卷积接回 U-Net，用边缘、姿态等图控制生成。", home: "/controlnet/#sec-3"}
-    - {term: "零卷积", en: "zero convolution", aka: ["zero convolution"], gloss: "权重和偏置都初始化为 0 的 1×1 卷积。", home: "/controlnet/#sec-4.1"}
-    - {term: "T2I-Adapter", en: "text-to-image adapter", gloss: "用一个小网络把控制图变成多尺度特征，加到 U-Net 编码器上。", home: "/t2i-adapter/#sec-3"}
+    - {term: "ControlNet", en: "", gloss: "复制编码器、用零卷积接回 U-Net，用边缘、姿态等图控制生成。", home: "/controlnet/#sec-4"}
+    - {term: "零卷积", en: "zero convolution", aka: ["zero convolution"], gloss: "权重和偏置都初始化为 0 的 1×1 卷积。", home: "/controlnet/#sec-5.1"}
+    - {term: "T2I-Adapter", en: "text-to-image adapter", gloss: "用一个小网络把控制图变成多尺度特征，加到 U-Net 编码器上。", home: "/t2i-adapter/#sec-4"}
     - {term: "IP-Adapter", en: "image prompt adapter", gloss: "用解耦的 cross-attention 把参考图像的 CLIP 特征注入 U-Net。", home: "/ip-adapter/#sec-3"}
     - {term: "一致性模型", en: "consistency model", aka: ["consistency model", "Consistency Model"], gloss: "学习把轨迹上任意一点直接映射到终点，一步或几步生成。", home: "/consistency-models/#sec-2"}
     - {term: "LCM", en: "latent consistency model", gloss: "把一致性蒸馏用到 Stable Diffusion 的 latent 空间，4 步左右出图。", home: "/consistency-models/#sec-5"}
@@ -154,9 +154,9 @@
     - {term: "思维链", en: "chain of thought", aka: ["chain of thought", "chain-of-thought"], gloss: "回答之前先写出的中间推理步骤；推理模型的回答里通常很长。", home: "/grpo/#推理模型和可验证的奖励", also: ["/grpo/#sec-7"]}
     - {term: "权重共享", en: "weight tying", aka: ["weight tying"], skip: ["nn-basics"], gloss: "输入 embedding 和输出层用同一个矩阵。", home: "/gpt2-from-scratch/#sec-6.1"}
     - {term: "pre-LN", en: "pre-layer normalization", aka: ["pre-norm"], gloss: "归一化放在子层之前、残差流本身不归一化的 block 结构。", home: "/gpt2-from-scratch/#sec-5.2"}
-    - {term: "位置编码", en: "positional encoding", aka: ["positional encoding", "position embedding"], gloss: "给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。", home: "/transformer-study/#sec-3.2.2", skip: ["fast-video-diffusion", "muse-realtime-avatar"], also: ["/vit-clip/#sec-3.4", "/dit/#sec-4.2", "/nerf/#sec-5", "/gpt2-to-llama/#sec-4"]}
-    - {term: "RoPE", en: "rotary position embedding", gloss: "按位置旋转 Q 和 K，让注意力分数只依赖相对位置。", home: "/gpt2-to-llama/#sec-4"}
-    - {term: "GQA", en: "grouped-query attention", aka: ["MQA"], gloss: "几个查询头共用一组 K、V，缩小 KV Cache。", home: "/gpt2-to-llama/#sec-6.2", also: ["/efficient-inference/#sec-2.3"], skip: ["llava"]}
+    - {term: "位置编码", en: "positional encoding", aka: ["positional encoding", "position embedding"], gloss: "给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。", home: "/transformer-study/#sec-3.2.2", skip: ["fast-video-diffusion", "muse-realtime-avatar"], also: ["/vit-clip/#sec-3.4", "/dit/#sec-4.2", "/nerf/#sec-5", "/gpt2-to-llama/#sec-5"]}
+    - {term: "RoPE", en: "rotary position embedding", gloss: "按位置旋转 Q 和 K，让注意力分数只依赖相对位置。", home: "/gpt2-to-llama/#sec-5"}
+    - {term: "GQA", en: "grouped-query attention", aka: ["MQA"], gloss: "几个查询头共用一组 K、V，缩小 KV Cache。", home: "/gpt2-to-llama/#sec-7.2", also: ["/efficient-inference/#sec-2.3"], skip: ["llava"]}
 
 - group: "三维视觉"
   terms:
@@ -227,8 +227,8 @@
     - {term: "FSDP", en: "Fully Sharded Data Parallel", aka: ["ZeRO"], gloss: "把参数、梯度和优化器状态切到多张卡上的数据并行。", home: "/large-scale-training/#sec-5"}
     - {term: "张量并行", en: "tensor parallelism", aka: ["tensor parallel"], gloss: "把一层的矩阵切到多张卡上。", home: "/large-scale-training/#sec-6"}
     - {term: "流水线并行", en: "pipeline parallelism", aka: ["pipeline parallel"], gloss: "把不同的层放到不同的卡上。", home: "/large-scale-training/#sec-7"}
-    - {term: "KV Cache", en: "key-value cache", gloss: "生成时缓存已算过的 K、V，每步只算新 token。", home: "/efficient-inference/#sec-2", also: ["/gpt2-to-llama/#sec-6.1"]}
-    - {term: "prefill", en: "", gloss: "生成的两个阶段：prefill 一次处理整个提示，decode 每步生成一个 token。", home: "/efficient-inference/#sec-2.1", also: ["/gpt2-to-llama/#sec-6.1"]}
+    - {term: "KV Cache", en: "key-value cache", gloss: "生成时缓存已算过的 K、V，每步只算新 token。", home: "/efficient-inference/#sec-2", also: ["/gpt2-to-llama/#sec-7.1"]}
+    - {term: "prefill", en: "", gloss: "生成的两个阶段：prefill 一次处理整个提示，decode 每步生成一个 token。", home: "/efficient-inference/#sec-2.1", also: ["/gpt2-to-llama/#sec-7.1"]}
     - {term: "FlashAttention", en: "", gloss: "分块计算注意力、不把 T×T 矩阵写回显存的算法。", home: "/efficient-inference/#sec-3"}
     - {term: "连续批处理", en: "continuous batching", aka: ["continuous batching"], gloss: "每生成一步就把完成的请求换成新请求，让 GPU 始终满载。", home: "/efficient-inference/#sec-4.2"}
     - {term: "PagedAttention", en: "", gloss: "像操作系统分页一样管理 KV Cache 的显存。", home: "/efficient-inference/#sec-4.3"}

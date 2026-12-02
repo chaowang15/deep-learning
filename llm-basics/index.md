@@ -492,7 +492,7 @@ def generate(model, idx, max_new_tokens, temperature=1.0, top_k=None, top_p=None
     return idx
 ```
 
-每生成一个 token 都要把整段前文重新算一遍，大部分计算是重复的。实际系统用 **KV Cache** 把前文的 K、V 存下来，每步只算新 token，原理和实现见[从 GPT-2 到 Llama 第 6.1 节](/deep-learning/gpt2-to-llama/#61-kv-cache生成时不重复计算)，显存和系统层面的优化见[高效推理篇第 2 节](/deep-learning/efficient-inference/#2-kv-cache)。
+每生成一个 token 都要把整段前文重新算一遍，大部分计算是重复的。实际系统用 **KV Cache** 把前文的 K、V 存下来，每步只算新 token，原理和实现见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)，显存和系统层面的优化见[高效推理篇第 2 节](/deep-learning/efficient-inference/#2-kv-cache)。
 
 ### 6.2 贪心和 beam search
 

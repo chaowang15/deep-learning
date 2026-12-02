@@ -56,7 +56,7 @@ description: "How trained large models are served efficiently: prefill and decod
 ### 前置知识
 
 - **自注意力**（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）**和因果掩码**：每个 token 只能看到自己和前面的 token（见 [LLM 基础第 5.2 节](/deep-learning/llm-basics/#52-因果掩码)）。
-- **KV Cache 的实现**：prefill 和 decode、缓存怎样追加、掩码和 RoPE 位置怎样对齐，见[从 GPT-2 到 Llama 第 6 节](/deep-learning/gpt2-to-llama/#6-kv-cache-和-gqa)。本文只讲它在推理服务里的代价和管理。
+- **KV Cache 的实现**：prefill 和 decode、缓存怎样追加、掩码和 RoPE 位置怎样对齐，见[从 GPT-2 到 Llama 第 7 节](/deep-learning/gpt2-to-llama/#7-kv-cache-和-gqa)。本文只讲它在推理服务里的代价和管理。
 - **显存账本和硬件带宽**：见[大规模训练第 2.1 节](/deep-learning/large-scale-training/#21-显存账本)和[第 3.3 节](/deep-learning/large-scale-training/#33-硬件和带宽)。本文会用到 A100 的两个数字：bf16 算力约 312 TFLOPS，显存（HBM）带宽约 2 TB/s。
 - **softmax 的数值稳定写法**：$$\mathrm{softmax}(x)_i = e^{x_i - \max x} / \sum_j e^{x_j - \max x}$$（softmax 见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)）。FlashAttention 的在线 softmax 就是在这个写法上做的。
 
@@ -151,7 +151,7 @@ print(kv_cache_kib_per_token(80, 8, 128),    # 320.0：Llama 2 70B（GQA）
 
 ### 2.1 为什么要缓存
 
-KV Cache 的原理和实现在[从 GPT-2 到 Llama 第 6 节](/deep-learning/gpt2-to-llama/#6-kv-cache-和-gqa)讲过，这里只回顾结论。decode 的第 $$t$$ 步，新 token 的 query $$q_t$$ 要和前面所有 token 的 key、value 做注意力：
+KV Cache 的原理和实现在[从 GPT-2 到 Llama 第 7 节](/deep-learning/gpt2-to-llama/#7-kv-cache-和-gqa)讲过，这里只回顾结论。decode 的第 $$t$$ 步，新 token 的 query $$q_t$$ 要和前面所有 token 的 key、value 做注意力：
 
 $$
 o_t = \mathrm{softmax}\!\left(\frac{q_t\,[k_1, \dots, k_t]^\top}{\sqrt{d_h}}\right)[v_1, \dots, v_t]
@@ -191,7 +191,7 @@ $$
 
 ### 2.2 实现
 
-prefill 填满缓存、decode 每步追加一个 token，掩码按右下角对齐（$$T_{\text{new}} \times S$$ 的下三角，对角线偏移 $$S - T_{\text{new}}$$），RoPE 用新 token 在整条序列里的绝对位置 `start_pos`：这些细节和两个最常见的错误见[从 GPT-2 到 Llama 第 6.1 节](/deep-learning/gpt2-to-llama/#61-kv-cache生成时不重复计算)。本文的 [`kv_cache.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems) 用一个随机初始化的 2 层小模型做贪心解码 200 步，有缓存和没缓存生成的 token 完全相同，CPU 上用时从 0.45 秒降到 0.13 秒。序列越长，差距越大。
+prefill 填满缓存、decode 每步追加一个 token，掩码按右下角对齐（$$T_{\text{new}} \times S$$ 的下三角，对角线偏移 $$S - T_{\text{new}}$$），RoPE 用新 token 在整条序列里的绝对位置 `start_pos`：这些细节和两个最常见的错误见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)。本文的 [`kv_cache.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems) 用一个随机初始化的 2 层小模型做贪心解码 200 步，有缓存和没缓存生成的 token 完全相同，CPU 上用时从 0.45 秒降到 0.13 秒。序列越长，差距越大。
 
 ### 2.3 KV Cache 的显存，以及 MQA、GQA、MLA
 
@@ -221,7 +221,7 @@ $$
 减小它的办法是减少 K、V 的头数，或者压缩 K、V：
 
 - **MQA**（Multi-Query Attention）[[11]](#ref-11)：所有 query 头共享**同一组** K、V，$$h_{kv} = 1$$。KV Cache 缩小 $$h$$ 倍，但模型质量会有所下降。
-- **GQA**（Grouped-Query Attention）[[4]](#ref-4)：折中方案，$$h$$ 个 query 头分成 $$h_{kv}$$ 组，每组共享一组 K、V。Llama 2 70B 用 $$h = 64$$、$$h_{kv} = 8$$，KV Cache 缩小 8 倍，质量接近多头注意力。现在 Llama 3、Mistral、Qwen 等主流模型基本都用 GQA。结构、代码和从多头注意力转换的方法见[从 GPT-2 到 Llama 第 6.2 节](/deep-learning/gpt2-to-llama/#62-mhamqagqa)。
+- **GQA**（Grouped-Query Attention）[[4]](#ref-4)：折中方案，$$h$$ 个 query 头分成 $$h_{kv}$$ 组，每组共享一组 K、V。Llama 2 70B 用 $$h = 64$$、$$h_{kv} = 8$$，KV Cache 缩小 8 倍，质量接近多头注意力。现在 Llama 3、Mistral、Qwen 等主流模型基本都用 GQA。结构、代码和从多头注意力转换的方法见[从 GPT-2 到 Llama 第 7.2 节](/deep-learning/gpt2-to-llama/#72-mhamqagqa)。
 - **MLA**（Multi-head Latent Attention）[[10]](#ref-10)：把 K、V 压缩成一个低维的潜在向量缓存起来，用的时候再投影回去。DeepSeek-V2 报告 KV Cache 比 DeepSeek 67B（稠密模型）减少了 93.3%。
 
 GQA 在计算时把每组 K、V 复制给组里的 query 头，但缓存里只存 $$h_{kv}$$ 组；高效的 kernel（如 FlashAttention）直接按组索引，连复制都省掉。所以 GQA 省下的既是缓存的显存，也是 decode 时读缓存的带宽，计算量基本不变。

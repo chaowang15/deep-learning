@@ -244,12 +244,12 @@ $$
 1. **投影不对。** 原来的 $$W_k, W_v$$ 是为文本 token 训练的，现在冻结了。图像 token 只能靠前面的小投影层去“模仿”文本 token 的分布，才能被 $$W_k, W_v$$ 正确理解，这个约束太紧。解耦以后，图像有自己可训练的 $$W_k', W_v'$$。
 2. **两种 token 在同一个 softmax**（见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)）**里抢注意力。** 拼在一起时，注意力权重在 81 个 token 上归一化，图像 token 多拿一点，文本 token 就少拿一点，两者互相挤占，也没有一个干净的旋钮来调图像的强度。解耦以后两个 softmax 各自归一化，$$\lambda$$ 就是图像分支的强度。
 
-T2I-Adapter 论文里的 style adapter 用的就是拼接的做法（见 [T2I-Adapter 篇第 5.1 节](/deep-learning/t2i-adapter/#51-数据和冻结)），IP-Adapter 可以看作对它的改进。
+T2I-Adapter 论文里的 style adapter 用的就是拼接的做法（见 [T2I-Adapter 篇第 6.1 节](/deep-learning/t2i-adapter/#61-数据和冻结)），IP-Adapter 可以看作对它的改进。
 
 ### 3.5 两个初始化细节
 
 - **$$W_k', W_v'$$ 从 $$W_k, W_v$$ 复制。** 起点上图像分支和文本分支“说同一种语言”，训练只需要在这个基础上调整，收敛更快。
-- **没有零初始化**（见[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-零初始化让新模块从什么都不做开始)）**。** 和 ControlNet 的零卷积（见[ControlNet 篇第 4.1 节](/deep-learning/controlnet/#41-零卷积)）不同，图像分支在 $$\lambda = 1$$ 时从第一步就会改变输出（[4.2 节](#42-验证参数量和-λ--0)的检查直接显示了这一点）。保证“能退回原模型”的是推理时的 $$\lambda = 0$$，而不是初始化。
+- **没有零初始化**（见[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-零初始化让新模块从什么都不做开始)）**。** 和 ControlNet 的零卷积（见[ControlNet 篇第 5.1 节](/deep-learning/controlnet/#51-零卷积)）不同，图像分支在 $$\lambda = 1$$ 时从第一步就会改变输出（[4.2 节](#42-验证参数量和-λ--0)的检查直接显示了这一点）。保证“能退回原模型”的是推理时的 $$\lambda = 0$$，而不是初始化。
 
 > **易错点**
 >

@@ -945,7 +945,7 @@ $$
 - **无分类器引导（CFG）。** 同一个网络同时学条件和无条件的 score，由[式 (14)](#eq-14)，$$\nabla\log p(y \mid x) = \nabla\log p(x \mid y) - \nabla\log p(x)$$，所以 $$\nabla\log p(x) + w\big[\nabla\log p(x \mid y) - \nabla\log p(x)\big]$$ 不需要单独的分类器。换算成噪声预测就是 Stable Diffusion 里熟悉的 $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$，换算成速度就是 Flow Matching 篇的 $$v_u + w(v_c - v_u)$$。
 - **修复（inpainting）等逆问题。** 已知一部分像素 $$y$$，原论文的做法是：每一步把已知区域替换成“把 $$y$$ 加噪到当前时刻”的结果，只让模型生成未知区域 [[1]](#ref-1)。这不需要重新训练，任何无条件 score 模型都可以用。
 
-这些方法都是在**采样时**修改 score，训练好的模型不用动。这也是 ControlNet（见[ControlNet 篇第 3 节](/deep-learning/controlnet/#3-结构和公式)）、IP-Adapter（见[IP-Adapter 篇第 3 节](/deep-learning/ip-adapter/#3-结构和公式)）之外另一类“控制”思路的起点。
+这些方法都是在**采样时**修改 score，训练好的模型不用动。这也是 ControlNet（见[ControlNet 篇第 4 节](/deep-learning/controlnet/#4-结构和公式)）、IP-Adapter（见[IP-Adapter 篇第 3 节](/deep-learning/ip-adapter/#3-结构和公式)）之外另一类“控制”思路的起点。
 
 ## 11. 总结
 

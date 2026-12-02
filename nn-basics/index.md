@@ -256,7 +256,7 @@ $$
 
 其中 $$x$$ 是这一层的输入（每行一个 token 或样本）；$$W_a$$、$$W_b$$ 是两个形状相同的权重矩阵，各自把 $$x$$ 映射到隐藏层宽度（这里省略了偏置）；$$\sigma$$ 是激活函数，$$\sigma(xW_b)$$ 就是“阀门”，每个分量决定 $$xW_a$$ 对应分量通过多少；$$\odot$$ 是逐元素相乘。
 
-$$\sigma$$ 取 GELU 就是 **GEGLU**（[Stable Diffusion 第 7.3 节](/deep-learning/stable-diffusion/#73-前馈网络geglu和-basictransformerblock)的前馈网络），取 SiLU 就是 **SwiGLU**（LLaMA 等 LLM，为什么用它、隐藏层宽度怎么取以及完整实现见[Llama 篇第 5 节](/deep-learning/gpt2-to-llama/#5-swiglu)）[[10]](#ref-10)。
+$$\sigma$$ 取 GELU 就是 **GEGLU**（[Stable Diffusion 第 7.3 节](/deep-learning/stable-diffusion/#73-前馈网络geglu和-basictransformerblock)的前馈网络），取 SiLU 就是 **SwiGLU**（LLaMA 等 LLM，为什么用它、隐藏层宽度怎么取以及完整实现见[Llama 篇第 6 节](/deep-learning/gpt2-to-llama/#6-swiglu)）[[10]](#ref-10)。
 
 下面用 NumPy 写出各个激活函数和 SwiGLU，并和 PyTorch 的内置函数对照。NumPy 没有误差函数 erf，所以 GELU 用的是常见的 tanh 近似，它和精确的 $$z\,\Phi(z)$$ 最多相差约 $$4 \times 10^{-4}$$，PyTorch 用 `F.gelu(x, approximate="tanh")` 选择这个近似。
 
@@ -738,7 +738,7 @@ print(nn.init.kaiming_normal_(w, nonlinearity="relu").std().item(),
 - [ControlNet](/deep-learning/controlnet/) 的零卷积：控制分支一开始对冻结的 U-Net 没有任何影响。
 - [LoRA](/deep-learning/lora/) 的 $$B = 0$$：$$\Delta W = BA$$ 一开始为 0。
 
-注意不能把**所有**层都初始化为 0：同一层的神经元（每个输出分量）会得到完全相同的梯度，更新后仍然相同，永远保持一样，相当于整层只有一个神经元，这叫对称性无法打破。随机初始化的作用之一就是让每个神经元一开始各不相同。上面几个例子都只对最后一层置零，前面的层仍是随机初始化，所以梯度可以流动，见 [ControlNet 第 3.4 节](/deep-learning/controlnet/#34-全零的权重为什么还能学)。
+注意不能把**所有**层都初始化为 0：同一层的神经元（每个输出分量）会得到完全相同的梯度，更新后仍然相同，永远保持一样，相当于整层只有一个神经元，这叫对称性无法打破。随机初始化的作用之一就是让每个神经元一开始各不相同。上面几个例子都只对最后一层置零，前面的层仍是随机初始化，所以梯度可以流动，见 [ControlNet 第 4.4 节](/deep-learning/controlnet/#44-全零的权重为什么还能学)。
 
 ## 6. 优化器与学习率
 
@@ -1330,7 +1330,7 @@ $$
 
 **BatchNorm 的 train / eval 差异。** 训练时用当前 batch 的统计量，同时维护一份滑动平均的 `running_mean` / `running_var`；`eval()` 后改用滑动平均值。所以 BatchNorm 在 batch 很小时统计量不准，并且训练和推理的行为不一致。极端情况下每个通道只有一个值参与统计（例如 `BatchNorm1d` 的输入是 `(1, C)`），训练模式会直接报错；`BatchNorm2d` 在 $$B = 1$$ 时还能用 $$H \times W$$ 个值统计，可以运行，但统计量只来自一张图。扩散模型的 batch 往往很小、而且每张图的噪声水平不同，混在一起统计没有意义，所以 U-Net 用不依赖 batch 的 GroupNorm（通常 32 组）。
 
-**RMSNorm** 去掉了减均值这一步，只除以均方根（root mean square；它的动机、数值细节和在 Llama 里的实现见[Llama 篇第 3 节](/deep-learning/gpt2-to-llama/#3-rmsnorm)）：
+**RMSNorm** 去掉了减均值这一步，只除以均方根（root mean square；它的动机、数值细节和在 Llama 里的实现见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rmsnorm)）：
 
 <span id="eq-26"></span>
 

@@ -51,7 +51,7 @@ description: "Multimodal LLMs through LLaVA: why connect a vision encoder to an 
 ### 前置知识
 
 - **ViT 和 CLIP**：ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）；CLIP 用对比学习训练一个图像编码器和一个文本编码器，让配对的图和文的向量靠近。见 [ViT 与 CLIP 篇](/deep-learning/vit-clip/)，特别是[第 3.2 节](/deep-learning/vit-clip/#32-patch-embedding)（patch embedding）和[第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)（对比损失）。
-- **decoder-only LLM**：输入一串 token 的向量，逐个预测下一个 token。见 [LLM 基础第 5 节](/deep-learning/llm-basics/#5-decoder-only-transformer)和[从 GPT-2 到 Llama 第 2 节](/deep-learning/gpt2-to-llama/#2-整体结构)。本文实验里的 LLM 就是那篇的小 Llama。
+- **decoder-only LLM**：输入一串 token 的向量，逐个预测下一个 token。见 [LLM 基础第 5 节](/deep-learning/llm-basics/#5-decoder-only-transformer)和[从 GPT-2 到 Llama 第 3 节](/deep-learning/gpt2-to-llama/#3-整体结构)。本文实验里的 LLM 就是那篇的小 Llama。
 - **词向量（embedding）**：LLM 的第一步是查表，把每个 token id 换成一个 $$d$$ 维向量，见[GPT-2 从零实现第 6.1 节](/deep-learning/gpt2-from-scratch/#61-embedding权重共享和前向)。LLM 后面的所有层只看这些向量，不看 id。这一点是 LLaVA 能成立的关键。
 - **SFT 和“只在回答上算损失”**：把对话格式的数据拿来继续训练，损失只算在回答部分，见 [SFT 和 DPO 篇第 4.1 节](/deep-learning/sft-dpo/#41-只在回答上算损失)。LLaVA 的第二阶段就是带图片的 SFT。
 
@@ -387,7 +387,7 @@ LLaVA 的关键观察是：**可以把图片用文字表示出来，交给只能
 
 每个视觉 token 在 LLM 里和文字 token 一样，每一层都要参与注意力和 FFN 的计算：
 
-- **计算量和显存。** LLM 的计算量和序列长度成正比，注意力部分和长度的平方成正比；推理时每个 token 都要存 KV Cache（见[从 GPT-2 到 Llama 第 6.1 节](/deep-learning/gpt2-to-llama/#61-kv-cache生成时不重复计算)）。576 个视觉 token 比一个普通问题长 10 倍以上，图像几乎决定了推理的成本。
+- **计算量和显存。** LLM 的计算量和序列长度成正比，注意力部分和长度的平方成正比；推理时每个 token 都要存 KV Cache（见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)）。576 个视觉 token 比一个普通问题长 10 倍以上，图像几乎决定了推理的成本。
 - **上下文长度。** 多张图片、视频（每帧一张图）会迅速占满上下文窗口。
 
 但 token 少了，细节就丢了：OCR、图表、小物体都需要高分辨率。所以 token 的数量是一个“细节 vs 成本”的取舍。
@@ -418,7 +418,7 @@ $$
 y = x + \tanh(\alpha)\cdot\operatorname{CrossAttn}(x,\ \text{视觉向量})
 $$
 
-$$\alpha = 0$$ 时新层什么都不做，模型在训练开始时就和原来的 LLM 完全一样，训练过程中逐渐“打开”视觉通路。这和本站[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-零初始化让新模块从什么都不做开始)的零初始化、ControlNet 的零卷积（见[ControlNet 篇第 4.1 节](/deep-learning/controlnet/#41-零卷积)）是同一个思路。
+$$\alpha = 0$$ 时新层什么都不做，模型在训练开始时就和原来的 LLM 完全一样，训练过程中逐渐“打开”视觉通路。这和本站[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-零初始化让新模块从什么都不做开始)的零初始化、ControlNet 的零卷积（见[ControlNet 篇第 5.1 节](/deep-learning/controlnet/#51-零卷积)）是同一个思路。
 
 图像不占用 LLM 的输入序列，所以对多张图片、视频很高效；它在大规模的图文交错网页数据上训练，能在提示里给几个示例就学会新任务（few-shot）。缺点是要修改 LLM 的结构，训练成本高（最大的模型共 800 亿参数）。
 

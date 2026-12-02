@@ -23,7 +23,7 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 
 [LLM 基础](/deep-learning/llm-basics/)讲了 LLM 的整体图景：预测下一个 token、BPE 分词、decoder-only Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）、解码策略。本文把其中的模型完整写出来。对象选的是 OpenAI 2019 年的 **GPT-2** [[1]](#ref-1)，原因有三：
 
-1. **它是现代 LLM 的骨架。** Llama、Qwen 等模型和它的主体结构相同，只替换了位置编码（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）、归一化、激活函数等几个组件。
+1. **它是现代 LLM 的骨架。** Llama、Qwen 等模型和它的主体结构相同，只替换了位置编码（见[Llama 篇第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)）、归一化、激活函数等几个组件。
 2. **权重是公开的。** 自己的实现可以加载官方权重，逐个数字地检验对不对。
 3. **有很好的复现资料。** Andrej Karpathy 的 nanoGPT [[3]](#ref-3)、build-nanogpt [[4]](#ref-4) 和 llm.c [[5]](#ref-5) 从零复现了 GPT-2，本文的代码结构和训练配方主要参考它们。
 
@@ -328,7 +328,7 @@ class Block(nn.Module):
 
 **Embedding 是查表。** `nn.Embedding(V, d)` 就是一个 $$V \times d$$ 的矩阵，输入 token id $$j$$，输出第 $$j$$ 行（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-embedding)）。它等价于“one-hot 向量乘以矩阵”，但不需要真的构造 $$V$$ 维的 one-hot。这个矩阵是可训练的参数：训练之后，用法相近的 token 会得到相近的行向量。
 
-**位置 embedding。** 注意力对输入的顺序不敏感：把序列打乱，每个位置得到的加权平均不变（只是跟着换位置）。所以必须把“第几个位置”的信息加进去。原始 Transformer 用固定的正余弦函数；GPT-2 更简单，为 1024 个位置各学一个向量 `wpe`，和 token embedding 相加。代价是长度不能超过 1024，也不能外推到更长的序列；后来的 Llama 改用 RoPE 解决这个问题（[从 GPT-2 到 Llama 第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）。
+**位置 embedding。** 注意力对输入的顺序不敏感：把序列打乱，每个位置得到的加权平均不变（只是跟着换位置）。所以必须把“第几个位置”的信息加进去。原始 Transformer 用固定的正余弦函数；GPT-2 更简单，为 1024 个位置各学一个向量 `wpe`，和 token embedding 相加。代价是长度不能超过 1024，也不能外推到更长的序列；后来的 Llama 改用 RoPE 解决这个问题（[从 GPT-2 到 Llama 第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)）。
 
 **为什么输入和输出可以共享一个矩阵。** 输入时，embedding 把 token 映射成向量；输出时，LM head 给每个 token 打分，分数是隐藏向量和该 token 那一行的内积。两者需要的都是“token 的语义向量”：意思相近的 token，输入时应该得到相近的向量，输出时也应该在相似的上下文里得到相近的分数。共享之后参数少了 3860 万，而且低频 token 的输入向量也能从输出端得到梯度。
 
@@ -756,7 +756,7 @@ def generate(self, idx, max_new_tokens, temperature=1.0, top_k=None, top_p=None)
     return idx
 ```
 
-各个解码策略的含义见 [LLM 基础第 6 节](/deep-learning/llm-basics/#6-生成解码策略)。这个实现每步都把整段前文重新算一遍，生成 $$n$$ 个 token 的计算量是 $$O(n^2)$$ 次 token 前向；实际系统用 KV Cache 把前文的 K、V 存起来，每步只算新 token，实现见[从 GPT-2 到 Llama 第 6.1 节](/deep-learning/gpt2-to-llama/#61-kv-cache生成时不重复计算)。
+各个解码策略的含义见 [LLM 基础第 6 节](/deep-learning/llm-basics/#6-生成解码策略)。这个实现每步都把整段前文重新算一遍，生成 $$n$$ 个 token 的计算量是 $$O(n^2)$$ 次 token 前向；实际系统用 KV Cache 把前文的 K、V 存起来，每步只算新 token，实现见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)。
 
 ## 11. 加载官方权重
 

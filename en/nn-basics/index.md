@@ -257,7 +257,7 @@ $$
 
 Here $$x$$ is the input of this layer (one token or sample per row); $$W_a$$ and $$W_b$$ are two weight matrices of the same shape, each mapping $$x$$ to the hidden width (biases are omitted here); $$\sigma$$ is an activation function, and $$\sigma(xW_b)$$ is the "valve", where each component decides how much of the corresponding component of $$xW_a$$ passes; $$\odot$$ is the elementwise product.
 
-With GELU as $$\sigma$$ we get **GEGLU** (the feed-forward network in [the Stable Diffusion post, Section 7.3](/deep-learning/en/stable-diffusion/#73-feed-forward-network-geglu-and-basictransformerblock)), and with SiLU we get **SwiGLU** (LLMs such as LLaMA; why it is used, how to choose the hidden width and a full implementation are in [the Llama post, Section 5](/deep-learning/gpt2-to-llama/#5-swiglu)) [[10]](#ref-10).
+With GELU as $$\sigma$$ we get **GEGLU** (the feed-forward network in [the Stable Diffusion post, Section 7.3](/deep-learning/en/stable-diffusion/#73-feed-forward-network-geglu-and-basictransformerblock)), and with SiLU we get **SwiGLU** (LLMs such as LLaMA; why it is used, how to choose the hidden width and a full implementation are in [the Llama post, Section 6](/deep-learning/gpt2-to-llama/#6-swiglu)) [[10]](#ref-10).
 
 Below we write each activation function and SwiGLU in NumPy and compare them with the PyTorch built-ins. NumPy has no error function erf, so GELU uses the common tanh approximation, which differs from the exact $$z\,\Phi(z)$$ by at most about $$4 \times 10^{-4}$$; PyTorch selects this approximation with `F.gelu(x, approximate="tanh")`.
 
@@ -739,7 +739,7 @@ When adding a new branch to a network that has already been trained, we often **
 - The zero convolution in [the ControlNet post](/deep-learning/controlnet/): at the start, the control branch has no effect at all on the frozen U-Net.
 - $$B = 0$$ in [the LoRA post](/deep-learning/lora/): $$\Delta W = BA$$ is 0 at the start.
 
-Note that we cannot initialize **all** layers to 0: the neurons of the same layer (each output component) would get exactly the same gradient, stay the same after the update, and remain identical forever, so the whole layer is equivalent to a single neuron; this is called the failure to break symmetry. One role of random initialization is to make every neuron different at the start. The examples above zero only the last layer, while the earlier layers are still randomly initialized, so gradients can flow; see [the ControlNet post, Section 3.4](/deep-learning/controlnet/#34-全零的权重为什么还能学).
+Note that we cannot initialize **all** layers to 0: the neurons of the same layer (each output component) would get exactly the same gradient, stay the same after the update, and remain identical forever, so the whole layer is equivalent to a single neuron; this is called the failure to break symmetry. One role of random initialization is to make every neuron different at the start. The examples above zero only the last layer, while the earlier layers are still randomly initialized, so gradients can flow; see [the ControlNet post, Section 4.4](/deep-learning/controlnet/#44-全零的权重为什么还能学).
 
 ## 6. Optimizers and learning rates
 
@@ -1333,7 +1333,7 @@ The interactive figure below draws the "statistics range" column of the table, a
 
 **The train / eval difference of BatchNorm.** During training it uses the statistics of the current batch and also maintains a moving average `running_mean` / `running_var`; after `eval()` it uses the moving-average values instead. So BatchNorm has inaccurate statistics when the batch is very small, and its behavior in training and inference is inconsistent. In the extreme case where only a single value per channel takes part in the statistics (for example when the input of `BatchNorm1d` is `(1, C)`), training mode raises an error directly; `BatchNorm2d` with $$B = 1$$ can still use $$H \times W$$ values for the statistics and can run, but the statistics come from a single image. The batches of diffusion models are often small, and every image has a different noise level, so mixing them for statistics is meaningless; this is why the U-Net uses GroupNorm (usually with 32 groups), which does not depend on the batch.
 
-**RMSNorm** drops the step of subtracting the mean and divides only by the root mean square (for its motivation, numerical details and implementation in Llama see [the Llama post, Section 3](/deep-learning/gpt2-to-llama/#3-rmsnorm)):
+**RMSNorm** drops the step of subtracting the mean and divides only by the root mean square (for its motivation, numerical details and implementation in Llama see [the Llama post, Section 4](/deep-learning/gpt2-to-llama/#4-rmsnorm)):
 
 <span id="eq-26"></span>
 

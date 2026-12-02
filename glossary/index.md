@@ -42,13 +42,13 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **GELU** | Gaussian Error Linear Unit | ReLU 的平滑版本，Transformer 里最常用的激活函数。 | [神经网络基础 · 2.3 常用激活函数](/deep-learning/nn-basics/#23-常用激活函数) |
 | **SiLU** | Sigmoid Linear Unit (Swish) | z·sigmoid(z)，平滑的激活函数，扩散模型的 U-Net 和 Llama 的 MLP 都用它。 | [神经网络基础 · 2.3 常用激活函数](/deep-learning/nn-basics/#23-常用激活函数) |
 | **GEGLU** | GELU-gated linear unit | 用 GELU 做门的门控 MLP，Stable Diffusion 的前馈层用它。 | [Stable Diffusion 拆解 · 7.3 前馈网络（GEGLU）和 BasicTransformerBlock](/deep-learning/stable-diffusion/#73-前馈网络geglu和-basictransformerblock)<br>另见 [神经网络基础 · 2.3 常用激活函数](/deep-learning/nn-basics/#23-常用激活函数) |
-| **SwiGLU** | Swish-gated linear unit | 用 SiLU 做门的门控 MLP，Llama 等现代 LLM 的标准 MLP。 | [从 GPT-2 到 Llama · 5. SwiGLU](/deep-learning/gpt2-to-llama/#5-swiglu)<br>另见 [神经网络基础 · 2.3 常用激活函数](/deep-learning/nn-basics/#23-常用激活函数) |
+| **SwiGLU** | Swish-gated linear unit | 用 SiLU 做门的门控 MLP，Llama 等现代 LLM 的标准 MLP。 | [从 GPT-2 到 Llama · 6. SwiGLU](/deep-learning/gpt2-to-llama/#6-swiglu)<br>另见 [神经网络基础 · 2.3 常用激活函数](/deep-learning/nn-basics/#23-常用激活函数) |
 | **softmax** |  | 把一组实数变成和为 1 的概率。 | [神经网络基础 · 3.1 logits 与 softmax](/deep-learning/nn-basics/#31-logits-与-softmax) |
 | **logits** |  | softmax 之前的原始分数。 | [神经网络基础 · 3.1 logits 与 softmax](/deep-learning/nn-basics/#31-logits-与-softmax) |
 | **autograd** | automatic differentiation | 按链式法则自动计算梯度。 | [神经网络基础 · 4. 反向传播与 autograd](/deep-learning/nn-basics/#4-反向传播与-autograd)<br>另见 [GPT-2 从零实现 · 13. 手写反向传播：不用 autograd 训练 GPT](/deep-learning/gpt2-from-scratch/#13-手写反向传播不用-autograd-训练-gpt) |
 | **梯度检查** | gradient check | 用有限差分或另一套实现核对手写梯度是否正确。 | [神经网络基础 · 4.1 计算图和链式法则](/deep-learning/nn-basics/#41-计算图和链式法则)<br>另见 [GPT-2 从零实现 · 13.8 拼成整个 GPT，和 autograd 对照](/deep-learning/gpt2-from-scratch/#138-拼成整个-gpt和-autograd-对照) |
 | **向量-雅可比积** | vector-Jacobian product | 上游梯度乘以雅可比矩阵；反向传播每一层只算这个乘积，不构造雅可比本身。 | [GPT-2 从零实现 · 13.2 每一层的接口：前向存缓存，反向收梯度](/deep-learning/gpt2-from-scratch/#132-每一层的接口前向存缓存反向收梯度) |
-| **零初始化** | zero initialization | 把新加模块的最后一层初始化为 0，让它一开始什么都不做。 | [神经网络基础 · 5.2 零初始化：让新模块从“什么都不做”开始](/deep-learning/nn-basics/#52-零初始化让新模块从什么都不做开始)<br>另见 [ControlNet · 3.3 为什么要零初始化](/deep-learning/controlnet/#33-为什么要零初始化)；[DiT · 5.4 adaLN-Zero：每个 block 从恒等映射开始](/deep-learning/dit/#54-adaln-zero每个-block-从恒等映射开始) |
+| **零初始化** | zero initialization | 把新加模块的最后一层初始化为 0，让它一开始什么都不做。 | [神经网络基础 · 5.2 零初始化：让新模块从“什么都不做”开始](/deep-learning/nn-basics/#52-零初始化让新模块从什么都不做开始)<br>另见 [ControlNet · 4.3 为什么要零初始化](/deep-learning/controlnet/#43-为什么要零初始化)；[DiT · 5.4 adaLN-Zero：每个 block 从恒等映射开始](/deep-learning/dit/#54-adaln-zero每个-block-从恒等映射开始) |
 | **交叉熵** | cross-entropy | 真实类别的负对数概率，分类和语言模型的标准损失。 | [神经网络基础 · 3.2 交叉熵与 one-hot](/deep-learning/nn-basics/#32-交叉熵与-one-hot) |
 | **梯度消失** | vanishing gradients | 梯度在深层网络里逐层连乘后变得极小，前面的层几乎学不动；反过来变得极大叫梯度爆炸。 | [神经网络基础 · 4.3 梯度消失与爆炸](/deep-learning/nn-basics/#43-梯度消失与爆炸) |
 | **Kaiming 初始化** | Kaiming (He) initialization | 按输入维度设定权重方差，让每层输出的方差保持不变。 | [神经网络基础 · 5.1 为什么方差很重要](/deep-learning/nn-basics/#51-为什么方差很重要) |
@@ -65,7 +65,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **BatchNorm** | batch normalization | 在 batch 维上做归一化。 | [神经网络基础 · 10.1 四种归一化](/deep-learning/nn-basics/#101-四种归一化) |
 | **LayerNorm** | layer normalization | 对每个样本的特征维减均值、除以标准差，Transformer 的标准归一化。 | [神经网络基础 · 10.1 四种归一化](/deep-learning/nn-basics/#101-四种归一化) |
 | **GroupNorm** | group normalization | 把通道分组后在组内归一化，U-Net 常用。 | [神经网络基础 · 10.1 四种归一化](/deep-learning/nn-basics/#101-四种归一化) |
-| **RMSNorm** | root mean square normalization | LayerNorm 去掉减均值和偏置，只除以均方根。 | [从 GPT-2 到 Llama · 3. RMSNorm](/deep-learning/gpt2-to-llama/#3-rmsnorm)<br>另见 [神经网络基础 · 10.1 四种归一化](/deep-learning/nn-basics/#101-四种归一化) |
+| **RMSNorm** | root mean square normalization | LayerNorm 去掉减均值和偏置，只除以均方根。 | [从 GPT-2 到 Llama · 4. RMSNorm](/deep-learning/gpt2-to-llama/#4-rmsnorm)<br>另见 [神经网络基础 · 10.1 四种归一化](/deep-learning/nn-basics/#101-四种归一化) |
 | **adaLN** | adaptive layer normalization | 用条件（时间步、类别）预测归一化后的缩放和平移。 | [DiT · 5.3 adaLN：让条件控制每一层的归一化](/deep-learning/dit/#53-adaln让条件控制每一层的归一化)<br>另见 [神经网络基础 · 10.2 条件归一化](/deep-learning/nn-basics/#102-条件归一化) |
 | **自编码器** | autoencoder | 把输入压缩成低维编码再重建的网络。 | [神经网络基础 · 11.1 AutoEncoder](/deep-learning/nn-basics/#111-autoencoder) |
 | **U-Net** |  | 带跳跃连接的编码器-解码器卷积网络，扩散模型的经典去噪网络。 | [神经网络基础 · 11.2 U-Net](/deep-learning/nn-basics/#112-u-net)<br>另见 [DDPM 从零实现 · 6. 噪声预测网络](/deep-learning/ddpm-from-scratch/#6-噪声预测网络)；[Stable Diffusion 拆解 · 6. U-Net：带时间和文本条件的去噪网络](/deep-learning/stable-diffusion/#6-u-net带时间和文本条件的去噪网络) |
@@ -105,9 +105,9 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **adaLN-Zero** | adaLN with zero-initialized gates | adaLN 加上初始化为零的门控，让每个 block 从恒等映射开始。 | [DiT · 5.4 adaLN-Zero：每个 block 从恒等映射开始](/deep-learning/dit/#54-adaln-zero每个-block-从恒等映射开始) |
 | **LoRA** | low-rank adaptation | 冻结原权重，只训练一个低秩增量 BA 的微调方法。 | [LoRA · 4. LoRA 的公式](/deep-learning/lora/#4-lora-的公式) |
 | **DreamBooth** |  | 用几张图把特定人物或物体绑定到一个稀有词上的微调方法。 | [LoRA · 8.1 DreamBooth 的做法](/deep-learning/lora/#81-dreambooth-的做法) |
-| **ControlNet** |  | 复制编码器、用零卷积接回 U-Net，用边缘、姿态等图控制生成。 | [ControlNet · 3. 结构和公式](/deep-learning/controlnet/#3-结构和公式) |
-| **零卷积** | zero convolution | 权重和偏置都初始化为 0 的 1×1 卷积。 | [ControlNet · 4.1 零卷积](/deep-learning/controlnet/#41-零卷积) |
-| **T2I-Adapter** | text-to-image adapter | 用一个小网络把控制图变成多尺度特征，加到 U-Net 编码器上。 | [T2I-Adapter · 3. 结构和公式](/deep-learning/t2i-adapter/#3-结构和公式) |
+| **ControlNet** |  | 复制编码器、用零卷积接回 U-Net，用边缘、姿态等图控制生成。 | [ControlNet · 4. 结构和公式](/deep-learning/controlnet/#4-结构和公式) |
+| **零卷积** | zero convolution | 权重和偏置都初始化为 0 的 1×1 卷积。 | [ControlNet · 5.1 零卷积](/deep-learning/controlnet/#51-零卷积) |
+| **T2I-Adapter** | text-to-image adapter | 用一个小网络把控制图变成多尺度特征，加到 U-Net 编码器上。 | [T2I-Adapter · 4. 结构和公式](/deep-learning/t2i-adapter/#4-结构和公式) |
 | **IP-Adapter** | image prompt adapter | 用解耦的 cross-attention 把参考图像的 CLIP 特征注入 U-Net。 | [IP-Adapter · 3. 结构和公式](/deep-learning/ip-adapter/#3-结构和公式) |
 | **一致性模型** | consistency model | 学习把轨迹上任意一点直接映射到终点，一步或几步生成。 | [一致性模型 · 2. 一致性模型](/deep-learning/consistency-models/#2-一致性模型) |
 | **LCM** | latent consistency model | 把一致性蒸馏用到 Stable Diffusion 的 latent 空间，4 步左右出图。 | [一致性模型 · 5. LCM：把一致性蒸馏用到 Stable Diffusion](/deep-learning/consistency-models/#5-lcm把一致性蒸馏用到-stable-diffusion) |
@@ -164,9 +164,9 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **思维链** | chain of thought | 回答之前先写出的中间推理步骤；推理模型的回答里通常很长。 | [推理模型的强化学习 · 推理模型和可验证的奖励](/deep-learning/grpo/#推理模型和可验证的奖励)<br>另见 [推理模型的强化学习 · 7. 实验二：学会分步推理](/deep-learning/grpo/#7-实验二学会分步推理) |
 | **权重共享** | weight tying | 输入 embedding 和输出层用同一个矩阵。 | [GPT-2 从零实现 · 6.1 Embedding、权重共享和前向](/deep-learning/gpt2-from-scratch/#61-embedding权重共享和前向) |
 | **pre-LN** | pre-layer normalization | 归一化放在子层之前、残差流本身不归一化的 block 结构。 | [GPT-2 从零实现 · 5.2 Block：pre-LN 和残差流](/deep-learning/gpt2-from-scratch/#52-blockpre-ln-和残差流) |
-| **位置编码** | positional encoding | 给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。 | [Transformer · 3.2.2 位置编码](/deep-learning/transformer-study/#322-位置编码)<br>另见 [ViT 与 CLIP · 3.4 位置编码](/deep-learning/vit-clip/#34-位置编码)；[DiT · 4.2 二维 sin-cos 位置编码](/deep-learning/dit/#42-二维-sin-cos-位置编码)；[NeRF · 5. 位置编码](/deep-learning/nerf/#5-位置编码)；[从 GPT-2 到 Llama · 4. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码) |
-| **RoPE** | rotary position embedding | 按位置旋转 Q 和 K，让注意力分数只依赖相对位置。 | [从 GPT-2 到 Llama · 4. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码) |
-| **GQA** | grouped-query attention | 几个查询头共用一组 K、V，缩小 KV Cache。 | [从 GPT-2 到 Llama · 6.2 MHA、MQA、GQA](/deep-learning/gpt2-to-llama/#62-mhamqagqa)<br>另见 [高效推理 · 2.3 KV Cache 的显存，以及 MQA、GQA、MLA](/deep-learning/efficient-inference/#23-kv-cache-的显存以及-mqagqamla) |
+| **位置编码** | positional encoding | 给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。 | [Transformer · 3.2.2 位置编码](/deep-learning/transformer-study/#322-位置编码)<br>另见 [ViT 与 CLIP · 3.4 位置编码](/deep-learning/vit-clip/#34-位置编码)；[DiT · 4.2 二维 sin-cos 位置编码](/deep-learning/dit/#42-二维-sin-cos-位置编码)；[NeRF · 5. 位置编码](/deep-learning/nerf/#5-位置编码)；[从 GPT-2 到 Llama · 5. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码) |
+| **RoPE** | rotary position embedding | 按位置旋转 Q 和 K，让注意力分数只依赖相对位置。 | [从 GPT-2 到 Llama · 5. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码) |
+| **GQA** | grouped-query attention | 几个查询头共用一组 K、V，缩小 KV Cache。 | [从 GPT-2 到 Llama · 7.2 MHA、MQA、GQA](/deep-learning/gpt2-to-llama/#72-mhamqagqa)<br>另见 [高效推理 · 2.3 KV Cache 的显存，以及 MQA、GQA、MLA](/deep-learning/efficient-inference/#23-kv-cache-的显存以及-mqagqamla) |
 
 ## 三维视觉
 
@@ -241,8 +241,8 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **FSDP** | Fully Sharded Data Parallel | 把参数、梯度和优化器状态切到多张卡上的数据并行。 | [大规模训练 · 5. ZeRO 和 FSDP：把模型状态切开](/deep-learning/large-scale-training/#5-zero-和-fsdp把模型状态切开) |
 | **张量并行** | tensor parallelism | 把一层的矩阵切到多张卡上。 | [大规模训练 · 6. 张量并行](/deep-learning/large-scale-training/#6-张量并行) |
 | **流水线并行** | pipeline parallelism | 把不同的层放到不同的卡上。 | [大规模训练 · 7. 流水线并行](/deep-learning/large-scale-training/#7-流水线并行) |
-| **KV Cache** | key-value cache | 生成时缓存已算过的 K、V，每步只算新 token。 | [高效推理 · 2. KV Cache](/deep-learning/efficient-inference/#2-kv-cache)<br>另见 [从 GPT-2 到 Llama · 6.1 KV Cache：生成时不重复计算](/deep-learning/gpt2-to-llama/#61-kv-cache生成时不重复计算) |
-| **prefill** |  | 生成的两个阶段：prefill 一次处理整个提示，decode 每步生成一个 token。 | [高效推理 · 2.1 为什么要缓存](/deep-learning/efficient-inference/#21-为什么要缓存)<br>另见 [从 GPT-2 到 Llama · 6.1 KV Cache：生成时不重复计算](/deep-learning/gpt2-to-llama/#61-kv-cache生成时不重复计算) |
+| **KV Cache** | key-value cache | 生成时缓存已算过的 K、V，每步只算新 token。 | [高效推理 · 2. KV Cache](/deep-learning/efficient-inference/#2-kv-cache)<br>另见 [从 GPT-2 到 Llama · 7.1 KV Cache：生成时不重复计算](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算) |
+| **prefill** |  | 生成的两个阶段：prefill 一次处理整个提示，decode 每步生成一个 token。 | [高效推理 · 2.1 为什么要缓存](/deep-learning/efficient-inference/#21-为什么要缓存)<br>另见 [从 GPT-2 到 Llama · 7.1 KV Cache：生成时不重复计算](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算) |
 | **FlashAttention** |  | 分块计算注意力、不把 T×T 矩阵写回显存的算法。 | [高效推理 · 3. FlashAttention](/deep-learning/efficient-inference/#3-flashattention) |
 | **连续批处理** | continuous batching | 每生成一步就把完成的请求换成新请求，让 GPU 始终满载。 | [高效推理 · 4.2 静态批处理和连续批处理](/deep-learning/efficient-inference/#42-静态批处理和连续批处理) |
 | **PagedAttention** |  | 像操作系统分页一样管理 KV Cache 的显存。 | [高效推理 · 4.3 PagedAttention](/deep-learning/efficient-inference/#43-pagedattention) |

@@ -339,7 +339,7 @@ def get_2d_sincos_pos_embed(D, grid_size):
 > **易错点**
 >
 > 1. **编码和 token 的顺序要一致。** 卷积输出 `flatten(2)` 后 token 按行优先排列（先第 0 行的所有列），`meshgrid(..., indexing="xy")` 得到的网格也是行优先，第 $$k$$ 个 token 位于第 $$\lfloor k / (I/p) \rfloor$$ 行、第 $$k \bmod (I/p)$$ 列。换成 `indexing="ij"` 会把行列对调。
-> 2. **可学习位置编码不能直接换分辨率；固定编码可以直接重算。** 可学习的编码和训练时的网格大小绑定，换分辨率要插值（见[ViT 和 CLIP 篇第 3.4 节](/deep-learning/vit-clip/#34-位置编码)）；DiT 用固定编码的好处之一是换分辨率时只需按新网格重新计算这张表；后来的 SD3、FLUX 改用 RoPE（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）或可插值的编码来支持多种分辨率和长宽比。
+> 2. **可学习位置编码不能直接换分辨率；固定编码可以直接重算。** 可学习的编码和训练时的网格大小绑定，换分辨率要插值（见[ViT 和 CLIP 篇第 3.4 节](/deep-learning/vit-clip/#34-位置编码)）；DiT 用固定编码的好处之一是换分辨率时只需按新网格重新计算这张表；后来的 SD3、FLUX 改用 RoPE（见[Llama 篇第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)）或可插值的编码来支持多种分辨率和长宽比。
 
 ## 5. 条件注入
 

@@ -500,7 +500,7 @@ print((t >= 500).float().mean())                                 # 约 0.79；�
 
 ## 7. 实验：在 FashionMNIST 上训练一个 Canny adapter
 
-用和 [ControlNet 篇第 5 节](/deep-learning/controlnet/#5-实验在-fashionmnist-上训练一个-canny-controlnet)**完全相同**的设置，只把 ControlNet 分支换成 T2I-Adapter，这样两者可以直接比：
+用和 [ControlNet 篇第 6 节](/deep-learning/controlnet/#6-实验在-fashionmnist-上训练一个-canny-controlnet)**完全相同**的设置，只把 ControlNet 分支换成 T2I-Adapter，这样两者可以直接比：
 
 - 冻结的 base：DDPM 篇里训练好的类别条件 Tiny U-Net（FashionMNIST，$$T = 300$$，基础通道 48，46 万参数），它有两个分辨率（$$28 \times 28$$ 和 $$14 \times 14$$）；
 - 条件：OpenCV Canny（阈值 50/150）提取的边缘图；
@@ -562,7 +562,7 @@ def tiny_unet_forward_with_adapter(unet, x_t, t, labels, feats, scale=1.0):
 | 2000 步 F1 | 0.849 | 0.820 |
 | 生成 64 张、DDIM 20 步（CPU） | 1.90 s | 1.45 s |
 
-（F1 都在 64 张评估图上算；不受控的水平是 0.64；只跑冻结 base 是 1.21 s。ControlNet 一列和 [ControlNet 篇第 5 节](/deep-learning/controlnet/#5-实验在-fashionmnist-上训练一个-canny-controlnet)是同一次训练。）
+（F1 都在 64 张评估图上算；不受控的水平是 0.64；只跑冻结 base 是 1.21 s。ControlNet 一列和 [ControlNet 篇第 6 节](/deep-learning/controlnet/#6-实验在-fashionmnist-上训练一个-canny-controlnet)是同一次训练。）
 
 - **起步方式完全不同。** ControlNet 前 250 步 F1 不动（零卷积，输出就是 base），约 300 步开始突然上升；adapter 没有零初始化，第 0 步就已经改变了输出，F1 从第一步开始涨，前 500 步一直领先。但第 0 步的样本也说明了代价：普通初始化的 adapter 一开始会把生成结果打乱（上图第二行）。
 - **最终精度 ControlNet 更高。** 600 步以后 ControlNet 反超，2000 步时 0.849 对 0.820。从样本看，adapter 对鞋、上衣的轮廓跟得不错，但第 3 列的长裤没能画成裤子，ControlNet 画对了（第 4 列两者都没画好）。这和论文、社区的经验一致：T2I-Adapter 控制得住大结构，细节精度不如 ControlNet。原因也很直接：adapter 不知道当前的 $$z_t$$ 和 $$t$$，只能给所有时间步同一份特征。
@@ -653,7 +653,7 @@ out = pipe(
 
 ### 8.3 自己写训练一步
 
-和 [ControlNet 篇第 8.2 节](/deep-learning/controlnet/#82-训练一步)的训练一步相比，有三处不同：adapter 不吃 $$z_t$$ 和 $$t$$；时间步用三次方采样；特征通过 `down_intrablock_additional_residuals` 传给 U-Net。
+和 [ControlNet 篇第 9.2 节](/deep-learning/controlnet/#92-训练一步)的训练一步相比，有三处不同：adapter 不吃 $$z_t$$ 和 $$t$$；时间步用三次方采样；特征通过 `down_intrablock_additional_residuals` 传给 U-Net。
 
 ```python
 import torch

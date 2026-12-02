@@ -138,7 +138,7 @@ description: "How large models are trained on hundreds or thousands of GPUs, sta
 
 ### 数值示例：一个 7B 模型
 
-以 Llama 结构的 7B 模型为例（$$L = 32$$ 层，隐藏维度 $$h = 4096$$，32 个头，序列长度 4096），用 bf16 混合精度和 Adam 训练。激活值一行用的是 Korthikanti 等人针对 GPT 结构（GeLU MLP、带 dropout）推出的公式 [[7]](#ref-7)，Llama 的 SwiGLU（见[Llama 篇第 5 节](/deep-learning/gpt2-to-llama/#5-swiglu)）、RMSNorm（见[Llama 篇第 3 节](/deep-learning/gpt2-to-llama/#3-rmsnorm)）、没有 dropout（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-dropout)）会让常数项有所不同，所以只是近似：
+以 Llama 结构的 7B 模型为例（$$L = 32$$ 层，隐藏维度 $$h = 4096$$，32 个头，序列长度 4096），用 bf16 混合精度和 Adam 训练。激活值一行用的是 Korthikanti 等人针对 GPT 结构（GeLU MLP、带 dropout）推出的公式 [[7]](#ref-7)，Llama 的 SwiGLU（见[Llama 篇第 6 节](/deep-learning/gpt2-to-llama/#6-swiglu)）、RMSNorm（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rmsnorm)）、没有 dropout（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-dropout)）会让常数项有所不同，所以只是近似：
 
 | 项目 | 显存 | 计算方法 |
 |---|---|---|

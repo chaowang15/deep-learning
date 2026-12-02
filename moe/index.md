@@ -53,8 +53,8 @@ Mixtral 的参数是 Llama 3 8B 的近 6 倍，每个 token 的计算量却只�
 
 ### 前置知识
 
-- **Llama 的整体结构**：每层是“注意力 + FFN”，都带残差和 RMSNorm，见[从 GPT-2 到 Llama 第 2 节](/deep-learning/gpt2-to-llama/#2-整体结构)。MoE 只替换其中的 FFN，注意力不变。
-- **SwiGLU**：Llama 的 FFN，$$W_{\text{down}}\big(\operatorname{silu}(W_{\text{gate}} x) \odot W_{\text{up}} x\big)$$，见[从 GPT-2 到 Llama 第 5 节](/deep-learning/gpt2-to-llama/#5-swiglu)。本文的每个专家就是一个 SwiGLU。
+- **Llama 的整体结构**：每层是“注意力 + FFN”，都带残差和 RMSNorm，见[从 GPT-2 到 Llama 第 3 节](/deep-learning/gpt2-to-llama/#3-整体结构)。MoE 只替换其中的 FFN，注意力不变。
+- **SwiGLU**：Llama 的 FFN，$$W_{\text{down}}\big(\operatorname{silu}(W_{\text{gate}} x) \odot W_{\text{up}} x\big)$$，见[从 GPT-2 到 Llama 第 6 节](/deep-learning/gpt2-to-llama/#6-swiglu)。本文的每个专家就是一个 SwiGLU。
 - **softmax 和 logits**：见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)。路由网络给每个专家打的分就是 logits。
 - **scaling law**：损失随参数量和数据量按幂律下降，见[LLM 基础第 7 节](/deep-learning/llm-basics/#7-scaling-law模型和数据该多大)。
 - **all-to-all 通信和专家并行**：多卡训练时把专家放在不同卡上，见[大规模训练第 3.1 节](/deep-learning/large-scale-training/#31-集合通信)和[第 7.4 节](/deep-learning/large-scale-training/#74-序列并行和上下文并行)。本文只在第 7 节用到。
@@ -565,7 +565,7 @@ loss = loss + model.aux_loss()          # 所有层的辅助损失之和；balan
 
 ### 6.1 设置
 
-沿用[从 GPT-2 到 Llama 第 8 节](/deep-learning/gpt2-to-llama/#8-实验在-tiny-shakespeare-上从-gpt-2-逐项换成-llama)的设置：Tiny Shakespeare，词表 1024 的 BPE 分词（见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-bpe-的训练)），6 层、$$d = 192$$、6 个头的 Llama（RMSNorm、RoPE、SwiGLU、无偏置），batch $$32 \times 128$$，AdamW（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-从-sgd-到-adamw)），学习率 $$10^{-3}$$，warmup（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-学习率调度)）50 步后余弦下降，训练 600 步，dropout（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-dropout)）0.2。每 100 步在整个验证集上算一次损失，并统计每层每个专家分到的分配比例。
+沿用[从 GPT-2 到 Llama 第 9 节](/deep-learning/gpt2-to-llama/#9-实验在-tiny-shakespeare-上从-gpt-2-逐项换成-llama)的设置：Tiny Shakespeare，词表 1024 的 BPE 分词（见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-bpe-的训练)），6 层、$$d = 192$$、6 个头的 Llama（RMSNorm、RoPE、SwiGLU、无偏置），batch $$32 \times 128$$，AdamW（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-从-sgd-到-adamw)），学习率 $$10^{-3}$$，warmup（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-学习率调度)）50 步后余弦下降，训练 600 步，dropout（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-dropout)）0.2。每 100 步在整个验证集上算一次损失，并统计每层每个专家分到的分配比例。
 
 | 模型 | FFN | 总参数 | 激活参数 |
 |---|---|---|---|
@@ -574,9 +574,9 @@ loss = loss + model.aux_loss()          # 所有层的辅助损失之和；balan
 | MoE 8×256 top-2 | 8 个专家，每个隐藏层 256，选 2 个 | 837 万 | 306 万 |
 | MoE 15×128 top-3 + 1 共享 | 15 个路由专家 + 1 个共享专家，每个隐藏层 128，选 3 个 | 838 万 | 307 万 |
 
-“稠密 512”就是 [Llama 篇第 8.1 节](/deep-learning/gpt2-to-llama/#81-逐项替换)的 Llama 去掉 GQA（6 个头各有自己的 K、V）：那里的最终模型用 GQA，276 万参数、验证损失 3.480；这里不用 GQA，K、V 投影每层多出约 5 万参数，共 305 万，验证损失 3.473，两者在换种子的波动范围内。本文的 MoE 模型同样不用 GQA，和“稠密 512”只差在 FFN 上。
+“稠密 512”就是 [Llama 篇第 9.1 节](/deep-learning/gpt2-to-llama/#91-逐项替换)的 Llama 去掉 GQA（6 个头各有自己的 K、V）：那里的最终模型用 GQA，276 万参数、验证损失 3.480；这里不用 GQA，K、V 投影每层多出约 5 万参数，共 305 万，验证损失 3.473，两者在换种子的波动范围内。本文的 MoE 模型同样不用 GQA，和“稠密 512”只差在 FFN 上。
 
-两个 MoE 每个 token 激活的 FFN 隐藏层都是 512，和“稠密 512”计算量相同；总参数和“稠密 2048”相同。辅助损失的权重 $$\alpha = 0.01$$，偏置的更新速度 $$\gamma = 0.001$$（和 DeepSeek-V3 相同）。每个设置只跑一个种子；在 [Llama 篇](/deep-learning/gpt2-to-llama/#81-逐项替换)的同一套设置下，换种子带来的差别约 0.003。
+两个 MoE 每个 token 激活的 FFN 隐藏层都是 512，和“稠密 512”计算量相同；总参数和“稠密 2048”相同。辅助损失的权重 $$\alpha = 0.01$$，偏置的更新速度 $$\gamma = 0.001$$（和 DeepSeek-V3 相同）。每个设置只跑一个种子；在 [Llama 篇](/deep-learning/gpt2-to-llama/#91-逐项替换)的同一套设置下，换种子带来的差别约 0.003。
 
 ### 6.2 稠密 vs MoE
 
