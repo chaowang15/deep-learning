@@ -69,7 +69,7 @@ This post mainly follows the score SDE paper [[1]](#ref-1) and its predecessor N
 
 - **The forward noising of DDPM** $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ and the "predict the noise" training objective: see [the DDPM post, Section 5](/deep-learning/en/ddpm-from-scratch/#5-forward-noising-the-forward-process), [Section 6](/deep-learning/en/ddpm-from-scratch/#6-the-noise-prediction-network) and [Section 11](/deep-learning/en/ddpm-from-scratch/#11-what-the-network-should-predict-ε-x-or-v).
 - **ODEs and the Euler method**, and "deterministic DDIM is an ODE": see the Background section of [the DDIM post](/deep-learning/en/ddim/), and [Section 6](#6-the-probability-flow-ode) of this post.
-- **Velocity fields, probability paths and the continuity equation**: see [the flow matching post, Section 2](/deep-learning/en/flow-matching/#2-generating-data-with-an-ode) and [Section 3](/deep-learning/en/flow-matching/#3-flow-matching). [Section 6](#6-the-probability-flow-ode) of this post uses the same style of derivation and interprets the velocity field of flow matching as a probability flow ODE.
+- **Velocity fields, probability paths and the continuity equation**: see [the flow matching post, Section 3](/deep-learning/en/flow-matching/#3-generating-data-with-an-ode) and [Section 4](/deep-learning/en/flow-matching/#4-flow-matching). [Section 6](#6-the-probability-flow-ode) of this post uses the same style of derivation and interprets the velocity field of flow matching as a probability flow ODE.
 - **The score function, Langevin sampling, Tweedie's formula, and the basic concepts of ODEs and SDEs**: see [the math foundations post, Section 9](/deep-learning/en/math-foundation/#9-the-score-function) (score, Langevin, Tweedie) and [Section 10](/deep-learning/en/math-foundation/#10-odes-and-numerical-solvers) (ODEs and numerical methods). [Section 1](#1-background) briefly restates the parts used later.
 
 ## 1. Background
@@ -228,7 +228,7 @@ $$
 \tag{2}
 $$
 
-**Why regressing the conditional score learns the marginal score.** The argument is exactly the same as in [the flow matching post, Section 3.3](/deep-learning/en/flow-matching/#33-the-conditional-flow-matching-loss): the optimum of the MSE is the conditional expectation,
+**Why regressing the conditional score learns the marginal score.** The argument is exactly the same as in [the flow matching post, Section 4.3](/deep-learning/en/flow-matching/#43-the-conditional-flow-matching-loss): the optimum of the MSE is the conditional expectation,
 
 $$
 s^*(\tilde x) = \mathbb{E}\Big[-\frac{\epsilon}{\sigma}\ \Big|\ \tilde x\Big]
@@ -489,7 +489,7 @@ This differs from the simplified DDPM loss only in that "$$t$$ is continuous". I
 
 ### 6.1 Same marginal distributions, deterministic trajectories
 
-[The flow matching post, Section 2.2](/deep-learning/en/flow-matching/#22-the-continuity-equation) showed that when particles move along a velocity field $$u_t$$, the change of the distribution satisfies the continuity equation $$\partial_t p_t = -\nabla\cdot(u_t\,p_t)$$. For an SDE, the corresponding equation is the **Fokker–Planck equation**, which has an extra second-derivative term for the diffusion:
+[The flow matching post, Section 3.2](/deep-learning/en/flow-matching/#32-the-continuity-equation) showed that when particles move along a velocity field $$u_t$$, the change of the distribution satisfies the continuity equation $$\partial_t p_t = -\nabla\cdot(u_t\,p_t)$$. For an SDE, the corresponding equation is the **Fokker–Planck equation**, which has an extra second-derivative term for the diffusion:
 
 $$
 \frac{\partial p_t}{\partial t} = -\nabla\cdot\big(f\,p_t\big) + \frac{g^2}{2}\,\Delta p_t
@@ -549,10 +549,10 @@ $$
 \tag{12}
 $$
 
-($$\dot\alpha_t = d\alpha_t/dt$$.) The result is remarkably simple: **the velocity of the probability flow ODE is the velocity $$\dot\alpha_t x_0 + \dot\sigma_t\epsilon$$ of the conditional path $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$, with $$x_0, \epsilon$$ replaced by their posterior estimates.** This is exactly the marginal velocity field of [the flow matching post, Section 3.2](/deep-learning/en/flow-matching/#32-the-marginal-velocity-field-the-conditional-expectation-of-the-conditional-velocity). From it we can read off three known results:
+($$\dot\alpha_t = d\alpha_t/dt$$.) The result is remarkably simple: **the velocity of the probability flow ODE is the velocity $$\dot\alpha_t x_0 + \dot\sigma_t\epsilon$$ of the conditional path $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$, with $$x_0, \epsilon$$ replaced by their posterior estimates.** This is exactly the marginal velocity field of [the flow matching post, Section 4.2](/deep-learning/en/flow-matching/#42-the-marginal-velocity-field-the-conditional-expectation-of-the-conditional-velocity). From it we can read off three known results:
 
 - **Flow matching.** For the straight path $$\alpha_t = 1-t$$, $$\sigma_t = t$$, [Eq. (12)](#eq-12) gives $$dx/dt = \hat\epsilon - \hat x_0 = \hat v$$. The velocity field $$v_\theta$$ trained by flow matching is the probability flow ODE of this path, and its score is $$s_\theta = -\hat\epsilon/t = -(x_t + (1-t)v_\theta)/t$$ (Eq. (8) of the flow matching post).
-- **DDIM.** One DDIM step keeps $$\hat x_0, \hat\epsilon$$ fixed and moves $$(\alpha, \sigma)$$ to the next time; [the DDIM post, Section 5.2](/deep-learning/en/ddim/#52-deterministic-ddim-is-eulers-method-for-an-ode) proved that this is equivalent to solving the same ODE in transformed coordinates. So DDIM is a first-order solver of the VP probability flow ODE, and DDPM and DDIM use the reverse SDE and the probability flow ODE of the same forward SDE.
+- **DDIM.** One DDIM step keeps $$\hat x_0, \hat\epsilon$$ fixed and moves $$(\alpha, \sigma)$$ to the next time; [the DDIM post, Section 4.2](/deep-learning/en/ddim/#42-deterministic-ddim-is-eulers-method-for-an-ode) proved that this is equivalent to solving the same ODE in transformed coordinates. So DDIM is a first-order solver of the VP probability flow ODE, and DDPM and DDIM use the reverse SDE and the probability flow ODE of the same forward SDE.
 - **EDM.** EDM [[5]](#ref-5) takes $$\alpha_t = 1$$, $$\sigma_t = t$$ (equivalent to VE), and [Eq. (12)](#eq-12) becomes $$dx/d\sigma = \hat\epsilon = (x - \hat x_0)/\sigma$$, which is the ODE $$dx/d\sigma = (x - D_\theta(x; \sigma))/\sigma$$ in the EDM paper, where $$D_\theta$$ is the denoiser.
 
 <figure class="ddpm-fig">
@@ -642,7 +642,7 @@ where $$\lVert\cdot\rVert$$ is the average norm over the whole batch, $$a_i = 1$
 
 - Predictor only, no corrector: this is DDPM-style reverse SDE sampling;
 - Corrector only, no predictor: this is the annealed Langevin of NCSN;
-- Both: two network calls per step; the original paper obtained the best FID of the time on the VE SDE (see [the evaluation metrics post, Section 4](/deep-learning/en/metrics/#4-fid)).
+- Both: two network calls per step; the original paper obtained the best FID of the time on the VE SDE (see [the evaluation metrics post, Section 5](/deep-learning/en/metrics/#5-fid)).
 
 ### 7.3 The probability flow ODE: general ODE solvers
 

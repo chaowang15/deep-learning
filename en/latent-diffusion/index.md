@@ -527,7 +527,7 @@ The larger $$f$$ is, the smaller the latent and the cheaper the diffusion; but t
 
 - **$$f = 1, 2$$ train slowly**: most of the perceptual compression is still left to the diffusion model, and compute is spent on pixel-level details.
 - **$$f = 32$$ stalls in quality**: stage 1 compresses too aggressively, the details are lost inside the autoencoder, and no diffusion model can recover them.
-- **$$f = 4 \sim 16$$ gives the best balance between efficiency and quality**; after 2 million training steps, the FID (see [the evaluation metrics post, Section 4](/deep-learning/en/metrics/#4-fid)) of $$f = 8$$ is 38 lower than that of pixel space ($$f = 1$$).
+- **$$f = 4 \sim 16$$ gives the best balance between efficiency and quality**; after 2 million training steps, the FID (see [the evaluation metrics post, Section 5](/deep-learning/en/metrics/#5-fid)) of $$f = 8$$ is 38 lower than that of pixel space ($$f = 1$$).
 - Conclusion: **$$f = 4$$ and $$f = 8$$** are the best choices. SD chose $$f = 8$$ with 4 channels.
 
 The number of latent channels $$c$$ should be chosen together with $$f$$: the larger $$f$$ is, the more information each position has to carry, so more channels are needed (in the paper, $$f = 4$$ goes with 3 channels, $$f = 8$$ with 4 channels, $$f = 16$$ with 8 or 16 channels, and so on).
@@ -570,7 +570,7 @@ $$
 \mathcal{L}_{\text{LDM}} = \mathbb{E}_{\mathcal{E}(x), y, \epsilon, t}\Big[ \big\| \epsilon - \epsilon_\theta\big(z_t, t, \tau_\theta(y)\big) \big\|_2^2 \Big]
 $$
 
-The noise schedule (see [the DDPM post, Section 4](/deep-learning/en/ddpm-from-scratch/#4-noise-schedule)), time step sampling, CFG (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg)) and the DDPM/DDIM samplers (see [the DDIM post, Section 4](/deep-learning/en/ddim/#4-constructing-a-reverse-process-that-can-skip-steps)) are all carried over unchanged. At the code level only four things change:
+The noise schedule (see [the DDPM post, Section 4](/deep-learning/en/ddpm-from-scratch/#4-noise-schedule)), time step sampling, CFG (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg)) and the DDPM/DDIM samplers (see [the DDIM post, Section 3](/deep-learning/en/ddim/#3-constructing-a-reverse-process-that-can-skip-steps)) are all carried over unchanged. At the code level only four things change:
 
 1. Before training (or during training, without gradients), use the encoder to get $$z_0$$.
 2. The input and output channels of the U-Net are the number of latent channels (for example 4), not the 3 of RGB.
@@ -801,7 +801,7 @@ Stable Diffusion 1.x is the scaled-up version of the text-to-image LDM built by 
 | Resolution | $$256^2$$ | $$512^2$$ (latent $$64^2$$) |
 | Sampling | DDIM + CFG | Same, and later a variety of faster schedulers |
 
-The most important change is **swapping in the frozen CLIP text encoder** (see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#3-clip)): it has already learned to map words to visual semantics from a huge number of image-text pairs, which is much better than training a Transformer from scratch, and it also saves the cost of training the text encoder. For a layer-by-layer implementation of each module, see [the Stable Diffusion post](/deep-learning/en/stable-diffusion/); for adding spatial control on top of a frozen SD, see [the ControlNet post](/deep-learning/controlnet/).
+The most important change is **swapping in the frozen CLIP text encoder** (see [the ViT and CLIP post, Section 4](/deep-learning/en/vit-clip/#4-clip)): it has already learned to map words to visual semantics from a huge number of image-text pairs, which is much better than training a Transformer from scratch, and it also saves the cost of training the text encoder. For a layer-by-layer implementation of each module, see [the Stable Diffusion post](/deep-learning/en/stable-diffusion/); for adding spatial control on top of a frozen SD, see [the ControlNet post](/deep-learning/controlnet/).
 
 ## 10. Costs and further developments
 

@@ -21,7 +21,7 @@ description: "How large models are trained on hundreds or thousands of GPUs, sta
 
 # 大规模训练：从单卡到多机多卡
 
-前面各篇的实验都在一张卡（甚至 CPU）上完成：一个模型、一个优化器、一个训练循环。可是 GPT-3、Llama、Stable Diffusion（见[SD 篇](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流)）3（见 [Flow Matching 篇第 8 节](/deep-learning/flow-matching/#8-sd3-和-flux-里的-flow-matching)）这样的模型，参数量从几十亿到几千亿，训练数据有上万亿个 token，它们是在成百上千张 GPU 上同时训练出来的。
+前面各篇的实验都在一张卡（甚至 CPU）上完成：一个模型、一个优化器、一个训练循环。可是 GPT-3、Llama、Stable Diffusion（见[SD 篇](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流)）3（见 [Flow Matching 篇第 9 节](/deep-learning/flow-matching/#9-sd3-和-flux-里的-flow-matching)）这样的模型，参数量从几十亿到几千亿，训练数据有上万亿个 token，它们是在成百上千张 GPU 上同时训练出来的。
 
 这篇文章假设读者只会单卡训练，从零讲清楚“多卡训练”到底在做什么：
 

@@ -101,7 +101,7 @@ DDPM 的马尔可夫链只是满足这个条件的其中一种。DDIM 的做法�
 
 ## 2. 符号约定
 
-沿用上一篇的记号，新增的只有“跳到哪一步”的 $$s$$ 和控制随机性的 $$\eta$$。注意 $$s$$ 在本篇是**目标时间步**（$$s < t$$）；[DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#111-三种预测目标)和 [Flow Matching 篇](/deep-learning/flow-matching/#1-符号约定)里带下标的 $$s_t$$ 是噪声系数 $$\sqrt{1-\bar\alpha_t}$$，两者无关。
+沿用上一篇的记号，新增的只有“跳到哪一步”的 $$s$$ 和控制随机性的 $$\eta$$。注意 $$s$$ 在本篇是**目标时间步**（$$s < t$$）；[DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#111-三种预测目标)和 [Flow Matching 篇](/deep-learning/flow-matching/#2-符号约定)里带下标的 $$s_t$$ 是噪声系数 $$\sqrt{1-\bar\alpha_t}$$，两者无关。
 
 | 公式符号 | 含义 | 代码变量 | shape |
 |---|---|---|---|
@@ -276,7 +276,7 @@ $$
 
 这里的 $$\lambda$$ 正好是 $$1/\sqrt{\operatorname{SNR}}$$（信噪比 $$\operatorname{SNR} = \bar\alpha/(1-\bar\alpha)$$，见 [DDPM 篇第 11.2 节](/deep-learning/ddpm-from-scratch/#112-信噪比snr和误差放大)）。DPM-Solver 等论文里的 $$\lambda$$ 是另一个量：$$\lambda_{\text{DPM}} = \log\big(\sqrt{\bar\alpha}/\sqrt{1-\bar\alpha}\big) = \tfrac12 \log \operatorname{SNR}$$，即半个 log-SNR，它随 $$t$$ 增大而减小。两者的关系是本文的 $$\lambda = e^{-\lambda_{\text{DPM}}}$$，读那些论文时不要混用。
 
-DDPM（$$\eta = 1$$）对应的是带随机项的 SDE（见[Score SDE 篇第 4 节](/deep-learning/score-sde/#4-连续时间sde)），随机项要靠小步长才能被准确模拟，所以它少步时退化得比 DDIM 快。
+DDPM（$$\eta = 1$$）对应的是带随机项的 SDE（见[Score SDE 篇第 5 节](/deep-learning/score-sde/#5-连续时间sde)），随机项要靠小步长才能被准确模拟，所以它少步时退化得比 DDIM 快。
 
 ### 4.3 几何直觉：在一段圆弧上转动
 

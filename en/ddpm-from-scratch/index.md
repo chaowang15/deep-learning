@@ -855,7 +855,7 @@ def sample_ddpm(model, shape, sched, device):
 > 2. **The loop variable is a Python int, while the network wants a `[B]` tensor.** `p_sample` builds it with `torch.full`; when looking up the coefficient tables, index with the int directly, which gives a scalar and needs no `view(-1, 1, 1, 1)`.
 > 3. **No noise at the last step.** When `t_index == 0`, return the mean directly. Even if you forget the check, it merely multiplies by 0 since $$\tilde\beta_1 = 0$$; but if you switch to $$\sigma_t^2 = \beta_t$$ (another common choice, with $$\beta_1 \ne 0$$), an extra layer of noise gets added at the last step.
 > 4. **`@torch.no_grad()` and `model.eval()`.** Sampling runs $$T$$ forward passes; without turning gradients off, the computation graph of the whole chain is kept and memory blows up quickly.
-> 5. **Slow sampling is inherent to DDPM.** Generating a batch of images needs $$T$$ network forward passes (300 here, 1000 in the original paper). The DDIM of [Section 9](#9-ddim-few-step-sampling) (see [the DDIM post, Section 4](/deep-learning/en/ddim/#4-constructing-a-reverse-process-that-can-skip-steps)) was designed to solve this problem.
+> 5. **Slow sampling is inherent to DDPM.** Generating a batch of images needs $$T$$ network forward passes (300 here, 1000 in the original paper). The DDIM of [Section 9](#9-ddim-few-step-sampling) (see [the DDIM post, Section 3](/deep-learning/en/ddim/#3-constructing-a-reverse-process-that-can-skip-steps)) was designed to solve this problem.
 > 6. **`clamp` and denormalize before displaying.** The output $$x_0$$ is roughly in $$[-1, 1]$$ but may go slightly out of range; process it with the `denormalize` of [Section 3](#3-data-normalization). Some implementations also clip $$\hat x_0$$ to $$[-1, 1]$$ at every step before computing the mean, which you will see in the unified formulation of [Section 11](#11-what-the-network-should-predict-ε-x-or-v).
 
 ### 8.3 Results
@@ -925,7 +925,7 @@ $$
 
 ### 9.2 Code
 
-The complete implementation is the three functions in [the DDIM post, Section 6](/deep-learning/en/ddim/#6-implementation): `ddim_timesteps` (choose the time steps), `ddim_step` (single-step update) and `sample_ddim` (sampling loop); they directly reuse this post's schedule tables `sched` and the network. The core of the single-step update is the two formulas above, which in `ddim_step` are these lines (`abar_t` and `abar_s` are $$\bar\alpha_t$$ and $$\bar\alpha_s$$):
+The complete implementation is the three functions in [the DDIM post, Section 5](/deep-learning/en/ddim/#5-implementation): `ddim_timesteps` (choose the time steps), `ddim_step` (single-step update) and `sample_ddim` (sampling loop); they directly reuse this post's schedule tables `sched` and the network. The core of the single-step update is the two formulas above, which in `ddim_step` are these lines (`abar_t` and `abar_s` are $$\bar\alpha_t$$ and $$\bar\alpha_s$$):
 
 ```python
 # x̂0 = (x_t − √(1−ᾱ_t) · ε_θ) / √ᾱ_t
@@ -1114,7 +1114,7 @@ $$
 
 ### 11.3 Code checks
 
-With all the code of the post written, a few assertions check the shapes and formulas (item 9 uses `sample_ddim` from [the DDIM post, Section 6](/deep-learning/en/ddim/#6-implementation)). These checks need no data download and run in under a second; you can run them again after changing the code:
+With all the code of the post written, a few assertions check the shapes and formulas (item 9 uses `sample_ddim` from [the DDIM post, Section 5](/deep-learning/en/ddim/#5-implementation)). These checks need no data download and run in under a second; you can run them again after changing the code:
 
 ```python
 T = 300

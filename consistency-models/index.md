@@ -20,7 +20,7 @@ description: "Consistency models from scratch: the consistency function, consist
 
 # 一致性模型：从概率流 ODE 到一两步生成
 
-[Score SDE](/deep-learning/score-sde/) 篇说明，扩散模型和 Flow Matching（见[Flow Matching 篇第 3 节](/deep-learning/flow-matching/#3-flow-matching)）的确定性采样都是在解同一个**概率流 ODE**：从噪声 $$x_1$$ 出发，沿速度场积分到 $$t = 0$$，得到数据 $$x_0$$。ODE 的解是唯一的，所以存在一个确定的映射“噪声 → 数据”。问题在于这个映射只能一步一步地积分出来，通常要 20–50 次网络调用。
+[Score SDE](/deep-learning/score-sde/) 篇说明，扩散模型和 Flow Matching（见[Flow Matching 篇第 4 节](/deep-learning/flow-matching/#4-flow-matching)）的确定性采样都是在解同一个**概率流 ODE**：从噪声 $$x_1$$ 出发，沿速度场积分到 $$t = 0$$，得到数据 $$x_0$$。ODE 的解是唯一的，所以存在一个确定的映射“噪声 → 数据”。问题在于这个映射只能一步一步地积分出来，通常要 20–50 次网络调用。
 
 **一致性模型**（Consistency Models）[[1]](#ref-1) 直接学这个映射。更准确地说，它学的是“从 ODE 轨迹上**任意一点** $$(x_t, t)$$ 跳到这条轨迹的终点 $$x_0$$”的函数 $$f(x_t, t)$$。训练好之后，一次网络调用 $$f(x_1, 1)$$ 就能从噪声生成样本；想要更好的质量，可以再加噪、再跳，用两三步换取质量。
 
@@ -43,10 +43,10 @@ description: "Consistency models from scratch: the consistency function, consist
 
 ### 前置知识
 
-- **概率流 ODE**：扩散模型和 Flow Matching 的确定性采样都是在解它，“同一个起点总是走到同一个终点”。见 [Score SDE 第 5 节](/deep-learning/score-sde/#5-概率流-ode)。
-- **直线路径和速度场** $$x_t = (1-t)x_0 + t\epsilon$$、$$dx/dt = v(x_t, t)$$，以及 Reflow 怎样把轨迹拉直以实现一步生成：见 [Flow Matching 第 3 节](/deep-learning/flow-matching/#3-flow-matching)、[第 4 节](/deep-learning/flow-matching/#4-rectified-flow直线路径与-reflow)。本文的实验用 Flow Matching 篇训练好的网络当教师。
+- **概率流 ODE**：扩散模型和 Flow Matching 的确定性采样都是在解它，“同一个起点总是走到同一个终点”。见 [Score SDE 第 6 节](/deep-learning/score-sde/#6-概率流-ode)。
+- **直线路径和速度场** $$x_t = (1-t)x_0 + t\epsilon$$、$$dx/dt = v(x_t, t)$$，以及 Reflow 怎样把轨迹拉直以实现一步生成：见 [Flow Matching 第 4 节](/deep-learning/flow-matching/#4-flow-matching)、[第 5 节](/deep-learning/flow-matching/#5-rectified-flow直线路径与-reflow)。本文的实验用 Flow Matching 篇训练好的网络当教师。
 - **DDIM**：用确定性的 ODE 采样把步数从上千降到几十，见 [DDIM](/deep-learning/ddim/)。
-- **CFG**（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）：$$\hat v_u + w(\hat v_c - \hat v_u)$$，见 [Flow Matching 篇第 6.2 节](/deep-learning/flow-matching/#62-采样eulerheun-和-cfg)；它让每步的网络调用变成两次。
+- **CFG**（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）：$$\hat v_u + w(\hat v_c - \hat v_u)$$，见 [Flow Matching 篇第 7.3 节](/deep-learning/flow-matching/#73-采样eulerheun-和-cfg)；它让每步的网络调用变成两次。
 - **另一类蒸馏方法 DMD**（分布匹配蒸馏）：见 [快速视频扩散](/deep-learning/fast-video-diffusion/#3-dmd分布匹配蒸馏)。
 
 ### 为什么要少步生成
@@ -57,7 +57,7 @@ description: "Consistency models from scratch: the consistency function, consist
 |---|---|---|---|
 | 更好的 ODE 求解器 | DPM-Solver、高阶多步法，不改网络 | 10–20 | 再往下就很难，误差急剧增大 |
 | 渐进式蒸馏 [[6]](#ref-6) | 学生一步模仿教师两步，反复减半 | 4–8 | 要训练很多轮 |
-| 把轨迹拉直 | Reflow：用模型自己生成的配对重新训练（[Flow Matching 篇第 4.3 节](/deep-learning/flow-matching/#43-reflow用模型自己的配对重新训练)） | 1–4 | 要先生成大量配对 |
+| 把轨迹拉直 | Reflow：用模型自己生成的配对重新训练（[Flow Matching 篇第 5.3 节](/deep-learning/flow-matching/#53-reflow用模型自己的配对重新训练)） | 1–4 | 要先生成大量配对 |
 | **一致性模型** | 直接学“任意一点 → 轨迹终点”的映射 | 1–4 | 一步质量不如多步教师 |
 | 分布匹配 / 对抗 | DMD、ADD（SDXL-Turbo）：只要求学生的输出分布和数据一致，不要求逐点对应 | 1–4 | 训练更复杂，需要额外的网络 |
 
@@ -107,7 +107,7 @@ $$
 3. **自一致性。** $$f(0.329, 0.5) = 2 + 0.5 \times \frac{0.329 - 1}{0.559} = 2 - 0.6 = 1.4$$，和第 1 步相同。
 4. **对比：Euler 走一步。** 在 $$t = 1$$ 时，$$x_1 = \epsilon$$ 和 $$x_0$$ 独立，速度场 $$v(x_1, 1) = \mathbb{E}[\epsilon - x_0 \mid x_1] = x_1 - m$$。Euler 一步 $$x_1 - v(x_1, 1) = m = 2$$：**不管起点是什么，都落在均值上**。一步 Euler 给出的是“平均答案”，一致性函数给出的是“这条轨迹真正的终点”。
 
-第 4 步解释了为什么多步采样器少步时会模糊：一步 Euler 等于 Tweedie 公式（见[数学基础第 9.4 节](/deep-learning/math-foundation/#94-tweedie-公式预测噪声等价于估计-score)）给出的 $$\mathbb{E}[x_0 \mid x_t]$$，是所有可能的 $$x_0$$ 的平均（[Score SDE 第 2.2 节](/deep-learning/score-sde/#22-去噪-score-matching)）。
+第 4 步解释了为什么多步采样器少步时会模糊：一步 Euler 等于 Tweedie 公式（见[数学基础第 9.4 节](/deep-learning/math-foundation/#94-tweedie-公式预测噪声等价于估计-score)）给出的 $$\mathbb{E}[x_0 \mid x_t]$$，是所有可能的 $$x_0$$ 的平均（[Score SDE 第 3.2 节](/deep-learning/score-sde/#32-去噪-score-matching)）。
 
 ### 一个可以运行的最小例子
 
@@ -230,7 +230,7 @@ x_\tau = (1-\tau)\,\hat x_0 + \tau\,z,\ \ z \sim \mathcal{N}(0, I);\quad
 \tag{3}
 $$
 
-每次重新加噪用**新的**随机噪声 $$z$$，所以多步采样是随机的，和 DDPM（见[扩散模型原理篇的整体结构](/deep-learning/diffusion-study/#11-扩散模型在做什么)）的祖先采样类似。直观理解：第一步的结果大致正确但细节有误差；加一点噪声把细节“抹掉”，保留整体结构，再从这个噪声较小的点跳一次。$$\tau$$ 越小，第二步改动越少。原论文 [[1]](#ref-1) 在 CIFAR-10 上，一致性蒸馏的一步 FID（见[评测指标篇第 4 节](/deep-learning/metrics/#4-fid)）是 3.55，两步是 2.93。
+每次重新加噪用**新的**随机噪声 $$z$$，所以多步采样是随机的，和 DDPM（见[扩散模型原理篇的整体结构](/deep-learning/diffusion-study/#11-扩散模型在做什么)）的祖先采样类似。直观理解：第一步的结果大致正确但细节有误差；加一点噪声把细节“抹掉”，保留整体结构，再从这个噪声较小的点跳一次。$$\tau$$ 越小，第二步改动越少。原论文 [[1]](#ref-1) 在 CIFAR-10 上，一致性蒸馏的一步 FID（见[评测指标篇第 5 节](/deep-learning/metrics/#5-fid)）是 3.55，两步是 2.93。
 
 > **易错点**
 > - 多步采样不是“沿 ODE 走两步”：每一步都直接跳到终点，再重新加噪。所以步数增加后不一定单调变好，$$\tau$$ 的选择很重要（原论文用贪心搜索确定）。
@@ -304,7 +304,7 @@ $$
 
 也就是说，**用同一对 $$(x_0, \epsilon)$$ 在 $$t_n$$ 和 $$t_{n+1}$$ 两个时刻加噪**，就得到了一对训练样本，完全不需要教师网络。这叫一致性训练（Consistency Training）[[1]](#ref-1)。
 
-这和 [Flow Matching 篇第 3.3 节](/deep-learning/flow-matching/#33-条件-flow-matching-损失)“用条件速度代替边缘速度”是同一个技巧：条件速度是边缘速度的无偏估计，因为 $$\mathbb{E}[\epsilon - x_0 \mid x_t] = v(x_t, t)$$。原论文用的是等价的说法（在 EDM 参数化下，$$-(x_t - x_0)/t^2$$ 是 score 的无偏估计）。原论文证明，在 $$\Delta t \to 0$$ 的极限下，CT 和 CD 的损失梯度相同。
+这和 [Flow Matching 篇第 4.3 节](/deep-learning/flow-matching/#43-条件-flow-matching-损失)“用条件速度代替边缘速度”是同一个技巧：条件速度是边缘速度的无偏估计，因为 $$\mathbb{E}[\epsilon - x_0 \mid x_t] = v(x_t, t)$$。原论文用的是等价的说法（在 EDM 参数化下，$$-(x_t - x_0)/t^2$$ 是 score 的无偏估计）。原论文证明，在 $$\Delta t \to 0$$ 的极限下，CT 和 CD 的损失梯度相同。
 
 ### 4.2 为什么 CT 更难
 
@@ -490,7 +490,7 @@ def cm_sample(net, eps, y, taus=()):
 
 ### 8.2 FashionMNIST：从 Flow Matching 教师蒸馏
 
-**设置。** 教师是 [Flow Matching](/deep-learning/flow-matching/) 篇的类别条件 Tiny U-Net（0.46M 参数，在 [DiT 篇第 7.1 节](/deep-learning/dit/#71-dit-和-u-net)继续训练到 7500 步）；[Score SDE 篇第 8.4 节](/deep-learning/score-sde/#84-fashionmnist同一个网络ode-和-sde-两种采样)也用了它。学生和目标网络从教师复制，$$N = 20$$，$$\mu = 0.95$$，L2 距离，Adam 学习率 $$10^{-4}$$，batch 128，训练 1500 步（CPU 约 17 分钟）。不用 CFG（$$w = 1$$）。评估方式和 [Score SDE 篇第 8.4 节](/deep-learning/score-sde/#84-fashionmnist同一个网络ode-和-sde-两种采样)相同：每类 100 张，共 1000 张，用小分类器计算类别准确率和特征 FD（越低越好）。
+**设置。** 教师是 [Flow Matching](/deep-learning/flow-matching/) 篇的类别条件 Tiny U-Net（0.46M 参数，在 [DiT 篇第 7.1 节](/deep-learning/dit/#71-dit-和-u-net)继续训练到 7500 步）；[Score SDE 篇第 9.4 节](/deep-learning/score-sde/#94-fashionmnist同一个网络ode-和-sde-两种采样)也用了它。学生和目标网络从教师复制，$$N = 20$$，$$\mu = 0.95$$，L2 距离，Adam 学习率 $$10^{-4}$$，batch 128，训练 1500 步（CPU 约 17 分钟）。不用 CFG（$$w = 1$$）。评估方式和 [Score SDE 篇第 9.4 节](/deep-learning/score-sde/#94-fashionmnist同一个网络ode-和-sde-两种采样)相同：每类 100 张，共 1000 张，用小分类器计算类别准确率和特征 FD（越低越好）。
 
 ![FashionMNIST：教师 Euler 和一致性模型](/deep-learning/assets/consistency-models/fmnist_samples.png)
 

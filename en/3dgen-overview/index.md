@@ -73,7 +73,7 @@ This post mainly follows DreamFusion [[1]](#ref-1), ProlificDreamer [[3]](#ref-3
 
 ### Prerequisites
 
-- **Diffusion models and noise prediction**: forward noising $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$ and training a network to predict the noise $$\hat\epsilon$$, see [the DDPM post, Section 7](/deep-learning/en/ddpm-from-scratch/#7-training). This post uses the continuous-time notation ([the score SDE post, Section 4](/deep-learning/en/score-sde/#4-continuous-time-sdes)).
+- **Diffusion models and noise prediction**: forward noising $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$ and training a network to predict the noise $$\hat\epsilon$$, see [the DDPM post, Section 7](/deep-learning/en/ddpm-from-scratch/#7-training). This post uses the continuous-time notation ([the score SDE post, Section 5](/deep-learning/en/score-sde/#5-continuous-time-sdes)).
 - **Score and Tweedie's formula**: predicting the noise is equivalent to estimating the score, $$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t(x_t)$$, see [the math foundations post, Section 9.4](/deep-learning/en/math-foundation/#94-tweedies-formula-predicting-the-noise-is-equivalent-to-estimating-the-score) and [the score SDE post's "What is the score"](/deep-learning/en/score-sde/). The whole derivation of SDS rests on this relation.
 - **CFG**: $$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$, where $$w = 1$$ is plain conditional generation, see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg). When a paper writes $$(1+\omega)\hat\epsilon_c - \omega\hat\epsilon_u$$, convert with $$w = 1 + \omega$$.
 - **Forward and reverse KL**: the reverse KL locks onto one mode (mode seeking), see [the math foundations post, Section 6.3](/deep-learning/en/math-foundation/#63-forward-kl-versus-reverse-kl).
@@ -510,7 +510,7 @@ The 2D prior of line 1 has no idea where the camera is. The idea of line 2 is st
 Zero-1-to-3 (usually written Zero123) [[5]](#ref-5) solves novel view synthesis (see [the NeRF post](/deep-learning/nerf/)) from a single image: given an image $$x$$ of an object and a relative camera transform $$(R, T)$$, generate the image $$x_{R,T}$$ seen from the new position.
 
 - **Data**: the 800K+ objects of Objaverse, each rendered from 12 random cameras pointing at the object center. During training, two renders of the same object form an (input image, target image, relative pose) triple [[5]](#ref-5).
-- **How the camera goes in**: with the object center as the origin, a camera is described in spherical coordinates (polar angle, azimuth, radius). The relative pose becomes a 4D vector (polar difference, sine and cosine of the azimuth difference, radius difference), which is concatenated with the CLIP (see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#3-clip)) image embedding of the input (768-dimensional), passed through a $$772 \to 768$$ linear layer, and used as the cross-attention condition [[5]](#ref-5).
+- **How the camera goes in**: with the object center as the origin, a camera is described in spherical coordinates (polar angle, azimuth, radius). The relative pose becomes a 4D vector (polar difference, sine and cosine of the azimuth difference, radius difference), which is concatenated with the CLIP (see [the ViT and CLIP post, Section 4](/deep-learning/en/vit-clip/#4-clip)) image embedding of the input (768-dimensional), passed through a $$772 \to 768$$ linear layer, and used as the cross-attention condition [[5]](#ref-5).
 - **How the input image goes in**: besides the semantics in the CLIP embedding, the latent of the input image is concatenated channel-wise with the latent being denoised, providing pixel-level detail (the same concatenation conditioning as in [the LDM post, Section 7.2](/deep-learning/en/latent-diffusion/#72-concatenation-spatially-aligned-conditions)).
 - **Initialization**: fine-tuned from an image-conditioned Stable Diffusion (Image Variations), with the training resolution reduced to $$256 \times 256$$.
 
@@ -582,7 +582,7 @@ Multi-view diffusion gives a few reasonably consistent images, which still need 
 
 ### 5.1 LRM recap
 
-LRM [[10]](#ref-10) was covered in detail in [the triplane post, Section 5.6](/deep-learning/triplane/#56-前馈重建和生成里的-triplane): a DINO ViT (see [the ViT and CLIP post, Section 2](/deep-learning/en/vit-clip/#2-vit)) encodes the input image into tokens, and a 16-layer Transformer (see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#31-the-transformer-flow-chart)) uses learnable triplane tokens as queries, gathers information from the image tokens through cross-attention, and outputs a triplane NeRF. It is trained with MSE plus LPIPS between rendered and real images; it has about 500M parameters, is trained on about one million objects, and takes about 5 seconds per image. Two extra points matter for this post:
+LRM [[10]](#ref-10) was covered in detail in [the triplane post, Section 5.6](/deep-learning/triplane/#56-前馈重建和生成里的-triplane): a DINO ViT (see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#3-vit)) encodes the input image into tokens, and a 16-layer Transformer (see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#31-the-transformer-flow-chart)) uses learnable triplane tokens as queries, gathers information from the image tokens through cross-attention, and outputs a triplane NeRF. It is trained with MSE plus LPIPS between rendered and real images; it has about 500M parameters, is trained on about one million objects, and takes about 5 seconds per image. Two extra points matter for this post:
 
 - **It is a regression model.** The back of an object seen in one image has many plausible possibilities, and a regression model learns their "average" (the optimum of MSE is the conditional expectation), so the backs that LRM reconstructs from a single image tend to be blurry. This is exactly what a generative (diffusion) model can fill in.
 - **It is the second stage of a two-stage pipeline.** Instant3D [[11]](#ref-11) turned LRM into a sparse-view model: a fine-tuned text-to-image model first generates 4 views in a $$2 \times 2$$ grid, then a reconstruction network outputs a triplane from these 4 images, with camera information injected into the image encoder instead; the whole process takes about 20 seconds (see [the triplane post, Section 5.6](/deep-learning/triplane/#56-前馈重建和生成里的-triplane)). Going from single-image "regress everything" to multi-view "reconstruct what is visible" leaves the reconstruction network much less to guess.
@@ -732,13 +732,13 @@ After cleaning, sizes are typically a few hundred thousand to two million. Some 
 **When a ground-truth 3D object exists** (reconstruction-style evaluation, for example single-image reconstruction on GSO):
 
 - **Chamfer distance**: sample a set of points on the generated surface and on the true surface, take each point's nearest distance to the other set, and average. Lower is better.
-- **F-score**: for a distance threshold, the harmonic mean of "how many generated points lie near the true surface" (precision) and "how many true points are covered" (recall). It is the same idea as precision and recall in [the evaluation metrics post, Section 6](/deep-learning/en/metrics/#6-precision-and-recall), applied to point sets.
+- **F-score**: for a distance threshold, the harmonic mean of "how many generated points lie near the true surface" (precision) and "how many true points are covered" (recall). It is the same idea as precision and recall in [the evaluation metrics post, Section 7](/deep-learning/en/metrics/#7-precision-and-recall), applied to point sets.
 - **Volume IoU**: intersection over union of the two volumes; requires closed shapes.
 - **PSNR, SSIM, LPIPS on novel views**: render unseen viewpoints and compare with ground-truth renders.
 
 **When there is no ground-truth 3D object** (text-to-3D, open-domain image-to-3D):
 
-- **CLIP score**: CLIP similarity between renders and the prompt (or the input image) (see [the evaluation metrics post, Section 7](/deep-learning/en/metrics/#7-conditional-generation-clip-score));
+- **CLIP score**: CLIP similarity between renders and the prompt (or the input image) (see [the evaluation metrics post, Section 8](/deep-learning/en/metrics/#8-conditional-generation-clip-score));
 - **FID / KID on renders**: for example, ProlificDreamer compares renders with images sampled directly from the diffusion model;
 - **3D CLIP-style metrics**: ULIP-2 and Uni3D sample a 3D object into a colored point cloud and compute its similarity with text or images;
 - **User studies**: dozens of people vote on pairwise comparisons, for example Magic3D's 61.7% against DreamFusion (Section 3.7).
@@ -748,7 +748,7 @@ The limits of these metrics are plain:
 - **Reconstruction from a single image is inherently ambiguous.** The back has many plausible answers, and Chamfer distance accepts only the true one; generating a different but plausible back is penalized, and a blurry "average" back may even score better.
 - **Render-based metrics cannot see what cannot be rendered**: interior structure, topology, whether the UVs are sensible, whether lighting is baked into the texture. None of the properties that decide whether an asset is usable appear in the metrics.
 - **CLIP- and ULIP-style metrics are too coarse.** They measure "is this roughly the right thing" and are insensitive to geometric detail; several papers (for example the Hunyuan3D 2.5 report) admit that ULIP / Uni3D do not reflect the real gaps between models.
-- **Few samples.** 3D evaluation sets usually have only tens to hundreds of objects, and FID is strongly biased at such sample sizes (see [the evaluation metrics post, Section 4.3](/deep-learning/en/metrics/#43-bias-from-the-sample-size)).
+- **Few samples.** 3D evaluation sets usually have only tens to hundreds of objects, and FID is strongly biased at such sample sizes (see [the evaluation metrics post, Section 5.3](/deep-learning/en/metrics/#53-bias-from-the-sample-size)).
 
 So the most reliable practice today is to look at reconstruction metrics, CLIP-style metrics and user studies together, and always to look at the actual renders.
 

@@ -73,7 +73,7 @@ Suggested reading order: read [[2]](#ref-2) first for FID, then [[5]](#ref-5) fo
 - **KL divergence**: see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence).
 - **Softmax and classifiers**: see [the neural network basics post, Section 3.1](/deep-learning/en/nn-basics/#31-logits-and-softmax).
 - **Wasserstein distance**: the minimum cost of "moving" one distribution into another; see [the GAN post, Section 5.2](/deep-learning/en/generative-models-2-gan/#52-wgan-and-wgan-gp).
-- **CLIP**: a dual encoder that maps images and text into the same vector space; see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#3-clip).
+- **CLIP**: a dual encoder that maps images and text into the same vector space; see [the ViT and CLIP post, Section 4](/deep-learning/en/vit-clip/#4-clip).
 
 ## 1. Background
 

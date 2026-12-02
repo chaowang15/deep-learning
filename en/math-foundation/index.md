@@ -114,15 +114,15 @@ print(x0[near].mean(), math.tanh(2.0))              # both are about 0.964
 | Section | Content | Key points | Used mainly in |
 |---|---|---|---|
 | [2. Probability basics](#2-probability-basics) | Probability density, joint / marginal / conditional distributions, Bayes' rule, likelihood, Markov chains | In models with a latent variable, the difficulty always comes from the marginalization integral | the derivation in [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#41-deriving-the-vae-and-the-evidence-lower-bound-elbo); the posterior in [the diffusion principles post, Section 4.3](/deep-learning/en/diffusion-study/#43-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0) |
-| [3. Expectation and variance](#3-expectation-variance-and-covariance) | Linearity, when variances add, conditional expectation, Monte Carlo | The optimum of MSE is the conditional expectation | Every loss function is an expectation; [the flow matching post, Section 3.2](/deep-learning/en/flow-matching/#32-the-marginal-velocity-field-the-conditional-expectation-of-the-conditional-velocity) |
+| [3. Expectation and variance](#3-expectation-variance-and-covariance) | Linearity, when variances add, conditional expectation, Monte Carlo | The optimum of MSE is the conditional expectation | Every loss function is an expectation; [the flow matching post, Section 4.2](/deep-learning/en/flow-matching/#42-the-marginal-velocity-field-the-conditional-expectation-of-the-conditional-velocity) |
 | [4. The Gaussian distribution](#4-the-gaussian-distribution) | Reparameterization, adding independent Gaussians, completing the square, the high-dimensional shell | Still Gaussian after linear maps, sums and products | the forward noising in [the DDPM post, Section 5](/deep-learning/en/ddpm-from-scratch/#5-forward-noising-the-forward-process); the posterior in [the diffusion principles post, Section 4.3](/deep-learning/en/diffusion-study/#43-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0) |
-| [5. Change of variables](#5-change-of-variables-and-the-jacobian) | The Jacobian determinant | Divide the density by the factor by which the volume is stretched | Normalizing flows; the continuity equation in [the flow matching post, Section 2.2](/deep-learning/en/flow-matching/#22-the-continuity-equation) |
+| [5. Change of variables](#5-change-of-variables-and-the-jacobian) | The Jacobian determinant | Divide the density by the factor by which the volume is stretched | Normalizing flows; the continuity equation in [the flow matching post, Section 3.2](/deep-learning/en/flow-matching/#32-the-continuity-equation) |
 | [6. Information theory](#6-information-theory-entropy-cross-entropy-and-kl-divergence) | Entropy, cross-entropy, KL, forward vs. reverse KL, JS divergence | KL is nonnegative and asymmetric; forward KL covers modes, reverse KL locks onto one | the KL term in [the VAE post, Section 4.2](/deep-learning/en/generative-models-1-vae/#42-computing-the-vae-loss); the JS divergence in [the GAN post, Section 3.4](/deep-learning/en/generative-models-2-gan/#34-the-global-optimum-the-generators-objective-is-the-js-divergence); DMD in [the real-time video diffusion post](/deep-learning/fast-video-diffusion/) |
 | [7. Maximum likelihood](#7-maximum-likelihood-estimation) | How MLE relates to KL, MSE and cross-entropy | The common losses are all negative log-likelihoods | Almost every training objective |
 | [8. Jensen and the ELBO](#8-jensens-inequality-and-the-elbo) | Lower bound for latent-variable models | Log-likelihood = ELBO + KL | [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#41-deriving-the-vae-and-the-evidence-lower-bound-elbo); [the diffusion principles post, Section 4.2](/deep-learning/en/diffusion-study/#42-the-evidence-lower-bound-elbo) |
 | [9. The score function](#9-the-score-function) | Score, Langevin sampling, Tweedie's formula | Predicting the noise is equivalent to estimating the score | The score view of diffusion models, DMD |
-| [10. Numerical ODE solvers](#10-odes-and-numerical-solvers) | Euler, Heun, SDEs | The error difference between first- and second-order methods | the samplers in [the DDIM post, Section 5.2](/deep-learning/en/ddim/#52-deterministic-ddim-is-eulers-method-for-an-ode) and [the flow matching post, Section 6.2](/deep-learning/en/flow-matching/#62-sampling-euler-heun-and-cfg) |
-| [11. Linear algebra](#11-linear-algebra) | Dot product and cosine, trace, expectation of a quadratic form, SVD and low rank, and finally the code checks for the whole post | Cyclic permutation of the trace; the best low-rank approximation | attention in [the Transformer post](/deep-learning/en/transformer-study/); [the ViT and CLIP post, Section 3.4](/deep-learning/en/vit-clip/#34-the-symmetric-contrastive-loss-and-the-learnable-temperature); [the LoRA post, Section 2.3](/deep-learning/lora/#23-低秩假设) |
+| [10. Numerical ODE solvers](#10-odes-and-numerical-solvers) | Euler, Heun, SDEs | The error difference between first- and second-order methods | the samplers in [the DDIM post, Section 4.2](/deep-learning/en/ddim/#42-deterministic-ddim-is-eulers-method-for-an-ode) and [the flow matching post, Section 7.3](/deep-learning/en/flow-matching/#73-sampling-euler-heun-and-cfg) |
+| [11. Linear algebra](#11-linear-algebra) | Dot product and cosine, trace, expectation of a quadratic form, SVD and low rank, and finally the code checks for the whole post | Cyclic permutation of the trace; the best low-rank approximation | attention in [the Transformer post](/deep-learning/en/transformer-study/); [the ViT and CLIP post, Section 4.4](/deep-learning/en/vit-clip/#44-the-symmetric-contrastive-loss-and-the-learnable-temperature); [the LoRA post, Section 2.3](/deep-learning/lora/#23-低秩假设) |
 | [12](#12-summary)–[14](#14-key-takeaways) | Summary, self-check, key takeaways | | |
 
 ## 1. Notation
@@ -422,7 +422,7 @@ for n in [100, 10_000, 1_000_000]:
 
 ## 4. The Gaussian distribution
 
-The Gaussian (normal) distribution is the most commonly used distribution in generative models: the noise added by diffusion models, the latent prior of a VAE, and the starting point of flow matching (see [the flow matching post, Section 3](/deep-learning/en/flow-matching/#3-flow-matching)) are all standard Gaussians. It is so convenient because of a very clean set of properties: it stays Gaussian after a linear transformation, the sum of independent Gaussians is Gaussian, and the product of Gaussians is Gaussian. This section covers the definition (4.1), the mean and variance (4.2), reparameterization (4.3), two composition properties (4.4, 4.5), and a counterintuitive feature of high-dimensional Gaussians (4.6).
+The Gaussian (normal) distribution is the most commonly used distribution in generative models: the noise added by diffusion models, the latent prior of a VAE, and the starting point of flow matching (see [the flow matching post, Section 4](/deep-learning/en/flow-matching/#4-flow-matching)) are all standard Gaussians. It is so convenient because of a very clean set of properties: it stays Gaussian after a linear transformation, the sum of independent Gaussians is Gaussian, and the product of Gaussians is Gaussian. This section covers the definition (4.1), the mean and variance (4.2), reparameterization (4.3), two composition properties (4.4, 4.5), and a counterintuitive feature of high-dimensional Gaussians (4.6).
 
 ### 4.1 Definition
 
@@ -605,7 +605,7 @@ Moreover, the standard deviation of the norm is about $$1/\sqrt{2} \approx 0.71$
 | 64 | 7.96 | 0.71 | 8.00 |
 | 4096 | 64.00 | 0.71 | 64.00 |
 
-This explains why [the DDIM post, Section 8.4](/deep-learning/en/ddim/#84-interpolation-in-noise-space) uses spherical interpolation (slerp) rather than straight-line interpolation when interpolating in noise space: the midpoint of the straight line between two noises has norm about $$\sqrt{d/2}$$, which falls in a region with almost no samples.
+This explains why [the DDIM post, Section 7.4](/deep-learning/en/ddim/#74-interpolation-in-noise-space) uses spherical interpolation (slerp) rather than straight-line interpolation when interpolating in noise space: the midpoint of the straight line between two noises has norm about $$\sqrt{d/2}$$, which falls in a region with almost no samples.
 
 ## 5. Change of variables and the Jacobian
 
@@ -644,7 +644,7 @@ p_true = torch.distributions.LogNormal(0., 1.).log_prob(x).exp()
 print(p_formula, p_true)                           # both are 0.2039
 ```
 
-This formula is the entire foundation of normalizing flows: use a chain of invertible networks $$f$$ to turn a Gaussian into data, compute $$\log p_x(x)$$ exactly with [Eq. (17)](#eq-17), and do maximum likelihood. Its continuous-time version is [the continuity equation in the flow matching post, Section 2.2](/deep-learning/en/flow-matching/#22-the-continuity-equation).
+This formula is the entire foundation of normalizing flows: use a chain of invertible networks $$f$$ to turn a Gaussian into data, compute $$\log p_x(x)$$ exactly with [Eq. (17)](#eq-17), and do maximum likelihood. Its continuous-time version is [the continuity equation in the flow matching post, Section 3.2](/deep-learning/en/flow-matching/#32-the-continuity-equation).
 
 ## 6. Information theory: entropy, cross-entropy and KL divergence
 
@@ -920,7 +920,7 @@ print(D.kl_divergence(D.Normal(0., 1.), D.Normal(0.8, 0.2 ** 0.5)))  # 2.79 = th
 
 ## 9. The score function
 
-The previous sections all dealt with the probability density $$p(x)$$ directly. But for high-dimensional data such as images, the normalizing constant of $$p(x)$$ simply cannot be computed. The score function takes a different approach: instead of learning the density itself, it learns the gradient direction of the density. It is another way to understand diffusion models, and the basis of score-based models, the unified SDE framework (see [the score SDE post, Section 4](/deep-learning/en/score-sde/#4-continuous-time-sdes)) and DMD distillation. This section introduces its definition (9.1), how to sample using only the score (9.2), and its exact relation to the "noise prediction" of diffusion models (9.3, 9.4).
+The previous sections all dealt with the probability density $$p(x)$$ directly. But for high-dimensional data such as images, the normalizing constant of $$p(x)$$ simply cannot be computed. The score function takes a different approach: instead of learning the density itself, it learns the gradient direction of the density. It is another way to understand diffusion models, and the basis of score-based models, the unified SDE framework (see [the score SDE post, Section 5](/deep-learning/en/score-sde/#5-continuous-time-sdes)) and DMD distillation. This section introduces its definition (9.1), how to sample using only the score (9.2), and its exact relation to the "noise prediction" of diffusion models (9.3, 9.4).
 
 ### 9.1 Definition
 
@@ -1126,7 +1126,7 @@ for n in [2, 4, 8, 16, 32]:
 <figcaption>On log-log axes, the Euler error has slope −1 (first order) and the Heun error has slope −2 (second order). At 32 steps the Euler error is 5.8e-3 and the Heun error is 6.1e-5.</figcaption>
 </figure>
 
-[The DDIM post, Section 5.2](/deep-learning/en/ddim/#52-deterministic-ddim-is-eulers-method-for-an-ode) shows that deterministic DDIM is exactly the Euler method for a certain ODE; [the flow matching post, Section 7.2](/deep-learning/en/flow-matching/#72-the-order-of-the-sampler) compares Euler and Heun on image generation; samplers such as EDM and DPM-Solver are higher-order solvers, or solvers that fit the structure of the diffusion ODE more closely.
+[The DDIM post, Section 4.2](/deep-learning/en/ddim/#42-deterministic-ddim-is-eulers-method-for-an-ode) shows that deterministic DDIM is exactly the Euler method for a certain ODE; [the flow matching post, Section 8.2](/deep-learning/en/flow-matching/#82-the-order-of-the-sampler) compares Euler and Heun on image generation; samplers such as EDM and DPM-Solver are higher-order solvers, or solvers that fit the structure of the diffusion ODE more closely.
 
 ### 10.3 A glimpse of SDEs
 
@@ -1168,7 +1168,7 @@ $$
 \cos(u, v) = \frac{u^\top v}{\lVert u\rVert\,\lVert v\rVert}. \tag{39}
 $$
 
-CLIP first normalizes the image and text vectors to unit length and then takes the dot product, which computes the cosine similarity ([the ViT and CLIP post, Section 3.4](/deep-learning/en/vit-clip/#34-the-symmetric-contrastive-loss-and-the-learnable-temperature)). Attention divides by $$\sqrt{d}$$ because the dot product of two independent standard Gaussian vectors in $$d$$ dimensions has variance $$d$$ (by [Eq. (7)](#eq-7)); after dividing by $$\sqrt d$$ the variance returns to 1, and the softmax does not saturate too early.
+CLIP first normalizes the image and text vectors to unit length and then takes the dot product, which computes the cosine similarity ([the ViT and CLIP post, Section 4.4](/deep-learning/en/vit-clip/#44-the-symmetric-contrastive-loss-and-the-learnable-temperature)). Attention divides by $$\sqrt{d}$$ because the dot product of two independent standard Gaussian vectors in $$d$$ dimensions has variance $$d$$ (by [Eq. (7)](#eq-7)); after dividing by $$\sqrt d$$ the variance returns to 1, and the softmax does not saturate too early.
 
 ### 11.2 The trace
 

@@ -113,15 +113,15 @@ print(x0[near].mean(), math.tanh(2.0))              # 都约为 0.964
 | 节 | 内容 | 要点 | 主要用在 |
 |---|---|---|---|
 | [2. 概率基础](#2-概率基础) | 概率密度、联合 / 边缘 / 条件分布、贝叶斯、似然、马尔可夫链 | 带 latent（隐变量）的模型，难点都来自边缘化积分 | [VAE 第 4.1 节的推导](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo)、[扩散原理第 4.3 节的后验](/deep-learning/diffusion-study/#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
-| [3. 期望与方差](#3-期望方差与协方差) | 线性性、方差可加的条件、条件期望、蒙特卡洛 | MSE 的最优解是条件期望 | 所有损失函数都是期望；[Flow Matching 第 3.2 节](/deep-learning/flow-matching/#32-边缘速度场条件速度的条件期望) |
+| [3. 期望与方差](#3-期望方差与协方差) | 线性性、方差可加的条件、条件期望、蒙特卡洛 | MSE 的最优解是条件期望 | 所有损失函数都是期望；[Flow Matching 第 4.2 节](/deep-learning/flow-matching/#42-边缘速度场条件速度的条件期望) |
 | [4. 高斯分布](#4-高斯分布) | 重参数化、独立相加、配方、高维球壳 | 线性变换、相加、相乘后仍是高斯 | [DDPM 第 5 节的前向加噪](/deep-learning/ddpm-from-scratch/#5-前向加噪forward-process)、[扩散原理第 4.3 节的后验](/deep-learning/diffusion-study/#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
-| [5. 变量替换](#5-变量替换与-jacobian) | Jacobian 行列式 | 密度要除以体积放大的倍数 | Normalizing Flow、[Flow Matching 第 2.2 节的连续性方程](/deep-learning/flow-matching/#22-连续性方程) |
+| [5. 变量替换](#5-变量替换与-jacobian) | Jacobian 行列式 | 密度要除以体积放大的倍数 | Normalizing Flow、[Flow Matching 第 3.2 节的连续性方程](/deep-learning/flow-matching/#32-连续性方程) |
 | [6. 信息论](#6-信息论熵交叉熵与-kl-散度) | 熵、交叉熵、KL、前向与反向 KL、JS 散度 | KL 非负、不对称；前向覆盖，反向锁峰 | [VAE 第 4.2 节的 KL 项](/deep-learning/generative-models-1-vae/#42-vae-损失的计算)、[GAN 第 3.4 节的 JS 散度](/deep-learning/generative-models-2-gan/#34-全局最优生成器的目标是-js-散度)、[实时视频扩散的 DMD](/deep-learning/fast-video-diffusion/) |
 | [7. 最大似然](#7-最大似然估计) | MLE 与 KL、MSE、交叉熵的关系 | 常用损失都是负对数似然 | 几乎所有训练目标 |
 | [8. Jensen 与 ELBO](#8-jensen-不等式与-elbo) | latent 变量模型的下界 | 对数似然 = ELBO + KL | [VAE 第 4.1 节](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo)、[扩散原理第 4.2 节](/deep-learning/diffusion-study/#42-证据下界-elbo) |
 | [9. Score 函数](#9-score-函数) | score、Langevin 采样、Tweedie 公式 | 预测噪声等价于估计 score | 扩散模型的 score 视角、DMD |
-| [10. ODE 数值解](#10-ode-与数值解法) | Euler、Heun、SDE | 1 阶和 2 阶方法的误差差别 | [DDIM 第 5.2 节](/deep-learning/ddim/#52-确定性-ddim-是一个-ode-的-euler-法)、[Flow Matching 第 6.2 节](/deep-learning/flow-matching/#62-采样eulerheun-和-cfg) 的采样器 |
-| [11. 线性代数](#11-线性代数) | 点积与余弦、迹、二次型期望、SVD 与低秩，最后是全文的代码检查 | 迹的循环置换；最优低秩近似 | [Transformer](/deep-learning/transformer-study/) 注意力、[CLIP 第 3.4 节](/deep-learning/vit-clip/#34-对称对比损失和可学习温度)、[LoRA 第 2.3 节](/deep-learning/lora/#23-低秩假设) |
+| [10. ODE 数值解](#10-ode-与数值解法) | Euler、Heun、SDE | 1 阶和 2 阶方法的误差差别 | [DDIM 第 4.2 节](/deep-learning/ddim/#42-确定性-ddim-是一个-ode-的-euler-法)、[Flow Matching 第 7.3 节](/deep-learning/flow-matching/#73-采样eulerheun-和-cfg) 的采样器 |
+| [11. 线性代数](#11-线性代数) | 点积与余弦、迹、二次型期望、SVD 与低秩，最后是全文的代码检查 | 迹的循环置换；最优低秩近似 | [Transformer](/deep-learning/transformer-study/) 注意力、[CLIP 第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)、[LoRA 第 2.3 节](/deep-learning/lora/#23-低秩假设) |
 | [12](#12-总结)–[14](#14-要点回顾) | 总结、自检、要点回顾 | | |
 
 ## 1. 符号约定
@@ -420,7 +420,7 @@ for n in [100, 10_000, 1_000_000]:
 
 ## 4. 高斯分布
 
-高斯分布（正态分布）是生成模型里最常用的分布：扩散模型加的噪声、VAE 的 latent 先验、Flow Matching（见[Flow Matching 篇第 3 节](/deep-learning/flow-matching/#3-flow-matching)）的起点都是标准高斯。它好用的原因是一组非常简洁的性质：线性变换后仍是高斯，独立高斯相加仍是高斯，高斯乘高斯仍是高斯。本节依次介绍定义（4.1）、均值和方差（4.2）、重参数化（4.3）、两条组合性质（4.4、4.5），以及高维高斯一个反直觉的特点（4.6）。
+高斯分布（正态分布）是生成模型里最常用的分布：扩散模型加的噪声、VAE 的 latent 先验、Flow Matching（见[Flow Matching 篇第 4 节](/deep-learning/flow-matching/#4-flow-matching)）的起点都是标准高斯。它好用的原因是一组非常简洁的性质：线性变换后仍是高斯，独立高斯相加仍是高斯，高斯乘高斯仍是高斯。本节依次介绍定义（4.1）、均值和方差（4.2）、重参数化（4.3）、两条组合性质（4.4、4.5），以及高维高斯一个反直觉的特点（4.6）。
 
 ### 4.1 定义
 
@@ -602,7 +602,7 @@ $$
 | 64 | 7.96 | 0.71 | 8.00 |
 | 4096 | 64.00 | 0.71 | 64.00 |
 
-这解释了 [DDIM 第 8.4 节](/deep-learning/ddim/#84-噪声空间插值) 在噪声空间插值时为什么用球面插值（slerp）而不是直线插值：两个噪声直线连线的中点模长约为 $$\sqrt{d/2}$$，落在了几乎没有样本的区域。
+这解释了 [DDIM 第 7.4 节](/deep-learning/ddim/#74-噪声空间插值) 在噪声空间插值时为什么用球面插值（slerp）而不是直线插值：两个噪声直线连线的中点模长约为 $$\sqrt{d/2}$$，落在了几乎没有样本的区域。
 
 ## 5. 变量替换与 Jacobian
 
@@ -641,7 +641,7 @@ p_true = torch.distributions.LogNormal(0., 1.).log_prob(x).exp()
 print(p_formula, p_true)                           # 都是 0.2039
 ```
 
-这个公式是 Normalizing Flow 的全部基础：用一串可逆网络 $$f$$ 把高斯变成数据，用 [式 (17)](#eq-17) 精确计算 $$\log p_x(x)$$ 并做最大似然。它的连续时间版本就是 [Flow Matching 第 2.2 节的连续性方程](/deep-learning/flow-matching/#22-连续性方程)。
+这个公式是 Normalizing Flow 的全部基础：用一串可逆网络 $$f$$ 把高斯变成数据，用 [式 (17)](#eq-17) 精确计算 $$\log p_x(x)$$ 并做最大似然。它的连续时间版本就是 [Flow Matching 第 3.2 节的连续性方程](/deep-learning/flow-matching/#32-连续性方程)。
 
 ## 6. 信息论：熵、交叉熵与 KL 散度
 
@@ -917,7 +917,7 @@ print(D.kl_divergence(D.Normal(0., 1.), D.Normal(0.8, 0.2 ** 0.5)))  # 2.79 = �
 
 ## 9. Score 函数
 
-前面几节都在直接处理概率密度 $$p(x)$$。但对图像这样的高维数据，$$p(x)$$ 的归一化常数根本算不出来。Score 函数换了一个思路：不学密度本身，而是学密度的梯度方向。它是理解扩散模型的另一个视角，也是 score-based 模型、SDE 统一框架（见[Score SDE 篇第 4 节](/deep-learning/score-sde/#4-连续时间sde)）和 DMD 蒸馏的基础。本节介绍它的定义（9.1）、如何只用 score 采样（9.2），以及它和扩散模型“预测噪声”之间的精确关系（9.3、9.4）。
+前面几节都在直接处理概率密度 $$p(x)$$。但对图像这样的高维数据，$$p(x)$$ 的归一化常数根本算不出来。Score 函数换了一个思路：不学密度本身，而是学密度的梯度方向。它是理解扩散模型的另一个视角，也是 score-based 模型、SDE 统一框架（见[Score SDE 篇第 5 节](/deep-learning/score-sde/#5-连续时间sde)）和 DMD 蒸馏的基础。本节介绍它的定义（9.1）、如何只用 score 采样（9.2），以及它和扩散模型“预测噪声”之间的精确关系（9.3、9.4）。
 
 ### 9.1 定义
 
@@ -1121,7 +1121,7 @@ for n in [2, 4, 8, 16, 32]:
 <figcaption>对数坐标下，Euler 的误差斜率为 −1（1 阶），Heun 为 −2（2 阶）。32 步时 Euler 误差 5.8e-3，Heun 误差 6.1e-5。</figcaption>
 </figure>
 
-[DDIM 第 5.2 节](/deep-learning/ddim/#52-确定性-ddim-是一个-ode-的-euler-法) 说明确定性 DDIM 就是某个 ODE 的 Euler 法；[Flow Matching 第 7.2 节](/deep-learning/flow-matching/#72-采样器的阶数) 比较了 Euler 和 Heun 在图像生成上的效果；EDM、DPM-Solver 等采样器则是更高阶、或更贴合扩散 ODE 结构的解法。
+[DDIM 第 4.2 节](/deep-learning/ddim/#42-确定性-ddim-是一个-ode-的-euler-法) 说明确定性 DDIM 就是某个 ODE 的 Euler 法；[Flow Matching 第 8.2 节](/deep-learning/flow-matching/#82-采样器的阶数) 比较了 Euler 和 Heun 在图像生成上的效果；EDM、DPM-Solver 等采样器则是更高阶、或更贴合扩散 ODE 结构的解法。
 
 ### 10.3 SDE 一瞥
 
@@ -1163,7 +1163,7 @@ $$
 \cos(u, v) = \frac{u^\top v}{\lVert u\rVert\,\lVert v\rVert}. \tag{39}
 $$
 
-CLIP 先把图像和文本向量各自归一化到单位长度，再做点积，就是在算余弦相似度（[CLIP 第 3.4 节](/deep-learning/vit-clip/#34-对称对比损失和可学习温度)）。注意力要除以 $$\sqrt{d}$$，是因为 $$d$$ 维独立标准高斯向量的点积方差为 $$d$$（由 [式 (7)](#eq-7)），除以 $$\sqrt d$$ 后方差回到 1，softmax 不会过早饱和。
+CLIP 先把图像和文本向量各自归一化到单位长度，再做点积，就是在算余弦相似度（[CLIP 第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)）。注意力要除以 $$\sqrt{d}$$，是因为 $$d$$ 维独立标准高斯向量的点积方差为 $$d$$（由 [式 (7)](#eq-7)），除以 $$\sqrt d$$ 后方差回到 1，softmax 不会过早饱和。
 
 ### 11.2 迹
 

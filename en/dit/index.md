@@ -41,7 +41,7 @@ This post mainly follows the original DiT paper [1] and the official code [2]; t
 
 ## Background
 
-This section introduces the foundations and basic concepts used later. Readers who are familiar with ViT (see [the ViT and CLIP post, Section 2](/deep-learning/en/vit-clip/#2-vit)) and the Stable Diffusion U-Net can go straight to [Section 0](#0-roadmap).
+This section introduces the foundations and basic concepts used later. Readers who are familiar with ViT (see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#3-vit)) and the Stable Diffusion U-Net can go straight to [Section 0](#0-roadmap).
 
 ### Prerequisites
 
@@ -99,7 +99,7 @@ In addition, a Transformer is **the same block repeated $$L$$ times**, and every
 Before DiT, some work had tried using ViT directly as the diffusion backbone (such as GenViT), but its generation quality was clearly worse than that of a U-Net, and the contemporaneous U-ViT kept U-Net-style long skip connections. DiT [[1]](#ref-1) systematically studies the design choices and scaling behavior of a Transformer backbone and answers two questions:
 
 - **Is the convolutional inductive bias of the U-Net necessary for diffusion models?** Conclusion: no. A standard Transformer working on latents, at sufficient training scale, outperformed all U-Net diffusion models at the time.
-- **Can a diffusion model keep improving steadily as the Transformer grows, as language models do?** Conclusion: yes. Generation quality measured by FID (see [the evaluation metrics post, Section 4](/deep-learning/en/metrics/#4-fid)) is strongly correlated with the compute of the network (Gflops), whether the compute comes from a deeper and wider network or from more tokens (a smaller patch).
+- **Can a diffusion model keep improving steadily as the Transformer grows, as language models do?** Conclusion: yes. Generation quality measured by FID (see [the evaluation metrics post, Section 5](/deep-learning/en/metrics/#5-fid)) is strongly correlated with the compute of the network (Gflops), whether the compute comes from a deeper and wider network or from more tokens (a smaller patch).
 
 Note the phrase "at sufficient training scale" in the first conclusion: the DiT experiments train on ImageNet for 400K to 7M steps. As with ViT, the advantage of a Transformer backbone shows up only when there is enough data and compute; with little data and short training, a U-Net that carries image priors is actually easier to train well. The small-scale experiments in [Section 7](#7-experiments-fashionmnist) let us see exactly this.
 
@@ -142,7 +142,7 @@ Using a Transformer for diffusion requires solving three concrete problems, whic
 
 ### ViT: treating an image as a token sequence
 
-The input part of DiT comes directly from ViT [[3]](#ref-3): cut the image into $$p \times p$$ patches, map each patch linearly to a token, add position encodings, and feed the tokens to a standard Transformer encoder. The structure of ViT, the [CLS] token and position encoding were covered in detail earlier in [the ViT and CLIP post, Section 2](/deep-learning/en/vit-clip/#2-vit), so here we list only how DiT differs:
+The input part of DiT comes directly from ViT [[3]](#ref-3): cut the image into $$p \times p$$ patches, map each patch linearly to a token, add position encodings, and feed the tokens to a standard Transformer encoder. The structure of ViT, the [CLS] token and position encoding were covered in detail earlier in [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#3-vit), so here we list only how DiT differs:
 
 | | ViT (classification) | DiT (diffusion) |
 |---|---|---|
@@ -343,7 +343,7 @@ In the model it is stored with `register_buffer` as `[1, N, D]` and added direct
 > **Pitfalls**
 >
 > 1. **The encoding must match the token order.** After `flatten(2)`, the convolution output lists tokens in row-major order (all columns of row 0 first), and the grid from `meshgrid(..., indexing="xy")` is also row-major, so token $$k$$ sits in row $$\lfloor k / (I/p) \rfloor$$ and column $$k \bmod (I/p)$$. Switching to `indexing="ij"` swaps rows and columns.
-> 2. **A learnable position encoding cannot change resolution directly; a fixed one can simply be recomputed.** A learnable encoding is tied to the grid size used in training, so changing the resolution requires interpolation (see [the ViT and CLIP post, Section 2.4](/deep-learning/en/vit-clip/#24-position-embeddings)). One benefit of DiT's fixed encoding is that for a new resolution the table only needs to be recomputed on the new grid; later models such as SD3 and FLUX switched to RoPE (see [the Llama post, Section 4](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)) or interpolatable encodings to support multiple resolutions and aspect ratios.
+> 2. **A learnable position encoding cannot change resolution directly; a fixed one can simply be recomputed.** A learnable encoding is tied to the grid size used in training, so changing the resolution requires interpolation (see [the ViT and CLIP post, Section 3.4](/deep-learning/en/vit-clip/#34-position-embeddings)). One benefit of DiT's fixed encoding is that for a new resolution the table only needs to be recomputed on the new grid; later models such as SD3 and FLUX switched to RoPE (see [the Llama post, Section 4](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)) or interpolatable encodings to support multiple resolutions and aspect ratios.
 
 ## 4. Conditioning
 
@@ -722,7 +722,7 @@ DiT itself is only a network architecture; the training recipe follows existing 
 
 ### 6.2 Switching to flow matching
 
-The training objective is decoupled from the network: the training and sampling code in [the flow matching post, Section 6](/deep-learning/en/flow-matching/#6-implementation) can be used directly once the Tiny U-Net is replaced by a DiT. Only two things need to change:
+The training objective is decoupled from the network: the training and sampling code in [the flow matching post, Section 7](/deep-learning/en/flow-matching/#7-implementation) can be used directly once the Tiny U-Net is replaced by a DiT. Only two things need to change:
 
 1. **Output channels**: predict only the velocity and do not learn the variance, `learn_sigma=False`, $$C_{\text{out}} = C$$;
 2. **Time input**: $$t \in [0, 1]$$ is multiplied by 1000 before the sinusoidal encoding (the same as how the flow matching post handles the U-Net).
@@ -754,7 +754,7 @@ The official code's `forward_with_cfg` applies guidance only to the **first 3 ch
 
 Using the flow matching loss of [Section 6.2](#62-switching-to-flow-matching), we train a small class-conditional DiT on FashionMNIST ($$28 \times 28 \times 1$$, in pixel space): $$p = 4$$ (49 tokens), $$D = 192$$, $$L = 6$$, 3 heads, about 4.2M parameters. The optimizer is AdamW with learning rate $$3 \times 10^{-4}$$ (constant after 100 warmup steps), batch size 128, EMA 0.999, and 2500 training steps, which take about 23 minutes on a 4-core CPU. We also trained a $$p = 2$$ version (196 tokens, $$D = 128$$, $$L = 6$$, 4 heads, about 1.9M parameters, 2500 steps in about 60 minutes), and continued training the $$p = 4$$ model from 2500 to 7500 steps (another 41 minutes or so, with the optimizer state re-initialized). To compare at the same number of steps, the U-Net was continued from 2500 to 7500 steps in exactly the same way (about 39 minutes).
 
-The baseline is the Tiny U-Net trained in [the flow matching post, Section 7](/deep-learning/en/flow-matching/#7-experiments-fashionmnist): the same loss, batch size, number of steps and sampler. The U-Net and the $$p = 4$$ DiT have almost the same compute per image for one forward pass (0.131 and 0.137 G multiply-adds) and similar time per training step (about 0.5 seconds), so at 2500 steps this is a comparison at **equal compute**; the $$p = 2$$ DiT has fewer parameters but 4 times as many tokens, and its compute is about 0.29 G multiply-adds.
+The baseline is the Tiny U-Net trained in [the flow matching post, Section 8](/deep-learning/en/flow-matching/#8-experiments-fashionmnist): the same loss, batch size, number of steps and sampler. The U-Net and the $$p = 4$$ DiT have almost the same compute per image for one forward pass (0.131 and 0.137 G multiply-adds) and similar time per training step (about 0.5 seconds), so at 2500 steps this is a comparison at **equal compute**; the $$p = 2$$ DiT has fewer parameters but 4 times as many tokens, and its compute is about 0.29 G multiply-adds.
 
 For a quantitative comparison, we also trained a small FashionMNIST classifier (test accuracy 89.3%), generated 1000 images for each model (100 per class, 50 Euler steps), and computed:
 
@@ -926,5 +926,5 @@ Among the four conditioning methods, adaLN-Zero works best, and its compute is o
 - **Quality follows compute.** The smaller the patch and the larger the model, the higher the Gflops and the lower the FID; for the same parameter count, a smaller patch is better.
 - **The network and the training objective are decoupled.** The paper uses DDPM (predict $$\epsilon$$ + learned variance); switching to flow matching only requires changing the output channels and the time input, which is what SiT and SD3 do.
 - **When to use it.** The advantage of DiT lies in settings with large data, large compute and a need to keep scaling up; the typical applications are large-scale text-to-image and video generation; with little data and short training, a U-Net with its convolutional prior is easier to train well. In the small FashionMNIST experiment, at equal compute and 2500 steps DiT is clearly worse than the U-Net; after both are trained to 7500 steps, the training losses are almost identical, DiT's generation metrics are slightly better (more clearly without CFG), and the U-Net still has smaller errors at the low-noise end. At this scale, it only shows that DiT can catch up with a U-Net after enough training, and cannot be used to judge which architecture is better. Among the four conditioning methods, adaLN-Zero converges fastest.
-- **The main line afterwards.** Text conditions switch to cross-attention or the joint attention of MM-DiT, the training objective switches to rectified flow (see [the flow matching post, Section 4](/deep-learning/en/flow-matching/#4-rectified-flow-straight-paths-and-reflow)), position encoding switches to RoPE, and the design extends to the spatiotemporal patches of video.
+- **The main line afterwards.** Text conditions switch to cross-attention or the joint attention of MM-DiT, the training objective switches to rectified flow (see [the flow matching post, Section 5](/deep-learning/en/flow-matching/#5-rectified-flow-straight-paths-and-reflow)), position encoding switches to RoPE, and the design extends to the spatiotemporal patches of video.
 - **Pitfalls**: LayerNorm has no affine parameters, and adaLN is written as `1 + scale`; all three zero initializations are needed, and a generic initialization must come before them; the position encoding and the tokens are both laid out in row-major order; when the variance is learned, only the first $$C$$ channels are the noise prediction; call `model.eval()` before sampling and pass the null class explicitly for the unconditional branch.

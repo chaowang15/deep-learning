@@ -68,7 +68,7 @@ $$
 
 - **DDPM 的前向加噪** $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$ 和“预测噪声”的训练目标：见 [DDPM 从零实现第 5 节](/deep-learning/ddpm-from-scratch/#5-前向加噪forward-process)、[第 6 节](/deep-learning/ddpm-from-scratch/#6-噪声预测网络)、[第 11 节](/deep-learning/ddpm-from-scratch/#11-网络到底该预测什么εx-还是-v)。
 - **ODE 和 Euler 法**，以及“确定性 DDIM 是一个 ODE”：见 [DDIM](/deep-learning/ddim/) 的背景一节，以及本文[第 6 节](#6-概率流-ode)。
-- **速度场、概率路径和连续性方程**：见 [Flow Matching 第 2 节](/deep-learning/flow-matching/#2-用-ode-生成数据)、[第 3 节](/deep-learning/flow-matching/#3-flow-matching)。本文[第 6 节](#6-概率流-ode)会用到同样的推导方式，并把 Flow Matching 的速度场解释成概率流 ODE。
+- **速度场、概率路径和连续性方程**：见 [Flow Matching 第 3 节](/deep-learning/flow-matching/#3-用-ode-生成数据)、[第 4 节](/deep-learning/flow-matching/#4-flow-matching)。本文[第 6 节](#6-概率流-ode)会用到同样的推导方式，并把 Flow Matching 的速度场解释成概率流 ODE。
 - **score 函数、Langevin 采样、Tweedie 公式，ODE 与 SDE 的基本概念**：见 [数学基础第 9 节](/deep-learning/math-foundation/#9-score-函数)（score、Langevin、Tweedie）和 [数学基础第 10 节](/deep-learning/math-foundation/#10-ode-与数值解法)（ODE 与数值解法）。[第 1 节](#1-背景)会简要重述后文用到的部分。
 
 ## 1. 背景
@@ -227,7 +227,7 @@ $$
 \tag{2}
 $$
 
-**为什么回归条件 score 能学到边缘 score。** 和 [Flow Matching 篇第 3.3 节](/deep-learning/flow-matching/#33-条件-flow-matching-损失)完全相同的论证：MSE 的最优解是条件期望，
+**为什么回归条件 score 能学到边缘 score。** 和 [Flow Matching 篇第 4.3 节](/deep-learning/flow-matching/#43-条件-flow-matching-损失)完全相同的论证：MSE 的最优解是条件期望，
 
 $$
 s^*(\tilde x) = \mathbb{E}\Big[-\frac{\epsilon}{\sigma}\ \Big|\ \tilde x\Big]
@@ -490,7 +490,7 @@ $$
 
 ### 6.1 同样的边缘分布，确定的轨迹
 
-[Flow Matching 篇第 2.2 节](/deep-learning/flow-matching/#22-连续性方程)说过：粒子沿速度场 $$u_t$$ 运动时，分布的变化满足连续性方程 $$\partial_t p_t = -\nabla\cdot(u_t\,p_t)$$。对 SDE，相应的方程叫 **Fokker–Planck 方程**，扩散项多出一个二阶导数：
+[Flow Matching 篇第 3.2 节](/deep-learning/flow-matching/#32-连续性方程)说过：粒子沿速度场 $$u_t$$ 运动时，分布的变化满足连续性方程 $$\partial_t p_t = -\nabla\cdot(u_t\,p_t)$$。对 SDE，相应的方程叫 **Fokker–Planck 方程**，扩散项多出一个二阶导数：
 
 $$
 \frac{\partial p_t}{\partial t} = -\nabla\cdot\big(f\,p_t\big) + \frac{g^2}{2}\,\Delta p_t
@@ -550,10 +550,10 @@ $$
 \tag{12}
 $$
 
-（$$\dot\alpha_t = d\alpha_t/dt$$。）结果非常简洁：**概率流 ODE 的速度，就是条件路径 $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$ 的速度 $$\dot\alpha_t x_0 + \dot\sigma_t\epsilon$$，把 $$x_0, \epsilon$$ 换成它们的后验估计。**这正是 [Flow Matching 篇第 3.2 节](/deep-learning/flow-matching/#32-边缘速度场条件速度的条件期望)的边缘速度场。由此可以读出三个已知的结论：
+（$$\dot\alpha_t = d\alpha_t/dt$$。）结果非常简洁：**概率流 ODE 的速度，就是条件路径 $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$ 的速度 $$\dot\alpha_t x_0 + \dot\sigma_t\epsilon$$，把 $$x_0, \epsilon$$ 换成它们的后验估计。**这正是 [Flow Matching 篇第 4.2 节](/deep-learning/flow-matching/#42-边缘速度场条件速度的条件期望)的边缘速度场。由此可以读出三个已知的结论：
 
 - **Flow Matching。** 直线路径 $$\alpha_t = 1-t$$、$$\sigma_t = t$$，[式 (12)](#eq-12) 给出 $$dx/dt = \hat\epsilon - \hat x_0 = \hat v$$。Flow Matching 训练的速度场 $$v_\theta$$ 就是这条路径的概率流 ODE，它的 score 是 $$s_\theta = -\hat\epsilon/t = -(x_t + (1-t)v_\theta)/t$$（Flow Matching 篇式 (8)）。
-- **DDIM。** DDIM 的一步保持 $$\hat x_0, \hat\epsilon$$ 不变，把 $$(\alpha, \sigma)$$ 换到下一个时刻；[DDIM 篇第 5.2 节](/deep-learning/ddim/#52-确定性-ddim-是一个-ode-的-euler-法)证明了这等价于在变换后的坐标下解同一个 ODE。所以 DDIM 是 VP 概率流 ODE 的一阶求解器，DDPM 和 DDIM 用的是同一个前向 SDE 的反向 SDE 和概率流 ODE。
+- **DDIM。** DDIM 的一步保持 $$\hat x_0, \hat\epsilon$$ 不变，把 $$(\alpha, \sigma)$$ 换到下一个时刻；[DDIM 篇第 4.2 节](/deep-learning/ddim/#42-确定性-ddim-是一个-ode-的-euler-法)证明了这等价于在变换后的坐标下解同一个 ODE。所以 DDIM 是 VP 概率流 ODE 的一阶求解器，DDPM 和 DDIM 用的是同一个前向 SDE 的反向 SDE 和概率流 ODE。
 - **EDM。** EDM [[5]](#ref-5) 取 $$\alpha_t = 1$$、$$\sigma_t = t$$（相当于 VE），[式 (12)](#eq-12) 变成 $$dx/d\sigma = \hat\epsilon = (x - \hat x_0)/\sigma$$，这就是 EDM 论文里的 ODE $$dx/d\sigma = (x - D_\theta(x; \sigma))/\sigma$$，$$D_\theta$$ 是去噪器。
 
 <figure class="ddpm-fig">
@@ -643,7 +643,7 @@ $$
 
 - 只有预测器、没有校正器：就是 DDPM 式的反向 SDE 采样；
 - 只有校正器、没有预测器：就是 NCSN 的退火 Langevin；
-- 两者都有：每步调用两次网络，原论文在 VE SDE 上得到了当时最好的 FID（见[评测指标篇第 4 节](/deep-learning/metrics/#4-fid)）。
+- 两者都有：每步调用两次网络，原论文在 VE SDE 上得到了当时最好的 FID（见[评测指标篇第 5 节](/deep-learning/metrics/#5-fid)）。
 
 ### 7.3 概率流 ODE：通用 ODE 求解器
 

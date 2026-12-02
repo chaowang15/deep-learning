@@ -40,7 +40,7 @@ DiT（Diffusion Transformer，Peebles 和 Xie，2023）[[1]](#ref-1) 把 U-Net �
 
 ## 背景
 
-本节介绍后文用到的基础知识和基本概念。熟悉 ViT（见[ViT 和 CLIP 篇第 2 节](/deep-learning/vit-clip/#2-vit)）和 Stable Diffusion U-Net 结构的读者可以直接阅读[第 0 节](#0-全文路线)。
+本节介绍后文用到的基础知识和基本概念。熟悉 ViT（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-vit)）和 Stable Diffusion U-Net 结构的读者可以直接阅读[第 0 节](#0-全文路线)。
 
 ### 前置知识
 
@@ -98,7 +98,7 @@ U-Net 并不是一个“差”的结构，它适合图像有明确的原因：
 DiT 之前已经有工作尝试把 ViT 直接用作扩散模型的主干（如 GenViT），但生成质量明显不如 U-Net，同期的 U-ViT 则保留了 U-Net 式的长跳连。DiT [[1]](#ref-1) 系统地研究了 Transformer 主干的设计选择和缩放行为，回答了两个问题：
 
 - **U-Net 的卷积归纳偏置对扩散模型是不是必需的？** 结论：不是。在 latent 上工作的标准 Transformer，在足够的训练规模下效果超过了当时所有 U-Net 扩散模型。
-- **扩散模型能不能像语言模型一样，靠加大 Transformer 稳定变好？** 结论：能。用 FID（见[评测指标篇第 4 节](/deep-learning/metrics/#4-fid)）衡量的生成质量和网络的计算量（Gflops）高度相关，无论计算量来自更深更宽的网络，还是来自更多的 token（更小的 patch）。
+- **扩散模型能不能像语言模型一样，靠加大 Transformer 稳定变好？** 结论：能。用 FID（见[评测指标篇第 5 节](/deep-learning/metrics/#5-fid)）衡量的生成质量和网络的计算量（Gflops）高度相关，无论计算量来自更深更宽的网络，还是来自更多的 token（更小的 patch）。
 
 注意第一个结论里的“足够的训练规模”：DiT 的实验在 ImageNet 上训练 40 万到 700 万步。和 ViT 一样，Transformer 主干的优势是在数据和算力足够时才体现出来的；数据少、训练短时，带着图像先验的 U-Net 反而更容易训好。[第 7 节](#7-实验fashionmnist)的小规模实验正好可以看到这一点。
 
@@ -141,7 +141,7 @@ DiT 之前已经有工作尝试把 ViT 直接用作扩散模型的主干（如 G
 
 ### ViT：把图像当成 token 序列
 
-DiT 的输入部分直接来自 ViT [[3]](#ref-3)：把图像切成 $$p \times p$$ 的 patch，每个 patch 线性映射成一个 token，加上位置编码，送进标准的 Transformer encoder。ViT 的结构、[CLS] token 和位置编码在前面的 [ViT 与 CLIP 篇第 2 节](/deep-learning/vit-clip/#2-vit)已经详细讲过，这里只列 DiT 的不同之处：
+DiT 的输入部分直接来自 ViT [[3]](#ref-3)：把图像切成 $$p \times p$$ 的 patch，每个 patch 线性映射成一个 token，加上位置编码，送进标准的 Transformer encoder。ViT 的结构、[CLS] token 和位置编码在前面的 [ViT 与 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-vit)已经详细讲过，这里只列 DiT 的不同之处：
 
 | | ViT（分类） | DiT（扩散） |
 |---|---|---|
@@ -339,7 +339,7 @@ def get_2d_sincos_pos_embed(D, grid_size):
 > **易错点**
 >
 > 1. **编码和 token 的顺序要一致。** 卷积输出 `flatten(2)` 后 token 按行优先排列（先第 0 行的所有列），`meshgrid(..., indexing="xy")` 得到的网格也是行优先，第 $$k$$ 个 token 位于第 $$\lfloor k / (I/p) \rfloor$$ 行、第 $$k \bmod (I/p)$$ 列。换成 `indexing="ij"` 会把行列对调。
-> 2. **可学习位置编码不能直接换分辨率；固定编码可以直接重算。** 可学习的编码和训练时的网格大小绑定，换分辨率要插值（见[ViT 和 CLIP 篇第 2.4 节](/deep-learning/vit-clip/#24-位置编码)）；DiT 用固定编码的好处之一是换分辨率时只需按新网格重新计算这张表；后来的 SD3、FLUX 改用 RoPE（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）或可插值的编码来支持多种分辨率和长宽比。
+> 2. **可学习位置编码不能直接换分辨率；固定编码可以直接重算。** 可学习的编码和训练时的网格大小绑定，换分辨率要插值（见[ViT 和 CLIP 篇第 3.4 节](/deep-learning/vit-clip/#34-位置编码)）；DiT 用固定编码的好处之一是换分辨率时只需按新网格重新计算这张表；后来的 SD3、FLUX 改用 RoPE（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）或可插值的编码来支持多种分辨率和长宽比。
 
 ## 4. 条件注入
 
@@ -713,7 +713,7 @@ DiT 本身只是一个网络结构，训练方式完全沿用已有的做法 [[1
 
 ### 6.2 换成 Flow Matching
 
-训练目标和网络是解耦的：[Flow Matching篇第 6 节](/deep-learning/flow-matching/#6-实现)的训练和采样代码，只要把 Tiny U-Net 换成 DiT 就能直接用。需要改的只有两处：
+训练目标和网络是解耦的：[Flow Matching篇第 7 节](/deep-learning/flow-matching/#7-实现)的训练和采样代码，只要把 Tiny U-Net 换成 DiT 就能直接用。需要改的只有两处：
 
 1. **输出通道**：只预测速度，不学方差，`learn_sigma=False`，$$C_{\text{out}} = C$$；
 2. **时间输入**：$$t \in [0, 1]$$，乘以 1000 后再进正弦编码（和 Flow Matching 篇对 U-Net 的处理相同）。
@@ -744,7 +744,7 @@ def fm_loss(model, z0, y):
 
 用[第 6.2 节](#62-换成-flow-matching)的 Flow Matching 损失，在 FashionMNIST（$$28 \times 28 \times 1$$，像素空间）上训练一个小的类别条件 DiT：$$p = 4$$（49 个 token）、$$D = 192$$、$$L = 6$$、3 个头，约 4.2M 参数。优化器 AdamW，学习率 $$3 \times 10^{-4}$$（100 步 warmup 后恒定），batch 128，EMA 0.999，训练 2500 步，4 核 CPU 上约 23 分钟。另外训练了一个 $$p = 2$$ 的版本（196 个 token，$$D = 128$$、$$L = 6$$、4 个头，约 1.9M 参数，2500 步约 60 分钟），并把 $$p = 4$$ 的模型从 2500 步继续训练到 7500 步（再用约 41 分钟，优化器状态重新初始化）。为了做相同步数的对比，U-Net 也用完全相同的方式从 2500 步继续训练到 7500 步（约 39 分钟）。
 
-对照组是 [Flow Matching篇第 7 节](/deep-learning/flow-matching/#7-实验fashionmnist)训练的 Tiny U-Net：损失、batch、步数、采样器都相同。U-Net 和 $$p = 4$$ 的 DiT 每张图一次前向的计算量几乎相同（0.131 和 0.137 G 乘加），每步训练耗时也相近（约 0.5 秒），所以 2500 步时是一个**相同计算量**下的对比；$$p = 2$$ 的 DiT 参数更少，但 token 多 4 倍，计算量约为 0.29 G 乘加。
+对照组是 [Flow Matching篇第 8 节](/deep-learning/flow-matching/#8-实验fashionmnist)训练的 Tiny U-Net：损失、batch、步数、采样器都相同。U-Net 和 $$p = 4$$ 的 DiT 每张图一次前向的计算量几乎相同（0.131 和 0.137 G 乘加），每步训练耗时也相近（约 0.5 秒），所以 2500 步时是一个**相同计算量**下的对比；$$p = 2$$ 的 DiT 参数更少，但 token 多 4 倍，计算量约为 0.29 G 乘加。
 
 为了定量比较，另外训练了一个小的 FashionMNIST 分类器（测试准确率 89.3%），对每个模型各生成 1000 张图（每类 100 张，50 步 Euler），计算：
 
@@ -916,5 +916,5 @@ DiT 只换了扩散模型的主干网络，训练目标和采样器都沿用已�
 - **效果跟着计算量走。** patch 越小、模型越大，Gflops 越高，FID 越低；参数量相同时，更小的 patch 更好。
 - **网络和训练目标解耦。** 论文用 DDPM（预测 $$\epsilon$$ + 学习方差）；换成 Flow Matching 只需改输出通道和时间输入，这就是 SiT 和 SD3 的做法。
 - **适用场景。** DiT 的优势在大数据、大算力、需要继续放大的场景，典型应用是大规模文生图和视频生成；数据少、训练短时，带卷积先验的 U-Net 更容易训好。FashionMNIST 的小实验中，相同计算量训练 2500 步时 DiT 明显不如 U-Net；两者都训练到 7500 步后，训练损失几乎相同，DiT 的生成指标略好（不用 CFG 时更明显），U-Net 在低噪声端误差仍更小。这个规模只能说明 DiT 训练足够后能追上 U-Net，不能用来判断哪种结构更好。四种条件注入方式中 adaLN-Zero 收敛最快。
-- **后续的主线。** 文本条件改用 cross-attention 或 MM-DiT 的联合注意力，训练目标换成 Rectified Flow（见[Flow Matching 篇第 4 节](/deep-learning/flow-matching/#4-rectified-flow直线路径与-reflow)），位置编码换成 RoPE，再扩展到视频的时空 patch。
+- **后续的主线。** 文本条件改用 cross-attention 或 MM-DiT 的联合注意力，训练目标换成 Rectified Flow（见[Flow Matching 篇第 5 节](/deep-learning/flow-matching/#5-rectified-flow直线路径与-reflow)），位置编码换成 RoPE，再扩展到视频的时空 patch。
 - **易错点**：LayerNorm 不带仿射参数，adaLN 写成 `1 + scale`；三处零初始化缺一不可，通用初始化要放在它们前面；位置编码和 token 都按行优先排列；学习方差时只有前 $$C$$ 个通道是噪声预测；采样前 `model.eval()`，无条件分支显式传空类别。

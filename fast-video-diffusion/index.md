@@ -62,8 +62,8 @@ Meta 的 Muse 实时数字人（见 [Muse Realtime Avatar 技术解析](/deep-le
 
 ### 前置知识
 
-- **CFG**：$$\hat v = v_u + w(v_c - v_u)$$，每步要做有条件、无条件两次网络调用。见 [Flow Matching 第 6.2 节](/deep-learning/flow-matching/#62-采样eulerheun-和-cfg)、[Stable Diffusion 第 8 节](/deep-learning/stable-diffusion/#8-推理全流程与-cfg)。
-- **Score 和 Tweedie 公式**：去噪网络预测的干净样本 $$\hat x_0$$ 可以换算成 score $$\nabla_x\log p_t(x)$$。DMD 的梯度就是两个 score 之差。见 [数学基础第 9.4 节](/deep-learning/math-foundation/#94-tweedie-公式预测噪声等价于估计-score)、[Score SDE 第 2.2 节](/deep-learning/score-sde/#22-去噪-score-matching)。
+- **CFG**：$$\hat v = v_u + w(v_c - v_u)$$，每步要做有条件、无条件两次网络调用。见 [Flow Matching 第 7.3 节](/deep-learning/flow-matching/#73-采样eulerheun-和-cfg)、[Stable Diffusion 第 8 节](/deep-learning/stable-diffusion/#8-推理全流程与-cfg)。
+- **Score 和 Tweedie 公式**：去噪网络预测的干净样本 $$\hat x_0$$ 可以换算成 score $$\nabla_x\log p_t(x)$$。DMD 的梯度就是两个 score 之差。见 [数学基础第 9.4 节](/deep-learning/math-foundation/#94-tweedie-公式预测噪声等价于估计-score)、[Score SDE 第 3.2 节](/deep-learning/score-sde/#32-去噪-score-matching)。
 - **反向 KL**：$$\mathrm{KL}(q\,\Vert\,p)$$ 偏向“锁定”部分模式，生成清晰但多样性偏低。见 [数学基础第 6.3 节](/deep-learning/math-foundation/#63-前向-kl-与反向-kl)。
 - **沿轨迹的少步方法**：渐进式蒸馏、Reflow、一致性模型，见 [一致性模型](/deep-learning/consistency-models/)。DMD 走的是另一条路：不要求逐点对应，只匹配分布。
 - **主干网络**：视频模型普遍是“时空 VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）+ DiT + Flow Matching”，例如 Meta Movie Gen（[arXiv:2410.13720](https://arxiv.org/abs/2410.13720)）和 Wan（[arXiv:2503.20314](https://arxiv.org/abs/2503.20314)）。见 [DiT](/deep-learning/dit/)、[Flow Matching](/deep-learning/flow-matching/)。
@@ -197,7 +197,7 @@ $$
 \tag{1}
 $$
 
-$$w > 1$$ 时样本更贴合条件、更清晰，代价是多样性下降、颜色偏饱和，每步计算翻倍。论文是 Ho & Salimans 的 [Classifier-Free Diffusion Guidance](https://arxiv.org/abs/2207.12598)；推导和实现见 [Flow Matching 第 6.2 节](/deep-learning/flow-matching/#62-采样eulerheun-和-cfg)，从 score 相加的角度理解见 [Score SDE 第 9 节](/deep-learning/score-sde/#9-条件生成score-可以相加)。
+$$w > 1$$ 时样本更贴合条件、更清晰，代价是多样性下降、颜色偏饱和，每步计算翻倍。论文是 Ho & Salimans 的 [Classifier-Free Diffusion Guidance](https://arxiv.org/abs/2207.12598)；推导和实现见 [Flow Matching 第 7.3 节](/deep-learning/flow-matching/#73-采样eulerheun-和-cfg)，从 score 相加的角度理解见 [Score SDE 第 10 节](/deep-learning/score-sde/#10-条件生成score-可以相加)。
 
 ### 2.2 多条件 CFG
 

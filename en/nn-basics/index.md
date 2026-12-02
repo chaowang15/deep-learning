@@ -316,7 +316,7 @@ $$
 
 $$\max_j z_j$$ is the largest of the $$K$$ logits. After subtracting it, the largest exponent is $$e^0 = 1$$, which cannot overflow; the numerator and denominator were both multiplied by $$e^{-\max_j z_j}$$, so the result is unchanged. `torch.softmax` and `log_softmax` both do this internally.
 
-**Temperature.** In $$\operatorname{softmax}(z/\tau)$$, $$\tau > 0$$ is called the temperature: $$\tau < 1$$ magnifies the differences between logits and makes the distribution sharper; $$\tau > 1$$ shrinks the differences and makes it flatter. The learnable temperature of CLIP (see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#3-clip)) and the temperature used when sampling from language models are both this $$\tau$$.
+**Temperature.** In $$\operatorname{softmax}(z/\tau)$$, $$\tau > 0$$ is called the temperature: $$\tau < 1$$ magnifies the differences between logits and makes the distribution sharper; $$\tau > 1$$ shrinks the differences and makes it flatter. The learnable temperature of CLIP (see [the ViT and CLIP post, Section 4](/deep-learning/en/vit-clip/#4-clip)) and the temperature used when sampling from language models are both this $$\tau$$.
 
 The NumPy implementation below also has a `log_softmax`: cross-entropy (Section 3.2) needs the logarithm of softmax, and computing softmax first and then taking the log gives $$\log 0 = -\infty$$ when a probability is very small. So we compute it directly as $$\log\operatorname{softmax}(z)_k = z_k - \log\sum_j e^{z_j}$$, where $$\log\sum_j e^{z_j}$$ is likewise computed after subtracting the maximum (this trick is called log-sum-exp).
 
@@ -1058,7 +1058,7 @@ print(d(ht).equal(ht), np.array_equal(dropout(h, 0.3, training=False), h))
 
 Besides the two above, the following methods also count as regularization. None of them changes the network structure; they change only the data or the training procedure:
 
-- **Data augmentation**: during training, apply random, label-preserving transformations to each sample, for example random flips, crops and color changes of images, which amounts to getting more training data for free. [The ViT and CLIP post, Section 4.2](/deep-learning/en/vit-clip/#42-what-the-position-embeddings-learn) observes that horizontal flipping makes the positional embeddings learn left-right symmetry.
+- **Data augmentation**: during training, apply random, label-preserving transformations to each sample, for example random flips, crops and color changes of images, which amounts to getting more training data for free. [The ViT and CLIP post, Section 5.2](/deep-learning/en/vit-clip/#52-what-the-position-embeddings-learn) observes that horizontal flipping makes the positional embeddings learn left-right symmetry.
 - **Early stopping**: compute the validation error periodically during training, stop training when the validation error no longer decreases (overfitting begins), and take the parameters saved when the validation error was lowest.
 - **Label smoothing**: replace the one-hot target with "$$1 - \varepsilon$$ for the correct class and the rest $$\varepsilon$$ divided evenly", which keeps the model from being overconfident; see [Eq. (7)](#eq-7).
 - **More data**: the most fundamental remedy. The more data there is, the harder it is to overfit, which is also why large models, despite having a huge number of parameters, rarely overfit badly on massive data.

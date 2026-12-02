@@ -208,7 +208,7 @@ CLIP 的价值很大一部分体现在“被别的模型拿来用”：
 | 文生图的文本条件 | 文本编码器（逐 token 输出） | SD 1.x（ViT-L/14）、SD 2.x（OpenCLIP ViT-H/14）、SDXL（两个 CLIP 拼接）、SD3 和 FLUX（CLIP + T5） |
 | 图像提示 | 图像编码器 | IP-Adapter、DALL·E 2 的 unCLIP 解码器 |
 | 多模态大模型的视觉部分 | 图像编码器（逐 patch 输出） | LLaVA（v1 用 CLIP ViT-L/14，LLaVA-1.5 用 ViT-L/14@336） |
-| 评价指标 | 两个编码器的相似度 | CLIP score（衡量生成图和 prompt 的匹配程度，见[评测指标篇第 7 节](/deep-learning/metrics/#7-条件生成clip-score)） |
+| 评价指标 | 两个编码器的相似度 | CLIP score（衡量生成图和 prompt 的匹配程度，见[评测指标篇第 8 节](/deep-learning/metrics/#8-条件生成clip-score)） |
 | 开放词表的检测、分割 | 两个编码器 | OWL-ViT、各种 open-vocabulary 分割方法 |
 
 它的文本向量之所以适合指导图像生成，是因为它是和图像一起训练出来的：两段文字的向量接近，意味着它们描述的画面接近，而不只是用词接近。

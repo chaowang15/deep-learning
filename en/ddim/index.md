@@ -102,7 +102,7 @@ After this chapter you should know: DDPM is slow because each step can only be s
 
 ## 2. Notation
 
-We keep the notation of the previous post; the only additions are $$s$$ for "which step to jump to" and $$\eta$$ for controlling randomness. Note that in this post $$s$$ is the **target time step** ($$s < t$$); the subscripted $$s_t$$ in [the DDPM post, Section 10](/deep-learning/en/ddpm-from-scratch/#111-three-prediction-targets) and in [the flow matching post](/deep-learning/en/flow-matching/#1-notation) is the noise coefficient $$\sqrt{1-\bar\alpha_t}$$, and the two are unrelated.
+We keep the notation of the previous post; the only additions are $$s$$ for "which step to jump to" and $$\eta$$ for controlling randomness. Note that in this post $$s$$ is the **target time step** ($$s < t$$); the subscripted $$s_t$$ in [the DDPM post, Section 10](/deep-learning/en/ddpm-from-scratch/#111-three-prediction-targets) and in [the flow matching post](/deep-learning/en/flow-matching/#2-notation) is the noise coefficient $$\sqrt{1-\bar\alpha_t}$$, and the two are unrelated.
 
 | Symbol | Meaning | Code variable | Shape |
 |---|---|---|---|
@@ -277,7 +277,7 @@ namely the slope at the current point $$\times$$ the step size $$(\lambda_s - \l
 
 Here $$\lambda$$ is exactly $$1/\sqrt{\operatorname{SNR}}$$ (signal-to-noise ratio $$\operatorname{SNR} = \bar\alpha/(1-\bar\alpha)$$, see [the DDPM post, Section 11.2](/deep-learning/en/ddpm-from-scratch/#112-signal-to-noise-ratio-snr-and-error-amplification)). The $$\lambda$$ in papers such as DPM-Solver is another quantity: $$\lambda_{\text{DPM}} = \log\big(\sqrt{\bar\alpha}/\sqrt{1-\bar\alpha}\big) = \tfrac12 \log \operatorname{SNR}$$, i.e. half the log-SNR, which decreases as $$t$$ grows. The relation between the two is $$\lambda = e^{-\lambda_{\text{DPM}}}$$ in this post's notation; do not mix them up when reading those papers.
 
-DDPM ($$\eta = 1$$) corresponds to an SDE with a random term (see [the Score SDE post, Section 4](/deep-learning/en/score-sde/#4-continuous-time-sdes)), and the random term can only be simulated accurately with small step sizes, so DDPM degrades faster than DDIM with few steps.
+DDPM ($$\eta = 1$$) corresponds to an SDE with a random term (see [the Score SDE post, Section 5](/deep-learning/en/score-sde/#5-continuous-time-sdes)), and the random term can only be simulated accurately with small step sizes, so DDPM degrades faster than DDIM with few steps.
 
 ### 4.3 Geometric intuition: rotating along an arc
 

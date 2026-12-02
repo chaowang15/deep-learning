@@ -294,7 +294,7 @@ $$
 \arg\min_f\ \mathbb{E}\,\lVert f(x) - y \rVert^2 = \mathbb{E}[\,y \mid x\,]
 $$
 
-When one input $$x$$ corresponds to several possible targets, the network learns their average. This is why "one step gives a blurry average image" in [Section 5.1 of the DDIM post](/deep-learning/en/ddim/#51-if-the-noise-prediction-is-perfect-one-step-is-enough), and [Section 5.2](#52-the-conditional-paths-are-straight-but-the-generation-trajectories-are-curved) uses it again.
+When one input $$x$$ corresponds to several possible targets, the network learns their average. This is why "one step gives a blurry average image" in [Section 4.1 of the DDIM post](/deep-learning/en/ddim/#41-if-the-noise-prediction-is-perfect-one-step-is-enough), and [Section 5.2](#52-the-conditional-paths-are-straight-but-the-generation-trajectories-are-curved) uses it again.
 
 This is exactly the situation in the proof: regressing many different conditional velocities from the same input $$x_t$$, the network learns their average, which is the marginal velocity field of Eq. (4).
 
@@ -476,7 +476,7 @@ $$
 
 **The two are exactly the same.** The reason is direct: one DDIM step is "walk to $$t'$$ along the conditional path determined by the current $$\hat x_0$$ and $$\hat\epsilon$$"; the conditional path of the straight path is a straight line, and walking along a straight line equals multiplying the current velocity by the step size. The code in [Section 8](#8-experiments-fashionmnist) verifies this numerically on a trained network (the maximum error is of order $$10^{-7}$$, i.e. float error).
 
-So on a model like SD3, the "Euler sampler" and the "DDIM sampler" are the same thing; the conclusion of [Section 5.2 of the DDIM post](/deep-learning/en/ddim/#52-deterministic-ddim-is-eulers-method-for-an-ode), "DDIM is Euler in the $$(\bar x, \lambda)$$ coordinates", becomes "Euler directly in the $$(x, t)$$ coordinates" on the straight path.
+So on a model like SD3, the "Euler sampler" and the "DDIM sampler" are the same thing; the conclusion of [Section 4.2 of the DDIM post](/deep-learning/en/ddim/#42-deterministic-ddim-is-eulers-method-for-an-ode), "DDIM is Euler in the $$(\bar x, \lambda)$$ coordinates", becomes "Euler directly in the $$(x, t)$$ coordinates" on the straight path.
 
 ### 6.5 Comparison table
 
@@ -709,7 +709,7 @@ With 64 different $$\epsilon$$, using the result of 200-step Heun as the referen
 
 - With very few network calls (3, 5), Heun can take only 2 or 3 steps, is about the same as Euler, and has no advantage.
 - From 10 calls up, Heun is clearly more accurate: at about 20 calls, the error of Euler is $$1.7 \times 10^{-3}$$ and that of Heun is $$5.0 \times 10^{-4}$$, about 3.4 times smaller.
-- The slope of Euler on log-log axes is about $$-2$$ (from 10 to 50 calls, the squared error drops from $$5.3 \times 10^{-3}$$ to $$3.0 \times 10^{-4}$$), the same as [Section 8.2 of the DDIM post](/deep-learning/en/ddim/#82-convergence-speed), the signature of a first-order method. The slope of Heun is steeper, but less than the theoretical $$-4$$, because the reference itself is only a 200-step approximate solution, and CFG makes the velocity field less smooth.
+- The slope of Euler on log-log axes is about $$-2$$ (from 10 to 50 calls, the squared error drops from $$5.3 \times 10^{-3}$$ to $$3.0 \times 10^{-4}$$), the same as [Section 7.2 of the DDIM post](/deep-learning/en/ddim/#72-convergence-speed), the signature of a first-order method. The slope of Heun is steeper, but less than the theoretical $$-4$$, because the reference itself is only a 200-step approximate solution, and CFG makes the velocity field less smooth.
 
 In real large models both are common: SD3 uses Euler by default, and EDM-style samplers use Heun. The more curved the trajectory, the bigger the advantage of higher-order methods; the straighter the trajectory (for example after reflow), the more Euler suffices.
 

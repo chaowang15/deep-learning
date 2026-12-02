@@ -513,7 +513,7 @@ $$f$$ 越大，latent 越小，扩散越便宜；但压得越狠，自编码器�
 
 - **$$f = 1, 2$$ 训练进展慢**：大部分感知压缩的工作还留给扩散模型做，算力花在了像素级细节上；
 - **$$f = 32$$ 质量停滞**：第一阶段压得太狠，细节在自编码器里就丢了，扩散模型再好也补不回来；
-- **$$f = 4 \sim 16$$ 效率和质量平衡得最好**；训练 200 万步后，$$f = 8$$ 和像素空间（$$f = 1$$）的 FID（见[评测指标篇第 4 节](/deep-learning/metrics/#4-fid)）差了 38；
+- **$$f = 4 \sim 16$$ 效率和质量平衡得最好**；训练 200 万步后，$$f = 8$$ 和像素空间（$$f = 1$$）的 FID（见[评测指标篇第 5 节](/deep-learning/metrics/#5-fid)）差了 38；
 - 结论：**$$f = 4$$ 和 $$f = 8$$** 是最好的选择。SD 选了 $$f = 8$$、4 通道。
 
 latent 的通道数 $$c$$ 也要配合 $$f$$ 选：$$f$$ 越大，每个位置要装的信息越多，通道数也要多一些（论文里 $$f = 4$$ 配 3 通道，$$f = 8$$ 配 4 通道，$$f = 16$$ 配 8 或 16 通道等）。
@@ -556,7 +556,7 @@ $$
 \mathcal{L}_{\text{LDM}} = \mathbb{E}_{\mathcal{E}(x), y, \epsilon, t}\Big[ \big\| \epsilon - \epsilon_\theta\big(z_t, t, \tau_\theta(y)\big) \big\|_2^2 \Big]
 $$
 
-噪声调度（见[DDPM 篇第 4 节](/deep-learning/ddpm-from-scratch/#4-噪声调度noise-schedule)）、时间步采样、CFG（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）、DDPM/DDIM（见[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)）采样器全部原样照搬。代码层面的变化只有四处：
+噪声调度（见[DDPM 篇第 4 节](/deep-learning/ddpm-from-scratch/#4-噪声调度noise-schedule)）、时间步采样、CFG（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）、DDPM/DDIM（见[DDIM 篇第 3 节](/deep-learning/ddim/#3-构造能跳步的反向过程)）采样器全部原样照搬。代码层面的变化只有四处：
 
 1. 训练前（或训练中、不求梯度地）用编码器得到 $$z_0$$；
 2. U-Net 的输入、输出通道数是 latent 通道数（例如 4），不是 RGB 的 3；
@@ -781,7 +781,7 @@ Stable Diffusion 1.x 是论文作者和 Stability AI、Runway 合作，把文生
 | 分辨率 | $$256^2$$ | $$512^2$$（latent $$64^2$$） |
 | 采样 | DDIM + CFG | 同左，以及后来更快的各种 scheduler |
 
-最重要的变化是**换成了冻结的 CLIP**（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)）**文本编码器**：它已经在大量图文对上学会了把文字映射到视觉语义，比从头训一个 Transformer 好得多，也省掉了文本编码器的训练成本。各个模块的逐层实现见 [Stable Diffusion 篇](/deep-learning/stable-diffusion/)；在冻结的 SD 上加空间控制见 [ControlNet 篇](/deep-learning/controlnet/)。
+最重要的变化是**换成了冻结的 CLIP**（见[ViT 和 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）**文本编码器**：它已经在大量图文对上学会了把文字映射到视觉语义，比从头训一个 Transformer 好得多，也省掉了文本编码器的训练成本。各个模块的逐层实现见 [Stable Diffusion 篇](/deep-learning/stable-diffusion/)；在冻结的 SD 上加空间控制见 [ControlNet 篇](/deep-learning/controlnet/)。
 
 ## 10. 代价和后续发展
 

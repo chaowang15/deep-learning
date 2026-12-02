@@ -72,8 +72,8 @@ description: "An overview of 3D asset generation, the first post of a series: wh
 
 ### 前置知识
 
-- **扩散模型和预测噪声**：前向加噪 $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$、去噪网络预测噪声 $$\hat\epsilon$$ 的训练目标，见 [DDPM 篇第 7 节](/deep-learning/ddpm-from-scratch/#7-训练)。本文用连续时间的写法（[Score SDE 篇第 4 节](/deep-learning/score-sde/#4-连续时间sde)）。
-- **score 和 Tweedie 公式**：预测噪声等价于估计 score，$$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t(x_t)$$，见[数学基础第 9.4 节](/deep-learning/math-foundation/#94-tweedie-公式预测噪声等价于估计-score)和 [Score SDE 篇的“什么是 score”](/deep-learning/score-sde/#什么是-score)。SDS 的推导全靠这个关系。
+- **扩散模型和预测噪声**：前向加噪 $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$、去噪网络预测噪声 $$\hat\epsilon$$ 的训练目标，见 [DDPM 篇第 7 节](/deep-learning/ddpm-from-scratch/#7-训练)。本文用连续时间的写法（[Score SDE 篇第 5 节](/deep-learning/score-sde/#5-连续时间sde)）。
+- **score 和 Tweedie 公式**：预测噪声等价于估计 score，$$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t(x_t)$$，见[数学基础第 9.4 节](/deep-learning/math-foundation/#94-tweedie-公式预测噪声等价于估计-score)和 [Score SDE 篇的“什么是 score”](/deep-learning/score-sde/#12-什么是-score)。SDS 的推导全靠这个关系。
 - **CFG**：$$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$，$$w = 1$$ 是普通的条件生成，见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)。论文写成 $$(1+\omega)\hat\epsilon_c - \omega\hat\epsilon_u$$ 时要换算成 $$w = 1 + \omega$$。
 - **前向 KL 和反向 KL**：反向 KL 会“锁定”一个峰（mode seeking），见[数学基础第 6.3 节](/deep-learning/math-foundation/#63-前向-kl-与反向-kl)。
 - **三维表示和可微渲染**：NeRF 和体渲染（[NeRF 篇](/deep-learning/nerf/)）、3D Gaussian Splatting（[3DGS 篇](/deep-learning/3dgs/)）、Triplane 和 LRM（[Triplane 篇第 5.6 节](/deep-learning/triplane/#56-前馈重建和生成里的-triplane)）。本文把它们都当作“一个可微的渲染器 $$g(\theta, c)$$”来用，不再重讲。
@@ -509,7 +509,7 @@ $$
 Zero-1-to-3（常写作 Zero123）[[5]](#ref-5) 解决的是单张图的新视角合成（见[NeRF 篇](/deep-learning/nerf/)）：给一张物体的图像 $$x$$ 和一个相对的相机变换 $$(R, T)$$，生成从新位置看到的图像 $$x_{R,T}$$。
 
 - **数据**：Objaverse 的 80 多万个物体，每个随机取 12 个看向物体中心的相机渲染，训练时从同一个物体里取两张，组成（输入图、目标图、相对位姿）三元组 [[5]](#ref-5)。
-- **相机怎样输入**：以物体中心为原点，用球坐标（极角、方位角、半径）描述相机，相对位姿写成一个 4 维向量（极角差、方位角差的 sin 和 cos、半径差），和输入图的 CLIP（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)）图像 embedding（768 维）拼接，经过一个 $$772 \to 768$$ 的线性层，作为交叉注意力的条件 [[5]](#ref-5)。
+- **相机怎样输入**：以物体中心为原点，用球坐标（极角、方位角、半径）描述相机，相对位姿写成一个 4 维向量（极角差、方位角差的 sin 和 cos、半径差），和输入图的 CLIP（见[ViT 和 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）图像 embedding（768 维）拼接，经过一个 $$772 \to 768$$ 的线性层，作为交叉注意力的条件 [[5]](#ref-5)。
 - **输入图怎样输入**：除了 CLIP embedding 提供的语义，输入图的 latent 还和正在去噪的 latent 在通道上拼接，提供像素级的细节（和 [LDM 篇第 7.2 节](/deep-learning/latent-diffusion/#72-拼接空间对齐的条件) 的拼接条件相同）。
 - **初始化**：从一个以图像为条件的 Stable Diffusion（Image Variations）微调，训练时分辨率降到 $$256 \times 256$$。
 
@@ -581,7 +581,7 @@ MVDream 本身只出 4 张图，它的主要用途是当作**多视角 SDS** 的
 
 ### 5.1 LRM 回顾
 
-LRM [[10]](#ref-10) 已经在 [Triplane 篇第 5.6 节](/deep-learning/triplane/#56-前馈重建和生成里的-triplane)详细介绍过：DINO ViT（见[ViT 和 CLIP 篇第 2 节](/deep-learning/vit-clip/#2-vit)）把输入图编码成 token，一个 16 层的 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）以可学习的 Triplane token 为查询、通过交叉注意力从图像 token 里取信息，输出一个 Triplane NeRF，用渲染图和真实图之间的 MSE 加 LPIPS 损失训练；约 5 亿参数，在约 100 万个物体上训练，推理约 5 秒。这里只补充本文需要的两点：
+LRM [[10]](#ref-10) 已经在 [Triplane 篇第 5.6 节](/deep-learning/triplane/#56-前馈重建和生成里的-triplane)详细介绍过：DINO ViT（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-vit)）把输入图编码成 token，一个 16 层的 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）以可学习的 Triplane token 为查询、通过交叉注意力从图像 token 里取信息，输出一个 Triplane NeRF，用渲染图和真实图之间的 MSE 加 LPIPS 损失训练；约 5 亿参数，在约 100 万个物体上训练，推理约 5 秒。这里只补充本文需要的两点：
 
 - **它是回归模型。** 单张图的背面有很多种合理的可能，回归模型在训练里学到的是这些可能的“平均”（MSE 的最优解是条件期望），所以 LRM 从单张图重建的背面往往是模糊的。这正是生成模型（扩散）能补上的部分。
 - **它是两阶段管线的第二阶段。** Instant3D [[11]](#ref-11) 把 LRM 改成稀疏视角输入：先让一个微调过的文生图模型一次生成 $$2 \times 2$$ 网格里的 4 个视角，再用重建网络从这 4 张图输出 Triplane，相机信息改为注入图像编码器，全过程约 20 秒（见 [Triplane 篇第 5.6 节](/deep-learning/triplane/#56-前馈重建和生成里的-triplane)）。从单图的“回归一切”变成多视角的“重建看得见的东西”，重建网络要猜的东西少了很多。
@@ -731,13 +731,13 @@ Objaverse 系列的数量大，但很杂：有大量扫描件、整个场景、�
 **有真实三维物体时**（重建类评测，例如在 GSO 上从一张图重建）：
 
 - **Chamfer 距离**：在生成的表面和真实表面上各采样一组点，算每个点到另一组点的最近距离，再平均。越小越好。
-- **F-score**：给定一个距离阈值，“生成的点有多少落在真实表面附近”（精确率）和“真实的点有多少被覆盖”（召回率）的调和平均，和[评测指标篇第 6 节](/deep-learning/metrics/#6-精确率与召回率)的精确率、召回率是同一个思路，只是用在点集上。
+- **F-score**：给定一个距离阈值，“生成的点有多少落在真实表面附近”（精确率）和“真实的点有多少被覆盖”（召回率）的调和平均，和[评测指标篇第 7 节](/deep-learning/metrics/#7-精确率与召回率)的精确率、召回率是同一个思路，只是用在点集上。
 - **Volume IoU**：两个形状体积的交并比，要求形状封闭。
 - **新视角的 PSNR、SSIM、LPIPS**：在没见过的视角上渲染，和真实渲染图比较。
 
 **没有真实三维物体时**（文生 3D、开放域的图生 3D）：
 
-- **CLIP score**：渲染图和提示词（或输入图）的 CLIP 相似度（见[评测指标篇第 7 节](/deep-learning/metrics/#7-条件生成clip-score)）；
+- **CLIP score**：渲染图和提示词（或输入图）的 CLIP 相似度（见[评测指标篇第 8 节](/deep-learning/metrics/#8-条件生成clip-score)）；
 - **渲染图上的 FID / KID**：比如 ProlificDreamer 把渲染图和扩散模型直接采样的图比较；
 - **三维的 CLIP 类指标**：ULIP-2、Uni3D 把三维物体采样成带颜色的点云，和文本或图像算相似度；
 - **用户研究**：几十个人对两两比较的结果投票，例如 Magic3D 对 DreamFusion 的 61.7%（第 3.7 节）。
@@ -747,7 +747,7 @@ Objaverse 系列的数量大，但很杂：有大量扫描件、整个场景、�
 - **从一张图重建本来就有歧义。** 背面有很多种合理的答案，Chamfer 距离只认真实的那一种，生成了另一种合理的背面也会被扣分，反而是模糊的“平均”背面分数可能更好。
 - **基于渲染图的指标看不到渲染不到的东西**：内部结构、拓扑、UV 是否合理、贴图里是否烘焙了光照，这些决定资产能不能用的性质都不在指标里。
 - **CLIP、ULIP 这类指标太粗。** 它们衡量的是“大致是不是这个东西”，对几何细节不敏感；多篇论文（例如 Hunyuan3D 2.5 的报告）都承认 ULIP / Uni3D 反映不出模型之间真实的差距。
-- **样本少。** 三维评测集通常只有几十到几百个物体，FID 在这样的样本数下偏差很大（见[评测指标篇第 4.3 节](/deep-learning/metrics/#43-样本数带来的偏差)）。
+- **样本少。** 三维评测集通常只有几十到几百个物体，FID 在这样的样本数下偏差很大（见[评测指标篇第 5.3 节](/deep-learning/metrics/#53-样本数带来的偏差)）。
 
 所以目前比较可靠的做法，是重建指标、CLIP 类指标和用户研究一起看，并且一定要看渲染出的实际结果。
 

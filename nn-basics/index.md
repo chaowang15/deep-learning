@@ -315,7 +315,7 @@ $$
 
 $$\max_j z_j$$ 是 $$K$$ 个 logits 里最大的那个。减去它以后最大的指数是 $$e^0 = 1$$，不会溢出；分子分母同时乘了 $$e^{-\max_j z_j}$$，结果不变。`torch.softmax` 和 `log_softmax` 内部都这样做了。
 
-**温度。** $$\operatorname{softmax}(z/\tau)$$，$$\tau > 0$$ 叫温度：$$\tau < 1$$ 把 logits 之间的差距放大，分布更尖锐；$$\tau > 1$$ 缩小差距，分布更平坦。CLIP 的可学习温度（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)）、语言模型采样的 temperature 都是这个 $$\tau$$。
+**温度。** $$\operatorname{softmax}(z/\tau)$$，$$\tau > 0$$ 叫温度：$$\tau < 1$$ 把 logits 之间的差距放大，分布更尖锐；$$\tau > 1$$ 缩小差距，分布更平坦。CLIP 的可学习温度（见[ViT 和 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）、语言模型采样的 temperature 都是这个 $$\tau$$。
 
 下面的 NumPy 实现里还有一个 `log_softmax`：交叉熵（第 3.2 节）要用 softmax 的对数，先算 softmax 再取 log 在概率很小时会得到 $$\log 0 = -\infty$$，所以直接按 $$\log\operatorname{softmax}(z)_k = z_k - \log\sum_j e^{z_j}$$ 计算，其中 $$\log\sum_j e^{z_j}$$ 同样先减去最大值再算（这个技巧叫 log-sum-exp）。
 
@@ -1056,7 +1056,7 @@ print(d(ht).equal(ht), np.array_equal(dropout(h, 0.3, training=False), h))
 
 除了上面两种，下面几种方法也属于正则化，它们都不改变网络结构，只改变数据或训练过程：
 
-- **数据增强**（data augmentation）：训练时对每个样本做随机的、不改变标签的变换，例如图像的随机翻转、裁剪、颜色变化，相当于免费得到更多训练数据。[ViT 与 CLIP 第 4.2 节](/deep-learning/vit-clip/#42-位置编码学到了什么)就观察到水平翻转让位置编码学出了左右对称。
+- **数据增强**（data augmentation）：训练时对每个样本做随机的、不改变标签的变换，例如图像的随机翻转、裁剪、颜色变化，相当于免费得到更多训练数据。[ViT 与 CLIP 第 5.2 节](/deep-learning/vit-clip/#52-位置编码学到了什么)就观察到水平翻转让位置编码学出了左右对称。
 - **早停**（early stopping）：训练过程中定期计算验证误差，验证误差不再下降（开始过拟合）时停止训练，取验证误差最低时保存的那份参数。
 - **标签平滑**：把 one-hot 目标换成“正确类别 $$1 - \varepsilon$$、其余平均分 $$\varepsilon$$”，防止模型过度自信，见[式 (7)](#eq-7)。
 - **增加数据**：最根本的办法。数据越多，过拟合越难发生，这也是大模型虽然参数极多、但在海量数据上很少严重过拟合的原因。

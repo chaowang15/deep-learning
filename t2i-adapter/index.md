@@ -71,7 +71,7 @@ T2I-Adapter 的出发点是：控制信号并不需要这么大的网络，一�
 
 ### 数值示例：开销差多少
 
-SD 1.5、DDIM（见[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)）50 步、开 CFG（每步 U-Net 跑两次，见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）：
+SD 1.5、DDIM（见[DDIM 篇第 3 节](/deep-learning/ddim/#3-构造能跳步的反向过程)）50 步、开 CFG（每步 U-Net 跑两次，见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）：
 
 - **ControlNet**：3.61 亿参数的网络每步也要跑两次，共 100 次；相当于每步多算了大约 42% 的 U-Net。
 - **T2I-Adapter**：0.77 亿参数，整个采样只跑 1 次，和 100 次 U-Net 前向相比几乎可以忽略。
@@ -437,7 +437,7 @@ with torch.no_grad():
 | 分割 | 语义分割，按类别上色 | 3 |
 | 颜色（color） | 图像大幅降采样再放大，得到色块图 | 3 |
 
-除了这些空间条件，论文还有一个 **style adapter**：用 CLIP 图像编码器（见[ViT 与 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)）提取参考图的特征，变成几个 token 拼在文本 token 后面。它不走上面的卷积结构，思路更接近后来的 IP-Adapter。[IP-Adapter 篇第 3.4 节](/deep-learning/ip-adapter/#34-为什么必须解耦)讨论了为什么“拼在文本后面”效果不如解耦的 cross-attention（见[LDM 篇第 7.1 节](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)）。
+除了这些空间条件，论文还有一个 **style adapter**：用 CLIP 图像编码器（见[ViT 与 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）提取参考图的特征，变成几个 token 拼在文本 token 后面。它不走上面的卷积结构，思路更接近后来的 IP-Adapter。[IP-Adapter 篇第 3.4 节](/deep-learning/ip-adapter/#34-为什么必须解耦)讨论了为什么“拼在文本后面”效果不如解耦的 cross-attention（见[LDM 篇第 7.1 节](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)）。
 
 训练时 U-Net、VAE、文本编码器全部冻结，只训练 adapter。因为网络小、而且前向不经过 U-Net 的拷贝，训练成本比 ControlNet 低得多。
 
@@ -479,7 +479,7 @@ print((t >= 500).float().mean())                                 # 约 0.79；�
 - 冻结的 base：DDPM 篇里训练好的类别条件 Tiny U-Net（FashionMNIST，$$T = 300$$，基础通道 48，46 万参数），它有两个分辨率（$$28 \times 28$$ 和 $$14 \times 14$$）；
 - 条件：OpenCV Canny（阈值 50/150）提取的边缘图；
 - 训练：batch 64，AdamW（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-从-sgd-到-adamw)），学习率 $$10^{-4}$$，2000 步，50% 概率丢掉类别标签；时间步用均匀采样（和 ControlNet 实验保持一致）；
-- 评估：测试集前 64 张图的边缘图作条件，不给类别，DDIM（见[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)）20 步，对生成图提取 Canny 边缘，和条件边缘图算 F1（允许 1 像素误差）。不受控时 F1 约 0.64。
+- 评估：测试集前 64 张图的边缘图作条件，不给类别，DDIM（见[DDIM 篇第 3 节](/deep-learning/ddim/#3-构造能跳步的反向过程)）20 步，对生成图提取 Canny 边缘，和条件边缘图算 F1（允许 1 像素误差）。不受控时 F1 约 0.64。
 
 ### 6.1 Tiny T2I-Adapter
 

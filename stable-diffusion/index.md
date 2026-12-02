@@ -30,7 +30,7 @@ description: "Classic Stable Diffusion 1.x module by module: CLIP text encoding,
 
 - **训练目标**：和 DDPM 完全相同，预测噪声的 MSE；
 - **在 latent 空间里扩散**：先用 VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）把图像压缩成小得多的 latent，在 latent 上加噪、去噪（见 [LDM 篇](/deep-learning/latent-diffusion/)）；
-- **文本条件**：用 CLIP（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)）文本编码器把 prompt 变成一串向量；
+- **文本条件**：用 CLIP（见[ViT 和 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）文本编码器把 prompt 变成一串向量；
 - **cross-attention**：在 U-Net 里让图像特征去“读”这串文本向量；
 - **CFG**（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）：推理时用 classifier-free guidance 加强文本的作用。
 
@@ -63,7 +63,7 @@ Stable Diffusion 由几个已有的模块组合而成：扩散模型、VAE、Tra
 
 ### CLIP：为什么它的文本向量“懂画面”
 
-CLIP [[4]](#ref-4) 用约 4 亿对网络图文做对比学习：同一个 batch 里配对的图和文，向量要尽量相似；不配对的，要尽量不相似。对称对比损失、可学习温度（见[LLM 基础第 5.3 节](/deep-learning/llm-basics/#53-温度)）和代码见 [ViT 和 CLIP 篇第 3.4 节](/deep-learning/vit-clip/#34-对称对比损失和可学习温度)，文本编码器的结构见该篇[第 3.3 节](/deep-learning/vit-clip/#33-文本编码器)。
+CLIP [[4]](#ref-4) 用约 4 亿对网络图文做对比学习：同一个 batch 里配对的图和文，向量要尽量相似；不配对的，要尽量不相似。对称对比损失、可学习温度（见[LLM 基础第 5.3 节](/deep-learning/llm-basics/#53-温度)）和代码见 [ViT 和 CLIP 篇第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)，文本编码器的结构见该篇[第 4.3 节](/deep-learning/vit-clip/#43-文本编码器)。
 
 对 SD 来说只需要记住结论：这样训练出来的文本编码器，输出的向量带着“这段话对应什么样的画面”的信息，比只在纯文本上训练的语言模型更适合指导图像生成。SD 1.x 只借用 CLIP ViT-L/14 的**文本编码器**，冻结不训练；用的是全部 77 个位置的逐 token 输出，而不是对比训练时用的那个句子向量（[第 2.3 节](#23-clip-文本编码器保留全部-77-个向量)）。
 
@@ -222,7 +222,7 @@ $$
 \text{prompt 列表}\ \xrightarrow{\text{Tokenizer}}\ \text{token 下标}\ [B, 77]\ \xrightarrow{\text{CLIP}}\ c\ [B, 77, 768]
 $$
 
-SD 1.x 用的是 OpenAI CLIP ViT-L/14 的**文本部分**（结构见[ViT 和 CLIP 篇第 3.3 节](/deep-learning/vit-clip/#33-文本编码器)）（约 1.2 亿参数）。CLIP 原本是图文对比学习训练出来的多模态模型，但 Stable Diffusion 只借用了它的文本编码器：图像编码器、图文相似度都不参与生成。
+SD 1.x 用的是 OpenAI CLIP ViT-L/14 的**文本部分**（结构见[ViT 和 CLIP 篇第 4.3 节](/deep-learning/vit-clip/#43-文本编码器)）（约 1.2 亿参数）。CLIP 原本是图文对比学习训练出来的多模态模型，但 Stable Diffusion 只借用了它的文本编码器：图像编码器、图文相似度都不参与生成。
 
 ### 2.2 Tokenizer：77 个位置
 
@@ -238,7 +238,7 @@ attention_mask:   1    1     1     1    1     1      1      0      0  ...     0
 两个细节：
 
 - **一个词不一定是一个 token。** BPE（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-bpe-的训练)）会把不常见的词拆成几个子词，每个子词占一个位置，所以“75 个 token”不等于“75 个词”。
-- **padding 和 `<EOS>` 用的是同一个 id 49407。** 这是 Hugging Face `CLIPTokenizer`（SD 1.x 用的就是它）的约定；OpenAI 官方的 `clip.tokenize` 用 0 补齐（见[ViT 和 CLIP 篇第 3.3 节](/deep-learning/vit-clip/#33-文本编码器)）。SD 1.x 训练时用的是 49407，而 U-Net 会看到 padding 位置的输出（见下面易错点 3），推理时要保持一致。只看 `input_ids` 分不清哪个是真正的结束符，要看 `attention_mask`。
+- **padding 和 `<EOS>` 用的是同一个 id 49407。** 这是 Hugging Face `CLIPTokenizer`（SD 1.x 用的就是它）的约定；OpenAI 官方的 `clip.tokenize` 用 0 补齐（见[ViT 和 CLIP 篇第 4.3 节](/deep-learning/vit-clip/#43-文本编码器)）。SD 1.x 训练时用的是 49407，而 U-Net 会看到 padding 位置的输出（见下面易错点 3），推理时要保持一致。只看 `input_ids` 分不清哪个是真正的结束符，要看 `attention_mask`。
 
 ### 2.3 CLIP 文本编码器：保留全部 77 个向量
 
@@ -460,7 +460,7 @@ def ddpm_step(z_t, eps, t, betas, alpha_bars, generator=None):   # t 是整数�
 
 > **易错点**
 >
-> 1. **这个更新只适用于相邻时间步。** 跳步时（50 步）要把 $$\bar\alpha_{t-1}$$ 换成下一个选中时间步的 $$\bar\alpha$$，或者直接用 DDIM（[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)）。
+> 1. **这个更新只适用于相邻时间步。** 跳步时（50 步）要把 $$\bar\alpha_{t-1}$$ 换成下一个选中时间步的 $$\bar\alpha$$，或者直接用 DDIM（[DDIM 篇第 3 节](/deep-learning/ddim/#3-构造能跳步的反向过程)）。
 > 2. **目标、损失和采样器必须用同一种 `prediction_type`。** 同一个 checkpoint 不能随意换：用 $$\epsilon$$ 训练的模型当 $$v$$ 去解读，采出来是噪声。
 
 ## 5. U-Net：带时间和文本条件的去噪网络

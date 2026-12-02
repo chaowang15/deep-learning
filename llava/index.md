@@ -31,7 +31,7 @@ description: "Multimodal LLMs through LLaVA: why connect a vision encoder to an 
 
 整个模型里，新加的只有那个投影层。训练分两步：先只训练投影层，让视觉 token 和词向量“对齐”；再用一批由 GPT-4 生成的“看图问答”数据微调 LLM。这个方案的结构几乎没法更简单，效果却很好，后来的大量开源多模态模型（LLaVA-1.5、LLaVA-NeXT、Qwen-VL 系列、InternVL 等）都沿用了“视觉编码器 + 投影层 + LLM”这个骨架。
 
-本文先从背景讲起：为什么要把视觉编码器和 LLM 接起来、早期的做法是什么；然后逐个讲 LLaVA 的组成部分：视觉编码器取哪一层的什么特征、投影层、两阶段训练、视觉指令数据怎样生成、一张图变成多少个 token；再和更早的 Flamingo、BLIP-2（Q-Former）对比，说明三种“接法”的区别。最后在一个合成的“形状世界”里，用迷你 CLIP（见[ViT 与 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)）和小 Llama 从零搭出一个迷你 LLaVA，在 CPU 上做两阶段训练，并比较投影层的形式、视觉 token 的数量、跳过第一阶段、冻结 LLM 等设置。
+本文先从背景讲起：为什么要把视觉编码器和 LLM 接起来、早期的做法是什么；然后逐个讲 LLaVA 的组成部分：视觉编码器取哪一层的什么特征、投影层、两阶段训练、视觉指令数据怎样生成、一张图变成多少个 token；再和更早的 Flamingo、BLIP-2（Q-Former）对比，说明三种“接法”的区别。最后在一个合成的“形状世界”里，用迷你 CLIP（见[ViT 与 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）和小 Llama 从零搭出一个迷你 LLaVA，在 CPU 上做两阶段训练，并比较投影层的形式、视觉 token 的数量、跳过第一阶段、冻结 LLM 等设置。
 
 ## 参考资料
 
@@ -50,7 +50,7 @@ description: "Multimodal LLMs through LLaVA: why connect a vision encoder to an 
 
 ### 前置知识
 
-- **ViT 和 CLIP**：ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）；CLIP 用对比学习训练一个图像编码器和一个文本编码器，让配对的图和文的向量靠近。见 [ViT 与 CLIP 篇](/deep-learning/vit-clip/)，特别是[第 2.2 节](/deep-learning/vit-clip/#22-patch-embedding)（patch embedding）和[第 3.4 节](/deep-learning/vit-clip/#34-对称对比损失和可学习温度)（对比损失）。
+- **ViT 和 CLIP**：ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）；CLIP 用对比学习训练一个图像编码器和一个文本编码器，让配对的图和文的向量靠近。见 [ViT 与 CLIP 篇](/deep-learning/vit-clip/)，特别是[第 3.2 节](/deep-learning/vit-clip/#32-patch-embedding)（patch embedding）和[第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)（对比损失）。
 - **decoder-only LLM**：输入一串 token 的向量，逐个预测下一个 token。见 [LLM 基础第 4 节](/deep-learning/llm-basics/#4-decoder-only-transformer)和[从 GPT-2 到 Llama 第 2 节](/deep-learning/gpt2-to-llama/#2-整体结构)。本文实验里的 LLM 就是那篇的小 Llama。
 - **词向量（embedding）**：LLM 的第一步是查表，把每个 token id 换成一个 $$d$$ 维向量，见[GPT-2 从零实现第 5.1 节](/deep-learning/gpt2-from-scratch/#51-embedding权重共享和前向)。LLM 后面的所有层只看这些向量，不看 id。这一点是 LLaVA 能成立的关键。
 - **SFT 和“只在回答上算损失”**：把对话格式的数据拿来继续训练，损失只算在回答部分，见 [SFT 和 DPO 篇第 4.1 节](/deep-learning/sft-dpo/#41-只在回答上算损失)。LLaVA 的第二阶段就是带图片的 SFT。
@@ -91,7 +91,7 @@ LLM 的第一层只看到一串 $$d$$ 维向量。正常情况下这些向量来
 
 这个想法能成立，有两个前提：
 
-1. **图像特征本身已经有语义。** CLIP 的图像编码器是和文字对齐训练出来的，它的特征已经编码了“这里有一只狗”“这是红色”之类的信息（见 [ViT 与 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-clip)）。投影层只需要做一个“换坐标系”式的变换，不需要从像素里重新学视觉。
+1. **图像特征本身已经有语义。** CLIP 的图像编码器是和文字对齐训练出来的，它的特征已经编码了“这里有一只狗”“这是红色”之类的信息（见 [ViT 与 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）。投影层只需要做一个“换坐标系”式的变换，不需要从像素里重新学视觉。
 2. **LLM 的输入空间足够“宽容”。** LLM 处理的是连续向量，不是离散符号；落在词向量附近、但不完全等于某个词向量的输入，它也能利用。
 
 ### 数值示例：LLaVA-1.5 一次前向的张量形状
@@ -234,15 +234,15 @@ $$
 
 视觉编码器把图片变成特征向量。可选的编码器很多：ImageNet 上训练的分类网络、自监督的 DINOv2、CLIP 等。LLaVA 选择 CLIP 的 ViT-L/14 [[1]](#ref-1)，原因是：
 
-1. **CLIP 的特征和语言对齐。** CLIP 训练时的目标就是让图像向量和描述它的文字向量靠近（见 [ViT 与 CLIP 篇第 3.4 节](/deep-learning/vit-clip/#34-对称对比损失和可学习温度)）。它的特征天然编码了“能用语言说出来”的概念：物体、属性、场景、甚至图中的文字。分类网络只学了 1000 个类别，特征偏向区分这些类别，丢掉了很多语言里会提到的信息。
+1. **CLIP 的特征和语言对齐。** CLIP 训练时的目标就是让图像向量和描述它的文字向量靠近（见 [ViT 与 CLIP 篇第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)）。它的特征天然编码了“能用语言说出来”的概念：物体、属性、场景、甚至图中的文字。分类网络只学了 1000 个类别，特征偏向区分这些类别，丢掉了很多语言里会提到的信息。
 2. **它见过的东西多。** 4 亿对网络图文覆盖了大量概念，远超任何人工标注的数据集。
-3. **它是 ViT，输出本来就是 token 序列。** 每个 patch 一个向量，和 LLM 的输入格式天然契合（见 [ViT 与 CLIP 篇的背景部分](/deep-learning/vit-clip/#背景)中 ViT 在多模态上的优势）。
+3. **它是 ViT，输出本来就是 token 序列。** 每个 patch 一个向量，和 LLM 的输入格式天然契合（见 [ViT 与 CLIP 篇的背景部分](/deep-learning/vit-clip/#1-背景)中 ViT 在多模态上的优势）。
 
 视觉编码器在整个训练过程中**冻结**，不更新参数。一是它已经很好了，二是用少量多模态数据微调它容易破坏它从 4 亿对图文中学到的泛化能力，三是省显存和计算。（后来的一些模型，如 LLaVA-NeXT 的部分版本和 Qwen2-VL，会在后期解冻视觉编码器以提升 OCR 等细粒度能力。）
 
 ### 3.2 取哪些特征：倒数第二层的全部 patch
 
-CLIP 做对比学习时只用 [CLS] token 的输出（经过 `ln_post` 和投影）作为整张图的一个向量（见 [ViT 与 CLIP 篇第 3.2 节](/deep-learning/vit-clip/#32-图像编码器)）。LLaVA 不用它，而是取**所有 patch token** 的特征：
+CLIP 做对比学习时只用 [CLS] token 的输出（经过 `ln_post` 和投影）作为整张图的一个向量（见 [ViT 与 CLIP 篇第 4.2 节](/deep-learning/vit-clip/#42-图像编码器)）。LLaVA 不用它，而是取**所有 patch token** 的特征：
 
 - **为什么不用 [CLS] 这一个向量？** 一个向量要概括整张图，空间信息和细节都被压缩掉了。“左上角的物体是什么颜色”这种问题，需要知道每个位置有什么。$$N$$ 个 patch 特征保留了一张“特征地图”：第 $$j$$ 个向量主要描述第 $$j$$ 块区域（同时通过自注意力融合了全图的上下文）。
 - **为什么是倒数第二层？** CLIP 的最后一层是为对比损失服务的：它要把信息汇总到 [CLS] 上，和文字向量做比较，因此最后一层的 patch 特征反而更“抽象”、更偏全局。倒数第二层保留了更多局部细节。LLaVA 的论文对比过，用倒数第二层效果略好 [[1]](#ref-1)。

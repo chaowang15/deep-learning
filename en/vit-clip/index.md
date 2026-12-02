@@ -209,7 +209,7 @@ A large part of CLIP's value is that other models reuse it:
 | Text conditioning for text-to-image | Text encoder (per-token outputs) | SD 1.x (ViT-L/14), SD 2.x (OpenCLIP ViT-H/14), SDXL (two CLIPs concatenated), SD3 and FLUX (CLIP + T5) |
 | Image prompts | Image encoder | IP-Adapter, the unCLIP decoder of DALL·E 2 |
 | Vision part of multimodal LLMs | Image encoder (per-patch outputs) | LLaVA (v1 uses CLIP ViT-L/14, LLaVA-1.5 uses ViT-L/14@336) |
-| Evaluation metric | Similarity of the two encoders | CLIP score (measures how well a generated image matches the prompt; see [the evaluation metrics post, Section 7](/deep-learning/en/metrics/#7-conditional-generation-clip-score)) |
+| Evaluation metric | Similarity of the two encoders | CLIP score (measures how well a generated image matches the prompt; see [the evaluation metrics post, Section 8](/deep-learning/en/metrics/#8-conditional-generation-clip-score)) |
 | Open-vocabulary detection and segmentation | Both encoders | OWL-ViT, various open-vocabulary segmentation methods |
 
 Its text vectors suit guiding image generation because they were trained together with images: two texts with nearby vectors describe nearby pictures, not just texts that use similar words.
