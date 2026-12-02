@@ -113,13 +113,13 @@ print(x0[near].mean(), math.tanh(2.0))              # both are about 0.964
 
 | Section | Content | Key points | Used mainly in |
 |---|---|---|---|
-| [2. Probability basics](#2-probability-basics) | Probability density, joint / marginal / conditional distributions, Bayes' rule, likelihood, Markov chains | In models with a latent variable, the difficulty always comes from the marginalization integral | the derivation in [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#41-deriving-the-vae-and-the-evidence-lower-bound-elbo); the posterior in [the diffusion principles post, Section 3.3](/deep-learning/en/diffusion-study/#33-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0) |
+| [2. Probability basics](#2-probability-basics) | Probability density, joint / marginal / conditional distributions, Bayes' rule, likelihood, Markov chains | In models with a latent variable, the difficulty always comes from the marginalization integral | the derivation in [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#41-deriving-the-vae-and-the-evidence-lower-bound-elbo); the posterior in [the diffusion principles post, Section 4.3](/deep-learning/en/diffusion-study/#43-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0) |
 | [3. Expectation and variance](#3-expectation-variance-and-covariance) | Linearity, when variances add, conditional expectation, Monte Carlo | The optimum of MSE is the conditional expectation | Every loss function is an expectation; [the flow matching post, Section 3.2](/deep-learning/en/flow-matching/#32-the-marginal-velocity-field-the-conditional-expectation-of-the-conditional-velocity) |
-| [4. The Gaussian distribution](#4-the-gaussian-distribution) | Reparameterization, adding independent Gaussians, completing the square, the high-dimensional shell | Still Gaussian after linear maps, sums and products | the forward noising in [the DDPM post, Section 5](/deep-learning/en/ddpm-from-scratch/#5-forward-noising-the-forward-process); the posterior in [the diffusion principles post, Section 3.3](/deep-learning/en/diffusion-study/#33-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0) |
+| [4. The Gaussian distribution](#4-the-gaussian-distribution) | Reparameterization, adding independent Gaussians, completing the square, the high-dimensional shell | Still Gaussian after linear maps, sums and products | the forward noising in [the DDPM post, Section 5](/deep-learning/en/ddpm-from-scratch/#5-forward-noising-the-forward-process); the posterior in [the diffusion principles post, Section 4.3](/deep-learning/en/diffusion-study/#43-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0) |
 | [5. Change of variables](#5-change-of-variables-and-the-jacobian) | The Jacobian determinant | Divide the density by the factor by which the volume is stretched | Normalizing flows; the continuity equation in [the flow matching post, Section 2.2](/deep-learning/en/flow-matching/#22-the-continuity-equation) |
-| [6. Information theory](#6-information-theory-entropy-cross-entropy-and-kl-divergence) | Entropy, cross-entropy, KL, forward vs. reverse KL, JS divergence | KL is nonnegative and asymmetric; forward KL covers modes, reverse KL locks onto one | the KL term in [the VAE post, Section 4.2](/deep-learning/en/generative-models-1-vae/#42-computing-the-vae-loss); the JS divergence in [the GAN post, Section 3.3](/deep-learning/en/generative-models-2-gan/#33-the-global-optimum-the-generators-objective-is-the-js-divergence); DMD in [the real-time video diffusion post](/deep-learning/fast-video-diffusion/) |
+| [6. Information theory](#6-information-theory-entropy-cross-entropy-and-kl-divergence) | Entropy, cross-entropy, KL, forward vs. reverse KL, JS divergence | KL is nonnegative and asymmetric; forward KL covers modes, reverse KL locks onto one | the KL term in [the VAE post, Section 4.2](/deep-learning/en/generative-models-1-vae/#42-computing-the-vae-loss); the JS divergence in [the GAN post, Section 3.4](/deep-learning/en/generative-models-2-gan/#34-the-global-optimum-the-generators-objective-is-the-js-divergence); DMD in [the real-time video diffusion post](/deep-learning/fast-video-diffusion/) |
 | [7. Maximum likelihood](#7-maximum-likelihood-estimation) | How MLE relates to KL, MSE and cross-entropy | The common losses are all negative log-likelihoods | Almost every training objective |
-| [8. Jensen and the ELBO](#8-jensens-inequality-and-the-elbo) | Lower bound for latent-variable models | Log-likelihood = ELBO + KL | [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#41-deriving-the-vae-and-the-evidence-lower-bound-elbo); [the diffusion principles post, Section 3.2](/deep-learning/en/diffusion-study/#32-the-evidence-lower-bound-elbo) |
+| [8. Jensen and the ELBO](#8-jensens-inequality-and-the-elbo) | Lower bound for latent-variable models | Log-likelihood = ELBO + KL | [the VAE post, Section 4.1](/deep-learning/en/generative-models-1-vae/#41-deriving-the-vae-and-the-evidence-lower-bound-elbo); [the diffusion principles post, Section 4.2](/deep-learning/en/diffusion-study/#42-the-evidence-lower-bound-elbo) |
 | [9. The score function](#9-the-score-function) | Score, Langevin sampling, Tweedie's formula | Predicting the noise is equivalent to estimating the score | The score view of diffusion models, DMD |
 | [10. Numerical ODE solvers](#10-odes-and-numerical-solvers) | Euler, Heun, SDEs | The error difference between first- and second-order methods | the samplers in [the DDIM post, Section 5.2](/deep-learning/en/ddim/#52-deterministic-ddim-is-eulers-method-for-an-ode) and [the flow matching post, Section 6.2](/deep-learning/en/flow-matching/#62-sampling-euler-heun-and-cfg) |
 | [11. Linear algebra](#11-linear-algebra) | Dot product and cosine, trace, expectation of a quadratic form, SVD and low rank, and finally the code checks for the whole post | Cyclic permutation of the trace; the best low-rank approximation | attention in [the Transformer post](/deep-learning/en/transformer-study/); [the ViT and CLIP post, Section 3.4](/deep-learning/en/vit-clip/#34-the-symmetric-contrastive-loss-and-the-learnable-temperature); [the LoRA post, Section 2.3](/deep-learning/lora/#23-低秩假设) |
@@ -237,7 +237,7 @@ $$
 p(z \mid x, c) = \frac{p(x \mid z, c)\,p(z \mid c)}{p(x \mid c)}.
 $$
 
-The posterior $$q(x_{t-1} \mid x_t, x_0)$$ in diffusion models is computed with this conditional version ($$c = x_0$$); see [the diffusion principles post, Section 3.3](/deep-learning/en/diffusion-study/#33-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0).
+The posterior $$q(x_{t-1} \mid x_t, x_0)$$ in diffusion models is computed with this conditional version ($$c = x_0$$); see [the diffusion principles post, Section 4.3](/deep-learning/en/diffusion-study/#43-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0).
 
 ### 2.4 Probability versus likelihood
 
@@ -577,7 +577,7 @@ $$
 \frac{1}{v_{\text{post}}} = \frac{1}{v_0} + \frac{1}{v_1}, \qquad m_{\text{post}} = v_{\text{post}}\Big(\frac{m_0}{v_0} + \frac{y}{v_1}\Big). \tag{16}
 $$
 
-That is, the **precisions** (reciprocals of the variances) add, and the mean is an average weighted by precision. [The diffusion principles post, Section 3.3](/deep-learning/en/diffusion-study/#33-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0) finds the mean and variance of $$q(x_{t-1} \mid x_t, x_0)$$ with the same completing-the-square steps, only with more coefficients.
+That is, the **precisions** (reciprocals of the variances) add, and the mean is an average weighted by precision. [The diffusion principles post, Section 4.3](/deep-learning/en/diffusion-study/#43-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0) finds the mean and variance of $$q(x_{t-1} \mid x_t, x_0)$$ with the same completing-the-square steps, only with more coefficients.
 
 ```python
 m0, v0, y, v1 = 0.0, 1.0, 2.0, 0.5
@@ -796,7 +796,7 @@ $$
 \mathrm{JS}(p \,\Vert\, q) = \frac12\mathrm{KL}(p \,\Vert\, m) + \frac12\mathrm{KL}(q \,\Vert\, m), \qquad 0 \le \mathrm{JS} \le \log 2. \tag{24}
 $$
 
-When the discriminator of the original GAN is optimal, what the generator optimizes is exactly the JS divergence. When $$p$$ and $$q$$ barely overlap, JS is constantly $$\log 2$$ and does not change as the generated distribution moves, so the generator gets no gradient (see [the GAN post, Section 3.7](/deep-learning/en/generative-models-2-gan/#37-difficulties-in-training)). This is why WGAN switches to the Wasserstein distance; see [the GAN post, Section 3.3](/deep-learning/en/generative-models-2-gan/#33-the-global-optimum-the-generators-objective-is-the-js-divergence) and [Section 5.2](/deep-learning/en/generative-models-2-gan/#52-wgan-and-wgan-gp).
+When the discriminator of the original GAN is optimal, what the generator optimizes is exactly the JS divergence. When $$p$$ and $$q$$ barely overlap, JS is constantly $$\log 2$$ and does not change as the generated distribution moves, so the generator gets no gradient (see [the GAN post, Section 3.8](/deep-learning/en/generative-models-2-gan/#38-difficulties-in-training)). This is why WGAN switches to the Wasserstein distance; see [the GAN post, Section 3.4](/deep-learning/en/generative-models-2-gan/#34-the-global-optimum-the-generators-objective-is-the-js-divergence) and [Section 5.2](/deep-learning/en/generative-models-2-gan/#52-wgan-and-wgan-gp).
 
 ## 7. Maximum likelihood estimation
 
@@ -893,7 +893,7 @@ $$
 \mathrm{ELBO} = \underbrace{\mathbb{E}_{z \sim q}[\log p_\theta(x \mid z)]}_{\text{reconstruction term}} - \underbrace{\mathrm{KL}\big(q(z) \,\Vert\, p(z)\big)}_{\text{prior regularization term}}. \tag{29}
 $$
 
-A diffusion model replaces $$z$$ with $$x_{1:T}$$ and $$q$$ with the fixed noising process, and the derivation is exactly the same; see [the diffusion principles post, Section 3.2](/deep-learning/en/diffusion-study/#32-the-evidence-lower-bound-elbo).
+A diffusion model replaces $$z$$ with $$x_{1:T}$$ and $$q$$ with the fixed noising process, and the derivation is exactly the same; see [the diffusion principles post, Section 4.2](/deep-learning/en/diffusion-study/#42-the-evidence-lower-bound-elbo).
 
 Below we verify [Eq. (28)](#eq-28) on a small example whose exact answer can be computed. Let
 

@@ -63,7 +63,7 @@ Mixtral 的参数是 Llama 3 8B 的近 6 倍，每个 token 的计算量却只�
 
 稠密模型里，每个 token 都用到全部参数，所以“每个 token 的计算量”和“参数量”成正比：一次前向里每个参数大约做一次乘加，即每个 token 约 $$2 \times$$ 参数量次浮点运算（见 [LLM 基础第 4.4 节](/deep-learning/llm-basics/#44-参数量和计算量)）。想要更多参数（更多“知识”），就得付出成比例的算力。
 
-一个 FFN 层的参数占了 Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）的大约三分之二。MoE 的想法是**条件计算**（conditional computation）：把一个 FFN 换成 $$E$$ 个同样结构的 FFN，每个 token 只用其中 $$k$$ 个（通常 $$k = 1$$、2 或 8）。FFN 的参数变成原来的 $$E$$ 倍，每个 token 的 FFN 计算量只变成 $$k$$ 倍（把专家做小时甚至不变）。用哪 $$k$$ 个，由一个线性层组成的路由网络根据当前 token 的隐状态决定，不同 token 走不同的专家。
+一个 FFN 层的参数占了 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）的大约三分之二。MoE 的想法是**条件计算**（conditional computation）：把一个 FFN 换成 $$E$$ 个同样结构的 FFN，每个 token 只用其中 $$k$$ 个（通常 $$k = 1$$、2 或 8）。FFN 的参数变成原来的 $$E$$ 倍，每个 token 的 FFN 计算量只变成 $$k$$ 倍（把专家做小时甚至不变）。用哪 $$k$$ 个，由一个线性层组成的路由网络根据当前 token 的隐状态决定，不同 token 走不同的专家。
 
 <figure class="lm-fig">
 <svg viewBox="0 0 760 300" role="img" aria-label="稠密 FFN 和 MoE 层的对比：MoE 层里路由为每个 token 选出 2 个专家，输出是它们的加权和">

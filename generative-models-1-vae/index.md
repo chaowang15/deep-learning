@@ -742,7 +742,7 @@ VQ-VAE（Vector Quantised-VAE）[[17]](#ref-17) 把 VAE 的连续高斯 latent �
 
 1. **很多数据天然是离散的。** 语言是一个个词，图像也可以描述为“这里有一只狗、那里是草地”这样离散的概念。离散的 latent 更容易被下游模型使用。
 2. **避免后验坍缩。** [4.3 节](#43-vae-损失的最终形式)看到，Decoder 足够强（例如 PixelCNN、Transformer 这类自回归 Decoder）时，VAE 很容易忽略 $$z$$。VQ-VAE 的 loss 中没有 KL 项把 $$q(z \mid x)$$ 往先验拉（原因见 [7.2 节](#72-结构和公式)），latent 总会被用上。
-3. **生成可以交给强大的自回归模型。** 把图像变成 token 序列后，“生成图像”就变成“生成 token 序列”，可以直接用 PixelCNN、Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）这类擅长离散序列的模型，再用 Decoder 把 token 还原成图像。DALL·E（第一版）、VQGAN、视频生成中的 tokenizer 都沿用了这个思路。
+3. **生成可以交给强大的自回归模型。** 把图像变成 token 序列后，“生成图像”就变成“生成 token 序列”，可以直接用 PixelCNN、Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）这类擅长离散序列的模型，再用 Decoder 把 token 还原成图像。DALL·E（第一版）、VQGAN、视频生成中的 tokenizer 都沿用了这个思路。
 
 和 VAE 的另一个不同是：**VQ-VAE 的先验不是固定的**。训练时假设先验是均匀分布；训练完成后，再单独训练一个自回归模型来学习 token 的真实分布，作为生成时的先验（[7.4 节](#74-第二阶段学习先验)）。
 

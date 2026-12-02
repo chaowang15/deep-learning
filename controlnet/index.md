@@ -279,7 +279,7 @@ $$
 \tilde h_{\text{mid}} = h_{\text{mid}} + s \cdot r_{\text{mid}}
 $$
 
-其他一切照旧：训练目标还是预测噪声的 MSE，采样器还是 DDPM（见[扩散模型原理篇的整体结构](/deep-learning/diffusion-study/#整体结构前向过程与反向过程)）/ DDIM（见[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)）/ DPM-Solver，**ControlNet 只改变“噪声预测网络”这个黑盒内部的计算**。
+其他一切照旧：训练目标还是预测噪声的 MSE，采样器还是 DDPM（见[扩散模型原理篇的整体结构](/deep-learning/diffusion-study/#11-扩散模型在做什么)）/ DDIM（见[DDIM 篇第 4 节](/deep-learning/ddim/#4-构造能跳步的反向过程)）/ DPM-Solver，**ControlNet 只改变“噪声预测网络”这个黑盒内部的计算**。
 
 $$
 \mathcal{L} = \mathbb{E}_{z_0,\,t,\,c_{\text{text}},\,c_{\text{f}},\,\epsilon}\Big[\big\lVert \epsilon - \epsilon_\theta(z_t,\ t,\ c_{\text{text}},\ c_{\text{f}})\big\rVert_2^2\Big]

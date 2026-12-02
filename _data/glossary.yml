@@ -23,7 +23,7 @@
     - {term: "KL 散度", en: "Kullback–Leibler divergence", aka: ["KL divergence"], gloss: "衡量两个分布差异的非对称量，非负，相等时为 0。", home: "/math-foundation/#sec-6.2"}
     - {term: "JS 散度", en: "Jensen–Shannon divergence", gloss: "KL 散度的对称、有界版本；原始 GAN 的目标等价于最小化它。", home: "/math-foundation/#sec-6.5"}
     - {term: "最大似然估计", en: "maximum likelihood estimation", aka: ["最大似然"], gloss: "选让观测数据概率最大的参数。", home: "/math-foundation/#sec-7"}
-    - {term: "ELBO", en: "evidence lower bound", aka: ["证据下界"], gloss: "对数似然的下界，VAE 和扩散模型都通过最大化它来训练。", home: "/math-foundation/#sec-8.2", also: ["/diffusion-study/#sec-3.2"]}
+    - {term: "ELBO", en: "evidence lower bound", aka: ["证据下界"], gloss: "对数似然的下界，VAE 和扩散模型都通过最大化它来训练。", home: "/math-foundation/#sec-8.2", also: ["/diffusion-study/#sec-4.2"]}
     - {term: "score 函数", en: "score function", aka: ["score function"], gloss: "对数概率密度对输入的梯度，指向概率增大的方向。", home: "/math-foundation/#sec-9.1", also: ["/score-sde/#什么是-score"]}
     - {term: "Langevin 动力学", en: "Langevin dynamics", aka: ["Langevin"], gloss: "只用 score 就能从分布中采样的随机迭代。", home: "/math-foundation/#sec-9.2", also: ["/score-sde/#sec-2.1"]}
     - {term: "Tweedie 公式", en: "Tweedie's formula", aka: ["Tweedie"], gloss: "加噪样本的去噪期望可以用 score 表示，预测噪声因此等价于估计 score。", home: "/math-foundation/#sec-9.4"}
@@ -64,7 +64,7 @@
     - {term: "自编码器", en: "autoencoder", aka: ["AutoEncoder"], gloss: "把输入压缩成低维编码再重建的网络。", home: "/nn-basics/#sec-11.1"}
     - {term: "U-Net", en: "", gloss: "带跳跃连接的编码器-解码器卷积网络，扩散模型的经典去噪网络。", home: "/nn-basics/#sec-11.2", also: ["/ddpm-from-scratch/#sec-6", "/stable-diffusion/#sec-5"]}
     - {term: "Embedding", en: "embedding layer", aka: ["embedding 层"], gloss: "把离散的 id 映射成可学习的向量。", home: "/nn-basics/#sec-12.1"}
-    - {term: "RNN", en: "recurrent neural network", gloss: "按时间步循环处理序列的网络。", home: "/nn-basics/#sec-12.2", also: ["/transformer-study/#sec-2.2"]}
+    - {term: "RNN", en: "recurrent neural network", gloss: "按时间步循环处理序列的网络。", home: "/nn-basics/#sec-12.2", also: ["/transformer-study/#sec-1.2"]}
 
 - group: "生成模型"
   terms:
@@ -79,8 +79,8 @@
     - {term: "CLIP score", en: "", gloss: "生成图和 prompt 的 CLIP 向量的余弦相似度，衡量图文一致性。", home: "/metrics/#sec-7"}
     - {term: "PatchGAN", en: "", gloss: "对图像的每个局部块分别判真假的判别器。", home: "/generative-models-2-gan/#sec-5.4"}
     - {term: "VQGAN", en: "vector-quantized GAN", gloss: "加了感知损失和 PatchGAN 判别器的 VQ-VAE，重建更清晰。", home: "/generative-models-2-gan/#sec-5.6"}
-    - {term: "DDPM", en: "denoising diffusion probabilistic model", gloss: "逐步加噪、训练网络预测噪声、再逐步去噪的扩散模型。", home: "/diffusion-study/#整体结构前向过程与反向过程", also: ["/ddpm-from-scratch/#sec-0"]}
-    - {term: "噪声调度", en: "noise schedule", aka: ["noise schedule"], gloss: "每个时间步加多少噪声的设定。", home: "/ddpm-from-scratch/#sec-4", also: ["/diffusion-study/#sec-2.4"]}
+    - {term: "DDPM", en: "denoising diffusion probabilistic model", gloss: "逐步加噪、训练网络预测噪声、再逐步去噪的扩散模型。", home: "/diffusion-study/#sec-1.1", also: ["/ddpm-from-scratch/#sec-0"]}
+    - {term: "噪声调度", en: "noise schedule", aka: ["noise schedule"], gloss: "每个时间步加多少噪声的设定。", home: "/ddpm-from-scratch/#sec-4", also: ["/diffusion-study/#sec-3.5"]}
     - {term: "DDIM", en: "denoising diffusion implicit model", gloss: "和 DDPM 共用训练好的网络、但能跳步的确定性采样器。", home: "/ddim/#sec-4"}
     - {term: "DDIM 反演", en: "DDIM inversion", aka: ["DDIM inversion"], gloss: "把 DDIM 反过来跑，从图像找回对应的初始噪声。", home: "/ddim/#sec-7"}
     - {term: "CFG", en: "classifier-free guidance", aka: ["classifier-free guidance"], gloss: "同时算有条件和无条件预测，沿两者之差外推，加强条件。", home: "/ddpm-from-scratch/#sec-10.2"}
@@ -91,7 +91,7 @@
     - {term: "概率流 ODE", en: "probability flow ODE", aka: ["probability flow ODE"], gloss: "和扩散 SDE 有相同边缘分布的确定性 ODE。", home: "/score-sde/#sec-5"}
     - {term: "NCSN", en: "noise conditional score network", gloss: "在多个噪声级别上学 score、用退火 Langevin 采样的模型。", home: "/score-sde/#sec-3"}
     - {term: "LDM", en: "latent diffusion model", aka: ["latent diffusion", "Latent Diffusion"], gloss: "先用自编码器压缩图像，在 latent 空间里做扩散。", home: "/latent-diffusion/#sec-3"}
-    - {term: "交叉注意力", en: "cross-attention", aka: ["cross-attention"], gloss: "Q 来自图像特征、K 和 V 来自条件（如文本）的注意力，把条件注入网络。", home: "/latent-diffusion/#sec-7.1", also: ["/stable-diffusion/#sec-5.5", "/transformer-study/#sec-4.8"]}
+    - {term: "交叉注意力", en: "cross-attention", aka: ["cross-attention"], gloss: "Q 来自图像特征、K 和 V 来自条件（如文本）的注意力，把条件注入网络。", home: "/latent-diffusion/#sec-7.1", also: ["/stable-diffusion/#sec-5.5", "/transformer-study/#sec-3.8"]}
     - {term: "Stable Diffusion", en: "", gloss: "开源的文本到图像 latent diffusion 模型。", home: "/stable-diffusion/#整体流程训练和推理两条数据流"}
     - {term: "DiT", en: "Diffusion Transformer", gloss: "用 Transformer 代替 U-Net 做去噪网络的扩散模型。", home: "/dit/#sec-2"}
     - {term: "adaLN-Zero", en: "adaLN with zero-initialized gates", gloss: "adaLN 加上初始化为零的门控，让每个 block 从恒等映射开始。", home: "/dit/#sec-4.4"}
@@ -110,9 +110,9 @@
 
 - group: "Transformer 和 LLM"
   terms:
-    - {term: "Transformer", en: "", not_after: ["Diffusion "], gloss: "完全基于注意力的序列模型，由注意力、MLP、残差和归一化堆叠而成。", home: "/transformer-study/#sec-4.1"}
-    - {term: "自注意力", en: "self-attention", aka: ["self-attention"], gloss: "序列中每个位置用 Q、K 内积对所有位置加权求和 V。", home: "/transformer-study/#sec-4.4"}
-    - {term: "多头注意力", en: "multi-head attention", aka: ["multi-head attention", "Multi-Head Attention"], gloss: "把注意力拆成几个头并行计算再拼接。", home: "/transformer-study/#sec-4.5"}
+    - {term: "Transformer", en: "", not_after: ["Diffusion "], gloss: "完全基于注意力的序列模型，由注意力、MLP、残差和归一化堆叠而成。", home: "/transformer-study/#sec-3.1"}
+    - {term: "自注意力", en: "self-attention", aka: ["self-attention"], gloss: "序列中每个位置用 Q、K 内积对所有位置加权求和 V。", home: "/transformer-study/#sec-3.4"}
+    - {term: "多头注意力", en: "multi-head attention", aka: ["multi-head attention", "Multi-Head Attention"], gloss: "把注意力拆成几个头并行计算再拼接。", home: "/transformer-study/#sec-3.5"}
     - {term: "ViT", en: "Vision Transformer", gloss: "把图像切成 patch 当作 token 的 Transformer。", home: "/vit-clip/#sec-2"}
     - {term: "CLIP", en: "Contrastive Language–Image Pre-training", gloss: "用对比学习对齐图像和文本的双编码器模型。", home: "/vit-clip/#sec-3"}
     - {term: "patch embedding", en: "", aka: ["patchify", "Patchify"], gloss: "把图像切成小块并线性投影成 token。", home: "/vit-clip/#sec-2.2", also: ["/dit/#sec-3.1"]}
@@ -154,7 +154,7 @@
     - {term: "思维链", en: "chain of thought", aka: ["chain of thought", "chain-of-thought"], gloss: "回答之前先写出的中间推理步骤；推理模型的回答里通常很长。", home: "/grpo/#推理模型和可验证的奖励", also: ["/grpo/#sec-7"]}
     - {term: "权重共享", en: "weight tying", aka: ["weight tying"], skip: ["nn-basics"], gloss: "输入 embedding 和输出层用同一个矩阵。", home: "/gpt2-from-scratch/#sec-5.1"}
     - {term: "pre-LN", en: "pre-layer normalization", aka: ["pre-norm"], gloss: "归一化放在子层之前、残差流本身不归一化的 block 结构。", home: "/gpt2-from-scratch/#sec-4.2"}
-    - {term: "位置编码", en: "positional encoding", aka: ["positional encoding", "position embedding"], gloss: "给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。", home: "/transformer-study/#sec-4.2.2", skip: ["fast-video-diffusion", "muse-realtime-avatar"], also: ["/vit-clip/#sec-2.4", "/dit/#sec-3.2", "/nerf/#sec-4", "/gpt2-to-llama/#sec-4"]}
+    - {term: "位置编码", en: "positional encoding", aka: ["positional encoding", "position embedding"], gloss: "给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。", home: "/transformer-study/#sec-3.2.2", skip: ["fast-video-diffusion", "muse-realtime-avatar"], also: ["/vit-clip/#sec-2.4", "/dit/#sec-3.2", "/nerf/#sec-4", "/gpt2-to-llama/#sec-4"]}
     - {term: "RoPE", en: "rotary position embedding", gloss: "按位置旋转 Q 和 K，让注意力分数只依赖相对位置。", home: "/gpt2-to-llama/#sec-4"}
     - {term: "GQA", en: "grouped-query attention", aka: ["MQA"], gloss: "几个查询头共用一组 K、V，缩小 KV Cache。", home: "/gpt2-to-llama/#sec-6.2", also: ["/efficient-inference/#sec-2.3"], skip: ["llava"]}
 

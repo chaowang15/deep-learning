@@ -50,7 +50,7 @@ description: "Multimodal LLMs through LLaVA: why connect a vision encoder to an 
 
 ### 前置知识
 
-- **ViT 和 CLIP**：ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）；CLIP 用对比学习训练一个图像编码器和一个文本编码器，让配对的图和文的向量靠近。见 [ViT 与 CLIP 篇](/deep-learning/vit-clip/)，特别是[第 2.2 节](/deep-learning/vit-clip/#22-patch-embedding)（patch embedding）和[第 3.4 节](/deep-learning/vit-clip/#34-对称对比损失和可学习温度)（对比损失）。
+- **ViT 和 CLIP**：ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）；CLIP 用对比学习训练一个图像编码器和一个文本编码器，让配对的图和文的向量靠近。见 [ViT 与 CLIP 篇](/deep-learning/vit-clip/)，特别是[第 2.2 节](/deep-learning/vit-clip/#22-patch-embedding)（patch embedding）和[第 3.4 节](/deep-learning/vit-clip/#34-对称对比损失和可学习温度)（对比损失）。
 - **decoder-only LLM**：输入一串 token 的向量，逐个预测下一个 token。见 [LLM 基础第 4 节](/deep-learning/llm-basics/#4-decoder-only-transformer)和[从 GPT-2 到 Llama 第 2 节](/deep-learning/gpt2-to-llama/#2-整体结构)。本文实验里的 LLM 就是那篇的小 Llama。
 - **词向量（embedding）**：LLM 的第一步是查表，把每个 token id 换成一个 $$d$$ 维向量，见[GPT-2 从零实现第 5.1 节](/deep-learning/gpt2-from-scratch/#51-embedding权重共享和前向)。LLM 后面的所有层只看这些向量，不看 id。这一点是 LLaVA 能成立的关键。
 - **SFT 和“只在回答上算损失”**：把对话格式的数据拿来继续训练，损失只算在回答部分，见 [SFT 和 DPO 篇第 4.1 节](/deep-learning/sft-dpo/#41-只在回答上算损失)。LLaVA 的第二阶段就是带图片的 SFT。
@@ -409,7 +409,7 @@ CLIP 的 ViT 只能处理固定尺寸（如 336 × 336）。LLaVA-NeXT [[5]](#re
 
 ### 8.1 Flamingo：交叉注意力插在 LLM 内部
 
-DeepMind 的 Flamingo [[3]](#ref-3) 不改变 LLM 的输入，而是让文字 token 在 LLM 内部通过交叉注意力（见[Transformer 篇第 4.8.3 节](/deep-learning/transformer-study/#483-交叉注意力)）去“查看”图像特征。它由两个新组件组成：
+DeepMind 的 Flamingo [[3]](#ref-3) 不改变 LLM 的输入，而是让文字 token 在 LLM 内部通过交叉注意力（见[Transformer 篇第 3.8.3 节](/deep-learning/transformer-study/#383-交叉注意力)）去“查看”图像特征。它由两个新组件组成：
 
 1. **Perceiver Resampler。** 视觉编码器（Flamingo 用自己对比学习训练的 NFNet）输出的特征数量随图片（或视频帧数）变化，Perceiver Resampler 用 64 个可学习的潜在向量（latent queries）通过几层交叉注意力从中提取信息，固定输出 64 个视觉向量。
 2. **门控交叉注意力层（gated cross-attention）。** 在冻结的 LLM（Chinchilla，700 亿参数）的每几层之间插入一个新层：文字 token 作为查询，对 64 个视觉向量做交叉注意力，再接一个 FFN。新层的输出乘以 $$\tanh(\alpha)$$，$$\alpha$$ 初始化为 0：
@@ -424,7 +424,7 @@ $$\alpha = 0$$ 时新层什么都不做，模型在训练开始时就和原来�
 
 ### 8.2 BLIP-2：Q-Former 压缩，作为输入前缀
 
-Salesforce 的 BLIP-2 [[4]](#ref-4) 的 **Q-Former** 是一个约 1.9 亿参数的小 Transformer（用 BERT-base 初始化），带有 32 个可学习的查询向量。查询之间做自注意力（见[Transformer 篇第 4.4 节](/deep-learning/transformer-study/#44-缩放点积注意力单头)），并通过交叉注意力读取冻结的图像编码器的特征；输出的 32 个向量经过一个线性层，作为 32 个“软提示”放在 LLM 的文字输入之前。图像编码器和 LLM 都冻结。
+Salesforce 的 BLIP-2 [[4]](#ref-4) 的 **Q-Former** 是一个约 1.9 亿参数的小 Transformer（用 BERT-base 初始化），带有 32 个可学习的查询向量。查询之间做自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)），并通过交叉注意力读取冻结的图像编码器的特征；输出的 32 个向量经过一个线性层，作为 32 个“软提示”放在 LLM 的文字输入之前。图像编码器和 LLM 都冻结。
 
 Q-Former 需要两阶段预训练：
 

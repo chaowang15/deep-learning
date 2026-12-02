@@ -21,7 +21,7 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 
 # GPT-2 从零实现：逐模块写出 124M 模型并训练
 
-[LLM 基础](/deep-learning/llm-basics/)讲了 LLM 的整体图景：预测下一个 token、BPE 分词、decoder-only Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）、解码策略。本文把其中的模型完整写出来。对象选的是 OpenAI 2019 年的 **GPT-2** [[1]](#ref-1)，原因有三：
+[LLM 基础](/deep-learning/llm-basics/)讲了 LLM 的整体图景：预测下一个 token、BPE 分词、decoder-only Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）、解码策略。本文把其中的模型完整写出来。对象选的是 OpenAI 2019 年的 **GPT-2** [[1]](#ref-1)，原因有三：
 
 1. **它是现代 LLM 的骨架。** Llama、Qwen 等模型和它的主体结构相同，只替换了位置编码（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）、归一化、激活函数等几个组件。
 2. **权重是公开的。** 自己的实现可以加载官方权重，逐个数字地检验对不对。
@@ -48,7 +48,7 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 ### 前置知识
 
 - **LLM 的基本概念**：下一个 token 预测、输入和目标错开一位、BPE、因果掩码、pre-LN、权重共享、参数量估算、解码策略。见 [LLM 基础](/deep-learning/llm-basics/)，特别是[第 2 节](/deep-learning/llm-basics/#2-语言模型预测下一个-token)和[第 4 节](/deep-learning/llm-basics/#4-decoder-only-transformer)。
-- **多头注意力的计算细节**：Q、K、V 的投影、分头、缩放点积、拼接。见 [Transformer 篇第 4.4 节](/deep-learning/transformer-study/#44-缩放点积注意力单头)、[第 4.5 节](/deep-learning/transformer-study/#45-多头注意力)。
+- **多头注意力的计算细节**：Q、K、V 的投影、分头、缩放点积、拼接。见 [Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)、[第 3.5 节](/deep-learning/transformer-study/#35-多头注意力)。
 - **LayerNorm、残差连接、初始化、AdamW 和学习率调度**：见 [神经网络基础](/deep-learning/nn-basics/)第 [5](/deep-learning/nn-basics/#5-参数初始化)、[6](/deep-learning/nn-basics/#6-优化器与学习率)、[9](/deep-learning/nn-basics/#9-残差连接)、[10](/deep-learning/nn-basics/#10-归一化) 节。
 
 ### GPT-2 是什么
@@ -196,7 +196,7 @@ $$
 
 **为什么要多个头。** 一个头只算出一组权重，只能表达一种“该关注谁”的模式。把宽度 $$d$$ 拆成 $$h$$ 个宽 $$d_h = d/h$$ 的头，每个头有自己的 Q、K、V，可以同时关注不同的东西：有的头看前一个 token，有的头找句子的主语，有的头对齐括号。拆分后总计算量和一个宽 $$d$$ 的头相同。
 
-**为什么除以 $$\sqrt{d_h}$$。** 两个 $$d_h$$ 维随机向量的内积，方差随 $$d_h$$ 线性增长。分数太大，softmax 会接近 one-hot，梯度几乎为零。除以 $$\sqrt{d_h}$$ 把分数的方差拉回 1 左右（推导见[Transformer 篇第 4.4 节](/deep-learning/transformer-study/#44-缩放点积注意力单头)）。
+**为什么除以 $$\sqrt{d_h}$$。** 两个 $$d_h$$ 维随机向量的内积，方差随 $$d_h$$ 线性增长。分数太大，softmax 会接近 one-hot，梯度几乎为零。除以 $$\sqrt{d_h}$$ 把分数的方差拉回 1 左右（推导见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）。
 
 **实现。** 注意力层先用**一个**线性层 `c_attn` 同时算出 Q、K、V（$$d \to 3d$$），再分成 $$h$$ 个头，每个头在维度 $$d_h$$ 上独立做带因果掩码的缩放点积注意力，最后拼接并用 `c_proj` 投影回 $$d$$：
 

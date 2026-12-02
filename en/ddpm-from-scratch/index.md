@@ -149,7 +149,7 @@ After training, generating a new image takes only this: sample a Gaussian noise 
 
 Why does splitting generation into many small steps make it easier?
 
-1. **Each small step is a simple task.** After only a little noise is added, an image still looks much like it did before, so "going back one step" is just a light denoising: the network does not have to imagine a whole image from nothing, only to look at a slightly noisy image and judge what the noise in it roughly looks like. In theory, when the noise added at each step is small enough, the distribution of going back one step is also very close to a Gaussian, which is exactly why the process is split into many small steps (see [the diffusion models post, Section 3.1](/deep-learning/en/diffusion-study/#31-approximating-the-reverse-process-with-a-gaussian)).
+1. **Each small step is a simple task.** After only a little noise is added, an image still looks much like it did before, so "going back one step" is just a light denoising: the network does not have to imagine a whole image from nothing, only to look at a slightly noisy image and judge what the noise in it roughly looks like. In theory, when the noise added at each step is small enough, the distribution of going back one step is also very close to a Gaussian, which is exactly why the process is split into many small steps (see [the diffusion models post, Section 4.1](/deep-learning/en/diffusion-study/#41-approximating-the-reverse-process-with-a-gaussian)).
 2. **Training has ground truth.** We add the noise ourselves, so for every training image at every step we know "what was added". Training becomes ordinary supervised learning: show the network a noisy image, ask it to guess the noise that was added, and measure the guess with the mean squared error. No adversary as in a GAN, and no separate encoder to learn as in a VAE.
 3. **One network is reused.** Every step does the same thing, "remove a little noise at some noise level"; only the amount of noise differs. So all steps share one network, which only needs to be told "which step this is".
 
@@ -393,7 +393,7 @@ b = 0.8 * torch.randn(1_000_000)          # std 0.8, variance 0.64
 print((a + b).var())                       # about 1.0 = 0.36 + 0.64
 ```
 
-If we added noise step by step, every training sample would need a loop of $$t$$ iterations, which is too slow. Fortunately the noises $$\epsilon_1, \dots, \epsilon_t$$ of the steps are independent Gaussians; substituting the single-step formula repeatedly, they can be merged into a single noise (the fact above), which gives the **closed form** (the complete derivation is in [the diffusion models post, Section 2.2](/deep-learning/en/diffusion-study/#22-the-closed-form-at-any-time)):
+If we added noise step by step, every training sample would need a loop of $$t$$ iterations, which is too slow. Fortunately the noises $$\epsilon_1, \dots, \epsilon_t$$ of the steps are independent Gaussians; substituting the single-step formula repeatedly, they can be merged into a single noise (the fact above), which gives the **closed form** (the complete derivation is in [the diffusion models post, Section 3.2](/deep-learning/en/diffusion-study/#32-the-closed-form-at-any-time)):
 
 $$
 \boxed{\,x_t = \sqrt{\bar\alpha_t}\, x_0 + \sqrt{1-\bar\alpha_t}\, \epsilon,\qquad \epsilon \sim \mathcal{N}(0, I)\,}
@@ -503,7 +503,7 @@ This section has three components: the timestep encoding, a residual block condi
 
 ### 6.2 Timestep encoding (sinusoidal timestep embedding)
 
-The integer $$t$$ is not suited to be fed to the network directly (its range is large, and adjacent steps have no "similar" structure). The common approach is the same as the positional encoding of the Transformer (see [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#41-the-transformer-flow-chart)): use a set of sin / cos at different frequencies to encode $$t$$ as a vector of length $$d$$ (called `time_dim` in the code). Let $$D = d/2$$:
+The integer $$t$$ is not suited to be fed to the network directly (its range is large, and adjacent steps have no "similar" structure). The common approach is the same as the positional encoding of the Transformer (see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#31-the-transformer-flow-chart)): use a set of sin / cos at different frequencies to encode $$t$$ as a vector of length $$d$$ (called `time_dim` in the code). Let $$D = d/2$$:
 
 $$
 \omega_i = \exp\!\Big(-\frac{\ln 10000 \cdot i}{D-1}\Big),\quad i = 0,\dots,D-1
@@ -660,7 +660,7 @@ class TinyUNet(nn.Module):
 
 ### 6.5 Optional: self-attention in the bottleneck
 
-Convolutions see only local neighborhoods; self-attention (see [the Transformer post, Section 4.4](/deep-learning/en/transformer-study/#44-scaled-dot-product-attention-single-head)) lets every position see the whole feature map. The way to do it is to treat each pixel of the feature map as a token:
+Convolutions see only local neighborhoods; self-attention (see [the Transformer post, Section 3.4](/deep-learning/en/transformer-study/#34-scaled-dot-product-attention-single-head)) lets every position see the whole feature map. The way to do it is to treat each pixel of the feature map as a token:
 
 $$
 [B, C, H, W] \xrightarrow{\text{flatten}} [B, HW, C] \xrightarrow{\ \operatorname{Attention}(Q,K,V) = \operatorname{softmax}\left(QK^\top/\sqrt{d}\right)V\ } [B, HW, C] \xrightarrow{\text{reshape}} [B, C, H, W]
@@ -707,7 +707,7 @@ $$
 \mathcal{L}_{\text{simple}} = \mathbb{E}_{x_0,\,t,\,\epsilon}\Big[\big\lVert \epsilon - \epsilon_\theta(x_t, t) \big\rVert^2\Big]
 $$
 
-This is the entire training objective of DDPM: an ordinary MSE. It is simplified from the variational lower bound (ELBO); the derivation is in [the diffusion models post, Section 3.2](/deep-learning/en/diffusion-study/#32-the-evidence-lower-bound-elbo) and [Section 3.4](/deep-learning/en/diffusion-study/#34-from-kl-to-predicting-the-noise); to write the code you need only this one line.
+This is the entire training objective of DDPM: an ordinary MSE. It is simplified from the variational lower bound (ELBO); the derivation is in [the diffusion models post, Section 4.2](/deep-learning/en/diffusion-study/#42-the-evidence-lower-bound-elbo) and [Section 4.4](/deep-learning/en/diffusion-study/#44-from-kl-to-predicting-the-noise); to write the code you need only this one line.
 
 Two common questions:
 
@@ -779,7 +779,7 @@ The gray line is the loss at every step and the blue line is a 50-step moving av
 
 At generation time there is no $$x_0$$; we can only start from pure noise $$x_T \sim \mathcal{N}(0, I)$$ and walk back step by step: $$x_T \to x_{T-1} \to \cdots \to x_0$$. Each step needs $$p(x_{t-1} \mid x_t)$$. [[1]](#ref-1)
 
-The key fact: if we **know both** $$x_t$$ and $$x_0$$, the "reverse direction" of the forward process is a Gaussian that can be computed (the true posterior; derivation in [the diffusion models post, Section 3.3](/deep-learning/en/diffusion-study/#33-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0)):
+The key fact: if we **know both** $$x_t$$ and $$x_0$$, the "reverse direction" of the forward process is a Gaussian that can be computed (the true posterior; derivation in [the diffusion models post, Section 4.3](/deep-learning/en/diffusion-study/#43-the-mean-and-variance-of-the-posterior-qx_t-1-mid-x_t-x_0)):
 
 $$
 q(x_{t-1} \mid x_t, x_0) = \mathcal{N}\big(x_{t-1};\ \tilde\mu_t(x_t, x_0),\ \tilde\beta_t I\big)
@@ -1222,12 +1222,12 @@ Training uses only the closed-form noising and one MSE, and never runs the Marko
 
 ## 14. Key takeaways
 
-- **Why can $$x_t$$ be obtained from $$x_0$$ in one step?** Each step is linear Gaussian, a linear combination of Gaussians is still Gaussian, the mean coefficients multiply up to $$\sqrt{\bar\alpha_t}$$, and the variances merge into $$1-\bar\alpha_t$$ (derivation in [the diffusion models post, Section 2.2](/deep-learning/en/diffusion-study/#22-the-closed-form-at-any-time)).
+- **Why can $$x_t$$ be obtained from $$x_0$$ in one step?** Each step is linear Gaussian, a linear combination of Gaussians is still Gaussian, the mean coefficients multiply up to $$\sqrt{\bar\alpha_t}$$, and the variances merge into $$1-\bar\alpha_t$$ (derivation in [the diffusion models post, Section 3.2](/deep-learning/en/diffusion-study/#32-the-closed-form-at-any-time)).
 - **Does the forward process have learnable parameters?** No, $$\beta_t$$ is fixed in advance. Learning happens only in the reverse process, that is, in the network that predicts the noise.
 - **Why normalize the data to $$[-1, 1]$$?** To match the scale of standard Gaussian noise, so that the variance of $$x_t$$ stays around 1; it also makes $$x_T$$ close to $$\mathcal{N}(0, I)$$, giving sampling a reasonable starting point.
 - **Why does each image draw its own $$t$$ in training?** One forward pass covers several noise levels, with lower gradient variance. In the implementation, mind the `[B] → [B, 1, 1, 1]` broadcast.
 - **What does the choice of $$T$$ affect?** If $$T$$ is too small, the last step keeps too much residual signal and the sampling start is inconsistent with the training distribution; if $$T$$ is large, sampling takes many steps and is slow (methods such as DDIM exist to solve this).
-- **How is the time step given to the network?** First turn the integer $$t$$ into a $$d$$-dimensional vector with a sinusoidal encoding, pass it through an MLP, and in each residual block project it to `[B, C, 1, 1]` and add it to the feature map. Feeding $$t$$ directly as one scalar channel usually works worse, since the network can hardly tell adjacent time steps apart (the 2-D toy example in [the diffusion models post](/deep-learning/en/diffusion-study/#42-a-small-runnable-example) does this and it is enough there).
+- **How is the time step given to the network?** First turn the integer $$t$$ into a $$d$$-dimensional vector with a sinusoidal encoding, pass it through an MLP, and in each residual block project it to `[B, C, 1, 1]` and add it to the feature map. Feeding $$t$$ directly as one scalar channel usually works worse, since the network can hardly tell adjacent time steps apart (the 2-D toy example in [the diffusion models post](/deep-learning/en/diffusion-study/#52-a-small-runnable-example) does this and it is enough there).
 - **Why is the training objective so simple?** After simplifying the ELBO (see [the math foundations post, Section 8.2](/deep-learning/en/math-foundation/#82-the-evidence-lower-bound-elbo)), every step becomes an MSE on the predicted noise. Training does not walk the Markov chain, and $$x_t$$ for any $$t$$ can be built in one step.
 - **Why does sampling have to go step by step?** The network has only learned to "remove a little noise at noise level $$t$$". DDPM also adds a little random noise back at each step (except the last), so it must run all $$T$$ steps.
 - **Why can DDIM skip steps?** It shares the same trained network with DDPM and only switches to a non-Markovian reverse process: first estimate $$\hat x_0$$, then jump directly to any earlier time step. At $$\eta = 0$$ it is fully deterministic, and the same initial noise always gives the same image.

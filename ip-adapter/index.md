@@ -253,7 +253,7 @@ T2I-Adapter 论文里的 style adapter 用的就是拼接的做法（见 [T2I-Ad
 
 > **易错点**
 >
-> 1. **残差连接**（见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)）**在 Transformer**（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）**block 里，不在 attention 里。** SD 的 `BasicTransformerBlock` 是 `x = attn2(norm2(x), context) + x`，cross-attention 本身只返回 $$Z_{\text{new}}$$。自己实现解耦 attention 时，如果在里面又加一次输入 $$x$$，残差就被加了两次，输出会整体漂移（$$\lambda = 0$$ 的检查也过不了）。
+> 1. **残差连接**（见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)）**在 Transformer**（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）**block 里，不在 attention 里。** SD 的 `BasicTransformerBlock` 是 `x = attn2(norm2(x), context) + x`，cross-attention 本身只返回 $$Z_{\text{new}}$$。自己实现解耦 attention 时，如果在里面又加一次输入 $$x$$，残差就被加了两次，输出会整体漂移（$$\lambda = 0$$ 的检查也过不了）。
 > 2. **λ 乘在注意力输出上，不是乘在图像 token 上。** 先把 $$c_i$$ 乘以 $$\lambda$$ 再算 $$K', V'$$，改变的是 softmax 之后注意力分布的形状，强度和 λ 不再是线性关系，调起来很难预测。
 
 ## 4. SD 1.5 上的精确实现

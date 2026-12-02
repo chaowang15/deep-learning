@@ -89,7 +89,7 @@ description: "Why latent diffusion runs DDPM inside an autoencoder's latent spac
 SD 1.x 的设置：图像 $$512 \times 512 \times 3 = 786{,}432$$ 个数，latent $$64 \times 64 \times 4 = 16{,}384$$ 个数，少了 48 倍。
 
 - **卷积**的计算量大致和空间位置数成正比：$$512^2 / 64^2 = 64$$ 倍。
-- **self-attention**（见[Transformer 篇第 4.4 节](/deep-learning/transformer-study/#44-缩放点积注意力单头)）的计算量和 token 数的平方成正比：在 $$64 \times 64$$ 的 latent 上每个位置是一个 token，共 4096 个，一张注意力图有 $$4096^2 \approx 1.7 \times 10^7$$ 个元素；同样做在 $$512 \times 512$$ 的像素上是 $$262{,}144^2 \approx 6.9 \times 10^{10}$$ 个，多 4096 倍，根本算不动。
+- **self-attention**（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）的计算量和 token 数的平方成正比：在 $$64 \times 64$$ 的 latent 上每个位置是一个 token，共 4096 个，一张注意力图有 $$4096^2 \approx 1.7 \times 10^7$$ 个元素；同样做在 $$512 \times 512$$ 的像素上是 $$262{,}144^2 \approx 6.9 \times 10^{10}$$ 个，多 4096 倍，根本算不动。
 - **采样** 50 步时，这些开销都要乘 50；而解码器只在最后跑一次。
 
 [第 8 节](#8-实验fashionmnist-上的-tiny-ldm)的小实验里，$$32 \times 32$$ 的图压到 $$4 \times 8 \times 8$$，同一个 U-Net 每步训练快了约 13 倍。
@@ -196,7 +196,7 @@ $$B$$ 是 batch 大小。cross-attention 按全站习惯把 token 写成行向�
 
 ### 2.3 为什么是二维 latent，而不是一串 token
 
-在 LDM 之前，“先压缩再生成”的路线已经有了：VQ-VAE（见[VAE 篇第 7 节](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent)）、VQGAN（见[GAN 篇第 5.6 节](/deep-learning/generative-models-2-gan/#56-vqgan)）、DALL·E 把图像压成离散 token，再用自回归 Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）生成。但自回归模型要把二维 latent 展平成一维序列，序列越长越难训，所以这些方法被迫**压得很狠**（例如 $$f = 16$$ 甚至 32），图像细节损失严重。
+在 LDM 之前，“先压缩再生成”的路线已经有了：VQ-VAE（见[VAE 篇第 7 节](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent)）、VQGAN（见[GAN 篇第 5.6 节](/deep-learning/generative-models-2-gan/#56-vqgan)）、DALL·E 把图像压成离散 token，再用自回归 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）生成。但自回归模型要把二维 latent 展平成一维序列，序列越长越难训，所以这些方法被迫**压得很狠**（例如 $$f = 16$$ 甚至 32），图像细节损失严重。
 
 LDM 的 latent 是**保留空间结构的二维特征图**，生成器是卷积 U-Net，天然擅长处理二维结构，所以可以只做温和的压缩（$$f = 4$$ 或 8），细节保留得好很多。这也意味着 latent 不是“语义向量”：它更像一张低分辨率、多通道的特征图，仍然带着位置、轮廓、颜色这些局部信息。
 

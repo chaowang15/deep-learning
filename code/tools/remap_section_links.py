@@ -10,6 +10,7 @@ Every link to /deep-learning/<slug>/#<anchor> or /deep-learning/en/<slug>/#<anch
 becomes #sec-<new>, and "第 N 节" / "Section N" in the link text is updated. `#sec-N` entries in
 _data/glossary.yml are renumbered the same way. Then build again and run
 resolve_section_links.py on the changed files to turn #sec-N into real anchors.
+Run it exactly once per renumbering: a second run would map the new #sec-N numbers again.
 """
 import glob
 import html

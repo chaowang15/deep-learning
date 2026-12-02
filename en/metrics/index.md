@@ -306,7 +306,7 @@ Another route is to compute the likelihood the model assigns to a test set (see 
 <figcaption>Figure 1: Gray dots are real data and orange circles are generated samples. In ②, no sample looks real; in ③, the samples all look real but cluster in a few places; in ④, the samples all look real but one cluster is missing. A single number (such as FID) can only say "how far off" the generator is, while precision P and recall R say where it goes wrong.</figcaption>
 </figure>
 
-Figure 1 shows three typical failures. Precision and recall in Section 6 are designed to tell them apart: low precision means the samples do not look real (②), and low recall means the diversity is insufficient or modes are missing (③, ④). The mode collapse of a GAN (see [the GAN post, Section 3.7](/deep-learning/en/generative-models-2-gan/#37-difficulties-in-training)) belongs to the ③, ④ type.
+Figure 1 shows three typical failures. Precision and recall in Section 6 are designed to tell them apart: low precision means the samples do not look real (②), and low recall means the diversity is insufficient or modes are missing (③, ④). The mode collapse of a GAN (see [the GAN post, Section 3.8](/deep-learning/en/generative-models-2-gan/#38-difficulties-in-training)) belongs to the ③, ④ type.
 
 ### Worked example: FID in one dimension
 

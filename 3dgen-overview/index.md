@@ -521,7 +521,7 @@ Zero-1-to-3（常写作 Zero123）[[5]](#ref-5) 解决的是单张图的新视�
 
 要让几个视角彼此一致，最直接的办法是**一次生成全部视角**，让它们在去噪过程中互相看到。两个代表工作用了两种不同的做法。
 
-**Zero123++：把六个视角拼成一张图** [[6]](#ref-6)。把一个物体周围六个视角的图像排成 $$3 \times 2$$ 的网格，当成一张大图来生成。在一张图里，U-Net 的自注意力（见[Transformer 篇第 4.4 节](/deep-learning/transformer-study/#44-缩放点积注意力单头)）天然覆盖所有位置，于是六个视角在每一层都能互相参考，模型直接学的是六张图的**联合分布**。其他几个关键设计：
+**Zero123++：把六个视角拼成一张图** [[6]](#ref-6)。把一个物体周围六个视角的图像排成 $$3 \times 2$$ 的网格，当成一张大图来生成。在一张图里，U-Net 的自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）天然覆盖所有位置，于是六个视角在每一层都能互相参考，模型直接学的是六张图的**联合分布**。其他几个关键设计：
 
 - **固定的相机**：六个视角用固定的绝对仰角和相对方位角（论文的版本是仰角向下 30° 和向上 20° 交替、方位角从 30° 开始每次加 60°；InstantMesh 用的 v1.2 改成了 20° 和 −10° [[12]](#ref-12)）。这样不需要知道输入图的仰角，也避免了绝对位姿下“物体朝向”的歧义。
 - **噪声调度**（见[DDPM 篇第 4 节](/deep-learning/ddpm-from-scratch/#4-噪声调度noise-schedule)）：作者发现 Stable Diffusion 默认的 scaled-linear 调度在高噪声区的步数太少，而全局结构正是在那里决定的；换成 linear 调度、以 SD2 的 v-prediction（见[DDPM 篇第 11.1 节](/deep-learning/ddpm-from-scratch/#111-三种预测目标)）模型为底座，多视角的全局一致性明显变好 [[6]](#ref-6)。
@@ -581,7 +581,7 @@ MVDream 本身只出 4 张图，它的主要用途是当作**多视角 SDS** 的
 
 ### 5.1 LRM 回顾
 
-LRM [[10]](#ref-10) 已经在 [Triplane 篇第 5.6 节](/deep-learning/triplane/#56-前馈重建和生成里的-triplane)详细介绍过：DINO ViT（见[ViT 和 CLIP 篇第 2 节](/deep-learning/vit-clip/#2-vit)）把输入图编码成 token，一个 16 层的 Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）以可学习的 Triplane token 为查询、通过交叉注意力从图像 token 里取信息，输出一个 Triplane NeRF，用渲染图和真实图之间的 MSE 加 LPIPS 损失训练；约 5 亿参数，在约 100 万个物体上训练，推理约 5 秒。这里只补充本文需要的两点：
+LRM [[10]](#ref-10) 已经在 [Triplane 篇第 5.6 节](/deep-learning/triplane/#56-前馈重建和生成里的-triplane)详细介绍过：DINO ViT（见[ViT 和 CLIP 篇第 2 节](/deep-learning/vit-clip/#2-vit)）把输入图编码成 token，一个 16 层的 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）以可学习的 Triplane token 为查询、通过交叉注意力从图像 token 里取信息，输出一个 Triplane NeRF，用渲染图和真实图之间的 MSE 加 LPIPS 损失训练；约 5 亿参数，在约 100 万个物体上训练，推理约 5 秒。这里只补充本文需要的两点：
 
 - **它是回归模型。** 单张图的背面有很多种合理的可能，回归模型在训练里学到的是这些可能的“平均”（MSE 的最优解是条件期望），所以 LRM 从单张图重建的背面往往是模糊的。这正是生成模型（扩散）能补上的部分。
 - **它是两阶段管线的第二阶段。** Instant3D [[11]](#ref-11) 把 LRM 改成稀疏视角输入：先让一个微调过的文生图模型一次生成 $$2 \times 2$$ 网格里的 4 个视角，再用重建网络从这 4 张图输出 Triplane，相机信息改为注入图像编码器，全过程约 20 秒（见 [Triplane 篇第 5.6 节](/deep-learning/triplane/#56-前馈重建和生成里的-triplane)）。从单图的“回归一切”变成多视角的“重建看得见的东西”，重建网络要猜的东西少了很多。
@@ -683,7 +683,7 @@ CRM 的 CCM 和 Wonder3D 的法线图是同一类想法：在二维图像里多�
 
 原生 3D latent 按 latent 的形状分成两支，分别是本系列第 3、4 篇的内容。
 
-**Vecset：一组不带坐标的向量。** 3DShape2VecSet [[18]](#ref-18) 从输入点云里用最远点采样取出 $$M$$ 个点作为查询，通过交叉注意力把整个形状编码成 $$M$$ 个 latent 向量（论文推荐 $$M = 512$$、每个向量 32 维）；解码时，空间中任意一点作为查询对这组 latent 做交叉注意力，输出这一点的 occupancy，再用 Marching Cubes 取出 mesh。latent 只是一个集合，向量本身不带空间坐标，所以这种表示紧凑、结构简单，生成模型就是一个不加位置编码（见[Transformer 篇第 4.2.2 节](/deep-learning/transformer-study/#422-位置编码)）的 Transformer。之后 [CLAY](https://arxiv.org/abs/2406.13897) 把 vecset 加 DiT 扩到 15 亿参数、在 52.7 万个物体上训练，[Hunyuan3D 2.0](https://arxiv.org/abs/2501.12202)、[TripoSG](https://arxiv.org/abs/2502.06608) 等开源模型沿用了这条路，token 数增加到几千个。它的局限是细节受 token 数限制，而且 latent 没有位置，难以做局部编辑。
+**Vecset：一组不带坐标的向量。** 3DShape2VecSet [[18]](#ref-18) 从输入点云里用最远点采样取出 $$M$$ 个点作为查询，通过交叉注意力把整个形状编码成 $$M$$ 个 latent 向量（论文推荐 $$M = 512$$、每个向量 32 维）；解码时，空间中任意一点作为查询对这组 latent 做交叉注意力，输出这一点的 occupancy，再用 Marching Cubes 取出 mesh。latent 只是一个集合，向量本身不带空间坐标，所以这种表示紧凑、结构简单，生成模型就是一个不加位置编码（见[Transformer 篇第 3.2.2 节](/deep-learning/transformer-study/#322-位置编码)）的 Transformer。之后 [CLAY](https://arxiv.org/abs/2406.13897) 把 vecset 加 DiT 扩到 15 亿参数、在 52.7 万个物体上训练，[Hunyuan3D 2.0](https://arxiv.org/abs/2501.12202)、[TripoSG](https://arxiv.org/abs/2502.06608) 等开源模型沿用了这条路，token 数增加到几千个。它的局限是细节受 token 数限制，而且 latent 没有位置，难以做局部编辑。
 
 **稀疏体素：latent 挂在表面经过的体素上。** TRELLIS [[19]](#ref-19) 在 $$64^3$$ 的网格里只保留表面经过的体素（平均约 2 万个），每个体素挂一个 8 维的局部 latent，同一个 latent 可以解码成 3D 高斯、辐射场（见[NeRF 篇第 2.1 节](/deep-learning/nerf/#21-输入和输出)）或 mesh；生成分两步，先用一个 rectified flow 模型生成“哪些体素是活跃的”，再生成这些体素上的 latent。TRELLIS.2 [[20]](#ref-20) 换成了不依赖等值面场的 O-Voxel 表示，能处理开放曲面和非流形结构，几何和 PBR 材质都在稀疏体素里生成，$$1024^3$$ 的资产压缩成约 9600 个 token，三个阶段共约 40 亿参数，在 H100 上生成 $$512^3$$、$$1024^3$$、$$1536^3$$ 分别约 3 秒、17 秒、60 秒；它被 CVPR 2026 接收，并获得最佳学生论文。latent 带空间位置，分辨率高、可以局部编辑，代价是要多阶段生成。
 

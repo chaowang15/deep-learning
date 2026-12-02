@@ -49,7 +49,7 @@ This post mainly follows the Latent Diffusion paper [1] (SD is its version train
 
 ## Background
 
-Stable Diffusion is assembled from several existing modules: a diffusion model, a VAE, the attention of the Transformer (see [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#41-the-transformer-flow-chart)), and CLIP. This section covers the background and concepts each module needs, so the rest of the post does not repeat them. Readers who are familiar with this material can go straight to [Section 0](#0-roadmap).
+Stable Diffusion is assembled from several existing modules: a diffusion model, a VAE, the attention of the Transformer (see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#31-the-transformer-flow-chart)), and CLIP. This section covers the background and concepts each module needs, so the rest of the post does not repeat them. Readers who are familiar with this material can go straight to [Section 0](#0-roadmap).
 
 ### Prerequisites
 
@@ -58,7 +58,7 @@ Stable Diffusion is assembled from several existing modules: a diffusion model, 
 | Diffusion model (DDPM / DDIM) | The core of generation: denoise step by step from noise | Training is an MSE on the predicted noise; sampling calls the network in a loop starting from pure noise | [the DDPM post](/deep-learning/en/ddpm-from-scratch/), [the DDIM post](/deep-learning/en/ddim/) |
 | Latent Diffusion | The overall SD framework | Train an autoencoder first and freeze it; diffusion runs in its latent; the latent is multiplied by a scaling factor | [the LDM post](/deep-learning/en/latent-diffusion/) |
 | VAE | Compresses the image into a small latent | Encoder $$x \to z$$, decoder $$z \to x$$, both frozen | [the VAE post](/deep-learning/en/generative-models-1-vae/), [the LDM post, Section 4](/deep-learning/en/latent-diffusion/#4-stage-1-the-autoencoder-for-perceptual-compression) |
-| Attention | Lets image features "read" the text | $$\operatorname{softmax}(QK^\top/\sqrt{d_h})\,V$$; Q and K, V can come from different sequences | [the Transformer post, Section 4.4](/deep-learning/en/transformer-study/#44-scaled-dot-product-attention-single-head), [Section 4.8.3](/deep-learning/en/transformer-study/#483-cross-attention) |
+| Attention | Lets image features "read" the text | $$\operatorname{softmax}(QK^\top/\sqrt{d_h})\,V$$; Q and K, V can come from different sequences | [the Transformer post, Section 3.4](/deep-learning/en/transformer-study/#34-scaled-dot-product-attention-single-head), [Section 3.8.3](/deep-learning/en/transformer-study/#383-cross-attention) |
 | CLIP | Turns the prompt into vectors | Its text vectors are aligned with image semantics | The next subsection |
 
 ### CLIP: why its text vectors "understand the picture"
@@ -224,7 +224,7 @@ $$B$$ is the batch size (with CFG inference the U-Net batch is $$2B$$), and $$C,
 A network cannot consume strings directly, so the text condition is built in two steps [[4]](#ref-4):
 
 1. **Tokenizer**: splits the string into subwords (BPE), looks them up in the vocabulary to get integer indices, and pads to a fixed length of 77. It is a deterministic preprocessing algorithm with **no learnable parameters**.
-2. **CLIP text encoder**: a 12-layer Transformer that turns each index into a 768-dimensional vector, and through self-attention (see [the Transformer post, Section 4.4](/deep-learning/en/transformer-study/#44-scaled-dot-product-attention-single-head)) lets each token's vector pick up context.
+2. **CLIP text encoder**: a 12-layer Transformer that turns each index into a 768-dimensional vector, and through self-attention (see [the Transformer post, Section 3.4](/deep-learning/en/transformer-study/#34-scaled-dot-product-attention-single-head)) lets each token's vector pick up context.
 
 $$
 \text{prompt list}\ \xrightarrow{\text{Tokenizer}}\ \text{token indices}\ [B, 77]\ \xrightarrow{\text{CLIP}}\ c\ [B, 77, 768]

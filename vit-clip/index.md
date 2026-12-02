@@ -21,7 +21,7 @@ description: "Vision Transformer and CLIP from scratch: why they exist, patch em
 
 # ViT 与 CLIP：把图像变成 token，再用文字监督视觉
 
-ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）；后面的 [DiT](/deep-learning/dit/) 篇会用到这个做法。[Stable Diffusion](/deep-learning/stable-diffusion/) 篇会用到 CLIP 的文本编码器，[IP-Adapter](/deep-learning/ip-adapter/) 篇会用到 CLIP 的图像编码器。这两个模型是近几年视觉和多模态模型的基础，本文把它们完整地讲一遍。
+ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）；后面的 [DiT](/deep-learning/dit/) 篇会用到这个做法。[Stable Diffusion](/deep-learning/stable-diffusion/) 篇会用到 CLIP 的文本编码器，[IP-Adapter](/deep-learning/ip-adapter/) 篇会用到 CLIP 的图像编码器。这两个模型是近几年视觉和多模态模型的基础，本文把它们完整地讲一遍。
 
 - **ViT**（Vision Transformer，Dosovitskiy 等，2021）[[1]](#ref-1)：几乎不加修改地把 NLP 的 Transformer encoder 用在图像分类上。它说明了卷积不是视觉模型必需的，数据足够多时，Transformer 的效果超过 CNN。
 - **CLIP**（Contrastive Language-Image Pre-training，Radford 等，2021）[[2]](#ref-2)：一个图像编码器（ViT 或 ResNet）加一个文本编码器（Transformer），在 4 亿对网络图文上用对比学习训练，让配对的图和文的向量靠近。训练好之后，不需要任何标注样本，只要写出类别名就能分类（零样本分类）；它的两个编码器也被大量生成模型和多模态模型直接拿来用。
@@ -385,7 +385,7 @@ def interpolate_pos(pos, new_grid):            # pos: (1, 1+g*g, D)
 
 ### 2.5 Transformer block
 
-ViT 的 block 是 **Pre-LN** 结构：LayerNorm 放在注意力和 MLP 之前，残差直接从输入连到输出。原始 Transformer（[Transformer 第 4.6 节](/deep-learning/transformer-study/#46-encoder-中注意力之后的操作)）是 Post-LN，LayerNorm 在残差相加之后。Pre-LN 的残差路径上没有归一化，梯度可以直接传到浅层，深层模型更容易训练，不需要很长的学习率 warmup（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-学习率调度)）。之后的 GPT-2、CLIP、DiT 都用 Pre-LN。
+ViT 的 block 是 **Pre-LN** 结构：LayerNorm 放在注意力和 MLP 之前，残差直接从输入连到输出。原始 Transformer（[Transformer 第 3.6 节](/deep-learning/transformer-study/#36-encoder-中注意力之后的操作)）是 Post-LN，LayerNorm 在残差相加之后。Pre-LN 的残差路径上没有归一化，梯度可以直接传到浅层，深层模型更容易训练，不需要很长的学习率 warmup（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-学习率调度)）。之后的 GPT-2、CLIP、DiT 都用 Pre-LN。
 
 MLP 是两层线性层，中间维度为 $$4D$$，激活函数为 GELU（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-常用激活函数)）。注意力是标准的多头缩放点积注意力：
 

@@ -50,7 +50,7 @@ NeRF 之后三维视觉的很多工作，包括本系列后面要讲的 [3D Gaus
 
 - **相机和射线**：内参、外参（相机到世界的变换 $$T_{\text{c2w}}$$）、OpenCV 相机约定，以及怎样从像素 $$(u, v)$$ 生成一条世界坐标系下的射线 $$o + t\,d$$，见[三维基础篇第 5.4 节](/deep-learning/3d-basics/#54-从像素到射线)。本文直接使用那里的 `pixel_rays`，不再重讲。
 - **MLP 和训练循环**：见[神经网络基础第 2 节](/deep-learning/nn-basics/#2-mlp-与激活函数)和[第 13 节](/deep-learning/nn-basics/#13-一个完整的训练循环)。NeRF 的网络就是一个带跳连的 MLP，训练就是普通的 Adam 加 MSE 损失。
-- **正弦位置编码**：Transformer 用不同频率的 sin、cos 给每个 token 的位置编码，见 [Transformer 篇第 4.2.2 节](/deep-learning/transformer-study/#422-位置编码)。NeRF 用同样的函数编码连续坐标，但目的不同（[第 4 节](#4-位置编码)）。
+- **正弦位置编码**：Transformer 用不同频率的 sin、cos 给每个 token 的位置编码，见 [Transformer 篇第 3.2.2 节](/deep-learning/transformer-study/#322-位置编码)。NeRF 用同样的函数编码连续坐标，但目的不同（[第 4 节](#4-位置编码)）。
 - **概率密度和累积分布函数**：见[数学基础第 2.1 节](/deep-learning/math-foundation/#21-概率质量概率密度和累积分布)。粗到细采样要从一个分段常数的密度里抽样（[第 5.2 节](#52-粗到细逆-cdf-采样)）。
 
 ### 新视角合成要解决什么
@@ -457,7 +457,7 @@ $$
 
 为什么有用：坐标稍微一变，$$\sin(2^9 \pi p)$$ 就变化很大。对网络来说，原本在 $$p$$ 上的高频函数，在编码后的特征上变成了一个“简单”的函数，比如把几个高频分量线性组合起来就能表示一条锐利的边。网络仍然偏好特征空间里的平滑函数，但特征空间里的平滑函数，换回坐标空间就可以很尖锐。Tancik 等人 [[4]](#ref-4) 把这种映射推广为**傅里叶特征**（Fourier features），并证明它把 NTK 变成了一个带宽可调的平稳核：频率越高，能表示的细节越细。
 
-和 Transformer 的正弦位置编码（见 [Transformer 篇第 4.2.2 节](/deep-learning/transformer-study/#422-位置编码)）对比：
+和 Transformer 的正弦位置编码（见 [Transformer 篇第 3.2.2 节](/deep-learning/transformer-study/#322-位置编码)）对比：
 
 | | Transformer | NeRF |
 |---|---|---|

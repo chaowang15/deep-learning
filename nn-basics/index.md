@@ -159,7 +159,7 @@ print(f"{w.item():.2f} {((w * x - y) ** 2).item():.2f}")   # 1.30 0.16
 
 ## 2. MLP 与激活函数
 
-本节介绍最基本的网络结构**多层感知机**（MLP）。它由线性层和激活函数交替堆叠而成，Transformer 的前馈层（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）、扩散模型的时间嵌入网络里都有它。
+本节介绍最基本的网络结构**多层感知机**（MLP）。它由线性层和激活函数交替堆叠而成，Transformer 的前馈层（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）、扩散模型的时间嵌入网络里都有它。
 
 ### 2.1 线性层
 
@@ -1512,7 +1512,7 @@ $$
 
 其中 $$t = 1, 2, \dots, T$$ 是时间步（序列中的位置），$$T$$ 是序列长度；$$x_t \in \mathbb{R}^{d_x}$$ 是第 $$t$$ 步的输入（如一个词的嵌入）；$$h_t \in \mathbb{R}^{d_h}$$ 是第 $$t$$ 步的隐状态，$$h_0 = 0$$；$$W_{ih} \in \mathbb{R}^{d_h \times d_x}$$ 把输入映射到隐状态空间（下标 ih 表示 input→hidden），$$W_{hh} \in \mathbb{R}^{d_h \times d_h}$$ 把上一步的隐状态映射过来（hidden→hidden）；$$b$$ 是偏置；tanh 把结果限制在 (−1, 1)。
 
-所有时间步共享同一组权重。它的两个问题是：必须逐步计算，无法并行；信息要经过很多步的连乘才能传到远处，容易梯度消失，长距离依赖学不好（LSTM、GRU 用门控缓解了这一点）。Transformer 用注意力让任意两个位置直接交互，同时解决了这两个问题，见 [Transformer 第 2 节](/deep-learning/transformer-study/#2-以-rnn-为代表的-seq2seq-模型回顾)。
+所有时间步共享同一组权重。它的两个问题是：必须逐步计算，无法并行；信息要经过很多步的连乘才能传到远处，容易梯度消失，长距离依赖学不好（LSTM、GRU 用门控缓解了这一点）。Transformer 用注意力让任意两个位置直接交互，同时解决了这两个问题，见 [Transformer 第 1 节](/deep-learning/transformer-study/#1-背景从-rnn-seq2seq-到注意力)。
 
 ```python
 # ---------- NumPy ----------

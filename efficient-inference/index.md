@@ -55,7 +55,7 @@ description: "How trained large models are served efficiently: prefill and decod
 
 ### 前置知识
 
-- **自注意力**（见[Transformer 篇第 4.4 节](/deep-learning/transformer-study/#44-缩放点积注意力单头)）**和因果掩码**：每个 token 只能看到自己和前面的 token（见 [LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-因果掩码)）。
+- **自注意力**（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）**和因果掩码**：每个 token 只能看到自己和前面的 token（见 [LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-因果掩码)）。
 - **KV Cache 的实现**：prefill 和 decode、缓存怎样追加、掩码和 RoPE 位置怎样对齐，见[从 GPT-2 到 Llama 第 6 节](/deep-learning/gpt2-to-llama/#6-kv-cache-和-gqa)。本文只讲它在推理服务里的代价和管理。
 - **显存账本和硬件带宽**：见[大规模训练第 2.1 节](/deep-learning/large-scale-training/#21-显存账本)和[第 3.3 节](/deep-learning/large-scale-training/#33-硬件和带宽)。本文会用到 A100 的两个数字：bf16 算力约 312 TFLOPS，显存（HBM）带宽约 2 TB/s。
 - **softmax 的数值稳定写法**：$$\mathrm{softmax}(x)_i = e^{x_i - \max x} / \sum_j e^{x_j - \max x}$$（softmax 见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)）。FlashAttention 的在线 softmax 就是在这个写法上做的。
@@ -95,7 +95,7 @@ $$
 \text{每个 token 的 KV Cache} = 2\ (\text{K 和 V}) \times 32\ (\text{层}) \times 4096 \times 2\ \text{字节} = 524288\ \text{字节} = 512\ \text{KiB}
 $$
 
-一个 4096 token 的对话就是 2 GiB。如果同时服务 32 个这样的请求，KV Cache 有 64 GiB，比权重（14 GB，约 13 GiB）还大得多。**推理时能同时服务多少请求，往往由 KV Cache 的显存决定。** 这就是为什么后来的模型用 GQA（[第 2.3 节](#23-kv-cache-的显存以及-mqagqamla)）：Llama 2 70B 每层只有 8 组 K、V（每组 128 维），每个 token 的 KV Cache 为 $$2 \times 80 \times 8 \times 128 \times 2$$ 字节 $$= 320$$ KiB，如果用普通的多头注意力（64 组，见[Transformer 篇第 4.5 节](/deep-learning/transformer-study/#45-多头注意力)）则是 2.5 MiB。
+一个 4096 token 的对话就是 2 GiB。如果同时服务 32 个这样的请求，KV Cache 有 64 GiB，比权重（14 GB，约 13 GiB）还大得多。**推理时能同时服务多少请求，往往由 KV Cache 的显存决定。** 这就是为什么后来的模型用 GQA（[第 2.3 节](#23-kv-cache-的显存以及-mqagqamla)）：Llama 2 70B 每层只有 8 组 K、V（每组 128 维），每个 token 的 KV Cache 为 $$2 \times 80 \times 8 \times 128 \times 2$$ 字节 $$= 320$$ KiB，如果用普通的多头注意力（64 组，见[Transformer 篇第 3.5 节](/deep-learning/transformer-study/#35-多头注意力)）则是 2.5 MiB。
 
 （本文的显存单位：KiB、MiB、GiB 分别是 $$2^{10}$$、$$2^{20}$$、$$2^{30}$$ 字节；GB 是 $$10^9$$ 字节，只用于权重这类按“参数量 × 字节数”直接算的量。）
 

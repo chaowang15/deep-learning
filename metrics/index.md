@@ -305,7 +305,7 @@ description: "How generative models are evaluated: Inception Score, FID, KID, im
 <figcaption>图 1：灰点是真实数据，橙圈是生成样本。② 每个样本都不像真的；③ 样本都像真的，但只集中在几处；④ 样本都像真的，但少了一类。一个数（如 FID）只能说“差了多少”，精确率 P 和召回率 R 能说出差在哪里。</figcaption>
 </figure>
 
-图 1 是三种典型的失败。第 6 节的精确率与召回率就是为了区分它们设计的：精确率低说明样本不像真的（②），召回率低说明多样性不够或缺了模式（③、④）。GAN 的模式坍缩（见 [GAN 篇第 3.7 节](/deep-learning/generative-models-2-gan/#37-训练中的难点)）就是 ③、④ 这一类。
+图 1 是三种典型的失败。第 6 节的精确率与召回率就是为了区分它们设计的：精确率低说明样本不像真的（②），召回率低说明多样性不够或缺了模式（③、④）。GAN 的模式坍缩（见 [GAN 篇第 3.8 节](/deep-learning/generative-models-2-gan/#38-训练中的难点)）就是 ③、④ 这一类。
 
 ### 数值示例：一维的 FID
 

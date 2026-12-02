@@ -884,7 +884,7 @@ $$
 
 - **Delayed start of the discriminator**: first train for some steps with only the reconstruction and VQ losses (`disc_start` in the official code), and add the adversarial loss once the reconstruction is roughly usable; otherwise the discriminator wins easily from the start and disturbs the Decoder's learning.
 
-**Stage 2: the Transformer prior.** Unlike VQ-VAE, which uses PixelCNN, VQGAN trains a GPT-style Transformer on the token sequences (see [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#41-the-transformer-flow-chart)) for next-token prediction; for conditional generation (class, segmentation map, etc.) the condition tokens are placed at the front of the sequence. For high-resolution images, a sliding window is used to sample block by block.
+**Stage 2: the Transformer prior.** Unlike VQ-VAE, which uses PixelCNN, VQGAN trains a GPT-style Transformer on the token sequences (see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#31-the-transformer-flow-chart)) for next-token prediction; for conditional generation (class, segmentation map, etc.) the condition tokens are placed at the front of the sequence. For high-resolution images, a sliding window is used to sample block by block.
 
 Because the adversarial and perceptual losses guarantee the reconstruction quality, VQGAN can compress a $$256 \times 256$$ image into $$16 \times 16$$ tokens (16× downsampling on each side), far more aggressive than VQ-VAE, so the Transformer's sequence length stays acceptable. Its stage 1 was later adopted directly by [Latent Diffusion](/deep-learning/en/latent-diffusion/): both the VQ-regularized and the KL-regularized autoencoders of LDM are trained with this "reconstruction + LPIPS + PatchGAN" loss.
 

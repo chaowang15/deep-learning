@@ -244,7 +244,7 @@ $$
 
 ### 3.3 具体加在哪一层
 
-SD 1.5 的编码器有 4 个下采样 block，每个 block 里是“ResBlock → Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）”重复 2 次，然后（前 3 个 block）一个下采样卷积。adapter 的特征加在**每个 block 最后一对 ResBlock/Transformer 的输出上、下采样之前**：
+SD 1.5 的编码器有 4 个下采样 block，每个 block 里是“ResBlock → Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）”重复 2 次，然后（前 3 个 block）一个下采样卷积。adapter 的特征加在**每个 block 最后一对 ResBlock/Transformer 的输出上、下采样之前**：
 
 ```text
 Down 1:  Res → Attn → Res → Attn → (+ ω·F_c^1) → skip → Downsample → skip

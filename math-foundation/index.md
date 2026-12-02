@@ -112,13 +112,13 @@ print(x0[near].mean(), math.tanh(2.0))              # 都约为 0.964
 
 | 节 | 内容 | 要点 | 主要用在 |
 |---|---|---|---|
-| [2. 概率基础](#2-概率基础) | 概率密度、联合 / 边缘 / 条件分布、贝叶斯、似然、马尔可夫链 | 带 latent（隐变量）的模型，难点都来自边缘化积分 | [VAE 第 4.1 节的推导](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo)、[扩散原理第 3.3 节的后验](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
+| [2. 概率基础](#2-概率基础) | 概率密度、联合 / 边缘 / 条件分布、贝叶斯、似然、马尔可夫链 | 带 latent（隐变量）的模型，难点都来自边缘化积分 | [VAE 第 4.1 节的推导](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo)、[扩散原理第 4.3 节的后验](/deep-learning/diffusion-study/#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
 | [3. 期望与方差](#3-期望方差与协方差) | 线性性、方差可加的条件、条件期望、蒙特卡洛 | MSE 的最优解是条件期望 | 所有损失函数都是期望；[Flow Matching 第 3.2 节](/deep-learning/flow-matching/#32-边缘速度场条件速度的条件期望) |
-| [4. 高斯分布](#4-高斯分布) | 重参数化、独立相加、配方、高维球壳 | 线性变换、相加、相乘后仍是高斯 | [DDPM 第 5 节的前向加噪](/deep-learning/ddpm-from-scratch/#5-前向加噪forward-process)、[扩散原理第 3.3 节的后验](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
+| [4. 高斯分布](#4-高斯分布) | 重参数化、独立相加、配方、高维球壳 | 线性变换、相加、相乘后仍是高斯 | [DDPM 第 5 节的前向加噪](/deep-learning/ddpm-from-scratch/#5-前向加噪forward-process)、[扩散原理第 4.3 节的后验](/deep-learning/diffusion-study/#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
 | [5. 变量替换](#5-变量替换与-jacobian) | Jacobian 行列式 | 密度要除以体积放大的倍数 | Normalizing Flow、[Flow Matching 第 2.2 节的连续性方程](/deep-learning/flow-matching/#22-连续性方程) |
-| [6. 信息论](#6-信息论熵交叉熵与-kl-散度) | 熵、交叉熵、KL、前向与反向 KL、JS 散度 | KL 非负、不对称；前向覆盖，反向锁峰 | [VAE 第 4.2 节的 KL 项](/deep-learning/generative-models-1-vae/#42-vae-损失的计算)、[GAN 第 3.3 节的 JS 散度](/deep-learning/generative-models-2-gan/#33-全局最优生成器的目标是-js-散度)、[实时视频扩散的 DMD](/deep-learning/fast-video-diffusion/) |
+| [6. 信息论](#6-信息论熵交叉熵与-kl-散度) | 熵、交叉熵、KL、前向与反向 KL、JS 散度 | KL 非负、不对称；前向覆盖，反向锁峰 | [VAE 第 4.2 节的 KL 项](/deep-learning/generative-models-1-vae/#42-vae-损失的计算)、[GAN 第 3.4 节的 JS 散度](/deep-learning/generative-models-2-gan/#34-全局最优生成器的目标是-js-散度)、[实时视频扩散的 DMD](/deep-learning/fast-video-diffusion/) |
 | [7. 最大似然](#7-最大似然估计) | MLE 与 KL、MSE、交叉熵的关系 | 常用损失都是负对数似然 | 几乎所有训练目标 |
-| [8. Jensen 与 ELBO](#8-jensen-不等式与-elbo) | latent 变量模型的下界 | 对数似然 = ELBO + KL | [VAE 第 4.1 节](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo)、[扩散原理第 3.2 节](/deep-learning/diffusion-study/#32-证据下界-elbo) |
+| [8. Jensen 与 ELBO](#8-jensen-不等式与-elbo) | latent 变量模型的下界 | 对数似然 = ELBO + KL | [VAE 第 4.1 节](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo)、[扩散原理第 4.2 节](/deep-learning/diffusion-study/#42-证据下界-elbo) |
 | [9. Score 函数](#9-score-函数) | score、Langevin 采样、Tweedie 公式 | 预测噪声等价于估计 score | 扩散模型的 score 视角、DMD |
 | [10. ODE 数值解](#10-ode-与数值解法) | Euler、Heun、SDE | 1 阶和 2 阶方法的误差差别 | [DDIM 第 5.2 节](/deep-learning/ddim/#52-确定性-ddim-是一个-ode-的-euler-法)、[Flow Matching 第 6.2 节](/deep-learning/flow-matching/#62-采样eulerheun-和-cfg) 的采样器 |
 | [11. 线性代数](#11-线性代数) | 点积与余弦、迹、二次型期望、SVD 与低秩，最后是全文的代码检查 | 迹的循环置换；最优低秩近似 | [Transformer](/deep-learning/transformer-study/) 注意力、[CLIP 第 3.4 节](/deep-learning/vit-clip/#34-对称对比损失和可学习温度)、[LoRA 第 2.3 节](/deep-learning/lora/#23-低秩假设) |
@@ -236,7 +236,7 @@ $$
 p(z \mid x, c) = \frac{p(x \mid z, c)\,p(z \mid c)}{p(x \mid c)}.
 $$
 
-扩散模型里的后验 $$q(x_{t-1} \mid x_t, x_0)$$ 就是用这个带条件的版本（$$c = x_0$$）算出来的，见 [扩散原理第 3.3 节](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差)。
+扩散模型里的后验 $$q(x_{t-1} \mid x_t, x_0)$$ 就是用这个带条件的版本（$$c = x_0$$）算出来的，见 [扩散原理第 4.3 节](/deep-learning/diffusion-study/#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差)。
 
 ### 2.4 概率与似然
 
@@ -575,7 +575,7 @@ $$
 \frac{1}{v_{\text{post}}} = \frac{1}{v_0} + \frac{1}{v_1}, \qquad m_{\text{post}} = v_{\text{post}}\Big(\frac{m_0}{v_0} + \frac{y}{v_1}\Big). \tag{16}
 $$
 
-即**精度**（方差的倒数）相加，均值是按精度加权的平均。[扩散原理第 3.3 节](/deep-learning/diffusion-study/#33-后验-qx_t-1-mid-x_t-x_0-的均值和方差) 求 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差，用的就是同样的配方步骤，只是系数更多。
+即**精度**（方差的倒数）相加，均值是按精度加权的平均。[扩散原理第 4.3 节](/deep-learning/diffusion-study/#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差) 求 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差，用的就是同样的配方步骤，只是系数更多。
 
 ```python
 m0, v0, y, v1 = 0.0, 1.0, 2.0, 0.5
@@ -793,7 +793,7 @@ $$
 \mathrm{JS}(p \,\Vert\, q) = \frac12\mathrm{KL}(p \,\Vert\, m) + \frac12\mathrm{KL}(q \,\Vert\, m), \qquad 0 \le \mathrm{JS} \le \log 2. \tag{24}
 $$
 
-原始 GAN 在判别器最优时，生成器优化的正是 JS 散度。当 $$p$$ 和 $$q$$ 几乎不重叠时，JS 恒为 $$\log 2$$，不随生成分布的移动而变化，生成器得不到梯度（见[GAN 第 3.7 节](/deep-learning/generative-models-2-gan/#37-训练中的难点)）。这是 WGAN 改用 Wasserstein 距离的原因，见 [GAN 第 3.3 节](/deep-learning/generative-models-2-gan/#33-全局最优生成器的目标是-js-散度) 和 [第 5.2 节](/deep-learning/generative-models-2-gan/#52-wgan-和-wgan-gp)。
+原始 GAN 在判别器最优时，生成器优化的正是 JS 散度。当 $$p$$ 和 $$q$$ 几乎不重叠时，JS 恒为 $$\log 2$$，不随生成分布的移动而变化，生成器得不到梯度（见[GAN 第 3.8 节](/deep-learning/generative-models-2-gan/#38-训练中的难点)）。这是 WGAN 改用 Wasserstein 距离的原因，见 [GAN 第 3.4 节](/deep-learning/generative-models-2-gan/#34-全局最优生成器的目标是-js-散度) 和 [第 5.2 节](/deep-learning/generative-models-2-gan/#52-wgan-和-wgan-gp)。
 
 ## 7. 最大似然估计
 
@@ -890,7 +890,7 @@ $$
 \mathrm{ELBO} = \underbrace{\mathbb{E}_{z \sim q}[\log p_\theta(x \mid z)]}_{\text{重建项}} - \underbrace{\mathrm{KL}\big(q(z) \,\Vert\, p(z)\big)}_{\text{先验正则项}}. \tag{29}
 $$
 
-扩散模型把 $$z$$ 换成 $$x_{1:T}$$、把 $$q$$ 换成固定的加噪过程，推导完全一样，见 [扩散原理第 3.2 节](/deep-learning/diffusion-study/#32-证据下界-elbo)。
+扩散模型把 $$z$$ 换成 $$x_{1:T}$$、把 $$q$$ 换成固定的加噪过程，推导完全一样，见 [扩散原理第 4.2 节](/deep-learning/diffusion-study/#42-证据下界-elbo)。
 
 下面在一个能算出精确答案的小例子上验证 [式 (28)](#eq-28)。设
 

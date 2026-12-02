@@ -21,7 +21,7 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 
 # 从 GPT-2 到 Llama：现代 LLM 的五处结构改动
 
-[GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)写出了 2019 年的 GPT-2。四年后 Meta 发布的 **Llama** [[1]](#ref-1) 成了开源 LLM 的标准结构：Llama 2、Llama 3 [[2]](#ref-2)，以及 Qwen、Mistral、SmolLM 等大多数开源模型，主体都是同一套设计。它和 GPT-2 一样是 decoder-only（见[LLM 基础第 4.1 节](/deep-learning/llm-basics/#41-从编码器-解码器到只有解码器)）Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)），一样是 pre-norm、残差流（见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)）、因果注意力、预测下一个 token，区别只在五个组件上：
+[GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)写出了 2019 年的 GPT-2。四年后 Meta 发布的 **Llama** [[1]](#ref-1) 成了开源 LLM 的标准结构：Llama 2、Llama 3 [[2]](#ref-2)，以及 Qwen、Mistral、SmolLM 等大多数开源模型，主体都是同一套设计。它和 GPT-2 一样是 decoder-only（见[LLM 基础第 4.1 节](/deep-learning/llm-basics/#41-从编码器-解码器到只有解码器)）Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)），一样是 pre-norm、残差流（见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)）、因果注意力、预测下一个 token，区别只在五个组件上：
 
 | 组件 | GPT-2 | Llama | 主要为了什么 |
 |---|---|---|---|
@@ -50,7 +50,7 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 
 ### 前置知识
 
-- **GPT-2 的完整实现**：因果自注意力（见[Transformer 篇第 4.4 节](/deep-learning/transformer-study/#44-缩放点积注意力单头)）、MLP、pre-LN block、残差流、权重共享、训练和生成。见 [GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)，本文的代码直接在它上面修改。
+- **GPT-2 的完整实现**：因果自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）、MLP、pre-LN block、残差流、权重共享、训练和生成。见 [GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)，本文的代码直接在它上面修改。
 - **LLM 的基本概念**：下一个 token 预测、解码、参数量和计算量的估算。见 [LLM 基础](/deep-learning/llm-basics/)。
 - **LayerNorm、GELU 等激活函数**：见 [神经网络基础](/deep-learning/nn-basics/)第 [10](/deep-learning/nn-basics/#10-归一化) 节；那里也简单提到了 RMSNorm 和 GEGLU。
 - **二维旋转矩阵**：把平面上的向量逆时针转 $$\theta$$ 角，是乘以 $$\begin{pmatrix}\cos\theta & -\sin\theta\\ \sin\theta & \cos\theta\end{pmatrix}$$。旋转不改变向量长度，两个向量各转一个角度后，内积只取决于转角之差。RoPE 就建立在这一点上。
@@ -497,7 +497,7 @@ $$
 
 减小缓存的办法是**减少 K、V 的头数**，让多个查询头共用：
 
-- **MHA**（multi-head attention，即普通的多头注意力，见 [Transformer 篇第 4.5 节](/deep-learning/transformer-study/#45-多头注意力)）：$$h_{kv} = h$$，每个查询头有自己的 K、V；
+- **MHA**（multi-head attention，即普通的多头注意力，见 [Transformer 篇第 3.5 节](/deep-learning/transformer-study/#35-多头注意力)）：$$h_{kv} = h$$，每个查询头有自己的 K、V；
 - **MQA**（multi-query attention，Shazeer 2019 [[4]](#ref-4)）：$$h_{kv} = 1$$，所有头共用一份，缓存最小，但质量有可见的下降，训练也不稳定；
 - **GQA**（grouped-query attention [[4]](#ref-4)）：介于两者之间，$$h$$ 个查询头分成 $$h_{kv}$$ 组，每组共用一份 K、V。Llama 3 用 32 个查询头、8 组，缓存是 MHA 的 1/4，质量接近 MHA。
 

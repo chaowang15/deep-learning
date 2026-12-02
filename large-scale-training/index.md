@@ -251,7 +251,7 @@ $$
 \text{每层激活值（字节）} = s\,b\,h \left(34 + 5\,\frac{a\,s}{h}\right)
 $$
 
-$$34\,sbh$$ 来自各个线性层的输入、LayerNorm（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）、GeLU、dropout（见[神经网络基础第 7 节](/deep-learning/nn-basics/#7-正则化与-train--eval-模式)）掩码等；$$5\,as^2b$$ 来自注意力分数矩阵（见[Transformer 篇第 4.4 节](/deep-learning/transformer-study/#44-缩放点积注意力单头)；$$a$$ 个头，每个 $$s \times s$$），它随序列长度**平方**增长。7B 模型、$$s = 4096$$ 时，后一项是前一项的近 5 倍。FlashAttention（见[高效推理篇第 3 节](/deep-learning/efficient-inference/#3-flashattention)）不把注意力矩阵存下来，反向时重新计算，这一项就没有了。
+$$34\,sbh$$ 来自各个线性层的输入、LayerNorm（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）、GeLU、dropout（见[神经网络基础第 7 节](/deep-learning/nn-basics/#7-正则化与-train--eval-模式)）掩码等；$$5\,as^2b$$ 来自注意力分数矩阵（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)；$$a$$ 个头，每个 $$s \times s$$），它随序列长度**平方**增长。7B 模型、$$s = 4096$$ 时，后一项是前一项的近 5 倍。FlashAttention（见[高效推理篇第 3 节](/deep-learning/efficient-inference/#3-flashattention)）不把注意力矩阵存下来，反向时重新计算，这一项就没有了。
 
 这个公式是 Korthikanti 等人 [[7]](#ref-7) 对 GPT 结构推出来的（LayerNorm、GeLU MLP、每层有 dropout）。Llama 结构用 RMSNorm、SwiGLU（中间层是 $$\tfrac{8}{3}h$$ 宽的两路）、没有 dropout，常数 34 和 5 都会有所不同，用它估算 Llama 的激活值只是近似。
 
@@ -700,7 +700,7 @@ print((y_tp - y_full).abs().max().item())    # 2.8e-14
 
 ### 6.3 注意力：按头切
 
-多头注意力（见[Transformer 篇第 4.5 节](/deep-learning/transformer-study/#45-多头注意力)）天然可以按头切：$$a$$ 个头分到 $$t$$ 张卡上，每张卡负责 $$a/t$$ 个头。$$W_Q$$、$$W_K$$、$$W_V$$ 按列切（每张卡得到自己那些头的 Q、K、V），各卡独立算注意力；输出投影 $$W_O$$ 按行切，最后一次 all-reduce。结构和 MLP 完全一样。
+多头注意力（见[Transformer 篇第 3.5 节](/deep-learning/transformer-study/#35-多头注意力)）天然可以按头切：$$a$$ 个头分到 $$t$$ 张卡上，每张卡负责 $$a/t$$ 个头。$$W_Q$$、$$W_K$$、$$W_V$$ 按列切（每张卡得到自己那些头的 Q、K、V），各卡独立算注意力；输出投影 $$W_O$$ 按行切，最后一次 all-reduce。结构和 MLP 完全一样。
 
 所以一个 Transformer 层在前向时有 **2 次 all-reduce**（注意力后、MLP 后），反向时也是 2 次，每次的数据量是 $$b \cdot s \cdot h$$ 个激活值。和数据并行每步只同步一次梯度不同，张量并行的通信**每一层都有，并且在计算的关键路径上**：下一步计算要用到这次 all-reduce 的结果。要让它和计算重叠，需要专门的实现（例如把矩阵乘法切成小块，一边算一边通信），普通的实现里这部分时间直接加在每层的计算上。所以张量并行几乎只在节点内（NVLink）使用，路数通常不超过 8。
 

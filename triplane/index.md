@@ -29,7 +29,7 @@ description: "Explicit and hybrid scene representations after NeRF: trilinear in
 
 2021 到 2022 年间的一批工作找到了中间地带：**把可学习的特征存在某种网格结构里，查询时插值出一个特征向量，再用一个很小的 MLP 解码成密度和颜色**。网格负责“记住”场景的细节，小网络只负责解码。不同的方法区别在于“网格”长什么样：Plenoxels 和 DVGO 用（稀疏的）体素，Instant-NGP 用多分辨率的哈希表，TensoRF 把体素分解成向量和矩阵，EG3D 用三个正交的平面，也就是 **Triplane**。渲染和训练方式都和 NeRF 一样，用体渲染（见[NeRF 篇第 3 节](/deep-learning/nerf/#3-体渲染)），只用照片监督。
 
-Triplane 是本文的重点之一：它把三维场景存成三张多通道的“图片”，可以直接用二维卷积网络或 Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）生成，因此成了三维生成、单图重建和数字人头部建模中最常用的表示之一。
+Triplane 是本文的重点之一：它把三维场景存成三张多通道的“图片”，可以直接用二维卷积网络或 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）生成，因此成了三维生成、单图重建和数字人头部建模中最常用的表示之一。
 
 ## 参考资料
 
@@ -772,7 +772,7 @@ $$\pi_c$$ 是投影到第 $$c$$ 个平面。相乘的一个好处是可解释：
 **LRM** [[7]](#ref-7)（Large Reconstruction Model）从一张图片输出一个 Triplane NeRF：
 
 - **图像编码**：预训练的 DINO ViT-B/16（见 [ViT 和 CLIP 篇](/deep-learning/vit-clip/)），输入 $$512 \times 512$$ 的图片，输出 1025 个 768 维的 token。
-- **图像到 Triplane 的解码器**：一组可学习的位置 embedding，形状 $$3 \times 32 \times 32$$ 个 token，作为查询；16 层 Transformer，每层先用**交叉注意力**从图像 token 中取信息，再做自注意力（见[Transformer 篇第 4.4 节](/deep-learning/transformer-study/#44-缩放点积注意力单头)）和 MLP；相机参数（展平的外参加焦距和主点，20 维）通过调制 LayerNorm（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）注入每一层。输出的 token 用一个反卷积层上采样、整理成三个 $$64 \times 64$$、80 通道的平面。
+- **图像到 Triplane 的解码器**：一组可学习的位置 embedding，形状 $$3 \times 32 \times 32$$ 个 token，作为查询；16 层 Transformer，每层先用**交叉注意力**从图像 token 中取信息，再做自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）和 MLP；相机参数（展平的外参加焦距和主点，20 维）通过调制 LayerNorm（见[神经网络基础第 10.1 节](/deep-learning/nn-basics/#101-四种归一化)）注入每一层。输出的 token 用一个反卷积层上采样、整理成三个 $$64 \times 64$$、80 通道的平面。
 - **渲染**：一个 10 层、64 宽的 MLP 从三平面特征解码出颜色和密度，体渲染出若干个其他视角的图像，用 MSE 和 LPIPS 损失监督。
 - **规模**：约 5 亿参数，在 Objaverse 的合成渲染和 MVImgNet 的真实视频（共约 100 万个物体）上训练，128 张 A100 训练约 3 天；推理一张图约 5 秒 [[7]](#ref-7)。
 

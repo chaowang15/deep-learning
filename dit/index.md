@@ -23,7 +23,7 @@ description: "Diffusion Transformers from scratch: why replace the U-Net, patchi
 
 前面几篇讲的都是扩散模型“怎么训练、怎么采样”：[DDPM](/deep-learning/ddpm-from-scratch/) 预测噪声，[DDIM](/deep-learning/ddim/) 解 ODE，[Flow Matching](/deep-learning/flow-matching/) 预测速度。这些方法对网络只有一个要求：**输入带噪的图像 $$z_t$$ 和条件（时间 $$t$$、类别或文本），输出一个同样大小的张量**。从 DDPM 到 Stable Diffusion 1.5（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流)）/2/XL，这个网络一直是 U-Net。
 
-DiT（Diffusion Transformer，Peebles 和 Xie，2023）[[1]](#ref-1) 把 U-Net 换成了一个几乎不加修改的标准 Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）。它证明了 U-Net 的卷积结构不是扩散模型必需的，并且 Transformer 主干的生成质量随计算量稳定提升。此后的 Sora、Stable Diffusion 3、FLUX、Movie Gen、Wan 等主流图像和视频生成模型，主干都是 DiT 的变体。
+DiT（Diffusion Transformer，Peebles 和 Xie，2023）[[1]](#ref-1) 把 U-Net 换成了一个几乎不加修改的标准 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）。它证明了 U-Net 的卷积结构不是扩散模型必需的，并且 Transformer 主干的生成质量随计算量稳定提升。此后的 Sora、Stable Diffusion 3、FLUX、Movie Gen、Wan 等主流图像和视频生成模型，主干都是 DiT 的变体。
 
 本文的记号和前面各篇一致：扩散在 latent 空间进行时，输入记作 $$z_t$$（和 [Stable Diffusion](/deep-learning/stable-diffusion/)、[LDM](/deep-learning/latent-diffusion/) 篇相同）；DiT 论文里记作 $$x_t$$。像素空间的实验中 $$z_t$$ 就是图像本身。
 

@@ -27,7 +27,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **KL 散度** | Kullback–Leibler divergence | 衡量两个分布差异的非对称量，非负，相等时为 0。 | [深度学习中的数学基础 · 6.2 KL 散度](/deep-learning/math-foundation/#62-kl-散度) |
 | **JS 散度** | Jensen–Shannon divergence | KL 散度的对称、有界版本；原始 GAN 的目标等价于最小化它。 | [深度学习中的数学基础 · 6.5 JS 散度](/deep-learning/math-foundation/#65-js-散度) |
 | **最大似然估计** | maximum likelihood estimation | 选让观测数据概率最大的参数。 | [深度学习中的数学基础 · 7. 最大似然估计](/deep-learning/math-foundation/#7-最大似然估计) |
-| **ELBO** | evidence lower bound | 对数似然的下界，VAE 和扩散模型都通过最大化它来训练。 | [深度学习中的数学基础 · 8.2 证据下界 ELBO](/deep-learning/math-foundation/#82-证据下界-elbo)<br>另见 [扩散模型原理 · 3.2 证据下界 ELBO](/deep-learning/diffusion-study/#32-证据下界-elbo) |
+| **ELBO** | evidence lower bound | 对数似然的下界，VAE 和扩散模型都通过最大化它来训练。 | [深度学习中的数学基础 · 8.2 证据下界 ELBO](/deep-learning/math-foundation/#82-证据下界-elbo)<br>另见 [扩散模型原理 · 4.2 证据下界 ELBO](/deep-learning/diffusion-study/#42-证据下界-elbo) |
 | **score 函数** | score function | 对数概率密度对输入的梯度，指向概率增大的方向。 | [深度学习中的数学基础 · 9.1 定义](/deep-learning/math-foundation/#91-定义)<br>另见 [Score-based 生成模型与 SDE · 什么是 score](/deep-learning/score-sde/#什么是-score) |
 | **Langevin 动力学** | Langevin dynamics | 只用 score 就能从分布中采样的随机迭代。 | [深度学习中的数学基础 · 9.2 Langevin 采样：只用 score 就能采样](/deep-learning/math-foundation/#92-langevin-采样只用-score-就能采样)<br>另见 [Score-based 生成模型与 SDE · 2.1 Langevin 动力学](/deep-learning/score-sde/#21-langevin-动力学) |
 | **Tweedie 公式** | Tweedie's formula | 加噪样本的去噪期望可以用 score 表示，预测噪声因此等价于估计 score。 | [深度学习中的数学基础 · 9.4 Tweedie 公式：预测噪声等价于估计 score](/deep-learning/math-foundation/#94-tweedie-公式预测噪声等价于估计-score) |
@@ -70,7 +70,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **自编码器** | autoencoder | 把输入压缩成低维编码再重建的网络。 | [神经网络基础 · 11.1 AutoEncoder](/deep-learning/nn-basics/#111-autoencoder) |
 | **U-Net** |  | 带跳跃连接的编码器-解码器卷积网络，扩散模型的经典去噪网络。 | [神经网络基础 · 11.2 U-Net](/deep-learning/nn-basics/#112-u-net)<br>另见 [DDPM 从零实现 · 6. 噪声预测网络](/deep-learning/ddpm-from-scratch/#6-噪声预测网络)；[Stable Diffusion 拆解 · 5. U-Net：带时间和文本条件的去噪网络](/deep-learning/stable-diffusion/#5-u-net带时间和文本条件的去噪网络) |
 | **Embedding** | embedding layer | 把离散的 id 映射成可学习的向量。 | [神经网络基础 · 12.1 Embedding](/deep-learning/nn-basics/#121-embedding) |
-| **RNN** | recurrent neural network | 按时间步循环处理序列的网络。 | [神经网络基础 · 12.2 RNN](/deep-learning/nn-basics/#122-rnn)<br>另见 [Transformer · 2.2 以 RNN 为代表的 seq2seq 模型原理](/deep-learning/transformer-study/#22-以-rnn-为代表的-seq2seq-模型原理) |
+| **RNN** | recurrent neural network | 按时间步循环处理序列的网络。 | [神经网络基础 · 12.2 RNN](/deep-learning/nn-basics/#122-rnn)<br>另见 [Transformer · 1.2 以 RNN 为代表的 seq2seq 模型原理](/deep-learning/transformer-study/#12-以-rnn-为代表的-seq2seq-模型原理) |
 
 ## 生成模型
 
@@ -87,8 +87,8 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **CLIP score** |  | 生成图和 prompt 的 CLIP 向量的余弦相似度，衡量图文一致性。 | [生成模型的评测 · 7. 条件生成：CLIP score](/deep-learning/metrics/#7-条件生成clip-score) |
 | **PatchGAN** |  | 对图像的每个局部块分别判真假的判别器。 | [GAN · 5.4 图像翻译：Pix2Pix、PatchGAN 和 CycleGAN](/deep-learning/generative-models-2-gan/#54-图像翻译pix2pixpatchgan-和-cyclegan) |
 | **VQGAN** | vector-quantized GAN | 加了感知损失和 PatchGAN 判别器的 VQ-VAE，重建更清晰。 | [GAN · 5.6 VQGAN](/deep-learning/generative-models-2-gan/#56-vqgan) |
-| **DDPM** | denoising diffusion probabilistic model | 逐步加噪、训练网络预测噪声、再逐步去噪的扩散模型。 | [扩散模型原理 · 整体结构：前向过程与反向过程](/deep-learning/diffusion-study/#整体结构前向过程与反向过程)<br>另见 [DDPM 从零实现 · 0. 全文路线](/deep-learning/ddpm-from-scratch/#0-全文路线) |
-| **噪声调度** | noise schedule | 每个时间步加多少噪声的设定。 | [DDPM 从零实现 · 4. 噪声调度（noise schedule）](/deep-learning/ddpm-from-scratch/#4-噪声调度noise-schedule)<br>另见 [扩散模型原理 · 2.4 noise schedule 的选择](/deep-learning/diffusion-study/#24-noise-schedule-的选择) |
+| **DDPM** | denoising diffusion probabilistic model | 逐步加噪、训练网络预测噪声、再逐步去噪的扩散模型。 | [扩散模型原理 · 1.1 扩散模型在做什么](/deep-learning/diffusion-study/#11-扩散模型在做什么)<br>另见 [DDPM 从零实现 · 0. 全文路线](/deep-learning/ddpm-from-scratch/#0-全文路线) |
+| **噪声调度** | noise schedule | 每个时间步加多少噪声的设定。 | [DDPM 从零实现 · 4. 噪声调度（noise schedule）](/deep-learning/ddpm-from-scratch/#4-噪声调度noise-schedule)<br>另见 [扩散模型原理 · 3.5 noise schedule 的选择](/deep-learning/diffusion-study/#35-noise-schedule-的选择) |
 | **DDIM** | denoising diffusion implicit model | 和 DDPM 共用训练好的网络、但能跳步的确定性采样器。 | [DDIM · 4. 构造能跳步的反向过程](/deep-learning/ddim/#4-构造能跳步的反向过程) |
 | **DDIM 反演** | DDIM inversion | 把 DDIM 反过来跑，从图像找回对应的初始噪声。 | [DDIM · 7. DDIM 反演：从图像找回噪声](/deep-learning/ddim/#7-ddim-反演从图像找回噪声) |
 | **CFG** | classifier-free guidance | 同时算有条件和无条件预测，沿两者之差外推，加强条件。 | [DDPM 从零实现 · 10.2 Classifier-free guidance（CFG）](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg) |
@@ -99,7 +99,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **概率流 ODE** | probability flow ODE | 和扩散 SDE 有相同边缘分布的确定性 ODE。 | [Score-based 生成模型与 SDE · 5. 概率流 ODE](/deep-learning/score-sde/#5-概率流-ode) |
 | **NCSN** | noise conditional score network | 在多个噪声级别上学 score、用退火 Langevin 采样的模型。 | [Score-based 生成模型与 SDE · 3. NCSN：多个噪声级别](/deep-learning/score-sde/#3-ncsn多个噪声级别) |
 | **LDM** | latent diffusion model | 先用自编码器压缩图像，在 latent 空间里做扩散。 | [Latent Diffusion（LDM） · 3. 论文的整体结构](/deep-learning/latent-diffusion/#3-论文的整体结构) |
-| **交叉注意力** | cross-attention | Q 来自图像特征、K 和 V 来自条件（如文本）的注意力，把条件注入网络。 | [Latent Diffusion（LDM） · 7.1 cross-attention：通用的条件接口](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)<br>另见 [Stable Diffusion 拆解 · 5.5 Spatial cross-attention：把文本注入特征图](/deep-learning/stable-diffusion/#55-spatial-cross-attention把文本注入特征图)；[Transformer · 4.8 Decoder 全流程](/deep-learning/transformer-study/#48-decoder-全流程) |
+| **交叉注意力** | cross-attention | Q 来自图像特征、K 和 V 来自条件（如文本）的注意力，把条件注入网络。 | [Latent Diffusion（LDM） · 7.1 cross-attention：通用的条件接口](/deep-learning/latent-diffusion/#71-cross-attention通用的条件接口)<br>另见 [Stable Diffusion 拆解 · 5.5 Spatial cross-attention：把文本注入特征图](/deep-learning/stable-diffusion/#55-spatial-cross-attention把文本注入特征图)；[Transformer · 3.8 Decoder 全流程](/deep-learning/transformer-study/#38-decoder-全流程) |
 | **Stable Diffusion** |  | 开源的文本到图像 latent diffusion 模型。 | [Stable Diffusion 拆解 · 整体流程：训练和推理两条数据流](/deep-learning/stable-diffusion/#整体流程训练和推理两条数据流) |
 | **DiT** | Diffusion Transformer | 用 Transformer 代替 U-Net 做去噪网络的扩散模型。 | [DiT · 2. 整体结构和前向过程](/deep-learning/dit/#2-整体结构和前向过程) |
 | **adaLN-Zero** | adaLN with zero-initialized gates | adaLN 加上初始化为零的门控，让每个 block 从恒等映射开始。 | [DiT · 4.4 adaLN-Zero：每个 block 从恒等映射开始](/deep-learning/dit/#44-adaln-zero每个-block-从恒等映射开始) |
@@ -120,9 +120,9 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 
 | 术语 | 英文 | 是什么 | 详细讲解 |
 |---|---|---|---|
-| **Transformer** |  | 完全基于注意力的序列模型，由注意力、MLP、残差和归一化堆叠而成。 | [Transformer · 4.1 Transformer 流程图](/deep-learning/transformer-study/#41-transformer-流程图) |
-| **自注意力** | self-attention | 序列中每个位置用 Q、K 内积对所有位置加权求和 V。 | [Transformer · 4.4 缩放点积注意力（单头）](/deep-learning/transformer-study/#44-缩放点积注意力单头) |
-| **多头注意力** | multi-head attention | 把注意力拆成几个头并行计算再拼接。 | [Transformer · 4.5 多头注意力](/deep-learning/transformer-study/#45-多头注意力) |
+| **Transformer** |  | 完全基于注意力的序列模型，由注意力、MLP、残差和归一化堆叠而成。 | [Transformer · 3.1 Transformer 流程图](/deep-learning/transformer-study/#31-transformer-流程图) |
+| **自注意力** | self-attention | 序列中每个位置用 Q、K 内积对所有位置加权求和 V。 | [Transformer · 3.4 缩放点积注意力（单头）](/deep-learning/transformer-study/#34-缩放点积注意力单头) |
+| **多头注意力** | multi-head attention | 把注意力拆成几个头并行计算再拼接。 | [Transformer · 3.5 多头注意力](/deep-learning/transformer-study/#35-多头注意力) |
 | **ViT** | Vision Transformer | 把图像切成 patch 当作 token 的 Transformer。 | [ViT 与 CLIP · 2. ViT](/deep-learning/vit-clip/#2-vit) |
 | **CLIP** | Contrastive Language–Image Pre-training | 用对比学习对齐图像和文本的双编码器模型。 | [ViT 与 CLIP · 3. CLIP](/deep-learning/vit-clip/#3-clip) |
 | **patch embedding** |  | 把图像切成小块并线性投影成 token。 | [ViT 与 CLIP · 2.2 Patch embedding](/deep-learning/vit-clip/#22-patch-embedding)<br>另见 [DiT · 3.1 Patchify](/deep-learning/dit/#31-patchify) |
@@ -164,7 +164,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **思维链** | chain of thought | 回答之前先写出的中间推理步骤；推理模型的回答里通常很长。 | [推理模型的强化学习 · 推理模型和可验证的奖励](/deep-learning/grpo/#推理模型和可验证的奖励)<br>另见 [推理模型的强化学习 · 7. 实验二：学会分步推理](/deep-learning/grpo/#7-实验二学会分步推理) |
 | **权重共享** | weight tying | 输入 embedding 和输出层用同一个矩阵。 | [GPT-2 从零实现 · 5.1 Embedding、权重共享和前向](/deep-learning/gpt2-from-scratch/#51-embedding权重共享和前向) |
 | **pre-LN** | pre-layer normalization | 归一化放在子层之前、残差流本身不归一化的 block 结构。 | [GPT-2 从零实现 · 4.2 Block：pre-LN 和残差流](/deep-learning/gpt2-from-scratch/#42-blockpre-ln-和残差流) |
-| **位置编码** | positional encoding | 给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。 | [Transformer · 4.2.2 位置编码](/deep-learning/transformer-study/#422-位置编码)<br>另见 [ViT 与 CLIP · 2.4 位置编码](/deep-learning/vit-clip/#24-位置编码)；[DiT · 3.2 二维 sin-cos 位置编码](/deep-learning/dit/#32-二维-sin-cos-位置编码)；[NeRF · 4. 位置编码](/deep-learning/nerf/#4-位置编码)；[从 GPT-2 到 Llama · 4. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码) |
+| **位置编码** | positional encoding | 给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。 | [Transformer · 3.2.2 位置编码](/deep-learning/transformer-study/#322-位置编码)<br>另见 [ViT 与 CLIP · 2.4 位置编码](/deep-learning/vit-clip/#24-位置编码)；[DiT · 3.2 二维 sin-cos 位置编码](/deep-learning/dit/#32-二维-sin-cos-位置编码)；[NeRF · 4. 位置编码](/deep-learning/nerf/#4-位置编码)；[从 GPT-2 到 Llama · 4. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码) |
 | **RoPE** | rotary position embedding | 按位置旋转 Q 和 K，让注意力分数只依赖相对位置。 | [从 GPT-2 到 Llama · 4. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码) |
 | **GQA** | grouped-query attention | 几个查询头共用一组 K、V，缩小 KV Cache。 | [从 GPT-2 到 Llama · 6.2 MHA、MQA、GQA](/deep-learning/gpt2-to-llama/#62-mhamqagqa)<br>另见 [高效推理 · 2.3 KV Cache 的显存，以及 MQA、GQA、MLA](/deep-learning/efficient-inference/#23-kv-cache-的显存以及-mqagqamla) |
 

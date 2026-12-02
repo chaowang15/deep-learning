@@ -160,7 +160,7 @@ Conventions for the code blocks: a code block with a NumPy implementation is div
 
 ## 2. MLPs and activation functions
 
-This section introduces the most basic network structure, the **multilayer perceptron** (MLP). It is made of linear layers and activation functions stacked alternately, and it appears in the feed-forward layers of the Transformer (see [the Transformer post, Section 4.1](/deep-learning/en/transformer-study/#41-the-transformer-flow-chart)) and in the time-embedding network of diffusion models.
+This section introduces the most basic network structure, the **multilayer perceptron** (MLP). It is made of linear layers and activation functions stacked alternately, and it appears in the feed-forward layers of the Transformer (see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#31-the-transformer-flow-chart)) and in the time-embedding network of diffusion models.
 
 ### 2.1 Linear layers
 
@@ -1517,7 +1517,7 @@ $$
 
 Here $$t = 1, 2, \dots, T$$ is the time step (the position in the sequence) and $$T$$ is the sequence length; $$x_t \in \mathbb{R}^{d_x}$$ is the input at step $$t$$ (such as the embedding of a word); $$h_t \in \mathbb{R}^{d_h}$$ is the hidden state at step $$t$$, with $$h_0 = 0$$; $$W_{ih} \in \mathbb{R}^{d_h \times d_x}$$ maps the input to the hidden-state space (the subscript ih means input→hidden), and $$W_{hh} \in \mathbb{R}^{d_h \times d_h}$$ maps the previous hidden state over (hidden→hidden); $$b$$ is the bias; tanh limits the result to (−1, 1).
 
-All time steps share the same set of weights. It has two problems: it must be computed step by step and cannot be parallelized; and information has to go through a product over many steps to reach distant positions, so gradients tend to vanish and long-range dependencies are learned poorly (LSTM and GRU alleviate this with gating). The Transformer lets any two positions interact directly through attention, solving both problems at once; see [the Transformer post, Section 2](/deep-learning/en/transformer-study/#2-a-review-of-rnn-style-seq2seq-models).
+All time steps share the same set of weights. It has two problems: it must be computed step by step and cannot be parallelized; and information has to go through a product over many steps to reach distant positions, so gradients tend to vanish and long-range dependencies are learned poorly (LSTM and GRU alleviate this with gating). The Transformer lets any two positions interact directly through attention, solving both problems at once; see [the Transformer post, Section 1](/deep-learning/en/transformer-study/#1-background-from-rnn-seq2seq-to-attention).
 
 ```python
 # ---------- NumPy ----------

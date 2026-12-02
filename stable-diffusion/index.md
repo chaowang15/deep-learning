@@ -49,7 +49,7 @@ description: "Classic Stable Diffusion 1.x module by module: CLIP text encoding,
 
 ## 背景
 
-Stable Diffusion 由几个已有的模块组合而成：扩散模型、VAE、Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）的注意力、CLIP。本节介绍各模块所需的基础知识和概念，后文不再重复。熟悉这些内容的读者可以直接阅读[第 0 节](#0-全文路线)。
+Stable Diffusion 由几个已有的模块组合而成：扩散模型、VAE、Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）的注意力、CLIP。本节介绍各模块所需的基础知识和概念，后文不再重复。熟悉这些内容的读者可以直接阅读[第 0 节](#0-全文路线)。
 
 ### 前置知识
 
@@ -58,7 +58,7 @@ Stable Diffusion 由几个已有的模块组合而成：扩散模型、VAE、Tra
 | 扩散模型（DDPM / DDIM） | 生成的核心：从噪声一步步去噪 | 训练是预测噪声的 MSE；采样是从纯噪声循环调用网络 | [DDPM 篇](/deep-learning/ddpm-from-scratch/)、[DDIM 篇](/deep-learning/ddim/) |
 | Latent Diffusion | SD 的整体框架 | 先训一个自编码器并冻结，扩散在它的 latent 里做；latent 要乘缩放因子 | [LDM 篇](/deep-learning/latent-diffusion/) |
 | VAE | 把图像压缩成小的 latent | 编码器 $$x \to z$$、解码器 $$z \to x$$，两者都冻结 | [VAE 篇](/deep-learning/generative-models-1-vae/)、[LDM 篇第 4 节](/deep-learning/latent-diffusion/#4-第一阶段感知压缩的自编码器) |
-| 注意力（attention） | 让图像特征“读”文本 | $$\operatorname{softmax}(QK^\top/\sqrt{d_h})\,V$$；Q 和 K、V 可以来自不同的序列 | [Transformer 第 4.4 节](/deep-learning/transformer-study/#44-缩放点积注意力单头)、[第 4.8.3 节](/deep-learning/transformer-study/#483-交叉注意力) |
+| 注意力（attention） | 让图像特征“读”文本 | $$\operatorname{softmax}(QK^\top/\sqrt{d_h})\,V$$；Q 和 K、V 可以来自不同的序列 | [Transformer 第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)、[第 3.8.3 节](/deep-learning/transformer-study/#383-交叉注意力) |
 | CLIP | 把 prompt 变成向量 | 它的文本向量和图像语义是对齐的 | 下面一小节 |
 
 ### CLIP：为什么它的文本向量“懂画面”
@@ -216,7 +216,7 @@ $$B$$ 是 batch 大小（CFG 推理时 U-Net 的 batch 是 $$2B$$），$$C, H, W
 网络不能直接吃字符串，所以文本条件分两步 [[4]](#ref-4)：
 
 1. **Tokenizer**：把字符串切成子词（BPE），查词表得到整数下标，补齐到固定长度 77。它是一个确定的预处理算法，**没有可学习参数**。
-2. **CLIP 文本编码器**：一个 12 层的 Transformer，把每个下标变成一个 768 维向量，并且通过 self-attention（见[Transformer 篇第 4.4 节](/deep-learning/transformer-study/#44-缩放点积注意力单头)）让每个 token 的向量带上上下文信息。
+2. **CLIP 文本编码器**：一个 12 层的 Transformer，把每个下标变成一个 768 维向量，并且通过 self-attention（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）让每个 token 的向量带上上下文信息。
 
 $$
 \text{prompt 列表}\ \xrightarrow{\text{Tokenizer}}\ \text{token 下标}\ [B, 77]\ \xrightarrow{\text{CLIP}}\ c\ [B, 77, 768]

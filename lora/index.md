@@ -155,7 +155,7 @@ print(torch.equal(x @ W0.T, x @ W0.T + (x @ A.T) @ B.T))       # True：训练�
 
 在 LoRA 之前，常见的“只训练一小部分参数”的方法有两类，都有明显的缺点：
 
-- **Adapter 层**：在 Transformer**（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）**的每层里串联插入一个小的瓶颈 MLP。参数少，但它是**串联**的，推理时每层多了一次计算，对小 batch、低延迟的场景影响明显，而且无法消掉。
+- **Adapter 层**：在 Transformer**（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）**的每层里串联插入一个小的瓶颈 MLP。参数少，但它是**串联**的，推理时每层多了一次计算，对小 batch、低延迟的场景影响明显，而且无法消掉。
 - **Prefix / Prompt tuning**：在输入前面拼一段可学习的 token。参数更少，但占用了序列长度，训练不稳定，效果随可训练参数数量的变化也不单调。
 
 LoRA 的出发点是：能不能**并联**地加一个可训练分支，训完以后**合并回原权重**，推理时完全没有额外开销？
@@ -249,7 +249,7 @@ $$
 
 ### 3.5 低秩为什么够：论文的分析
 
-论文在 GPT-3 175B 上只给自注意力（见[Transformer 篇第 4.4 节](/deep-learning/transformer-study/#44-缩放点积注意力单头)）的 $$W_q$$、$$W_v$$ 加 LoRA（MLP 和其余层都冻结），观察到 [[1]](#ref-1)：
+论文在 GPT-3 175B 上只给自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）的 $$W_q$$、$$W_v$$ 加 LoRA（MLP 和其余层都冻结），观察到 [[1]](#ref-1)：
 
 - **可训练参数减少约 10,000 倍，训练显存减少约 3 倍**（1.2 TB → 350 GB），每个任务的权重文件从 350 GB 降到约 35 MB，训练吞吐还提高了约 25%（大部分参数不需要算梯度）；在多个基准上和全量微调持平或更好。
 - **很小的 $$r$$ 就够了**：只适配 $$W_q$$、$$W_v$$ 时，$$r = 1$$ 或 2 的效果就已经很接近 $$r = 64$$。用不同 $$r$$ 学到的 $$\Delta W$$，最重要的几个奇异方向高度重合，再增加 $$r$$ 多出来的方向大多是噪声。

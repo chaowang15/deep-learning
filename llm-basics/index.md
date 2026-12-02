@@ -22,7 +22,7 @@ description: "LLM fundamentals: next-token prediction, cross-entropy and perplex
 
 ChatGPT、Claude、Llama 这些 LLM（large language model，大语言模型）做的事情，归根到底只有一件：**给定前面的文字，预测下一个 token 的概率分布**。把这个分布采样出一个 token，接到输入后面，再预测下一个，如此循环，就生成了一段回答。
 
-这个目标看起来简单，但要预测得准，模型必须“懂”语法、事实、推理和对话的规律。GPT-2 [[1]](#ref-1) 和 GPT-3 [[2]](#ref-2) 发现，只要把这件事用足够大的 Transformer（见[Transformer 篇第 4.1 节](/deep-learning/transformer-study/#41-transformer-流程图)）、足够多的文本做下去，模型就会出现翻译、问答、写代码等能力，而这些能力从来没有被单独训练过。
+这个目标看起来简单，但要预测得准，模型必须“懂”语法、事实、推理和对话的规律。GPT-2 [[1]](#ref-1) 和 GPT-3 [[2]](#ref-2) 发现，只要把这件事用足够大的 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）、足够多的文本做下去，模型就会出现翻译、问答、写代码等能力，而这些能力从来没有被单独训练过。
 
 本文讲清楚这条路线的每一个环节：文本怎样变成 token、模型结构是什么、怎样训练和采样、模型和数据该多大，以及怎样把一个“续写文本”的模型变成一个“听指令”的助手。下一篇 [GPT-2 从零实现](/deep-learning/gpt2-from-scratch/) 会把这里的模型完整写出来并训练。
 
@@ -43,7 +43,7 @@ ChatGPT、Claude、Llama 这些 LLM（large language model，大语言模型）�
 
 ### 前置知识
 
-- **Transformer**：自注意力、多头注意力、编码器和解码器、训练时的掩码。见 [Transformer 篇第 4 节](/deep-learning/transformer-study/#4-transformer-框架和流程)。本文用到的是其中的**解码器**部分（[第 4.8 节](/deep-learning/transformer-study/#48-decoder-全流程)）。
+- **Transformer**：自注意力、多头注意力、编码器和解码器、训练时的掩码。见 [Transformer 篇第 3 节](/deep-learning/transformer-study/#3-transformer-框架和流程)。本文用到的是其中的**解码器**部分（[第 3.8 节](/deep-learning/transformer-study/#38-decoder-全流程)）。
 - **交叉熵与 softmax**：分类网络输出 logits，经过 softmax 得到概率，用交叉熵训练。见 [神经网络基础第 3 节](/deep-learning/nn-basics/#3-输出层与损失函数)。
 - **最大似然、熵与 KL 散度**：见 [数学基础第 6 节](/deep-learning/math-foundation/#6-信息论熵交叉熵与-kl-散度)、[第 7 节](/deep-learning/math-foundation/#7-最大似然估计)。
 - **残差连接、LayerNorm、AdamW**：见 [神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)、[第 10 节](/deep-learning/nn-basics/#10-归一化)、[第 6 节](/deep-learning/nn-basics/#6-优化器与学习率)。
@@ -334,11 +334,11 @@ print(re.findall(GPT2_PAT, "Hello world, it's 2024!"))
 
 ## 4. Decoder-only Transformer
 
-现在的 LLM 几乎都是 **decoder-only** 的 Transformer：只保留原始 Transformer 的解码器，去掉编码器和交叉注意力（见[Transformer 篇第 4.8.3 节](/deep-learning/transformer-study/#483-交叉注意力)）。本节讲它的结构，以及参数量和计算量怎样估算。完整的代码实现见下一篇 [GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)。
+现在的 LLM 几乎都是 **decoder-only** 的 Transformer：只保留原始 Transformer 的解码器，去掉编码器和交叉注意力（见[Transformer 篇第 3.8.3 节](/deep-learning/transformer-study/#383-交叉注意力)）。本节讲它的结构，以及参数量和计算量怎样估算。完整的代码实现见下一篇 [GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)。
 
 ### 4.1 从编码器-解码器到只有解码器
 
-原始 Transformer（[Transformer 篇第 4 节](/deep-learning/transformer-study/#4-transformer-框架和流程)）为机器翻译设计：编码器读源语言句子，解码器一边看编码器的输出（交叉注意力），一边自回归地生成目标语言。
+原始 Transformer（[Transformer 篇第 3 节](/deep-learning/transformer-study/#3-transformer-框架和流程)）为机器翻译设计：编码器读源语言句子，解码器一边看编码器的输出（交叉注意力），一边自回归地生成目标语言。
 
 语言模型没有“源句子”，只有一条序列，所以只需要解码器，交叉注意力也随之去掉。GPT（2018）最早这样做。同年的 BERT（[Devlin et al., 2018](https://arxiv.org/abs/1810.04805)）走了另一条路：只保留编码器，不加因果掩码，训练任务是把句子里随机遮住的词猜出来（掩码语言模型，masked LM）。每个位置能同时看到左右两边的上下文，适合分类、抽取这类理解任务，但它不是按“下一个 token”建模的，不能直接用来生成文本。后来的经验是：decoder-only 结构最简单，任何任务都可以写成“给前文、续写后文”，扩展规模时最省心。
 
