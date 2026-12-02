@@ -159,7 +159,7 @@ ViT 的结论一度被理解为“ViT 必须用 3 亿张图预训练”。后续
 | 手机等端侧设备、实时推理 | CNN 或小 ViT | 卷积在端侧硬件上优化成熟，注意力随 token 数平方增长 |
 | 扩散模型主干（大规模） | DiT（ViT 结构） | 见 [DiT](/deep-learning/dit/) 背景一节 |
 
-今天，ViT 是大多数视觉基础模型的主干：CLIP、DINOv2、SAM 的图像编码器（MAE 预训练的 ViT-H）、LLaVA（见[LLaVA 篇第 2 节](/deep-learning/llava/#2-整体结构)）等多模态大模型的视觉部分，以及 DiT 系列生成模型。
+今天，ViT 是大多数视觉基础模型的主干：CLIP、DINOv2、SAM 的图像编码器（MAE 预训练的 ViT-H）、LLaVA（见[LLaVA 篇第 3 节](/deep-learning/llava/#3-整体结构)）等多模态大模型的视觉部分，以及 DiT 系列生成模型。
 
 ### 1.2 为什么要有 CLIP
 
@@ -539,7 +539,7 @@ class ImageEncoder(nn.Module):
         return self.ln_post(x[:, 0]) @ self.proj
 ```
 
-> **易错点：IP-Adapter 和 LLaVA 用的不是同一个输出。** 上面的 `forward` 返回的是投影后的全局向量（$$E$$ 维），这是 CLIP 训练时用来做对比的。IP-Adapter（基础版）用的就是这个全局向量；IP-Adapter Plus 和 LLaVA**（见[多模态 LLM：LLaVA 第 3.2 节](/deep-learning/llava/#32-取哪些特征倒数第二层的全部-patch)）**用的是倒数第二层**所有 patch token** 的输出（$$N \times D$$，没有经过 `ln_post` 和投影），因为它们需要空间细节。
+> **易错点：IP-Adapter 和 LLaVA 用的不是同一个输出。** 上面的 `forward` 返回的是投影后的全局向量（$$E$$ 维），这是 CLIP 训练时用来做对比的。IP-Adapter（基础版）用的就是这个全局向量；IP-Adapter Plus 和 LLaVA**（见[多模态 LLM：LLaVA 第 4.2 节](/deep-learning/llava/#42-取哪些特征倒数第二层的全部-patch)）**用的是倒数第二层**所有 patch token** 的输出（$$N \times D$$，没有经过 `ln_post` 和投影），因为它们需要空间细节。
 
 ### 4.3 文本编码器
 

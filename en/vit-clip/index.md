@@ -160,7 +160,7 @@ Conversely, once ConvNeXt (2022) "modernized" a CNN with ViT's training recipe a
 | On-device and real-time inference (phones and the like) | CNN or small ViT | Convolution is well optimized on edge hardware, while attention cost grows quadratically with the number of tokens |
 | Diffusion backbone (large scale) | DiT (a ViT structure) | See the Background section of [the DiT post](/deep-learning/en/dit/) |
 
-Today ViT is the backbone of most vision foundation models: CLIP, DINOv2, the SAM image encoder (an MAE-pretrained ViT-H), the vision part of multimodal LLMs such as LLaVA (see [the LLaVA post, Section 2](/deep-learning/llava/#2-整体结构)), and the DiT family of generative models.
+Today ViT is the backbone of most vision foundation models: CLIP, DINOv2, the SAM image encoder (an MAE-pretrained ViT-H), the vision part of multimodal LLMs such as LLaVA (see [the LLaVA post, Section 3](/deep-learning/llava/#3-整体结构)), and the DiT family of generative models.
 
 ### 1.2 Why CLIP exists
 
@@ -547,7 +547,7 @@ class ImageEncoder(nn.Module):
         return self.ln_post(x[:, 0]) @ self.proj
 ```
 
-> **Pitfall: IP-Adapter and LLaVA do not use the same output.** The `forward` above returns the projected global vector ($$E$$-dimensional), which is what CLIP uses for contrastive training. IP-Adapter (the base version) uses this global vector; IP-Adapter Plus and LLaVA **(see [the LLaVA post, Section 3.2](/deep-learning/llava/#32-取哪些特征倒数第二层的全部-patch))** use the outputs of **all patch tokens** from the second-to-last layer ($$N \times D$$, without `ln_post` or the projection), because they need spatial detail.
+> **Pitfall: IP-Adapter and LLaVA do not use the same output.** The `forward` above returns the projected global vector ($$E$$-dimensional), which is what CLIP uses for contrastive training. IP-Adapter (the base version) uses this global vector; IP-Adapter Plus and LLaVA **(see [the LLaVA post, Section 4.2](/deep-learning/llava/#42-取哪些特征倒数第二层的全部-patch))** use the outputs of **all patch tokens** from the second-to-last layer ($$N \times D$$, without `ln_post` or the projection), because they need spatial detail.
 
 ### 4.3 The text encoder
 

@@ -133,14 +133,14 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **温度** | temperature | 采样前把 logits 除以 T：T 越小越确定，越大越随机。 | [LLM 基础 · 6.3 温度](/deep-learning/llm-basics/#63-温度) |
 | **top-p** | nucleus sampling | 只在累积概率达到 p 的最小 token 集合里采样。 | [LLM 基础 · 6.4 top-k 和 top-p](/deep-learning/llm-basics/#64-top-k-和-top-p) |
 | **top-k** | top-k sampling | 只在概率最高的 k 个 token 里采样。 | [LLM 基础 · 6.4 top-k 和 top-p](/deep-learning/llm-basics/#64-top-k-和-top-p) |
-| **MoE** | mixture of experts | 把 FFN 换成多个专家，每个 token 由路由只选其中几个计算；参数多而每个 token 的计算少。 | [混合专家模型 MoE · 2. MoE 层](/deep-learning/moe/#2-moe-层) |
-| **负载均衡** | load balancing (MoE) | 让 MoE 的各个专家分到差不多的 token，常用辅助损失或选专家时的偏置。 | [混合专家模型 MoE · 3. 负载均衡](/deep-learning/moe/#3-负载均衡) |
-| **多模态 LLM** | multimodal LLM (MLLM), vision-language model | 能以图片和文字为输入、输出文字的 LLM，常见结构是视觉编码器 + 投影层 + LLM。 | [多模态 LLM · 背景](/deep-learning/llava/#背景) |
-| **LLaVA** | Large Language and Vision Assistant | 把 CLIP 的 patch 特征经投影层变成视觉 token，拼在文字前送进 LLM 的多模态模型。 | [多模态 LLM · 2. 整体结构](/deep-learning/llava/#2-整体结构) |
-| **视觉 token** | visual tokens | 图像特征经投影后得到的、放进 LLM 输入序列的向量。 | [多模态 LLM · 2. 整体结构](/deep-learning/llava/#2-整体结构) |
-| **视觉指令微调** | visual instruction tuning | 用带图片的指令对话数据微调多模态 LLM。 | [多模态 LLM · 5.2 第二阶段：视觉指令微调](/deep-learning/llava/#52-第二阶段视觉指令微调) |
-| **Q-Former** | Querying Transformer | BLIP-2 的接口模块：32 个可学习查询通过交叉注意力从图像特征中提取信息。 | [多模态 LLM · 8.2 BLIP-2：Q-Former 压缩，作为输入前缀](/deep-learning/llava/#82-blip-2q-former-压缩作为输入前缀) |
-| **Perceiver Resampler** |  | Flamingo 用固定数量的可学习查询把视觉特征压缩成 64 个向量的模块。 | [多模态 LLM · 8.1 Flamingo：交叉注意力插在 LLM 内部](/deep-learning/llava/#81-flamingo交叉注意力插在-llm-内部) |
+| **MoE** | mixture of experts | 把 FFN 换成多个专家，每个 token 由路由只选其中几个计算；参数多而每个 token 的计算少。 | [混合专家模型 MoE · 3. MoE 层](/deep-learning/moe/#3-moe-层) |
+| **负载均衡** | load balancing (MoE) | 让 MoE 的各个专家分到差不多的 token，常用辅助损失或选专家时的偏置。 | [混合专家模型 MoE · 4. 负载均衡](/deep-learning/moe/#4-负载均衡) |
+| **多模态 LLM** | multimodal LLM (MLLM), vision-language model | 能以图片和文字为输入、输出文字的 LLM，常见结构是视觉编码器 + 投影层 + LLM。 | [多模态 LLM · 1. 背景](/deep-learning/llava/#1-背景) |
+| **LLaVA** | Large Language and Vision Assistant | 把 CLIP 的 patch 特征经投影层变成视觉 token，拼在文字前送进 LLM 的多模态模型。 | [多模态 LLM · 3. 整体结构](/deep-learning/llava/#3-整体结构) |
+| **视觉 token** | visual tokens | 图像特征经投影后得到的、放进 LLM 输入序列的向量。 | [多模态 LLM · 3. 整体结构](/deep-learning/llava/#3-整体结构) |
+| **视觉指令微调** | visual instruction tuning | 用带图片的指令对话数据微调多模态 LLM。 | [多模态 LLM · 6.2 第二阶段：视觉指令微调](/deep-learning/llava/#62-第二阶段视觉指令微调) |
+| **Q-Former** | Querying Transformer | BLIP-2 的接口模块：32 个可学习查询通过交叉注意力从图像特征中提取信息。 | [多模态 LLM · 9.2 BLIP-2：Q-Former 压缩，作为输入前缀](/deep-learning/llava/#92-blip-2q-former-压缩作为输入前缀) |
+| **Perceiver Resampler** |  | Flamingo 用固定数量的可学习查询把视觉特征压缩成 64 个向量的模块。 | [多模态 LLM · 9.1 Flamingo：交叉注意力插在 LLM 内部](/deep-learning/llava/#91-flamingo交叉注意力插在-llm-内部) |
 | **beam search** |  | 每步保留若干个得分最高的候选序列的解码方法。 | [LLM 基础 · 6.2 贪心和 beam search](/deep-learning/llm-basics/#62-贪心和-beam-search) |
 | **scaling law** |  | 损失随参数量、数据量、算力按幂律下降的经验规律。 | [LLM 基础 · 7.1 损失随规模按幂律下降](/deep-learning/llm-basics/#71-损失随规模按幂律下降) |
 | **Chinchilla** |  | 给定算力下参数量和训练 token 数的最优配比，约 1:20。 | [LLM 基础 · 7.2 Chinchilla：算力最优的配比](/deep-learning/llm-basics/#72-chinchilla算力最优的配比) |
@@ -155,13 +155,13 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **隐式奖励** | implicit reward | β 乘以策略和参考模型对数概率之比；DPO 训练的模型本身就定义了这个奖励。 | [后训练实战 · 7.3 把奖励写成策略的函数](/deep-learning/sft-dpo/#73-把奖励写成策略的函数) |
 | **参考模型** | reference model | 偏好优化中冻结的 SFT 模型，策略的变化都相对它来衡量，并受 β 约束不偏离太远。 | [后训练实战 · 7.5 β 和参考模型](/deep-learning/sft-dpo/#75-β-和参考模型) |
 | **RFT** | rejection sampling fine-tuning | 从模型自己的采样里挑出好的（如答对的）回答，再用它们做 SFT。 | [后训练实战 · 9. 实验](/deep-learning/sft-dpo/#9-实验) |
-| **GRPO** | group relative policy optimization | 每个提示采样一组回答，用组内平均奖励作基线算优势，不需要价值模型的强化学习算法。 | [推理模型的强化学习 · 4. GRPO](/deep-learning/grpo/#4-grpo) |
-| **重要性采样** | importance sampling | 从另一个分布采样、按两个分布的概率之比加权来估计期望；也泛指把样本集中到贡献大的地方。 | [推理模型的强化学习 · 3.1 重要性比率和裁剪](/deep-learning/grpo/#31-重要性比率和裁剪)<br>另见 [NeRF · 6.3 和重要性采样的关系](/deep-learning/nerf/#63-和重要性采样的关系) |
-| **PPO** | proximal policy optimization | 裁剪重要性比率、让一批采样能安全地更新多次的策略梯度算法；RLHF 的标准选择。 | [推理模型的强化学习 · 3. PPO](/deep-learning/grpo/#3-ppo) |
-| **策略梯度** | policy gradient | 用对数导数技巧对“采样后打分”求梯度：按奖励（或优势）加权的 log 概率的梯度。 | [推理模型的强化学习 · 2. 策略梯度](/deep-learning/grpo/#2-策略梯度) |
-| **价值模型** | value model (critic) | PPO 中预测“从当前位置往后能拿多少奖励”的模型，用作每个 token 的基线。 | [推理模型的强化学习 · 3.2 价值模型和 KL 惩罚](/deep-learning/grpo/#32-价值模型和-kl-惩罚) |
-| **RLVR** | reinforcement learning with verifiable rewards | 奖励来自可以直接执行的检查（比对答案、运行测试）而不是奖励模型的强化学习。 | [推理模型的强化学习 · 推理模型和可验证的奖励](/deep-learning/grpo/#推理模型和可验证的奖励) |
-| **思维链** | chain of thought | 回答之前先写出的中间推理步骤；推理模型的回答里通常很长。 | [推理模型的强化学习 · 推理模型和可验证的奖励](/deep-learning/grpo/#推理模型和可验证的奖励)<br>另见 [推理模型的强化学习 · 7. 实验二：学会分步推理](/deep-learning/grpo/#7-实验二学会分步推理) |
+| **GRPO** | group relative policy optimization | 每个提示采样一组回答，用组内平均奖励作基线算优势，不需要价值模型的强化学习算法。 | [推理模型的强化学习 · 5. GRPO](/deep-learning/grpo/#5-grpo) |
+| **重要性采样** | importance sampling | 从另一个分布采样、按两个分布的概率之比加权来估计期望；也泛指把样本集中到贡献大的地方。 | [推理模型的强化学习 · 4.1 重要性比率和裁剪](/deep-learning/grpo/#41-重要性比率和裁剪)<br>另见 [NeRF · 6.3 和重要性采样的关系](/deep-learning/nerf/#63-和重要性采样的关系) |
+| **PPO** | proximal policy optimization | 裁剪重要性比率、让一批采样能安全地更新多次的策略梯度算法；RLHF 的标准选择。 | [推理模型的强化学习 · 4. PPO](/deep-learning/grpo/#4-ppo) |
+| **策略梯度** | policy gradient | 用对数导数技巧对“采样后打分”求梯度：按奖励（或优势）加权的 log 概率的梯度。 | [推理模型的强化学习 · 3. 策略梯度](/deep-learning/grpo/#3-策略梯度) |
+| **价值模型** | value model (critic) | PPO 中预测“从当前位置往后能拿多少奖励”的模型，用作每个 token 的基线。 | [推理模型的强化学习 · 4.2 价值模型和 KL 惩罚](/deep-learning/grpo/#42-价值模型和-kl-惩罚) |
+| **RLVR** | reinforcement learning with verifiable rewards | 奖励来自可以直接执行的检查（比对答案、运行测试）而不是奖励模型的强化学习。 | [推理模型的强化学习 · 1.1 推理模型和可验证的奖励](/deep-learning/grpo/#11-推理模型和可验证的奖励) |
+| **思维链** | chain of thought | 回答之前先写出的中间推理步骤；推理模型的回答里通常很长。 | [推理模型的强化学习 · 1.1 推理模型和可验证的奖励](/deep-learning/grpo/#11-推理模型和可验证的奖励)<br>另见 [推理模型的强化学习 · 8. 实验二：学会分步推理](/deep-learning/grpo/#8-实验二学会分步推理) |
 | **权重共享** | weight tying | 输入 embedding 和输出层用同一个矩阵。 | [GPT-2 从零实现 · 6.1 Embedding、权重共享和前向](/deep-learning/gpt2-from-scratch/#61-embedding权重共享和前向) |
 | **pre-LN** | pre-layer normalization | 归一化放在子层之前、残差流本身不归一化的 block 结构。 | [GPT-2 从零实现 · 5.2 Block：pre-LN 和残差流](/deep-learning/gpt2-from-scratch/#52-blockpre-ln-和残差流) |
 | **位置编码** | positional encoding | 给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。 | [Transformer · 3.2.2 位置编码](/deep-learning/transformer-study/#322-位置编码)<br>另见 [ViT 与 CLIP · 3.4 位置编码](/deep-learning/vit-clip/#34-位置编码)；[DiT · 4.2 二维 sin-cos 位置编码](/deep-learning/dit/#42-二维-sin-cos-位置编码)；[NeRF · 5. 位置编码](/deep-learning/nerf/#5-位置编码)；[从 GPT-2 到 Llama · 5. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码) |

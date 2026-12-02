@@ -604,7 +604,7 @@ SFT 只能模仿示范，而“语气更得体”“不编造事实”这类差�
 | 步骤 | 做什么 | 公式 | 详细讲解 |
 |---|---|---|---|
 | 1. 奖励模型 | 人对同一提示的两个回答标出更好的 $$y_w$$ 和更差的 $$y_l$$；奖励模型 $$r_\phi$$ 从 SFT 模型初始化，输出层换成一个标量，用 Bradley–Terry 损失训练 | [式 (9)](#eq-9) | [SFT 和 DPO 篇第 7.1 节](/deep-learning/sft-dpo/#71-rlhf-的目标) |
-| 2. 强化学习 | 用 PPO 最大化奖励，同时用 KL 惩罚防止策略离 SFT 模型 $$\pi_{\text{ref}}$$ 太远 | [式 (10)](#eq-10) | [GRPO 篇第 2 节](/deep-learning/grpo/#2-策略梯度)、[第 3 节](/deep-learning/grpo/#3-ppo) |
+| 2. 强化学习 | 用 PPO 最大化奖励，同时用 KL 惩罚防止策略离 SFT 模型 $$\pi_{\text{ref}}$$ 太远 | [式 (10)](#eq-10) | [GRPO 篇第 3 节](/deep-learning/grpo/#3-策略梯度)、[第 4 节](/deep-learning/grpo/#4-ppo) |
 
 <span id="eq-9"></span>
 
@@ -621,7 +621,7 @@ $$
 $$
 
 - **奖励模型**只学两个回答的分数之差：人只需比较、不必给绝对分数，奖励整体平移也不影响结果。
-- **PPO（见[GRPO 篇第 3 节](/deep-learning/grpo/#3-ppo)）**：奖励对参数不可导，所以用策略梯度**（见[GRPO 篇第 2 节](/deep-learning/grpo/#2-策略梯度)）**，提高得分高于基线的回答的概率、降低低于基线的。基线由一个价值网络估计（来自 actor-critic 方法）；PPO 自己的贡献是**裁剪**，限制每次更新时策略变化的幅度。
+- **PPO（见[GRPO 篇第 4 节](/deep-learning/grpo/#4-ppo)）**：奖励对参数不可导，所以用策略梯度**（见[GRPO 篇第 3 节](/deep-learning/grpo/#3-策略梯度)）**，提高得分高于基线的回答的概率、降低低于基线的。基线由一个价值网络估计（来自 actor-critic 方法）；PPO 自己的贡献是**裁剪**，限制每次更新时策略变化的幅度。
 - **KL 项**（KL 散度见[数学基础第 6 节](/deep-learning/math-foundation/#6-信息论熵交叉熵与-kl-散度)）：奖励模型只在训练数据附近可靠，没有约束时策略会钻它的漏洞（如回答越写越长），这叫 **reward hacking**（奖励投机）。
 
 InstructGPT 的结果是：13 亿参数的 RLHF 模型，人类评估更喜欢它的回答，而不是 1750 亿参数的 GPT-3。
