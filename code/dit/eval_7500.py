@@ -6,7 +6,7 @@ draws dit_vs_unet_7500.png (samples) and dit_curves_7500.png (training loss of b
 import json
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt, numpy as np, torch
-from eval_figs import DiTWrap, load_dit, sample, frechet, Classifier, load_fmnist, FlowUNet, OUT
+from eval_figs import DiTWrap, load_dit, sample, frechet, Classifier, load_fmnist, FlowUNet, OUT, tr, figpath
 
 torch.set_num_threads(4)
 res = json.load(open(OUT / "eval_results.json"))
@@ -46,8 +46,8 @@ fig, axs = plt.subplots(1, 2, figsize=(10, 5.6))
 for ax, name in zip(axs, models):
     g = grids[name].view(8, 10, 28, 28).permute(1, 2, 0, 3).reshape(280, 224)
     ax.imshow((g + 1) / 2, cmap="gray", vmin=0, vmax=1); ax.set_xticks([]); ax.set_yticks([])
-    ax.set_title(name.replace(" (7500)", "，7500 步"), fontsize=12)
-plt.tight_layout(); plt.savefig(OUT / "dit_vs_unet_7500.png", dpi=120, bbox_inches="tight"); plt.close()
+    ax.set_title(name.replace(" (7500)", tr("，7500 步", ", 7500 steps")), fontsize=12)
+plt.tight_layout(); plt.savefig(figpath("dit_vs_unet_7500.png"), dpi=120, bbox_inches="tight"); plt.close()
 
 def curve(path, offset):
     a = np.array(json.load(open(path))["loss"], dtype=float); a[:, 0] += offset; return a
@@ -55,10 +55,11 @@ k = 8
 plt.figure(figsize=(6.4, 3.6))
 for path, name, c in [(OUT / "train_unet_cont.json", "U-Net（0.46M）", "#98a2b3"), (OUT / "train_main_cont.json", "DiT p=4（4.2M）", "#2a6fdb")]:
     a = curve(path, 2500)
-    plt.plot(a[k - 1:, 0], np.convolve(a[:, 1], np.ones(k) / k, "valid"), color=c, label=name)
+    plt.plot(a[k - 1:, 0], np.convolve(a[:, 1], np.ones(k) / k, "valid"), color=c,
+             label=tr(name, name.replace("（", " (").replace("）", ")")))
     res.setdefault("cont_loss_last500_mean", {})[name] = float(a[a[:, 0] > 7000, 1].mean())
-plt.xlabel("训练步数"); plt.ylabel("Flow Matching 损失"); plt.legend(); plt.grid(alpha=0.3)
-plt.title("第 2500–7500 步（同样的优化器和学习率）"); plt.tight_layout()
-plt.savefig(OUT / "dit_curves_7500.png", dpi=130); plt.close()
+plt.xlabel(tr("训练步数", "Training steps")); plt.ylabel(tr("Flow Matching 损失", "Flow matching loss")); plt.legend(); plt.grid(alpha=0.3)
+plt.title(tr("第 2500–7500 步（同样的优化器和学习率）", "Steps 2500–7500 (same optimizer and learning rate)")); plt.tight_layout()
+plt.savefig(figpath("dit_curves_7500.png"), dpi=130); plt.close()
 json.dump(res, open(OUT / "eval_results.json", "w"), indent=1)
 print(json.dumps({k: v for k, v in res.items() if "7500" in k or k == "cont_loss_last500_mean"}, indent=1))

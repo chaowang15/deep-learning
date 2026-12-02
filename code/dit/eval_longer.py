@@ -6,7 +6,7 @@ Adds "DiT p=4 (7500)_w3" and "per_t_mse" to eval_results.json and draws dit_long
 import json
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt, torch
-from eval_figs import (DiTWrap, load_dit, sample, frechet, Classifier, load_fmnist, FlowUNet, OUT, plt as _plt)
+from eval_figs import (DiTWrap, load_dit, sample, frechet, Classifier, load_fmnist, FlowUNet, OUT, plt as _plt, tr, figpath)
 
 torch.set_num_threads(4)
 res = json.load(open(OUT / "eval_results.json"))
@@ -41,8 +41,9 @@ with torch.no_grad():
 print(res["DiT p=4 (7500)_w3"], flush=True)
 x25 = torch.cat([sample(models["DiT p=4"], eps[:80], labels[:80], 50, 3.0)])
 fig, axs = plt.subplots(1, 2, figsize=(10, 5.6))
-for ax, xs_, title in [(axs[0], x25, "DiT p=4，2500 步"), (axs[1], xs[:80], "DiT p=4，7500 步")]:
+for ax, xs_, title in [(axs[0], x25, tr("DiT p=4，2500 步", "DiT p=4, 2500 steps")),
+                       (axs[1], xs[:80], tr("DiT p=4，7500 步", "DiT p=4, 7500 steps"))]:
     g = xs_.view(8, 10, 28, 28).permute(1, 2, 0, 3).reshape(280, 224)
     ax.imshow((g + 1) / 2, cmap="gray", vmin=0, vmax=1); ax.set_xticks([]); ax.set_yticks([]); ax.set_title(title, fontsize=12)
-plt.tight_layout(); plt.savefig(OUT / "dit_longer.png", dpi=120, bbox_inches="tight"); plt.close()
+plt.tight_layout(); plt.savefig(figpath("dit_longer.png"), dpi=120, bbox_inches="tight"); plt.close()
 json.dump(res, open(OUT / "eval_results.json", "w"), indent=1)
