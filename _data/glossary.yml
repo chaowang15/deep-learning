@@ -103,10 +103,10 @@
     - {term: "IP-Adapter", en: "image prompt adapter", gloss: "用解耦的 cross-attention 把参考图像的 CLIP 特征注入 U-Net。", home: "/ip-adapter/#sec-4"}
     - {term: "一致性模型", en: "consistency model", aka: ["consistency model", "Consistency Model"], gloss: "学习把轨迹上任意一点直接映射到终点，一步或几步生成。", home: "/consistency-models/#sec-3"}
     - {term: "LCM", en: "latent consistency model", gloss: "把一致性蒸馏用到 Stable Diffusion 的 latent 空间，4 步左右出图。", home: "/consistency-models/#sec-6"}
-    - {term: "DMD", en: "distribution matching distillation", gloss: "分布匹配蒸馏：用真假两个 score 的差训练一步生成器。", home: "/fast-video-diffusion/#sec-3"}
-    - {term: "Diffusion Forcing", en: "", gloss: "每一帧用不同噪声水平训练，让视频扩散模型可以逐帧因果生成。", home: "/fast-video-diffusion/#sec-5.2"}
-    - {term: "Self-Forcing", en: "", gloss: "训练时就让模型用自己生成的帧做上下文，消除训练和推理的不一致。", home: "/fast-video-diffusion/#sec-6"}
-    - {term: "曝光偏差", en: "exposure bias", aka: ["exposure bias"], gloss: "训练时看真实上下文、推理时看自己的输出，导致误差累积。", home: "/fast-video-diffusion/#sec-6.1"}
+    - {term: "DMD", en: "distribution matching distillation", gloss: "分布匹配蒸馏：用真假两个 score 的差训练一步生成器。", home: "/fast-video-diffusion/#sec-4"}
+    - {term: "Diffusion Forcing", en: "", gloss: "每一帧用不同噪声水平训练，让视频扩散模型可以逐帧因果生成。", home: "/fast-video-diffusion/#sec-6.2"}
+    - {term: "Self-Forcing", en: "", gloss: "训练时就让模型用自己生成的帧做上下文，消除训练和推理的不一致。", home: "/fast-video-diffusion/#sec-7"}
+    - {term: "曝光偏差", en: "exposure bias", aka: ["exposure bias"], gloss: "训练时看真实上下文、推理时看自己的输出，导致误差累积。", home: "/fast-video-diffusion/#sec-7.1"}
 
 - group: "Transformer 和 LLM"
   terms:
@@ -171,19 +171,19 @@
     - {term: "6D 旋转表示", en: "6D rotation representation", aka: ["6D 表示"], gloss: "用旋转矩阵的前两列表示旋转、Gram-Schmidt 还原；连续，适合做网络输出。", home: "/3d-basics/#sec-4.4"}
     - {term: "相机内参", en: "camera intrinsics", aka: ["内参"], gloss: "焦距和主点组成的矩阵 K，把相机坐标系里的点投到像素。", home: "/3d-basics/#sec-6.1"}
     - {term: "相机外参", en: "camera extrinsics", aka: ["外参"], gloss: "相机在世界里的位置和朝向，写成世界到相机（或相机到世界）的刚体变换。", home: "/3d-basics/#sec-6.2"}
-    - {term: "正向运动学", en: "forward kinematics (FK)", aka: ["FK", "forward kinematics"], gloss: "由各关节相对父关节的局部变换，沿骨骼层级累乘出每个关节的全局变换：G_j = G_parent L_j。", home: "/3d-animation/#sec-2.3"}
-    - {term: "绑定姿态", en: "bind pose (rest pose)", aka: ["bind pose", "rest pose"], gloss: "网格和骨骼对齐、蒙皮关系建立时的姿态，通常是 T-pose 或 A-pose；这时所有蒙皮矩阵都是单位矩阵。", home: "/3d-animation/#sec-2.4"}
-    - {term: "逆绑定矩阵", en: "inverse bind matrix", aka: ["inverse bind matrix"], gloss: "绑定姿态下关节全局变换的逆，把模型空间的顶点变到关节的局部坐标；蒙皮矩阵 M_j = G_j B_j⁻¹。", home: "/3d-animation/#sec-2.4"}
-    - {term: "蒙皮", en: "skinning", aka: ["skinning"], gloss: "按每个顶点的蒙皮权重，把骨骼的运动传给网格顶点。", home: "/3d-animation/#sec-3"}
-    - {term: "线性混合蒙皮", en: "linear blend skinning (LBS)", aka: ["LBS", "linear blend skinning"], gloss: "把各关节的蒙皮矩阵按权重加权求和后作用于顶点；简单快速，但关节处会塌陷、扭转时像糖纸。", home: "/3d-animation/#sec-3.2", also: ["/3d-animation/#sec-5.2"]}
-    - {term: "蒙皮权重", en: "skin weights", aka: ["skin weights", "skinning weights"], gloss: "每个顶点对每个关节的影响力；非负、和为 1，通常每个顶点最多 4 个非零。", home: "/3d-animation/#sec-3.3", also: ["/3d-animation/#sec-4"]}
-    - {term: "对偶四元数", en: "dual quaternion", aka: ["DQS", "dual quaternion"], gloss: "q_r + ε q_d（ε² = 0）表示旋转加平移；加权求和再归一化仍是刚体变换，用于对偶四元数蒙皮（DQS）。", home: "/3d-animation/#sec-5.3", also: ["/3d-animation/#sec-5.4"]}
-    - {term: "blend shape", en: "blend shape (morph target)", aka: ["morph target", "blendshape"], gloss: "存一组顶点位移，按系数线性叠加到网格上；面部表情的标准做法。", home: "/3d-animation/#sec-7.1"}
-    - {term: "SMPL", en: "Skinned Multi-Person Linear model", gloss: "可微的参数化人体模型：模板加形状和姿态 blend shape，再用 24 个关节的 LBS 摆姿态。", home: "/3d-animation/#sec-7.3"}
-    - {term: "逆向运动学", en: "inverse kinematics (IK)", aka: ["IK", "inverse kinematics"], gloss: "给定末端（手、脚）的目标位置，求关节角；两骨骼有解析解，一般的链用 CCD、FABRIK 或雅可比方法迭代。", home: "/3d-animation/#sec-9"}
-    - {term: "FABRIK", en: "forward and backward reaching inverse kinematics", gloss: "交替从末端和根部沿连线放置关节位置的 IK 方法，快且稳定。", home: "/3d-animation/#sec-9.4"}
-    - {term: "retargeting", en: "motion retargeting", aka: ["Retargeting", "重定向"], gloss: "把为一副骨骼做的动作搬到另一副骨长、绑定姿态或关节轴不同的骨骼上。", home: "/3d-animation/#sec-10"}
-    - {term: "BVH", en: "Biovision Hierarchy", gloss: "动作捕捉常用的文本格式：骨骼层级和偏移，加上每帧按声明顺序的欧拉角通道。", home: "/3d-animation/#sec-11.1"}
+    - {term: "正向运动学", en: "forward kinematics (FK)", aka: ["FK", "forward kinematics"], gloss: "由各关节相对父关节的局部变换，沿骨骼层级累乘出每个关节的全局变换：G_j = G_parent L_j。", home: "/3d-animation/#sec-3.3"}
+    - {term: "绑定姿态", en: "bind pose (rest pose)", aka: ["bind pose", "rest pose"], gloss: "网格和骨骼对齐、蒙皮关系建立时的姿态，通常是 T-pose 或 A-pose；这时所有蒙皮矩阵都是单位矩阵。", home: "/3d-animation/#sec-3.4"}
+    - {term: "逆绑定矩阵", en: "inverse bind matrix", aka: ["inverse bind matrix"], gloss: "绑定姿态下关节全局变换的逆，把模型空间的顶点变到关节的局部坐标；蒙皮矩阵 M_j = G_j B_j⁻¹。", home: "/3d-animation/#sec-3.4"}
+    - {term: "蒙皮", en: "skinning", aka: ["skinning"], gloss: "按每个顶点的蒙皮权重，把骨骼的运动传给网格顶点。", home: "/3d-animation/#sec-4"}
+    - {term: "线性混合蒙皮", en: "linear blend skinning (LBS)", aka: ["LBS", "linear blend skinning"], gloss: "把各关节的蒙皮矩阵按权重加权求和后作用于顶点；简单快速，但关节处会塌陷、扭转时像糖纸。", home: "/3d-animation/#sec-4.2", also: ["/3d-animation/#sec-6.2"]}
+    - {term: "蒙皮权重", en: "skin weights", aka: ["skin weights", "skinning weights"], gloss: "每个顶点对每个关节的影响力；非负、和为 1，通常每个顶点最多 4 个非零。", home: "/3d-animation/#sec-4.3", also: ["/3d-animation/#sec-5"]}
+    - {term: "对偶四元数", en: "dual quaternion", aka: ["DQS", "dual quaternion"], gloss: "q_r + ε q_d（ε² = 0）表示旋转加平移；加权求和再归一化仍是刚体变换，用于对偶四元数蒙皮（DQS）。", home: "/3d-animation/#sec-6.3", also: ["/3d-animation/#sec-6.4"]}
+    - {term: "blend shape", en: "blend shape (morph target)", aka: ["morph target", "blendshape"], gloss: "存一组顶点位移，按系数线性叠加到网格上；面部表情的标准做法。", home: "/3d-animation/#sec-8.1"}
+    - {term: "SMPL", en: "Skinned Multi-Person Linear model", gloss: "可微的参数化人体模型：模板加形状和姿态 blend shape，再用 24 个关节的 LBS 摆姿态。", home: "/3d-animation/#sec-8.3"}
+    - {term: "逆向运动学", en: "inverse kinematics (IK)", aka: ["IK", "inverse kinematics"], gloss: "给定末端（手、脚）的目标位置，求关节角；两骨骼有解析解，一般的链用 CCD、FABRIK 或雅可比方法迭代。", home: "/3d-animation/#sec-10"}
+    - {term: "FABRIK", en: "forward and backward reaching inverse kinematics", gloss: "交替从末端和根部沿连线放置关节位置的 IK 方法，快且稳定。", home: "/3d-animation/#sec-10.4"}
+    - {term: "retargeting", en: "motion retargeting", aka: ["Retargeting", "重定向"], gloss: "把为一副骨骼做的动作搬到另一副骨长、绑定姿态或关节轴不同的骨骼上。", home: "/3d-animation/#sec-11"}
+    - {term: "BVH", en: "Biovision Hierarchy", gloss: "动作捕捉常用的文本格式：骨骼层级和偏移，加上每帧按声明顺序的欧拉角通道。", home: "/3d-animation/#sec-12.1"}
     - {term: "新视角合成", en: "novel view synthesis", aka: ["novel view synthesis"], gloss: "由一组已知相机位姿的照片，渲染出从没拍过的视角下的图像。", home: "/nerf/", also: ["/3d-basics/#sec-1.1"]}
     - {term: "辐射场", en: "radiance field", aka: ["neural radiance field"], gloss: "把空间位置和观察方向映射到密度和颜色的函数；NeRF 用 MLP 表示它。", home: "/nerf/#sec-3.1"}
     - {term: "体渲染", en: "volume rendering", aka: ["volume rendering"], gloss: "沿射线按透射率和密度对颜色加权积分；离散后就是从前往后的 alpha 合成。", home: "/nerf/#sec-4"}
@@ -193,17 +193,17 @@
     - {term: "傅里叶特征", en: "Fourier features", aka: ["Fourier features", "Fourier feature"], gloss: "把坐标映射到多个频率的 sin、cos 再输入 MLP；NeRF 的位置编码是它的一种。", home: "/nerf/#sec-5.2"}
     - {term: "分层采样", en: "stratified sampling", aka: ["stratified sampling"], gloss: "把区间等分成若干段、每段随机取一个点，比纯随机采样方差小。", home: "/nerf/#sec-6.1"}
     - {term: "逆变换采样", en: "inverse transform sampling", aka: ["逆 CDF 采样", "inverse transform sampling"], gloss: "把均匀随机数代入目标分布 CDF 的逆函数，得到服从该分布的样本。", home: "/nerf/#sec-6.2"}
-    - {term: "三线性插值", en: "trilinear interpolation", aka: ["trilinear interpolation"], gloss: "用一个点所在格子的 8 个顶点的值按距离加权；格点上精确、处处连续，一个点只给 8 个顶点梯度。", home: "/triplane/#sec-2.1"}
-    - {term: "总变差正则", en: "total variation (TV) regularization", aka: ["TV 正则", "total variation"], gloss: "惩罚网格上相邻格点的差，鼓励平滑、抑制噪声和漂浮物。", home: "/triplane/#sec-2.3"}
-    - {term: "多分辨率哈希编码", en: "multiresolution hash encoding", aka: ["哈希编码", "哈希网格", "hash encoding", "hash grid"], gloss: "多层几何增长的网格，细层格点经空间哈希共享一张固定大小的特征表，插值拼接后送入小 MLP（Instant-NGP）。", home: "/triplane/#sec-3"}
-    - {term: "占据网格", en: "occupancy grid", aka: ["occupancy grid"], gloss: "一个粗分辨率的位图，标记哪些格子可能有东西；沿射线采样时跳过空格子。", home: "/triplane/#sec-3.6"}
-    - {term: "CP 分解", en: "CANDECOMP/PARAFAC decomposition", gloss: "把张量写成若干个向量外积（秩一张量）之和，三维时存储 O(N)。", home: "/triplane/#sec-4.1"}
-    - {term: "VM 分解", en: "vector-matrix decomposition", gloss: "TensoRF 提出的分解：每个分量是一个向量和一个平面上的矩阵的外积，存储 O(N²)。", home: "/triplane/#sec-4.2"}
-    - {term: "Triplane", en: "tri-plane representation", aka: ["三平面", "tri-plane"], gloss: "把三维场景存成 XY、XZ、YZ 三个特征平面，点投影到三个平面上取样、融合后用小 MLP 解码。", home: "/triplane/#sec-5.1"}
-    - {term: "K-Planes", en: "", aka: ["hexplane"], gloss: "用每对坐标一个平面（4D 时 6 个）表示场景，特征逐元素相乘，可表示动态场景。", home: "/triplane/#sec-5.5"}
-    - {term: "LRM", en: "large reconstruction model", gloss: "用 Transformer 从一张图片直接输出 Triplane NeRF 的前馈重建模型。", home: "/triplane/#sec-5.6"}
+    - {term: "三线性插值", en: "trilinear interpolation", aka: ["trilinear interpolation"], gloss: "用一个点所在格子的 8 个顶点的值按距离加权；格点上精确、处处连续，一个点只给 8 个顶点梯度。", home: "/triplane/#sec-3.1"}
+    - {term: "总变差正则", en: "total variation (TV) regularization", aka: ["TV 正则", "total variation"], gloss: "惩罚网格上相邻格点的差，鼓励平滑、抑制噪声和漂浮物。", home: "/triplane/#sec-3.3"}
+    - {term: "多分辨率哈希编码", en: "multiresolution hash encoding", aka: ["哈希编码", "哈希网格", "hash encoding", "hash grid"], gloss: "多层几何增长的网格，细层格点经空间哈希共享一张固定大小的特征表，插值拼接后送入小 MLP（Instant-NGP）。", home: "/triplane/#sec-4"}
+    - {term: "占据网格", en: "occupancy grid", aka: ["occupancy grid"], gloss: "一个粗分辨率的位图，标记哪些格子可能有东西；沿射线采样时跳过空格子。", home: "/triplane/#sec-4.6"}
+    - {term: "CP 分解", en: "CANDECOMP/PARAFAC decomposition", gloss: "把张量写成若干个向量外积（秩一张量）之和，三维时存储 O(N)。", home: "/triplane/#sec-5.1"}
+    - {term: "VM 分解", en: "vector-matrix decomposition", gloss: "TensoRF 提出的分解：每个分量是一个向量和一个平面上的矩阵的外积，存储 O(N²)。", home: "/triplane/#sec-5.2"}
+    - {term: "Triplane", en: "tri-plane representation", aka: ["三平面", "tri-plane"], gloss: "把三维场景存成 XY、XZ、YZ 三个特征平面，点投影到三个平面上取样、融合后用小 MLP 解码。", home: "/triplane/#sec-6.1"}
+    - {term: "K-Planes", en: "", aka: ["hexplane"], gloss: "用每对坐标一个平面（4D 时 6 个）表示场景，特征逐元素相乘，可表示动态场景。", home: "/triplane/#sec-6.5"}
+    - {term: "LRM", en: "large reconstruction model", gloss: "用 Transformer 从一张图片直接输出 Triplane NeRF 的前馈重建模型。", home: "/triplane/#sec-6.6"}
     - {term: "3D Gaussian Splatting", en: "", aka: ["3DGS"], gloss: "用大量带颜色和不透明度的三维高斯表示场景，投影成二维高斯后按深度排序做 alpha 合成；可微，能实时光栅化。", home: "/3dgs/"}
-    - {term: "球谐函数", en: "spherical harmonics", aka: ["spherical harmonics"], gloss: "单位球面上的一组正交基，相当于球面上的傅里叶级数；3DGS 和 Plenoxels 用低阶球谐系数表示随视角变化的颜色。", home: "/3dgs/#sec-3.4", also: ["/triplane/#sec-2.3"]}
+    - {term: "球谐函数", en: "spherical harmonics", aka: ["spherical harmonics"], gloss: "单位球面上的一组正交基，相当于球面上的傅里叶级数；3DGS 和 Plenoxels 用低阶球谐系数表示随视角变化的颜色。", home: "/3dgs/#sec-3.4", also: ["/triplane/#sec-3.3"]}
     - {term: "EWA splatting", en: "elliptical weighted average splatting", aka: ["EWA"], gloss: "把三维高斯核经过透视投影的局部线性近似变成屏幕上的二维高斯，Σ' = J W Σ Wᵀ Jᵀ，再加一个低通滤波。", home: "/3dgs/#sec-4.3"}
     - {term: "分块光栅化", en: "tile-based rasterization", aka: ["tile-based rasterization"], gloss: "把图像切成 16×16 的图块，高斯按覆盖的图块复制、按“图块编号加深度”的键一次排序，每个图块交给一个线程块。", home: "/3dgs/#sec-5.2"}
     - {term: "自适应密度控制", en: "adaptive density control", aka: ["adaptive density control", "densification"], gloss: "3DGS 训练中按视图空间位置梯度克隆小高斯、分裂大高斯，剪掉几乎透明的，并周期性重置不透明度。", home: "/3dgs/#sec-6.3"}
@@ -234,4 +234,4 @@
     - {term: "PagedAttention", en: "", gloss: "像操作系统分页一样管理 KV Cache 的显存。", home: "/efficient-inference/#sec-4.3"}
     - {term: "量化", en: "quantization", aka: ["quantization"], not_after: ["向量", "矢量", "来", "以", "可", "去", "反"], skip: ["3dgen-overview", "generative-models-1-vae", "generative-models-2-gan", "latent-diffusion"], gloss: "用更少比特表示权重或激活，省显存、提速度。", home: "/efficient-inference/#sec-5"}
     - {term: "投机解码", en: "speculative decoding", aka: ["speculative decoding"], gloss: "小模型先猜几个 token，大模型一次验证，输出分布不变。", home: "/efficient-inference/#sec-6"}
-    - {term: "QAT", en: "quantization-aware training", aka: ["量化感知训练"], gloss: "训练时模拟量化误差，让模型适应低比特。", home: "/fast-video-diffusion/#sec-7.1"}
+    - {term: "QAT", en: "quantization-aware training", aka: ["量化感知训练"], gloss: "训练时模拟量化误差，让模型适应低比特。", home: "/fast-video-diffusion/#sec-8.1"}

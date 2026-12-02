@@ -178,7 +178,7 @@ Muse 的实时数字人<b>不是</b>“TTS → 音频特征 → 3D 人脸 / 骨�
 <tr><td>\(W\)</td><td>KV Cache 里保留的历史块数（不是图像宽度）</td><td class="mono">标量</td></tr>
 <tr><td>\(n_q\)、\(M\)</td><td>语音 token 的码本数、look-ahead 的 token 数</td><td class="mono">标量</td></tr>
 </table>
-<p>和 <a href="/deep-learning/fast-video-diffusion/#1-符号约定">实时视频扩散第 1 节</a> 的对应关系：那边把学生的输出记作 \(x\)，加噪写成 \(x_t = \alpha_t x + \sigma_t\epsilon\)；本文用直线路径 \(\alpha_t = 1-t\)、\(\sigma_t = t\)，两边一致。</p>
+<p>和 <a href="/deep-learning/fast-video-diffusion/#2-符号约定">实时视频扩散第 2 节</a> 的对应关系：那边把学生的输出记作 \(x\)，加噪写成 \(x_t = \alpha_t x + \sigma_t\epsilon\)；本文用直线路径 \(\alpha_t = 1-t\)、\(\sigma_t = t\)，两边一致。</p>
 
 <h2 id="2-产品层面输入和输出">2. 产品层面：输入和输出</h2>
 <h3 id="输入">输入</h3>
@@ -488,10 +488,10 @@ Muse 的实时数字人<b>不是</b>“TTS → 音频特征 → 3D 人脸 / 骨�
 <h3 id="71-教师模型flow-matching-与三路-cfg">7.1 教师模型：flow matching 与三路 CFG</h3>
 <p><span class="tag i">推断·中</span> 训练目标大概率是 flow matching（Movie Gen 同款 <a href="#ref-7">[7]</a>）。条件 \(c=(r,a,h)\) 分别是参考、语音、历史：</p>
 $$x_t=(1-t)\,x_0+t\,\epsilon,\qquad \mathcal L_{\text{FM}}=\mathbb E_{t,x_0,\epsilon}\big\|v_\theta(x_t,t,c)-(\epsilon-x_0)\big\|^2$$
-<p>训练时随机丢弃参考和语音条件，推理时用 <span class="tag b">博客</span> 的“三路 CFG，每步 3 次前向”。最可能的分解是 <a href="/deep-learning/fast-video-diffusion/#22-多条件-cfg">实时视频扩散第 2.2 节</a> 的 <a href="/deep-learning/fast-video-diffusion/#eq-2">式 (2)</a>（与 OmniHuman <a href="#ref-10">[10]</a>、Hallo3 <a href="#ref-11">[11]</a> 的多条件 CFG 一致）：三次调用分别是无条件、只有参考图、参考图加语音，\(s_r\) 控制身份保持强度，\(s_a\) 控制口型 / 表情跟随语音的强度。40 步 × 3 = 每块 120 次前向，正是博客说的 120 NFE <a href="#ref-1">[1]</a>。</p>
+<p>训练时随机丢弃参考和语音条件，推理时用 <span class="tag b">博客</span> 的“三路 CFG，每步 3 次前向”。最可能的分解是 <a href="/deep-learning/fast-video-diffusion/#32-多条件-cfg">实时视频扩散第 3.2 节</a> 的 <a href="/deep-learning/fast-video-diffusion/#eq-2">式 (2)</a>（与 OmniHuman <a href="#ref-10">[10]</a>、Hallo3 <a href="#ref-11">[11]</a> 的多条件 CFG 一致）：三次调用分别是无条件、只有参考图、参考图加语音，\(s_r\) 控制身份保持强度，\(s_a\) 控制口型 / 表情跟随语音的强度。40 步 × 3 = 每块 120 次前向，正是博客说的 120 NFE <a href="#ref-1">[1]</a>。</p>
 
 <h3 id="72-学生模型self-forcing--dmd">7.2 学生模型：Self-Forcing + DMD</h3>
-<p><span class="tag b">博客</span> 学生是通过 self-forcing 和 distribution matching distillation 从教师蒸馏出来的 <a href="#ref-1">[1]</a>。两项技术的推导见 <a href="/deep-learning/fast-video-diffusion/#3-dmd分布匹配蒸馏">实时视频扩散第 3 节（DMD）</a> 和 <a href="/deep-learning/fast-video-diffusion/#6-self-forcing训练时就像推理一样">第 6 节（Self-Forcing）</a>，这里只做概括。DMD <a href="#ref-3">[3]</a> 不让学生回归教师的轨迹，而是让学生输出的<b>分布</b>与教师一致：学生样本 \(x = G_\theta(z)\) 加噪成 \(x_t\) 后，梯度是 \(\mathbb E\big[\lambda_t\,(s_{\text{fake}}(x_t,t)-s_{\text{real}}(x_t,t))^{\top}\,\partial x_t/\partial\theta\big]\)，其中 \(s_{\text{real}}\) 来自冻结的教师（带三路 CFG），\(s_{\text{fake}}\) 来自在线拟合学生分布的 fake score 网络。CFG 只放在教师一侧，学生学到的就是“带 guidance 的分布”，推理时不再需要 CFG，这对应博客说的 jointly distilled CFG。Self-Forcing <a href="#ref-6">[6]</a> 让学生训练时就按推理方式逐块生成，第 n 块的上下文是自己前面生成的块，在整段 rollout 上算 DMD 损失，对应博客说的“在学生自己生成的上下文上训练以抵抗漂移”。</p>
+<p><span class="tag b">博客</span> 学生是通过 self-forcing 和 distribution matching distillation 从教师蒸馏出来的 <a href="#ref-1">[1]</a>。两项技术的推导见 <a href="/deep-learning/fast-video-diffusion/#4-dmd分布匹配蒸馏">实时视频扩散第 4 节（DMD）</a> 和 <a href="/deep-learning/fast-video-diffusion/#7-self-forcing训练时就像推理一样">第 7 节（Self-Forcing）</a>，这里只做概括。DMD <a href="#ref-3">[3]</a> 不让学生回归教师的轨迹，而是让学生输出的<b>分布</b>与教师一致：学生样本 \(x = G_\theta(z)\) 加噪成 \(x_t\) 后，梯度是 \(\mathbb E\big[\lambda_t\,(s_{\text{fake}}(x_t,t)-s_{\text{real}}(x_t,t))^{\top}\,\partial x_t/\partial\theta\big]\)，其中 \(s_{\text{real}}\) 来自冻结的教师（带三路 CFG），\(s_{\text{fake}}\) 来自在线拟合学生分布的 fake score 网络。CFG 只放在教师一侧，学生学到的就是“带 guidance 的分布”，推理时不再需要 CFG，这对应博客说的 jointly distilled CFG。Self-Forcing <a href="#ref-6">[6]</a> 让学生训练时就按推理方式逐块生成，第 n 块的上下文是自己前面生成的块，在整段 rollout 上算 DMD 损失，对应博客说的“在学生自己生成的上下文上训练以抵抗漂移”。</p>
 <p>Muse 特有的数字 <a href="#ref-1">[1]</a>：教师双向注意力、40 步、每步 3 次前向（每块 120 次）；学生块因果注意力加定长 KV Cache、2 步、无 CFG（每块 2 次），网络调用减少 60 倍。人类偏好上学生以 55% : 45% 略胜教师，与 DMD 系列论文的观察一致：分布匹配去掉了高 CFG 带来的过饱和，画面更自然。</p>
 <p><span class="tag i">推断·中</span> 反向 KL 偏向锁定高密度的模式，在数字人上可能表现为动作幅度变小。DynaForcing <a href="#ref-18">[18]</a> 把 Self-Forcing + DMD 蒸馏数字人时学生趋于静止的现象称为 dynamic collapse，并用锚定真实动态的 rollout、运动奖励等办法缓解。博客没有说 Muse 是否遇到或怎样处理这个问题。</p>
 
@@ -502,7 +502,7 @@ $$x_t=(1-t)\,x_0+t\,\epsilon,\qquad \mathcal L_{\text{FM}}=\mathbb E_{t,x_0,\eps
 <li><span class="tag i">推断</span> 单会话 20–40 ms 对 320 ms 播放，约 8–16× 实时余量，这个余量就是拿去做多路并发的。</li>
 </ul>
 <h3 id="81-系统与-kernel-工程">8.1 系统与 kernel 工程</h3>
-<p><span class="tag b">博客</span> 列出了下面这些优化，具体细节是 <span class="tag i">推断</span>。通用的原理见 <a href="/deep-learning/fast-video-diffusion/#7-推理加速4-bit-量化cuda-graph-与融合-kernel">实时视频扩散第 7 节</a>。</p>
+<p><span class="tag b">博客</span> 列出了下面这些优化，具体细节是 <span class="tag i">推断</span>。通用的原理见 <a href="/deep-learning/fast-video-diffusion/#8-推理加速4-bit-量化cuda-graph-与融合-kernel">实时视频扩散第 8 节</a>。</p>
 <ul>
 <li><b>4-bit QAT</b>：GB200 是 Blackwell，原生支持 FP4（NVFP4）tensor core；QAT 让 4-bit 下画质不掉，大概贡献了 8× 吞吐里的大头。</li>
 <li><b>持久化 KV Cache</b>：会话常驻显存；<b>cache-aware routing</b> 把同一会话的请求固定路由到持有其 cache 的 GPU。</li>

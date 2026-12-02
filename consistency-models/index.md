@@ -58,7 +58,7 @@ description: "Consistency models from scratch: the consistency function, consist
 - **直线路径和速度场** $$x_t = (1-t)x_0 + t\epsilon$$、$$dx/dt = v(x_t, t)$$，以及 Reflow 怎样把轨迹拉直以实现一步生成：见 [Flow Matching 第 4 节](/deep-learning/flow-matching/#4-flow-matching)、[第 5 节](/deep-learning/flow-matching/#5-rectified-flow直线路径与-reflow)。本文的实验用 Flow Matching 篇训练好的网络当教师。
 - **DDIM**：用确定性的 ODE 采样把步数从上千降到几十，见 [DDIM](/deep-learning/ddim/)。
 - **CFG**（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）：$$\hat v_u + w(\hat v_c - \hat v_u)$$，见 [Flow Matching 篇第 7.3 节](/deep-learning/flow-matching/#73-采样eulerheun-和-cfg)；它让每步的网络调用变成两次。
-- **另一类蒸馏方法 DMD**（分布匹配蒸馏）：见 [快速视频扩散](/deep-learning/fast-video-diffusion/#3-dmd分布匹配蒸馏)。
+- **另一类蒸馏方法 DMD**（分布匹配蒸馏）：见 [快速视频扩散](/deep-learning/fast-video-diffusion/#4-dmd分布匹配蒸馏)。
 
 ## 1. 背景
 
@@ -74,7 +74,7 @@ description: "Consistency models from scratch: the consistency function, consist
 | **一致性模型** | 直接学“任意一点 → 轨迹终点”的映射 | 1–4 | 一步质量不如多步教师 |
 | 分布匹配 / 对抗 | DMD、ADD（SDXL-Turbo）：只要求学生的输出分布和数据一致，不要求逐点对应 | 1–4 | 训练更复杂，需要额外的网络 |
 
-前三条路线都在想办法“更快地解同一个 ODE”，一致性模型也是：它学的仍然是教师 ODE 的终点映射，只是不再一步步积分。最后一条路线放弃了逐点对应，只匹配分布，所以学生甚至可能比教师好（见[快速视频扩散篇的 DMD 一节](/deep-learning/fast-video-diffusion/#3-dmd分布匹配蒸馏)）。
+前三条路线都在想办法“更快地解同一个 ODE”，一致性模型也是：它学的仍然是教师 ODE 的终点映射，只是不再一步步积分。最后一条路线放弃了逐点对应，只匹配分布，所以学生甚至可能比教师好（见[快速视频扩散篇的 DMD 一节](/deep-learning/fast-video-diffusion/#4-dmd分布匹配蒸馏)）。
 
 ### 1.2 一致性函数
 
@@ -362,7 +362,7 @@ $$
 | sCM [[5]](#ref-5) | 连续时间（$$N \to \infty$$）的一致性模型 | 离散版本的损失在 $$\Delta t \to 0$$ 时变成对 $$f_\theta$$ 沿轨迹的时间导数的约束；配合新的路径参数化（TrigFlow）和若干稳定训练的技巧，扩展到 15 亿参数，ImageNet 512×512 两步 FID 1.88 |
 | 一致性轨迹模型（CTM） | 学任意 $$t \to s$$ 的跳跃，而不只是跳到终点 | 一致性模型（只跳到 0）和 ODE 求解器（只走一小步）是它的两个极端 |
 | MeanFlow | 直接学区间上的平均速度 | [第 3.2 节](#32-参数化让边界条件自动成立)说过，$$F_\theta$$ 就是 $$[0, t]$$ 上的平均速度；MeanFlow 把它推广到任意区间 $$[r, t]$$，用一个恒等式代替目标网络 |
-| 分布匹配（DMD）、对抗（ADD） | 不要求逐点对应 | 只要学生的输出分布和教师（或数据）一致，见[快速视频扩散](/deep-learning/fast-video-diffusion/#3-dmd分布匹配蒸馏) |
+| 分布匹配（DMD）、对抗（ADD） | 不要求逐点对应 | 只要学生的输出分布和教师（或数据）一致，见[快速视频扩散](/deep-learning/fast-video-diffusion/#4-dmd分布匹配蒸馏) |
 
 实际系统里这些方法常常组合使用，例如先做一致性蒸馏得到一个少步学生，再用分布匹配或对抗损失微调，以弥补一步生成的细节损失。
 

@@ -111,10 +111,10 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **IP-Adapter** | image prompt adapter | 用解耦的 cross-attention 把参考图像的 CLIP 特征注入 U-Net。 | [IP-Adapter · 4. 结构和公式](/deep-learning/ip-adapter/#4-结构和公式) |
 | **一致性模型** | consistency model | 学习把轨迹上任意一点直接映射到终点，一步或几步生成。 | [一致性模型 · 3. 一致性模型](/deep-learning/consistency-models/#3-一致性模型) |
 | **LCM** | latent consistency model | 把一致性蒸馏用到 Stable Diffusion 的 latent 空间，4 步左右出图。 | [一致性模型 · 6. LCM：把一致性蒸馏用到 Stable Diffusion](/deep-learning/consistency-models/#6-lcm把一致性蒸馏用到-stable-diffusion) |
-| **DMD** | distribution matching distillation | 分布匹配蒸馏：用真假两个 score 的差训练一步生成器。 | [实时视频扩散的关键技术 · 3. DMD：分布匹配蒸馏](/deep-learning/fast-video-diffusion/#3-dmd分布匹配蒸馏) |
-| **Diffusion Forcing** |  | 每一帧用不同噪声水平训练，让视频扩散模型可以逐帧因果生成。 | [实时视频扩散的关键技术 · 5.2 Diffusion Forcing](/deep-learning/fast-video-diffusion/#52-diffusion-forcing) |
-| **Self-Forcing** |  | 训练时就让模型用自己生成的帧做上下文，消除训练和推理的不一致。 | [实时视频扩散的关键技术 · 6. Self-Forcing：训练时就像推理一样](/deep-learning/fast-video-diffusion/#6-self-forcing训练时就像推理一样) |
-| **曝光偏差** | exposure bias | 训练时看真实上下文、推理时看自己的输出，导致误差累积。 | [实时视频扩散的关键技术 · 6.1 问题：exposure bias](/deep-learning/fast-video-diffusion/#61-问题exposure-bias) |
+| **DMD** | distribution matching distillation | 分布匹配蒸馏：用真假两个 score 的差训练一步生成器。 | [实时视频扩散的关键技术 · 4. DMD：分布匹配蒸馏](/deep-learning/fast-video-diffusion/#4-dmd分布匹配蒸馏) |
+| **Diffusion Forcing** |  | 每一帧用不同噪声水平训练，让视频扩散模型可以逐帧因果生成。 | [实时视频扩散的关键技术 · 6.2 Diffusion Forcing](/deep-learning/fast-video-diffusion/#62-diffusion-forcing) |
+| **Self-Forcing** |  | 训练时就让模型用自己生成的帧做上下文，消除训练和推理的不一致。 | [实时视频扩散的关键技术 · 7. Self-Forcing：训练时就像推理一样](/deep-learning/fast-video-diffusion/#7-self-forcing训练时就像推理一样) |
+| **曝光偏差** | exposure bias | 训练时看真实上下文、推理时看自己的输出，导致误差累积。 | [实时视频扩散的关键技术 · 7.1 问题：exposure bias](/deep-learning/fast-video-diffusion/#71-问题exposure-bias) |
 
 ## Transformer 和 LLM
 
@@ -183,19 +183,19 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **6D 旋转表示** | 6D rotation representation | 用旋转矩阵的前两列表示旋转、Gram-Schmidt 还原；连续，适合做网络输出。 | [三维基础 · 4.4 6D 表示和表示的连续性](/deep-learning/3d-basics/#44-6d-表示和表示的连续性) |
 | **相机内参** | camera intrinsics | 焦距和主点组成的矩阵 K，把相机坐标系里的点投到像素。 | [三维基础 · 6.1 针孔相机和内参](/deep-learning/3d-basics/#61-针孔相机和内参) |
 | **相机外参** | camera extrinsics | 相机在世界里的位置和朝向，写成世界到相机（或相机到世界）的刚体变换。 | [三维基础 · 6.2 外参](/deep-learning/3d-basics/#62-外参) |
-| **正向运动学** | forward kinematics (FK) | 由各关节相对父关节的局部变换，沿骨骼层级累乘出每个关节的全局变换：G_j = G_parent L_j。 | [三维动画基础 · 2.3 正向运动学](/deep-learning/3d-animation/#23-正向运动学) |
-| **绑定姿态** | bind pose (rest pose) | 网格和骨骼对齐、蒙皮关系建立时的姿态，通常是 T-pose 或 A-pose；这时所有蒙皮矩阵都是单位矩阵。 | [三维动画基础 · 2.4 绑定姿态和逆绑定矩阵](/deep-learning/3d-animation/#24-绑定姿态和逆绑定矩阵) |
-| **逆绑定矩阵** | inverse bind matrix | 绑定姿态下关节全局变换的逆，把模型空间的顶点变到关节的局部坐标；蒙皮矩阵 M_j = G_j B_j⁻¹。 | [三维动画基础 · 2.4 绑定姿态和逆绑定矩阵](/deep-learning/3d-animation/#24-绑定姿态和逆绑定矩阵) |
-| **蒙皮** | skinning | 按每个顶点的蒙皮权重，把骨骼的运动传给网格顶点。 | [三维动画基础 · 3. 线性混合蒙皮](/deep-learning/3d-animation/#3-线性混合蒙皮) |
-| **线性混合蒙皮** | linear blend skinning (LBS) | 把各关节的蒙皮矩阵按权重加权求和后作用于顶点；简单快速，但关节处会塌陷、扭转时像糖纸。 | [三维动画基础 · 3.2 公式和推导](/deep-learning/3d-animation/#32-公式和推导)<br>另见 [三维动画基础 · 5.2 原因：旋转矩阵的线性组合不是旋转](/deep-learning/3d-animation/#52-原因旋转矩阵的线性组合不是旋转) |
-| **蒙皮权重** | skin weights | 每个顶点对每个关节的影响力；非负、和为 1，通常每个顶点最多 4 个非零。 | [三维动画基础 · 3.3 权重的约束](/deep-learning/3d-animation/#33-权重的约束)<br>另见 [三维动画基础 · 4. 蒙皮权重从哪里来](/deep-learning/3d-animation/#4-蒙皮权重从哪里来) |
-| **对偶四元数** | dual quaternion | q_r + ε q_d（ε² = 0）表示旋转加平移；加权求和再归一化仍是刚体变换，用于对偶四元数蒙皮（DQS）。 | [三维动画基础 · 5.3 对偶四元数](/deep-learning/3d-animation/#53-对偶四元数)<br>另见 [三维动画基础 · 5.4 对偶四元数蒙皮](/deep-learning/3d-animation/#54-对偶四元数蒙皮) |
-| **blend shape** | blend shape (morph target) | 存一组顶点位移，按系数线性叠加到网格上；面部表情的标准做法。 | [三维动画基础 · 7.1 blend shape](/deep-learning/3d-animation/#71-blend-shape) |
-| **SMPL** | Skinned Multi-Person Linear model | 可微的参数化人体模型：模板加形状和姿态 blend shape，再用 24 个关节的 LBS 摆姿态。 | [三维动画基础 · 7.3 SMPL：把它们串成一个可微的人体模型](/deep-learning/3d-animation/#73-smpl把它们串成一个可微的人体模型) |
-| **逆向运动学** | inverse kinematics (IK) | 给定末端（手、脚）的目标位置，求关节角；两骨骼有解析解，一般的链用 CCD、FABRIK 或雅可比方法迭代。 | [三维动画基础 · 9. 逆向运动学](/deep-learning/3d-animation/#9-逆向运动学) |
-| **FABRIK** | forward and backward reaching inverse kinematics | 交替从末端和根部沿连线放置关节位置的 IK 方法，快且稳定。 | [三维动画基础 · 9.4 FABRIK](/deep-learning/3d-animation/#94-fabrik) |
-| **retargeting** | motion retargeting | 把为一副骨骼做的动作搬到另一副骨长、绑定姿态或关节轴不同的骨骼上。 | [三维动画基础 · 10. Retargeting](/deep-learning/3d-animation/#10-retargeting) |
-| **BVH** | Biovision Hierarchy | 动作捕捉常用的文本格式：骨骼层级和偏移，加上每帧按声明顺序的欧拉角通道。 | [三维动画基础 · 11.1 BVH](/deep-learning/3d-animation/#111-bvh) |
+| **正向运动学** | forward kinematics (FK) | 由各关节相对父关节的局部变换，沿骨骼层级累乘出每个关节的全局变换：G_j = G_parent L_j。 | [三维动画基础 · 3.3 正向运动学](/deep-learning/3d-animation/#33-正向运动学) |
+| **绑定姿态** | bind pose (rest pose) | 网格和骨骼对齐、蒙皮关系建立时的姿态，通常是 T-pose 或 A-pose；这时所有蒙皮矩阵都是单位矩阵。 | [三维动画基础 · 3.4 绑定姿态和逆绑定矩阵](/deep-learning/3d-animation/#34-绑定姿态和逆绑定矩阵) |
+| **逆绑定矩阵** | inverse bind matrix | 绑定姿态下关节全局变换的逆，把模型空间的顶点变到关节的局部坐标；蒙皮矩阵 M_j = G_j B_j⁻¹。 | [三维动画基础 · 3.4 绑定姿态和逆绑定矩阵](/deep-learning/3d-animation/#34-绑定姿态和逆绑定矩阵) |
+| **蒙皮** | skinning | 按每个顶点的蒙皮权重，把骨骼的运动传给网格顶点。 | [三维动画基础 · 4. 线性混合蒙皮](/deep-learning/3d-animation/#4-线性混合蒙皮) |
+| **线性混合蒙皮** | linear blend skinning (LBS) | 把各关节的蒙皮矩阵按权重加权求和后作用于顶点；简单快速，但关节处会塌陷、扭转时像糖纸。 | [三维动画基础 · 4.2 公式和推导](/deep-learning/3d-animation/#42-公式和推导)<br>另见 [三维动画基础 · 6.2 原因：旋转矩阵的线性组合不是旋转](/deep-learning/3d-animation/#62-原因旋转矩阵的线性组合不是旋转) |
+| **蒙皮权重** | skin weights | 每个顶点对每个关节的影响力；非负、和为 1，通常每个顶点最多 4 个非零。 | [三维动画基础 · 4.3 权重的约束](/deep-learning/3d-animation/#43-权重的约束)<br>另见 [三维动画基础 · 5. 蒙皮权重从哪里来](/deep-learning/3d-animation/#5-蒙皮权重从哪里来) |
+| **对偶四元数** | dual quaternion | q_r + ε q_d（ε² = 0）表示旋转加平移；加权求和再归一化仍是刚体变换，用于对偶四元数蒙皮（DQS）。 | [三维动画基础 · 6.3 对偶四元数](/deep-learning/3d-animation/#63-对偶四元数)<br>另见 [三维动画基础 · 6.4 对偶四元数蒙皮](/deep-learning/3d-animation/#64-对偶四元数蒙皮) |
+| **blend shape** | blend shape (morph target) | 存一组顶点位移，按系数线性叠加到网格上；面部表情的标准做法。 | [三维动画基础 · 8.1 blend shape](/deep-learning/3d-animation/#81-blend-shape) |
+| **SMPL** | Skinned Multi-Person Linear model | 可微的参数化人体模型：模板加形状和姿态 blend shape，再用 24 个关节的 LBS 摆姿态。 | [三维动画基础 · 8.3 SMPL：把它们串成一个可微的人体模型](/deep-learning/3d-animation/#83-smpl把它们串成一个可微的人体模型) |
+| **逆向运动学** | inverse kinematics (IK) | 给定末端（手、脚）的目标位置，求关节角；两骨骼有解析解，一般的链用 CCD、FABRIK 或雅可比方法迭代。 | [三维动画基础 · 10. 逆向运动学](/deep-learning/3d-animation/#10-逆向运动学) |
+| **FABRIK** | forward and backward reaching inverse kinematics | 交替从末端和根部沿连线放置关节位置的 IK 方法，快且稳定。 | [三维动画基础 · 10.4 FABRIK](/deep-learning/3d-animation/#104-fabrik) |
+| **retargeting** | motion retargeting | 把为一副骨骼做的动作搬到另一副骨长、绑定姿态或关节轴不同的骨骼上。 | [三维动画基础 · 11. Retargeting](/deep-learning/3d-animation/#11-retargeting) |
+| **BVH** | Biovision Hierarchy | 动作捕捉常用的文本格式：骨骼层级和偏移，加上每帧按声明顺序的欧拉角通道。 | [三维动画基础 · 12.1 BVH](/deep-learning/3d-animation/#121-bvh) |
 | **新视角合成** | novel view synthesis | 由一组已知相机位姿的照片，渲染出从没拍过的视角下的图像。 | [NeRF](/deep-learning/nerf/)<br>另见 [三维基础 · 1.1 三维视觉里的几何问题](/deep-learning/3d-basics/#11-三维视觉里的几何问题) |
 | **辐射场** | radiance field | 把空间位置和观察方向映射到密度和颜色的函数；NeRF 用 MLP 表示它。 | [NeRF · 3.1 输入和输出](/deep-learning/nerf/#31-输入和输出) |
 | **体渲染** | volume rendering | 沿射线按透射率和密度对颜色加权积分；离散后就是从前往后的 alpha 合成。 | [NeRF · 4. 体渲染](/deep-learning/nerf/#4-体渲染) |
@@ -205,17 +205,17 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **傅里叶特征** | Fourier features | 把坐标映射到多个频率的 sin、cos 再输入 MLP；NeRF 的位置编码是它的一种。 | [NeRF · 5.2 编码公式](/deep-learning/nerf/#52-编码公式) |
 | **分层采样** | stratified sampling | 把区间等分成若干段、每段随机取一个点，比纯随机采样方差小。 | [NeRF · 6.1 分层采样](/deep-learning/nerf/#61-分层采样) |
 | **逆变换采样** | inverse transform sampling | 把均匀随机数代入目标分布 CDF 的逆函数，得到服从该分布的样本。 | [NeRF · 6.2 粗到细：逆 CDF 采样](/deep-learning/nerf/#62-粗到细逆-cdf-采样) |
-| **三线性插值** | trilinear interpolation | 用一个点所在格子的 8 个顶点的值按距离加权；格点上精确、处处连续，一个点只给 8 个顶点梯度。 | [显式与混合表示 · 2.1 三线性插值](/deep-learning/triplane/#21-三线性插值) |
-| **总变差正则** | total variation (TV) regularization | 惩罚网格上相邻格点的差，鼓励平滑、抑制噪声和漂浮物。 | [显式与混合表示 · 2.3 Plenoxels：没有神经网络的辐射场](/deep-learning/triplane/#23-plenoxels没有神经网络的辐射场) |
-| **多分辨率哈希编码** | multiresolution hash encoding | 多层几何增长的网格，细层格点经空间哈希共享一张固定大小的特征表，插值拼接后送入小 MLP（Instant-NGP）。 | [显式与混合表示 · 3. 多分辨率哈希编码（Instant-NGP）](/deep-learning/triplane/#3-多分辨率哈希编码instant-ngp) |
-| **占据网格** | occupancy grid | 一个粗分辨率的位图，标记哪些格子可能有东西；沿射线采样时跳过空格子。 | [显式与混合表示 · 3.6 实用细节](/deep-learning/triplane/#36-实用细节) |
-| **CP 分解** | CANDECOMP/PARAFAC decomposition | 把张量写成若干个向量外积（秩一张量）之和，三维时存储 O(N)。 | [显式与混合表示 · 4.1 CP 分解](/deep-learning/triplane/#41-cp-分解) |
-| **VM 分解** | vector-matrix decomposition | TensoRF 提出的分解：每个分量是一个向量和一个平面上的矩阵的外积，存储 O(N²)。 | [显式与混合表示 · 4.2 VM 分解](/deep-learning/triplane/#42-vm-分解) |
-| **Triplane** | tri-plane representation | 把三维场景存成 XY、XZ、YZ 三个特征平面，点投影到三个平面上取样、融合后用小 MLP 解码。 | [显式与混合表示 · 5.1 三个平面和投影取样](/deep-learning/triplane/#51-三个平面和投影取样) |
-| **K-Planes** |  | 用每对坐标一个平面（4D 时 6 个）表示场景，特征逐元素相乘，可表示动态场景。 | [显式与混合表示 · 5.5 K-Planes：加上时间](/deep-learning/triplane/#55-k-planes加上时间) |
-| **LRM** | large reconstruction model | 用 Transformer 从一张图片直接输出 Triplane NeRF 的前馈重建模型。 | [显式与混合表示 · 5.6 前馈重建和生成里的 Triplane](/deep-learning/triplane/#56-前馈重建和生成里的-triplane) |
+| **三线性插值** | trilinear interpolation | 用一个点所在格子的 8 个顶点的值按距离加权；格点上精确、处处连续，一个点只给 8 个顶点梯度。 | [显式与混合表示 · 3.1 三线性插值](/deep-learning/triplane/#31-三线性插值) |
+| **总变差正则** | total variation (TV) regularization | 惩罚网格上相邻格点的差，鼓励平滑、抑制噪声和漂浮物。 | [显式与混合表示 · 3.3 Plenoxels：没有神经网络的辐射场](/deep-learning/triplane/#33-plenoxels没有神经网络的辐射场) |
+| **多分辨率哈希编码** | multiresolution hash encoding | 多层几何增长的网格，细层格点经空间哈希共享一张固定大小的特征表，插值拼接后送入小 MLP（Instant-NGP）。 | [显式与混合表示 · 4. 多分辨率哈希编码（Instant-NGP）](/deep-learning/triplane/#4-多分辨率哈希编码instant-ngp) |
+| **占据网格** | occupancy grid | 一个粗分辨率的位图，标记哪些格子可能有东西；沿射线采样时跳过空格子。 | [显式与混合表示 · 4.6 实用细节](/deep-learning/triplane/#46-实用细节) |
+| **CP 分解** | CANDECOMP/PARAFAC decomposition | 把张量写成若干个向量外积（秩一张量）之和，三维时存储 O(N)。 | [显式与混合表示 · 5.1 CP 分解](/deep-learning/triplane/#51-cp-分解) |
+| **VM 分解** | vector-matrix decomposition | TensoRF 提出的分解：每个分量是一个向量和一个平面上的矩阵的外积，存储 O(N²)。 | [显式与混合表示 · 5.2 VM 分解](/deep-learning/triplane/#52-vm-分解) |
+| **Triplane** | tri-plane representation | 把三维场景存成 XY、XZ、YZ 三个特征平面，点投影到三个平面上取样、融合后用小 MLP 解码。 | [显式与混合表示 · 6.1 三个平面和投影取样](/deep-learning/triplane/#61-三个平面和投影取样) |
+| **K-Planes** |  | 用每对坐标一个平面（4D 时 6 个）表示场景，特征逐元素相乘，可表示动态场景。 | [显式与混合表示 · 6.5 K-Planes：加上时间](/deep-learning/triplane/#65-k-planes加上时间) |
+| **LRM** | large reconstruction model | 用 Transformer 从一张图片直接输出 Triplane NeRF 的前馈重建模型。 | [显式与混合表示 · 6.6 前馈重建和生成里的 Triplane](/deep-learning/triplane/#66-前馈重建和生成里的-triplane) |
 | **3D Gaussian Splatting** |  | 用大量带颜色和不透明度的三维高斯表示场景，投影成二维高斯后按深度排序做 alpha 合成；可微，能实时光栅化。 | [3D Gaussian Splatting](/deep-learning/3dgs/) |
-| **球谐函数** | spherical harmonics | 单位球面上的一组正交基，相当于球面上的傅里叶级数；3DGS 和 Plenoxels 用低阶球谐系数表示随视角变化的颜色。 | [3D Gaussian Splatting · 3.4 球谐函数表示颜色](/deep-learning/3dgs/#34-球谐函数表示颜色)<br>另见 [显式与混合表示 · 2.3 Plenoxels：没有神经网络的辐射场](/deep-learning/triplane/#23-plenoxels没有神经网络的辐射场) |
+| **球谐函数** | spherical harmonics | 单位球面上的一组正交基，相当于球面上的傅里叶级数；3DGS 和 Plenoxels 用低阶球谐系数表示随视角变化的颜色。 | [3D Gaussian Splatting · 3.4 球谐函数表示颜色](/deep-learning/3dgs/#34-球谐函数表示颜色)<br>另见 [显式与混合表示 · 3.3 Plenoxels：没有神经网络的辐射场](/deep-learning/triplane/#33-plenoxels没有神经网络的辐射场) |
 | **EWA splatting** | elliptical weighted average splatting | 把三维高斯核经过透视投影的局部线性近似变成屏幕上的二维高斯，Σ' = J W Σ Wᵀ Jᵀ，再加一个低通滤波。 | [3D Gaussian Splatting · 4.3 二维协方差](/deep-learning/3dgs/#43-二维协方差) |
 | **分块光栅化** | tile-based rasterization | 把图像切成 16×16 的图块，高斯按覆盖的图块复制、按“图块编号加深度”的键一次排序，每个图块交给一个线程块。 | [3D Gaussian Splatting · 5.2 分块光栅化](/deep-learning/3dgs/#52-分块光栅化) |
 | **自适应密度控制** | adaptive density control | 3DGS 训练中按视图空间位置梯度克隆小高斯、分裂大高斯，剪掉几乎透明的，并周期性重置不透明度。 | [3D Gaussian Splatting · 6.3 自适应密度控制](/deep-learning/3dgs/#63-自适应密度控制) |
@@ -248,7 +248,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **PagedAttention** |  | 像操作系统分页一样管理 KV Cache 的显存。 | [高效推理 · 4.3 PagedAttention](/deep-learning/efficient-inference/#43-pagedattention) |
 | **量化** | quantization | 用更少比特表示权重或激活，省显存、提速度。 | [高效推理 · 5. 量化](/deep-learning/efficient-inference/#5-量化) |
 | **投机解码** | speculative decoding | 小模型先猜几个 token，大模型一次验证，输出分布不变。 | [高效推理 · 6. 投机解码](/deep-learning/efficient-inference/#6-投机解码) |
-| **QAT** | quantization-aware training | 训练时模拟量化误差，让模型适应低比特。 | [实时视频扩散的关键技术 · 7.1 4-bit 量化感知训练（QAT）](/deep-learning/fast-video-diffusion/#71-4-bit-量化感知训练qat) |
+| **QAT** | quantization-aware training | 训练时模拟量化误差，让模型适应低比特。 | [实时视频扩散的关键技术 · 8.1 4-bit 量化感知训练（QAT）](/deep-learning/fast-video-diffusion/#81-4-bit-量化感知训练qat) |
 
 <!-- glossary:end -->
 

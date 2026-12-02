@@ -76,7 +76,7 @@ description: "An overview of 3D asset generation, the first post of a series: wh
 - **score 和 Tweedie 公式**：预测噪声等价于估计 score，$$\hat\epsilon = -\sigma_t\nabla_{x_t}\log p_t(x_t)$$，见[数学基础第 9.4 节](/deep-learning/math-foundation/#94-tweedie-公式预测噪声等价于估计-score)和 [Score SDE 篇的“什么是 score”](/deep-learning/score-sde/#12-什么是-score)。SDS 的推导全靠这个关系。
 - **CFG**：$$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$，$$w = 1$$ 是普通的条件生成，见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)。论文写成 $$(1+\omega)\hat\epsilon_c - \omega\hat\epsilon_u$$ 时要换算成 $$w = 1 + \omega$$。
 - **前向 KL 和反向 KL**：反向 KL 会“锁定”一个峰（mode seeking），见[数学基础第 6.3 节](/deep-learning/math-foundation/#63-前向-kl-与反向-kl)。
-- **三维表示和可微渲染**：NeRF 和体渲染（[NeRF 篇](/deep-learning/nerf/)）、3D Gaussian Splatting（[3DGS 篇](/deep-learning/3dgs/)）、Triplane 和 LRM（[Triplane 篇第 5.6 节](/deep-learning/triplane/#56-前馈重建和生成里的-triplane)）。本文把它们都当作“一个可微的渲染器 $$g(\theta, c)$$”来用，不再重讲。
+- **三维表示和可微渲染**：NeRF 和体渲染（[NeRF 篇](/deep-learning/nerf/)）、3D Gaussian Splatting（[3DGS 篇](/deep-learning/3dgs/)）、Triplane 和 LRM（[Triplane 篇第 6.6 节](/deep-learning/triplane/#66-前馈重建和生成里的-triplane)）。本文把它们都当作“一个可微的渲染器 $$g(\theta, c)$$”来用，不再重讲。
 - **相机**：内参、外参和球面上的相机位姿，见[三维基础篇第 6 节](/deep-learning/3d-basics/#6-相机模型)。
 - **LoRA**：VSD 用一个 LoRA 去拟合当前三维物体的渲染分布，见 [LoRA 篇](/deep-learning/lora/)。
 
@@ -446,7 +446,7 @@ DreamFusion 的缓解办法是**视角相关的提示词**：按随机相机的�
 
 DreamFusion 的质量受两点限制：Imagen 的基础模型只有 $$64 \times 64$$，NeRF 的体渲染在高分辨率下又很贵（每个像素要沿射线查询几十到几百次 MLP，见 [NeRF 篇第 10.3 节](/deep-learning/nerf/#103-nerf-的弱点和-3d-gaussian-splatting)）。Magic3D [[2]](#ref-2) 把优化分成两个阶段：
 
-1. **粗阶段**：用低分辨率的扩散先验（eDiff-I 的 $$64 \times 64$$ 基础模型）优化一个基于哈希网格的神经场（见 [Triplane 篇第 3 节](/deep-learning/triplane/#3-多分辨率哈希编码instant-ngp)），配合稀疏的占据结构加速，得到大致的形状和颜色。
+1. **粗阶段**：用低分辨率的扩散先验（eDiff-I 的 $$64 \times 64$$ 基础模型）优化一个基于哈希网格的神经场（见 [Triplane 篇第 4 节](/deep-learning/triplane/#4-多分辨率哈希编码instant-ngp)），配合稀疏的占据结构加速，得到大致的形状和颜色。
 2. **精阶段**：把粗结果转成一个带贴图的 mesh（用可微的四面体网格表示 DMTet，从粗阶段的密度场初始化），改用光栅化渲染。光栅化比体渲染便宜得多，于是可以渲染到 $$512 \times 512$$，用高分辨率的 latent 扩散模型（Stable Diffusion）做 SDS。
 
 Magic3D 每个物体约 40 分钟，比 DreamFusion 报告的 1.5 小时快一倍；在 DreamFusion 公开的 397 个提示词上做用户研究，61.7% 的评分者更喜欢 Magic3D 的结果 [[2]](#ref-2)。“先用场表示得到大致形状，再转成 mesh 精修”这个套路后来被反复使用；从场到 mesh 的这一步（DMTet、FlexiCubes 等）是本系列第 2 篇的内容。
@@ -488,7 +488,7 @@ $$
 
 **实际效果。** 因为 VSD 是在采样而不是找峰，它可以用正常的 CFG（$$w = 7.5$$），不需要 100 这样的值，过饱和和过平滑都明显改善；即使只用一个粒子（$$n = 1$$），LoRA 估计的 score 也比“注入的噪声”泛化得好，结果比 SDS 好 [[3]](#ref-3)。论文附录在 100 个提示词上比较了渲染图和扩散模型直接采样的图之间的 FID：SDS（CFG 100）是 118.92，VSD（一个粒子，CFG 7.5）是 107.02；用户研究里约 94% 的比较更喜欢 ProlificDreamer 的结果 [[3]](#ref-3)。ProlificDreamer 还整理了一套设计选择：渲染分辨率提高到 512，时间先在 $$\mathcal U(0.02, 0.98)$$ 里取，5000 步后退火到 $$\mathcal U(0.02, 0.5)$$，以及 NeRF、几何、贴图三阶段的优化。代价是更慢：单张 A100 上每个粒子要几个小时 [[3]](#ref-3)。
 
-**和 DMD 的关系。** “用真实分布的 score 减去当前分布的 score 作为样本的梯度”这个结构，后来被用在把多步扩散模型蒸馏成一步生成器上：DMD 训练一个生成器，用一个在线训练的“fake score”网络代替 VSD 的 LoRA，两者的梯度形式相同（见[实时视频扩散篇第 3.2 节](/deep-learning/fast-video-diffusion/#32-公式)和[第 4.2 节](/deep-learning/fast-video-diffusion/#42-同一家族的方法)）。VSD 优化的是 $$n$$ 个三维物体，DMD 优化的是一个生成器的参数。
+**和 DMD 的关系。** “用真实分布的 score 减去当前分布的 score 作为样本的梯度”这个结构，后来被用在把多步扩散模型蒸馏成一步生成器上：DMD 训练一个生成器，用一个在线训练的“fake score”网络代替 VSD 的 LoRA，两者的梯度形式相同（见[实时视频扩散篇第 4.2 节](/deep-learning/fast-video-diffusion/#42-公式)和[第 5.2 节](/deep-learning/fast-video-diffusion/#52-同一家族的方法)）。VSD 优化的是 $$n$$ 个三维物体，DMD 优化的是一个生成器的参数。
 
 ### 3.9 优化法的代价
 
@@ -581,10 +581,10 @@ MVDream 本身只出 4 张图，它的主要用途是当作**多视角 SDS** 的
 
 ### 5.1 LRM 回顾
 
-LRM [[10]](#ref-10) 已经在 [Triplane 篇第 5.6 节](/deep-learning/triplane/#56-前馈重建和生成里的-triplane)详细介绍过：DINO ViT（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-vit)）把输入图编码成 token，一个 16 层的 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）以可学习的 Triplane token 为查询、通过交叉注意力从图像 token 里取信息，输出一个 Triplane NeRF，用渲染图和真实图之间的 MSE 加 LPIPS 损失训练；约 5 亿参数，在约 100 万个物体上训练，推理约 5 秒。这里只补充本文需要的两点：
+LRM [[10]](#ref-10) 已经在 [Triplane 篇第 6.6 节](/deep-learning/triplane/#66-前馈重建和生成里的-triplane)详细介绍过：DINO ViT（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-vit)）把输入图编码成 token，一个 16 层的 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）以可学习的 Triplane token 为查询、通过交叉注意力从图像 token 里取信息，输出一个 Triplane NeRF，用渲染图和真实图之间的 MSE 加 LPIPS 损失训练；约 5 亿参数，在约 100 万个物体上训练，推理约 5 秒。这里只补充本文需要的两点：
 
 - **它是回归模型。** 单张图的背面有很多种合理的可能，回归模型在训练里学到的是这些可能的“平均”（MSE 的最优解是条件期望），所以 LRM 从单张图重建的背面往往是模糊的。这正是生成模型（扩散）能补上的部分。
-- **它是两阶段管线的第二阶段。** Instant3D [[11]](#ref-11) 把 LRM 改成稀疏视角输入：先让一个微调过的文生图模型一次生成 $$2 \times 2$$ 网格里的 4 个视角，再用重建网络从这 4 张图输出 Triplane，相机信息改为注入图像编码器，全过程约 20 秒（见 [Triplane 篇第 5.6 节](/deep-learning/triplane/#56-前馈重建和生成里的-triplane)）。从单图的“回归一切”变成多视角的“重建看得见的东西”，重建网络要猜的东西少了很多。
+- **它是两阶段管线的第二阶段。** Instant3D [[11]](#ref-11) 把 LRM 改成稀疏视角输入：先让一个微调过的文生图模型一次生成 $$2 \times 2$$ 网格里的 4 个视角，再用重建网络从这 4 张图输出 Triplane，相机信息改为注入图像编码器，全过程约 20 秒（见 [Triplane 篇第 6.6 节](/deep-learning/triplane/#66-前馈重建和生成里的-triplane)）。从单图的“回归一切”变成多视角的“重建看得见的东西”，重建网络要猜的东西少了很多。
 
 下面三个工作都是这个“多视角扩散 + 前馈重建”的两阶段管线，区别在于用什么多视角模型、什么网络结构、输出什么三维表示。
 
