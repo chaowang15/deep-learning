@@ -84,9 +84,53 @@ The derivation mainly follows the original VAE paper [1], Doersch's tutorial [2]
 
 ## 1. Background: the gaps in the latent space
 
-A generative model tries to learn the distribution of the training data and then sample from it to get new data (see [the generative models overview](/deep-learning/en/generative-models/)). An AutoEncoder (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)) compresses its input into a latent with an Encoder and reconstructs the input from the latent with a Decoder, so its Decoder already looks a lot like a generator.
+A generative model tries to learn the distribution of its training data and then sample from it to get new data (see [the generative models overview](/deep-learning/en/generative-models/)): images that are not in the training set but look just as real as the ones that are. A distribution like "all real faces" is extremely complex, and we do not know how to sample from it directly; sampling from a simple distribution such as the standard normal, on the other hand, is easy. So an ideal generator works like this: **draw a few simple random numbers, pass them through a network, and get an image**. VAE is one way to train such a network.
 
-[The generative models overview, Section 5.4](/deep-learning/en/generative-models/#54-why-a-plain-autoencoder-cannot-generate-directly) explained why a plain AutoEncoder cannot generate directly: it encodes each image as a point in the latent space, these points may be squeezed into a few small regions, and between the regions are gaps the Decoder has never seen. The VAE makes two changes: the Encoder outputs a distribution $$q_\phi(z \mid x)$$ instead of a point, and at training time a KL term pulls these distributions toward the standard Gaussian prior $$\mathcal N(0, I)$$. The distributions of the individual images then overlap, and together they cover the high-probability region of the prior, so at generation time we only need to draw a $$z$$ from $$\mathcal N(0, I)$$ and feed it to the Decoder.
+A natural starting point is the AutoEncoder (see [the neural network basics post, Section 11.1](/deep-learning/en/nn-basics/#111-autoencoder)): the Encoder compresses the input into a much shorter vector, called the latent (latent variable) or latent code, and the Decoder reconstructs the input from the latent; the only training objective is that the reconstruction be close to the original. A 28×28 image has 784 pixels, while the latent often has only a few dozen dimensions or even 2, so the network cannot simply copy its input and has to learn to squeeze the most important information into the latent. Seen this way, the Decoder already looks a lot like a generator: give it a latent and it draws an image. So can we fill in an arbitrary latent and have it draw a new image? [Section 5.4 of the generative models overview](/deep-learning/en/generative-models/#54-why-a-plain-autoencoder-cannot-generate-directly) briefly explains why not; below, two more concrete sets of examples show where the problem lies and what kind of latent VAE wants.
+
+**Represent an attribute with a distribution rather than a single value** [[9]](#ref-9). An "ideal" latent code would represent the core attributes of an image, with each value corresponding to one attribute, for example smile, skin tone, gender, beard, glasses and hair color, and the Decoder would reconstruct the image from these attribute values:
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/vae-attributes-point.png" alt="An AutoEncoder encodes a face into a set of attribute values and decodes it back">
+<figcaption>A plain AutoEncoder: the Encoder encodes a face into a set of fixed attribute values (Smile 0.99, Beard 0.85 and so on), and the Decoder reconstructs it. Source: <a href="#ref-9">[9]</a>.</figcaption>
+</figure>
+
+Each attribute is recorded with a single value. But an attribute is better represented by **a range**: taking the smile as an example, each image corresponds to a distribution on the smile axis rather than a point.
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/vae-smile-point-vs-distribution.png" alt="The smile attribute of four images: a single value and a probability distribution">
+<figcaption>The smile attribute of four images. Left column: represented by a single value; right column: represented by a probability distribution, which is narrower the more clearly the image smiles. Source: <a href="#ref-9">[9]</a>.</figcaption>
+</figure>
+
+So the Encoder outputs a distribution (for example a Gaussian) for each attribute:
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/vae-attributes-distribution.png" alt="The Encoder outputs a distribution for each attribute">
+<figcaption>The Encoder of a VAE outputs a distribution for each attribute rather than a value. Source: <a href="#ref-9">[9]</a>.</figcaption>
+</figure>
+
+When decoding, we sample a set of attribute values from these distributions and hand them to the Decoder. Different values drawn from the same set of distributions should all reconstruct similar images, which requires the Decoder to work well on the whole region the distributions cover, not just at a few isolated points.
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/vae-attributes-sample-decode.png" alt="Sampling twice from the attribute distributions and decoding each sample">
+<figcaption>Sampling twice from the distribution of each attribute (yellow and red) gives two different sets of attribute values, and the decoded images should both be close to the original. Source: <a href="#ref-9">[9]</a>.</figcaption>
+</figure>
+
+**What the latent of a plain AutoEncoder actually looks like** [[10]](#ref-10). The figure below shows the distribution of one latent dimension while a plain AutoEncoder is trained on MNIST (a different training run may give a different distribution):
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/ae-latent-histogram.png" alt="How the distribution of one latent dimension of an AutoEncoder changes during training">
+<figcaption>Right: how the values of this dimension change with the training step (horizontal axis); early in training they are roughly centered at 0 with more negative values, and later drift increasingly toward negative numbers. Left: histograms at several times; most of the values are squeezed into one small region of negative numbers, leaving large gaps in the range of values. Source: <a href="#ref-10">[10]</a>.</figcaption>
+</figure>
+
+A latent code that lands in a gap is likely to be decoded into something strange. Concretely, sampling from such a latent to generate runs into two difficulties: first, **we do not know where to draw values from**, because the latent follows no known distribution and the range and center of each dimension shift during training; second, **a drawn value is likely to land in a gap**: even if we pick one at random within the rough range, it will most likely fall between two clusters of codes, where the Decoder was never trained. We want similar inputs to be encoded to nearby positions, while the codes of all the data fill the whole space continuously:
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/latent-good-vs-bad.png" alt="Two kinds of two-dimensional latent distributions compared">
+<figcaption>Two-dimensional latents of MNIST, with color showing the class. Left (Good): the classes sit next to each other and together cover a circular region continuously. Right (Bad): the classes are scattered in different directions with gaps between them. Source: <a href="#ref-10">[10]</a>.</figcaption>
+</figure>
+
+So VAE has to achieve two things at once: the latent code must reconstruct the input (a plain AutoEncoder already does this), and the distribution of the latent must follow a prior, for example the standard normal distribution $$\mathcal N(0, I)$$. To get there, VAE makes two changes, one for each of the two difficulties above: the Encoder outputs a distribution for each image (written $$q_\phi(z \mid x)$$ later on) instead of a point, which is the "range" of the smile example earlier; and training adds a KL-divergence term (a measure of how far apart two distributions are, see [the math foundations post, Section 6.2](/deep-learning/en/math-foundation/#62-kl-divergence)) that pulls all these distributions toward the same prior. The first change alone is not enough: the Encoder could simply place the distributions of different images far apart and shrink their variances, so that they degenerate back into isolated points. The two requirements pull against each other: reconstruction wants different images encoded to different places, otherwise the Decoder cannot tell them apart; the KL term wants every distribution close to $$\mathcal N(0, I)$$. The compromise is that the distributions of different images overlap and together cover the high-probability region of the prior, so the gaps are filled. The figure below compares the two with a one-dimensional latent:
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 300" role="img" aria-label="One-dimensional latents of an AutoEncoder and a VAE compared">
@@ -131,51 +175,7 @@ A generative model tries to learn the distribution of the training data and then
 <figcaption>An illustration of a one-dimensional latent; the three colors are three kinds of images. Top: the AutoEncoder's code points leave large gaps between them. Bottom: each VAE code is a Gaussian, and the KL term pulls them toward the prior so that they overlap.</figcaption>
 </figure>
 
-This section uses two more concrete sets of examples to show what kind of latent the VAE wants.
-
-**Represent an attribute with a distribution rather than a single value** [[9]](#ref-9). An "ideal" latent code would represent the core attributes of an image, with each value corresponding to one attribute, for example smile, skin tone, gender, beard, glasses and hair color, and the Decoder would reconstruct the image from these attribute values:
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/vae-attributes-point.png" alt="An AutoEncoder encodes a face into a set of attribute values and decodes it back">
-<figcaption>A plain AutoEncoder: the Encoder encodes a face into a set of fixed attribute values (Smile 0.99, Beard 0.85 and so on), and the Decoder reconstructs it. Source: <a href="#ref-9">[9]</a>.</figcaption>
-</figure>
-
-Each attribute is recorded with a single value. But an attribute is better represented by **a range**: taking the smile as an example, each image corresponds to a distribution on the smile axis rather than a point.
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/vae-smile-point-vs-distribution.png" alt="The smile attribute of four images: a single value and a probability distribution">
-<figcaption>The smile attribute of four images. Left column: represented by a single value; right column: represented by a probability distribution, which is narrower the more clearly the image smiles. Source: <a href="#ref-9">[9]</a>.</figcaption>
-</figure>
-
-So the Encoder outputs a distribution (for example a Gaussian) for each attribute:
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/vae-attributes-distribution.png" alt="The Encoder outputs a distribution for each attribute">
-<figcaption>The Encoder of a VAE outputs a distribution for each attribute rather than a value. Source: <a href="#ref-9">[9]</a>.</figcaption>
-</figure>
-
-When decoding, we sample a set of attribute values from these distributions and hand them to the Decoder. Different values drawn from the same set of distributions should all reconstruct similar images, which requires the Decoder to work well on the whole region the distributions cover, not just at a few isolated points.
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/vae-attributes-sample-decode.png" alt="Sampling twice from the attribute distributions and decoding each sample">
-<figcaption>Sampling twice from the distribution of each attribute (yellow and red) gives two different sets of attribute values, and the decoded images should both be close to the original. Source: <a href="#ref-9">[9]</a>.</figcaption>
-</figure>
-
-**What the latent of a plain AutoEncoder actually looks like** [[10]](#ref-10). The figure below shows the distribution of one latent dimension while a plain AutoEncoder is trained on MNIST (a different training run may give a different distribution):
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/ae-latent-histogram.png" alt="How the distribution of one latent dimension of an AutoEncoder changes during training">
-<figcaption>Right: how the values of this dimension change with the training step (horizontal axis); early in training they are roughly centered at 0 with more negative values, and later drift increasingly toward negative numbers. Left: histograms at several times; most of the values are squeezed into one small region of negative numbers, leaving large gaps in the range of values. Source: <a href="#ref-10">[10]</a>.</figcaption>
-</figure>
-
-For a latent code that falls in a gap, the Decoder will probably reconstruct something strange. We want similar inputs to be encoded to nearby positions, and the codes of all the data to cover the whole space continuously:
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/latent-good-vs-bad.png" alt="Two kinds of two-dimensional latent distributions compared">
-<figcaption>Two-dimensional latents of MNIST, with color showing the class. Left (Good): the classes sit next to each other and together cover a circular region continuously. Right (Bad): the classes are scattered in different directions with gaps between them. Source: <a href="#ref-10">[10]</a>.</figcaption>
-</figure>
-
-So the VAE has to do two things at once: the latent code must be able to reconstruct the input (which the plain AutoEncoder already does), and the distribution of the latent must follow a prior, for example the standard normal distribution. Once the second is achieved, we can **draw a $$z$$ from the prior, hand it to the Decoder, and generate a new image**. From another angle, what the Decoder of a VAE learns is a mapping from the standard normal distribution to the data distribution:
+Once this holds, we can **draw a $$z$$ from the prior, hand it to the Decoder and generate a new image**. Seen another way, what the VAE Decoder learns is a mapping from the standard normal distribution to the data distribution:
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/doersch-gaussian-to-ring.png" alt="A deterministic function maps two-dimensional Gaussian samples to a ring">

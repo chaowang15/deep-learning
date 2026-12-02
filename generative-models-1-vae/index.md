@@ -83,9 +83,53 @@ VAE 全称是 Variational AutoEncoder（变分自编码器），是针对普通 
 
 ## 1. 背景：latent 空间的空白
 
-生成模型想从训练数据中学到数据的分布，再从中采样得到新的数据（见[生成模型概览](/deep-learning/generative-models/)）。AutoEncoder（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder)）用 Encoder 把输入压缩成 latent，再用 Decoder 从 latent 重建输入，它的 Decoder 看起来已经很像一个生成器。
+生成模型想从训练数据中学到数据的分布，再从中采样得到新的数据（见[生成模型概览](/deep-learning/generative-models/)）：训练集里没有、但看起来和训练集里的图一样真实。“所有真实人脸”这样的分布非常复杂，我们不知道怎样直接从里面采样；但从标准正态分布这样的简单分布里采样很容易。所以一个理想的生成器是这样工作的：**随手抽一组简单的随机数，经过一个网络，变成一张图**。VAE 就是训练出这样一个网络的一种方法。
 
-[生成模型概览第 5.4 节](/deep-learning/generative-models/#54-为什么普通-autoencoder-不能直接生成)说明了普通 AutoEncoder 为什么不能直接生成：它把每张图编码成 latent 空间里的一个点，这些点可能挤在几个小区域里，区域之间是 Decoder 从没见过的空白。VAE 做了两处改动：Encoder 输出一个分布 $$q_\phi(z \mid x)$$ 而不是一个点；训练时用 KL 项把这些分布拉向标准高斯先验 $$\mathcal N(0, I)$$。于是各张图的分布互相重叠，合起来铺满先验的高概率区域，生成时从 $$\mathcal N(0, I)$$ 采一个 $$z$$ 送进 Decoder 即可。
+一个很自然的起点是 AutoEncoder（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-autoencoder)）：Encoder 把输入压缩成一个短得多的向量，叫做 latent（隐变量）或 latent code，Decoder 再从 latent 重建输入，训练目标只是让重建结果接近原图。28×28 的图有 784 个像素，而 latent 往往只有几十维甚至 2 维，网络没法简单地复制输入，只能学会把最重要的信息压进 latent。这样看，Decoder 已经很像一个生成器了：给它一个 latent，它就画出一张图。那么，能不能随便填一个 latent，让它画一张新的图？[生成模型概览第 5.4 节](/deep-learning/generative-models/#54-为什么普通-autoencoder-不能直接生成)简要说明了为什么不行，下面用两组更具体的例子说明问题出在哪里，以及 VAE 想要什么样的 latent。
+
+**用分布而不是单个值表示属性** [[9]](#ref-9)。一种“理想”的 latent code 能表示图片的核心属性，每个值对应一个属性，例如笑容（Smile）、肤色、性别、胡子、眼镜、发色，Decoder 再从这些属性值还原出图片：
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/vae-attributes-point.png" alt="AutoEncoder 把一张人脸编码成一组属性值，再解码还原">
+<figcaption>普通 AutoEncoder：Encoder 把人脸编码成一组固定的属性值（Smile 0.99、Beard 0.85 等），Decoder 再还原。图源：<a href="#ref-9">[9]</a>。</figcaption>
+</figure>
+
+每个属性只用一个值来记录。但一个属性更适合用**一个范围**来表示：以笑容为例，每张图对应笑容轴上的一个分布，而不是一个点。
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/vae-smile-point-vs-distribution.png" alt="四张图的笑容属性：单个值和概率分布">
+<figcaption>四张图的笑容属性。左列：用一个值表示；右列：用一个概率分布表示，笑容越明确，分布越窄。图源：<a href="#ref-9">[9]</a>。</figcaption>
+</figure>
+
+于是 Encoder 对每个属性输出一个分布（例如高斯分布）：
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/vae-attributes-distribution.png" alt="Encoder 对每个属性输出一个分布">
+<figcaption>VAE 的 Encoder 对每个属性输出一个分布，而不是一个值。图源：<a href="#ref-9">[9]</a>。</figcaption>
+</figure>
+
+解码时从这些分布中采样一组属性值，再交给 Decoder。同一组分布里采到的不同值都应该还原出相近的图像，这要求 Decoder 在分布覆盖的整个区域上都能正常工作，而不只是在几个孤立的点上。
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/vae-attributes-sample-decode.png" alt="从属性分布中采样两次，分别解码">
+<figcaption>从每个属性的分布中采样两次（黄色和红色），得到两组不同的属性值，解码出的图像都应接近原图。图源：<a href="#ref-9">[9]</a>。</figcaption>
+</figure>
+
+**普通 AutoEncoder 的 latent 实际长什么样** [[10]](#ref-10)。下图是普通 AutoEncoder 在 MNIST 上训练时某一个 latent 维度的分布（换一次训练，分布可能又不同）：
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/ae-latent-histogram.png" alt="AutoEncoder 某个 latent 维度的分布随训练的变化">
+<figcaption>右：这一维的取值随训练步数（横轴）的变化，训练初期大致以 0 为中心、负值偏多，之后越来越偏向负数。左：各个时刻的直方图，大部分取值挤在负数的一个小区域里，取值区间中留下大片空白。图源：<a href="#ref-10">[10]</a>。</figcaption>
+</figure>
+
+落在空白处的 latent code，Decoder 很可能重建出奇怪的结果。具体来说，想从这样的 latent 里采样生成，会遇到两个困难：一是**不知道该从哪里取值**，latent 不服从任何已知的分布，每一维的范围和中心都随训练而变；二是**取到的值很可能落在空白处**，即使在大致的范围里随便取一个，它也多半落在两团编码之间，Decoder 在那里从没受过训练。我们希望相似的输入编码到相近的位置，同时全部数据的编码连续地铺满整个空间：
+
+<figure class="sd-img">
+<img src="/deep-learning/assets/generative-models/latent-good-vs-bad.png" alt="两种二维 latent 分布的对比">
+<figcaption>MNIST 的二维 latent，颜色表示类别。左（Good）：各类紧挨在一起，整体连续地铺满一个圆形区域。右（Bad）：各类分散在不同方向，类与类之间有空白。图源：<a href="#ref-10">[10]</a>。</figcaption>
+</figure>
+
+所以 VAE 要同时做到两点：latent code 能重建输入（普通 AutoEncoder 已经做到），并且 latent 的分布服从一个先验，例如标准正态分布 $$\mathcal N(0, I)$$。VAE 为此做了两处改动，分别对应上面两个困难：Encoder 对每张图输出一个分布（后文记作 $$q_\phi(z \mid x)$$）而不是一个点，也就是前面笑容例子里的“范围”；训练时再加一项 KL 散度（衡量两个分布差多少的量，见[数学基础第 6.2 节](/deep-learning/math-foundation/#62-kl-散度)），把这些分布都拉向同一个先验。只有第一处改动还不够：Encoder 完全可以把各张图的分布放得彼此很远、方差压得很小，分布又退化成一个个孤立的点。两个要求互相拉扯：重建要求不同的图编码到不同的位置，否则 Decoder 分不清谁是谁；KL 项要求所有分布都靠近 $$\mathcal N(0, I)$$。权衡的结果是各张图的分布互相重叠，合起来铺满先验的高概率区域，空白被填上了。下图用一维的 latent 对比两者：
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 300" role="img" aria-label="AutoEncoder 和 VAE 的一维 latent 对比">
@@ -130,51 +174,7 @@ VAE 全称是 Variational AutoEncoder（变分自编码器），是针对普通 
 <figcaption>一维 latent 的示意，三种颜色是三类图像。上：AutoEncoder 的编码点之间有大片空白。下：VAE 的每个编码是一个高斯，KL 项让它们靠近先验、互相重叠。</figcaption>
 </figure>
 
-本节用两组更具体的例子说明 VAE 想要什么样的 latent。
-
-**用分布而不是单个值表示属性** [[9]](#ref-9)。一种“理想”的 latent code 能表示图片的核心属性，每个值对应一个属性，例如笑容（Smile）、肤色、性别、胡子、眼镜、发色，Decoder 再从这些属性值还原出图片：
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/vae-attributes-point.png" alt="AutoEncoder 把一张人脸编码成一组属性值，再解码还原">
-<figcaption>普通 AutoEncoder：Encoder 把人脸编码成一组固定的属性值（Smile 0.99、Beard 0.85 等），Decoder 再还原。图源：<a href="#ref-9">[9]</a>。</figcaption>
-</figure>
-
-每个属性只用一个值来记录。但一个属性更适合用**一个范围**来表示：以笑容为例，每张图对应笑容轴上的一个分布，而不是一个点。
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/vae-smile-point-vs-distribution.png" alt="四张图的笑容属性：单个值和概率分布">
-<figcaption>四张图的笑容属性。左列：用一个值表示；右列：用一个概率分布表示，笑容越明确，分布越窄。图源：<a href="#ref-9">[9]</a>。</figcaption>
-</figure>
-
-于是 Encoder 对每个属性输出一个分布（例如高斯分布）：
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/vae-attributes-distribution.png" alt="Encoder 对每个属性输出一个分布">
-<figcaption>VAE 的 Encoder 对每个属性输出一个分布，而不是一个值。图源：<a href="#ref-9">[9]</a>。</figcaption>
-</figure>
-
-解码时从这些分布中采样一组属性值，再交给 Decoder。同一组分布里采到的不同值都应该还原出相近的图像，这要求 Decoder 在分布覆盖的整个区域上都能正常工作，而不只是在几个孤立的点上。
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/vae-attributes-sample-decode.png" alt="从属性分布中采样两次，分别解码">
-<figcaption>从每个属性的分布中采样两次（黄色和红色），得到两组不同的属性值，解码出的图像都应接近原图。图源：<a href="#ref-9">[9]</a>。</figcaption>
-</figure>
-
-**普通 AutoEncoder 的 latent 实际长什么样** [[10]](#ref-10)。下图是普通 AutoEncoder 在 MNIST 上训练时某一个 latent 维度的分布（换一次训练，分布可能又不同）：
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/ae-latent-histogram.png" alt="AutoEncoder 某个 latent 维度的分布随训练的变化">
-<figcaption>右：这一维的取值随训练步数（横轴）的变化，训练初期大致以 0 为中心、负值偏多，之后越来越偏向负数。左：各个时刻的直方图，大部分取值挤在负数的一个小区域里，取值区间中留下大片空白。图源：<a href="#ref-10">[10]</a>。</figcaption>
-</figure>
-
-落在空白处的 latent code，Decoder 很可能重建出奇怪的结果。我们希望相似的输入编码到相近的位置，同时全部数据的编码连续地铺满整个空间：
-
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/latent-good-vs-bad.png" alt="两种二维 latent 分布的对比">
-<figcaption>MNIST 的二维 latent，颜色表示类别。左（Good）：各类紧挨在一起，整体连续地铺满一个圆形区域。右（Bad）：各类分散在不同方向，类与类之间有空白。图源：<a href="#ref-10">[10]</a>。</figcaption>
-</figure>
-
-所以 VAE 要同时做到两点：latent code 能重建输入（普通 AutoEncoder 已经做到），并且 latent 的分布服从一个先验，例如标准正态分布。做到后一点，就可以**从先验里采一个 $$z$$ 交给 Decoder，生成一张新的图**。换个角度看，VAE 的 Decoder 学到的是一个从标准正态分布到数据分布的映射：
+做到这一点，就可以**从先验里采一个 $$z$$ 交给 Decoder，生成一张新的图**。换个角度看，VAE 的 Decoder 学到的是一个从标准正态分布到数据分布的映射：
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/doersch-gaussian-to-ring.png" alt="一个确定的函数把二维高斯样本映射成圆环">
