@@ -1007,7 +1007,7 @@ Label Smoothing 出自 Szegedy et al. *Rethinking the Inception Architecture for
 
 还是上面的例子，设 pad 的 id 是 0，平滑后的分布是 $$y'=[0,\ 0.0167,\ 0.0167,\ 0.9,\ 0.0167,\ 0.0167,\ 0.0167,\ 0.0167]$$。
 
-平滑后的目标不再要求正确位置的概率为 1，相当于一种正则化（见[神经网络基础第 7.2 节](/deep-learning/nn-basics/#72-正则化l2-与-l1)）。原论文 [[1]](#ref-1) 的观察是：label smoothing 会让模型的 perplexity（见[LLM 基础第 2.2 节](/deep-learning/llm-basics/#22-训练目标交叉熵和困惑度)）变差（模型对预测更“不确定”），但翻译的准确率和 BLEU 分数更高。
+平滑后的目标不再要求正确位置的概率为 1，相当于一种正则化（见[神经网络基础第 7.2 节](/deep-learning/nn-basics/#72-正则化l2-与-l1)）。原论文 [[1]](#ref-1) 的观察是：label smoothing 会让模型的 perplexity（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-训练目标交叉熵和困惑度)）变差（模型对预测更“不确定”），但翻译的准确率和 BLEU 分数更高。
 
 ```python
 class LabelSmoothing(nn.Module):

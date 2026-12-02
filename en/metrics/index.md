@@ -671,7 +671,7 @@ def precision_recall(real, fake, k=3):
 
 ### 7.3 The trade-off between quality and diversity
 
-Many generative models have a knob that trades diversity for quality: the truncation trick of GANs (sampling only near the center of the latent distribution), the guidance strength of CFG in diffusion models (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg)), and the sampling temperature of language models (see [the LLM basics post, Section 5.3](/deep-learning/llm-basics/#53-温度)). Turn it in one direction and precision rises while recall falls. FID is lowest somewhere in the middle, and FID alone can only find that point; to see the whole trade-off, plot the precision-recall curve.
+Many generative models have a knob that trades diversity for quality: the truncation trick of GANs (sampling only near the center of the latent distribution), the guidance strength of CFG in diffusion models (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg)), and the sampling temperature of language models (see [the LLM basics post, Section 6.3](/deep-learning/llm-basics/#63-温度)). Turn it in one direction and precision rises while recall falls. FID is lowest somewhere in the middle, and FID alone can only find that point; to see the whole trade-off, plot the precision-recall curve.
 
 ## 8. Conditional generation: CLIP score
 

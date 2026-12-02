@@ -21,7 +21,7 @@ description: "Post-training from scratch: supervised fine-tuning (chat templates
 
 # 后训练实战：SFT 和 DPO
 
-预训练得到的模型（base model）只会续写文本。[LLM 基础第 7 节](/deep-learning/llm-basics/#7-从预训练模型到对话助手)介绍了把它变成对话助手的流程：先用示范数据做**监督微调**（SFT），再用偏好数据做 **RLHF** 或 **DPO**。那一节只给了公式，本文把这两步从零实现出来，并在一个小实验里看清楚每一步改变了模型的什么。
+预训练得到的模型（base model）只会续写文本。[LLM 基础第 8 节](/deep-learning/llm-basics/#8-从预训练模型到对话助手)介绍了把它变成对话助手的流程：先用示范数据做**监督微调**（SFT），再用偏好数据做 **RLHF** 或 **DPO**。那一节只给了公式，本文把这两步从零实现出来，并在一个小实验里看清楚每一步改变了模型的什么。
 
 | 阶段 | 数据 | 损失 | 模型学到什么 |
 |---|---|---|---|
@@ -48,7 +48,7 @@ description: "Post-training from scratch: supervised fine-tuning (chat templates
 
 ### 前置知识
 
-- **语言模型的训练目标**：预测下一个 token，损失是交叉熵（见[神经网络基础第 3.2 节](/deep-learning/nn-basics/#32-交叉熵与-one-hot)），生成时逐个 token 采样（见 [LLM 基础第 5 节](/deep-learning/llm-basics/#5-生成解码策略)）。
+- **语言模型的训练目标**：预测下一个 token，损失是交叉熵（见[神经网络基础第 3.2 节](/deep-learning/nn-basics/#32-交叉熵与-one-hot)），生成时逐个 token 采样（见 [LLM 基础第 6 节](/deep-learning/llm-basics/#6-生成解码策略)）。
 - **模型代码**：本文直接用[从 GPT-2 到 Llama 第 7 节](/deep-learning/gpt2-to-llama/#7-完整模型和真实权重)写好的 `Llama` 类，以及它的 KV Cache 生成。
 - **sigmoid 和 log-sigmoid**：$$\sigma(z) = 1/(1+e^{-z})$$ 把任意实数压到 (0, 1)。$$-\log\sigma(z)$$ 在 $$z$$ 很大时接近 0，在 $$z$$ 很负时接近 $$-z$$；PyTorch 里写 `-F.logsigmoid(z)`，比先算 sigmoid 再取对数数值更稳定。
 - **KL 散度**：衡量两个分布的差异（见[数学基础第 6.2 节](/deep-learning/math-foundation/#62-kl-散度)）。
@@ -366,7 +366,7 @@ def collate(examples, pad_id=toy.END):
     return X, Y
 ```
 
-右侧 padding 不需要额外的注意力掩码：因果掩码（见 [LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-因果掩码)）保证每个位置只看前面，后面补了什么都不影响它。左侧 padding 则不同，真实 token 会看到前面的 pad，需要显式的 attention mask，RoPE（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）的位置也要相应调整。推理时批量生成常用左侧 padding，本文的生成代码改为把长度相同的提示放进一个 batch，回避了这个问题。
+右侧 padding 不需要额外的注意力掩码：因果掩码（见 [LLM 基础第 5.2 节](/deep-learning/llm-basics/#52-因果掩码)）保证每个位置只看前面，后面补了什么都不影响它。左侧 padding 则不同，真实 token 会看到前面的 pad，需要显式的 attention mask，RoPE（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码)）的位置也要相应调整。推理时批量生成常用左侧 padding，本文的生成代码改为把长度相同的提示放进一个 batch，回避了这个问题。
 
 另一种做法是 **packing**：把多条样本首尾相接拼成固定长度的序列，没有 padding 浪费。这时要注意让注意力不跨越样本边界，或者至少保证每条样本的标签只在自己的回答上。数据量大、长度差异大时 packing 能明显提速，TRL 的 `SFTTrainer` 支持这个选项 [[3]](#ref-3)。
 
@@ -406,7 +406,7 @@ def train_sft(model, data, steps=600, B=64, lr=3e-4, seed=0):
 >
 > 1. **平均的分母是回答 token 的总数，而不是样本数。** `F.cross_entropy(..., ignore_index=-100)` 默认就这样算，长回答在损失里的权重更大。有的实现先对每条样本求平均再对样本求平均，两种都有人用，但梯度累积（见[大规模训练第 2.3 节](/deep-learning/large-scale-training/#23-梯度累积)）时要注意：几个小 batch 各自按自己的 token 数求平均再相加，和一个大 batch 的结果不同。
 > 2. **屏蔽的边界差一位是最常见的错误。** 标签已经错开一位，所以要屏蔽的是前 `len(prompt) - 1` 个标签；如果屏蔽了 `len(prompt)` 个，回答的第一个 token 就永远学不到。用上面那样的打印检查一遍。
-> 3. **分词要按“提示”和“提示 + 回答”分别做，再确认前者是后者的前缀。** BPE（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-bpe-的训练)）分词器可能把提示的最后一个字符和回答的第一个字符合并成一个 token，这时简单地按提示长度切分会错位。本文是字符级分词，不存在这个问题；用真实分词器时，TRL 会处理这一点。
+> 3. **分词要按“提示”和“提示 + 回答”分别做，再确认前者是后者的前缀。** BPE（见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-bpe-的训练)）分词器可能把提示的最后一个字符和回答的第一个字符合并成一个 token，这时简单地按提示长度切分会错位。本文是字符级分词，不存在这个问题；用真实分词器时，TRL 会处理这一点。
 > 4. **padding id 不能和 `ignore_index` 混淆。** 输入里的 pad 必须是合法的 token id（这里用 `<|end|>`），−100 只出现在标签里。
 
 ### 4.4 实验：SFT 前后
@@ -447,7 +447,7 @@ SFT 之后的模型已经会按格式回答，但还会算错。继续用 SFT �
 
 第一，SFT 只告诉模型“该说什么”，没有告诉它“不该说什么”。模型犯的错误集中在某些地方（实验里主要是加法的进位），而示范数据是事先写好的，并不针对这些错误。
 
-第二，示范数据和模型自己的输出分布不同。训练时模型看到的永远是标准答案的前缀，推理时却是自己生成的前缀，一旦前面错了一步，后面的状态在训练里从未出现过。这就是 teacher forcing 带来的 exposure bias（见 [LLM 基础第 2.3 节](/deep-learning/llm-basics/#23-并行训练一次前向算-t-个损失)，见[快速视频扩散篇第 6.1 节](/deep-learning/fast-video-diffusion/#61-问题exposure-bias)）。
+第二，示范数据和模型自己的输出分布不同。训练时模型看到的永远是标准答案的前缀，推理时却是自己生成的前缀，一旦前面错了一步，后面的状态在训练里从未出现过。这就是 teacher forcing 带来的 exposure bias（见 [LLM 基础第 3.3 节](/deep-learning/llm-basics/#33-并行训练一次前向算-t-个损失)，见[快速视频扩散篇第 6.1 节](/deep-learning/fast-video-diffusion/#61-问题exposure-bias)）。
 
 偏好数据的做法是让模型**自己**对同一个提示生成多个回答，再判断哪个更好。这样得到的差回答，恰好就是模型实际会犯的错误。
 
@@ -463,7 +463,7 @@ SFT 之后的模型已经会按格式回答，但还会算错。继续用 SFT �
 
 ### 5.3 代码：从模型自己的采样里构造
 
-对每个提示用温度 1 采样 $$k = 4$$ 个回答（见 [LLM 基础第 5.3 节](/deep-learning/llm-basics/#53-温度)），用检查函数分成对的和错的；如果两类都有，就取一个对的当 chosen、随机一个错的当 rejected。全对或全错的提示得不到偏好对：
+对每个提示用温度 1 采样 $$k = 4$$ 个回答（见 [LLM 基础第 6.3 节](/deep-learning/llm-basics/#63-温度)），用检查函数分成对的和错的；如果两类都有，就取一个对的当 chosen、随机一个错的当 rejected。全对或全错的提示得不到偏好对：
 
 ```python
 def make_pairs(model, n_prompts, k, seed, exclude, temperature=1.0):
@@ -517,7 +517,7 @@ chosen 和 rejected 只差一两个字符，这是可验证任务里偏好对的
 
 ### 6.1 RLHF 的目标
 
-RLHF（见 [LLM 基础第 7.3 节](/deep-learning/llm-basics/#73-rlhf用人的偏好继续优化)）先用偏好数据训练一个奖励模型 $$r(x, y)$$，再优化策略：
+RLHF（见 [LLM 基础第 8.3 节](/deep-learning/llm-basics/#83-rlhf用人的偏好继续优化)）先用偏好数据训练一个奖励模型 $$r(x, y)$$，再优化策略：
 
 <span id="eq-2"></span>
 

@@ -238,7 +238,7 @@ This table can be read as the roadmap of the whole generative models series: VAE
 
 ## 4. Autoregressive models: PixelRNN and PixelCNN
 
-Autoregressive models are the most direct explicit-density models: they use the chain rule to split the joint distribution of an image, and every factor is a classification problem, "given the previous pixels, predict the next pixel". This is exactly the same idea as how an LLM predicts the next token (see [the LLM basics post, Section 2.1](/deep-learning/llm-basics/#21-链式法则)).
+Autoregressive models are the most direct explicit-density models: they use the chain rule to split the joint distribution of an image, and every factor is a classification problem, "given the previous pixels, predict the next pixel". This is exactly the same idea as how an LLM predicts the next token (see [the LLM basics post, Section 3.1](/deep-learning/llm-basics/#31-链式法则)).
 
 ### 4.1 The chain rule: splitting the joint distribution into conditionals
 
@@ -309,7 +309,7 @@ PixelCNN [[3]](#ref-3) uses convolution instead (see [the neural network basics 
 
 Why two masks: the first layer looks directly at the input image, and if the center weight were not 0, the output would "peek" at the very pixel it is supposed to predict, so the first layer uses **mask A** (the center is also set to 0). After the first layer, the feature at every position contains only information about the pixels before it, so a later layer can look at the center position without leaking anything, and uses **mask B** (the center is kept).
 
-The key benefit of masked convolution is that **training can be parallel**: at training time the whole image is known, so one forward pass computes the conditional probabilities of all $$n$$ positions at once, and each position uses only the true pixels before it (this is the same idea as an LLM using a [causal mask](/deep-learning/llm-basics/#42-因果掩码) during training to compute the losses of all positions in one pass). But **generation is still serial**: the $$i$$-th pixel has to wait until all the earlier pixels have been sampled, so generating a 28×28 image still takes 784 forward passes [[1]](#ref-1).
+The key benefit of masked convolution is that **training can be parallel**: at training time the whole image is known, so one forward pass computes the conditional probabilities of all $$n$$ positions at once, and each position uses only the true pixels before it (this is the same idea as an LLM using a [causal mask](/deep-learning/llm-basics/#52-因果掩码) during training to compute the losses of all positions in one pass). But **generation is still serial**: the $$i$$-th pixel has to wait until all the earlier pixels have been sampled, so generating a 28×28 image still takes 784 forward passes [[1]](#ref-1).
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/pixelcnn-context-region.png" alt="PixelCNN: modeling dependencies over a context region with masked convolution">

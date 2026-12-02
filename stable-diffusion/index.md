@@ -189,7 +189,7 @@ SD 1.x 用的是 OpenAI CLIP ViT-L/14 的**文本部分**（结构见[ViT 和 CL
 
 ### 3.2 CLIP：为什么它的文本向量“懂画面”
 
-CLIP [[4]](#ref-4) 用约 4 亿对网络图文做对比学习：同一个 batch 里配对的图和文，向量要尽量相似；不配对的，要尽量不相似。对称对比损失、可学习温度（见[LLM 基础第 5.3 节](/deep-learning/llm-basics/#53-温度)）和代码见 [ViT 和 CLIP 篇第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)，文本编码器的结构见该篇[第 4.3 节](/deep-learning/vit-clip/#43-文本编码器)。
+CLIP [[4]](#ref-4) 用约 4 亿对网络图文做对比学习：同一个 batch 里配对的图和文，向量要尽量相似；不配对的，要尽量不相似。对称对比损失、可学习温度（见[LLM 基础第 6.3 节](/deep-learning/llm-basics/#63-温度)）和代码见 [ViT 和 CLIP 篇第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)，文本编码器的结构见该篇[第 4.3 节](/deep-learning/vit-clip/#43-文本编码器)。
 
 对 SD 来说只需要记住结论：这样训练出来的文本编码器，输出的向量带着“这段话对应什么样的画面”的信息，比只在纯文本上训练的语言模型更适合指导图像生成。SD 1.x 只借用 CLIP ViT-L/14 的**文本编码器**，冻结不训练；用的是全部 77 个位置的逐 token 输出，而不是对比训练时用的那个句子向量（[第 3.4 节](#34-clip-文本编码器保留全部-77-个向量)）。
 
@@ -206,7 +206,7 @@ attention_mask:   1    1     1     1    1     1      1      0      0  ...     0
 
 两个细节：
 
-- **一个词不一定是一个 token。** BPE（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-bpe-的训练)）会把不常见的词拆成几个子词，每个子词占一个位置，所以“75 个 token”不等于“75 个词”。
+- **一个词不一定是一个 token。** BPE（见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-bpe-的训练)）会把不常见的词拆成几个子词，每个子词占一个位置，所以“75 个 token”不等于“75 个词”。
 - **padding 和 `<EOS>` 用的是同一个 id 49407。** 这是 Hugging Face `CLIPTokenizer`（SD 1.x 用的就是它）的约定；OpenAI 官方的 `clip.tokenize` 用 0 补齐（见[ViT 和 CLIP 篇第 4.3 节](/deep-learning/vit-clip/#43-文本编码器)）。SD 1.x 训练时用的是 49407，而 U-Net 会看到 padding 位置的输出（见下面易错点 3），推理时要保持一致。只看 `input_ids` 分不清哪个是真正的结束符，要看 `attention_mask`。
 
 ### 3.4 CLIP 文本编码器：保留全部 77 个向量

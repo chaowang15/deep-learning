@@ -21,7 +21,7 @@ description: "Mixture of Experts for LLMs from scratch: router and top-k gating,
 
 # 混合专家模型 MoE
 
-[从 GPT-2 到 Llama](/deep-learning/gpt2-to-llama/) 讲的是**稠密**（dense）模型：每个 token 经过每一层时，都要用到这一层的全部参数。模型越大越强（[LLM 基础第 6 节](/deep-learning/llm-basics/#6-scaling-law模型和数据该多大)的 scaling law），但参数量翻倍，每个 token 的计算量也跟着翻倍。**混合专家模型**（mixture of experts，MoE）打破了这种绑定：把每层的 FFN 换成很多个并列的 FFN，称为**专家**（expert），每个 token 只由一个小的**路由网络**（router）挑出其中几个来算。
+[从 GPT-2 到 Llama](/deep-learning/gpt2-to-llama/) 讲的是**稠密**（dense）模型：每个 token 经过每一层时，都要用到这一层的全部参数。模型越大越强（[LLM 基础第 7 节](/deep-learning/llm-basics/#7-scaling-law模型和数据该多大)的 scaling law），但参数量翻倍，每个 token 的计算量也跟着翻倍。**混合专家模型**（mixture of experts，MoE）打破了这种绑定：把每层的 FFN 换成很多个并列的 FFN，称为**专家**（expert），每个 token 只由一个小的**路由网络**（router）挑出其中几个来算。
 
 | 模型 | 总参数 | 每个 token 激活的参数 | 专家数（每层） | 每个 token 用几个 |
 |---|---|---|---|---|
@@ -56,12 +56,12 @@ Mixtral 的参数是 Llama 3 8B 的近 6 倍，每个 token 的计算量却只�
 - **Llama 的整体结构**：每层是“注意力 + FFN”，都带残差和 RMSNorm，见[从 GPT-2 到 Llama 第 2 节](/deep-learning/gpt2-to-llama/#2-整体结构)。MoE 只替换其中的 FFN，注意力不变。
 - **SwiGLU**：Llama 的 FFN，$$W_{\text{down}}\big(\operatorname{silu}(W_{\text{gate}} x) \odot W_{\text{up}} x\big)$$，见[从 GPT-2 到 Llama 第 5 节](/deep-learning/gpt2-to-llama/#5-swiglu)。本文的每个专家就是一个 SwiGLU。
 - **softmax 和 logits**：见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-logits-与-softmax)。路由网络给每个专家打的分就是 logits。
-- **scaling law**：损失随参数量和数据量按幂律下降，见[LLM 基础第 6 节](/deep-learning/llm-basics/#6-scaling-law模型和数据该多大)。
+- **scaling law**：损失随参数量和数据量按幂律下降，见[LLM 基础第 7 节](/deep-learning/llm-basics/#7-scaling-law模型和数据该多大)。
 - **all-to-all 通信和专家并行**：多卡训练时把专家放在不同卡上，见[大规模训练第 3.1 节](/deep-learning/large-scale-training/#31-集合通信)和[第 7.4 节](/deep-learning/large-scale-training/#74-序列并行和上下文并行)。本文只在第 7 节用到。
 
 ### 参数多和计算少可以兼得
 
-稠密模型里，每个 token 都用到全部参数，所以“每个 token 的计算量”和“参数量”成正比：一次前向里每个参数大约做一次乘加，即每个 token 约 $$2 \times$$ 参数量次浮点运算（见 [LLM 基础第 4.4 节](/deep-learning/llm-basics/#44-参数量和计算量)）。想要更多参数（更多“知识”），就得付出成比例的算力。
+稠密模型里，每个 token 都用到全部参数，所以“每个 token 的计算量”和“参数量”成正比：一次前向里每个参数大约做一次乘加，即每个 token 约 $$2 \times$$ 参数量次浮点运算（见 [LLM 基础第 5.4 节](/deep-learning/llm-basics/#54-参数量和计算量)）。想要更多参数（更多“知识”），就得付出成比例的算力。
 
 一个 FFN 层的参数占了 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）的大约三分之二。MoE 的想法是**条件计算**（conditional computation）：把一个 FFN 换成 $$E$$ 个同样结构的 FFN，每个 token 只用其中 $$k$$ 个（通常 $$k = 1$$、2 或 8）。FFN 的参数变成原来的 $$E$$ 倍，每个 token 的 FFN 计算量只变成 $$k$$ 倍（把专家做小时甚至不变）。用哪 $$k$$ 个，由一个线性层组成的路由网络根据当前 token 的隐状态决定，不同 token 走不同的专家。
 
@@ -565,7 +565,7 @@ loss = loss + model.aux_loss()          # 所有层的辅助损失之和；balan
 
 ### 6.1 设置
 
-沿用[从 GPT-2 到 Llama 第 8 节](/deep-learning/gpt2-to-llama/#8-实验在-tiny-shakespeare-上从-gpt-2-逐项换成-llama)的设置：Tiny Shakespeare，词表 1024 的 BPE 分词（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-bpe-的训练)），6 层、$$d = 192$$、6 个头的 Llama（RMSNorm、RoPE、SwiGLU、无偏置），batch $$32 \times 128$$，AdamW（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-从-sgd-到-adamw)），学习率 $$10^{-3}$$，warmup（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-学习率调度)）50 步后余弦下降，训练 600 步，dropout（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-dropout)）0.2。每 100 步在整个验证集上算一次损失，并统计每层每个专家分到的分配比例。
+沿用[从 GPT-2 到 Llama 第 8 节](/deep-learning/gpt2-to-llama/#8-实验在-tiny-shakespeare-上从-gpt-2-逐项换成-llama)的设置：Tiny Shakespeare，词表 1024 的 BPE 分词（见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-bpe-的训练)），6 层、$$d = 192$$、6 个头的 Llama（RMSNorm、RoPE、SwiGLU、无偏置），batch $$32 \times 128$$，AdamW（见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-从-sgd-到-adamw)），学习率 $$10^{-3}$$，warmup（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-学习率调度)）50 步后余弦下降，训练 600 步，dropout（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-dropout)）0.2。每 100 步在整个验证集上算一次损失，并统计每层每个专家分到的分配比例。
 
 | 模型 | FFN | 总参数 | 激活参数 |
 |---|---|---|---|

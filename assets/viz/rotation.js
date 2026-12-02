@@ -1,4 +1,4 @@
-/* 旋转的可视化（3d-basics 第 3.1 节和第 4 节）。
+/* 旋转的可视化（3d-basics 第 4.1 节和第 5 节）。
    约定和文章、code/geom3d/rotations.py 完全一致：右手系，列向量 x' = R x；
    欧拉角 (yaw ψ, pitch θ, roll φ) 是 Z-Y-X 顺序，R = Rz(ψ) Ry(θ) Rx(φ)（内旋 Z→Y'→X''）；
    四元数 q = (w, x, y, z)，实部在前，Hamilton 乘法。

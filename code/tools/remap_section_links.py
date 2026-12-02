@@ -26,7 +26,10 @@ NUM = re.compile(r"^(\d+(?:\.\d+)*)\.?\s")
 
 def old_table(page):
     """Old page: heading id -> new section number."""
-    src = open(f"{old_site}/{page}/index.html", encoding="utf-8").read()
+    try:
+        src = open(f"{old_site}/{page}/index.html", encoding="utf-8").read()
+    except FileNotFoundError:
+        return {}
     table, h2 = {}, None
     for level, hid, inner in re.findall(r'<h([234])[^>]*\bid="([^"]+)"[^>]*>(.*?)</h\1>', src, re.S):
         text = html.unescape(re.sub(r"<[^>]+>", "", inner)).strip()

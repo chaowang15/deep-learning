@@ -126,13 +126,13 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **ViT** | Vision Transformer | 把图像切成 patch 当作 token 的 Transformer。 | [ViT 与 CLIP · 3. ViT](/deep-learning/vit-clip/#3-vit) |
 | **CLIP** | Contrastive Language–Image Pre-training | 用对比学习对齐图像和文本的双编码器模型。 | [ViT 与 CLIP · 4. CLIP](/deep-learning/vit-clip/#4-clip) |
 | **patch embedding** |  | 把图像切成小块并线性投影成 token。 | [ViT 与 CLIP · 3.2 Patch embedding](/deep-learning/vit-clip/#32-patch-embedding)<br>另见 [DiT · 4.1 Patchify](/deep-learning/dit/#41-patchify) |
-| **decoder-only** | decoder-only Transformer | 只有带因果掩码的解码器的 Transformer，GPT 系列的结构。 | [LLM 基础 · 4.1 从编码器-解码器到只有解码器](/deep-learning/llm-basics/#41-从编码器-解码器到只有解码器) |
-| **因果掩码** | causal mask | 让每个位置只能看到它之前的位置。 | [LLM 基础 · 4.2 因果掩码](/deep-learning/llm-basics/#42-因果掩码) |
-| **BPE** | byte pair encoding | 从字节或字符开始反复合并最常见相邻对的分词算法。 | [LLM 基础 · 3.2 BPE 的训练](/deep-learning/llm-basics/#32-bpe-的训练) |
-| **困惑度** | perplexity | 交叉熵的指数，可以理解为模型平均在几个 token 之间犹豫。 | [LLM 基础 · 2.2 训练目标：交叉熵和困惑度](/deep-learning/llm-basics/#22-训练目标交叉熵和困惑度) |
-| **温度** | temperature | 采样前把 logits 除以 T：T 越小越确定，越大越随机。 | [LLM 基础 · 5.3 温度](/deep-learning/llm-basics/#53-温度) |
-| **top-p** | nucleus sampling | 只在累积概率达到 p 的最小 token 集合里采样。 | [LLM 基础 · 5.4 top-k 和 top-p](/deep-learning/llm-basics/#54-top-k-和-top-p) |
-| **top-k** | top-k sampling | 只在概率最高的 k 个 token 里采样。 | [LLM 基础 · 5.4 top-k 和 top-p](/deep-learning/llm-basics/#54-top-k-和-top-p) |
+| **decoder-only** | decoder-only Transformer | 只有带因果掩码的解码器的 Transformer，GPT 系列的结构。 | [LLM 基础 · 5.1 从编码器-解码器到只有解码器](/deep-learning/llm-basics/#51-从编码器-解码器到只有解码器) |
+| **因果掩码** | causal mask | 让每个位置只能看到它之前的位置。 | [LLM 基础 · 5.2 因果掩码](/deep-learning/llm-basics/#52-因果掩码) |
+| **BPE** | byte pair encoding | 从字节或字符开始反复合并最常见相邻对的分词算法。 | [LLM 基础 · 4.2 BPE 的训练](/deep-learning/llm-basics/#42-bpe-的训练) |
+| **困惑度** | perplexity | 交叉熵的指数，可以理解为模型平均在几个 token 之间犹豫。 | [LLM 基础 · 3.2 训练目标：交叉熵和困惑度](/deep-learning/llm-basics/#32-训练目标交叉熵和困惑度) |
+| **温度** | temperature | 采样前把 logits 除以 T：T 越小越确定，越大越随机。 | [LLM 基础 · 6.3 温度](/deep-learning/llm-basics/#63-温度) |
+| **top-p** | nucleus sampling | 只在累积概率达到 p 的最小 token 集合里采样。 | [LLM 基础 · 6.4 top-k 和 top-p](/deep-learning/llm-basics/#64-top-k-和-top-p) |
+| **top-k** | top-k sampling | 只在概率最高的 k 个 token 里采样。 | [LLM 基础 · 6.4 top-k 和 top-p](/deep-learning/llm-basics/#64-top-k-和-top-p) |
 | **MoE** | mixture of experts | 把 FFN 换成多个专家，每个 token 由路由只选其中几个计算；参数多而每个 token 的计算少。 | [混合专家模型 MoE · 2. MoE 层](/deep-learning/moe/#2-moe-层) |
 | **负载均衡** | load balancing (MoE) | 让 MoE 的各个专家分到差不多的 token，常用辅助损失或选专家时的偏置。 | [混合专家模型 MoE · 3. 负载均衡](/deep-learning/moe/#3-负载均衡) |
 | **多模态 LLM** | multimodal LLM (MLLM), vision-language model | 能以图片和文字为输入、输出文字的 LLM，常见结构是视觉编码器 + 投影层 + LLM。 | [多模态 LLM · 背景](/deep-learning/llava/#背景) |
@@ -141,13 +141,13 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **视觉指令微调** | visual instruction tuning | 用带图片的指令对话数据微调多模态 LLM。 | [多模态 LLM · 5.2 第二阶段：视觉指令微调](/deep-learning/llava/#52-第二阶段视觉指令微调) |
 | **Q-Former** | Querying Transformer | BLIP-2 的接口模块：32 个可学习查询通过交叉注意力从图像特征中提取信息。 | [多模态 LLM · 8.2 BLIP-2：Q-Former 压缩，作为输入前缀](/deep-learning/llava/#82-blip-2q-former-压缩作为输入前缀) |
 | **Perceiver Resampler** |  | Flamingo 用固定数量的可学习查询把视觉特征压缩成 64 个向量的模块。 | [多模态 LLM · 8.1 Flamingo：交叉注意力插在 LLM 内部](/deep-learning/llava/#81-flamingo交叉注意力插在-llm-内部) |
-| **beam search** |  | 每步保留若干个得分最高的候选序列的解码方法。 | [LLM 基础 · 5.2 贪心和 beam search](/deep-learning/llm-basics/#52-贪心和-beam-search) |
-| **scaling law** |  | 损失随参数量、数据量、算力按幂律下降的经验规律。 | [LLM 基础 · 6.1 损失随规模按幂律下降](/deep-learning/llm-basics/#61-损失随规模按幂律下降) |
-| **Chinchilla** |  | 给定算力下参数量和训练 token 数的最优配比，约 1:20。 | [LLM 基础 · 6.2 Chinchilla：算力最优的配比](/deep-learning/llm-basics/#62-chinchilla算力最优的配比) |
-| **上下文学习** | in-context learning | 不更新参数，只在提示里给几个例子，模型就能完成新任务。 | [LLM 基础 · 7.1 上下文学习](/deep-learning/llm-basics/#71-上下文学习) |
-| **SFT** | supervised fine-tuning | 用示范对话继续训练预训练模型，损失和预训练相同，只在回答部分计算。 | [后训练实战 · 4. SFT](/deep-learning/sft-dpo/#4-sft)<br>另见 [LLM 基础 · 7.2 监督微调（SFT）](/deep-learning/llm-basics/#72-监督微调sft) |
-| **RLHF** | reinforcement learning from human feedback | 用人类偏好训练奖励模型，再用强化学习优化语言模型。 | [LLM 基础 · 7.3 RLHF：用人的偏好继续优化](/deep-learning/llm-basics/#73-rlhf用人的偏好继续优化)<br>另见 [后训练实战 · 6.1 RLHF 的目标](/deep-learning/sft-dpo/#61-rlhf-的目标) |
-| **DPO** | direct preference optimization | 不训练奖励模型，直接用偏好对优化语言模型：提高好回答、降低差回答相对参考模型的对数概率。 | [后训练实战 · 6. DPO 的推导](/deep-learning/sft-dpo/#6-dpo-的推导)<br>另见 [LLM 基础 · 7.4 DPO：不训练奖励模型](/deep-learning/llm-basics/#74-dpo不训练奖励模型) |
+| **beam search** |  | 每步保留若干个得分最高的候选序列的解码方法。 | [LLM 基础 · 6.2 贪心和 beam search](/deep-learning/llm-basics/#62-贪心和-beam-search) |
+| **scaling law** |  | 损失随参数量、数据量、算力按幂律下降的经验规律。 | [LLM 基础 · 7.1 损失随规模按幂律下降](/deep-learning/llm-basics/#71-损失随规模按幂律下降) |
+| **Chinchilla** |  | 给定算力下参数量和训练 token 数的最优配比，约 1:20。 | [LLM 基础 · 7.2 Chinchilla：算力最优的配比](/deep-learning/llm-basics/#72-chinchilla算力最优的配比) |
+| **上下文学习** | in-context learning | 不更新参数，只在提示里给几个例子，模型就能完成新任务。 | [LLM 基础 · 8.1 上下文学习](/deep-learning/llm-basics/#81-上下文学习) |
+| **SFT** | supervised fine-tuning | 用示范对话继续训练预训练模型，损失和预训练相同，只在回答部分计算。 | [后训练实战 · 4. SFT](/deep-learning/sft-dpo/#4-sft)<br>另见 [LLM 基础 · 8.2 监督微调（SFT）](/deep-learning/llm-basics/#82-监督微调sft) |
+| **RLHF** | reinforcement learning from human feedback | 用人类偏好训练奖励模型，再用强化学习优化语言模型。 | [LLM 基础 · 8.3 RLHF：用人的偏好继续优化](/deep-learning/llm-basics/#83-rlhf用人的偏好继续优化)<br>另见 [后训练实战 · 6.1 RLHF 的目标](/deep-learning/sft-dpo/#61-rlhf-的目标) |
+| **DPO** | direct preference optimization | 不训练奖励模型，直接用偏好对优化语言模型：提高好回答、降低差回答相对参考模型的对数概率。 | [后训练实战 · 6. DPO 的推导](/deep-learning/sft-dpo/#6-dpo-的推导)<br>另见 [LLM 基础 · 8.4 DPO：不训练奖励模型](/deep-learning/llm-basics/#84-dpo不训练奖励模型) |
 | **对话模板** | chat template | 把对话（角色和内容）转成模型输入序列的规则，用特殊 token 标出谁在说话、一轮在哪里结束。 | [后训练实战 · 3.1 特殊 token 和模板](/deep-learning/sft-dpo/#31-特殊-token-和模板) |
 | **偏好对** | preference pair | 同一个提示下一好（chosen）一差（rejected）的两个回答，偏好优化的训练数据。 | [后训练实战 · 5.2 偏好从哪来](/deep-learning/sft-dpo/#52-偏好从哪来) |
 | **on-policy** |  | 训练数据由当前模型自己生成；来自其他模型的数据叫 off-policy。 | [后训练实战 · 5.2 偏好从哪来](/deep-learning/sft-dpo/#52-偏好从哪来) |
@@ -156,7 +156,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **参考模型** | reference model | 偏好优化中冻结的 SFT 模型，策略的变化都相对它来衡量，并受 β 约束不偏离太远。 | [后训练实战 · 6.5 β 和参考模型](/deep-learning/sft-dpo/#65-β-和参考模型) |
 | **RFT** | rejection sampling fine-tuning | 从模型自己的采样里挑出好的（如答对的）回答，再用它们做 SFT。 | [后训练实战 · 8. 实验](/deep-learning/sft-dpo/#8-实验) |
 | **GRPO** | group relative policy optimization | 每个提示采样一组回答，用组内平均奖励作基线算优势，不需要价值模型的强化学习算法。 | [推理模型的强化学习 · 4. GRPO](/deep-learning/grpo/#4-grpo) |
-| **重要性采样** | importance sampling | 从另一个分布采样、按两个分布的概率之比加权来估计期望；也泛指把样本集中到贡献大的地方。 | [推理模型的强化学习 · 3.1 重要性比率和裁剪](/deep-learning/grpo/#31-重要性比率和裁剪)<br>另见 [NeRF · 5.3 和重要性采样的关系](/deep-learning/nerf/#53-和重要性采样的关系) |
+| **重要性采样** | importance sampling | 从另一个分布采样、按两个分布的概率之比加权来估计期望；也泛指把样本集中到贡献大的地方。 | [推理模型的强化学习 · 3.1 重要性比率和裁剪](/deep-learning/grpo/#31-重要性比率和裁剪)<br>另见 [NeRF · 6.3 和重要性采样的关系](/deep-learning/nerf/#63-和重要性采样的关系) |
 | **PPO** | proximal policy optimization | 裁剪重要性比率、让一批采样能安全地更新多次的策略梯度算法；RLHF 的标准选择。 | [推理模型的强化学习 · 3. PPO](/deep-learning/grpo/#3-ppo) |
 | **策略梯度** | policy gradient | 用对数导数技巧对“采样后打分”求梯度：按奖励（或优势）加权的 log 概率的梯度。 | [推理模型的强化学习 · 2. 策略梯度](/deep-learning/grpo/#2-策略梯度) |
 | **价值模型** | value model (critic) | PPO 中预测“从当前位置往后能拿多少奖励”的模型，用作每个 token 的基线。 | [推理模型的强化学习 · 3.2 价值模型和 KL 惩罚](/deep-learning/grpo/#32-价值模型和-kl-惩罚) |
@@ -164,7 +164,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **思维链** | chain of thought | 回答之前先写出的中间推理步骤；推理模型的回答里通常很长。 | [推理模型的强化学习 · 推理模型和可验证的奖励](/deep-learning/grpo/#推理模型和可验证的奖励)<br>另见 [推理模型的强化学习 · 7. 实验二：学会分步推理](/deep-learning/grpo/#7-实验二学会分步推理) |
 | **权重共享** | weight tying | 输入 embedding 和输出层用同一个矩阵。 | [GPT-2 从零实现 · 5.1 Embedding、权重共享和前向](/deep-learning/gpt2-from-scratch/#51-embedding权重共享和前向) |
 | **pre-LN** | pre-layer normalization | 归一化放在子层之前、残差流本身不归一化的 block 结构。 | [GPT-2 从零实现 · 4.2 Block：pre-LN 和残差流](/deep-learning/gpt2-from-scratch/#42-blockpre-ln-和残差流) |
-| **位置编码** | positional encoding | 给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。 | [Transformer · 3.2.2 位置编码](/deep-learning/transformer-study/#322-位置编码)<br>另见 [ViT 与 CLIP · 3.4 位置编码](/deep-learning/vit-clip/#34-位置编码)；[DiT · 4.2 二维 sin-cos 位置编码](/deep-learning/dit/#42-二维-sin-cos-位置编码)；[NeRF · 4. 位置编码](/deep-learning/nerf/#4-位置编码)；[从 GPT-2 到 Llama · 4. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码) |
+| **位置编码** | positional encoding | 给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。 | [Transformer · 3.2.2 位置编码](/deep-learning/transformer-study/#322-位置编码)<br>另见 [ViT 与 CLIP · 3.4 位置编码](/deep-learning/vit-clip/#34-位置编码)；[DiT · 4.2 二维 sin-cos 位置编码](/deep-learning/dit/#42-二维-sin-cos-位置编码)；[NeRF · 5. 位置编码](/deep-learning/nerf/#5-位置编码)；[从 GPT-2 到 Llama · 4. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码) |
 | **RoPE** | rotary position embedding | 按位置旋转 Q 和 K，让注意力分数只依赖相对位置。 | [从 GPT-2 到 Llama · 4. RoPE：旋转位置编码](/deep-learning/gpt2-to-llama/#4-rope旋转位置编码) |
 | **GQA** | grouped-query attention | 几个查询头共用一组 K、V，缩小 KV Cache。 | [从 GPT-2 到 Llama · 6.2 MHA、MQA、GQA](/deep-learning/gpt2-to-llama/#62-mhamqagqa)<br>另见 [高效推理 · 2.3 KV Cache 的显存，以及 MQA、GQA、MLA](/deep-learning/efficient-inference/#23-kv-cache-的显存以及-mqagqamla) |
 
@@ -172,17 +172,17 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 
 | 术语 | 英文 | 是什么 | 详细讲解 |
 |---|---|---|---|
-| **旋转矩阵** | rotation matrix | 行列式为 1 的正交矩阵；三列是旋转后的三根坐标轴。 | [三维基础 · 2.2 旋转矩阵](/deep-learning/3d-basics/#22-旋转矩阵) |
-| **齐次坐标** | homogeneous coordinates | 在坐标后补一个 1（方向补 0），把旋转加平移写成一个 4×4 矩阵乘法。 | [三维基础 · 2.3 刚体变换和齐次坐标](/deep-learning/3d-basics/#23-刚体变换和齐次坐标) |
-| **欧拉角** | Euler angles | 绕三根坐标轴依次转三个角；直观，但有 12 种约定和万向节锁。 | [三维基础 · 3.1 欧拉角](/deep-learning/3d-basics/#31-欧拉角) |
-| **万向节锁** | gimbal lock | 中间那个角到 ±90° 时，第一和第三个角转的是同一根轴，丢掉一个自由度。 | [三维基础 · 3.1 欧拉角](/deep-learning/3d-basics/#31-欧拉角) |
-| **轴角** | axis-angle | 单位转轴乘以转角得到的 3 维向量；指数映射把它变成旋转矩阵。 | [三维基础 · 3.2 轴角与旋转向量](/deep-learning/3d-basics/#32-轴角与旋转向量) |
-| **Rodrigues 公式** | Rodrigues' formula | 由转轴和转角直接写出旋转矩阵的公式，即反对称矩阵的矩阵指数。 | [三维基础 · 3.2 轴角与旋转向量](/deep-learning/3d-basics/#32-轴角与旋转向量) |
-| **四元数** | quaternion | 用半角的 cos 和 sin 组成的 4 维单位向量表示旋转；q 和 −q 是同一个旋转。 | [三维基础 · 3.3 四元数](/deep-learning/3d-basics/#33-四元数) |
-| **slerp** | spherical linear interpolation | 沿球面大圆、以恒定角速度在两个单位向量（或四元数）之间插值。 | [DDIM · 7.4 噪声空间插值](/deep-learning/ddim/#74-噪声空间插值)<br>另见 [三维基础 · 4. 旋转的插值](/deep-learning/3d-basics/#4-旋转的插值) |
-| **6D 旋转表示** | 6D rotation representation | 用旋转矩阵的前两列表示旋转、Gram-Schmidt 还原；连续，适合做网络输出。 | [三维基础 · 3.4 6D 表示和表示的连续性](/deep-learning/3d-basics/#34-6d-表示和表示的连续性) |
-| **相机内参** | camera intrinsics | 焦距和主点组成的矩阵 K，把相机坐标系里的点投到像素。 | [三维基础 · 5.1 针孔相机和内参](/deep-learning/3d-basics/#51-针孔相机和内参) |
-| **相机外参** | camera extrinsics | 相机在世界里的位置和朝向，写成世界到相机（或相机到世界）的刚体变换。 | [三维基础 · 5.2 外参](/deep-learning/3d-basics/#52-外参) |
+| **旋转矩阵** | rotation matrix | 行列式为 1 的正交矩阵；三列是旋转后的三根坐标轴。 | [三维基础 · 3.2 旋转矩阵](/deep-learning/3d-basics/#32-旋转矩阵) |
+| **齐次坐标** | homogeneous coordinates | 在坐标后补一个 1（方向补 0），把旋转加平移写成一个 4×4 矩阵乘法。 | [三维基础 · 3.3 刚体变换和齐次坐标](/deep-learning/3d-basics/#33-刚体变换和齐次坐标) |
+| **欧拉角** | Euler angles | 绕三根坐标轴依次转三个角；直观，但有 12 种约定和万向节锁。 | [三维基础 · 4.1 欧拉角](/deep-learning/3d-basics/#41-欧拉角) |
+| **万向节锁** | gimbal lock | 中间那个角到 ±90° 时，第一和第三个角转的是同一根轴，丢掉一个自由度。 | [三维基础 · 4.1 欧拉角](/deep-learning/3d-basics/#41-欧拉角) |
+| **轴角** | axis-angle | 单位转轴乘以转角得到的 3 维向量；指数映射把它变成旋转矩阵。 | [三维基础 · 4.2 轴角与旋转向量](/deep-learning/3d-basics/#42-轴角与旋转向量) |
+| **Rodrigues 公式** | Rodrigues' formula | 由转轴和转角直接写出旋转矩阵的公式，即反对称矩阵的矩阵指数。 | [三维基础 · 4.2 轴角与旋转向量](/deep-learning/3d-basics/#42-轴角与旋转向量) |
+| **四元数** | quaternion | 用半角的 cos 和 sin 组成的 4 维单位向量表示旋转；q 和 −q 是同一个旋转。 | [三维基础 · 4.3 四元数](/deep-learning/3d-basics/#43-四元数) |
+| **slerp** | spherical linear interpolation | 沿球面大圆、以恒定角速度在两个单位向量（或四元数）之间插值。 | [DDIM · 7.4 噪声空间插值](/deep-learning/ddim/#74-噪声空间插值)<br>另见 [三维基础 · 5. 旋转的插值](/deep-learning/3d-basics/#5-旋转的插值) |
+| **6D 旋转表示** | 6D rotation representation | 用旋转矩阵的前两列表示旋转、Gram-Schmidt 还原；连续，适合做网络输出。 | [三维基础 · 4.4 6D 表示和表示的连续性](/deep-learning/3d-basics/#44-6d-表示和表示的连续性) |
+| **相机内参** | camera intrinsics | 焦距和主点组成的矩阵 K，把相机坐标系里的点投到像素。 | [三维基础 · 6.1 针孔相机和内参](/deep-learning/3d-basics/#61-针孔相机和内参) |
+| **相机外参** | camera extrinsics | 相机在世界里的位置和朝向，写成世界到相机（或相机到世界）的刚体变换。 | [三维基础 · 6.2 外参](/deep-learning/3d-basics/#62-外参) |
 | **正向运动学** | forward kinematics (FK) | 由各关节相对父关节的局部变换，沿骨骼层级累乘出每个关节的全局变换：G_j = G_parent L_j。 | [三维动画基础 · 2.3 正向运动学](/deep-learning/3d-animation/#23-正向运动学) |
 | **绑定姿态** | bind pose (rest pose) | 网格和骨骼对齐、蒙皮关系建立时的姿态，通常是 T-pose 或 A-pose；这时所有蒙皮矩阵都是单位矩阵。 | [三维动画基础 · 2.4 绑定姿态和逆绑定矩阵](/deep-learning/3d-animation/#24-绑定姿态和逆绑定矩阵) |
 | **逆绑定矩阵** | inverse bind matrix | 绑定姿态下关节全局变换的逆，把模型空间的顶点变到关节的局部坐标；蒙皮矩阵 M_j = G_j B_j⁻¹。 | [三维动画基础 · 2.4 绑定姿态和逆绑定矩阵](/deep-learning/3d-animation/#24-绑定姿态和逆绑定矩阵) |
@@ -196,15 +196,15 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **FABRIK** | forward and backward reaching inverse kinematics | 交替从末端和根部沿连线放置关节位置的 IK 方法，快且稳定。 | [三维动画基础 · 9.4 FABRIK](/deep-learning/3d-animation/#94-fabrik) |
 | **retargeting** | motion retargeting | 把为一副骨骼做的动作搬到另一副骨长、绑定姿态或关节轴不同的骨骼上。 | [三维动画基础 · 10. Retargeting](/deep-learning/3d-animation/#10-retargeting) |
 | **BVH** | Biovision Hierarchy | 动作捕捉常用的文本格式：骨骼层级和偏移，加上每帧按声明顺序的欧拉角通道。 | [三维动画基础 · 11.1 BVH](/deep-learning/3d-animation/#111-bvh) |
-| **新视角合成** | novel view synthesis | 由一组已知相机位姿的照片，渲染出从没拍过的视角下的图像。 | [NeRF](/deep-learning/nerf/)<br>另见 [三维基础 · 三维视觉里的几何问题](/deep-learning/3d-basics/#三维视觉里的几何问题) |
-| **辐射场** | radiance field | 把空间位置和观察方向映射到密度和颜色的函数；NeRF 用 MLP 表示它。 | [NeRF · 2.1 输入和输出](/deep-learning/nerf/#21-输入和输出) |
-| **体渲染** | volume rendering | 沿射线按透射率和密度对颜色加权积分；离散后就是从前往后的 alpha 合成。 | [NeRF · 3. 体渲染](/deep-learning/nerf/#3-体渲染) |
-| **透射率** | transmittance | 光沿射线走到某处还没被挡住的概率，等于负的光学厚度的指数。 | [NeRF · 3.1 密度和透射率](/deep-learning/nerf/#31-密度和透射率) |
-| **alpha 合成** | alpha compositing | 按不透明度把半透明图层从前往后叠加：每层贡献 Tα c，透射率乘以 1−α。 | [NeRF · 3.4 权重和 alpha 合成](/deep-learning/nerf/#34-权重和-alpha-合成) |
-| **频谱偏置** | spectral bias | 梯度下降训练的网络先学低频、难学高频；直接输入坐标的 MLP 因此学不出细节。 | [NeRF · 4.1 MLP 学不到高频](/deep-learning/nerf/#41-mlp-学不到高频) |
-| **傅里叶特征** | Fourier features | 把坐标映射到多个频率的 sin、cos 再输入 MLP；NeRF 的位置编码是它的一种。 | [NeRF · 4.2 编码公式](/deep-learning/nerf/#42-编码公式) |
-| **分层采样** | stratified sampling | 把区间等分成若干段、每段随机取一个点，比纯随机采样方差小。 | [NeRF · 5.1 分层采样](/deep-learning/nerf/#51-分层采样) |
-| **逆变换采样** | inverse transform sampling | 把均匀随机数代入目标分布 CDF 的逆函数，得到服从该分布的样本。 | [NeRF · 5.2 粗到细：逆 CDF 采样](/deep-learning/nerf/#52-粗到细逆-cdf-采样) |
+| **新视角合成** | novel view synthesis | 由一组已知相机位姿的照片，渲染出从没拍过的视角下的图像。 | [NeRF](/deep-learning/nerf/)<br>另见 [三维基础 · 1.1 三维视觉里的几何问题](/deep-learning/3d-basics/#11-三维视觉里的几何问题) |
+| **辐射场** | radiance field | 把空间位置和观察方向映射到密度和颜色的函数；NeRF 用 MLP 表示它。 | [NeRF · 3.1 输入和输出](/deep-learning/nerf/#31-输入和输出) |
+| **体渲染** | volume rendering | 沿射线按透射率和密度对颜色加权积分；离散后就是从前往后的 alpha 合成。 | [NeRF · 4. 体渲染](/deep-learning/nerf/#4-体渲染) |
+| **透射率** | transmittance | 光沿射线走到某处还没被挡住的概率，等于负的光学厚度的指数。 | [NeRF · 4.1 密度和透射率](/deep-learning/nerf/#41-密度和透射率) |
+| **alpha 合成** | alpha compositing | 按不透明度把半透明图层从前往后叠加：每层贡献 Tα c，透射率乘以 1−α。 | [NeRF · 4.4 权重和 alpha 合成](/deep-learning/nerf/#44-权重和-alpha-合成) |
+| **频谱偏置** | spectral bias | 梯度下降训练的网络先学低频、难学高频；直接输入坐标的 MLP 因此学不出细节。 | [NeRF · 5.1 MLP 学不到高频](/deep-learning/nerf/#51-mlp-学不到高频) |
+| **傅里叶特征** | Fourier features | 把坐标映射到多个频率的 sin、cos 再输入 MLP；NeRF 的位置编码是它的一种。 | [NeRF · 5.2 编码公式](/deep-learning/nerf/#52-编码公式) |
+| **分层采样** | stratified sampling | 把区间等分成若干段、每段随机取一个点，比纯随机采样方差小。 | [NeRF · 6.1 分层采样](/deep-learning/nerf/#61-分层采样) |
+| **逆变换采样** | inverse transform sampling | 把均匀随机数代入目标分布 CDF 的逆函数，得到服从该分布的样本。 | [NeRF · 6.2 粗到细：逆 CDF 采样](/deep-learning/nerf/#62-粗到细逆-cdf-采样) |
 | **三线性插值** | trilinear interpolation | 用一个点所在格子的 8 个顶点的值按距离加权；格点上精确、处处连续，一个点只给 8 个顶点梯度。 | [显式与混合表示 · 2.1 三线性插值](/deep-learning/triplane/#21-三线性插值) |
 | **总变差正则** | total variation (TV) regularization | 惩罚网格上相邻格点的差，鼓励平滑、抑制噪声和漂浮物。 | [显式与混合表示 · 2.3 Plenoxels：没有神经网络的辐射场](/deep-learning/triplane/#23-plenoxels没有神经网络的辐射场) |
 | **多分辨率哈希编码** | multiresolution hash encoding | 多层几何增长的网格，细层格点经空间哈希共享一张固定大小的特征表，插值拼接后送入小 MLP（Instant-NGP）。 | [显式与混合表示 · 3. 多分辨率哈希编码（Instant-NGP）](/deep-learning/triplane/#3-多分辨率哈希编码instant-ngp) |

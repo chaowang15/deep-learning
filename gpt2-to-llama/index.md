@@ -21,7 +21,7 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 
 # 从 GPT-2 到 Llama：现代 LLM 的五处结构改动
 
-[GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)写出了 2019 年的 GPT-2。四年后 Meta 发布的 **Llama** [[1]](#ref-1) 成了开源 LLM 的标准结构：Llama 2、Llama 3 [[2]](#ref-2)，以及 Qwen、Mistral、SmolLM 等大多数开源模型，主体都是同一套设计。它和 GPT-2 一样是 decoder-only（见[LLM 基础第 4.1 节](/deep-learning/llm-basics/#41-从编码器-解码器到只有解码器)）Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)），一样是 pre-norm、残差流（见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)）、因果注意力、预测下一个 token，区别只在五个组件上：
+[GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)写出了 2019 年的 GPT-2。四年后 Meta 发布的 **Llama** [[1]](#ref-1) 成了开源 LLM 的标准结构：Llama 2、Llama 3 [[2]](#ref-2)，以及 Qwen、Mistral、SmolLM 等大多数开源模型，主体都是同一套设计。它和 GPT-2 一样是 decoder-only（见[LLM 基础第 5.1 节](/deep-learning/llm-basics/#51-从编码器-解码器到只有解码器)）Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)），一样是 pre-norm、残差流（见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-残差连接)）、因果注意力、预测下一个 token，区别只在五个组件上：
 
 | 组件 | GPT-2 | Llama | 主要为了什么 |
 |---|---|---|---|
@@ -59,7 +59,7 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 
 GPT-2 之后，GPT-3（2020）几乎没改结构，只是放大。改动来自之后几年各家模型的经验：PaLM（Google 2022 年的 5400 亿参数模型）用了 SwiGLU 和去掉偏置，GPT-NeoX 和 GPT-J（EleutherAI 的开源 GPT 复现）用了 RoPE，T5 和 Gopher（Google、DeepMind 的模型）用了 RMSNorm。Llama 1 的论文 [[1]](#ref-1) 把这些经过验证的改动集中到一起，并且公开了权重，此后这套结构就成了开源模型的默认选择。
 
-Llama 的另一个出发点是**推理成本**。Chinchilla（DeepMind 2022 年关于模型和数据配比的研究）的结论是“给定训练算力，模型参数和数据量应按约 1:20 分配”（[LLM 基础第 6 节](/deep-learning/llm-basics/#6-scaling-law模型和数据该多大)），但模型训练一次、要被调用无数次，小模型推理更便宜。Llama 因此用远超 Chinchilla 比例的数据训练较小的模型：7B 模型训练了 1 万亿 token，Llama 3 的 8B 模型训练了超过 15 万亿 token。推理成本成为主要矛盾之后，KV Cache 的大小就很重要（推理为什么受显存限制，见[高效推理篇的背景部分](/deep-learning/efficient-inference/#为什么-decode-卡在显存带宽上)），这是 GQA 出现的原因。
+Llama 的另一个出发点是**推理成本**。Chinchilla（DeepMind 2022 年关于模型和数据配比的研究）的结论是“给定训练算力，模型参数和数据量应按约 1:20 分配”（[LLM 基础第 7 节](/deep-learning/llm-basics/#7-scaling-law模型和数据该多大)），但模型训练一次、要被调用无数次，小模型推理更便宜。Llama 因此用远超 Chinchilla 比例的数据训练较小的模型：7B 模型训练了 1 万亿 token，Llama 3 的 8B 模型训练了超过 15 万亿 token。推理成本成为主要矛盾之后，KV Cache 的大小就很重要（推理为什么受显存限制，见[高效推理篇的背景部分](/deep-learning/efficient-inference/#为什么-decode-卡在显存带宽上)），这是 GQA 出现的原因。
 
 几代模型的配置：
 
@@ -551,7 +551,7 @@ v = v.repeat_interleave(rep, dim=1)
 
 - **去掉偏置。** 所有线性层都没有偏置，RMSNorm 也没有。偏置在大模型里作用很小：每个子层的输入都先经过归一化，输出又加回宽度上千的残差流，一个常数平移很容易被其他参数吸收。PaLM 报告去掉偏置让大模型训练更稳定，参数也少一点。
 - **输出层是否和 embedding 共享。** Llama 的 7B 及以上不共享（词表 128K 时，共享能省的参数只占总量的 6%，不共享更灵活）；SmolLM2 这类小模型仍然共享，因为 embedding 占小模型参数的比例很大（SmolLM2-135M 里约 21%）。
-- **词表变大。** Llama 1/2 用 32000 的 SentencePiece BPE（Google 的分词库，直接在原始文本上训练 BPE，不需要先按空格切词，见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-bpe-的训练)），Llama 3 换成 128256 的 tiktoken 式 BPE（tiktoken 见 [GPT-2 篇第 7.2 节](/deep-learning/gpt2-from-scratch/#72-分词用-gpt-2-自己的分词器)），同样的文本 token 数更少，多语言更好。
+- **词表变大。** Llama 1/2 用 32000 的 SentencePiece BPE（Google 的分词库，直接在原始文本上训练 BPE，不需要先按空格切词，见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-bpe-的训练)），Llama 3 换成 128256 的 tiktoken 式 BPE（tiktoken 见 [GPT-2 篇第 7.2 节](/deep-learning/gpt2-from-scratch/#72-分词用-gpt-2-自己的分词器)），同样的文本 token 数更少，多语言更好。
 - **上下文变长**：2048（Llama 1）、4096（Llama 2）、8192（Llama 3）、128K（Llama 3.1）。
 - **训练配方基本不变**：AdamW（[神经网络基础第 6 节](/deep-learning/nn-basics/#6-优化器与学习率)）$$(0.9, 0.95)$$、权重衰减 0.1、预热加余弦、梯度裁剪 1.0，和 [GPT-2 篇第 8.1 节](/deep-learning/gpt2-from-scratch/#81-训练配方)相同。
 
@@ -639,7 +639,7 @@ The Moon is a satellite of the Earth. It is a rocky body that orbits the Earth.
 The Moon is the only natural satellite of the Earth.
 ```
 
-温度（见[LLM 基础第 5.3 节](/deep-learning/llm-basics/#53-温度)）0.8、top-k（见[LLM 基础第 5.4 节](/deep-learning/llm-basics/#54-top-k-和-top-p)）50 的一条采样：
+温度（见[LLM 基础第 6.3 节](/deep-learning/llm-basics/#63-温度)）0.8、top-k（见[LLM 基础第 6.4 节](/deep-learning/llm-basics/#64-top-k-和-top-p)）50 的一条采样：
 
 ```
 Once upon a time, in a land far, far away, there was a magical place called the
@@ -732,7 +732,7 @@ GPT-2 和最后一行各用另一个随机种子重跑了一次，第 600 步分
 <details markdown="1">
 <summary>参考答案</summary>
 
-1. 归一化（RMSNorm）、位置信息（RoPE）、MLP（SwiGLU）、K/V 的头数（GQA）、偏置（全部去掉）。decoder-only、pre-norm、残差流、因果掩码（见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-因果掩码)）、预测下一个 token、训练配方都没有变。
+1. 归一化（RMSNorm）、位置信息（RoPE）、MLP（SwiGLU）、K/V 的头数（GQA）、偏置（全部去掉）。decoder-only、pre-norm、残差流、因果掩码（见[LLM 基础第 5.2 节](/deep-learning/llm-basics/#52-因果掩码)）、预测下一个 token、训练配方都没有变。
 2. RMSNorm 不减均值、没有偏置，只除以均方根再乘以 $$g$$。$$d$$ 个平方相加，bf16 的精度不够，误差会进入每一层的输入。
 3. 长度固定（表外的位置没有向量）；编码的是绝对位置，“相隔几个 token”这种相对关系要在每个位置分别学。
 4. $$\tilde q_m^\top \tilde k_n = (R_m q)^\top (R_n k) = q^\top R_m^\top R_n k = q^\top R_{n-m} k$$，用到 $$R_m^\top = R_{-m}$$ 和旋转角相加。

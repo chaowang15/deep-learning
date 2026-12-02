@@ -21,7 +21,7 @@ description: "Multimodal LLMs through LLaVA: why connect a vision encoder to an 
 
 # 多模态 LLM：LLaVA
 
-前面几篇的 LLM 只能读写文字。给它一张照片，问“图里的人在做什么”，它无从回答：它的输入只能是词表里的 token（见[LLM 基础第 3 节](/deep-learning/llm-basics/#3-分词把文本变成-token)）。**多模态 LLM**（multimodal LLM，MLLM，也叫视觉语言模型 vision-language model，VLM）就是让 LLM 也能“看”的模型：输入一张或多张图片加一段文字，输出文字。GPT-4V、Gemini、Claude、Qwen-VL 都属于这一类。
+前面几篇的 LLM 只能读写文字。给它一张照片，问“图里的人在做什么”，它无从回答：它的输入只能是词表里的 token（见[LLM 基础第 4 节](/deep-learning/llm-basics/#4-分词把文本变成-token)）。**多模态 LLM**（multimodal LLM，MLLM，也叫视觉语言模型 vision-language model，VLM）就是让 LLM 也能“看”的模型：输入一张或多张图片加一段文字，输出文字。GPT-4V、Gemini、Claude、Qwen-VL 都属于这一类。
 
 2023 年的 **LLaVA**（Large Language and Vision Assistant）[[1]](#ref-1) 给出了一个出乎意料地简单的做法：
 
@@ -51,7 +51,7 @@ description: "Multimodal LLMs through LLaVA: why connect a vision encoder to an 
 ### 前置知识
 
 - **ViT 和 CLIP**：ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）；CLIP 用对比学习训练一个图像编码器和一个文本编码器，让配对的图和文的向量靠近。见 [ViT 与 CLIP 篇](/deep-learning/vit-clip/)，特别是[第 3.2 节](/deep-learning/vit-clip/#32-patch-embedding)（patch embedding）和[第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)（对比损失）。
-- **decoder-only LLM**：输入一串 token 的向量，逐个预测下一个 token。见 [LLM 基础第 4 节](/deep-learning/llm-basics/#4-decoder-only-transformer)和[从 GPT-2 到 Llama 第 2 节](/deep-learning/gpt2-to-llama/#2-整体结构)。本文实验里的 LLM 就是那篇的小 Llama。
+- **decoder-only LLM**：输入一串 token 的向量，逐个预测下一个 token。见 [LLM 基础第 5 节](/deep-learning/llm-basics/#5-decoder-only-transformer)和[从 GPT-2 到 Llama 第 2 节](/deep-learning/gpt2-to-llama/#2-整体结构)。本文实验里的 LLM 就是那篇的小 Llama。
 - **词向量（embedding）**：LLM 的第一步是查表，把每个 token id 换成一个 $$d$$ 维向量，见[GPT-2 从零实现第 5.1 节](/deep-learning/gpt2-from-scratch/#51-embedding权重共享和前向)。LLM 后面的所有层只看这些向量，不看 id。这一点是 LLaVA 能成立的关键。
 - **SFT 和“只在回答上算损失”**：把对话格式的数据拿来继续训练，损失只算在回答部分，见 [SFT 和 DPO 篇第 4.1 节](/deep-learning/sft-dpo/#41-只在回答上算损失)。LLaVA 的第二阶段就是带图片的 SFT。
 
@@ -217,7 +217,7 @@ $$
 <figcaption>LLaVA 的结构。新加的只有投影层；视觉编码器始终冻结，LLM 在第一阶段冻结、第二阶段参与训练。</figcaption>
 </figure>
 
-训练目标是普通的下一个 token 预测（见[LLM 基础第 2.2 节](/deep-learning/llm-basics/#22-训练目标交叉熵和困惑度)），但只在回答的 token 上算损失：
+训练目标是普通的下一个 token 预测（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-训练目标交叉熵和困惑度)），但只在回答的 token 上算损失：
 
 <span id="eq-2"></span>
 

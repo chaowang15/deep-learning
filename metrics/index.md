@@ -658,7 +658,7 @@ def precision_recall(real, fake, k=3):
 
 ### 7.3 质量和多样性的权衡
 
-很多生成模型有一个旋钮，可以用多样性换质量：GAN 的截断技巧（只从 latent 分布的中心附近采样），扩散模型的 CFG（见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）的引导强度，语言模型的采样温度（见[LLM 基础第 5.3 节](/deep-learning/llm-basics/#53-温度)）。往一个方向拧，精确率上升、召回率下降。FID 在中间某处最低，单看 FID 只能找到这一点；画出精确率-召回率曲线，才能看到整个权衡。
+很多生成模型有一个旋钮，可以用多样性换质量：GAN 的截断技巧（只从 latent 分布的中心附近采样），扩散模型的 CFG（见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）的引导强度，语言模型的采样温度（见[LLM 基础第 6.3 节](/deep-learning/llm-basics/#63-温度)）。往一个方向拧，精确率上升、召回率下降。FID 在中间某处最低，单看 FID 只能找到这一点；画出精确率-召回率曲线，才能看到整个权衡。
 
 ## 8. 条件生成：CLIP score
 

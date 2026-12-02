@@ -1029,7 +1029,7 @@ The problem is that a one-hot target requires the probability at the correct pos
 
 Taking the example above again, with the id of pad being 0, the smoothed distribution is $$y'=[0,\ 0.0167,\ 0.0167,\ 0.9,\ 0.0167,\ 0.0167,\ 0.0167,\ 0.0167]$$.
 
-The smoothed target no longer requires the probability at the correct position to be 1, which amounts to a kind of regularization (see [the neural network basics post, Section 7.2](/deep-learning/en/nn-basics/#72-regularization-l2-and-l1)). The observation of the original paper [[1]](#ref-1) is that label smoothing makes the model's perplexity (see [the LLM basics post, Section 2.2](/deep-learning/llm-basics/#22-训练目标交叉熵和困惑度)) worse (the model is more "unsure" about its predictions), but the translation accuracy and the BLEU score are higher.
+The smoothed target no longer requires the probability at the correct position to be 1, which amounts to a kind of regularization (see [the neural network basics post, Section 7.2](/deep-learning/en/nn-basics/#72-regularization-l2-and-l1)). The observation of the original paper [[1]](#ref-1) is that label smoothing makes the model's perplexity (see [the LLM basics post, Section 3.2](/deep-learning/llm-basics/#32-训练目标交叉熵和困惑度)) worse (the model is more "unsure" about its predictions), but the translation accuracy and the BLEU score are higher.
 
 ```python
 class LabelSmoothing(nn.Module):

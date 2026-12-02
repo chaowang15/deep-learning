@@ -116,13 +116,13 @@
     - {term: "ViT", en: "Vision Transformer", gloss: "把图像切成 patch 当作 token 的 Transformer。", home: "/vit-clip/#sec-3"}
     - {term: "CLIP", en: "Contrastive Language–Image Pre-training", gloss: "用对比学习对齐图像和文本的双编码器模型。", home: "/vit-clip/#sec-4"}
     - {term: "patch embedding", en: "", aka: ["patchify", "Patchify"], gloss: "把图像切成小块并线性投影成 token。", home: "/vit-clip/#sec-3.2", also: ["/dit/#sec-4.1"]}
-    - {term: "decoder-only", en: "decoder-only Transformer", gloss: "只有带因果掩码的解码器的 Transformer，GPT 系列的结构。", home: "/llm-basics/#sec-4.1"}
-    - {term: "因果掩码", en: "causal mask", aka: ["causal mask"], gloss: "让每个位置只能看到它之前的位置。", home: "/llm-basics/#sec-4.2"}
-    - {term: "BPE", en: "byte pair encoding", gloss: "从字节或字符开始反复合并最常见相邻对的分词算法。", home: "/llm-basics/#sec-3.2"}
-    - {term: "困惑度", en: "perplexity", aka: ["perplexity"], gloss: "交叉熵的指数，可以理解为模型平均在几个 token 之间犹豫。", home: "/llm-basics/#sec-2.2"}
-    - {term: "温度", en: "temperature", aka: ["temperature"], skip: ["nn-basics", "vit-clip"], gloss: "采样前把 logits 除以 T：T 越小越确定，越大越随机。", home: "/llm-basics/#sec-5.3"}
-    - {term: "top-p", en: "nucleus sampling", aka: ["nucleus sampling"], gloss: "只在累积概率达到 p 的最小 token 集合里采样。", home: "/llm-basics/#sec-5.4"}
-    - {term: "top-k", en: "top-k sampling", skip: ["moe"], gloss: "只在概率最高的 k 个 token 里采样。", home: "/llm-basics/#sec-5.4"}
+    - {term: "decoder-only", en: "decoder-only Transformer", gloss: "只有带因果掩码的解码器的 Transformer，GPT 系列的结构。", home: "/llm-basics/#sec-5.1"}
+    - {term: "因果掩码", en: "causal mask", aka: ["causal mask"], gloss: "让每个位置只能看到它之前的位置。", home: "/llm-basics/#sec-5.2"}
+    - {term: "BPE", en: "byte pair encoding", gloss: "从字节或字符开始反复合并最常见相邻对的分词算法。", home: "/llm-basics/#sec-4.2"}
+    - {term: "困惑度", en: "perplexity", aka: ["perplexity"], gloss: "交叉熵的指数，可以理解为模型平均在几个 token 之间犹豫。", home: "/llm-basics/#sec-3.2"}
+    - {term: "温度", en: "temperature", aka: ["temperature"], skip: ["nn-basics", "vit-clip"], gloss: "采样前把 logits 除以 T：T 越小越确定，越大越随机。", home: "/llm-basics/#sec-6.3"}
+    - {term: "top-p", en: "nucleus sampling", aka: ["nucleus sampling"], gloss: "只在累积概率达到 p 的最小 token 集合里采样。", home: "/llm-basics/#sec-6.4"}
+    - {term: "top-k", en: "top-k sampling", skip: ["moe"], gloss: "只在概率最高的 k 个 token 里采样。", home: "/llm-basics/#sec-6.4"}
     - {term: "MoE", en: "mixture of experts", aka: ["混合专家"], gloss: "把 FFN 换成多个专家，每个 token 由路由只选其中几个计算；参数多而每个 token 的计算少。", home: "/moe/#sec-2"}
     - {term: "负载均衡", en: "load balancing (MoE)", gloss: "让 MoE 的各个专家分到差不多的 token，常用辅助损失或选专家时的偏置。", home: "/moe/#sec-3"}
     - {term: "多模态 LLM", en: "multimodal LLM (MLLM), vision-language model", aka: ["MLLM", "视觉语言模型"], gloss: "能以图片和文字为输入、输出文字的 LLM，常见结构是视觉编码器 + 投影层 + LLM。", home: "/llava/#背景"}
@@ -131,13 +131,13 @@
     - {term: "视觉指令微调", en: "visual instruction tuning", gloss: "用带图片的指令对话数据微调多模态 LLM。", home: "/llava/#sec-5.2"}
     - {term: "Q-Former", en: "Querying Transformer", gloss: "BLIP-2 的接口模块：32 个可学习查询通过交叉注意力从图像特征中提取信息。", home: "/llava/#sec-8.2"}
     - {term: "Perceiver Resampler", en: "", gloss: "Flamingo 用固定数量的可学习查询把视觉特征压缩成 64 个向量的模块。", home: "/llava/#sec-8.1"}
-    - {term: "beam search", en: "", gloss: "每步保留若干个得分最高的候选序列的解码方法。", home: "/llm-basics/#sec-5.2"}
-    - {term: "scaling law", en: "", gloss: "损失随参数量、数据量、算力按幂律下降的经验规律。", home: "/llm-basics/#sec-6.1"}
-    - {term: "Chinchilla", en: "", gloss: "给定算力下参数量和训练 token 数的最优配比，约 1:20。", home: "/llm-basics/#sec-6.2"}
-    - {term: "上下文学习", en: "in-context learning", aka: ["in-context learning", "few-shot"], gloss: "不更新参数，只在提示里给几个例子，模型就能完成新任务。", home: "/llm-basics/#sec-7.1"}
-    - {term: "SFT", en: "supervised fine-tuning", aka: ["监督微调"], gloss: "用示范对话继续训练预训练模型，损失和预训练相同，只在回答部分计算。", home: "/sft-dpo/#sec-4", also: ["/llm-basics/#sec-7.2"]}
-    - {term: "RLHF", en: "reinforcement learning from human feedback", gloss: "用人类偏好训练奖励模型，再用强化学习优化语言模型。", home: "/llm-basics/#sec-7.3", also: ["/sft-dpo/#sec-6.1"]}
-    - {term: "DPO", en: "direct preference optimization", gloss: "不训练奖励模型，直接用偏好对优化语言模型：提高好回答、降低差回答相对参考模型的对数概率。", home: "/sft-dpo/#sec-6", also: ["/llm-basics/#sec-7.4"]}
+    - {term: "beam search", en: "", gloss: "每步保留若干个得分最高的候选序列的解码方法。", home: "/llm-basics/#sec-6.2"}
+    - {term: "scaling law", en: "", gloss: "损失随参数量、数据量、算力按幂律下降的经验规律。", home: "/llm-basics/#sec-7.1"}
+    - {term: "Chinchilla", en: "", gloss: "给定算力下参数量和训练 token 数的最优配比，约 1:20。", home: "/llm-basics/#sec-7.2"}
+    - {term: "上下文学习", en: "in-context learning", aka: ["in-context learning", "few-shot"], gloss: "不更新参数，只在提示里给几个例子，模型就能完成新任务。", home: "/llm-basics/#sec-8.1"}
+    - {term: "SFT", en: "supervised fine-tuning", aka: ["监督微调"], gloss: "用示范对话继续训练预训练模型，损失和预训练相同，只在回答部分计算。", home: "/sft-dpo/#sec-4", also: ["/llm-basics/#sec-8.2"]}
+    - {term: "RLHF", en: "reinforcement learning from human feedback", gloss: "用人类偏好训练奖励模型，再用强化学习优化语言模型。", home: "/llm-basics/#sec-8.3", also: ["/sft-dpo/#sec-6.1"]}
+    - {term: "DPO", en: "direct preference optimization", gloss: "不训练奖励模型，直接用偏好对优化语言模型：提高好回答、降低差回答相对参考模型的对数概率。", home: "/sft-dpo/#sec-6", also: ["/llm-basics/#sec-8.4"]}
     - {term: "对话模板", en: "chat template", aka: ["chat template"], gloss: "把对话（角色和内容）转成模型输入序列的规则，用特殊 token 标出谁在说话、一轮在哪里结束。", home: "/sft-dpo/#sec-3.1"}
     - {term: "偏好对", en: "preference pair", aka: ["偏好数据"], gloss: "同一个提示下一好（chosen）一差（rejected）的两个回答，偏好优化的训练数据。", home: "/sft-dpo/#sec-5.2"}
     - {term: "on-policy", en: "", gloss: "训练数据由当前模型自己生成；来自其他模型的数据叫 off-policy。", home: "/sft-dpo/#sec-5.2"}
@@ -146,7 +146,7 @@
     - {term: "参考模型", en: "reference model", aka: ["reference model"], gloss: "偏好优化中冻结的 SFT 模型，策略的变化都相对它来衡量，并受 β 约束不偏离太远。", home: "/sft-dpo/#sec-6.5"}
     - {term: "RFT", en: "rejection sampling fine-tuning", aka: ["rejection sampling fine-tuning"], gloss: "从模型自己的采样里挑出好的（如答对的）回答，再用它们做 SFT。", home: "/sft-dpo/#sec-8"}
     - {term: "GRPO", en: "group relative policy optimization", gloss: "每个提示采样一组回答，用组内平均奖励作基线算优势，不需要价值模型的强化学习算法。", home: "/grpo/#sec-4"}
-    - {term: "重要性采样", en: "importance sampling", aka: ["importance sampling"], gloss: "从另一个分布采样、按两个分布的概率之比加权来估计期望；也泛指把样本集中到贡献大的地方。", home: "/grpo/#sec-3.1", also: ["/nerf/#sec-5.3"]}
+    - {term: "重要性采样", en: "importance sampling", aka: ["importance sampling"], gloss: "从另一个分布采样、按两个分布的概率之比加权来估计期望；也泛指把样本集中到贡献大的地方。", home: "/grpo/#sec-3.1", also: ["/nerf/#sec-6.3"]}
     - {term: "PPO", en: "proximal policy optimization", gloss: "裁剪重要性比率、让一批采样能安全地更新多次的策略梯度算法；RLHF 的标准选择。", home: "/grpo/#sec-3"}
     - {term: "策略梯度", en: "policy gradient", aka: ["REINFORCE", "policy gradient"], gloss: "用对数导数技巧对“采样后打分”求梯度：按奖励（或优势）加权的 log 概率的梯度。", home: "/grpo/#sec-2"}
     - {term: "价值模型", en: "value model (critic)", aka: ["critic"], skip: ["generative-models-2-gan"], gloss: "PPO 中预测“从当前位置往后能拿多少奖励”的模型，用作每个 token 的基线。", home: "/grpo/#sec-3.2"}
@@ -154,23 +154,23 @@
     - {term: "思维链", en: "chain of thought", aka: ["chain of thought", "chain-of-thought"], gloss: "回答之前先写出的中间推理步骤；推理模型的回答里通常很长。", home: "/grpo/#推理模型和可验证的奖励", also: ["/grpo/#sec-7"]}
     - {term: "权重共享", en: "weight tying", aka: ["weight tying"], skip: ["nn-basics"], gloss: "输入 embedding 和输出层用同一个矩阵。", home: "/gpt2-from-scratch/#sec-5.1"}
     - {term: "pre-LN", en: "pre-layer normalization", aka: ["pre-norm"], gloss: "归一化放在子层之前、残差流本身不归一化的 block 结构。", home: "/gpt2-from-scratch/#sec-4.2"}
-    - {term: "位置编码", en: "positional encoding", aka: ["positional encoding", "position embedding"], gloss: "给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。", home: "/transformer-study/#sec-3.2.2", skip: ["fast-video-diffusion", "muse-realtime-avatar"], also: ["/vit-clip/#sec-3.4", "/dit/#sec-4.2", "/nerf/#sec-4", "/gpt2-to-llama/#sec-4"]}
+    - {term: "位置编码", en: "positional encoding", aka: ["positional encoding", "position embedding"], gloss: "给每个位置加上一个和位置有关的向量，让本身不区分顺序的注意力知道 token 的先后；可以是固定的正弦编码，也可以是学出来的。", home: "/transformer-study/#sec-3.2.2", skip: ["fast-video-diffusion", "muse-realtime-avatar"], also: ["/vit-clip/#sec-3.4", "/dit/#sec-4.2", "/nerf/#sec-5", "/gpt2-to-llama/#sec-4"]}
     - {term: "RoPE", en: "rotary position embedding", gloss: "按位置旋转 Q 和 K，让注意力分数只依赖相对位置。", home: "/gpt2-to-llama/#sec-4"}
     - {term: "GQA", en: "grouped-query attention", aka: ["MQA"], gloss: "几个查询头共用一组 K、V，缩小 KV Cache。", home: "/gpt2-to-llama/#sec-6.2", also: ["/efficient-inference/#sec-2.3"], skip: ["llava"]}
 
 - group: "三维视觉"
   terms:
-    - {term: "旋转矩阵", en: "rotation matrix", aka: ["SO(3)"], skip: ["gpt2-to-llama"], gloss: "行列式为 1 的正交矩阵；三列是旋转后的三根坐标轴。", home: "/3d-basics/#sec-2.2"}
-    - {term: "齐次坐标", en: "homogeneous coordinates", gloss: "在坐标后补一个 1（方向补 0），把旋转加平移写成一个 4×4 矩阵乘法。", home: "/3d-basics/#sec-2.3"}
-    - {term: "欧拉角", en: "Euler angles", aka: ["yaw-pitch-roll"], gloss: "绕三根坐标轴依次转三个角；直观，但有 12 种约定和万向节锁。", home: "/3d-basics/#sec-3.1"}
-    - {term: "万向节锁", en: "gimbal lock", aka: ["gimbal lock"], gloss: "中间那个角到 ±90° 时，第一和第三个角转的是同一根轴，丢掉一个自由度。", home: "/3d-basics/#sec-3.1"}
-    - {term: "轴角", en: "axis-angle", aka: ["旋转向量", "axis-angle"], gloss: "单位转轴乘以转角得到的 3 维向量；指数映射把它变成旋转矩阵。", home: "/3d-basics/#sec-3.2"}
-    - {term: "Rodrigues 公式", en: "Rodrigues' formula", gloss: "由转轴和转角直接写出旋转矩阵的公式，即反对称矩阵的矩阵指数。", home: "/3d-basics/#sec-3.2"}
-    - {term: "四元数", en: "quaternion", aka: ["quaternion"], not_after: ["对偶"], gloss: "用半角的 cos 和 sin 组成的 4 维单位向量表示旋转；q 和 −q 是同一个旋转。", home: "/3d-basics/#sec-3.3"}
-    - {term: "slerp", en: "spherical linear interpolation", aka: ["球面插值"], gloss: "沿球面大圆、以恒定角速度在两个单位向量（或四元数）之间插值。", home: "/ddim/#sec-7.4", also: ["/3d-basics/#sec-4"]}
-    - {term: "6D 旋转表示", en: "6D rotation representation", aka: ["6D 表示"], gloss: "用旋转矩阵的前两列表示旋转、Gram-Schmidt 还原；连续，适合做网络输出。", home: "/3d-basics/#sec-3.4"}
-    - {term: "相机内参", en: "camera intrinsics", aka: ["内参"], gloss: "焦距和主点组成的矩阵 K，把相机坐标系里的点投到像素。", home: "/3d-basics/#sec-5.1"}
-    - {term: "相机外参", en: "camera extrinsics", aka: ["外参"], gloss: "相机在世界里的位置和朝向，写成世界到相机（或相机到世界）的刚体变换。", home: "/3d-basics/#sec-5.2"}
+    - {term: "旋转矩阵", en: "rotation matrix", aka: ["SO(3)"], skip: ["gpt2-to-llama"], gloss: "行列式为 1 的正交矩阵；三列是旋转后的三根坐标轴。", home: "/3d-basics/#sec-3.2"}
+    - {term: "齐次坐标", en: "homogeneous coordinates", gloss: "在坐标后补一个 1（方向补 0），把旋转加平移写成一个 4×4 矩阵乘法。", home: "/3d-basics/#sec-3.3"}
+    - {term: "欧拉角", en: "Euler angles", aka: ["yaw-pitch-roll"], gloss: "绕三根坐标轴依次转三个角；直观，但有 12 种约定和万向节锁。", home: "/3d-basics/#sec-4.1"}
+    - {term: "万向节锁", en: "gimbal lock", aka: ["gimbal lock"], gloss: "中间那个角到 ±90° 时，第一和第三个角转的是同一根轴，丢掉一个自由度。", home: "/3d-basics/#sec-4.1"}
+    - {term: "轴角", en: "axis-angle", aka: ["旋转向量", "axis-angle"], gloss: "单位转轴乘以转角得到的 3 维向量；指数映射把它变成旋转矩阵。", home: "/3d-basics/#sec-4.2"}
+    - {term: "Rodrigues 公式", en: "Rodrigues' formula", gloss: "由转轴和转角直接写出旋转矩阵的公式，即反对称矩阵的矩阵指数。", home: "/3d-basics/#sec-4.2"}
+    - {term: "四元数", en: "quaternion", aka: ["quaternion"], not_after: ["对偶"], gloss: "用半角的 cos 和 sin 组成的 4 维单位向量表示旋转；q 和 −q 是同一个旋转。", home: "/3d-basics/#sec-4.3"}
+    - {term: "slerp", en: "spherical linear interpolation", aka: ["球面插值"], gloss: "沿球面大圆、以恒定角速度在两个单位向量（或四元数）之间插值。", home: "/ddim/#sec-7.4", also: ["/3d-basics/#sec-5"]}
+    - {term: "6D 旋转表示", en: "6D rotation representation", aka: ["6D 表示"], gloss: "用旋转矩阵的前两列表示旋转、Gram-Schmidt 还原；连续，适合做网络输出。", home: "/3d-basics/#sec-4.4"}
+    - {term: "相机内参", en: "camera intrinsics", aka: ["内参"], gloss: "焦距和主点组成的矩阵 K，把相机坐标系里的点投到像素。", home: "/3d-basics/#sec-6.1"}
+    - {term: "相机外参", en: "camera extrinsics", aka: ["外参"], gloss: "相机在世界里的位置和朝向，写成世界到相机（或相机到世界）的刚体变换。", home: "/3d-basics/#sec-6.2"}
     - {term: "正向运动学", en: "forward kinematics (FK)", aka: ["FK", "forward kinematics"], gloss: "由各关节相对父关节的局部变换，沿骨骼层级累乘出每个关节的全局变换：G_j = G_parent L_j。", home: "/3d-animation/#sec-2.3"}
     - {term: "绑定姿态", en: "bind pose (rest pose)", aka: ["bind pose", "rest pose"], gloss: "网格和骨骼对齐、蒙皮关系建立时的姿态，通常是 T-pose 或 A-pose；这时所有蒙皮矩阵都是单位矩阵。", home: "/3d-animation/#sec-2.4"}
     - {term: "逆绑定矩阵", en: "inverse bind matrix", aka: ["inverse bind matrix"], gloss: "绑定姿态下关节全局变换的逆，把模型空间的顶点变到关节的局部坐标；蒙皮矩阵 M_j = G_j B_j⁻¹。", home: "/3d-animation/#sec-2.4"}
@@ -184,15 +184,15 @@
     - {term: "FABRIK", en: "forward and backward reaching inverse kinematics", gloss: "交替从末端和根部沿连线放置关节位置的 IK 方法，快且稳定。", home: "/3d-animation/#sec-9.4"}
     - {term: "retargeting", en: "motion retargeting", aka: ["Retargeting", "重定向"], gloss: "把为一副骨骼做的动作搬到另一副骨长、绑定姿态或关节轴不同的骨骼上。", home: "/3d-animation/#sec-10"}
     - {term: "BVH", en: "Biovision Hierarchy", gloss: "动作捕捉常用的文本格式：骨骼层级和偏移，加上每帧按声明顺序的欧拉角通道。", home: "/3d-animation/#sec-11.1"}
-    - {term: "新视角合成", en: "novel view synthesis", aka: ["novel view synthesis"], gloss: "由一组已知相机位姿的照片，渲染出从没拍过的视角下的图像。", home: "/nerf/", also: ["/3d-basics/#三维视觉里的几何问题"]}
-    - {term: "辐射场", en: "radiance field", aka: ["neural radiance field"], gloss: "把空间位置和观察方向映射到密度和颜色的函数；NeRF 用 MLP 表示它。", home: "/nerf/#sec-2.1"}
-    - {term: "体渲染", en: "volume rendering", aka: ["volume rendering"], gloss: "沿射线按透射率和密度对颜色加权积分；离散后就是从前往后的 alpha 合成。", home: "/nerf/#sec-3"}
-    - {term: "透射率", en: "transmittance", gloss: "光沿射线走到某处还没被挡住的概率，等于负的光学厚度的指数。", home: "/nerf/#sec-3.1"}
-    - {term: "alpha 合成", en: "alpha compositing", aka: ["alpha compositing", "alpha 混合"], gloss: "按不透明度把半透明图层从前往后叠加：每层贡献 Tα c，透射率乘以 1−α。", home: "/nerf/#sec-3.4"}
-    - {term: "频谱偏置", en: "spectral bias", aka: ["spectral bias"], gloss: "梯度下降训练的网络先学低频、难学高频；直接输入坐标的 MLP 因此学不出细节。", home: "/nerf/#sec-4.1"}
-    - {term: "傅里叶特征", en: "Fourier features", aka: ["Fourier features", "Fourier feature"], gloss: "把坐标映射到多个频率的 sin、cos 再输入 MLP；NeRF 的位置编码是它的一种。", home: "/nerf/#sec-4.2"}
-    - {term: "分层采样", en: "stratified sampling", aka: ["stratified sampling"], gloss: "把区间等分成若干段、每段随机取一个点，比纯随机采样方差小。", home: "/nerf/#sec-5.1"}
-    - {term: "逆变换采样", en: "inverse transform sampling", aka: ["逆 CDF 采样", "inverse transform sampling"], gloss: "把均匀随机数代入目标分布 CDF 的逆函数，得到服从该分布的样本。", home: "/nerf/#sec-5.2"}
+    - {term: "新视角合成", en: "novel view synthesis", aka: ["novel view synthesis"], gloss: "由一组已知相机位姿的照片，渲染出从没拍过的视角下的图像。", home: "/nerf/", also: ["/3d-basics/#sec-1.1"]}
+    - {term: "辐射场", en: "radiance field", aka: ["neural radiance field"], gloss: "把空间位置和观察方向映射到密度和颜色的函数；NeRF 用 MLP 表示它。", home: "/nerf/#sec-3.1"}
+    - {term: "体渲染", en: "volume rendering", aka: ["volume rendering"], gloss: "沿射线按透射率和密度对颜色加权积分；离散后就是从前往后的 alpha 合成。", home: "/nerf/#sec-4"}
+    - {term: "透射率", en: "transmittance", gloss: "光沿射线走到某处还没被挡住的概率，等于负的光学厚度的指数。", home: "/nerf/#sec-4.1"}
+    - {term: "alpha 合成", en: "alpha compositing", aka: ["alpha compositing", "alpha 混合"], gloss: "按不透明度把半透明图层从前往后叠加：每层贡献 Tα c，透射率乘以 1−α。", home: "/nerf/#sec-4.4"}
+    - {term: "频谱偏置", en: "spectral bias", aka: ["spectral bias"], gloss: "梯度下降训练的网络先学低频、难学高频；直接输入坐标的 MLP 因此学不出细节。", home: "/nerf/#sec-5.1"}
+    - {term: "傅里叶特征", en: "Fourier features", aka: ["Fourier features", "Fourier feature"], gloss: "把坐标映射到多个频率的 sin、cos 再输入 MLP；NeRF 的位置编码是它的一种。", home: "/nerf/#sec-5.2"}
+    - {term: "分层采样", en: "stratified sampling", aka: ["stratified sampling"], gloss: "把区间等分成若干段、每段随机取一个点，比纯随机采样方差小。", home: "/nerf/#sec-6.1"}
+    - {term: "逆变换采样", en: "inverse transform sampling", aka: ["逆 CDF 采样", "inverse transform sampling"], gloss: "把均匀随机数代入目标分布 CDF 的逆函数，得到服从该分布的样本。", home: "/nerf/#sec-6.2"}
     - {term: "三线性插值", en: "trilinear interpolation", aka: ["trilinear interpolation"], gloss: "用一个点所在格子的 8 个顶点的值按距离加权；格点上精确、处处连续，一个点只给 8 个顶点梯度。", home: "/triplane/#sec-2.1"}
     - {term: "总变差正则", en: "total variation (TV) regularization", aka: ["TV 正则", "total variation"], gloss: "惩罚网格上相邻格点的差，鼓励平滑、抑制噪声和漂浮物。", home: "/triplane/#sec-2.3"}
     - {term: "多分辨率哈希编码", en: "multiresolution hash encoding", aka: ["哈希编码", "哈希网格", "hash encoding", "hash grid"], gloss: "多层几何增长的网格，细层格点经空间哈希共享一张固定大小的特征表，插值拼接后送入小 MLP（Instant-NGP）。", home: "/triplane/#sec-3"}

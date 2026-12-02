@@ -77,7 +77,7 @@ description: "An overview of 3D asset generation, the first post of a series: wh
 - **CFG**：$$\hat\epsilon_u + w(\hat\epsilon_c - \hat\epsilon_u)$$，$$w = 1$$ 是普通的条件生成，见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)。论文写成 $$(1+\omega)\hat\epsilon_c - \omega\hat\epsilon_u$$ 时要换算成 $$w = 1 + \omega$$。
 - **前向 KL 和反向 KL**：反向 KL 会“锁定”一个峰（mode seeking），见[数学基础第 6.3 节](/deep-learning/math-foundation/#63-前向-kl-与反向-kl)。
 - **三维表示和可微渲染**：NeRF 和体渲染（[NeRF 篇](/deep-learning/nerf/)）、3D Gaussian Splatting（[3DGS 篇](/deep-learning/3dgs/)）、Triplane 和 LRM（[Triplane 篇第 5.6 节](/deep-learning/triplane/#56-前馈重建和生成里的-triplane)）。本文把它们都当作“一个可微的渲染器 $$g(\theta, c)$$”来用，不再重讲。
-- **相机**：内参、外参和球面上的相机位姿，见[三维基础篇第 5 节](/deep-learning/3d-basics/#5-相机模型)。
+- **相机**：内参、外参和球面上的相机位姿，见[三维基础篇第 6 节](/deep-learning/3d-basics/#6-相机模型)。
 - **LoRA**：VSD 用一个 LoRA 去拟合当前三维物体的渲染分布，见 [LoRA 篇](/deep-learning/lora/)。
 
 ## 1. 背景
@@ -444,7 +444,7 @@ DreamFusion 的缓解办法是**视角相关的提示词**：按随机相机的�
 
 ### 3.7 Magic3D：先粗后精
 
-DreamFusion 的质量受两点限制：Imagen 的基础模型只有 $$64 \times 64$$，NeRF 的体渲染在高分辨率下又很贵（每个像素要沿射线查询几十到几百次 MLP，见 [NeRF 篇第 9.3 节](/deep-learning/nerf/#93-nerf-的弱点和-3d-gaussian-splatting)）。Magic3D [[2]](#ref-2) 把优化分成两个阶段：
+DreamFusion 的质量受两点限制：Imagen 的基础模型只有 $$64 \times 64$$，NeRF 的体渲染在高分辨率下又很贵（每个像素要沿射线查询几十到几百次 MLP，见 [NeRF 篇第 10.3 节](/deep-learning/nerf/#103-nerf-的弱点和-3d-gaussian-splatting)）。Magic3D [[2]](#ref-2) 把优化分成两个阶段：
 
 1. **粗阶段**：用低分辨率的扩散先验（eDiff-I 的 $$64 \times 64$$ 基础模型）优化一个基于哈希网格的神经场（见 [Triplane 篇第 3 节](/deep-learning/triplane/#3-多分辨率哈希编码instant-ngp)），配合稀疏的占据结构加速，得到大致的形状和颜色。
 2. **精阶段**：把粗结果转成一个带贴图的 mesh（用可微的四面体网格表示 DMTet，从粗阶段的密度场初始化），改用光栅化渲染。光栅化比体渲染便宜得多，于是可以渲染到 $$512 \times 512$$，用高分辨率的 latent 扩散模型（Stable Diffusion）做 SDS。
@@ -685,7 +685,7 @@ CRM 的 CCM 和 Wonder3D 的法线图是同一类想法：在二维图像里多�
 
 **Vecset：一组不带坐标的向量。** 3DShape2VecSet [[18]](#ref-18) 从输入点云里用最远点采样取出 $$M$$ 个点作为查询，通过交叉注意力把整个形状编码成 $$M$$ 个 latent 向量（论文推荐 $$M = 512$$、每个向量 32 维）；解码时，空间中任意一点作为查询对这组 latent 做交叉注意力，输出这一点的 occupancy，再用 Marching Cubes 取出 mesh。latent 只是一个集合，向量本身不带空间坐标，所以这种表示紧凑、结构简单，生成模型就是一个不加位置编码（见[Transformer 篇第 3.2.2 节](/deep-learning/transformer-study/#322-位置编码)）的 Transformer。之后 [CLAY](https://arxiv.org/abs/2406.13897) 把 vecset 加 DiT 扩到 15 亿参数、在 52.7 万个物体上训练，[Hunyuan3D 2.0](https://arxiv.org/abs/2501.12202)、[TripoSG](https://arxiv.org/abs/2502.06608) 等开源模型沿用了这条路，token 数增加到几千个。它的局限是细节受 token 数限制，而且 latent 没有位置，难以做局部编辑。
 
-**稀疏体素：latent 挂在表面经过的体素上。** TRELLIS [[19]](#ref-19) 在 $$64^3$$ 的网格里只保留表面经过的体素（平均约 2 万个），每个体素挂一个 8 维的局部 latent，同一个 latent 可以解码成 3D 高斯、辐射场（见[NeRF 篇第 2.1 节](/deep-learning/nerf/#21-输入和输出)）或 mesh；生成分两步，先用一个 rectified flow 模型生成“哪些体素是活跃的”，再生成这些体素上的 latent。TRELLIS.2 [[20]](#ref-20) 换成了不依赖等值面场的 O-Voxel 表示，能处理开放曲面和非流形结构，几何和 PBR 材质都在稀疏体素里生成，$$1024^3$$ 的资产压缩成约 9600 个 token，三个阶段共约 40 亿参数，在 H100 上生成 $$512^3$$、$$1024^3$$、$$1536^3$$ 分别约 3 秒、17 秒、60 秒；它被 CVPR 2026 接收，并获得最佳学生论文。latent 带空间位置，分辨率高、可以局部编辑，代价是要多阶段生成。
+**稀疏体素：latent 挂在表面经过的体素上。** TRELLIS [[19]](#ref-19) 在 $$64^3$$ 的网格里只保留表面经过的体素（平均约 2 万个），每个体素挂一个 8 维的局部 latent，同一个 latent 可以解码成 3D 高斯、辐射场（见[NeRF 篇第 3.1 节](/deep-learning/nerf/#31-输入和输出)）或 mesh；生成分两步，先用一个 rectified flow 模型生成“哪些体素是活跃的”，再生成这些体素上的 latent。TRELLIS.2 [[20]](#ref-20) 换成了不依赖等值面场的 O-Voxel 表示，能处理开放曲面和非流形结构，几何和 PBR 材质都在稀疏体素里生成，$$1024^3$$ 的资产压缩成约 9600 个 token，三个阶段共约 40 亿参数，在 H100 上生成 $$512^3$$、$$1024^3$$、$$1536^3$$ 分别约 3 秒、17 秒、60 秒；它被 CVPR 2026 接收，并获得最佳学生论文。latent 带空间位置，分辨率高、可以局部编辑，代价是要多阶段生成。
 
 ### 6.3 纹理、自回归 mesh 和可用资产
 

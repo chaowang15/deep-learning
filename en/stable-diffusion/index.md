@@ -190,7 +190,7 @@ SD 1.x uses the **text part** of OpenAI CLIP ViT-L/14 (for its structure see [th
 
 ### 3.2 CLIP: why its text vectors "understand the picture"
 
-CLIP [[4]](#ref-4) does contrastive learning on about 400 million web image-text pairs: within a batch, the vectors of a matching image and text should be as similar as possible, and those of non-matching pairs as dissimilar as possible. For the symmetric contrastive loss, the learnable temperature (see [the LLM basics post, Section 5.3](/deep-learning/llm-basics/#53-温度)) and the code, see [the ViT and CLIP post, Section 4.4](/deep-learning/en/vit-clip/#44-the-symmetric-contrastive-loss-and-the-learnable-temperature); for the structure of the text encoder, see [Section 4.3](/deep-learning/en/vit-clip/#43-the-text-encoder) of the same post.
+CLIP [[4]](#ref-4) does contrastive learning on about 400 million web image-text pairs: within a batch, the vectors of a matching image and text should be as similar as possible, and those of non-matching pairs as dissimilar as possible. For the symmetric contrastive loss, the learnable temperature (see [the LLM basics post, Section 6.3](/deep-learning/llm-basics/#63-温度)) and the code, see [the ViT and CLIP post, Section 4.4](/deep-learning/en/vit-clip/#44-the-symmetric-contrastive-loss-and-the-learnable-temperature); for the structure of the text encoder, see [Section 4.3](/deep-learning/en/vit-clip/#43-the-text-encoder) of the same post.
 
 For SD you only need to remember the conclusion: a text encoder trained this way outputs vectors that carry information about "what picture this text describes", which makes them better at guiding image generation than a language model trained on text alone. SD 1.x borrows only the **text encoder** of CLIP ViT-L/14 and keeps it frozen; it uses the per-token outputs at all 77 positions, not the single sentence vector used in contrastive training ([Section 3.4](#34-the-clip-text-encoder-keeping-all-77-vectors)).
 
@@ -207,7 +207,7 @@ attention_mask:   1    1     1     1    1     1      1      0      0  ...     0
 
 Two details:
 
-- **A word is not necessarily one token.** BPE (see [the LLM basics post, Section 3.2](/deep-learning/llm-basics/#32-bpe-的训练)) splits rare words into several subwords, each taking one position, so "75 tokens" does not mean "75 words".
+- **A word is not necessarily one token.** BPE (see [the LLM basics post, Section 4.2](/deep-learning/llm-basics/#42-bpe-的训练)) splits rare words into several subwords, each taking one position, so "75 tokens" does not mean "75 words".
 - **Padding and `<EOS>` use the same id, 49407.** This is the convention of the Hugging Face `CLIPTokenizer` (which SD 1.x uses); OpenAI's official `clip.tokenize` pads with 0 (see [the ViT and CLIP post, Section 4.3](/deep-learning/en/vit-clip/#43-the-text-encoder)). SD 1.x was trained with 49407, and the U-Net does see the outputs at padding positions (see Pitfall 3 below), so inference must stay consistent with that. You cannot tell the real end token from `input_ids` alone; look at `attention_mask`.
 
 ### 3.4 The CLIP text encoder: keeping all 77 vectors

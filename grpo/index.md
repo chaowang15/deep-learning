@@ -54,7 +54,7 @@ description: "Reinforcement learning for reasoning LLMs from scratch: policy gra
 
 - **SFT、DPO 和实验世界**：本文的模型、对话模板、三种技能和判对错的函数都来自 [SFT 和 DPO 篇第 2 节](/deep-learning/sft-dpo/#2-实验世界和-base-model)，起点模型是那篇[第 8.2 节](/deep-learning/sft-dpo/#82-示范数据有错时dpo-能纠正学来的错误)在“示范有错”的数据上 SFT 得到的模型。
 - **序列对数概率**：一个回答的对数概率是每个 token 对数概率之和（见 [SFT 和 DPO 篇第 7.1 节](/deep-learning/sft-dpo/#71-序列对数概率)）。
-- **RLHF 的目标**：最大化奖励，同时用 KL 散度约束策略不要离参考模型太远（见 [SFT 和 DPO 篇第 6.1 节](/deep-learning/sft-dpo/#61-rlhf-的目标)；流程概览见 [LLM 基础第 7.3 节](/deep-learning/llm-basics/#73-rlhf用人的偏好继续优化)）。
+- **RLHF 的目标**：最大化奖励，同时用 KL 散度约束策略不要离参考模型太远（见 [SFT 和 DPO 篇第 6.1 节](/deep-learning/sft-dpo/#61-rlhf-的目标)；流程概览见 [LLM 基础第 8.3 节](/deep-learning/llm-basics/#83-rlhf用人的偏好继续优化)）。
 - **期望和采样估计**：期望可以用样本平均近似（见[数学基础第 3.4 节](/deep-learning/math-foundation/#34-蒙特卡洛估计)）。
 
 ### 推理模型和可验证的奖励
@@ -266,7 +266,7 @@ $$
 
 ## 3. PPO
 
-PPO [[3]](#ref-3) 是 RLHF（见 [LLM 基础第 7.3 节](/deep-learning/llm-basics/#73-rlhf用人的偏好继续优化)）里用的强化学习算法。它是一种 actor-critic 方法：用一个**价值模型**（critic）估计基线，这一做法来自更早的 actor-critic 算法（如 A2C、TRPO），并不是 PPO 提出的；PPO 自己的贡献是**裁剪**，让一批采样可以安全地用来更新好几次。GRPO 保留裁剪，去掉价值模型。
+PPO [[3]](#ref-3) 是 RLHF（见 [LLM 基础第 8.3 节](/deep-learning/llm-basics/#83-rlhf用人的偏好继续优化)）里用的强化学习算法。它是一种 actor-critic 方法：用一个**价值模型**（critic）估计基线，这一做法来自更早的 actor-critic 算法（如 A2C、TRPO），并不是 PPO 提出的；PPO 自己的贡献是**裁剪**，让一批采样可以安全地用来更新好几次。GRPO 保留裁剪，去掉价值模型。
 
 ### 3.1 重要性比率和裁剪
 
@@ -419,7 +419,7 @@ def correct_reward(kind, args, ans, reply, ended):
     return float(ended and toy.is_correct(kind, args, ans, reply))
 ```
 
-采样温度（见[LLM 基础第 5.3 节](/deep-learning/llm-basics/#53-温度)）用 1：温度太低时一组里的回答几乎一样，组内没有差别，也就没有信号。
+采样温度（见[LLM 基础第 6.3 节](/deep-learning/llm-basics/#63-温度)）用 1：温度太低时一组里的回答几乎一样，组内没有差别，也就没有信号。
 
 ### 5.2 组内优势
 

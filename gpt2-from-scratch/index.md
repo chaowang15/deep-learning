@@ -47,7 +47,7 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 
 ### 前置知识
 
-- **LLM 的基本概念**：下一个 token 预测、输入和目标错开一位、BPE、因果掩码、pre-LN、权重共享、参数量估算、解码策略。见 [LLM 基础](/deep-learning/llm-basics/)，特别是[第 2 节](/deep-learning/llm-basics/#2-语言模型预测下一个-token)和[第 4 节](/deep-learning/llm-basics/#4-decoder-only-transformer)。
+- **LLM 的基本概念**：下一个 token 预测、输入和目标错开一位、BPE、因果掩码、pre-LN、权重共享、参数量估算、解码策略。见 [LLM 基础](/deep-learning/llm-basics/)，特别是[第 3 节](/deep-learning/llm-basics/#3-语言模型预测下一个-token)和[第 5 节](/deep-learning/llm-basics/#5-decoder-only-transformer)。
 - **多头注意力的计算细节**：Q、K、V 的投影、分头、缩放点积、拼接。见 [Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)、[第 3.5 节](/deep-learning/transformer-study/#35-多头注意力)。
 - **LayerNorm、残差连接、初始化、AdamW 和学习率调度**：见 [神经网络基础](/deep-learning/nn-basics/)第 [5](/deep-learning/nn-basics/#5-参数初始化)、[6](/deep-learning/nn-basics/#6-优化器与学习率)、[9](/deep-learning/nn-basics/#9-残差连接)、[10](/deep-learning/nn-basics/#10-归一化) 节。
 
@@ -353,7 +353,7 @@ n = sum(p.numel() for p in model.parameters())   # 共享的张量只算一次
 print(f"{n:,}")                                   # 124,439,808
 ```
 
-和 [LLM 基础第 4.4 节](/deep-learning/llm-basics/#44-参数量和计算量)手算的结果完全一致。其中 token embedding 占 3860 万（31%），12 个 block 占 8505 万。`model.parameters()` 对共享的张量只返回一次；如果手动把 `wte.weight` 和 `lm_head.weight` 分开相加，会多算 3860 万，得到 1.63 亿。
+和 [LLM 基础第 5.4 节](/deep-learning/llm-basics/#54-参数量和计算量)手算的结果完全一致。其中 token embedding 占 3860 万（31%），12 个 block 占 8505 万。`model.parameters()` 对共享的张量只返回一次；如果手动把 `wte.weight` 和 `lm_head.weight` 分开相加，会多算 3860 万，得到 1.63 亿。
 
 > **易错点**
 >
@@ -466,7 +466,7 @@ FineWeb-Edu [[7]](#ref-7) 的做法是：先用 Llama-3-70B 给约 45 万个网�
 
 ### 7.2 分词：用 GPT-2 自己的分词器
 
-GPT-2 的分词器是字节级 BPE（原理和代码见 [LLM 基础第 3 节](/deep-learning/llm-basics/#3-分词把文本变成-token)），词表 50257 = 256 个字节 + 50000 次合并 + 1 个特殊 token `<|endoftext|>`（id 50256）。要加载官方权重或者和官方模型比较，必须用同一个分词器。OpenAI 的 `tiktoken` 库提供了它：
+GPT-2 的分词器是字节级 BPE（原理和代码见 [LLM 基础第 4 节](/deep-learning/llm-basics/#4-分词把文本变成-token)），词表 50257 = 256 个字节 + 50000 次合并 + 1 个特殊 token `<|endoftext|>`（id 50256）。要加载官方权重或者和官方模型比较，必须用同一个分词器。OpenAI 的 `tiktoken` 库提供了它：
 
 ```python
 import tiktoken
@@ -518,7 +518,7 @@ for toks in pool.imap(tokenize_doc, dataset):          # 多进程分词
 3. **分片。** 每片 1 亿 token（200 MB），训练时一次只把一片读进内存，换片时再读下一片。
 4. **验证集和训练集不重叠。** FineWeb-Edu 的文档本身是打乱过的，第 0 片当验证集即可。Tiny Shakespeare 是一整部剧本，按位置切：前 90% 的字符训练，后 10% 验证。自己的 BPE 也只在训练部分上训练，验证集对分词器同样是没见过的文本。
 
-最后写一个 `meta.json`，记录分词器、词表大小、`<|endoftext|>` 的 id 和每个分片的 token 数，训练脚本读它来设置 `vocab_size`。Tiny Shakespeare 用 BPE-1024 分词后的结果：训练 411,158 个 token，验证 49,416 个 token；和 [LLM 基础第 8 节](/deep-learning/llm-basics/#8-实验tiny-shakespeare-上的分词和-n-gram-语言模型)用的是同一份分词。
+最后写一个 `meta.json`，记录分词器、词表大小、`<|endoftext|>` 的 id 和每个分片的 token 数，训练脚本读它来设置 `vocab_size`。Tiny Shakespeare 用 BPE-1024 分词后的结果：训练 411,158 个 token，验证 49,416 个 token；和 [LLM 基础第 9 节](/deep-learning/llm-basics/#9-实验tiny-shakespeare-上的分词和-n-gram-语言模型)用的是同一份分词。
 
 ### 7.4 DataLoader：每一步取出一个 batch
 
@@ -728,7 +728,7 @@ def generate(self, idx, max_new_tokens, temperature=1.0, top_k=None, top_p=None)
     return idx
 ```
 
-各个解码策略的含义见 [LLM 基础第 5 节](/deep-learning/llm-basics/#5-生成解码策略)。这个实现每步都把整段前文重新算一遍，生成 $$n$$ 个 token 的计算量是 $$O(n^2)$$ 次 token 前向；实际系统用 KV Cache 把前文的 K、V 存起来，每步只算新 token，实现见[从 GPT-2 到 Llama 第 6.1 节](/deep-learning/gpt2-to-llama/#61-kv-cache生成时不重复计算)。
+各个解码策略的含义见 [LLM 基础第 6 节](/deep-learning/llm-basics/#6-生成解码策略)。这个实现每步都把整段前文重新算一遍，生成 $$n$$ 个 token 的计算量是 $$O(n^2)$$ 次 token 前向；实际系统用 KV Cache 把前文的 K、V 存起来，每步只算新 token，实现见[从 GPT-2 到 Llama 第 6.1 节](/deep-learning/gpt2-to-llama/#61-kv-cache生成时不重复计算)。
 
 ## 10. 加载官方权重
 
@@ -787,7 +787,7 @@ logits 逐位相同，说明结构、模块顺序、GELU 的近似形式、Layer
 
 ### 11.1 设置
 
-数据的准备方法见[第 7 节](#7-数据从原始文本到训练-batch)，数据和分词器与 [LLM 基础第 8 节](/deep-learning/llm-basics/#8-实验tiny-shakespeare-上的分词和-n-gram-语言模型)完全相同：Tiny Shakespeare，前 90% 训练（41.1 万个 token）、后 10% 验证（4.9 万个 token），自己训练的字节级 BPE，词表 1024。模型就是上面的 `GPT` 类，只换一个小配置：
+数据的准备方法见[第 7 节](#7-数据从原始文本到训练-batch)，数据和分词器与 [LLM 基础第 9 节](/deep-learning/llm-basics/#9-实验tiny-shakespeare-上的分词和-n-gram-语言模型)完全相同：Tiny Shakespeare，前 90% 训练（41.1 万个 token）、后 10% 验证（4.9 万个 token），自己训练的字节级 BPE，词表 1024。模型就是上面的 `GPT` 类，只换一个小配置：
 
 | $$L$$ | $$h$$ | $$d$$ | $$T_{\max}$$ | 参数量 | batch | 步数 | dropout |
 |---|---|---|---|---|---|---|---|
@@ -802,7 +802,7 @@ logits 逐位相同，说明结构、模块顺序、GELU 的近似形式、Layer
 | 模型 | 参数量 | 验证集损失（nats / token） | 验证集 bpc |
 |---|---|---|---|
 | 均匀分布（$$\ln 1024$$） | 0 | 6.93 | 4.44 |
-| 最好的 n-gram（BPE 2-gram，[LLM 基础第 8.2 节](/deep-learning/llm-basics/#82-n-gram-语言模型)） | 计数表 | | 2.63 |
+| 最好的 n-gram（BPE 2-gram，[LLM 基础第 9.2 节](/deep-learning/llm-basics/#92-n-gram-语言模型)） | 计数表 | | 2.63 |
 | **小 GPT，2000 步** | 289 万 | **3.44** | **2.20** |
 
 用[第 8.2 节](#82-完整的训练循环)的完整脚本 `train_gpt2.py --preset tiny --random_windows` 重跑一遍，第 2000 步的验证损失是 3.437（2.20 bpc），和上表一致。这次运行在第 1040 步左右被意外中断，用 `--resume` 从第 1000 步的 checkpoint 接着训练：续训后第 1000 步的验证损失和中断前完全相同（3.6537），之后正常下降。
@@ -813,7 +813,7 @@ logits 逐位相同，说明结构、模块顺序、GELU 的近似形式、Layer
 
 从 “ROMEO:\n” 开始生成 150 个 token（截取开头）：
 
-**温度**（见[LLM 基础第 5.3 节](/deep-learning/llm-basics/#53-温度)）**0.8：**
+**温度**（见[LLM 基础第 6.3 节](/deep-learning/llm-basics/#63-温度)）**0.8：**
 
 ```
 ROMEO:
@@ -828,7 +828,7 @@ Sir, I will contraw thy servant!
 Are you a gentlemen, I am a power,
 ```
 
-**温度 1.0，top-p**（见[LLM 基础第 5.4 节](/deep-learning/llm-basics/#54-top-k-和-top-p)）**0.9：**
+**温度 1.0，top-p**（见[LLM 基础第 6.4 节](/deep-learning/llm-basics/#64-top-k-和-top-p)）**0.9：**
 
 ```
 ROMEO:
