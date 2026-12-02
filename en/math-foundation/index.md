@@ -361,7 +361,8 @@ $$
 This property explains why diffusion models are trained with MSE. The network $$\epsilon_\theta(x_t, t)$$ is fit to the noise $$\epsilon$$ with MSE, and the optimum is $$\mathbb{E}[\epsilon \mid x_t]$$, "the best guess of the noise after seeing $$x_t$$". So what the model learns is an **average**, which produces blurry outputs where there is uncertainty. [Section 10.4](#104-tweedies-formula-predicting-the-noise-is-equivalent-to-estimating-the-score) connects this to the score.
 
 ```python
-# The example in "Working it by hand" below: x0 is ±1 with equal probability, xt = x0 + 0.5·noise.
+# The "Working it by hand" example below:
+# x0 is ±1 with equal probability, xt = x0 + 0.5·noise.
 # E[x0 | xt] = tanh(xt / 0.25)
 N = 2_000_000
 x0 = torch.randint(0, 2, (N,)).float() * 2 - 1
