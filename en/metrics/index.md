@@ -51,9 +51,21 @@ The formulas and implementations in this post follow the original papers for eac
 
 Suggested reading order: read [[2]](#ref-2) first for FID, then [[5]](#ref-5) for precision and recall; look at [[6]](#ref-6) and [[7]](#ref-7) when you need to compute and report FID yourself.
 
-## Background
+## 0. Roadmap
 
-This section introduces the basic concepts used in the rest of the post.
+| Section | Content | Key points |
+|---|---|---|
+| 1 | Background | Why evaluating generative models is hard; quality and diversity; the three failures in Figure 1 |
+| 2 | Notation | Formula symbols and code variables |
+| 3 | Comparing in feature space | Why use Inception features instead of pixels |
+| 4 | Inception Score | Definition, implementation, problems of looking only at generated samples |
+| 5 | FID | Fréchet distance between two Gaussians; bias from sample size; preprocessing and other pitfalls |
+| 6 | KID | Unbiased estimation with a kernel |
+| 7 | Precision and recall | k-nearest-neighbor balls; separating quality from diversity; the trade-off between them |
+| 8 | CLIP score | Image-text consistency in text-to-image generation |
+| 9 | Experiments: FashionMNIST | Noise, blur, dropped classes, 50 images: how each metric reacts; the effect of sample size |
+| 10 | When reporting metrics in practice | A checklist and other metrics |
+| 11–13 | Summary, self-check, key takeaways | |
 
 ### Prerequisites
 
@@ -63,7 +75,9 @@ This section introduces the basic concepts used in the rest of the post.
 - **Wasserstein distance**: the minimum cost of "moving" one distribution into another; see [the GAN post, Section 5.2](/deep-learning/en/generative-models-2-gan/#52-wgan-and-wgan-gp).
 - **CLIP**: a dual encoder that maps images and text into the same vector space; see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#3-clip).
 
-### Why evaluating generative models is hard
+## 1. Background
+
+### 1.1 Why evaluating generative models is hard
 
 A classifier has a ground truth: compute accuracy on a test set and you are done. A generative model does not. "Generate a picture of a shoe" has countless correct answers, and we cannot compare a generated image pixel by pixel with some particular real image. All we can compare is **two piles of samples**: the pile the model generates and the pile of real data. A good generative model must satisfy two requirements at once:
 
@@ -306,63 +320,13 @@ Another route is to compute the likelihood the model assigns to a test set (see 
 <figcaption>Figure 1: Gray dots are real data and orange circles are generated samples. In ②, no sample looks real; in ③, the samples all look real but cluster in a few places; in ④, the samples all look real but one cluster is missing. A single number (such as FID) can only say "how far off" the generator is, while precision P and recall R say where it goes wrong.</figcaption>
 </figure>
 
-Figure 1 shows three typical failures. Precision and recall in Section 6 are designed to tell them apart: low precision means the samples do not look real (②), and low recall means the diversity is insufficient or modes are missing (③, ④). The mode collapse of a GAN (see [the GAN post, Section 3.8](/deep-learning/en/generative-models-2-gan/#38-difficulties-in-training)) belongs to the ③, ④ type.
+Figure 1 shows three typical failures. Precision and recall in Section 7 are designed to tell them apart: low precision means the samples do not look real (②), and low recall means the diversity is insufficient or modes are missing (③, ④). The mode collapse of a GAN (see [the GAN post, Section 3.8](/deep-learning/en/generative-models-2-gan/#38-difficulties-in-training)) belongs to the ③, ④ type.
 
-### Worked example: FID in one dimension
+### 1.2 What you should know after this chapter
 
-FID treats each pile of samples as a Gaussian distribution and computes the distance between the two Gaussians. In one dimension the formula is simple. Let the real data be $$\mathcal N(\mu_1, \sigma_1^2)$$ and the generated data $$\mathcal N(\mu_2, \sigma_2^2)$$. Then
+After this chapter you should know that evaluating a generative model can only compare "a pile of generated samples" with "a pile of real samples"; that a good model needs both quality and diversity; and that a single number such as FID cannot say where the difference lies, while precision and recall can. The later sections unfold this: [Section 3](#3-comparing-in-feature-space) explains why we compare in feature space, [Section 4](#4-inception-score) to [Section 6](#6-kid) cover IS, FID and KID, [Section 7](#7-precision-and-recall) covers precision and recall, [Section 8](#8-conditional-generation-clip-score) covers the CLIP score for text-to-image models, and [Section 9](#9-experiments-fashionmnist) tests the metrics on controlled fake generators on FashionMNIST.
 
-$$
-\text{FID} = (\mu_1 - \mu_2)^2 + (\sigma_1 - \sigma_2)^2
-$$
-
-For example, with real data $$\mathcal N(0, 1)$$ and generated data $$\mathcal N(0.5, 0.8^2)$$, the mean difference contributes $$0.5^2 = 0.25$$ and the standard deviation difference contributes $$(1 - 0.8)^2 = 0.04$$, so FID = 0.29. The mean difference means "the generated data is shifted as a whole", and the standard deviation difference means "the spread is wrong" ($$\sigma_2 < \sigma_1$$ means not enough diversity). In high dimensions the mean becomes a vector and the standard deviation becomes a covariance matrix; see [Section 4](#4-fid).
-
-### A minimal runnable example
-
-Below we verify the 1D FID with NumPy and compute IS on three classes ([Section 3](#3-inception-score)):
-
-```python
-import numpy as np
-
-rng = np.random.default_rng(0)
-real = rng.normal(0.0, 1.0, 100_000)
-fake = rng.normal(0.5, 0.8, 100_000)
-fid_1d = (real.mean() - fake.mean()) ** 2 + (real.std() - fake.std()) ** 2
-print(round(fid_1d, 3))                                     # 0.291, theory: 0.29
-
-def inception_score(p):  # p: (N, C), classifier softmax output for each image
-    py = p.mean(0)       # marginal distribution p(y)
-    kl = (p * (np.log(p + 1e-12) - np.log(py + 1e-12))).sum(1)
-    return np.exp(kl.mean())
-
-eye = np.eye(3)
-# 3.0: every image is confident, all three classes equally common
-print(round(inception_score(eye[[0, 1, 2] * 100]), 3))
-# 1.0: every image is confident, but all are the same class
-print(round(inception_score(eye[[0] * 300]), 3))
-# 1.0: no image is confident
-print(round(inception_score(np.full((300, 3), 1 / 3)), 3))
-```
-
-The maximum of IS is the number of classes (3 here). It is reached only when "each image has a clear class" and "all classes are equally common" both hold.
-
-## 0. Roadmap
-
-| Section | Content | Key points |
-|---|---|---|
-| 1 | Notation | Formula symbols and code variables |
-| 2 | Comparing in feature space | Why use Inception features instead of pixels |
-| 3 | Inception Score | Definition, implementation, problems of looking only at generated samples |
-| 4 | FID | Fréchet distance between two Gaussians; bias from sample size; preprocessing and other pitfalls |
-| 5 | KID | Unbiased estimation with a kernel |
-| 6 | Precision and recall | k-nearest-neighbor balls; separating quality from diversity; the trade-off between them |
-| 7 | CLIP score | Image-text consistency in text-to-image generation |
-| 8 | Experiments: FashionMNIST | Noise, blur, dropped classes, 50 images: how each metric reacts; the effect of sample size |
-| 9 | When reporting metrics in practice | A checklist and other metrics |
-| 10–12 | Summary, self-check, key takeaways | |
-
-## 1. Notation
+## 2. Notation
 
 | Symbol | Meaning | Code variable | Shape (experiments in this post) |
 |---|---|---|---|
@@ -375,7 +339,7 @@ The maximum of IS is the number of classes (3 here). It is reached only when "ea
 | $$k(x, y)$$ | Kernel function of KID | `(x @ y.T / d + 1) ** 3` | |
 | $$\text{NN}_k(x)$$ | The $$k$$-th nearest point to $$x$$ in the same pile | `_knn_radius` | |
 
-## 2. Comparing in feature space
+## 3. Comparing in feature space
 
 Comparing two piles of images directly in pixels works badly: shift an image by one pixel and the pixel distance becomes large, although to a person nothing has changed. So all these metrics first feed the images into a pretrained classification network and compare its intermediate features. Almost every paper uses **Inception-v3** trained on ImageNet:
 
@@ -388,9 +352,9 @@ These features are sensitive to semantics (what object, what texture) and insens
 
 For the experiments here we cannot download the Inception weights, and FashionMNIST consists of 28×28 grayscale images, which do not suit an ImageNet network. So we train a small CNN classifier on FashionMNIST (two convolutional layers plus a 128-dimensional fully connected layer, 88.9% test accuracy), use its 128-dimensional features in place of pool3, and use its 10-class softmax in place of the 1000 classes of IS. The formulas are exactly the same as in the papers; only the numbers cannot be compared with FIDs in papers. The "feature FD" in [the score SDE post](/deep-learning/en/score-sde/) and [the DiT post](/deep-learning/en/dit/) is computed the same way, but its features come from a different, separately trained small classifier (89.3% test accuracy). The feature spaces differ, so the feature FD in those two posts cannot be compared with the FID here either.
 
-## 3. Inception Score
+## 4. Inception Score
 
-### 3.1 Definition
+### 4.1 Definition
 
 IS [[1]](#ref-1) looks only at generated samples, not at real data. The idea is that good generated samples should satisfy two conditions:
 
@@ -408,7 +372,7 @@ $$
 
 The expected KL equals $$H(y) - \mathbb{E}_x H(y\mid x)$$ (the entropy of the class minus the conditional entropy, that is, the mutual information between image and class). So IS is largest when "$$p(y)$$ is uniform and every $$p(y\mid x)$$ is one-hot", where it equals the number of classes $$C$$. The examples in the background section are exactly these three cases.
 
-### 3.2 Implementation
+### 4.2 Implementation
 
 ```python
 def inception_score(probs, splits=10, eps=1e-12):
@@ -425,17 +389,17 @@ def inception_score(probs, splits=10, eps=1e-12):
 
 The original paper splits 50,000 samples into 10 parts, computes one IS for each, and reports the mean and standard deviation.
 
-### 3.3 Limitations
+### 4.3 Limitations
 
 - **It ignores the real data.** A set of images with clear classes that look nothing like the training set can still get a high IS.
-- **It cannot see diversity within a class.** As long as each class has about the same number of images and each image has a clear class, generating just one image per class (repeated 5000 times) still gives an IS close to the maximum. The "50 distinct images" in Section 8 is this case.
+- **It cannot see diversity within a class.** As long as each class has about the same number of images and each image has a clear class, generating just one image per class (repeated 5000 times) still gives an IS close to the maximum. The "50 distinct images" in Section 9 is this case.
 - **It is meaningful only for data with classes**, and it depends on the classifier's definition of the classes: on single-class data such as faces or bedrooms, IS carries almost no information.
 
 So IS today is mostly an extra metric for ImageNet class-conditional generation; the main metric is FID.
 
-## 4. FID
+## 5. FID
 
-### 4.1 Definition
+### 5.1 Definition
 
 FID [[2]](#ref-2) compares generated samples with real samples: fit a Gaussian to each pile of features, $$\mathcal N(\mu_g, \Sigma_g)$$ and $$\mathcal N(\mu_r, \Sigma_r)$$, and compute the squared Fréchet distance between the two Gaussians:
 
@@ -450,7 +414,7 @@ The Fréchet distance between two Gaussians is their 2-Wasserstein distance, and
 
 FID is affected by both quality and diversity: if sample quality is poor, both the mean and the covariance drift; if diversity is insufficient, $$\Sigma_g$$ becomes "small". The price is that it gives a single number and cannot tell which problem occurred.
 
-### 4.2 Implementation
+### 5.2 Implementation
 
 ```python
 from scipy import linalg
@@ -487,7 +451,7 @@ def fid(feats_a, feats_b):
 > - Compute in float64. With 2048-dimensional covariances, float32 errors visibly affect the result.
 > - Compute the real data's $$\mu_r, \Sigma_r$$ only once, then save and reuse them.
 
-### 4.3 Bias from the sample size
+### 5.3 Bias from the sample size
 
 The $$\mu$$ and $$\Sigma$$ in [Eq. (2)](#eq-2) are estimated from finite samples. Even if the generated and real samples come from the same distribution, FID is greater than 0 for a finite sample size $$N$$, and the smaller $$N$$ is, the larger it gets [[3]](#ref-3): the covariance estimation error makes the matrix square root term systematically too small. Chong and Forsyth [[6]](#ref-6) found that FID is roughly a linear function of $$1/N$$:
 
@@ -495,17 +459,56 @@ $$
 \text{FID}_N \approx \text{FID}_\infty + \frac{c}{N}
 $$
 
-Here $$c$$ depends on the generator. The statistics of the reference set are also estimated from finite samples. For a fixed reference set size $$M$$, its estimation error leaves FID a floor that does not shrink with $$N$$ (also varying roughly as $$1/M$$), so $$\text{FID}_\infty$$ should be read as the value "as $$N \to \infty$$ with the reference set fixed". The consequence: **FIDs computed with different $$N$$ cannot be compared**, and even at the same $$N$$ the ranking of two models with different $$c$$ can change with $$N$$. That is why papers agree on 50,000 generated samples (written FID-50k), with the reference statistics computed on the whole training set. In the experiment of Section 8.3, at $$N = 250$$ the FID of the "perfect generator" is worse than that of the generator with "slight noise" at $$N = 5000$$.
+Here $$c$$ depends on the generator. The statistics of the reference set are also estimated from finite samples. For a fixed reference set size $$M$$, its estimation error leaves FID a floor that does not shrink with $$N$$ (also varying roughly as $$1/M$$), so $$\text{FID}_\infty$$ should be read as the value "as $$N \to \infty$$ with the reference set fixed". The consequence: **FIDs computed with different $$N$$ cannot be compared**, and even at the same $$N$$ the ranking of two models with different $$c$$ can change with $$N$$. That is why papers agree on 50,000 generated samples (written FID-50k), with the reference statistics computed on the whole training set. In the experiment of Section 9.3, at $$N = 250$$ the FID of the "perfect generator" is worse than that of the generator with "slight noise" at $$N = 5000$$.
 
-### 4.4 Other pitfalls
+### 5.4 Other pitfalls
 
 - **Preprocessing.** The method used to resize images to 299×299 (bilinear, bicubic, whether anti-aliased) and whether the images were first saved as JPEG can each change FID by several points [[7]](#ref-7). Generated and real images must go through exactly the same pipeline; the clean-fid library exists to standardize this.
 - **Reference set.** Whether you use the training set or the test set, and how many images, must match the paper you compare with. FIDs on different datasets or resolutions cannot be compared.
 - **Only the first two moments are used.** Two distributions with identical means and covariances but completely different shapes have an FID of 0.
 - **It can be gamed.** FID is especially sensitive to Inception's ImageNet classes: making the "ImageNet class distribution" of the generated images closer to that of the real data lowers FID although the images themselves do not get better [[8]](#ref-8). Using FID to select hyperparameters is fine, but do not optimize it directly.
-- **It cannot detect memorization.** Directly outputting training images gives an FID of almost 0 (the first row in Section 8). To check whether the training set is memorized, look separately for the nearest neighbor of each generated image in the training set.
+- **It cannot detect memorization.** Directly outputting training images gives an FID of almost 0 (the first row in Section 9). To check whether the training set is memorized, look separately for the nearest neighbor of each generated image in the training set.
 
-## 5. KID
+### 5.5 Working it out by hand: FID in one dimension
+
+FID treats each pile of samples as a Gaussian distribution and computes the distance between the two Gaussians. In one dimension the formula is simple. Let the real data be $$\mathcal N(\mu_1, \sigma_1^2)$$ and the generated data $$\mathcal N(\mu_2, \sigma_2^2)$$. Then
+
+$$
+\text{FID} = (\mu_1 - \mu_2)^2 + (\sigma_1 - \sigma_2)^2
+$$
+
+For example, with real data $$\mathcal N(0, 1)$$ and generated data $$\mathcal N(0.5, 0.8^2)$$, the mean difference contributes $$0.5^2 = 0.25$$ and the standard deviation difference contributes $$(1 - 0.8)^2 = 0.04$$, so FID = 0.29. The mean difference means "the generated data is shifted as a whole", and the standard deviation difference means "the spread is wrong" ($$\sigma_2 < \sigma_1$$ means not enough diversity). In high dimensions the mean becomes a vector and the standard deviation becomes a covariance matrix; see [Section 5.1](#51-definition).
+
+### 5.6 A minimal runnable example
+
+Below we verify the 1D FID with NumPy and compute IS on three classes ([Section 4](#4-inception-score)):
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+real = rng.normal(0.0, 1.0, 100_000)
+fake = rng.normal(0.5, 0.8, 100_000)
+fid_1d = (real.mean() - fake.mean()) ** 2 + (real.std() - fake.std()) ** 2
+print(round(fid_1d, 3))                                     # 0.291, theory: 0.29
+
+def inception_score(p):  # p: (N, C), classifier softmax output for each image
+    py = p.mean(0)       # marginal distribution p(y)
+    kl = (p * (np.log(p + 1e-12) - np.log(py + 1e-12))).sum(1)
+    return np.exp(kl.mean())
+
+eye = np.eye(3)
+# 3.0: every image is confident, all three classes equally common
+print(round(inception_score(eye[[0, 1, 2] * 100]), 3))
+# 1.0: every image is confident, but all are the same class
+print(round(inception_score(eye[[0] * 300]), 3))
+# 1.0: no image is confident
+print(round(inception_score(np.full((300, 3), 1 / 3)), 3))
+```
+
+The maximum of IS is the number of classes (3 here). It is reached only when "each image has a clear class" and "all classes are equally common" both hold.
+
+## 6. KID
 
 KID [[3]](#ref-3) does not fit Gaussians. It compares the two piles of features with the maximum mean discrepancy (MMD): choose a kernel function $$k$$ and compare "the average similarity of two points within the same pile" with "the average similarity of two points across the two piles". KID uses a cubic polynomial kernel:
 
@@ -546,11 +549,11 @@ def kid(feats_a, feats_b, subsets=50, subset_size=1000, seed=0):
     return float(np.mean(vals)), float(np.std(vals))
 ```
 
-Compared with FID, the advantage of KID is that it is unbiased, so it can compare models even with few samples (say, a small dataset of a few thousand images). The drawback is higher variance, so you must average over several subsets and report the standard deviation. KID values are usually very small, and papers often report them multiplied by $$10^3$$; the table in Section 8 gives the raw values, not multiplied by $$10^3$$.
+Compared with FID, the advantage of KID is that it is unbiased, so it can compare models even with few samples (say, a small dataset of a few thousand images). The drawback is higher variance, so you must average over several subsets and report the standard deviation. KID values are usually very small, and papers often report them multiplied by $$10^3$$; the table in Section 9 gives the raw values, not multiplied by $$10^3$$.
 
-## 6. Precision and recall
+## 7. Precision and recall
 
-### 6.1 Definition
+### 7.1 Definition
 
 FID mixes quality and diversity into one number. Precision and recall [[4]](#ref-4)[[5]](#ref-5) borrow the terms from classification and separate them:
 
@@ -643,7 +646,7 @@ Recall swaps the roles of the two piles.
 <figcaption>Figure 2: The two directions for k = 2. Left: draw balls around the real samples (gray); 6 of the 7 generated samples (squares) fall inside the balls, so precision is 6/7. Right: draw balls around the generated samples (orange); 5 of the 12 real samples fall inside the balls, so recall is 5/12: the cluster of real data on the right is not covered. The outlying generated sample at the top of the right panel has a very large ball, which is the weakness of the k-nearest-neighbor estimate.</figcaption>
 </figure>
 
-### 6.2 Implementation
+### 7.2 Implementation
 
 ```python
 def _knn_radius(x, k):
@@ -666,11 +669,11 @@ def precision_recall(real, fake, k=3):
 
 > **Pitfall**: the k-nearest-neighbor balls are very sensitive to outliers. Few points lie near an outlying real sample, so its ball is huge, and many bad generated samples fall inside it, which makes precision too high; likewise, outliers among the generated samples make recall too high (right panel of Figure 2). Density and coverage [[10]](#ref-10) are a correction aimed at exactly this.
 
-### 6.3 The trade-off between quality and diversity
+### 7.3 The trade-off between quality and diversity
 
 Many generative models have a knob that trades diversity for quality: the truncation trick of GANs (sampling only near the center of the latent distribution), the guidance strength of CFG in diffusion models (see [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg)), and the sampling temperature of language models (see [the LLM basics post, Section 5.3](/deep-learning/llm-basics/#53-温度)). Turn it in one direction and precision rises while recall falls. FID is lowest somewhere in the middle, and FID alone can only find that point; to see the whole trade-off, plot the precision-recall curve.
 
-## 7. Conditional generation: CLIP score
+## 8. Conditional generation: CLIP score
 
 Besides producing good-looking images, a text-to-image model must produce images that **match the prompt**. FID looks only at the image distribution and cannot measure this. The common metric is CLIP score [[9]](#ref-9): feed the generated image and the prompt into the image encoder and the text encoder of CLIP respectively, and take the cosine similarity of the two vectors:
 
@@ -689,13 +692,13 @@ metric = CLIPScore(model_name_or_path="openai/clip-vit-base-patch16")
 score = metric(images, prompts)        # returns the mean of 100 * cos
 ```
 
-Text-to-image papers often plot "FID versus CLIP score" curves: the stronger the CFG guidance, the better the image-text agreement (CLIP score rises), but diversity drops and FID first falls and then rises, the same trade-off as in Section 6.3. A limitation of CLIP score: CLIP itself cannot count objects or tell spatial relations ("a cat on the left, a dog on the right"), so it cannot see such errors.
+Text-to-image papers often plot "FID versus CLIP score" curves: the stronger the CFG guidance, the better the image-text agreement (CLIP score rises), but diversity drops and FID first falls and then rises, the same trade-off as in Section 7.3. A limitation of CLIP score: CLIP itself cannot count objects or tell spatial relations ("a cat on the left, a dog on the right"), so it cannot see such errors.
 
-## 8. Experiments: FashionMNIST
+## 9. Experiments: FashionMNIST
 
-### 8.1 Setup
+### 9.1 Setup
 
-- **Feature extractor**: a small CNN trained on the FashionMNIST training set for 2 epochs (88.9% test accuracy), using the 128-dimensional features and the 10-class softmax (Section 2).
+- **Feature extractor**: a small CNN trained on the FashionMNIST training set for 2 epochs (88.9% test accuracy), using the 128-dimensional features and the 10-class softmax (Section 3).
 - **Reference set**: 10,000 test images. Precision and recall use only 5000 of them (as many as the generated set).
 - **"Generators"**: draw 5000 random images from the training set and degrade them as in the table below. The defect of each one is known in advance.
 
@@ -709,7 +712,7 @@ Text-to-image papers often plot "FID versus CLIP score" curves: the stronger the
 
 <figure><img src="/deep-learning/assets/metrics/sets.png" alt="Example images for each generated set" style="max-width:640px;width:100%"><figcaption>Example images from each "fake generator", one per row; the names are on the left.</figcaption></figure>
 
-### 8.2 Results
+### 9.2 Results
 
 | Generated set | FID ↓ | KID ↓ (raw, not multiplied by $$10^3$$) | IS ↑ | Precision ↑ | Recall ↑ |
 |---|---|---|---|---|---|
@@ -732,12 +735,12 @@ The IS of the test set itself is 7.17 (the upper limit for 10 classes is 10). Th
 A few observations:
 
 1. **Even the "perfect generator" has precision and recall below 1**: 0.88. Training images and test images are different samples, and some fall outside the k-nearest-neighbor balls; this is an error of the estimation method itself. When comparing, look at relative values.
-2. **Noise and blur: all metrics get worse, with roughly consistent monotonicity.** FID is sensitive even to very small degradations: noise with σ = 0.05 is almost invisible to the eye, yet FID already rises from 0.28 to 3.84. Recall drops faster than precision: the degraded images move to the edge of the real data manifold as a whole; some are still inside the real balls (precision is still acceptable), but their own balls do not cover most of the real data. Precision is not strictly monotonic (0.586 for noise 0.4 is slightly higher than 0.558 for noise 0.2); this is the outlier problem of k-nearest-neighbor balls (Section 6.2).
+2. **Noise and blur: all metrics get worse, with roughly consistent monotonicity.** FID is sensitive even to very small degradations: noise with σ = 0.05 is almost invisible to the eye, yet FID already rises from 0.28 to 3.84. Recall drops faster than precision: the degraded images move to the edge of the real data manifold as a whole; some are still inside the real balls (precision is still acceptable), but their own balls do not cover most of the real data. Precision is not strictly monotonic (0.586 for noise 0.4 is slightly higher than 0.558 for noise 0.2); this is the outlier problem of k-nearest-neighbor balls (Section 7.2).
 3. **5 of 10 classes: FID is very bad (261, about the same as blur 1.5), but precision is high (0.889) and recall is about half (0.555).** From FID alone you would think the image quality is poor; precision and recall show that the images themselves are fine and half of the classes are missing. IS also drops to 3.92 (the upper limit becomes 5).
 4. **50 distinct images: IS is almost the same as for real data (7.12), FID is only moderate (22.1), and recall is 0.** Every class is present and every image is clear, so IS sees no problem; FID is about the same as blur 0.5 and equally cannot tell which problem it is; recall points straight at it: the diversity is gone.
 5. **No metric can detect "copying the training set".** The first row is training images output directly: FID, KID, IS and recall are the best in the table, and precision (0.879) is only slightly below the highest value, 0.899.
 
-### 8.3 The effect of sample size
+### 9.3 The effect of sample size
 
 Use the same "perfect generator" (training images) and vary the sample size $$N$$:
 
@@ -748,10 +751,10 @@ Use the same "perfect generator" (training images) and vary the sample size $$N$
 | FID | 7.01 | 2.68 | 1.22 | 0.84 | 0.38 | 0.18 | 0.14 |
 | KID (raw) | −0.43 | −0.64 | −0.31 | −0.02 | −0.05 | −0.05 | −0.08 |
 
-- FID falls roughly as $$1/N$$ with $$N$$, consistent with Section 4.3: for $$N \le 10000$$, $$N \cdot \text{FID}$$ stays roughly between 1200 and 1900. At $$N = 20000$$, $$N \cdot \text{FID}$$ rises to 2800 and FID only drops from 0.18 to 0.14: the reference set is fixed at 10,000 test images, its own estimation error leaves FID a floor that does not fall with $$N$$, and once $$N$$ is as large as the reference set, this floor starts to dominate. At $$N = 250$$ the FID of the perfect generator (7.01) is higher than the FID of noise 0.05 at $$N = 5000$$ (3.84): FIDs cannot be compared across different sample sizes.
+- FID falls roughly as $$1/N$$ with $$N$$, consistent with Section 5.3: for $$N \le 10000$$, $$N \cdot \text{FID}$$ stays roughly between 1200 and 1900. At $$N = 20000$$, $$N \cdot \text{FID}$$ rises to 2800 and FID only drops from 0.18 to 0.14: the reference set is fixed at 10,000 test images, its own estimation error leaves FID a floor that does not fall with $$N$$, and once $$N$$ is as large as the reference set, this floor starts to dominate. At $$N = 250$$ the FID of the perfect generator (7.01) is higher than the FID of noise 0.05 at $$N = 5000$$ (3.84): FIDs cannot be compared across different sample sizes.
 - KID is near 0 at every $$N$$, and the error bars (standard deviation over 20 subsets: about 0.5 for $$N \ge 500$$, about 1.4 for $$N = 250$$) all include 0. For $$N \ge 1000$$ the subset size is fixed at 1000, so the error bars no longer shrink. The feature dimension here is only 128; Inception's 2048-dimensional features need more samples to estimate the covariance well, which is where FID-50k comes from.
 
-## 9. When reporting metrics in practice
+## 10. When reporting metrics in practice
 
 - **Fix $$N$$.** Use 50,000 generated samples for FID, with reference statistics from the whole training set (or the set the paper specifies), and state which one.
 - **Fix the preprocessing and weights.** Use the same library as the work you compare with (`pytorch-fid`, `torch-fidelity`, clean-fid); do not use torchvision's Inception yourself.
@@ -768,7 +771,7 @@ Other common metrics:
 | FD-DINOv2 | Image generation | The same formula as FID, with DINOv2 features [[11]](#ref-11) |
 | Human evaluation / arena | Text-to-image, text-to-video | People compare pairs, and models are ranked with methods such as Elo |
 
-## 10. Summary
+## 11. Summary
 
 | Metric | What it measures | Strengths | Main problems |
 |---|---|---|---|
@@ -780,7 +783,7 @@ Other common metrics:
 
 All these metrics compare two piles of samples in the feature space of a pretrained network: differences the network cannot see are invisible to the metric, and no metric can detect a generator that copies the training set.
 
-## 11. Self-check
+## 12. Self-check
 
 1. Why not compare the distributions of generated and real images directly in pixel space?
 2. What is the maximum of IS, and under what conditions is it reached?
@@ -792,7 +795,7 @@ All these metrics compare two piles of samples in the feature space of a pretrai
 8. Why are the k-nearest-neighbor versions of precision and recall sensitive to outliers?
 9. If you raise the CFG guidance strength from 1 to 10, roughly how do FID, precision, recall and CLIP score change?
 10. In the experiments, "5 of 10 classes" has about the same FID as blur 1.5. How do their problems differ, and which metric tells us?
-11. Why does no metric in Section 8 detect "copying the training set"? How should you check for it?
+11. Why does no metric in Section 9 detect "copying the training set"? How should you check for it?
 12. If you compute FID with Inception features in a new domain (say, medical images), what problems might arise?
 
 <details markdown="1">
@@ -800,7 +803,7 @@ All these metrics compare two piles of samples in the feature space of a pretrai
 
 1. Pixel distance is very sensitive to changes the eye does not care about, such as shifts and slight deformations, and surprisingly insensitive to semantic changes; in the high-dimensional pixel space the samples are also too sparse to estimate statistics accurately. The features of a pretrained network are closer to semantics and have lower dimension.
 2. The maximum is the number of classes $$C$$. Two things must hold at once: every image's $$p(y\mid x)$$ is one-hot (conditional entropy 0), and the average $$p(y)$$ over all images is uniform (entropy $$\log C$$).
-3. IS is close to the maximum: every image has a clear class, and all classes have the same count. FID gets worse (the covariance is too small), but only moderately, about like slight blur (the 50 images in Section 8: 22.1). Recall is close to 0: the balls of the generated samples are almost zero (repeated points are at distance 0), so they cover none of the real data.
+3. IS is close to the maximum: every image has a clear class, and all classes have the same count. FID gets worse (the covariance is too small), but only moderately, about like slight blur (the 50 images in Section 9: 22.1). Recall is close to 0: the balls of the generated samples are almost zero (repeated points are at distance 0), so they cover none of the real data.
 4. $$(\mu_1-\mu_2)^2 + (\sigma_1-\sigma_2)^2$$. $$\sigma_2 \to 0$$ is a generator that produces only a single value (complete mode collapse), and FID tends to $$(\mu_1-\mu_2)^2 + \sigma_1^2$$.
 5. The covariance estimated from $$N$$ samples has random error, which makes the $$\operatorname{Tr}(\Sigma_g\Sigma_r)^{1/2}$$ term systematically too small and FID systematically too large, with a bias roughly proportional to $$1/N$$. FIDs from 10,000 and 50,000 samples cannot be compared directly, because the bias terms differ.
 6. Every term of the estimator is an unbiased estimate of the corresponding expectation: the within-pile terms drop the diagonal $$i = i'$$ and use only pairs of different samples. When the two distributions are the same the expectation is 0, and with finite samples the estimate fluctuates around 0, so it can be negative.
@@ -813,7 +816,7 @@ All these metrics compare two piles of samples in the feature space of a pretrai
 
 </details>
 
-## 12. Key takeaways
+## 13. Key takeaways
 
 - Generative models have no ground truth, so we can only compare two piles of samples; quality and diversity are two different dimensions.
 - All common metrics compare in the feature space of a pretrained network (usually Inception-v3), so a metric's power is limited by that network.
