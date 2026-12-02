@@ -7,7 +7,7 @@ Path x_t = (1 - t) x0 + t eps. From the velocity v_hat: eps_hat = x_t + (1 - t) 
 Sampler family (all have the same marginals p_t), stepping t -> t - h:
     x <- x - h (v_hat + eta * eps_hat) + sqrt(2 eta t h) z        (eta = 0: probability-flow ODE = Euler = DDIM)
 """
-import json, sys, time
+import json, os, sys, time
 from pathlib import Path
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt, torch
@@ -19,6 +19,18 @@ from eval_figs import frechet, Classifier, load_fmnist, FlowUNet  # noqa: E402
 plt.rcParams["font.family"] = ["DejaVu Sans", "WenQuanYi Zen Hei"]
 torch.set_num_threads(4)
 OUT = ROOT.parent / "assets" / "score-sde"
+
+# FIG_LANG=en writes English versions of the figures that have Chinese labels, as <name>-en.png.
+FIG_EN = os.environ.get("FIG_LANG") == "en"
+
+
+def tr(zh, en):
+    return en if FIG_EN else zh
+
+
+def figpath(name):
+    return os.path.join(OUT, name.replace(".png", "-en.png") if FIG_EN else name)
+
 
 
 @torch.no_grad()
@@ -62,19 +74,20 @@ if __name__ == "__main__":
     fig, axs = plt.subplots(1, 2, figsize=(9, 3.2))
     for eta, c in zip([0.0, 1.0, 2.0], ["#2a6fdb", "#f79009", "#d92d20"]):
         ns = [10, 20, 50, 100]
-        lab = "η = 0（PF-ODE）" if eta == 0 else f"η = {eta:g}（SDE）"
+        lab = "η = 0 (PF-ODE)" if eta == 0 else f"η = {eta:g} (SDE)"
         axs[0].plot(ns, [res[f"eta{eta:g}_n{n}"]["fd"] for n in ns], "o-", color=c, label=lab)
         axs[1].plot(ns, [100 * res[f"eta{eta:g}_n{n}"]["acc"] for n in ns], "o-", color=c, label=lab)
-    for ax, yl in zip(axs, ["特征 FD（越低越好）", "类别准确率 %（越高越好）"]):
+    for ax, yl in zip(axs, [tr("特征 FD（越低越好）", "Feature FD (lower is better)"),
+                         tr("类别准确率 %（越高越好）", "Class accuracy % (higher is better)")]):
         ax.set_xscale("log"); ax.set_xticks([10, 20, 50, 100]); ax.set_xticklabels([10, 20, 50, 100])
-        ax.set_xlabel("采样步数（= NFE）"); ax.set_ylabel(yl); ax.grid(alpha=0.3)
+        ax.set_xlabel(tr("采样步数（= NFE）", "Sampling steps (= NFE)")); ax.set_ylabel(yl); ax.grid(alpha=0.3)
     axs[0].legend(fontsize=9)
-    plt.tight_layout(); plt.savefig(OUT / "fmnist_eta.png", dpi=130); plt.close()
+    plt.tight_layout(); plt.savefig(figpath("fmnist_eta.png"), dpi=130); plt.close()
 
     fig, axs = plt.subplots(2, 2, figsize=(9, 4.4))
     for ax, key in zip(axs.flat, [(0.0, 10), (1.0, 10), (0.0, 100), (1.0, 100)]):
         g = grids[key].view(4, 10, 28, 28).permute(0, 2, 1, 3).reshape(112, 280)
         ax.imshow((g + 1) / 2, cmap="gray", vmin=0, vmax=1); ax.set_xticks([]); ax.set_yticks([])
-        ax.set_title(("PF-ODE" if key[0] == 0 else "SDE η=1") + f"，{key[1]} 步", fontsize=11)
-    plt.tight_layout(); plt.savefig(OUT / "fmnist_grid.png", dpi=120); plt.close()
+        ax.set_title(("PF-ODE" if key[0] == 0 else "SDE η=1") + tr(f"，{key[1]} 步", f", {key[1]} steps"), fontsize=11)
+    plt.tight_layout(); plt.savefig(figpath("fmnist_grid.png"), dpi=120); plt.close()
     print("done", round(time.time() - t0), "s")
