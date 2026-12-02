@@ -35,7 +35,7 @@
 ## 其他进行中 / 待办
 
 - **英文版翻译**：已上线 17 / 39 篇。下一批是第 5 批（lora、controlnet、t2i-adapter、ip-adapter、consistency-models），由作者用轻量 agent 翻译、主 agent 审阅，流程见 `TRANSLATION.md`。这些文章都已改成新骨架，可以开始翻译。
-- **三维生成系列**（新分类“三维生成”，规划在 `PLAN.md` 和 `_notes/3d-generation-survey.md`）：第 1 篇 3dgen-overview、第 2 篇 3dgen-mesh（《从 mesh 到训练数据，再从场回到 mesh》，2026-12-02）、第 3 篇 3dgen-vecset、第 4 篇 3dgen-sparse、第 5 篇上 3dgen-texture-mv、第 5 篇下 3dgen-pbr（2026-12-02）已上线；第 6 篇（艺术家风格的 mesh 和可用资产）暂不写（作者 2026-12-02）。模型篇用统一的“模型卡”（输入、3D 表示、网络结构、训练数据、推理步骤、输出），不写大模型的代码。英文翻译暂停（作者 2026-12-02），新文章只写中文。第 4 篇按作者要求写成更一般的“稀疏体素路线：TRELLIS、TRELLIS.2 与相关工作”。
+- **三维生成系列**（新分类“三维生成”，规划在 `PLAN.md` 和 `_notes/3d-generation-survey.md`）：第 1 篇 3dgen-overview、第 2 篇 3dgen-mesh（《从 mesh 到训练数据，再从场回到 mesh》，2026-12-02）、第 3 篇 3dgen-vecset、第 4 篇 3dgen-sparse、第 5 篇上 3dgen-texture-mv、第 5 篇下 3dgen-pbr（2026-12-02）已上线；第 6 篇 3dgen-assets（《可用资产：自回归 mesh、部件拆分和自动绑定》）和基础篇 uv-texture（《UV 和贴图》，放在三维视觉系列 3d-basics 之后）2026-12-02 上线，系列完成。模型篇用统一的“模型卡”（输入、3D 表示、网络结构、训练数据、推理步骤、输出），不写大模型的代码。英文翻译暂停（作者 2026-12-02），新文章只写中文。第 4 篇按作者要求写成更一般的“稀疏体素路线：TRELLIS、TRELLIS.2 与相关工作”。
 - **小问题**：generative-models 有 11 个术语首次出现没加链接（改骨架之前就有）；`PLAN.md` 里还有 GPU 待跑实验、英文版实验图、需要重画的图、手机端表格和公式横向溢出等待办。
 
 ## 工具
