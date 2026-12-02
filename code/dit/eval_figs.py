@@ -3,13 +3,25 @@
 Needs /tmp/dit_main.pt, /tmp/dit_abl_*.pt (train_dit.py), /tmp/flow_fmnist.pt (code/flow/fmnist_fm.py), /tmp/fmnist_clf.pt.
 Outputs: dit_samples.png, dit_vs_unet.png, dit_ablation.png, dit_attention.png, eval_results.json
 """
-import json, sys, time
+import json, os, sys, time
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt, numpy as np, torch
 from train_dit import make_model, OUT, ROOT, TIME_SCALE
 from classifier import Classifier, load_fmnist
 sys.path.insert(0, str(ROOT / "flow")); sys.path.insert(0, str(ROOT / "diffusion"))
 from fmnist_fm import FlowUNet  # noqa: E402
+
+# FIG_LANG=en writes English versions of the figures that have Chinese labels, as <name>-en.png.
+FIG_EN = os.environ.get("FIG_LANG") == "en"
+
+
+def tr(zh, en):
+    return en if FIG_EN else zh
+
+
+def figpath(name):
+    return OUT / (name.replace(".png", "-en.png") if FIG_EN else name)
+
 
 plt.rcParams["font.family"] = ["DejaVu Sans", "WenQuanYi Zen Hei"]
 torch.set_num_threads(4)
@@ -86,8 +98,9 @@ if __name__ == "__main__":
     for ax, name in zip(axs, models):
         g = res.pop(f"{name}_grid").view(8, 10, 28, 28).permute(1, 2, 0, 3).reshape(280, 224)
         ax.imshow((g + 1) / 2, cmap="gray", vmin=0, vmax=1); ax.set_xticks([]); ax.set_yticks([])
-        ax.set_title(f"{name}（{res['params'][name] / 1e6:.2f}M 参数）", fontsize=12)
-    plt.tight_layout(); plt.savefig(OUT / "dit_vs_unet.png", dpi=120, bbox_inches="tight"); plt.close()
+        ax.set_title(tr(f"{name}（{res['params'][name] / 1e6:.2f}M 参数）",
+                        f"{name} ({res['params'][name] / 1e6:.2f}M params)"), fontsize=12)
+    plt.tight_layout(); plt.savefig(figpath("dit_vs_unet.png"), dpi=120, bbox_inches="tight"); plt.close()
 
     # loss curves: main run vs U-Net from the flow post; ablation (first 400 steps)
     def curve(path):
@@ -96,10 +109,13 @@ if __name__ == "__main__":
     u = curve(ROOT.parent / "assets" / "flow-matching" / "fmnist_train.json"); d = curve(OUT / "train_main.json")
     d2 = curve(OUT / "train_p2.json")
     k = 4
-    for a, name, c in [(u, "U-Net（0.46M）", "#98a2b3"), (d, "DiT p=4（4.2M）", "#2a6fdb"), (d2, "DiT p=2（1.9M）", "#e0662b")]:
+    for a, name, c in [(u, tr("U-Net（0.46M）", "U-Net (0.46M)"), "#98a2b3"),
+                       (d, tr("DiT p=4（4.2M）", "DiT p=4 (4.2M)"), "#2a6fdb"),
+                       (d2, tr("DiT p=2（1.9M）", "DiT p=2 (1.9M)"), "#e0662b")]:
         axs[0].plot(a[k - 1:, 0], np.convolve(a[:, 1], np.ones(k) / k, "valid"), color=c, label=name)
-    axs[0].set_ylim(0.2, 0.6); axs[0].set_xlabel("训练步数"); axs[0].set_ylabel("Flow Matching 损失"); axs[0].legend(); axs[0].grid(alpha=0.3)
-    axs[0].set_title("同样的损失和 batch，训练 2500 步")
+    axs[0].set_ylim(0.2, 0.6); axs[0].set_xlabel(tr("训练步数", "Training steps"))
+    axs[0].set_ylabel(tr("Flow Matching 损失", "Flow matching loss")); axs[0].legend(); axs[0].grid(alpha=0.3)
+    axs[0].set_title(tr("同样的损失和 batch，训练 2500 步", "Same loss and batch size, 2500 steps"))
     abl = {"adaLN-Zero": d[d[:, 0] <= 400]}
     for m in ["adaln", "in_context", "cross_attn"]:
         abl[{"adaln": "adaLN", "in_context": "In-context", "cross_attn": "Cross-attention"}[m]] = curve(OUT / f"train_abl_{m}.json")
@@ -107,9 +123,9 @@ if __name__ == "__main__":
     for (name, a), c in zip(abl.items(), ["#2a6fdb", "#12b76a", "#e0662b", "#9e77ed"]):
         axs[1].plot(a[k - 1:, 0], np.convolve(a[:, 1], np.ones(k) / k, "valid"), color=c, label=name)
         res["ablation_last100_mean"][name] = float(a[a[:, 0] > 300, 1].mean())
-    axs[1].set_ylim(0.2, 0.8); axs[1].set_xlabel("训练步数"); axs[1].legend(); axs[1].grid(alpha=0.3)
-    axs[1].set_title("四种条件注入方式（前 400 步）")
-    plt.tight_layout(); plt.savefig(OUT / "dit_curves.png", dpi=130); plt.close()
+    axs[1].set_ylim(0.2, 0.8); axs[1].set_xlabel(tr("训练步数", "Training steps")); axs[1].legend(); axs[1].grid(alpha=0.3)
+    axs[1].set_title(tr("四种条件注入方式（前 400 步）", "Four conditioning methods (first 400 steps)"))
+    plt.tight_layout(); plt.savefig(figpath("dit_curves.png"), dpi=130); plt.close()
     # gate magnitudes: how far the adaLN-Zero gates moved away from 0 during training
     m = load_dit("p2")
     with torch.no_grad():
