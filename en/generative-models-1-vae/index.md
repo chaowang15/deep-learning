@@ -516,7 +516,7 @@ In fact, the standard way to sample from any Gaussian $$\mathcal{N} (\mu,\sigma^
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/vae-full-picture.png" alt="The whole VAE pipeline: probabilistic Encoder, reparameterized sampling, probabilistic Decoder">
-<figcaption>The whole VAE pipeline: the probabilistic Encoder q<sub>φ</sub>(z | x) outputs the mean μ and standard deviation σ, the latent is sampled as z = μ + σ ⊙ ε, and the probabilistic Decoder p<sub>θ</sub>(x | z) outputs the reconstruction x′; training wants x′ ≈ x. The "Probilistic Decoder" in the figure should read "Probabilistic Decoder". Source: Lilian Weng's blog <a href="#ref-5">[5]</a>.</figcaption>
+<figcaption>The whole VAE pipeline: the probabilistic Encoder q<sub>φ</sub>(z | x) outputs the mean μ and standard deviation σ, the latent is sampled as z = μ + σ ⊙ ε, and the probabilistic Decoder p<sub>θ</sub>(x | z) outputs the reconstruction x′; training optimizes both the KL divergence and the reconstruction loss (wanting x′ ≈ x).</figcaption>
 </figure>
 
 ### 4.7 Summary: training and generation of the VAE

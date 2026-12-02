@@ -162,7 +162,7 @@ $$
 
 下图画出了整个计算过程（为了方便绘制，取 $$d = 8$$）。每个框里的权重是同一组，分开画只是为了看清每一步；对照前面的动图，动图中每个时间步做的就是图中的一个框。
 
-<figure><img src="/deep-learning/assets/transformer-study/rnn-single-layer.png" alt="单层 RNN 的计算过程"><figcaption>单层 RNN 的计算过程，d = 8。图中有两处简化与正文不同：与上一步隐状态相乘的 b<sub>i</sub> 应为循环权重 u<sub>i</sub>（不是 bias），并且省略了 bias 和外面的 tanh；正确的式子见正文。图为作者自绘。</figcaption></figure>
+<figure><img src="/deep-learning/assets/transformer-study/rnn-single-layer.png" alt="单层 RNN 的计算过程"><figcaption>单层 RNN 的计算过程，d = 8：每个时间步共享同一组输入权重 w<sub>i</sub>、循环权重 u<sub>i</sub> 和偏置 b<sub>i</sub>，经过 tanh 得到隐状态 h<sub>t</sub>。</figcaption></figure>
 
 单层 RNN 的参数量是 $$d \times d_e$$（全部 $$\mathbf w_i$$）$$+\ d \times d$$（全部 $$\mathbf u_i$$）$$+\ d$$（全部 $$b_i$$）。PyTorch 的 `nn.RNN` 给两部分各配了一个 bias，所以是 $$d \times d_e + d \times d + 2d$$。
 
@@ -180,7 +180,7 @@ PyTorch 中的 RNN 类模块通常同时返回两样结果：
 1. `output`：最后一层（图中是第 2 层）在每个时间步的隐状态 $$\mathbf{h}_1^2, \mathbf{h}_2^2, \ldots, \mathbf{h}_{T}^2$$，形状是 $$(T, B, d)$$（`batch_first=True` 时是 $$(B, T, d)$$）；
 2. `h_n`：每一层在最后一个时间步的隐状态（图中是 $$\mathbf{h}_T^1$$、$$\mathbf{h}_T^2$$），形状是 $$(\text{层数}, B, d)$$。LSTM 还会返回同样形状的细胞状态 `c_n`。
 
-<figure><img src="/deep-learning/assets/transformer-study/rnn-two-layer.png" alt="两层 RNN 的计算过程"><figcaption>两层 RNN 的计算过程，上标表示层号。与上一张图相同，图中与上一步隐状态相乘的 b<sub>i</sub> 应为循环权重 u<sub>i</sub>，并且省略了 bias 和 tanh。图为作者自绘。</figcaption></figure>
+<figure><img src="/deep-learning/assets/transformer-study/rnn-two-layer.png" alt="两层 RNN 的计算过程"><figcaption>两层 RNN 的计算过程，上标表示层号；右侧标出 PyTorch nn.RNN 返回的 output（顶层各步隐状态）与 h_n（各层最后一步隐状态）。</figcaption></figure>
 
 #### 1.4.3 RNN 的局限与注意力机制的引出
 
@@ -468,7 +468,7 @@ $$
 
 Scores 是 $$T\times T$$ 的方阵，第 $$i$$ 行第 $$j$$ 列是第 $$i$$ 个 token 的 query 与第 $$j$$ 个 token 的 key 的点积，表示第 $$i$$ 个 token 应该在多大程度上关注第 $$j$$ 个 token。第 $$i$$ 行就是第 $$i$$ 个 token 对所有 token 的分数。下图是 4 个 token、每个头 3 维的例子，右边是一个 scores 矩阵的示意。
 
-<figure><img src="/deep-learning/assets/transformer-study/qk-scores-phi.png" alt="query 与 key 相乘得到 scores"><figcaption>左：query 与 key 相乘得到 4×4 的 scores；右：scores 的示意数值，每一行是一个 token 对所有 token 的分数。图中 query 和 key 的形状画反了：Q 应为 4×3（4 个 token，每个 3 维），与它相乘的是 3×4 的 K<sup>⊤</sup>。图源：[4]</figcaption></figure>
+<figure><img src="/deep-learning/assets/transformer-study/qk-scores-phi.png" alt="query 与 key 相乘得到 scores"><figcaption>左：4×3 的 Q 乘以 3×4 的 K<sup>⊤</sup> 得到 4×4 的 scores（高亮项为第 1 个 query 与第 2 个 key 的点积）；右：scores 的示意数值，每一行是一个 token 对所有 token 的分数。</figcaption></figure>
 
 #### 3) 缩放
 

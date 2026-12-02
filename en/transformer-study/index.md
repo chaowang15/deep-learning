@@ -164,7 +164,7 @@ Every time step uses the same $$W_{xh}$$, $$W_{hh}$$ and $$\mathbf b$$, which do
 
 The figure below draws the whole computation (with $$d = 8$$ for ease of drawing). The weights in every box are the same set; they are drawn separately only to make each step clear. Compared with the animation above, what each time step does in the animation is one box in this figure.
 
-<figure><img src="/deep-learning/assets/transformer-study/rnn-single-layer.png" alt="The computation of a single-layer RNN"><figcaption>The computation of a single-layer RNN, d = 8. The figure differs from the text in two simplifications: the b<sub>i</sub> multiplied with the previous hidden state should be the recurrent weight u<sub>i</sub> (not a bias), and the bias and the outer tanh are omitted; see the text for the correct expression. Drawn by the author.</figcaption></figure>
+<figure><img src="/deep-learning/assets/transformer-study/rnn-single-layer.png" alt="The computation of a single-layer RNN"><figcaption>The computation of a single-layer RNN, d = 8: every time step shares the same input weights w<sub>i</sub>, recurrent weights u<sub>i</sub>, and biases b<sub>i</sub>, followed by tanh to produce the hidden state h<sub>t</sub>.</figcaption></figure>
 
 The number of parameters of a single-layer RNN is $$d \times d_e$$ (all the $$\mathbf w_i$$) $$+\ d \times d$$ (all the $$\mathbf u_i$$) $$+\ d$$ (all the $$b_i$$). PyTorch's `nn.RNN` gives each of the two parts its own bias, so it is $$d \times d_e + d \times d + 2d$$.
 
@@ -182,7 +182,7 @@ The figure below is an example of a two-layer RNN, where the superscripts 1 and 
 1. `output`: the hidden states of the last layer (layer 2 in the figure) at every time step, $$\mathbf{h}_1^2, \mathbf{h}_2^2, \ldots, \mathbf{h}_{T}^2$$, of shape $$(T, B, d)$$ (or $$(B, T, d)$$ when `batch_first=True`);
 2. `h_n`: the hidden state of every layer at the last time step (in the figure, $$\mathbf{h}_T^1$$ and $$\mathbf{h}_T^2$$), of shape $$(\text{number of layers}, B, d)$$. The LSTM also returns the cell state `c_n` of the same shape.
 
-<figure><img src="/deep-learning/assets/transformer-study/rnn-two-layer.png" alt="The computation of a two-layer RNN"><figcaption>The computation of a two-layer RNN, where the superscripts denote the layer number. As in the previous figure, the b<sub>i</sub> multiplied with the previous hidden state should be the recurrent weight u<sub>i</sub>, and the bias and tanh are omitted. Drawn by the author.</figcaption></figure>
+<figure><img src="/deep-learning/assets/transformer-study/rnn-two-layer.png" alt="The computation of a two-layer RNN"><figcaption>The computation of a two-layer RNN, where superscripts denote the layer number; the right side marks the output (top-layer hidden states at all steps) and h_n (final-step hidden states of all layers) returned by PyTorch nn.RNN.</figcaption></figure>
 
 #### 1.4.3 The limits of RNNs, and where attention comes from
 
@@ -471,7 +471,7 @@ $$
 
 Scores is a $$T\times T$$ square matrix; the entry in row $$i$$, column $$j$$ is the dot product of the query of token $$i$$ and the key of token $$j$$, and it says how much token $$i$$ should attend to token $$j$$. Row $$i$$ is the scores of token $$i$$ against all tokens. The figure below is an example with 4 tokens and 3 dimensions per head, and the right side is an illustration of a scores matrix.
 
-<figure><img src="/deep-learning/assets/transformer-study/qk-scores-phi.png" alt="Multiplying query and key to get the scores"><figcaption>Left: multiplying query and key gives the 4×4 scores; right: illustrative values of the scores, where each row is the scores of one token against all tokens. The shapes of query and key in the figure are drawn the wrong way round: Q should be 4×3 (4 tokens, 3 dimensions each), and what it is multiplied with is the 3×4 K<sup>⊤</sup>. Source: [4]</figcaption></figure>
+<figure><img src="/deep-learning/assets/transformer-study/qk-scores-phi.png" alt="Multiplying query and key to get the scores"><figcaption>Left: multiplying the 4×3 Q with the 3×4 K<sup>⊤</sup> gives the 4×4 scores (the highlighted cell is the dot product of query 1 and key 2); right: illustrative values of the scores, where each row is the scores of one token against all tokens.</figcaption></figure>
 
 #### 3) Scaling
 

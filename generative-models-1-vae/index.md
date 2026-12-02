@@ -515,7 +515,7 @@ $$\epsilon$$ 和 $$\phi$$ 无关，所以 $$z = \mu_\phi + \sigma_\phi \odot \ep
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/vae-full-picture.png" alt="VAE 整体流程：概率 Encoder、重参数化采样、概率 Decoder">
-<figcaption>VAE 的整体流程：概率 Encoder q<sub>φ</sub>(z | x) 输出均值 μ 和标准差 σ，按 z = μ + σ ⊙ ε 采样 latent，概率 Decoder p<sub>θ</sub>(x | z) 输出重建 x′，训练希望 x′ ≈ x。图中 “Probilistic Decoder” 应为 “Probabilistic Decoder”。图源：Lilian Weng 的博客 <a href="#ref-5">[5]</a>。</figcaption>
+<figcaption>VAE 的整体流程：概率 Encoder q<sub>φ</sub>(z | x) 输出均值 μ 和标准差 σ，按 z = μ + σ ⊙ ε 采样 latent，概率 Decoder p<sub>θ</sub>(x | z) 输出重建 x′，训练同时优化 KL 散度与重建损失（希望 x′ ≈ x）。</figcaption>
 </figure>
 
 ### 4.7 总结：VAE 的训练和生成

@@ -264,7 +264,7 @@ $$
 
 下图是逐步加噪的示意：每一步把上一步的输出和一份新的高斯噪声相加，作为下一步的输入，几步之后原图的信息就被噪声淹没。
 
-<figure><img src="/deep-learning/assets/diffusion-study/forward-process-steps.png" alt="前向过程逐步加噪的示意图"><figcaption>前向过程的几步示意。图中为了演示只取了 10 步，并且从 t = 0 开始数、到 t = 10 结束（图里的“t = 0”一格就是第一次加噪），和本文的约定不同：本文里 x₀ 是原图，第一次加噪得到 x₁，DDPM 取 T = 1000。图源：Kemal Erdem [5]。</figcaption></figure>
+<figure><img src="/deep-learning/assets/diffusion-study/forward-process-steps.png" alt="前向过程逐步加噪的示意图"><figcaption>前向过程的逐步加噪示意：从原图 x₀ 出发，每一步加入高斯噪声得到 x₁, x₂, …, x_t，直到 T = 1000 步接近纯高斯噪声 x_T。</figcaption></figure>
 
 <div class="note-callout" markdown="1">
 **前向过程小结**
@@ -362,7 +362,7 @@ betas = torch.linspace(beta_start ** 0.5, beta_end ** 0.5, T, dtype=torch.float6
 
 两端的值不变，中间的 $$\beta_t$$ 是 $$t$$ 的二次函数：前期增长慢、后期增长快，也就是前期每一步加的噪声更少，原图的细节保留得更久。下图对比了这两种取法在 $$[0.00085, 0.012]$$ 上的曲线：
 
-<figure><img src="/deep-learning/assets/diffusion-study/beta-schedule-linear-vs-scaled.png" alt="线性和 scaled linear 两种 beta 曲线的对比"><figcaption>β_t 在 [0.00085, 0.012] 上的两种取法，T = 1000。橙线是线性取值；蓝线的图例写作 “Non-linear Beta”，就是正文说的 scaled linear（在 √β 上线性取值再平方）。两条曲线可以用上面两段代码画出；原图出处未记录。</figcaption></figure>
+<figure><img src="/deep-learning/assets/diffusion-study/beta-schedule-linear-vs-scaled.png" alt="线性和 scaled linear 两种 beta 曲线的对比"><figcaption>β_t 在 [0.00085, 0.012] 上的两种取法，T = 1000。橙线是线性取值；蓝线是 scaled linear（在 √β 上线性取值再平方），由上面两段代码直接画出。</figcaption></figure>
 
 后来 Improved DDPM [[7]](#ref-7) 提出了余弦噪声调度（noise 的 cosine schedule，和训练时学习率的余弦调度不是一回事），让 $$\bar\alpha_t$$ 按 $$\cos^2$$ 曲线从 1 平滑降到 0，避免线性 schedule 在最后几百步几乎全是噪声的问题；Stable Diffusion 3、FLUX 等则改用 [Flow Matching](/deep-learning/flow-matching/) 的线性插值路径。schedule 的选择会影响训练效率和画质，但不改变本文的推导。
 
@@ -645,7 +645,7 @@ $$
 
 下图是反向过程的几步示意：每一步网络预测出噪声，从当前图像中减去其中一小部分，再加回一点随机噪声。
 
-<figure><img src="/deep-learning/assets/diffusion-study/reverse-process-steps.png" alt="反向过程逐步去噪的示意图"><figcaption>反向过程的几步示意，每格是一步：网络从当前图像预测出全部噪声，按公式减去其中一部分，再加回 √β_t·ε（最后一步不加）。图里的 t 按采样的先后编号（t = 10 是第一步），和本文的 t 方向相反。图中的文字说法和本文的计算不符：图里写“第一步只减去一小部分，后面越减越多”“because beta increases”，但采样时 t 从 T 往 1 走，β_t 是递减的；按下一段的计算，每步减去的比例在采样初期（t = 1000 时约 0.020）反而比后期（t = 10 时约 0.006）大。此外图中公式的分母 √(1 − ᾱ) 漏了下标 t。图源：Kemal Erdem [5]。</figcaption></figure>
+<figure><img src="/deep-learning/assets/diffusion-study/reverse-process-steps.png" alt="反向过程逐步去噪的示意图"><figcaption>反向过程的逐步去噪示意：t 从 T 递减到 1（β_t 随之递减），每一步网络预测全部噪声 ε_θ(x_t, t)，按公式减去其中一小部分，再加回 √β_t·ε（t = 1 最后一步不加），最终得到样本 x₀。</figcaption></figure>
 
 **每一步去掉多少噪声？** 网络预测的 $$\epsilon_\theta$$ 是从 $$x_0$$ 到 $$x_t$$ 累积的**全部**噪声，但每一步只减去它的一小部分，系数是 $$\frac{\beta_t}{\sqrt{\alpha_t}\sqrt{1 - \bar\alpha_t}}$$。用 DDPM 的线性 schedule 计算，这个系数在 $$t = 1000$$ 时约 0.020，在 $$t = 500$$ 时约 0.011，在 $$t = 100$$ 到 $$t = 10$$ 之间约 0.006 到 0.007，在 $$t = 1$$ 时约 0.010。也就是每一步只去掉约 0.6% 到 2% 的噪声估计，所以需要上千步；直接 $$x_t - \epsilon_\theta$$ 并不会得到 $$x_0$$，因为 $$x_t$$ 里的噪声乘了系数 $$\sqrt{1 - \bar\alpha_t}$$，信号也乘了 $$\sqrt{\bar\alpha_t}$$。从 $$x_t$$ 一步估计 $$x_0$$ 的正确公式是 [4.3 节](#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差)的 $$\hat x_0 = (x_t - \sqrt{1 - \bar\alpha_t}\, \epsilon_\theta) / \sqrt{\bar\alpha_t}$$，[DDIM](/deep-learning/ddim/) 正是利用这个估计实现了跳步采样。
 
