@@ -9,6 +9,8 @@ exclude:
   - PLAN.md
   - TRANSLATION.md
   - HANDOFF.md
+  - GPU_RUNNER_HANDOFF.md
+  - gpu_runs
   - Gemfile
   - Gemfile.lock
   - code
