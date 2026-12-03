@@ -30,6 +30,7 @@ description: "Hand-written backward pass for GPT-2 in pure NumPy (llm.c style): 
 - <a id="ref-1"></a>**[1] 主论文（GPT-2）**：Alec Radford, Jeffrey Wu, Rewon Child, David Luan, Dario Amodei, Ilya Sutskever. *Language Models are Unsupervised Multitask Learners*. OpenAI, 2019. [PDF](https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf)
 - <a id="ref-2"></a>**[2] nanoGPT**：Andrej Karpathy. [nanoGPT](https://github.com/karpathy/nanoGPT)。本文对照的 PyTorch 前向实现与参数命名同它一致。
 - <a id="ref-3"></a>**[3] 用 C / CUDA 手写前向与反向（llm.c）**：Andrej Karpathy. [llm.c](https://github.com/karpathy/llm.c)。不依赖 PyTorch，逐层写出 GPT-2 的前向和反向 kernel。
+- <a id="ref-4"></a>**[4] 手推反向传播的视频课程（Neural Networks: Zero to Hero）**：Andrej Karpathy. [karpathy/nn-zero-to-hero](https://github.com/karpathy/nn-zero-to-hero)。其中 *Building makemore Part 4: Becoming a Backprop Ninja* 手推了 softmax + 交叉熵的 `dlogits = probs - one_hot`。
 
 ## 0. 全文路线
 
@@ -224,6 +225,11 @@ def cross_entropy_backward(cache):
     dlogits[np.arange(B * T), targets.reshape(-1)] -= 1.0      # 式 (3)：p - onehot
     return (dlogits / (B * T)).reshape(B, T, V)                # 除以位置数 N = BT
 ```
+
+**式 (6) 的力学直觉。** 把 $$p - \operatorname{onehot}(y)$$ 看成作用在 logits 上的一组“力”：正确类别那一项是 $$p_y - 1 \le 0$$，梯度下降会**拉高**它的 logit；其余每一项是 $$p_j \ge 0$$，会**压低**对应的 logit。两个性质一眼就能看出来：
+
+1. **每一行梯度的和恒为 0。** $$\sum_j (p_j - \mathbb{1}[j=y]) = 1 - 1 = 0$$，所以对正确答案的拉力恰好等于对所有错误答案的推力之和，logits 整体的平移不会改变损失（和 softmax 对平移不变一致）。例如 $$p = (0.7, 0.2, 0.1)$$、正确类是第 0 类时梯度是 $$(-0.3,\ +0.2,\ +0.1)$$，拉 0.3，推 0.2 + 0.1。
+2. **力的大小就是“错得多离谱”。** 正确类的拉力大小是 $$1 - p_y$$。模型极其自信地猜错（$$p_y \to 0$$，如正确类是第 2 类，$$p = (0.7, 0.2, 0.1)$$ 的梯度是 $$(+0.7,\ +0.2,\ -0.9)$$），拉力和推力都接近最大，纠正得最用力；当 $$p_y \to 1$$ 时，整行梯度几乎为 0，已经学会的位置不再浪费更新。这也是交叉熵比均方误差更适合分类的原因之一：均方误差的梯度还要乘以 softmax 的导数 $$p(1-p)$$，在“自信地猜错”时反而趋近于 0，推不动。这个直觉在 Karpathy 的 *Becoming a Backprop Ninja* 里同样是手推 `dlogits` 的核心 [[4]](#ref-4)。
 
 **输出层和权重共享。** logits 是 $$z = \tilde x\,W_E^\top$$（$$\tilde x$$ 是最终 LayerNorm 的输出，见[GPT-2 篇第 6.1 节](/deep-learning/gpt2-from-scratch/#61-embedding权重共享和前向)）。按式 (1)，$$\bar{\tilde x} = \bar z\,W_E$$，输出层对 $$W_E$$ 的梯度是 $$\bar z^\top \tilde x$$。因为 $$W_E$$ 同时是 token embedding，它在输入端还会收到一份梯度（[第 8 节](#8-残差和-embedding梯度的分叉与汇合)），两份**相加**才是 $$W_E$$ 的总梯度。
 
