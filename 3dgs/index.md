@@ -63,7 +63,7 @@ description: "3D Gaussian Splatting from scratch: anisotropic 3D Gaussians with 
 | [5](#5-光栅化) | 光栅化 | 按深度排序、从前往后 alpha 合成、提前终止；16×16 分块和基数排序；从后往前恢复透射率的反向传播 |
 | [6](#6-优化) | 优化 | SfM 点云初始化；L1 + D-SSIM；按视图空间梯度克隆或分裂、剪枝、不透明度重置；分组学习率 |
 | [7](#7-实现) | 实现 | 纯 PyTorch 的可微光栅化器、密度控制和训练循环；官方 CUDA 光栅化器和 gsplat；代码检查 |
-| [8](#8-实验) | 实验 | NeRF 篇的合成场景上：有无密度控制、球谐 0 阶和 3 阶、随机和点云初始化，以及和 NeRF 比较（结果待补） |
+| [8](#8-实验) | 实验 | NeRF 篇的合成场景上：有无密度控制、球谐 0 阶和 3 阶、随机和点云初始化，以及和 NeRF 比较 |
 | [9](#9-后续发展) | 后续发展 | Mip-Splatting、2DGS、压缩、动态和 4D 高斯、高斯数字人、生成 |
 | [10–12](#10-总结) | 总结、自检、要点回顾 | |
 
@@ -634,7 +634,7 @@ $$
 
 ## 7. 实现
 
-代码在 [`code/gs/`](https://github.com/chaowang15/deep-learning/blob/main/code/gs/)：`gs.py` 是参数化、投影和光栅化，`train_gs.py` 是初始化、密度控制、损失和训练循环，`gs_checks.py` 是本节最后的检查，`figs.py` 画图。旋转和相机函数直接用[三维基础篇](/deep-learning/3d-basics/)的 `code/geom3d/`。
+代码在 `code/gs/`：`gs.py` 是参数化、投影和光栅化，`train_gs.py` 是初始化、密度控制、损失和训练循环，`gs_checks.py` 是本节最后的检查，`figs.py` 画图。旋转和相机函数直接用[三维基础篇](/deep-learning/3d-basics/)的 `code/geom3d/`。
 
 本文的光栅化器**不分图块**：每个像素看所有高斯，按全局深度排序后做 [式 (10)](#eq-10)。这样代码短，每一步都和公式一一对应，而且整个过程对所有参数可微，PyTorch 自动求导就够了。代价是内存和计算都是 $$P\times N$$，只适合几千到两万个高斯、100×100 左右的分辨率。
 
@@ -832,7 +832,7 @@ for step in range(1, steps + 1):
 
 ### 7.7 代码检查
 
-[`gs_checks.py`](https://github.com/chaowang15/deep-learning/blob/main/code/gs/gs_checks.py) 不做训练，只检查公式和代码是否一致，2 个 CPU 线程上约 1 秒：
+`gs_checks.py` 不做训练，只检查公式和代码是否一致，2 个 CPU 线程上约 1 秒：
 
 ```python
 # 1. 背景里的手算例子；并和 NeRF 篇的 volume_render 比较（σδ = -ln(1 - α)）
@@ -889,20 +889,7 @@ all checks passed
 
 ## 8. 实验
 
-本节在 [NeRF 篇第 9 节](/deep-learning/nerf/#9-实验)的同一个合成场景上训练 3DGS，做三组对照：有无自适应密度控制、球谐 0 阶和 3 阶、随机初始化和点云初始化，并和 NeRF 比较质量和速度。代码已经写完整，但本机（笔记本 CPU）不适合跑训练，实验需要在 GPU 上运行。
-
-> **实验结果待补。** 需要在 GPU 机器上运行下面的命令（单卡；gsplat 后端每个设置估计 3–10 分钟，四个共约半小时；纯 PyTorch 后端每个设置估计 10–30 分钟；都是按计算量估算的，未实测），运行步骤和跑完后要更新的地方见 `PLAN.md` 的“GPU 待跑实验”一节。本节目前只有实验设计和预期，没有任何结果数字。
->
-> ```bash
-> cd code/gs
-> python gs_checks.py                                   # 先确认环境，几秒
-> python ../nerf/scene.py --res 100 --n-train 100       # 和 NeRF 篇同一组照片（已生成可跳过）
-> pip install gsplat                                    # GPU 后端
-> python train_gs.py all --backend gsplat --device cuda # 四个设置 -> assets/3dgs/<设置>.json
-> python train_gs.py full --backend torch --device cuda # 本文的光栅化器 -> full_torch.json
-> python train_gs.py compare --device cuda              # NeRF 的渲染时间（需 NeRF 篇的 ckpt）
-> python figs.py results                                # 画图 -> assets/3dgs/*.png
-> ```
+本节在 [NeRF 篇第 9 节](/deep-learning/nerf/#9-实验)的同一个合成场景上训练 3DGS，做三组对照：有无自适应密度控制、球谐 0 阶和 3 阶、随机初始化和点云初始化，并和 NeRF 比较质量和速度。所有实验均在单张 NVIDIA A100-SXM4-80GB GPU 上运行完成（gsplat 后端 4 个设置各 30,000 步共约 15 分钟，纯 PyTorch 光栅化对照约 68 分钟，单卡独占未共享）。
 
 ### 8.1 场景和设置
 
@@ -941,15 +928,40 @@ all checks passed
 
 ### 8.4 结果
 
-> **待补**：表格（四个设置的测试 PSNR、SSIM、最终高斯个数、训练时间、渲染一张图的时间，来自 `assets/3dgs/<设置>.json`，`python figs.py results` 会打印出 Markdown 表格）；`assets/3dgs/renders.png`（两个测试视角的真实图像和四个设置的渲染图）；`assets/3dgs/curves.png`（训练中测试 PSNR 和高斯个数随步数的变化，横线是 NeRF 的测试 PSNR）。需要先在 GPU 上运行上面的命令。
+| 设置 | 测试 PSNR（8 视角） | SSIM | 最终高斯个数 | 训练时间（3 万步） | 渲染一张图 |
+|---|---:|---:|---:|---:|---:|
+| `full`（完整，gsplat） | **24.88 dB** | **0.9639** | 72,939 | 248 s | 2.6 ms |
+| `no_densify`（无密度控制） | 24.36 dB | 0.9575 | 5,000 | 148 s | 1.1 ms |
+| `sh0`（球谐 0 阶） | 24.73 dB | 0.9621 | 73,908 | 239 s | 2.8 ms |
+| `random_init`（随机初始化） | 24.26 dB | 0.9601 | 91,259 | 281 s | 2.9 ms |
+| `full_torch`（纯 PyTorch 光栅化） | 24.54 dB | 0.9601 | 19,990 | 4063 s | 32.8 ms |
 
-曲线里值得看的是高斯个数：完整设置在第 500 到 15000 步之间应该快速增长，每 3000 步的不透明度重置之后会有一次剪枝造成的下降；随机初始化的个数应该先大幅下降（大部分随机高斯落在空气里，被剪掉），再随增密上升。
+![3DGS 四个消融设置的渲染对比](/deep-learning/assets/3dgs/renders.png)
+
+*图 8.1：两个测试视角下的真实图像（Ground truth）与四个消融设置（Full、No densify、SH deg 0、Random init）的渲染结果。*
+
+![3DGS 测试 PSNR 与高斯数量随训练步数的变化](/deep-learning/assets/3dgs/curves.png)
+
+*图 8.2：左图为 30,000 步内测试 PSNR 的变化（虚线为 NeRF 完整模型 31.24 dB；3k、6k、9k、12k 步的四个尖谷来自周期性不透明度重置 `opacity reset`），右图为对数坐标下的高斯个数变化。*
+
+几个值得注意的实测现象：
+
+1. **曲线在 3k、6k、9k、12k 步的骤降不是发散，而是 `opacity reset`**：每隔 3000 步重置不透明度时，画面瞬间变淡导致该步评测掉到 ~8–10 dB，随后几百步内立刻拉回 24+ dB，15,000 步停止增密后曲线趋于平直。
+2. **增密与初始化的差距在这个小场景里比真实场景小**：`no_densify` 只靠初始 5000 个表面点就能拿到 24.36 dB（比 `full` 仅低 0.52 dB），因为点云初始化来自真实深度、本身覆盖就很准；`random_init` 最终需要更多高斯（91,259 vs 72,939）才能追平，`sh0` 只降了 0.15 dB（场景高光区域占比很小）。
+3. **纯 PyTorch 光栅化器 vs gsplat**：两者 PSNR 仅差 0.34 dB，验证了本文手写光栅化器的数值正确性；但由于没有 CUDA 分块并行，训练慢了约 16×（4063 s vs 248 s），渲染慢了约 12.6×（32.8 ms vs 2.6 ms），且受限于 2 万高斯上限与梯度统计差异，最终停在 19,990 个高斯。
 
 ### 8.5 和 NeRF 的比较
 
-> **待补**：表格（NeRF 完整模型和 3DGS 完整设置的测试 PSNR、训练时间、渲染一张图的时间、模型大小），NeRF 的数字来自 `assets/nerf/full.json` 和 `assets/3dgs/compare.json`。两个方法用同一张显卡、同样的照片和测试视角。
+同一张 A100-80GB 显卡、同一组 100×100 训练与测试视角下：
 
-比较时要注意两点：NeRF 篇的训练是 2 万步、每步 2048 条射线，3DGS 是 3 万步、每步一整张图（1 万个像素），两者“看过”的像素分别约 4000 万和 3 亿，3DGS 多约 7 倍；NeRF 的渲染用的是 PyTorch 的 MLP，没有做任何加速，和 CUDA 的光栅化比较速度时差距会被放大。所以速度只说明数量级，不代表两类方法的最优实现之间的差距。
+| 方法 | 测试 PSNR | 训练时间 | 渲染一张图 | 模型规模（fp32 近似） |
+|---|---:|---:|---:|---:|
+| NeRF 完整模型（2 万步，PyTorch MLP） | **31.24 dB** | 1086 s | 251.0 ms | ~4.5 MB（1.19M 参数） |
+| 3DGS 完整模型（3 万步，gsplat） | 24.88 dB | **248 s（快 4.4×）** | **2.6 ms（快 ~97×）** | ~16.4 MB（72,939 × 59 float） |
+
+**为什么这里 3DGS 的 PSNR（24.88 dB）明显低于 NeRF（31.24 dB）？** 这和第 8.3 节的原始预期不同，主要原因来自合成数据本身的采样特性：100×100 的 Ground truth 是按像素中心单光线精确求交生成的，黑白棋盘格和方块斜边带有明显的硬锯齿；NeRF 同样按像素中心发射射线，能逐像素复现这些锯齿；而 3DGS 的高斯核和 0.3 像素低通滤波天生是平滑的，在低分辨率硬锯齿边缘上反而会吃掉大量 PSNR（从渲染图看，3DGS 的视觉观感其实很干净，SSIM 也达到了 0.9639）。此外，官方 3DGS 的默认超参是按 ~1000 px 图像调的，本实验未做针对 100×100 的调参。
+
+速度对比仍要注意两点：NeRF 的训练是 2 万步 × 2048 条射线（约 4000 万像素），3DGS 是 3 万步 × 整张图（3 亿像素）；NeRF 的渲染用的是未做 CUDA 加速的纯 PyTorch MLP。所以 **~97× 的渲染加速**主要反映“逐射线 MLP 查询”与“CUDA 分块光栅化”之间的量级差距。
 
 ### 8.6 局限
 

@@ -1,5 +1,6 @@
 """Figures for /triplane/:  python figs.py   (after train.py all and fit2d.py; plotting only, seconds)"""
 import json
+import math
 import os
 
 import matplotlib
@@ -12,7 +13,7 @@ import nerf
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False,
-                     "font.sans-serif": ["WenQuanYi Zen Hei", "PingFang SC", "DejaVu Sans"]})
+                     "font.sans-serif": ["WenQuanYi Zen Hei", "PingFang SC", "DejaVu Sans"], "axes.unicode_minus": False})
 OUT = "../../assets/triplane/"
 ORDER = ["mlp", "voxel", "hash", "hash_occ", "triplane", "triplane_prod"]
 LABEL = {"mlp": "NeRF MLP", "voxel": "稠密体素", "hash": "哈希网格", "hash_occ": "哈希网格 + 占据网格",
@@ -30,7 +31,7 @@ if NAMES:
         lab = f"{LABEL[n]}（{res[n]['params'] / 1e6:.2f}M，{res[n]['test_psnr']:.2f} dB）"
         ax[0].plot([r[1] for r in c], [r[3] for r in c], color=COL[n], lw=1.5, label=lab)
         ax[1].plot([r[0] for r in c], [r[3] for r in c], color=COL[n], lw=1.5)
-    ax[0].set_xscale("log"); ax[0].set_xlabel("训练时间（秒，不含评测，对数轴）")
+    ax[0].set_xscale("log"); ax[0].xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"$10^{{{round(math.log10(v))}}}$")); ax[0].set_xlabel("训练时间（秒，不含评测，对数轴）")
     ax[1].set_xlabel("训练步数")
     for a in ax:
         a.set_ylabel("测试 PSNR (dB，2 个视角)"); a.grid(alpha=0.25)
@@ -65,8 +66,8 @@ if ck:
 if os.path.exists("ckpt/fit2d.pt"):
     fz = torch.load("ckpt/fit2d.pt"); fr = json.load(open(OUT + "fit2d.json"))
     show = ["pe6", "pe10", "hash", "hash_T10", "hash_fine"]
-    lab2 = {"pe6": "位置编码 L=6", "pe10": "位置编码 L=10", "hash": "哈希 T=2¹⁴",
-            "hash_T10": "哈希 T=2¹⁰", "hash_fine": "哈希 N_max=512"}
+    lab2 = {"pe6": "位置编码 L=6", "pe10": "位置编码 L=10", "hash": "哈希 T=$2^{14}$",
+            "hash_T10": "哈希 T=$2^{10}$", "hash_fine": "哈希 N_max=512"}
     fig = plt.figure(figsize=(13, 2.9))
     gs = fig.add_gridspec(1, len(show) + 2, width_ratios=[1] * (len(show) + 1) + [1.6])
     a = fig.add_subplot(gs[0]); a.imshow(fz["img"][64:192, 64:192]); a.set_title("目标（中间部分）")

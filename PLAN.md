@@ -4,7 +4,7 @@
 
 ## 待办
 
-- [x] 三维视觉系列：NeRF、3D Gaussian Splatting、显式与混合表示（体素、哈希网格、Triplane）已完成，实验结果待在 GPU 上补，见下面“GPU 待跑实验”。
+- [x] 三维视觉系列：NeRF、3D Gaussian Splatting、显式与混合表示（体素、哈希网格、Triplane）已完成，GPU 实验结果（A100-80GB，纯英文数据图）已全部回填进文章。
 - [x] 三维动画基础（骨骼、蒙皮、IK、retargeting）：`3d-animation/`、`code/anim/`，已完成。可以补的：以后写神经网络 avatar 时把第 12.3 节展开。
 - [ ] 三维生成系列（新分类“三维生成”，排在“三维视觉”之后；每篇中英文一起写；调研笔记在 `_notes/3d-generation-survey.md`）：
   1. ~~全景：从 SDS 到多视角重建~~（已完成：`3dgen-overview/`、`en/3dgen-overview/`、`code/3dgen/`；第 9.4 节的 GPU 实验待跑，见下面）
@@ -22,7 +22,7 @@
 
 本机（笔记本）不跑训练。下面的实验代码已写完，需要在有 GPU 的机器上运行，跑完后按“更新文章”一栏改文章。
 
-### NeRF（`nerf/index.md` 第 9 节）
+### ~~NeRF（`nerf/index.md` 第 9 节）~~（已完成，2026-12-03 已回填）
 
 - 命令（在 `code/nerf/` 下）：
   ```bash
@@ -44,7 +44,7 @@
   - 第 8.6 节局限、第 10 节总结表、第 12 节要点回顾里加上实验结论；`code/README.md` 和 `code/nerf/README.md` 里的耗时改成实测值。
   - 本机冒烟测试（`--preset cpu`，48×48、60 张训练图、3000 步，4 线程 CPU 191 秒）完整模型测试 PSNR 24.50 dB，写在第 8.3 节；GPU 结果出来后可以删掉这句。
 
-### 3D Gaussian Splatting（`3dgs/index.md` 第 8 节）
+### ~~3D Gaussian Splatting（`3dgs/index.md` 第 8 节）~~（已完成，2026-12-03 已回填）
 
 - 命令（在 `code/gs/` 下）：
   ```bash
@@ -64,7 +64,7 @@
   - 第 7.4 节：`figs.py results` 打印的表、`renders.png`、`curves.png`（写 figcaption）；如果 PSNR 和高斯个数异常（比如增密几乎不发生），先检查 100×100 分辨率下的梯度阈值，在文中说明是否调过。
   - 第 7.5 节：NeRF 对比表（PSNR、训练时间、渲染时间、模型大小）；`full_torch.json` 和 gsplat 的差别写一句。
   - 第 9 节总结、第 11 节要点回顾加实验结论；`code/README.md`、`code/gs/README.md` 的耗时改成实测值。
-### 显式与混合表示：体素、哈希网格与 Triplane（`triplane/index.md` 第 9 节）
+### ~~显式与混合表示：体素、哈希网格与 Triplane（`triplane/index.md` 第 9 节）~~（已完成，2026-12-03 已回填）
 
 - 命令（在 `code/grids/` 下；先在 `code/nerf/` 下生成 NeRF 篇的场景）：
   ```bash
