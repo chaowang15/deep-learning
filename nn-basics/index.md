@@ -342,7 +342,7 @@ $$
 
 模型给正确类别的概率越接近 1，损失越接近 0。它也是“类别分布”假设下的负对数似然，见[数学基础第 7.1 节](/deep-learning/math-foundation/#71-熵和交叉熵)和[第 8 节](/deep-learning/math-foundation/#8-最大似然估计)。
 
-PyTorch 的 `F.cross_entropy(logits, y)` **接收 logits 和整数标签**，内部做 `log_softmax`，不要先自己做 softmax 再传进去。
+PyTorch 的 `F.cross_entropy(logits, y)` **接收 logits 和整数标签**，不要先自己做 softmax 再传进去。除了避免重复算一次 `softmax`，实际训练几乎一律用它而不是手写 `exp / sum / log`，有三个工程原因：① **前向融合**，不单独分配巨大的 `exp` 和概率中间张量，省显存；② **反向简化**，直接走解析梯度 $$p - \text{onehot}(y)$$，不必沿 `exp`、`sum`、`log` 逐算子回传；③ **数值稳定**，内部自动减去每行最大值，避免大 logits 取指数溢出成 `inf/nan`。
 
 **标签平滑**（label smoothing）是交叉熵的一个小改动：把 one-hot 目标换成
 
@@ -496,7 +496,7 @@ $$
 | $$\partial\mathcal{L}/\partial h_{\text{pre}}$$ | $$\partial\mathcal{L}/\partial h \odot \mathbb{1}[h_{\text{pre}} > 0]$$ | ReLU 只让正的位置通过梯度 |
 | $$\partial\mathcal{L}/\partial W_1$$、$$\partial\mathcal{L}/\partial b_1$$ | $$x^\top\,\partial\mathcal{L}/\partial h_{\text{pre}}$$、对 batch 求和 | 和第二层同样的规则 |
 
-表中 $$\text{onehot}(y)$$ 是把每个样本的标签写成 one-hot 后组成的 $$B \times K$$ 矩阵；$$\odot$$ 是逐元素相乘；$$\mathbb{1}[h_{\text{pre}} > 0]$$ 对 $$h_{\text{pre}}$$ 的每个元素判断是否大于 0，得到同形状的 0/1 矩阵（ReLU 的导数在正半轴是 1、负半轴是 0）。偏置的梯度“对 batch 求和”，是因为同一个 $$b$$ 加到了 batch 的每一行上，每一行都贡献一份梯度。
+表中 $$\text{onehot}(y)$$ 是把每个样本的标签写成 one-hot 后组成的 $$B \times K$$ 矩阵；$$\odot$$ 是逐元素相乘；$$\mathbb{1}[h_{\text{pre}} > 0]$$ 对 $$h_{\text{pre}}$$ 的每个元素判断是否大于 0，得到同形状的 0/1 矩阵（ReLU 的导数在正半轴是 1、负半轴是 0）。手写张量级反向传播有两条极省心的**形状法则**：① **矩阵乘法看维度对齐秒写转置**——对 $$z = h W_2$$（$$(B, d_{\text{hid}})\times(d_{\text{hid}}, K)\to(B, K)$$），$$\partial\mathcal{L}/\partial h$$ 必须与 $$h$$ 同形状 $$(B, d_{\text{hid}})$$，唯一能把 $$(B, K)$$ 和 $$(d_{\text{hid}}, K)$$ 乘成 $$(B, d_{\text{hid}})$$ 的组合就是 $$(\partial\mathcal{L}/\partial z)W_2^\top$$；② **前向哪里广播，反向就沿哪一维求和**——偏置 $$b$$ 前向被广播到 batch 的每一行，反向梯度就对 batch 维求和（`sum(0)`），保持梯度和原参数同形状。
 
 手写的梯度公式要怎么确认没写错？常用**梯度检查**（gradient check）：把某个参数 $$\theta_j$$ 加、减一个很小的 $$\epsilon$$，用 $$\big(\mathcal{L}(\theta_j + \epsilon) - \mathcal{L}(\theta_j - \epsilon)\big)/2\epsilon$$ 近似这个偏导数（**有限差分**），再和公式算出的值比较。它要对每个参数各做两次前向，太慢，只用来检查。下面的代码先用 NumPy 写出前向和反向，再分别和有限差分、PyTorch autograd 对照：
 
@@ -1526,7 +1526,7 @@ $$
 <figcaption>四种归一化的统计范围：每个小方阵是一个样本（行是通道，列是展平的 H·W 个位置），同一种颜色的格子共用一组均值和方差。切换方法、拖动滑块改变 B、C、H、W 和 GroupNorm 的组数；悬停或点一个格子，高亮和它一起统计的元素，下方显示这一组数归一化前后的分布。数值是随机生成的示例。</figcaption>
 </figure>
 
-**BatchNorm 的 train / eval 差异。** 训练时用当前 batch 的统计量，同时维护一份滑动平均的 `running_mean` / `running_var`；`eval()` 后改用滑动平均值。所以 BatchNorm 在 batch 很小时统计量不准，并且训练和推理的行为不一致。极端情况下每个通道只有一个值参与统计（例如 `BatchNorm1d` 的输入是 `(1, C)`），训练模式会直接报错；`BatchNorm2d` 在 $$B = 1$$ 时还能用 $$H \times W$$ 个值统计，可以运行，但统计量只来自一张图。扩散模型的 batch 往往很小、而且每张图的噪声水平不同，混在一起统计没有意义，所以 U-Net 用不依赖 batch 的 GroupNorm（通常 32 组）。
+**BatchNorm 的 train / eval 差异。** 训练时用当前 batch 的统计量（方差用有偏估计，分母为 $$m$$），同时维护一份滑动平均的 `running_mean` / `running_var`（PyTorch 更新 `running_var` 时采用分母为 $$m-1$$ 的 Bessel 无偏校正，手写核对时要注意这一处差一个 $$\frac{m}{m-1}$$ 系数）；`eval()` 后改用滑动平均值。所以 BatchNorm 在 batch 很小时统计量不准，并且训练和推理的行为不一致。极端情况下每个通道只有一个值参与统计（例如 `BatchNorm1d` 的输入是 `(1, C)`），训练模式会直接报错；`BatchNorm2d` 在 $$B = 1$$ 时还能用 $$H \times W$$ 个值统计，可以运行，但统计量只来自一张图。扩散模型的 batch 往往很小、而且每张图的噪声水平不同，混在一起统计没有意义，所以 U-Net 用不依赖 batch 的 GroupNorm（通常 32 组）。
 
 **BatchNorm 的双刃剑。** BatchNorm 让网络对初始化和权重缩放不再敏感：每层的输入都被拉回均值 0、方差 1，即使前面某层的权重大了 10 倍，归一化也会把它抵消，所以大学习率、较随意的初始化也能训练，这是它当年能训练很深网络的原因 [[9]](#ref-9)。但代价同样来自“跨样本统计”：
 
@@ -1715,6 +1715,8 @@ emb.weight.data = torch.from_numpy(W)
 # 输出：0
 print(np.abs(emb(torch.from_numpy(ids)).detach().numpy() - W[ids]).max())
 ```
+
+> **把上下文嵌入拼平时的 `view` 零拷贝 vs `cat` 拷贝**：如果一个窗口取了 $$T$$ 个 token，查表得到 `(B, T, D)`，想拼成 `(B, T*D)` 送进线性层，应优先写 `x.view(B, -1)`（或 `x.reshape(B, -1)`）而不是把 `T` 个切片 `torch.cat` 起来。PyTorch 张量底层都是一段连续的一维内存（`storage`），`view` 只改形状和步长（stride）元数据，**零内存拷贝**；而 `torch.cat` 会新分配一整块显存把数据复制一遍。只有张量经 `transpose` 等操作变成非连续（`is_contiguous() == False`）时，`view` 才会报错，此时用 `.contiguous().view(...)` 或 `.reshape(...)`。
 
 ### 13.2 RNN
 
