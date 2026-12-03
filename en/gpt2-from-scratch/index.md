@@ -24,11 +24,11 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 
 [The LLM basics post](/deep-learning/en/llm-basics/) gave the overall picture of LLMs: next-token prediction, BPE tokenization, the decoder-only Transformer (see [the Transformer post, Section 3.1](/deep-learning/en/transformer-study/#31-the-transformer-flow-chart)), and decoding strategies. This post writes out the model in full. We use OpenAI's 2019 **GPT-2** [[1]](#ref-1), for three reasons:
 
-1. **It is the skeleton of modern LLMs.** Llama, Qwen and similar models share its main structure and only replace a few components: the positional encoding (see [the Llama post, Section 5](/deep-learning/en/gpt2-to-llama/#sec-5)), the normalization, the activation function, and so on.
+1. **It is the skeleton of modern LLMs.** Llama, Qwen and similar models share its main structure and only replace a few components: the positional encoding (see the Llama post, Section 5), the normalization, the activation function, and so on.
 2. **The weights are public.** Our own implementation can load the official weights, so we can check it number by number.
 3. **There are excellent reproductions.** Andrej Karpathy's nanoGPT [[3]](#ref-3), build-nanogpt [[4]](#ref-4) and llm.c [[5]](#ref-5) reproduce GPT-2 from scratch, and the code structure and training recipe in this post mostly follow them.
 
-The code here uses the same module names as the official checkpoint, and the parameter count is exactly 124,439,808. Besides the model, we start from raw text and cover how to prepare the data and which parts a complete training script that can run for days needs. All the code is in the repository under `code/llm/`. At the end we train a small 2.9M-parameter configuration on Tiny Shakespeare on a CPU and compare it directly with the n-gram language model from the previous post. The derivation and pure NumPy implementation of the backward pass of every layer, written by hand as in llm.c without autograd, is a separate post: [GPT-2 backprop by hand](/deep-learning/en/gpt2-backprop/).
+The code here uses the same module names as the official checkpoint, and the parameter count is exactly 124,439,808. Besides the model, we start from raw text and cover how to prepare the data and which parts a complete training script that can run for days needs. All the code is in the repository under `code/llm/`. At the end we train a small 2.9M-parameter configuration on Tiny Shakespeare on a CPU and compare it directly with the n-gram language model from the previous post. The derivation and pure NumPy implementation of the backward pass of every layer, written by hand as in llm.c without autograd, is a separate post: GPT-2 backprop by hand.
 
 ## References
 
@@ -97,7 +97,7 @@ From a piece of raw text to a model that continues text, there are roughly these
 3. **Training ([Section 7](#7-initialization), [Section 9](#9-training)).** Cross-entropy (see [the neural network basics post, Section 4.2](/deep-learning/en/nn-basics/#42-cross-entropy-and-one-hot)) measures the gap between prediction and target, backpropagation gives the gradients, and AdamW updates the parameters. Good initialization and a good learning rate schedule decide whether training is stable.
 4. **Use ([Section 10](#10-generation), [Section 11](#11-loading-the-official-weights)).** The trained model samples one token at a time and appends it to the context to predict the next one. Or we can skip training and load the official weights directly.
 
-Finally, [Section 12](#12-experiments-training-a-small-gpt-on-tiny-shakespeare) runs one complete training on a small dataset, and [Section 13](#13-reproducing-the-full-gpt-2-124m) works out the resources needed to reproduce the full 124M model. To derive and write the backward pass of every layer by hand without autograd, continue with the next post, [GPT-2 backprop by hand](/deep-learning/en/gpt2-backprop/).
+Finally, [Section 12](#12-experiments-training-a-small-gpt-on-tiny-shakespeare) runs one complete training on a small dataset, and [Section 13](#13-reproducing-the-full-gpt-2-124m) works out the resources needed to reproduce the full 124M model. To derive and write the backward pass of every layer by hand without autograd, continue with the next post, GPT-2 backprop by hand.
 
 ### 1.4 What you should know after reading
 
@@ -326,7 +326,7 @@ class Block(nn.Module):
 
 **An embedding is a table lookup.** `nn.Embedding(V, d)` is just a $$V \times d$$ matrix: given the token id $$j$$, the output is row $$j$$ (see [the neural network basics post, Section 13.1](/deep-learning/en/nn-basics/#131-embedding)). It is equivalent to "a one-hot vector times the matrix", but we never need to build the $$V$$-dimensional one-hot vector. This matrix is a trainable parameter: after training, tokens that are used in similar ways get similar row vectors.
 
-**Position embedding.** Attention is insensitive to the order of its input: if we shuffle the sequence, the weighted average at each position stays the same (it just moves with the position). So the information of "which position" must be added. The original Transformer used fixed sine and cosine functions; GPT-2 is simpler and learns one vector `wpe` for each of the 1024 positions, added to the token embedding. The price is that the length cannot exceed 1024 and the model cannot extrapolate to longer sequences; Llama later switched to RoPE to solve this ([From GPT-2 to Llama, Section 5](/deep-learning/en/gpt2-to-llama/#sec-5)).
+**Position embedding.** Attention is insensitive to the order of its input: if we shuffle the sequence, the weighted average at each position stays the same (it just moves with the position). So the information of "which position" must be added. The original Transformer used fixed sine and cosine functions; GPT-2 is simpler and learns one vector `wpe` for each of the 1024 positions, added to the token embedding. The price is that the length cannot exceed 1024 and the model cannot extrapolate to longer sequences; Llama later switched to RoPE to solve this (From GPT-2 to Llama, Section 5).
 
 **Why the input and output can share one matrix.** On the input side, the embedding maps a token to a vector; on the output side, the LM head scores every token, and the score is the inner product of the hidden vector with the row of that token. Both need the same thing, a "semantic vector of the token": tokens with similar meanings should get similar vectors on input, and should also get similar scores in similar contexts on output. Sharing saves 38.6M parameters, and the input vectors of low-frequency tokens also receive gradients from the output side.
 
@@ -638,7 +638,7 @@ This is the smallest training loop, and [Section 9.2](#92-the-complete-training-
 
 ### 9.2 The complete training loop
 
-The loop above is only enough to run for a few minutes on a CPU. Real training for several hours to several days also needs gradient accumulation, mixed precision (see [the large-scale training post, Section 3.2](/deep-learning/en/large-scale-training/#sec-3.2)), periodic evaluation and generation, logging, checkpoints and resuming. `train_gpt2.py` puts all of these in one file, and the main loop looks like this:
+The loop above is only enough to run for a few minutes on a CPU. Real training for several hours to several days also needs gradient accumulation, mixed precision (see the large-scale training post, Section 3.2), periodic evaluation and generation, logging, checkpoints and resuming. `train_gpt2.py` puts all of these in one file, and the main loop looks like this:
 
 ```python
 grad_accum = total_batch // (B * T)            # e.g. 2**19 // (16 * 1024) = 32
@@ -722,10 +722,10 @@ When training the real 124M model on a GPU, build-nanogpt adds the following mea
 |---|---|---|
 | TF32 / BF16 mixed precision | `torch.set_float32_matmul_precision("high")`, `torch.autocast(dtype=torch.bfloat16)` | Matrix multiplications use tensor cores, several times faster |
 | `torch.compile` | Compile the whole model | Fuses elementwise operations and reduces GPU memory reads and writes |
-| FlashAttention | Chosen automatically by `F.scaled_dot_product_attention` | Attention no longer writes the $$T \times T$$ matrix back to GPU memory, see [the efficient inference post, Section 4](/deep-learning/en/efficient-inference/#sec-4) |
+| FlashAttention | Chosen automatically by `F.scaled_dot_product_attention` | Attention no longer writes the $$T \times T$$ matrix back to GPU memory, see the efficient inference post, Section 4 |
 | Pad the vocabulary to 50304 | 50304 = 128 × 393, and the 47 extra tokens never appear | CUDA kernels are more efficient for multiples of powers of 2 |
 | Gradient accumulation | Add up the gradients of several small batches and update once | A 500,000-token batch is possible even when GPU memory is short |
-| Multi-GPU data parallelism (DDP) | Each GPU computes part of the batch, gradients are all-reduced | See [the large-scale training post, Section 5](/deep-learning/en/large-scale-training/#sec-5) |
+| Multi-GPU data parallelism (DDP) | Each GPU computes part of the batch, gradients are all-reduced | See the large-scale training post, Section 5 |
 
 > **Pitfalls**
 >
@@ -754,7 +754,7 @@ def generate(self, idx, max_new_tokens, temperature=1.0, top_k=None, top_p=None)
     return idx
 ```
 
-For the meaning of each decoding strategy see [the LLM basics post, Section 6](/deep-learning/en/llm-basics/#6-generation-decoding-strategies). This implementation recomputes the whole preceding text at every step, so generating $$n$$ tokens costs $$O(n^2)$$ token forward passes. Real systems use a KV cache to store the K and V of the preceding text and compute only the new token at each step; for the implementation see [From GPT-2 to Llama, Section 7.1](/deep-learning/en/gpt2-to-llama/#sec-7.1).
+For the meaning of each decoding strategy see [the LLM basics post, Section 6](/deep-learning/en/llm-basics/#6-generation-decoding-strategies). This implementation recomputes the whole preceding text at every step, so generating $$n$$ tokens costs $$O(n^2)$$ token forward passes. Real systems use a KV cache to store the K and V of the preceding text and compute only the new token at each step; for the implementation see From GPT-2 to Llama, Section 7.1.
 
 ## 11. Loading the official weights
 
@@ -926,7 +926,7 @@ A few estimates:
 2. **Disk.** The token files are 10 billion × 2 bytes = 20 GB, and the Hugging Face download cache takes tens of GB more, which can be deleted after tokenization.
 3. **Time.** The bf16 throughput of a 3080 is about one fifth of an A100's. Extrapolating from about 1.5 hours on 8 A100s, one 3080 needs two to three days to go through 10 billion tokens. Running only a tenth of it (`--max_steps 1900`) gives, in a few hours, a small model that can write fluent English.
 
-Two things this post's script does not include: multi-GPU data parallelism (DDP, launched with `torchrun`, see build-nanogpt [[4]](#ref-4) and [the large-scale training post, Section 5](/deep-learning/en/large-scale-training/#sec-5)), and the HellaSwag evaluation (`hellaswag.py` in build-nanogpt). A single-GPU run does not need the former; the latter only affects evaluation, not training.
+Two things this post's script does not include: multi-GPU data parallelism (DDP, launched with `torchrun`, see build-nanogpt [[4]](#ref-4) and the large-scale training post, Section 5), and the HellaSwag evaluation (`hellaswag.py` in build-nanogpt). A single-GPU run does not need the former; the latter only affects evaluation, not training.
 
 ## 14. Summary
 
@@ -993,6 +993,6 @@ Two things this post's script does not include: multi-GPU data parallelism (DDP,
 - Initialization: std 0.02, with the projection layers that write back into the residual stream multiplied by another $$1/\sqrt{2L}$$; the initial loss should be close to $$\ln V$$, and if not, check the implementation first.
 - Data: put `<|endoftext|>` before each document, concatenate into one token stream, and save as uint16 shards; the validation set does not overlap with the training set; the DataLoader takes $$BT+1$$ tokens, with `x` and `y` offset by one. A single ordered document (Tiny Shakespeare) needs random windows.
 - Training script: divide the loss by the number of accumulation steps with gradient accumulation; bf16 autocast does not need a `GradScaler`; evaluate on fixed validation tokens; the checkpoint must store the optimizer state, the step and the data position.
-- Training recipe: inputs and targets offset by one; AdamW $$(0.9, 0.95)$$, decaying only matrices; warmup + cosine; gradient clipping 1.0. On a GPU, add mixed precision, `torch.compile`, FlashAttention (see [the efficient inference post, Section 4](/deep-learning/en/efficient-inference/#sec-4)) and gradient accumulation.
+- Training recipe: inputs and targets offset by one; AdamW $$(0.9, 0.95)$$, decaying only matrices; warmup + cosine; gradient clipping 1.0. On a GPU, add mixed precision, `torch.compile`, FlashAttention (see the efficient inference post, Section 4) and gradient accumulation.
 - When loading the official weights, transpose the four kinds of Conv1D matrices by name.
 - Experiment: the 2.9M-parameter small GPT trained on Tiny Shakespeare for 18 minutes on a CPU reaches 2.20 bpc on the validation set, better than the best n-gram (2.63), and learns the long-range format of a play script; after removing the causal mask the loss drops to 0.03 yet generation only repeats, showing that an abnormally low loss is often information leakage.

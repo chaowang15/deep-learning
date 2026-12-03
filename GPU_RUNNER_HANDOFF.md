@@ -41,82 +41,30 @@ ssh "$REMOTE_HOST" "mkdir -p $REMOTE_DIR/assets/{nerf,3dgs,triplane,3dgen-overvi
 
 ## 3. 待跑实验清单（按优先级）
 
-> 建议先跑通 **P0（Task 1 → 2 → 3）**，三组完全自包含、不需要下载大模型权重；且 **Task 2 和 Task 3 复用 Task 1 生成的 `code/nerf/data/scene.pt`（Task 2 的 `compare` 还依赖 Task 1 训好的 NeRF checkpoint）**，务必按顺序执行。
+> **进度说明（2026-12-03）**：原 P0 三项（NeRF / 3DGS / Triplane）已由 `20261202-1739`（2× A100-SXM4-80GB）跑完并全部回填进文章。当前**唯一待跑 P0 任务**是 **`3dgen-overview`（InstantMesh 多视角不一致性实验）**。所有产出数据图请统一输出**纯英文标签**（`FIG_LANG=en`）。
 
-### Task 1（P0）：NeRF（`code/nerf/`）
+### ~~Task 1–3（已完成）~~：NeRF / 3DGS / Triplane
 
-- **依赖**：PyTorch (CUDA)、numpy、matplotlib、PIL。
-- **执行命令**（工作目录：`$REMOTE_DIR/code/nerf`）：
-  ```bash
-  python nerf_checks.py                          # 环境自检（几秒）
-  python scene.py --res 100 --n-train 100        # 生成合成场景 data/scene.pt（几秒）
-  python nerf.py all --preset gpu --device cuda  # 依次跑 full / no_pe / no_hier / no_viewdir
-  python pe_fit.py --device cuda                 # 二维位置编码实验（约 1 分钟）
-  python figs.py                                 # 画图（几秒）
-  ```
-- **预期耗时**：A100 级单卡约 1.5–3.5 小时（4–8 GB 显存）。若单个设置明显超 1 小时，可先用 `--steps 10000` 跑通看曲线，并在 `REPORT.md` 中如实注明实际步数。
-- **必需产出**（位于 `$REMOTE_DIR/assets/nerf/`）：
-  - `full.json`、`no_pe.json`、`no_hier.json`、`no_viewdir.json`、`pe_fit.json`
-  - `renders.png`、`curves.png`、`ray_weights.png`、`pe_fit.png`
-- **注意**：`ckpt/*.pt` 保留在服务器供 Task 2 的 `compare` 使用，**不要拉回本机**。
+- 已于 `20261202-1739` 完成并合入仓库，**无需重跑**。
 
 ---
 
-### Task 2（P0）：3D Gaussian Splatting（`code/gs/`）
+### Task 4（当前唯一 P0）：三维生成多视角不一致（`code/3dgen/mv_inconsistency.py`）
 
-- **前置**：依赖 Task 1 的 `code/nerf/data/scene.pt` 与 `code/nerf/ckpt/`。
-- **额外依赖**：`pip install gsplat`（按 gsplat 1.x `rasterization` 接口编写；首次跑务必先用 `--steps 600` 冒烟确认接口兼容并触发一次增密）。
-- **执行命令**（工作目录：`$REMOTE_DIR/code/gs`）：
-  ```bash
-  python gs_checks.py                                    # 环境自检（约 1 秒）
-  python train_gs.py full --backend gsplat --device cuda --steps 600  # 冒烟验证接口
-  python train_gs.py all --backend gsplat --device cuda  # full / no_densify / sh0 / random_init
-  python train_gs.py full --backend torch --device cuda  # 纯 PyTorch 光栅化器对照
-  python train_gs.py compare --device cuda               # 与 NeRF 渲染速度对比
-  python figs.py results | tee ../../logs/3dgs_table.md  # 画图并保存打印出的 Markdown 表格
-  ```
-- **预期耗时**：gsplat 4 组约 20–40 分钟；PyTorch 后端约 10–30 分钟。
-- **必需产出**（位于 `$REMOTE_DIR/assets/3dgs/`）：
-  - `full.json`、`no_densify.json`、`sh0.json`、`random_init.json`、`full_torch.json`、`compare.json`
-  - `renders.png`、`curves.png`
-  - 日志 `logs/3dgs_table.md`（保留 `figs.py results` 打印的表格）。
-- **容错**：如果 `gsplat` 编译/安装失败或 API 变更，可小幅修补 `train_gs.py`（把 diff 保存到 `patches/3dgs.patch`）；若实在无法装 `gsplat`，先跑完 `--backend torch` 并在 `REPORT.md` 说明原因。
-
----
-
-### Task 3（P0）：显式与混合表示：体素 / 哈希网格 / Triplane（`code/grids/`）
-
-- **前置**：复用 Task 1 的 `code/nerf/data/scene.pt`（若未生成则先执行 `(cd ../nerf && python scene.py --res 100 --n-train 100)`）。
-- **执行命令**（工作目录：`$REMOTE_DIR/code/grids`）：
-  ```bash
-  python grids_checks.py               # 环境自检（约 1 秒）
-  python train.py all --device cuda    # 6 组：mlp / voxel / hash / triplane / triplane_prod / hash_occ
-  python fit2d.py --device cuda        # 2D 拟合对比（约 1–2 分钟）
-  python figs.py                       # 画图（几秒）
-  ```
-- **预期耗时**：A100 级单卡 6 组约 1.5–3 小时（4–10 GB 显存）。若太慢可先用 `--steps 5000` 试跑并注明。
-- **必需产出**（位于 `$REMOTE_DIR/assets/triplane/`）：
-  - `mlp.json`、`voxel.json`、`hash.json`、`triplane.json`、`triplane_prod.json`、`hash_occ.json`、`fit2d.json`
-  - `curves.png`、`renders.png`、`fit2d.png`
-
----
-
-### Task 4（P1，按服务器网络情况可选）：三维生成多视角不一致（`code/3dgen/mv_inconsistency.py`）
-
-- **前置**：需要能够克隆 [TencentARC/InstantMesh](https://github.com/TencentARC/InstantMesh) 并从 HuggingFace 下载 Zero123++ 与 InstantMesh-large 权重（约 24GB 显存单卡足够）。若服务器断外网，跳过此任务并在 `MANIFEST.json` 标为 `"skipped"`。
+- **前置**：需要能够克隆 [TencentARC/InstantMesh](https://github.com/TencentARC/InstantMesh) 并从 HuggingFace 下载 Zero123++ 与 InstantMesh-large 权重（单卡 24 GB 显存足够；Zero123++ fp16 约 8–10 GB，InstantMesh large 重建约 10–16 GB，两阶段分开跑）。
 - **执行命令**（工作目录：InstantMesh 仓库根目录）：
   ```bash
   # 先 1 张图 × 2 种子冒烟验证接口
   python $REMOTE_DIR/code/3dgen/mv_inconsistency.py gen --inputs examples --seeds 0 1 --max-images 1
-  # 通过后跑全量
+  # 通过后跑全量（8 张图 × 4 种子，预计 15–30 分钟）
   python $REMOTE_DIR/code/3dgen/mv_inconsistency.py gen --inputs examples --seeds 0 1 2 3
   python $REMOTE_DIR/code/3dgen/mv_inconsistency.py recon
-  python $REMOTE_DIR/code/3dgen/mv_inconsistency.py summary
   FIG_LANG=en python $REMOTE_DIR/code/3dgen/mv_inconsistency.py summary
   ```
 - **必需产出**（复制到 `$REMOTE_DIR/assets/3dgen-overview/`）：
-  - `mv_inconsistency.json`、`mv_inconsistency.png`、`mv_inconsistency-en.png`
+  - `mv_inconsistency.json`、`mv_inconsistency-en.png`（纯英文标签图；如脚本同时写出 `mv_inconsistency.png` 也可一并拉回）
   - **不要拉回** `mv_exp/` 目录（含大量中间网格和图）。
+- **容错**：如果 `InstantMesh` 上游接口有变动导致脚本报错，允许小幅修补 `mv_inconsistency.py` 并把 diff 放进 `patches/3dgen_mv.patch`；如果 `forward_geometry` 渲染朝向与 Zero123++ 视角顺序对不上（mask IoU 普遍极低），请在 `REPORT.md` 里注明。
 
 ---
 
