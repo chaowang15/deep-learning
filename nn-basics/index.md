@@ -324,6 +324,8 @@ print(np.abs(log_softmax(logits) - torch.log_softmax(lt, -1).numpy()).max())
 print(softmax(logits[1], tau=0.5), softmax(logits[1], tau=2.0))
 ```
 
+> **广播与 `keepdim=True` 的静默坑**：写 `e / e.sum(axis=-1, keepdims=True)` 时，如果漏掉 `keepdims=True`（PyTorch 里是 `keepdim=True`），当 `e` 恰好是方阵 `(V, V)`（例如 Bigram 转移矩阵）时，行和的形状会从 `(V, 1)` 变成 `(V,)`；按广播规则右对齐扩展成 `(1, V)` 后，每一**列**会被除以对应行和——代码**完全不报错**，得到的却不是合法的行概率分布。凡是按轴归约后再和原张量做运算，务必显式保留 `keepdim=True`。
+
 ### 4.2 交叉熵与 one-hot
 
 真实类别 $$y$$ 写成 **one-hot 向量**：长度为 $$K$$，第 $$y$$ 位是 1，其余是 0。类别用 one-hot 而不用整数 1, 2, 3, … 编码，是因为整数之间有大小和距离关系（3 比 1 “更大”），而类别之间没有。
