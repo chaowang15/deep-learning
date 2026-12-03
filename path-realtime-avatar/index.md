@@ -93,59 +93,54 @@ description: "A learning path from zero to a customized real-time video avatar: 
   <text x="20" y="224" class="ttl">第三段：实时流式与定制化</text>
 
   <!-- Row 2 -->
-  <rect x="20" y="240" width="200" height="124" rx="10" class="warm"/>
+  <rect x="20" y="240" width="200" height="134" rx="10" class="warm"/>
   <text x="34" y="264" class="lbl">Step 5 · 少步蒸馏与流式</text>
-  <text x="34" y="286" class="mono">fast-video-diffusion</text>
-  <text x="34" y="304" class="mono">muse-realtime-avatar</text>
-  <text x="34" y="322" class="mono">realtime-avatar-open-arch</text>
-  <text x="34" y="340" class="mono">streaming-avatar-from-scratch</text>
-  <text x="34" y="357" class="sm">DMD · Self-Forcing · 滚动 KV</text>
+  <text x="34" y="284" class="mono">fast-video-diffusion</text>
+  <text x="34" y="300" class="mono">muse · open-arch</text>
+  <text x="34" y="316" class="mono">streaming-avatar-from-scratch</text>
+  <text x="34" y="332" class="mono">video-distillation-from-scratch</text>
+  <text x="34" y="354" class="sm">DMD · Self-Forcing · QAT · 滚动 KV</text>
 
-  <rect x="250" y="240" width="200" height="124" rx="10" class="green"/>
+  <rect x="250" y="240" width="200" height="134" rx="10" class="green"/>
   <text x="264" y="264" class="lbl">Step 6 · 声音驱动与说话人</text>
-  <text x="264" y="288" class="mono">audio-driven-lipsync</text>
-  <text x="264" y="306" class="mono">personal-avatar-finetuning</text>
-  <text x="264" y="330" class="sm">动态身份：口型、纹理、头动</text>
-  <text x="264" y="348" class="sm">静态像 ≠ 动态像</text>
+  <text x="264" y="286" class="mono">audio-driven-lipsync</text>
+  <text x="264" y="304" class="mono">personal-avatar-finetuning</text>
+  <text x="264" y="322" class="mono">avatar-data-and-finetune-pipeline</text>
+  <text x="264" y="344" class="sm">纯 2D 说话人定制：数据清洗、</text>
+  <text x="264" y="361" class="sm">分层 LoRA 与专属蒸馏</text>
 
-  <rect x="480" y="240" width="200" height="124" rx="10" class="green"/>
+  <rect x="480" y="240" width="200" height="134" rx="10" class="green"/>
   <text x="494" y="264" class="lbl">Step 7 · 半身与手部动作</text>
   <text x="494" y="288" class="mono">upper-body-hand-avatar</text>
   <text x="494" y="312" class="sm">端到端 vs 两阶段骨架引导</text>
-  <text x="494" y="330" class="sm">先稳住头像，再扩到半身</text>
+  <text x="494" y="330" class="sm">选修扩展：只做面部可跳过</text>
 
-  <rect x="710" y="240" width="210" height="124" rx="10" class="red"/>
+  <rect x="710" y="240" width="210" height="134" rx="10" class="red"/>
   <text x="724" y="264" class="lbl">Step 8 · 实时系统与部署</text>
   <text x="724" y="288" class="mono">realtime-avatar-system</text>
   <text x="724" y="306" class="mono">efficient-inference</text>
   <text x="724" y="324" class="mono">large-scale-training</text>
   <text x="724" y="347" class="sm">三态 · 打断 · WebRTC · 延迟账</text>
 
-  <path d="M220 302H246" class="arrow" marker-end="url(#pth-ar)"/>
-  <path d="M450 302H476" class="arrow" marker-end="url(#pth-ar)"/>
-  <path d="M680 302H706" class="arrow" marker-end="url(#pth-ar)"/>
+  <path d="M220 307H246" class="arrow" marker-end="url(#pth-ar)"/>
+  <path d="M450 307H476" class="arrow" marker-end="url(#pth-ar)"/>
+  <path d="M680 307H706" class="arrow" marker-end="url(#pth-ar)"/>
   <!-- step 6 -> step 8 skipping step 7 (head-only path) -->
-  <path d="M350 364V392H815V368" class="arrow dash" marker-end="url(#pth-ar)"/>
-  <text x="560" y="410" class="sm" text-anchor="middle">只做头像：Step 6 直接接 Step 8</text>
+  <path d="M350 374V402H815V378" class="arrow dash" marker-end="url(#pth-ar)"/>
+  <text x="580" y="420" class="sm" text-anchor="middle">只做头肩/面部：Step 6 直接接 Step 8</text>
 
   <!-- Parallel branches -->
-  <text x="20" y="444" class="ttl">可并行或按需选读的分支</text>
-  <rect x="250" y="456" width="200" height="76" rx="10" fill="#fff" stroke="#667085" stroke-width="1.5" class="dash"/>
-  <text x="264" y="480" class="lbl">分支 A · 3DGS 头部路线</text>
-  <text x="264" y="500" class="mono">3dgs</text>
-  <text x="264" y="518" class="sm">与 Step 6 对照；前置 3d-basics</text>
-  <path d="M350 456V424" class="branch" marker-end="url(#pth-ar2)"/>
+  <text x="20" y="446" class="ttl">可并行或按需选读的分支</text>
+  <rect x="20" y="458" width="220" height="76" rx="10" fill="#fff" stroke="#667085" stroke-width="1.5" class="dash"/>
+  <text x="34" y="482" class="lbl">分支 A · 可选理论加深</text>
+  <text x="34" y="502" class="mono">ddim · score-sde · metrics</text>
+  <text x="34" y="520" class="sm">不在主线上，卡住时再查</text>
 
-  <rect x="480" y="456" width="200" height="76" rx="10" fill="#fff" stroke="#667085" stroke-width="1.5" class="dash"/>
-  <text x="494" y="480" class="lbl">分支 B · 半身手势路线</text>
-  <text x="494" y="500" class="mono">3d-animation</text>
-  <text x="494" y="518" class="sm">骨架、蒙皮；Step 7 按需回看</text>
-  <path d="M580 456V368" class="branch" marker-end="url(#pth-ar2)"/>
-
-  <rect x="20" y="456" width="200" height="76" rx="10" fill="#fff" stroke="#667085" stroke-width="1.5" class="dash"/>
-  <text x="34" y="480" class="lbl">分支 C · 可选加深</text>
-  <text x="34" y="500" class="mono">ddim · score-sde · metrics</text>
-  <text x="34" y="518" class="sm">不在主线上，卡住时再查</text>
+  <rect x="480" y="458" width="200" height="76" rx="10" fill="#fff" stroke="#667085" stroke-width="1.5" class="dash"/>
+  <text x="494" y="482" class="lbl">分支 B · 半身手势前置</text>
+  <text x="494" y="502" class="mono">3d-animation</text>
+  <text x="494" y="520" class="sm">骨架、蒙皮；Step 7 按需回看</text>
+  <path d="M580 458V378" class="branch" marker-end="url(#pth-ar2)"/>
 
   <!-- fast path badges -->
   <circle cx="436" cy="56" r="9" class="fast"/><text x="436" y="60" class="fasttxt">★</text>
@@ -173,8 +168,8 @@ description: "A learning path from zero to a customized real-time video avatar: 
 | [3](#3-step-2latent-空间扩散模型与-flow-matching) | Step 2：Latent 空间、扩散模型与 Flow Matching | 为什么现代视频模型选直线路径 |
 | [4](#4-step-3dit-主干与低成本微调接口) | Step 3：DiT 主干与低成本微调接口 | adaLN-Zero、条件注入、LoRA |
 | [5](#5-step-4跨入视频因果-3d-vae视频-dit-与-3d-rope) | Step 4：跨入视频 | 因果 3D VAE、视频 DiT、3D RoPE |
-| [6](#6-step-5从离线慢生成到实时流式) | Step 5：从离线慢生成到实时流式 | DMD、Self-Forcing、滚动 KV Cache、手写最小系统 |
-| [7](#7-step-6声音驱动与特定说话人定制) | Step 6：声音驱动与特定说话人定制 | 动态身份；视频扩散微调、3DGS 头部、风格适配器 |
+| [6](#6-step-5从离线慢生成到实时流式) | Step 5：从离线慢生成到实时流式 | DMD、Self-Forcing、滚动 KV Cache、手写最小系统与少步蒸馏实战 |
+| [7](#7-step-6声音驱动与特定说话人定制) | Step 6：声音驱动与特定说话人定制 | 动态身份；纯 2D 视频扩散分层微调、数据清洗与专属蒸馏管线 |
 | [8](#8-step-7从头像到半身与手部动作) | Step 7：从头像到半身与手部动作 | 端到端 vs 两阶段；何时上半身 |
 | [9](#9-step-8端到端实时交互系统与部署工程) | Step 8：端到端实时交互系统与部署工程 | 管线、三态与打断、量化、WebRTC 延迟账 |
 | [10](#10-常见弯路与避坑清单) | 常见弯路与避坑清单 | 六个典型错误 |
@@ -373,9 +368,10 @@ DiT 处理的是一张图的 token 序列。视频是一串帧，token 数会暴
 | 2 | [Meta Muse 实时数字人技术解析](/deep-learning/muse-realtime-avatar/) | 一个完整产品级系统的架构拆解，帮你建立“整张图”；注意区分博客原文与推断 |
 | 3 | [开源实时数字人架构对比](/deep-learning/realtime-avatar-open-arch/) | [第 3 节](/deep-learning/realtime-avatar-open-arch/#3-五个开源系统速览)五个开源系统对比；[第 6 节](/deep-learning/realtime-avatar-open-arch/#6-滚动-kv-cache-与-rope-时间位置重映射)滚动 KV Cache 与 RoPE 重映射；[第 7 节](/deep-learning/realtime-avatar-open-arch/#7-干净-kv-cache-与-history-corrupt)干净 KV Cache 与 History Corrupt；[第 8 节](/deep-learning/realtime-avatar-open-arch/#8-因果分块流式因果-3d-vae-与异步流水线)因果分块和异步流水线 |
 
-**第二层：手写最小系统（动手）**
+**第二层：手写最小系统与蒸馏实战（动手）**
 
-[从零实现流式音频驱动数字人](/deep-learning/streaming-avatar-from-scratch/)：对着它把**滚动 KV Cache、Rolling RoPE 和 Self-Forcing** 三段代码跑通。读完第一层再做这一层，效果最好，因为你会知道每一行代码背后在解决什么问题。
+1. [从零实现流式音频驱动数字人](/deep-learning/streaming-avatar-from-scratch/)：对着它把**块因果 DiT、滚动 KV Cache 和 Rolling RoPE** 跑通；
+2. [视频少步蒸馏实战](/deep-learning/video-distillation-from-scratch/)：把从 40 步双向教师到 2 步因果学生最核心的工程黑盒彻底拆开——DMD/DMD2 三网络 TTUR 训练循环、CausVid ODE 初始化、Self-Forcing 逐块 rollout 的随机退出步与 KV 梯度截断、数字人特有的 Dynamic Collapse 与 History Corrupt、以及 4-bit QAT 的 Fake Quantization + STE 实现，并附 DMD2 / CausVid / Self-Forcing / AURA / LiveAvatar 开源代码地图。
 
 ### 这一步要抓住的三件事
 
@@ -411,22 +407,18 @@ Step 5 的模型能动，但它不是**某个具体的人**。这一步的核心
 | 文章 | 读什么 | 为什么 |
 |---|---|---|
 | [音频驱动口型同步](/deep-learning/audio-driven-lipsync/) | [第 3 节](/deep-learning/audio-driven-lipsync/#3-连续语音编码器路线)连续语音编码器、[第 4 节](/deep-learning/audio-driven-lipsync/#4-离散语音-vq-token-路线)离散语音 token；[第 5 节](/deep-learning/audio-driven-lipsync/#5-时间轴对齐从波形到-latent-帧)时间轴对齐；[第 6 节](/deep-learning/audio-driven-lipsync/#6-注入-dit三种写法与多条件-cfg)注入 DiT 的三种写法；[第 7 节](/deep-learning/audio-driven-lipsync/#7-协同发音look-ahead-与延迟-口型权衡)协同发音与 look-ahead | 声音怎样变成与 latent 帧对齐的条件 |
-| [个人说话人定制微调](/deep-learning/personal-avatar-finetuning/) | [第 3 节](/deep-learning/personal-avatar-finetuning/#3-为什么单图学不到动态身份)为什么单图学不到动态身份；[第 4 节](/deep-learning/personal-avatar-finetuning/#4-路线-a视频扩散底座--目标说话人视频微调)视频扩散微调；[第 7 节](/deep-learning/personal-avatar-finetuning/#7-三条路线选型对比)三条路线对比；[第 8 节](/deep-learning/personal-avatar-finetuning/#8-目标说话人视频的采集与清洗)采集与清洗 | 本步的主体 |
-| [3D Gaussian Splatting](/deep-learning/3dgs/)（可选） | [第 9.5 节](/deep-learning/3dgs/#95-数字人高斯-avatar)数字人：高斯 avatar | 作为 3DGS 头部路线的对照 |
+| [个人说话人定制微调](/deep-learning/personal-avatar-finetuning/) | [第 3 节](/deep-learning/personal-avatar-finetuning/#3-为什么单图学不到动态身份)为什么单图学不到动态身份；[第 4 节](/deep-learning/personal-avatar-finetuning/#4-路线-a视频扩散底座--目标说话人视频微调)视频扩散微调；[第 8 节](/deep-learning/personal-avatar-finetuning/#8-目标说话人视频的采集与清洗)采集与清洗；[第 9 节](/deep-learning/personal-avatar-finetuning/#9-过拟合遗忘与评测)过拟合、遗忘与评测 | 理解纯 2D 说话人定制的原理与权衡 |
+| [特定说话人 2D 视频数字人定制管线](/deep-learning/avatar-data-and-finetune-pipeline/) | 全文（四阶段端到端工程代码）：VFR→CFR 与人脸防抖裁剪、VAD 切分与 `1+4k` 切片预缓存、DiT 分层 LoRA 注入、专属教师到 2–4 步学生的轻量蒸馏、留出集自动评测 | 直接落地的纯 2D 工程代码与开源工具索引 |
 
-### 三条定制路线对比
+### 定制主线与路线边界
 
-[个人说话人定制篇第 7 节](/deep-learning/personal-avatar-finetuning/#7-三条路线选型对比)有完整对比，这里只给选型的直觉：
+本专题主线完全聚焦**纯 2D 流式视频扩散微调**（与 Meta Muse 同构，把零样本通用底座特化到特定单人视频数据，先稳住头肩/面部实时对话）：画面自然，嘴形习惯、口腔细节与头动节奏可以一起学，且与 Step 5 的流式蒸馏管线无缝衔接。
 
-| 路线 | 做法 | 优势 | 短板 |
-|---|---|---|---|
-| **A. 视频扩散微调** | 用目标说话人的视频，微调视频扩散底座（常用 LoRA） | 画面自然，嘴形、纹理、头动可以一起学；与整套流式管线直接兼容 | 数据要有时长梯度和内容配比；蒸馏过的少步学生不能直接做普通微调 |
-| **B. 3DGS 头部** | 从目标说话人视频重建 3D 高斯头部，再由表情参数驱动 | 天然贴近本人，几何一致，渲染极快 | 只覆盖头部，头发、牙齿、口腔内部、大幅度转头难；需要前置的三维视觉知识 |
-| **C. 风格适配器** | 动作风格模型与通用渲染器解耦，只学说话人的动作风格 | 数据量小，可以复用渲染器 | 纹理上的个人特征要依赖渲染器本身；两部分的接口要设计 |
+> **关于三维路线的边界说明**：除纯 2D 视频扩散外，业界还有“单目视频重建 3D 高斯头部（3DGS）再由音频驱动形变”以及“解耦动作风格适配器 + 外部渲染器”两条独立赛道。3DGS 头部属于多视角三维渲染体系，不在本专题主线内展开；如需横向对照，可看[个人说话人定制微调第 5 节](/deep-learning/personal-avatar-finetuning/#5-路线对照说明3d-高斯头部非本线主路)与 [3DGS 篇第 9.5 节](/deep-learning/3dgs/#95-数字人高斯-avatar)。
 
 ### 可先跳过
 
-[口型同步篇第 8 节](/deep-learning/audio-driven-lipsync/#8-评测与常见失败模式)的评测指标细节（做评估时再读）；[个人定制篇第 10 节](/deep-learning/personal-avatar-finetuning/#10-cpu-玩具实验低秩说话人风格的拟合-泛化权衡)的 CPU 玩具实验（读懂结论即可）；3DGS 的完整推导（只想对照时，读它的第 1 节背景和第 9.5 节就够了；要真做 3DGS 头部，再回头学 [3D 基础](/deep-learning/3d-basics/)和 [3DGS](/deep-learning/3dgs/) 全篇）。
+[口型同步篇第 8 节](/deep-learning/audio-driven-lipsync/#8-评测与常见失败模式)的评测指标细节（做评估时再读）；[个人定制篇第 10 节](/deep-learning/personal-avatar-finetuning/#10-cpu-玩具实验低秩说话人风格的拟合-泛化权衡)的 CPU 玩具实验（读懂结论即可）。
 
 ### 怎么衔接下一步
 

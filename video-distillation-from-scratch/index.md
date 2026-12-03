@@ -818,11 +818,11 @@ output MSE vs FP DMD student (same z, same noise): PTQ=0.8779  QAT=0.0655
 
 其中 `blank%` 是离所有真实峰都超过 $$4\sigma$$ 的样本比例（“落到空白区”），`SW1` 是到真实分布的切片 Wasserstein-1 距离，`mode occupancy` 是四个峰各自占的样本比例（理想值约 0.25）。
 
-![四联对比：教师、MSE 回归 2 步学生、DMD 2 步学生、4-bit 量化的输出误差](/assets/video-distillation-from-scratch/dmd_vs_regression_2step.png)
+![四联对比：教师、MSE 回归 2 步学生、DMD 2 步学生、4-bit 量化的输出误差](/deep-learning/assets/video-distillation-from-scratch/dmd_vs_regression_2step.png)
 
 **图 5　(a) 教师；(b) MSE 回归 2 步学生；(c) DMD 2 步学生；(d) 同一个 DMD 学生上 PTQ 与 QAT 的输出误差。** 灰点是真实数据，叉是 4 个真实峰。
 
-![同一个 DMD 学生的 FP、W4A4 PTQ 与 W4A4 QAT 输出](/assets/video-distillation-from-scratch/ptq_vs_qat_scatter.png)
+![同一个 DMD 学生的 FP、W4A4 PTQ 与 W4A4 QAT 输出](/deep-learning/assets/video-distillation-from-scratch/ptq_vs_qat_scatter.png)
 
 **图 6　量化前后的 2 步输出。** PTQ 把样本打散到峰之间和峰外，QAT 之后回到四个峰。
 
