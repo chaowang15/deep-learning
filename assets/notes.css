@@ -1332,8 +1332,17 @@ a.viz-badge:hover {
 }
 
 .recent-posts .recent-posts-list li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  justify-content: space-between;
+  min-width: 0;
   margin: 0;
-  padding: 0;
+  padding: 6px 0;
+}
+
+.recent-posts .recent-posts-list li + li {
+  border-top: 1px dashed var(--note-border);
 }
 
 .recent-posts .recent-posts-list li::before,
@@ -1341,27 +1350,17 @@ a.viz-badge:hover {
   content: none;
 }
 
-.recent-posts-list li {
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
-  justify-content: space-between;
-  min-width: 0;
-}
-
 .recent-posts-list a,
 .note-toc .recent-posts-list a {
-  display: -webkit-box;
+  display: block;
+  flex: 1 1 auto;
   min-width: 0;
-  padding: 4px 0;
-  overflow: hidden;
+  padding: 0;
   color: var(--note-text);
   font-size: 13.5px;
-  line-height: 1.4;
+  line-height: 1.45;
   text-decoration: none;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  overflow-wrap: break-word;
 }
 
 .recent-posts-list a:hover,
