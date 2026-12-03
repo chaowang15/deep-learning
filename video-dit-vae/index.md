@@ -24,7 +24,7 @@ description: "From 2D to video foundation models, module by module: causal 3D co
 
 [DiT 篇](/deep-learning/dit/)把图像 latent 切成 patch 送进 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)），[LDM 篇](/deep-learning/latent-diffusion/)用一个 2D VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）把图像压进 latent。这两块积木搬到视频上，需要同时改三个地方：VAE 的卷积要能“沿时间只看过去”并且能流式运行，Transformer 的位置编码要从二维扩成时间、高度、宽度三个轴，注意力 block 要在几万个 token 上稳定地训练。Wan 2.1 [[1]](#ref-1)、Movie Gen [[2]](#ref-2)、CogVideoX [[3]](#ref-3)、Open-Sora [[4]](#ref-4) 的主干都是这套结构，细节略有不同。
 
-本文把这三处逐个写成代码，并用 CPU 上的 `assert` 逐项验证。读完以后，应该能自己写出：一个整段前向和流式前向逐元素相等的 `CausalConv3d`，一个把 `1+4k` 帧压成 `1+k` 个 latent 帧的因果 3D VAE，一个把 `d_head` 拆成三段的 `RoPE3D`，以及一个完整的 `VideoDiTBlock` 和用 Flow Matching（见[Flow Matching 篇第 4 节](/deep-learning/flow-matching/#4-flow-matching)）训练的 `MiniVideoDiT`。所有代码在 [`code/avatar/video_backbone.py`](https://github.com/chaowang15/deep-learning/blob/main/code/avatar/video_backbone.py)，自包含，不装额外的包，几秒内在 CPU 上跑完。
+本文把这三处逐个写成代码，并用 CPU 上的 `assert` 逐项验证。读完以后，应该能自己写出：一个整段前向和流式前向逐元素相等的 `CausalConv3d`，一个把 `1+4k` 帧压成 `1+k` 个 latent 帧的因果 3D VAE，一个把 `d_head` 拆成三段的 `RoPE3D`，以及一个完整的 `VideoDiTBlock` 和用 Flow Matching（见[Flow Matching 篇第 4 节](/deep-learning/flow-matching/#4-flow-matching)）训练的 `MiniVideoDiT`。所有代码在 `code/avatar/video_backbone.py`，自包含，不装额外的包，几秒内在 CPU 上跑完。
 
 先把范围说清楚：本文的代码是**最小可验证版本**，通道数只有十几到几十，不是 Wan 的 14B；各处与官方实现的差异会在用到的地方明说，第 9 节集中对照。数字只来自论文和代码里能查到的配置，以及文中能自己算出来的量。
 

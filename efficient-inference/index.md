@@ -179,7 +179,7 @@ $$
 
 ### 3.2 实现
 
-prefill 填满缓存、decode 每步追加一个 token，掩码按右下角对齐（$$T_{\text{new}} \times S$$ 的下三角，对角线偏移 $$S - T_{\text{new}}$$），RoPE 用新 token 在整条序列里的绝对位置 `start_pos`：这些细节和两个最常见的错误见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)。本文的 [`kv_cache.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems) 用一个随机初始化的 2 层小模型做贪心解码 200 步，有缓存和没缓存生成的 token 完全相同，CPU 上用时从 0.45 秒降到 0.13 秒。序列越长，差距越大。
+prefill 填满缓存、decode 每步追加一个 token，掩码按右下角对齐（$$T_{\text{new}} \times S$$ 的下三角，对角线偏移 $$S - T_{\text{new}}$$），RoPE 用新 token 在整条序列里的绝对位置 `start_pos`：这些细节和两个最常见的错误见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)。本文的 `kv_cache.py` 用一个随机初始化的 2 层小模型做贪心解码 200 步，有缓存和没缓存生成的 token 完全相同，CPU 上用时从 0.45 秒降到 0.13 秒。序列越长，差距越大。
 
 ### 3.3 KV Cache 的显存，以及 MQA、GQA、MLA
 
@@ -309,7 +309,7 @@ l' = e^{m - m'}\,l + \sum_j e^{s_j - m'}, \quad
 o' = e^{m - m'}\,o + \sum_j e^{s_j - m'}\,v_j
 $$
 
-所有块处理完后，$$o / l$$ 就是精确的注意力输出。这不是近似，结果和标准注意力完全相同（只差浮点舍入）。下面的代码就是这个过程（[`flash_online_softmax.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems)）：
+所有块处理完后，$$o / l$$ 就是精确的注意力输出。这不是近似，结果和标准注意力完全相同（只差浮点舍入）。下面的代码就是这个过程（`flash_online_softmax.py`）：
 
 ```python
 import torch
@@ -436,7 +436,7 @@ y2 = x @ (torch.round(W2 / s2).clamp(-127, 127) * s2).T
 print(((y2 - x @ W2.T).norm() / (x @ W2.T).norm()).item())   # 0.56：误差变得很大
 ```
 
-完整的脚本在 [`quant_int8.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems)。第二个例子说明了量化的核心困难：**离群值**。只要有一个数特别大，scale 就被拉大，其他所有数都被量化得很粗（大部分直接变成 0）。所以实际量化都是按通道、甚至按更小的组（如每 128 个数一个 scale）来做。
+完整的脚本在 `quant_int8.py`。第二个例子说明了量化的核心困难：**离群值**。只要有一个数特别大，scale 就被拉大，其他所有数都被量化得很粗（大部分直接变成 0）。所以实际量化都是按通道、甚至按更小的组（如每 128 个数一个 scale）来做。
 
 ### 6.3 大模型量化的难点和主要方法
 
@@ -471,7 +471,7 @@ decode 每步只生成一个 token，而大模型读一遍权重的时间几乎�
 
 可以证明，这样得到的 token 恰好服从 $$p$$：对每个 $$x$$，“草稿给出 $$x$$ 并被接受”的概率是 $$q(x)\min(1, p(x)/q(x)) = \min(q(x), p(x))$$，“拒绝后重采到 $$x$$”的概率正好补上 $$p(x) - \min(q(x), p(x))$$。接受率为 $$\sum_x \min(p(x), q(x)) = 1 - \mathrm{TV}(p, q)$$，草稿模型越接近大模型，接受率越高。
 
-用蒙特卡洛（见[数学基础第 4.4 节](/deep-learning/math-foundation/#44-蒙特卡洛估计)）验证（[`speculative.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems)）：
+用蒙特卡洛（见[数学基础第 4.4 节](/deep-learning/math-foundation/#44-蒙特卡洛估计)）验证（`speculative.py`）：
 
 ```python
 import numpy as np

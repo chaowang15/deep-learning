@@ -441,7 +441,7 @@ class ViT(nn.Module):
         return self.head(self.ln(x)[:, 0])                                # classify from [CLS]
 ```
 
-The full code is in [`code/vitclip/vit.py`](https://github.com/chaowang15/deep-learning/tree/main/code/vitclip). To confirm the implementation is correct, `check_vit.py` copies the weights of torchvision's `vit_b_16` (randomly initialized) layer by layer into the model above and compares the outputs on the same random input:
+The full code is in `code/vitclip/vit.py`. To confirm the implementation is correct, `check_vit.py` copies the weights of torchvision's `vit_b_16` (randomly initialized) layer by layer into the model above and compares the outputs on the same random input:
 
 ```
 max |ours - torchvision| = 0.0
@@ -696,7 +696,7 @@ The ensemble is done in the vector space (averaging the text vectors) rather tha
 
 ## 5. Experiments: FashionMNIST
 
-Three small experiments, all run on a 4-core CPU, with code in [`code/vitclip/`](https://github.com/chaowang15/deep-learning/tree/main/code/vitclip).
+Three small experiments, all run on a 4-core CPU, with code in `code/vitclip/`.
 
 ### 5.1 ViT versus CNN: the effect of data size
 

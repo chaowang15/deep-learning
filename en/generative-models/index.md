@@ -358,7 +358,7 @@ With more pixels, the conditional probabilities $$p(x_i \mid x_{<i})$$ can no lo
 
 #### PixelCNN
 
-Below is a minimal PixelCNN (the full code is in [code/pixelcnn/](https://github.com/chaowang15/deep-learning/tree/main/code/pixelcnn)). The input is a binary image, and each position outputs one logit, which represents the probability that the pixel is 1.
+Below is a minimal PixelCNN (the full code is in code/pixelcnn/). The input is a binary image, and each position outputs one logit, which represents the probability that the pixel is 1.
 
 ```python
 class MaskedConv2d(nn.Conv2d):
@@ -414,7 +414,7 @@ How the code corresponds to the formulas:
 A few places where mistakes are easy to make:
 
 - **The first layer must be mask A.** If the first layer also uses mask B, the model can copy the current pixel of the input straight to the output, the training loss quickly drops close to 0, and the samples are pure noise. This is the most common bug when checking a PixelCNN implementation.
-- **Check causality with gradients.** Take the gradient of the output at some position with respect to the input; the input pixels with nonzero gradient are the pixels it depends on. The result should be that it depends on no pixel at or after the current one. For the network above ([`check_mask.py`](https://github.com/chaowang15/deep-learning/blob/main/code/pixelcnn/check_mask.py)):
+- **Check causality with gradients.** Take the gradient of the output at some position with respect to the input; the input pixels with nonzero gradient are the pixels it depends on. The result should be that it depends on no pixel at or after the current one. For the network above (`check_mask.py`):
 
   ```text
   depends on current or later pixels: False

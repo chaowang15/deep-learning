@@ -28,7 +28,7 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 2. **The weights are public.** Our own implementation can load the official weights, so we can check it number by number.
 3. **There are excellent reproductions.** Andrej Karpathy's nanoGPT [[3]](#ref-3), build-nanogpt [[4]](#ref-4) and llm.c [[5]](#ref-5) reproduce GPT-2 from scratch, and the code structure and training recipe in this post mostly follow them.
 
-The code here uses the same module names as the official checkpoint, and the parameter count is exactly 124,439,808. Besides the model, we start from raw text and cover how to prepare the data and which parts a complete training script that can run for days needs. All the code is in the repository under [`code/llm/`](https://github.com/chaowang15/deep-learning/tree/main/code/llm). At the end we train a small 2.9M-parameter configuration on Tiny Shakespeare on a CPU and compare it directly with the n-gram language model from the previous post. The derivation and pure NumPy implementation of the backward pass of every layer, written by hand as in llm.c without autograd, is a separate post: [GPT-2 backprop by hand](/deep-learning/en/gpt2-backprop/).
+The code here uses the same module names as the official checkpoint, and the parameter count is exactly 124,439,808. Besides the model, we start from raw text and cover how to prepare the data and which parts a complete training script that can run for days needs. All the code is in the repository under `code/llm/`. At the end we train a small 2.9M-parameter configuration on Tiny Shakespeare on a CPU and compare it directly with the n-gram language model from the previous post. The derivation and pure NumPy implementation of the backward pass of every layer, written by hand as in llm.c without autograd, is a separate post: [GPT-2 backprop by hand](/deep-learning/en/gpt2-backprop/).
 
 ## References
 
@@ -426,7 +426,7 @@ The second line shows something interesting: **when we forget the offset, the un
 
 ## 8. Data: from raw text to training batches
 
-The previous sections wrote the model, whose input is an integer tensor of shape `[B, T]`. This section explains where that tensor comes from: download the raw text, tokenize it, save it as token files, split it into training and validation sets, and take one batch at each training step. The code is in [`prepare_data.py`](https://github.com/chaowang15/deep-learning/blob/main/code/llm/prepare_data.py) and the `DataLoaderLite` in [`train_gpt2.py`](https://github.com/chaowang15/deep-learning/blob/main/code/llm/train_gpt2.py), and the overall approach is the same as build-nanogpt [[4]](#ref-4).
+The previous sections wrote the model, whose input is an integer tensor of shape `[B, T]`. This section explains where that tensor comes from: download the raw text, tokenize it, save it as token files, split it into training and validation sets, and take one batch at each training step. The code is in `prepare_data.py` and the `DataLoaderLite` in `train_gpt2.py`, and the overall approach is the same as build-nanogpt [[4]](#ref-4).
 
 <figure class="gpt-fig">
 <svg viewBox="0 0 780 250" role="img" aria-label="Data pipeline: raw text, tokenization, concatenation, saving to disk, taking batches">
@@ -638,7 +638,7 @@ This is the smallest training loop, and [Section 9.2](#92-the-complete-training-
 
 ### 9.2 The complete training loop
 
-The loop above is only enough to run for a few minutes on a CPU. Real training for several hours to several days also needs gradient accumulation, mixed precision (see [the large-scale training post, Section 3.2](/deep-learning/en/large-scale-training/#sec-3.2)), periodic evaluation and generation, logging, checkpoints and resuming. [`train_gpt2.py`](https://github.com/chaowang15/deep-learning/blob/main/code/llm/train_gpt2.py) puts all of these in one file, and the main loop looks like this:
+The loop above is only enough to run for a few minutes on a CPU. Real training for several hours to several days also needs gradient accumulation, mixed precision (see [the large-scale training post, Section 3.2](/deep-learning/en/large-scale-training/#sec-3.2)), periodic evaluation and generation, logging, checkpoints and resuming. `train_gpt2.py` puts all of these in one file, and the main loop looks like this:
 
 ```python
 grad_accum = total_batch // (B * T)            # e.g. 2**19 // (16 * 1024) = 32
@@ -668,7 +668,7 @@ for step in range(start, max_steps + 1):
 
 Item by item:
 
-**Gradient accumulation.** The 124M recipe asks for about 500,000 tokens per step ($$2^{19} = 524{,}288$$), and one GPU cannot hold a batch of $$512 \times 1024$$ at once. The approach is to compute only $$B \times T$$ tokens at a time, do this `grad_accum` times in a row, let the gradients accumulate in `.grad`, and update once at the end. Since `F.cross_entropy` averages over the batch, each loss must first be divided by `grad_accum`, so that the accumulated result equals the average gradient of the large batch. [`train_checks.py`](https://github.com/chaowang15/deep-learning/blob/main/code/llm/train_checks.py) verifies this on a small GPT: the gradient computed on 8 sequences at once and the gradient from four small batches of 2 sequences, each divided by 4 and accumulated, differ by at most $$8 \times 10^{-9}$$ (floating-point error); if we forget to divide by 4, the norm of the gradient is exactly 4.000 times as large.
+**Gradient accumulation.** The 124M recipe asks for about 500,000 tokens per step ($$2^{19} = 524{,}288$$), and one GPU cannot hold a batch of $$512 \times 1024$$ at once. The approach is to compute only $$B \times T$$ tokens at a time, do this `grad_accum` times in a row, let the gradients accumulate in `.grad`, and update once at the end. Since `F.cross_entropy` averages over the batch, each loss must first be divided by `grad_accum`, so that the accumulated result equals the average gradient of the large batch. `train_checks.py` verifies this on a small GPT: the gradient computed on 8 sequences at once and the gradient from four small batches of 2 sequences, each divided by 4 and accumulated, differ by at most $$8 \times 10^{-9}$$ (floating-point error); if we forget to divide by 4, the norm of the gradient is exactly 4.000 times as large.
 
 **Mixed precision.** `torch.autocast(dtype=torch.bfloat16)` makes matrix multiplications compute in bf16, while the parameters, gradients and optimizer state stay fp32. bf16 has as many exponent bits as fp32, so the same numeric range, and small gradients do not underflow to zero as in fp16, so we do not need the `GradScaler` used in fp16 training. It changes only the precision of the computation: on the same small GPT, the fp32 loss is 6.9517 and the bf16 autocast loss is 6.9516. All GPUs from the RTX 30 series on support bf16.
 

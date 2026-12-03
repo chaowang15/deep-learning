@@ -477,7 +477,7 @@ $$
 
 ## 10. CPU 玩具实验：低秩说话人风格的拟合-泛化权衡
 
-[personal_style_sim.py](https://github.com/chaowang15/deep-learning/blob/main/code/avatar/personal_style_sim.py) 只用 numpy 和 matplotlib，18 秒左右跑完（普通 CPU 上），**它演示的是机制，不复现任何论文**。设定如下：
+personal_style_sim.py 只用 numpy 和 matplotlib，18 秒左右跑完（普通 CPU 上），**它演示的是机制，不复现任何论文**。设定如下：
 
 - **世界**：20 个音素，每个音素有一个 6 维“发音特征”嵌入；输入是 8 帧窗口（含 2 帧的协同发音提前）的 one-hot、发音特征和重音标记，输出 24 个运动通道（12 嘴型、8 表情、4 头部）。
 - **通用模型**：群体均值映射 $$W_0$$。

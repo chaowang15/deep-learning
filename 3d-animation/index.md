@@ -300,7 +300,7 @@ $$
         return G
 ```
 
-`local_transforms` 按 [式 (1)](#eq-1) 拼出 $$L_j$$：旋转是“绑定姿态下的局部旋转”乘上“动画给的旋转”`rot[j]`（第 3.5 节解释为什么要分开这两部分），平移是固定的 `offsets[j]`，根关节再加上 `root_t`。完整的 `Skeleton` 类见 [`rig.py`](https://github.com/chaowang15/deep-learning/blob/main/code/anim/rig.py)。
+`local_transforms` 按 [式 (1)](#eq-1) 拼出 $$L_j$$：旋转是“绑定姿态下的局部旋转”乘上“动画给的旋转”`rot[j]`（第 3.5 节解释为什么要分开这两部分），平移是固定的 `offsets[j]`，根关节再加上 `root_t`。完整的 `Skeleton` 类见 `rig.py`。
 
 **FK 为什么要按层级累乘，而不是每个关节直接存全局变换？** 因为动画描述的是“相对父关节转了多少”：肘关节弯 30° 是相对上臂说的，不管上臂此刻指向哪里。如果直接存全局旋转，抬一下肩膀就得改肩膀以下所有关节的数据，插值、混合、retargeting 也都会出问题（第 9.3 节）。
 
@@ -488,7 +488,7 @@ print("LBS:", v_lbs[:2].round(3), "到肘部的距离", np.linalg.norm(v_lbs[:2]
 LBS: [1.75 0.25] 到肘部的距离 0.354
 ```
 
-三维的完整实现（任意骨骼层级、批量顶点、对偶四元数蒙皮）在 [`code/anim/`](https://github.com/chaowang15/deep-learning/blob/main/code/anim/)。
+三维的完整实现（任意骨骼层级、批量顶点、对偶四元数蒙皮）在 `code/anim/`。
 
 #### 完整版本
 
@@ -621,7 +621,7 @@ def fit_weights(V, Ms, targets):
     return best_w
 ```
 
-[`fit_weights.py`](https://github.com/chaowang15/deep-learning/blob/main/code/anim/fit_weights.py) 在一个三根骨头的圆柱（长 6，关节在 x = 2 和 4，2914 个顶点）上做了两个对照，12 个随机姿态（每个关节随机弯曲 ±90°、扭转 ±60°）用来拟合，另 12 个用来测试，全部在一秒内算完：
+`fit_weights.py` 在一个三根骨头的圆柱（长 6，关节在 x = 2 和 4，2914 个顶点）上做了两个对照，12 个随机姿态（每个关节随机弯曲 ±90°、扭转 ±60°）用来拟合，另 12 个用来测试，全部在一秒内算完：
 
 | 情形 | 示例从哪里来 | 结果 |
 |---|---|---|
@@ -800,7 +800,7 @@ DQS 也有代价：
 
 ### 6.6 代码检查
 
-[`anim_checks.py`](https://github.com/chaowang15/deep-learning/blob/main/code/anim/anim_checks.py) 把前面各节的结论写成 `assert`，不到一秒跑完：
+`anim_checks.py` 把前面各节的结论写成 `assert`，不到一秒跑完：
 
 ```text
 1. LBS [1.75 0.25 0.  ]  DQS [1.6464 0.3536 0.    ]  distance to the elbow 0.3536 vs 0.5
@@ -833,7 +833,7 @@ all checks passed
   - 表面顶点到骨骼（两根骨头组成的折线）的最近距离的最小值和最大值，除以 r：小于 1 表示塌陷，大于 1 表示鼓包；
   - 封闭网格的**体积**（用散度定理把每个三角形和原点组成的四面体的有向体积加起来），除以绑定姿态的体积。
 
-代码在 [`skin_exp.py`](https://github.com/chaowang15/deep-learning/blob/main/code/anim/skin_exp.py)，全部算完加画图约 1.5 秒。
+代码在 `skin_exp.py`，全部算完加画图约 1.5 秒。
 
 ### 7.2 弯曲
 
@@ -1222,7 +1222,7 @@ IK 也可以直接写成一个可微的优化问题，用 autograd（见[神经�
 
 ### 10.7 实验：同一条链上的对比
 
-[`ik_exp.py`](https://github.com/chaowang15/deep-learning/blob/main/code/anim/ik_exp.py) 在一条平面的 4 节链（每节长 1，总长 4）上比较上面的方法。初始姿态每个关节弯 15°；40 个可达目标随机取在半径 0.5–3.8 的圆环内，20 个不可达目标取在半径 4.5–5.5 的圆环内；每个方法最多迭代 50 次，误差小于 $$10^{-3}$$ 算成功。整个实验不到一秒。“一次迭代”对 CCD 是扫一遍所有关节，对 FABRIK 是一次向后加一次向前，对雅可比方法是一次 [式 (15)](#eq-15) 的更新。
+`ik_exp.py` 在一条平面的 4 节链（每节长 1，总长 4）上比较上面的方法。初始姿态每个关节弯 15°；40 个可达目标随机取在半径 0.5–3.8 的圆环内，20 个不可达目标取在半径 4.5–5.5 的圆环内；每个方法最多迭代 50 次，误差小于 $$10^{-3}$$ 算成功。整个实验不到一秒。“一次迭代”对 CCD 是扫一遍所有关节，对 FABRIK 是一次向后加一次向前，对雅可比方法是一次 [式 (15)](#eq-15) 的更新。
 
 | 方法 | 成功率 | 迭代次数（中位数 / 90% 分位） | 不可达时离最优还差 | 不可达时的抖动 |
 |---|---|---|---|---|
@@ -1334,7 +1334,7 @@ def retarget(rot_s, root_s, scale_root=True):
     return out, root
 ```
 
-`reference_pose` 做第 1 步（把目标的每根骨头转到和源的 T-pose 同向），`to_local` 做 [式 (17)](#eq-17)，完整代码在 [`retarget.py`](https://github.com/chaowang15/deep-learning/blob/main/code/anim/retarget.py)。
+`reference_pose` 做第 1 步（把目标的每根骨头转到和源的 T-pose 同向），`to_local` 做 [式 (17)](#eq-17)，完整代码在 `retarget.py`。
 
 ### 11.4 根运动缩放和脚接触
 
@@ -1413,7 +1413,7 @@ Frame Time: 0.033333
 - **绑定姿态**：BVH 没有单独的绑定旋转，所有通道为 0 时的姿态（只由 `OFFSET` 决定）就是参考姿态，关节轴默认和世界对齐。CMU 等动作捕捉数据库的参考姿态不一定是 T-pose，retargeting 前要看清楚。
 - **单位和朝向**：长度单位（厘米、英寸）、哪个轴朝上，BVH 都不规定。
 
-一个极简的解析器和 FK（[`bvh.py`](https://github.com/chaowang15/deep-learning/blob/main/code/anim/bvh.py)），核心是按声明顺序读通道：
+一个极简的解析器和 FK（`bvh.py`），核心是按声明顺序读通道：
 
 ```python
         for j in range(J):

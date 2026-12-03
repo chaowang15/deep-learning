@@ -512,7 +512,7 @@ $$
 
 ## 8. CPU 仿真：首帧、卡顿与打断
 
-脚本 [`pipeline_latency_sim.py`](https://github.com/chaowang15/deep-learning/blob/main/code/avatar/pipeline_latency_sim.py) 用一个离散事件循环（`heapq`）模拟整条链路：用户停声 → 端点 → LLM 首 token → TTS 首块（之后每块早于实时到达）→ DiT（单 stream 的队列）→ VAE（串行共用 stream，或异步独立 stream）→ 编码 + 网络 + jitter buffer + 解码 → 按 $$T_c=320$$ ms 的槽位播放。每个场景跑 3000 次、每次 8 块，CPU 上约 1 秒。
+脚本 `pipeline_latency_sim.py` 用一个离散事件循环（`heapq`）模拟整条链路：用户停声 → 端点 → LLM 首 token → TTS 首块（之后每块早于实时到达）→ DiT（单 stream 的队列）→ VAE（串行共用 stream，或异步独立 stream）→ 编码 + 网络 + jitter buffer + 解码 → 按 $$T_c=320$$ ms 的槽位播放。每个场景跑 3000 次、每次 8 块，CPU 上约 1 秒。
 
 **所有阶段耗时都是假设，不是任何 GPU 的实测**：
 

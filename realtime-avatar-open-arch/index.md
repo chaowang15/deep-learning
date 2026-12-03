@@ -113,7 +113,7 @@ Muse 解析里有六处判断是推断，不是博客原文。它们现在都可
 
 ### 1.3 读完应该知道什么
 
-读完本文，应该能说清：这五个系统分别在“1.3B / 14B”“有无 KV Cache”“参考怎么注入”“历史怎么存”四个维度上的选择；为什么 14B 的 KV Cache 一项就能超过一张 16GB 的卡，而 1.3B 全部放进去还有富余；为什么不重映射 RoPE，sink 的注意力几分钟内就会塌掉；History Corrupt 为什么不矛盾——它不是在“故意变差”，而是把历史里不可信的高频细节过滤掉，把身份交给干净的 sink；以及对需要针对特定说话人微调的中小规模项目，为什么 Wan 2.1 1.3B 系是更合理的基座。第 6、7 节配了一个 CPU 几秒跑完的玩具仿真（[streaming_kv_sim.py](https://github.com/chaowang15/deep-learning/blob/main/code/avatar/streaming_kv_sim.py)），它只演示机制，不复现任何论文。
+读完本文，应该能说清：这五个系统分别在“1.3B / 14B”“有无 KV Cache”“参考怎么注入”“历史怎么存”四个维度上的选择；为什么 14B 的 KV Cache 一项就能超过一张 16GB 的卡，而 1.3B 全部放进去还有富余；为什么不重映射 RoPE，sink 的注意力几分钟内就会塌掉；History Corrupt 为什么不矛盾——它不是在“故意变差”，而是把历史里不可信的高频细节过滤掉，把身份交给干净的 sink；以及对需要针对特定说话人微调的中小规模项目，为什么 Wan 2.1 1.3B 系是更合理的基座。第 6、7 节配了一个 CPU 几秒跑完的玩具仿真（streaming_kv_sim.py），它只演示机制，不复现任何论文。
 
 ## 2. 符号约定
 
@@ -470,7 +470,7 @@ $$
 
 ### 6.4 玩具仿真：看一眼塌掉的样子
 
-[streaming_kv_sim.py](https://github.com/chaowang15/deep-learning/blob/main/code/avatar/streaming_kv_sim.py) 用 numpy 做一个最小仿真（CPU 一两秒）：用 22 个 RoPE 频率的最小范数解，把 sink 的 logit 拟合到“训练范围 $$\Delta\in[10,40]$$ 内等于 3.0”，再看它在范围外会怎样。一个 softmax（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)） 里放 sink、前一块、当前块和 6 个 logit 为 0 的普通内容 key。
+streaming_kv_sim.py 用 numpy 做一个最小仿真（CPU 一两秒）：用 22 个 RoPE 频率的最小范数解，把 sink 的 logit 拟合到“训练范围 $$\Delta\in[10,40]$$ 内等于 3.0”，再看它在范围外会怎样。一个 softmax（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)） 里放 sink、前一块、当前块和 6 个 logit 为 0 的普通内容 key。
 
 <figure class="rao">
 <img src="/deep-learning/assets/realtime-avatar-open-arch/kv_drift_sim.png" alt="Toy simulation of RoPE remapping and clean vs noisy KV cache"/>

@@ -754,7 +754,7 @@ So the most reliable practice today is to look at reconstruction metrics, CLIP-s
 
 ## 8. Implementation: SDS and VSD on a 2D toy
 
-Real SDS needs a text-to-image diffusion model and a NeRF, which this laptop cannot run. But every conclusion of Section 3 depends only on "the score the diffusion model provides" and "the update rule", not on the 3D representation. The ProlificDreamer paper itself has a 2D experiment that sets the renderer to the identity $$g(\theta) = \theta$$ to study the optimization algorithm in isolation [[3]](#ref-3). This post follows the same idea and also makes the diffusion model **exact**: the data is a 2D Gaussian mixture, every noisy $$p_t$$ is still a Gaussian mixture, and the score has a closed form. What remains in the experiment is only the behavior of SDS and VSD themselves. We start with a minimal 1D version in about twenty lines (Section 8.1), then give the full 2D implementation (Sections 8.2–8.4). The full code is in [`code/3dgen/toy2d.py`](https://github.com/chaowang15/deep-learning/blob/main/code/3dgen/toy2d.py), NumPy only.
+Real SDS needs a text-to-image diffusion model and a NeRF, which this laptop cannot run. But every conclusion of Section 3 depends only on "the score the diffusion model provides" and "the update rule", not on the 3D representation. The ProlificDreamer paper itself has a 2D experiment that sets the renderer to the identity $$g(\theta) = \theta$$ to study the optimization algorithm in isolation [[3]](#ref-3). This post follows the same idea and also makes the diffusion model **exact**: the data is a 2D Gaussian mixture, every noisy $$p_t$$ is still a Gaussian mixture, and the score has a closed form. What remains in the experiment is only the behavior of SDS and VSD themselves. We start with a minimal 1D version in about twenty lines (Section 8.1), then give the full 2D implementation (Sections 8.2–8.4). The full code is in `code/3dgen/toy2d.py`, NumPy only.
 
 ### 8.1 A minimal version: SDS in 1D
 
@@ -789,7 +789,7 @@ print(theta.round(2))
 # [-0.89 -0.86 -0.91 -0.91 -0.92 -0.93  1.74  1.77  1.72  1.71  1.74]
 ```
 
-All 11 starting values collapse onto two points: 6 on the left and 5 on the right, while the true weights are 0.7 and 0.3 and each mode has a width of 0.3. Which mode a run lands in depends only on which "basin" it starts in, not on the weights of the modes. Both points are also pulled slightly toward the middle ($$-0.9$$ instead of $$-1$$, $$1.74$$ instead of $$2$$); as Section 3.5 explained, this comes from the very noisy time steps smoothing the two modes together. The next three subsections extend this to 2D and add CFG and VSD; the experimental results are in [Section 9](#9-experiments), and the code is in [`code/3dgen/`](https://github.com/chaowang15/deep-learning/blob/main/code/3dgen/).
+All 11 starting values collapse onto two points: 6 on the left and 5 on the right, while the true weights are 0.7 and 0.3 and each mode has a width of 0.3. Which mode a run lands in depends only on which "basin" it starts in, not on the weights of the modes. Both points are also pulled slightly toward the middle ($$-0.9$$ instead of $$-1$$, $$1.74$$ instead of $$2$$); as Section 3.5 explained, this comes from the very noisy time steps smoothing the two modes together. The next three subsections extend this to 2D and add CFG and VSD; the experimental results are in [Section 9](#9-experiments), and the code is in `code/3dgen/`.
 
 ### 8.2 An analytic diffusion prior
 
@@ -938,7 +938,7 @@ Note that this toy does not reproduce the other half of the reason why 3D needs 
 
 ### 9.4 GPU experiment: geometry defects from multi-view inconsistency
 
-This experiment quantifies the conclusion of Section 5.5: in a two-stage pipeline, geometry quality is limited by the consistency of the multi-view images. It runs image-to-3D on a few input images with the open-source Zero123++ v1.2 (InstantMesh's fine-tuned white-background version) plus InstantMesh large [[12]](#ref-12). The code [`code/3dgen/mv_inconsistency.py`](https://github.com/chaowang15/deep-learning/blob/main/code/3dgen/mv_inconsistency.py) is complete but has never been run (no GPU on this laptop).
+This experiment quantifies the conclusion of Section 5.5: in a two-stage pipeline, geometry quality is limited by the consistency of the multi-view images. It runs image-to-3D on a few input images with the open-source Zero123++ v1.2 (InstantMesh's fine-tuned white-background version) plus InstantMesh large [[12]](#ref-12). The code `code/3dgen/mv_inconsistency.py` is complete but has never been run (no GPU on this laptop).
 
 > **Results pending.** The commands below need to be run on a GPU machine (one GPU; 24 GB of memory should be enough; 8 input images with 4 seeds each take about 15–30 minutes; all estimates, not measured). The steps and what to update afterwards are in the "GPU experiments to run" section of `PLAN.md`. This section currently has only the experiment design and the expectations, without any result numbers.
 >

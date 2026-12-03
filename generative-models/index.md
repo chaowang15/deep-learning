@@ -357,7 +357,7 @@ print(np.mean(x1 == x2))  # 约 0.8：两个像素相同的比例和数据一致
 
 #### PixelCNN
 
-下面是一个最小的 PixelCNN（完整代码见 [code/pixelcnn/](https://github.com/chaowang15/deep-learning/tree/main/code/pixelcnn)）。输入是二值图像，每个位置输出一个 logit，表示该像素为 1 的概率。
+下面是一个最小的 PixelCNN（完整代码见 code/pixelcnn/）。输入是二值图像，每个位置输出一个 logit，表示该像素为 1 的概率。
 
 ```python
 class MaskedConv2d(nn.Conv2d):
@@ -410,7 +410,7 @@ def sample(model, n, H=28, W=28):               # 生成：H*W 次前向，逐�
 几个容易出错的地方：
 
 - **第一层必须是 mask A。** 如果第一层也用 mask B，模型可以直接把输入的当前像素复制到输出，训练 loss 会迅速降到接近 0，但采样出来全是噪声。这是检查 PixelCNN 实现时最常见的 bug。
-- **用梯度检查因果性。** 对某个位置的输出求关于输入的梯度，梯度不为 0 的输入像素就是它依赖的像素。检查结果应当是：不依赖当前及之后的任何像素。对上面的网络（[`check_mask.py`](https://github.com/chaowang15/deep-learning/blob/main/code/pixelcnn/check_mask.py)）：
+- **用梯度检查因果性。** 对某个位置的输出求关于输入的梯度，梯度不为 0 的输入像素就是它依赖的像素。检查结果应当是：不依赖当前及之后的任何像素。对上面的网络（`check_mask.py`）：
 
   ```text
   依赖当前或之后的像素: False

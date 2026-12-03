@@ -233,7 +233,7 @@ $$34\,sbh$$ 来自各个线性层的输入、LayerNorm（见[神经网络基础�
 
 #### 一个可以运行的最小例子
 
-下面的函数按上表的规则估算显存和训练时间（完整版在 [`code/systems/memory.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems)）：
+下面的函数按上表的规则估算显存和训练时间（完整版在 `code/systems/memory.py`）：
 
 ```python
 def model_states_gb(params, zero_stage=0, n_gpus=1):
@@ -408,7 +408,7 @@ $$
 
 $$M$$ 是向量的大小。这个量几乎和卡数 $$N$$ 无关（$$N$$ 很大时趋近 $$2M$$），而且所有卡同时收发，所有链路的带宽都用上了。这是数据并行能扩展到大量 GPU 的基础。
 
-下面用 numpy 模拟这个过程，验证结果正确、每张卡的发送量符合公式（[`ring_allreduce.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems)）：
+下面用 numpy 模拟这个过程，验证结果正确、每张卡的发送量符合公式（`ring_allreduce.py`）：
 
 ```python
 import numpy as np
@@ -517,7 +517,7 @@ PyTorch DDP 的做法 [[1]](#ref-1)：
 
 ### 5.4 代码
 
-完整的 DDP 训练脚本（[`ddp_train.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems)，用 `torchrun --nproc_per_node=2 ddp_train.py` 在 CPU 上也能运行）。和单卡脚本相比，只多了标有注释的几行：
+完整的 DDP 训练脚本（`ddp_train.py`，用 `torchrun --nproc_per_node=2 ddp_train.py` 在 CPU 上也能运行）。和单卡脚本相比，只多了标有注释的几行：
 
 ```python
 import os
@@ -684,7 +684,7 @@ Transformer 的 MLP 是 $$Y = \mathrm{GeLU}(XA)\,B$$，$$A \in \mathbb{R}^{h \ti
 2. **第二个矩阵 $$B$$ 按行切**：$$B = \begin{bmatrix} B_1 \\ B_2 \end{bmatrix}$$。每张卡算 $$\mathrm{GeLU}(XA_i) B_i$$，得到输出的一个**部分和**。
 3. **一次 all-reduce** 把部分和加起来：$$Y = \sum_i \mathrm{GeLU}(XA_i)B_i$$。
 
-可以直接验证这个等式（[`tp_check.py`](https://github.com/chaowang15/deep-learning/tree/main/code/systems)，单进程模拟 4 路张量并行）：
+可以直接验证这个等式（`tp_check.py`，单进程模拟 4 路张量并行）：
 
 ```python
 import torch, torch.nn.functional as F

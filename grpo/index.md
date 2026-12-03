@@ -354,7 +354,7 @@ $$
 
 ## 6. 实现
 
-代码在 [`code/posttrain/grpo.py`](https://github.com/chaowang15/deep-learning/blob/main/code/posttrain/grpo.py)，复用上一篇的模型、对话模板和 `collate`。
+代码在 `code/posttrain/grpo.py`，复用上一篇的模型、对话模板和 `collate`。
 
 #### 最小版本：三选一的 GRPO
 
@@ -542,7 +542,7 @@ def train_grpo(model, ref, sample_tasks, steps=100, P=32, G=8, lr=1e-5, beta=0.0
 
 ## 7. 实验一：纠正示范里的错误
 
-本节把 GRPO 放在上一篇 DPO 实验的同一个起点上，和 DPO、RFT 直接比较，再逐个去掉 GRPO 的组成部分，看哪些在这个规模上起作用。代码在 [`code/posttrain/exp_grpo.py`](https://github.com/chaowang15/deep-learning/blob/main/code/posttrain/exp_grpo.py)。
+本节把 GRPO 放在上一篇 DPO 实验的同一个起点上，和 DPO、RFT 直接比较，再逐个去掉 GRPO 的组成部分，看哪些在这个规模上起作用。代码在 `code/posttrain/exp_grpo.py`。
 
 ### 7.1 设置
 
@@ -603,7 +603,7 @@ GRPO 每步取 32 个训练提示（三种技能随机混合），每个提示�
 
 ## 8. 实验二：学会分步推理
 
-推理模型最显著的变化是“先写思考过程再回答”。这个实验在小世界里构造一个能看到同一机制的任务：两种回答方式都在 SFT 数据里，奖励只看最终答案，看强化学习之后模型选哪一种。代码在 [`code/posttrain/reason.py`](https://github.com/chaowang15/deep-learning/blob/main/code/posttrain/reason.py)。
+推理模型最显著的变化是“先写思考过程再回答”。这个实验在小世界里构造一个能看到同一机制的任务：两种回答方式都在 SFT 数据里，奖励只看最终答案，看强化学习之后模型选哪一种。代码在 `code/posttrain/reason.py`。
 
 ### 8.1 任务：三数相加
 

@@ -433,7 +433,7 @@ BLIP-2 的训练参数远少于 Flamingo（论文报告零样本 VQAv2 比 Flami
 
 ## 10. 实现：一个迷你 LLaVA
 
-真实的 LLaVA 需要 130 亿参数的 LLM 和几十万张图片，无法在 CPU 上训练。下面在一个合成的小世界里，把 LLaVA 的每一个环节都从零搭出来：先预训练一个迷你 CLIP 和一个小 LLM（对应“现成的视觉编码器和 LLM”），再做 LLaVA 的两阶段训练。代码在仓库的 [`code/mllm/`](https://github.com/chaowang15/deep-learning/tree/main/code/mllm)，视觉编码器复用 [ViT 与 CLIP 篇](/deep-learning/vit-clip/) 的 CLIP，LLM 复用[从 GPT-2 到 Llama](/deep-learning/gpt2-to-llama/) 的 Llama。
+真实的 LLaVA 需要 130 亿参数的 LLM 和几十万张图片，无法在 CPU 上训练。下面在一个合成的小世界里，把 LLaVA 的每一个环节都从零搭出来：先预训练一个迷你 CLIP 和一个小 LLM（对应“现成的视觉编码器和 LLM”），再做 LLaVA 的两阶段训练。代码在仓库的 `code/mllm/`，视觉编码器复用 [ViT 与 CLIP 篇](/deep-learning/vit-clip/) 的 CLIP，LLM 复用[从 GPT-2 到 Llama](/deep-learning/gpt2-to-llama/) 的 Llama。
 
 #### 最小版本：一个可以运行的最小例子
 

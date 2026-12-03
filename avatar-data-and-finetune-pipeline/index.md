@@ -776,7 +776,7 @@ def ref_consistency(gen_fn, audio, refs, real_frames):
 
 ## 9. CPU 验证实验：切片器与分层 LoRA 注入器
 
-脚本 [`code/avatar/pipeline_preprocess_sim.py`](https://github.com/chaowang15/deep-learning/blob/main/code/avatar/pipeline_preprocess_sim.py)（仓库根目录运行 `python code/avatar/pipeline_preprocess_sim.py`，约 2 秒，不装额外包，不训练大模型）验证两块核心工具逻辑。
+脚本 `code/avatar/pipeline_preprocess_sim.py`（仓库根目录运行 `python code/avatar/pipeline_preprocess_sim.py`，约 2 秒，不装额外包，不训练大模型）验证两块核心工具逻辑。
 
 ### 9.1 VAD 切片 + 配比 + 留出集 + 参考帧
 

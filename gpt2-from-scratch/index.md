@@ -27,7 +27,7 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 2. **权重是公开的。** 自己的实现可以加载官方权重，逐个数字地检验对不对。
 3. **有很好的复现资料。** Andrej Karpathy 的 nanoGPT [[3]](#ref-3)、build-nanogpt [[4]](#ref-4) 和 llm.c [[5]](#ref-5) 从零复现了 GPT-2，本文的代码结构和训练配方主要参考它们。
 
-本文的代码和官方 checkpoint 使用相同的模块名，参数量精确等于 124,439,808。除了模型，还从原始文本开始讲数据怎么准备、一个能训练几天的完整训练脚本需要哪些部分。所有代码在仓库的 [`code/llm/`](https://github.com/chaowang15/deep-learning/tree/main/code/llm)。最后用一个 290 万参数的小配置在 Tiny Shakespeare 上用 CPU 训练，和上一篇的 n-gram 语言模型直接对比。不用 autograd、像 llm.c 那样手写每一层反向传播的推导和纯 NumPy 实现已拆成独立一篇：[GPT-2 手写反向传播](/deep-learning/gpt2-backprop/)。
+本文的代码和官方 checkpoint 使用相同的模块名，参数量精确等于 124,439,808。除了模型，还从原始文本开始讲数据怎么准备、一个能训练几天的完整训练脚本需要哪些部分。所有代码在仓库的 `code/llm/`。最后用一个 290 万参数的小配置在 Tiny Shakespeare 上用 CPU 训练，和上一篇的 n-gram 语言模型直接对比。不用 autograd、像 llm.c 那样手写每一层反向传播的推导和纯 NumPy 实现已拆成独立一篇：[GPT-2 手写反向传播](/deep-learning/gpt2-backprop/)。
 
 ## 参考资料
 
@@ -425,7 +425,7 @@ print(wrong)                                  # 约 9.95，明显低于 10.8
 
 ## 8. 数据：从原始文本到训练 batch
 
-前面几节写的是模型，模型的输入是一个 `[B, T]` 的整数张量。本节讲这个张量是怎么来的：下载原始文本，分词，存成 token 文件，切分训练集和验证集，训练时每一步取出一个 batch。代码在 [`prepare_data.py`](https://github.com/chaowang15/deep-learning/blob/main/code/llm/prepare_data.py) 和 [`train_gpt2.py`](https://github.com/chaowang15/deep-learning/blob/main/code/llm/train_gpt2.py) 的 `DataLoaderLite`，整体做法和 build-nanogpt [[4]](#ref-4) 相同。
+前面几节写的是模型，模型的输入是一个 `[B, T]` 的整数张量。本节讲这个张量是怎么来的：下载原始文本，分词，存成 token 文件，切分训练集和验证集，训练时每一步取出一个 batch。代码在 `prepare_data.py` 和 `train_gpt2.py` 的 `DataLoaderLite`，整体做法和 build-nanogpt [[4]](#ref-4) 相同。
 
 <figure class="gpt-fig">
 <svg viewBox="0 0 780 250" role="img" aria-label="数据流水线：原始文本、分词、拼接、存盘、取 batch">
@@ -637,7 +637,7 @@ for step in range(STEPS):
 
 ### 9.2 完整的训练循环
 
-上面的循环只够在 CPU 上跑几分钟。真正训练几个小时到几天，还需要梯度累积、混合精度（见[大规模训练篇第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)）、定期评估和生成、日志、checkpoint 和断点续训。[`train_gpt2.py`](https://github.com/chaowang15/deep-learning/blob/main/code/llm/train_gpt2.py) 把这些都放进一个文件，主循环是这样的：
+上面的循环只够在 CPU 上跑几分钟。真正训练几个小时到几天，还需要梯度累积、混合精度（见[大规模训练篇第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)）、定期评估和生成、日志、checkpoint 和断点续训。`train_gpt2.py` 把这些都放进一个文件，主循环是这样的：
 
 ```python
 grad_accum = total_batch // (B * T)            # 例：2**19 // (16 * 1024) = 32
@@ -667,7 +667,7 @@ for step in range(start, max_steps + 1):
 
 逐项说明：
 
-**梯度累积。** 124M 的配方要求一步约 50 万个 token（$$2^{19} = 524{,}288$$），一张显卡一次放不下 $$512 \times 1024$$ 的 batch。做法是一次只算 $$B \times T$$ 个 token，连续算 `grad_accum` 次，梯度在 `.grad` 里累加，最后更新一次。因为 `F.cross_entropy` 对 batch 取平均，每次的损失要先除以 `grad_accum`，累加的结果才等于大 batch 的平均梯度。[`train_checks.py`](https://github.com/chaowang15/deep-learning/blob/main/code/llm/train_checks.py) 在一个小 GPT 上验证了这一点：8 条序列一次算的梯度，和 4 个 2 条序列的小 batch 各除以 4 再累加的梯度，最大差 $$8 \times 10^{-9}$$（浮点误差）；忘了除以 4，梯度的范数正好是 4.000 倍。
+**梯度累积。** 124M 的配方要求一步约 50 万个 token（$$2^{19} = 524{,}288$$），一张显卡一次放不下 $$512 \times 1024$$ 的 batch。做法是一次只算 $$B \times T$$ 个 token，连续算 `grad_accum` 次，梯度在 `.grad` 里累加，最后更新一次。因为 `F.cross_entropy` 对 batch 取平均，每次的损失要先除以 `grad_accum`，累加的结果才等于大 batch 的平均梯度。`train_checks.py` 在一个小 GPT 上验证了这一点：8 条序列一次算的梯度，和 4 个 2 条序列的小 batch 各除以 4 再累加的梯度，最大差 $$8 \times 10^{-9}$$（浮点误差）；忘了除以 4，梯度的范数正好是 4.000 倍。
 
 **混合精度。** `torch.autocast(dtype=torch.bfloat16)` 让矩阵乘法用 bf16 计算，参数、梯度和优化器状态仍然是 fp32。bf16 的指数位和 fp32 一样多，数值范围相同，小梯度不会像 fp16 那样下溢成零，所以不需要 fp16 训练时的 `GradScaler`。它只改变计算精度：在同一个小 GPT 上，fp32 的损失是 6.9517，bf16 autocast 是 6.9516。RTX 30 系列以后的显卡都支持 bf16。
 

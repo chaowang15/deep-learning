@@ -404,7 +404,7 @@ $$
 
 ## 6. 实现
 
-本节把下面最小例子里的双重循环改成可以训练的实现，放进 [从 GPT-2 到 Llama](/deep-learning/gpt2-to-llama/) 的 `Llama` 里。完整代码在 [`code/moe/moe.py`](https://github.com/chaowang15/deep-learning/blob/main/code/moe/moe.py)。
+本节把下面最小例子里的双重循环改成可以训练的实现，放进 [从 GPT-2 到 Llama](/deep-learning/gpt2-to-llama/) 的 `Llama` 里。完整代码在 `code/moe/moe.py`。
 
 #### 一个可以运行的最小例子
 
@@ -565,7 +565,7 @@ loss = loss + model.aux_loss()          # 所有层的辅助损失之和；balan
 
 ### 6.5 代码检查
 
-[`code/moe/moe_checks.py`](https://github.com/chaowang15/deep-learning/blob/main/code/moe/moe_checks.py) 几秒钟跑完：
+`code/moe/moe_checks.py` 几秒钟跑完：
 
 ```text
 1. dispatch vs per-token loop: max abs diff 1.79e-07
@@ -585,7 +585,7 @@ loss = loss + model.aux_loss()          # 所有层的辅助损失之和；balan
 
 ## 7. 实验
 
-本节把 MoE 层放进小 Llama，回答三个问题：同样的计算量下 MoE 是否更好；不做负载均衡会怎样，三种均衡方式有什么区别；细粒度专家加共享专家有什么效果。代码在 [`code/moe/moe_exp.py`](https://github.com/chaowang15/deep-learning/blob/main/code/moe/moe_exp.py)。
+本节把 MoE 层放进小 Llama，回答三个问题：同样的计算量下 MoE 是否更好；不做负载均衡会怎样，三种均衡方式有什么区别；细粒度专家加共享专家有什么效果。代码在 `code/moe/moe_exp.py`。
 
 ### 7.1 设置
 

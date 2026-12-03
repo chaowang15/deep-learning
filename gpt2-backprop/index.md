@@ -21,7 +21,7 @@ description: "Hand-written backward pass for GPT-2 in pure NumPy (llm.c style): 
 
 # GPT-2 手写反向传播：不用 autograd 训练 GPT
 
-[GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)把 GPT-2 的前向模型、数据流水线和训练循环都写了一遍，但梯度完全交给了 PyTorch 的 autograd（自动求导，见[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-autograd-的几个行为)）。本文把 GPT-2 每一层的**反向传播**也亲手写出来：从输出往输入逐层推导公式、用纯 NumPy 实现，再逐层和 autograd 对照，最后完全不用 autograd 训练一个小模型。这正是 Karpathy 的 llm.c [[3]](#ref-3) 的做法——完整代码在仓库的 [`code/llm/gpt2_numpy.py`](https://github.com/chaowang15/deep-learning/blob/main/code/llm/gpt2_numpy.py)。
+[GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)把 GPT-2 的前向模型、数据流水线和训练循环都写了一遍，但梯度完全交给了 PyTorch 的 autograd（自动求导，见[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-autograd-的几个行为)）。本文把 GPT-2 每一层的**反向传播**也亲手写出来：从输出往输入逐层推导公式、用纯 NumPy 实现，再逐层和 autograd 对照，最后完全不用 autograd 训练一个小模型。这正是 Karpathy 的 llm.c [[3]](#ref-3) 的做法——完整代码在仓库的 `code/llm/gpt2_numpy.py`。
 
 ## 参考资料
 

@@ -51,7 +51,7 @@ description: "Build a streaming audio-driven avatar DiT from scratch in ~310 lin
 - 2–4 步采样循环与 `history_corrupt` 开关；
 - 两个真实的 Self-Forcing + DMD（见[快速视频扩散篇第 4 节](/deep-learning/fast-video-diffusion/#4-dmd分布匹配蒸馏)）训练 step。
 
-最后给出一张迷你版到真实 1.3B 开源项目的逐模块对照表。代码在 [`code/avatar/mini_streaming_avatar.py`](https://github.com/chaowang15/deep-learning/blob/main/code/avatar/mini_streaming_avatar.py)。
+最后给出一张迷你版到真实 1.3B 开源项目的逐模块对照表。代码在 `code/avatar/mini_streaming_avatar.py`。
 
 ## 参考资料
 

@@ -434,7 +434,7 @@ class ViT(nn.Module):
         return self.head(self.ln(x)[:, 0])                                # 用 [CLS] 分类
 ```
 
-完整代码在 [`code/vitclip/vit.py`](https://github.com/chaowang15/deep-learning/tree/main/code/vitclip)。为了确认实现正确，`check_vit.py` 把 torchvision 的 `vit_b_16`（随机初始化）的权重逐层复制到上面的模型里，在同一个随机输入上比较输出：
+完整代码在 `code/vitclip/vit.py`。为了确认实现正确，`check_vit.py` 把 torchvision 的 `vit_b_16`（随机初始化）的权重逐层复制到上面的模型里，在同一个随机输入上比较输出：
 
 ```
 max |ours - torchvision| = 0.0
@@ -687,7 +687,7 @@ CLIP 论文发现提示的写法影响很大 [[2]](#ref-2)：
 
 ## 5. 实验：FashionMNIST
 
-三个小实验，都在 4 核 CPU 上运行，代码在 [`code/vitclip/`](https://github.com/chaowang15/deep-learning/tree/main/code/vitclip)。
+三个小实验，都在 4 核 CPU 上运行，代码在 `code/vitclip/`。
 
 ### 5.1 ViT 和 CNN：数据量的影响
 

@@ -778,7 +778,7 @@ def qat_step(G_fp, G_q, noise, cond, opt):
 
 ## 9. CPU 玩具实验：MSE 回归、DMD、PTQ 与 QAT
 
-前面的结论都可以在一个二维玩具上直接看见。代码是 [`code/avatar/distill_dmd_toy.py`](https://github.com/chaowang15/deep-learning/blob/main/code/avatar/distill_dmd_toy.py)，纯 PyTorch，CPU 上约 11 秒。
+前面的结论都可以在一个二维玩具上直接看见。代码是 `code/avatar/distill_dmd_toy.py`，纯 PyTorch，CPU 上约 11 秒。
 
 ### 9.1 实验设置
 
