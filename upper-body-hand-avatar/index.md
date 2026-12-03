@@ -2,9 +2,9 @@
 date: 2026-12-02 15:30:00 -0800
 tags: [Diffusion, Flow Matching, VAE, Control, Fine-tuning, "Video & Avatar"]
 keywords: >-
-  half-body avatar, co-speech gesture generation, audio-driven hand gesture, one-to-many mapping, mean gesture collapse, EchoMimicV2, EchoMimicV3, EchoMimicV3-Flash, OmniHuman-1, CyberHost, FantasyTalking, HunyuanVideo-Avatar, Wan2.2-S2V, Wan-S2V, EMO2, GestureLSM, latent shortcut, MeanFlow, EMAGE, BEAT2, HoloGest, DIDiffGes, Democratizing Co-Speech Gesture, CSG-405, DWPose, HaMeR, MANO, SMPL-X, pose-conditioned video generation, hand region weighted loss, 8x VAE compression, hand self-occlusion, personal gesture style, speaker-specific fine-tuning, RTX 5080
+  half-body avatar, co-speech gesture generation, audio-driven hand gesture, one-to-many mapping, mean gesture collapse, EchoMimicV2, EchoMimicV3, EchoMimicV3-Flash, OmniHuman-1, CyberHost, FantasyTalking, HunyuanVideo-Avatar, Wan2.2-S2V, Wan-S2V, EMO2, GestureLSM, latent shortcut, MeanFlow, EMAGE, BEAT2, HoloGest, DIDiffGes, Democratizing Co-Speech Gesture, CSG-405, DWPose, HaMeR, MANO, SMPL-X, pose-conditioned video generation, hand region weighted loss, 8x VAE compression, hand self-occlusion, personal gesture style, speaker-specific fine-tuning, consumer 16GB GPU
 summary: >-
-  实时数字人系列第 4 篇：从头像扩展到半身与手部动作，并且让手势贴近本人习惯。先讲为什么难度是跃迁而不是线性增加：手的自由度、自遮挡、8× VAE 压缩下手掌只剩几个 latent 格子；再讲“一音多动”的本质——同一句话嘴型基本唯一，手势却可以完全不同，直接 MSE 回归必然得到“平均手势”（条件均值，手算幅值只有真实手势的 62%）。然后拆解两条路线：端到端音频驱动半身视频扩散（EchoMimicV2/V3、CyberHost、OmniHuman-1、FantasyTalking、HunyuanVideo-Avatar、Wan2.2-S2V）和两阶段解耦（GestureLSM、EMAGE、HoloGest、DIDiffGes、EMO2、Democratizing-CSG 的音频到手势骨架 + DWPose / HaMeR 条件视频生成），对比延迟、手部稳定性和个人手势习惯迁移。再给出手部区域加权损失、置信度过滤、速度平滑与防瞬移，以及个人半身视频的取景、DWPose 标注、渐进微调和 5080 / 服务器分工。附一个 CPU 几秒跑完的玩具实验：MSE 坍缩、流匹配多模态采样、个人微调后的模式分布迁移，以及 8× 压缩下手指分辨率的量化。
+  实时数字人系列第 4 篇：从头像扩展到半身与手部动作，并且让手势贴近本人习惯。先讲为什么难度是跃迁而不是线性增加：手的自由度、自遮挡、8× VAE 压缩下手掌只剩几个 latent 格子；再讲“一音多动”的本质——同一句话嘴型基本唯一，手势却可以完全不同，直接 MSE 回归必然得到“平均手势”（条件均值，手算幅值只有真实手势的 62%）。然后拆解两条路线：端到端音频驱动半身视频扩散（EchoMimicV2/V3、CyberHost、OmniHuman-1、FantasyTalking、HunyuanVideo-Avatar、Wan2.2-S2V）和两阶段解耦（GestureLSM、EMAGE、HoloGest、DIDiffGes、EMO2、Democratizing-CSG 的音频到手势骨架 + DWPose / HaMeR 条件视频生成），对比延迟、手部稳定性和个人手势习惯迁移。再给出手部区域加权损失、置信度过滤、速度平滑与防瞬移，以及特定说话人半身视频的取景、DWPose 标注、渐进微调和消费级 16GB GPU / 服务器训练卡分工。附一个 CPU 几秒跑完的玩具实验：MSE 坍缩、流匹配多模态采样、个人微调后的模式分布迁移，以及 8× 压缩下手指分辨率的量化。
 layout: note
 title: "从头像到半身与手部动作：Co-Speech Gesture、手部稳定性与个人肢体习惯"
 description: "From talking heads to half-body avatars with hands: why hands are a jump in difficulty (DoF, self-occlusion, 8x VAE compression), the one-to-many nature of co-speech gestures and mean-gesture collapse, end-to-end audio-driven half-body video diffusion (EchoMimicV2/V3, CyberHost, OmniHuman-1, Wan-S2V) vs two-stage audio-to-gesture + pose-conditioned video (GestureLSM, EMAGE, EMO2, CSG-405, DWPose, HaMeR), hand stability engineering, personal gesture habit fine-tuning, plus a CPU toy experiment."
@@ -47,7 +47,7 @@ description: "From talking heads to half-body avatars with hands: why hands are 
 
 这一步看起来只是“把取景框拉大一点”，实际上是一次跃迁。手有二十几个自由度、经常遮挡自己和脸、在画面里只占一两百分之一的面积，而 8× 压缩的 VAE（见 [LDM 篇第 6 节](/deep-learning/latent-diffusion/#6-压缩倍数-f-怎么选)，见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）会把它压成几个 latent 格子。更根本的是，嘴型由声音基本唯一决定，手势却不是：同一句话可以配完全不同的手势，直接回归会得到“双手垂在胸前微微晃动”的平均手势。
 
-本文是实时数字人系列的第 4 篇：先讲清这两类困难，再拆解两条主流路线——端到端的音频驱动半身视频扩散，和“音频 → 手势骨架 → 姿态条件视频”的两阶段解耦——对比它们的延迟、手部稳定性和**个人手势习惯的可迁移性**，最后落到个人半身视频的采集、标注和微调。
+本文是实时数字人系列的第 4 篇：先讲清这两类困难，再拆解两条主流路线——端到端的音频驱动半身视频扩散，和“音频 → 手势骨架 → 姿态条件视频”的两阶段解耦——对比它们的延迟、手部稳定性和**个人手势习惯的可迁移性**，最后落到特定说话人半身视频的采集、标注和微调。
 
 ## 参考资料
 
@@ -66,7 +66,7 @@ description: "From talking heads to half-body avatars with hands: why hands are 
 - <a id="ref-11"></a>**[11] HaMeR**：Georgios Pavlakos 等. *Reconstructing Hands in 3D with Transformers*. CVPR 2024. [arXiv:2312.05251](https://arxiv.org/abs/2312.05251)。从单张图回归 MANO 手部参数（pose 48 维、shape 10 维、778 个顶点、21 个关节点）。
 - <a id="ref-12"></a>**[12] HoloGest 和 DIDiffGes**：Yongkang Cheng 等. *HoloGest: Decoupled Diffusion and Motion Priors for Generating Holisticly Expressive Co-speech Gestures*. 2025. [arXiv:2503.13229](https://arxiv.org/abs/2503.13229)；*DIDiffGes: Decoupled Semi-Implicit Diffusion Models for Real-time Gesture Generation from Speech*. 2025. [arXiv:2503.17059](https://arxiv.org/abs/2503.17059)。前者用运动先验稳定全局运动和手指，后者用 GAN 支持大步长采样，10 步生成。
 - <a id="ref-13"></a>**[13] FantasyTalking 和 HunyuanVideo-Avatar**：Mengchao Wang 等. *FantasyTalking*. 2025. [arXiv:2504.04842](https://arxiv.org/abs/2504.04842)；Tencent Hunyuan. *HunyuanVideo-Avatar*. 2025. [arXiv:2505.20156](https://arxiv.org/abs/2505.20156)。前者用 clip 级对齐 + 运动强度调制，后者用字符图像注入、情绪模块和人脸感知音频适配器。
-- <a id="ref-14"></a>**[14] Wan**：Team Wan. *Wan: Open and Advanced Large-Scale Video Generative Models*. 2025. [arXiv:2503.20314](https://arxiv.org/abs/2503.20314)。VAE 空间 8× 压缩，DiT 再做 2×2 patchify（这两个数字也是本站[开源实时数字人架构篇](/deep-learning/realtime-avatar-open-arch/#2-符号约定)的约定）。
+- <a id="ref-14"></a>**[14] Wan**：Team Wan. *Wan: Open and Advanced Large-Scale Video Generative Models*. 2025. [arXiv:2503.20314](https://arxiv.org/abs/2503.20314)。VAE 空间 8× 压缩，DiT 再做 2×2 patchify（这两个数字也是本系列[开源实时数字人架构篇](/deep-learning/realtime-avatar-open-arch/#2-符号约定)的约定）。
 - <a id="ref-15"></a>**[15] Trimodal Context**：Youngwoo Yoon 等. *Speech Gesture Generation from the Trimodal Context of Text, Audio, and Speaker Identity*. ACM TOG 2020. 在 GestureLSM 的参考文献里出现；标题说明手势模型早就把“说话人身份”作为条件，这是个人风格的最早入口之一。
 - <a id="ref-16"></a>**[16] 流匹配与 Shortcut**：Yaron Lipman 等. *Flow Matching for Generative Modeling*. ICLR 2023. [arXiv:2210.02747](https://arxiv.org/abs/2210.02747)；Kevin Frans 等. *One Step Diffusion via Shortcut Models*. 2024. [arXiv:2410.12557](https://arxiv.org/abs/2410.12557)。
 
@@ -82,7 +82,7 @@ description: "From talking heads to half-body avatars with hands: why hands are 
 | [6](#6-路线-2两阶段解耦) | 路线 2：两阶段解耦 | GestureLSM、EMAGE、HoloGest、DIDiffGes、EMO2、CSG-405；DWPose / HaMeR 条件注入 |
 | [7](#7-两条路线的对比) | 两条路线的对比 | 延迟、手部稳定性、个人习惯迁移 |
 | [8](#8-手部稳定性的工程组件) | 手部稳定性的工程组件 | 手部加权损失、置信度过滤、速度平滑与防瞬移 |
-| [9](#9-个人半身视频采集标注与微调) | 个人半身视频：采集、标注与微调 | 取景、DWPose 管线、渐进微调、5080 与服务器分工 |
+| [9](#9-特定说话人半身视频采集标注与微调) | 特定说话人半身视频：采集、标注与微调 | 取景、DWPose 管线、渐进微调、消费级 16GB GPU 与服务器卡分工 |
 | [10](#10-实验一音多动个人习惯与-8-压缩) | 实验：一音多动、个人习惯与 8× 压缩 | CPU 玩具实验，三种方法加个人微调 |
 | [11–13](#11-总结) | 总结、自检、要点回顾 | |
 
@@ -94,7 +94,7 @@ description: "From talking heads to half-body avatars with hands: why hands are 
 - **骨骼、蒙皮与 SMPL**：关节层级、正向运动学和 SMPL 这类参数化人体。见[三维动画篇第 3 节](/deep-learning/3d-animation/#3-骨骼与层级)和[第 8 节](/deep-learning/3d-animation/#8-形变的其他来源)。第 6 节的 MANO、SMPL-X 是它们的手部和全身版本。
 - **ControlNet 与条件注入**：把骨架图这类空间条件注入扩散模型。见 [ControlNet 篇第 4 节](/deep-learning/controlnet/#4-结构和公式)；第 6.3 节会用到。
 - **LoRA**：低秩微调。见 [LoRA 篇第 4 节](/deep-learning/lora/#4-lora-的公式)；第 9 节的个人微调用到它。
-- **流式数字人的整体架构**：块因果、滚动 KV Cache（见[高效推理第 3 节](/deep-learning/efficient-inference/#3-kv-cache)）、RTX 5080 与服务器卡的分工。见[开源实时数字人架构篇](/deep-learning/realtime-avatar-open-arch/)，尤其是第 4 节和第 9 节；本文不重复这些内容。
+- **流式数字人的整体架构**：块因果、滚动 KV Cache（见[高效推理第 3 节](/deep-learning/efficient-inference/#3-kv-cache)）、消费级 16GB GPU 与服务器卡的分工。见[开源实时数字人架构篇](/deep-learning/realtime-avatar-open-arch/)，尤其是第 4 节和第 9 节；本文不重复这些内容。
 
 ## 1. 背景
 
@@ -154,13 +154,13 @@ description: "From talking heads to half-body avatars with hands: why hands are 
 
 ### 1.4 读完应该知道什么
 
-读完本文你应该能回答：
+读完本文应该能回答：
 
 - 为什么手比脸难，难在哪三处；8× 压缩下多大的手会糊掉（第 3 节手算）。
 - 为什么 MSE 回归一定得到平均手势，为什么单步 Euler 的流模型也是平均手势（第 4 节）。
 - EchoMimicV2/V3、OmniHuman-1、CyberHost、Wan-S2V 各自用什么办法处理半身和手（第 5 节），GestureLSM、EMO2、CSG-405 怎样把手势拆成独立的一阶段（第 6 节）。
 - 两条路线在延迟、手部稳定性和个人习惯迁移上的差别（第 7 节）。
-- 手部加权损失、置信度过滤、防瞬移怎么写（第 8 节），自己录半身视频该怎么取景、标注、微调（第 9 节）。
+- 手部加权损失、置信度过滤、防瞬移怎么写（第 8 节），录制半身视频该怎么取景、标注、微调（第 9 节）。
 
 ## 2. 符号约定
 
@@ -210,7 +210,7 @@ description: "From talking heads to half-body avatars with hands: why hands are 
 
 ### 3.3 8× 压缩下手变成几个格子：手算
 
-视频 VAE 把每个 $$8\times 8$$ 像素压成一个 latent 格子，DiT 再做 $$2\times 2$$ patchify（见[ViT 和 CLIP 篇第 3.2 节](/deep-learning/vit-clip/#32-patch-embedding)），所以一个 token 对应 $$16\times 16$$ 像素（Wan 的约定 [[14]](#ref-14)，也是本站[架构篇](/deep-learning/realtime-avatar-open-arch/#2-符号约定)的约定）。
+视频 VAE 把每个 $$8\times 8$$ 像素压成一个 latent 格子，DiT 再做 $$2\times 2$$ patchify（见[ViT 和 CLIP 篇第 3.2 节](/deep-learning/vit-clip/#32-patch-embedding)），所以一个 token 对应 $$16\times 16$$ 像素（Wan 的约定 [[14]](#ref-14)，也是本系列[架构篇](/deep-learning/realtime-avatar-open-arch/#2-符号约定)的约定）。
 
 **手在画面里有多大？** 估算：半身取景覆盖大约 1 米高的内容，输入 $$512\times 512$$，则约 5 像素/厘米；成年人手宽约 9 cm、长约 18 cm，对应约 $$45\times 90$$ 像素。面积占比为
 
@@ -329,7 +329,7 @@ EchoMimicV3 [[2]](#ref-2) 基于 Wan2.1-Fun-1.3B-InP，把口型、图生视频�
 - **Soup-of-Tasks**：不同任务只是 0–1 掩码序列的不同（和视频 latent 在通道上拼接），用“先难后易”的反直觉课程加任务间 EMA（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-ema参数的滑动平均)）混合，避免灾难性遗忘；
 - **Soup-of-Modals**：Coupled-Decoupled 多模态交叉注意力（见[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)），加上按去噪阶段动态分配文本、图像、音频权重的机制。
 
-官方仓库给出了对个人项目最重要的数字：2026 年 1 月更新的 EchoMimicV3-Flash 支持 **8 步生成、12GB 显存、最高 768×768**，并去掉了人脸位置掩码；README 的 Tips 建议“说话头 5 步，说话身体 15–25 步”（这是 preview 版本的建议，Flash 的 `run_flash.sh` 默认是 8 步）[[2]](#ref-2)。仓库同时说明在 16G 显存的 ComfyUI 下也能跑 preview 版本。这些是**离线生成**的数字；它没有因果分块，也没有流式 KV Cache，所以不是实时数字人的直接答案，见第 5.6 节。
+官方仓库给出了对特定说话人定制 / 中小规模部署最重要的数字：2026 年 1 月更新的 EchoMimicV3-Flash 支持 **8 步生成、12GB 显存、最高 768×768**，并去掉了人脸位置掩码；README 的 Tips 建议“说话头 5 步，说话身体 15–25 步”（这是 preview 版本的建议，Flash 的 `run_flash.sh` 默认是 8 步）[[2]](#ref-2)。仓库同时说明在 16G 显存的 ComfyUI 下也能跑 preview 版本。这些是**离线生成**的数字；它没有因果分块，也没有流式 KV Cache，所以不是实时数字人的直接答案，见第 5.6 节。
 
 ### 5.3 OmniHuman-1：混合条件训练是最重要的一招
 
@@ -340,7 +340,7 @@ OmniHuman-1 [[3]](#ref-3) 是 DiT 架构，关键是 **omni-conditions 训练**�
 
 第一个原则的动机是：音频条件的模型要做严格的口型同步和姿态可见性过滤，**过滤后只剩不到 10% 的数据**（论文引用的是已有方法的做法）；而文本条件的任务不需要这些过滤，可以用更多数据学运动先验。OmniHuman-1 用 18.7K 小时的内部数据训练，其中 13% 经口型同步和姿态可见性筛选，用于音频和姿态任务；消融里音频占比 50%、姿态占比 25% 优于反过来 [[3]](#ref-3)。论文还给出了手部运动轨迹的可视化对比，说明混合姿态条件训练的模型手部运动更丰富（图 7）。
 
-这对个人项目有启发：**不要把音频数据过滤到只剩几分钟**，让弱条件的数据也进入训练，是端到端路线里手势能“活”起来的主要办法之一。OmniHuman-1 的权重是否开放我没有核实到，本文只引用论文的方法。
+这对特定说话人定制有启发：**不要把音频数据过滤到只剩几分钟**，让弱条件的数据也进入训练，是端到端路线里手势能“活”起来的主要办法之一。OmniHuman-1 的权重是否开放我没有核实到，本文只引用论文的方法。
 
 ### 5.4 CyberHost：专门为手部设计的区域注意力
 
@@ -413,7 +413,7 @@ EMO2 [[8]](#ref-8) 的论点很直接：音频与**全身**手势的对应弱，
 2. **通道拼接**：骨架图经 VAE 编成 latent，与噪声 latent 在通道上拼接，只改第一层 patch embedding。EchoMimicV3 把掩码序列这样拼接 [[2]](#ref-2)，最省算力。
 3. **加到 token 上**：姿态 latent 逐 token 相加，适合分辨率对齐的条件（见[架构篇第 5 节](/deep-learning/realtime-avatar-open-arch/#5-参考锚点与身份注入)讨论过的类似权衡）。
 
-选择上：本站个人项目基底是 Wan 2.1 1.3B 系，通道拼接最便宜，但需要在 Wan-Fun 这类已经带 inpainting 通道的模型上做，EchoMimicV3 已经证明了这条路。
+选择上：本文设想的中小规模部署以 Wan 2.1 1.3B 系为基底，通道拼接最便宜，但需要在 Wan-Fun 这类已经带 inpainting 通道的模型上做，EchoMimicV3 已经证明了这条路。
 
 ### 6.4 两阶段的延迟构成
 
@@ -446,7 +446,7 @@ $$
 2. **不与外观耦合**：骨架里只有关节位置，没有衣服、背景；一份几分钟的个人视频足以提取出足够多的手势片段，而不会让手势模型过拟合（见[神经网络基础第 8.1 节](/deep-learning/nn-basics/#81-欠拟合过拟合与泛化)）到画面外观。
 3. **可以用说话人条件**：手势模型早就把说话人身份作为条件（Yoon 等 [[15]](#ref-15)，GestureLSM 在 BEAT2 的 25 位说话人上训练），把“本人”作为一个新的说话人嵌入或做轻量微调，是自然的做法。
 
-两阶段路线也有代价：姿态估计误差会传播；两个模型的接口（骨架格式、坐标系、帧率 25 帧/秒 对齐）要仔细对齐；纯 2D 骨架在手心手背上有二义性。**我的判断**：个人项目中，路线 2 的“手势小模型 + 姿态条件的 Wan 1.3B 系视频模型”是更可控的路线；路线 1 的 EchoMimicV3-Flash 适合先作为离线基线，验证手部质量能到什么程度。
+两阶段路线也有代价：姿态估计误差会传播；两个模型的接口（骨架格式、坐标系、帧率 25 帧/秒 对齐）要仔细对齐；纯 2D 骨架在手心手背上有二义性。**我的判断**：中小规模部署中，路线 2 的“手势小模型 + 姿态条件的 Wan 1.3B 系视频模型”是更可控的路线；路线 1 的 EchoMimicV3-Flash 适合先作为离线基线，验证手部质量能到什么程度。
 
 ## 8. 手部稳定性的工程组件
 
@@ -464,7 +464,7 @@ $$
 
 <span id="eq-8"></span>
 
-$$u$$ 是 latent 位置，$$\lambda_h$$ 常取 3–5 之间（经验值，没有来源，需要在你的数据上调）。有两个实现细节：
+$$u$$ 是 latent 位置，$$\lambda_h$$ 常取 3–5 之间（经验值，没有来源，需要在目标数据上调）。有两个实现细节：
 
 - **掩码要在 latent 分辨率上做 max-pool 而不是平均池化**。第 3.3 节里手宽只有 5–6 格，如果用平均池化把 $$M_h$$ 从像素降到 latent，边缘格子会变成 0.3 之类的小数，实际被加权的格子更少；用 max-pool 保证手碰到的格子都被加权。
 - **掩码要膨胀**：手在运动，用 DWPose 的手部关键点包围盒外扩 20–30%，让手腕和指尖也在内。
@@ -480,7 +480,7 @@ CyberHost 对这个问题的做法更激进：用 Region Attention Module 在网
 - **2D 先验：DWPose** [[10]](#ref-10)：133 点（含手）。优点是快；缺点是低分辨率手的置信度低。
 - **3D 先验：HaMeR** [[11]](#ref-11)：MANO 参数。在手指自遮挡时比 2D 点更稳，但会在极端手指姿态、严重遮挡时失败。
 - **置信度过滤**：对每个关键点有 $$\kappa_t^{(j)}$$。训练时把低置信度的帧丢掉，或在损失里按 $$\kappa$$ 加权；Democratizing-CSG 的数据集保留了每个关键点的置信度 [[9]](#ref-9)。一个常用的经验阈值是 0.3–0.5（没有来源）。
-- **手部清晰度分数**：CyberHost 的做法是为每帧估计手是否模糊，并作为条件 [[4]](#ref-4)。个人项目里可以更简单：对手部裁剪块算拉普拉斯方差（Laplacian variance），低于阈值的帧不用于手部损失。
+- **手部清晰度分数**：CyberHost 的做法是为每帧估计手是否模糊，并作为条件 [[4]](#ref-4)。特定说话人定制里可以更简单：对手部裁剪块算拉普拉斯方差（Laplacian variance），低于阈值的帧不用于手部损失。
 
 ### 8.3 速度平滑与防瞬移
 
@@ -510,9 +510,9 @@ $$
 
 设 25 帧/秒、5 像素/厘米，手腕在第 $$t$$ 帧在 $$(300,\ 400)$$，第 $$t+1$$ 帧在 $$(380,\ 330)$$。位移 $$(80,-70)$$，范数 $$\sqrt{6400+4900}=106$$ 像素 $$>80$$，等价于 $$106/5=21$$ cm/帧 $$=5.3$$ m/s，超出人手的合理范围，被标记；用第 $$t-1$$ 帧和第 $$t+2$$ 帧的线性插值替换第 $$t+1$$ 帧即可。
 
-## 9. 个人半身视频：采集、标注与微调
+## 9. 特定说话人半身视频：采集、标注与微调
 
-本章对应“自己录半身视频做个人定制”的场景。内容里有来自论文的做法，也有我的工程建议，都标出了来源或“建议”。
+本章对应“为特定说话人录制半身视频做定制”的场景。内容里有来自论文的做法，也有我的工程建议，都标出了来源或“建议”。
 
 ### 9.1 取景：给手留足空间
 
@@ -526,7 +526,7 @@ $$
 ### 9.2 标注管线
 
 <figure class="uba">
-<svg viewBox="0 0 780 190" role="img" aria-label="个人半身视频标注管线">
+<svg viewBox="0 0 780 190" role="img" aria-label="特定说话人半身视频标注管线">
  <rect x="10" y="60" width="100" height="56" class="io"/><text x="60" y="84" text-anchor="middle" class="lbl">原始视频</text><text x="60" y="102" text-anchor="middle" class="sm">25 帧/秒，固定机位</text>
  <rect x="140" y="30" width="130" height="56" class="violet"/><text x="205" y="54" text-anchor="middle" class="lbl">DWPose</text><text x="205" y="72" text-anchor="middle" class="sm">133 点 + 置信度 κ</text>
  <rect x="140" y="104" width="130" height="56" class="violet"/><text x="205" y="128" text-anchor="middle" class="lbl">音频特征</text><text x="205" y="146" text-anchor="middle" class="sm">重音、响度、语义</text>
@@ -539,7 +539,7 @@ $$
  <path d="M270 58 L300 58" class="arr" marker-end="url(#uh)"/><path d="M450 58 L480 58" class="arr" marker-end="url(#uh)"/><path d="M610 58 L640 58" class="arr g" marker-end="url(#uh-g)"/>
  <path d="M375 86 L375 132 L480 132" class="arr a" marker-end="url(#uh-a)" fill="none"/><path d="M610 132 L640 132" class="arr a" marker-end="url(#uh-a)"/>
  </svg>
-<figcaption>图 2　个人半身视频的标注管线。同一份视频产出两种训练对：（音频，骨架）用来微调第一阶段的手势模型，（图像，骨架 + 手部掩码）用来微调第二阶段的视频模型。置信度过滤发生在两条分支之前，这样糊手既不会污染手势模型，也不会成为视频模型的监督。</figcaption>
+<figcaption>图 2　特定说话人半身视频的标注管线。同一份视频产出两种训练对：（音频，骨架）用来微调第一阶段的手势模型，（图像，骨架 + 手部掩码）用来微调第二阶段的视频模型。置信度过滤发生在两条分支之前，这样糊手既不会污染手势模型，也不会成为视频模型的监督。</figcaption>
 </figure>
 
 要点：
@@ -551,7 +551,7 @@ $$
 
 ### 9.3 渐进微调：从头像平滑过渡到半身
 
-你已经有一个头像模型（前三篇的成果）。从头像直接跳到半身会同时改变太多东西，建议分阶段：
+假设已经有一个头像模型（前三篇的成果）。从头像直接跳到半身会同时改变太多东西，建议分阶段：
 
 1. **阶段 0：头像基线**。保持前文的流式头像模型不动。
 2. **阶段 1：扩大取景，不加手势**。用同一份视频，逐步把裁剪框从头肩扩到腰部，只训练外观适应（LoRA，见 [LoRA 篇第 4 节](/deep-learning/lora/#4-lora-的公式)）。EchoMimicV2 的 Head Partial Attention 提供了类似的思路：把头像数据补边后混入训练，而音频只作用在头部区域，推理时可以去掉这一路 [[1]](#ref-1)。这样可以保留头像的口型质量。
@@ -561,17 +561,17 @@ $$
 
 个人数据量：论文里没有“多少分钟的个人视频足够”的公开结论（我没有核实到）。**建议（经验估计，不是结论）**：先录 15–30 分钟的自然说话，过滤后保留几百个 5–15 秒的好片段；少于这个量时，只做模式权重的轻量微调（只调手势模型最后几层或说话人嵌入），防止过拟合。
 
-### 9.4 算力分工：5080 16GB 与服务器
+### 9.4 算力分工：消费级 16GB GPU 与服务器卡
 
-沿用[架构篇第 4.3 节](/deep-learning/realtime-avatar-open-arch/#43-硬件视角5080-16gb-与服务器卡)和[第 9.4 节](/deep-learning/realtime-avatar-open-arch/#94-一个可行的分工)的分工思路，加上手势模型：
+沿用[架构篇第 4.3 节](/deep-learning/realtime-avatar-open-arch/)和[第 9.4 节](/deep-learning/realtime-avatar-open-arch/#94-一个可行的分工)的分工思路，加上手势模型：
 
 | 任务 | 放在哪 | 理由 |
 |---|---|---|
-| DWPose 标注、过滤、手部裁剪 | 本地 5080 | 推理型任务，一次性，不占服务器 |
-| 手势模型（GestureLSM 级别）预训练 / 微调 | 本地 5080 或单张服务器卡 | 模型小，Democratizing-CSG 的 audio-to-skeleton 从头训练用了 4 张 V100 32GB [[9]](#ref-9)，个人微调的量级远小于此（估计） |
-| 视频模型 LoRA / 姿态条件训练（1.3B 系） | 服务器 A100 / 48GB 以上的 RTX 6000 级别 | 视频 DiT 的激活显存大，需要大显存和大 batch |
-| 流式推理 | 本地 5080 16GB（量化后） | 1.3B 级模型；EchoMimicV3-Flash 的 12GB 数字说明 16GB 是可行的 [[2]](#ref-2)；但这个数字是非流式离线生成的 |
-| 手势模型推理 | 本地 CPU 或 GPU 空闲时间片 | 1–4 步，计算量远小于视频 DiT（估算） |
+| DWPose 标注、过滤、手部裁剪 | 单张 16GB 消费级 GPU | 推理型任务，一次性，不占服务器 |
+| 手势模型（GestureLSM 级别）预训练 / 微调 | 单张 16GB 消费级 GPU 或单张服务器卡 | 模型小，Democratizing-CSG 的 audio-to-skeleton 从头训练用了 4 张 V100 32GB [[9]](#ref-9)，个人微调的量级远小于此（估计） |
+| 视频模型 LoRA / 姿态条件训练（1.3B 系） | 48–80GB 级服务器训练卡 | 视频 DiT 的激活显存大，需要大显存和大 batch |
+| 流式推理 | 单张 16GB 消费级 GPU（量化后） | 1.3B 级模型；EchoMimicV3-Flash 的 12GB 数字说明 16GB 是可行的 [[2]](#ref-2)；但这个数字是非流式离线生成的 |
+| 手势模型推理 | CPU 或 GPU 空闲时间片 | 1–4 步，计算量远小于视频 DiT（估算） |
 
 ## 10. 实验：一音多动、个人习惯与 8× 压缩
 
@@ -658,7 +658,7 @@ assert res[0][0] < 1 and res[-1][0] > 4.5 and res[3][0] > 2    # 小手丢指头
 | 路线 1：端到端 | EchoMimicV2 的 APDH + 手部姿态、EchoMimicV3-Flash 的 8 步 / 12GB、OmniHuman-1 的混合条件训练、CyberHost 的区域注意力与清晰度分数、Wan-S2V 的文本 + 音频分工；一音多动是隐式的，手势幅度偏小是常见问题，个人习惯要重训大模型 |
 | 路线 2：两阶段 | GestureLSM（RVQ-VAE + 流匹配 + shortcut）、EMAGE、HoloGest、DIDiffGes、EMO2、Democratizing-CSG 先出手势骨架；DWPose 2D 或 HaMeR / MANO 3D 条件注入视频模型；手部先验更稳，个人习惯只需微调小模型 |
 | 手部稳定性 | 手部加权损失（式 (8)，latent 掩码要 max-pool 并膨胀）、DWPose 置信度过滤、清晰度分数、平滑损失（式 (9)）与防瞬移（式 (10)） |
-| 个人项目 | 取景留足手势空间、手宽训练时 $$\ge$$ 96 px、DWPose 标注并过滤、渐进微调（头像 → 扩大取景 → 姿态条件 → 手势模型）；训练在服务器、推理在 5080 |
+| 特定说话人定制 | 取景留足手势空间、手宽训练时 $$\ge$$ 96 px、DWPose 标注并过滤、渐进微调（头像 → 扩大取景 → 姿态条件 → 手势模型）；训练在服务器、推理在单张 16GB 消费级 GPU |
 
 ## 12. 自检
 
@@ -667,11 +667,11 @@ assert res[0][0] < 1 and res[-1][0] > 4.5 and res[3][0] > 2    # 小手丢指头
 3. 证明：给定 $$c$$，MSE 回归的最优输出是 $$\mathbb E[x\mid c]$$，并说明为什么在一音多动下它不是一个合理的手势。
 4. 为什么一步 Euler 的普通流匹配模型输出的是条件均值？要在 1 步下保留多模态，需要什么？
 5. EchoMimicV2 为什么只把手部姿态保留为条件？它自己承认的限制是什么？
-6. OmniHuman-1 的两条训练原则是什么？对个人项目有什么启发？
+6. OmniHuman-1 的两条训练原则是什么？对特定说话人定制有什么启发？
 7. 对比两条路线在一音多动、手部稳定性和个人手势习惯迁移上的差别。
 8. 为什么手部加权损失里要把掩码做 max-pool 降采样并膨胀？
 9. 在 25 帧/秒、5 像素/厘米的取景下，手腕一帧移动 106 像素对应多少米/秒？这说明什么？
-10. 为什么个人半身视频的取景要在腰部以上留足左右空间？为什么推荐训练分辨率下手宽至少约 96 像素？
+10. 为什么特定说话人半身视频的取景要在腰部以上留足左右空间？为什么推荐训练分辨率下手宽至少约 96 像素？
 11. 第 10 节的实验里为什么要在 PCA latent 里做流匹配，而不是直接在 96 维坐标上做？这与哪个公开方法的设计一致？
 
 <details markdown="1">
@@ -700,7 +700,7 @@ assert res[0][0] < 1 and res[-1][0] > 4.5 and res[3][0] > 2    # 小手丢指头
 - 路线 1（端到端）：EchoMimicV2（APDH、PhD Loss、手部姿态条件）、EchoMimicV3（Wan2.1 1.3B，Flash 8 步 12GB）、OmniHuman-1（混合条件训练）、CyberHost（RAM 与清晰度分数）、Wan-S2V（文本管整体、音频管细节）。
 - 路线 2（两阶段）：GestureLSM、EMAGE、HoloGest、DIDiffGes、EMO2、Democratizing-CSG 先出骨架，再由 DWPose 2D 或 HaMeR / MANO 3D 条件驱动视频模型；手部更稳（Wan-S2V 表里 EMO2 的 HKC / HKV 最高），个人习惯只微调小模型。
 - 手部稳定性：手部加权损失、latent 掩码用 max-pool 并膨胀、置信度过滤和清晰度分数、平滑损失、防瞬移和插值。
-- 个人项目：取景留足手势空间、固定机位、训练时手宽 $$\ge 96$$ px、DWPose 标注并过滤、渐进微调（头像 → 扩大取景 → 姿态条件 → 手势模型）；训练在服务器，推理在 5080。
+- 特定说话人定制：取景留足手势空间、固定机位、训练时手宽 $$\ge 96$$ px、DWPose 标注并过滤、渐进微调（头像 → 扩大取景 → 姿态条件 → 手势模型）；训练在服务器，推理在单张 16GB 消费级 GPU。
 
 > **易错点**
 >
@@ -708,4 +708,4 @@ assert res[0][0] < 1 and res[-1][0] > 4.5 and res[3][0] > 2    # 小手丢指头
 > 2. **“少步采样 = 实时手势”是误解。** 普通流匹配 1 步等于均值，会退化为平均手势；需要 shortcut / MeanFlow 或蒸馏。
 > 3. **“分辨率不变，手一样清晰”是误解。** 8× 压缩把手变成几个格子，手宽低于约 72 像素时手指周期低于奈奎斯特极限。
 > 4. **“两阶段路线更好”不是无条件的。** 它对手部和个人习惯有结构优势，但依赖姿态估计的质量，并且有暴露偏差（训练吃真值骨架，推理吃生成骨架）。
-> 5. **本文的玩具实验只演示机制**：它没有真实音频、视频或手指，8× 压缩用面积平均代替真实 VAE，数字不能当作任何模型的性能预测；第 9 节关于数据量、阈值和延迟的数字大多是估计或建议，需要在自己的数据上实测。
+> 5. **本文的玩具实验只演示机制**：它没有真实音频、视频或手指，8× 压缩用面积平均代替真实 VAE，数字不能当作任何模型的性能预测；第 9 节关于数据量、阈值和延迟的数字大多是估计或建议，需要在目标数据上实测。

@@ -10,7 +10,7 @@ timestamps are produced by an event-driven loop (heapq), so "serial DiT+VAE" (on
 stream) and "async DiT || VAE" (two streams) differ only in which resource a job occupies.
 
 Three deployments:
-    local   : RTX 5080 renders on the same machine (no encode, no network)
+    local   : a 16GB consumer GPU renders on the same machine (no encode, no network)
     city    : same-city server, RTT 20 ms, small jitter, NVENC + WebRTC
     cross   : cross-region server, RTT 80 ms, larger jitter + occasional spikes
 
@@ -45,7 +45,7 @@ TTS_RTF = 0.3                          # TTS makes 1 s of audio in 0.3 s -> next
 # share = mean extra queueing wait on the DiT stream, in units of dit time (server shared with other
 # sessions at ~50% utilisation, M/D/1-like); local GPU is dedicated to this one avatar (share=0).
 DEPLOY = {
-    "Local RTX 5080":        dict(dit=225, vae=90, enc=0,  half_rtt=0,  jit=0.0, sp=0.0,  spm=0,   jbuf=16, dec=5, share=0.0),
+    "Local 16GB GPU":        dict(dit=225, vae=90, enc=0,  half_rtt=0,  jit=0.0, sp=0.0,  spm=0,   jbuf=16, dec=5, share=0.0),
     "Server, same city\n(RTT 20 ms)": dict(dit=130, vae=50, enc=15, half_rtt=10, jit=3.0, sp=0.01, spm=40,  jbuf=40, dec=12, share=0.5),
     "Server, cross region\n(RTT 80 ms + jitter)": dict(dit=130, vae=50, enc=15, half_rtt=40, jit=12.0, sp=0.08, spm=400, jbuf=50, dec=15, share=0.5),
 }
@@ -172,8 +172,8 @@ def main():
     print("=" * 96)
 
     # ---- figure ---------------------------------------------------------------------------
-    cols = {"Local RTX 5080": "#3f7a4f", names[1]: "#2f5d8a", names[2]: "#b3402f"}
-    short = ["Local\n5080", "Server\nsame city", "Server\ncross region"]
+    cols = {"Local 16GB GPU": "#3f7a4f", names[1]: "#2f5d8a", names[2]: "#b3402f"}
+    short = ["Local\n16GB GPU", "Server\nsame city", "Server\ncross region"]
     fig, ax = plt.subplots(2, 2, figsize=(12.5, 8.4), constrained_layout=True)
 
     a = ax[0, 0]

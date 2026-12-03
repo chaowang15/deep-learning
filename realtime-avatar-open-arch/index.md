@@ -2,9 +2,9 @@
 date: 2026-12-02 14:30:00 -0800
 tags: [Diffusion, DiT, KV Cache, Self-Forcing, Distillation, "Video & Avatar"]
 keywords: >-
-  open-source real-time avatar, streaming audio-driven talking head, SoulX-FlashHead, AURA, Kyutai, LiveTalk, Anchor-Heavy Identity Sinks, LiveAvatar, History Corrupt, timestep-forcing, Timestep-forcing Pipeline Parallelism, SoulX-FlashTalk, Wan2.1 1.3B, Wan2.1 14B, rolling KV cache, attention sink, RoPE re-indexing, Rolling RoPE, causal 3D VAE, first-frame latency, DiT VAE pipeline, RTX 5080, FP8, NVFP4.
+  open-source real-time avatar, streaming audio-driven talking head, SoulX-FlashHead, AURA, Kyutai, LiveTalk, Anchor-Heavy Identity Sinks, LiveAvatar, History Corrupt, timestep-forcing, Timestep-forcing Pipeline Parallelism, SoulX-FlashTalk, Wan2.1 1.3B, Wan2.1 14B, rolling KV cache, attention sink, RoPE re-indexing, Rolling RoPE, causal 3D VAE, first-frame latency, DiT VAE pipeline, 16GB consumer GPU, FP8, NVFP4.
 summary: >-
-  把 Muse 博客里“推断”的黑盒，用 2025–2026 年的开源流式数字人逐个打开：SoulX-FlashHead、Kyutai AURA、GAIR LiveTalk、LiveAvatar 和 SoulX-FlashTalk 的架构对比；1.3B 和 14B 的参数、算力、KV Cache 显存手算，以及 RTX 5080 16GB 和服务器卡的分工；参考锚点怎样注入（concat、KV sink、cross-attn）；滚动 KV Cache 为什么必须做 RoPE 重映射；LiveAvatar 为什么故意在 KV Cache 里存带噪历史；块大小、1+4k 对齐、因果 3D VAE 与 DiT/VAE 异步流水线对首帧延迟的影响。附一个 CPU 几秒跑完的玩具仿真，并给出基于 Wan 2.1 1.3B 的个人项目选型结论。
+  把 Muse 博客里“推断”的黑盒，用 2025–2026 年的开源流式数字人逐个打开：SoulX-FlashHead、Kyutai AURA、GAIR LiveTalk、LiveAvatar 和 SoulX-FlashTalk 的架构对比；1.3B 和 14B 的参数、算力、KV Cache 显存手算，以及 16GB 消费级显卡和 48–80GB 服务器卡的分工；参考锚点怎样注入（concat、KV sink、cross-attn）；滚动 KV Cache 为什么必须做 RoPE 重映射；LiveAvatar 为什么故意在 KV Cache 里存带噪历史；块大小、1+4k 对齐、因果 3D VAE 与 DiT/VAE 异步流水线对首帧延迟的影响。附一个 CPU 几秒跑完的玩具仿真，并给出面向中小规模与单卡部署、基于 Wan 2.1 1.3B 的选型结论。
 layout: note
 title: "开源实时数字人架构深挖：从 Muse 推断到 AURA、LiveTalk、FlashHead 与 LiveAvatar"
 description: "Deep dive into open-source real-time audio-driven avatars (SoulX-FlashHead, Kyutai AURA, GAIR LiveTalk, LiveAvatar, SoulX-FlashTalk): 1.3B vs 14B hardware math, reference sinks, rolling KV cache with RoPE re-indexing, History Corrupt noisy KV cache, causal 3D VAE and DiT/VAE pipelining, plus a CPU toy simulation."
@@ -45,7 +45,7 @@ description: "Deep dive into open-source real-time audio-driven avatars (SoulX-F
 
 [Muse Realtime Avatar 技术解析](/deep-learning/muse-realtime-avatar/)把 Meta 那篇没有论文的博客拆成了一张架构图，但图里最关键的几处——参考图是不是 attention sink、“memory-aware 位置编码”（见[Transformer 篇第 3.2.2 节](/deep-learning/transformer-study/#322-位置编码)）到底是什么、块大小为什么是 8 帧、历史缓存存的是什么——都标着“推断”。[快速视频扩散篇](/deep-learning/fast-video-diffusion/)讲了这类系统共用的训练配方（DMD、Self-Forcing、因果化），但没有落到具体的数字人系统上。
 
-2025 年底到 2026 年，有一批开源工作把这些细节摊开了：SoulX-FlashHead、Kyutai AURA、GAIR LiveTalk、LiveAvatar 和 SoulX-FlashTalk。它们有论文、有代码、有权重，可以逐项核对 Muse 的“推断”。本文是实时数字人系列的第 1 篇：先对比这几个系统，再把五个最关键的机制逐个讲透——1.3B 与 14B 的真实差异和硬件门槛、参考锚点怎么注入、滚动 KV Cache（见[高效推理第 3 节](/deep-learning/efficient-inference/#3-kv-cache)） 为什么必须重映射 RoPE（见[Llama 篇第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)）、LiveAvatar 为什么故意存带噪历史、因果分块和流式 VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)） 怎样决定首帧延迟——最后落到一个具体问题：如果想用自己的视频微调、在本地 RTX 5080 16GB 上实时跑，该选哪个基座。
+2025 年底到 2026 年，有一批开源工作把这些细节摊开了：SoulX-FlashHead、Kyutai AURA、GAIR LiveTalk、LiveAvatar 和 SoulX-FlashTalk。它们有论文、有代码、有权重，可以逐项核对 Muse 的“推断”。本文是实时数字人系列的第 1 篇：先对比这几个系统，再把五个最关键的机制逐个讲透——1.3B 与 14B 的真实差异和硬件门槛、参考锚点怎么注入、滚动 KV Cache（见[高效推理第 3 节](/deep-learning/efficient-inference/#3-kv-cache)） 为什么必须重映射 RoPE（见[Llama 篇第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)）、LiveAvatar 为什么故意存带噪历史、因果分块和流式 VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)） 怎样决定首帧延迟——最后落到一个具体问题：如果要针对特定说话人微调、并在单张 16GB 消费级显卡上实时推理，该选哪个基座。
 
 ## 参考资料
 
@@ -70,12 +70,12 @@ description: "Deep dive into open-source real-time audio-driven avatars (SoulX-F
 | 1 | 背景 | Muse 博客里哪些是“推断”；开源系统能核对哪几项 |
 | 2 | 符号约定 | 块、sink、窗口、RoPE 偏移、噪声水平 |
 | 3 | 五个开源系统速览 | 对比表：底座、步数、历史、参考注入、速度；FlashHead 是“另一条路” |
-| 4 | 1.3B 与 14B：架构差异与硬件门槛 | 参数、算力、KV Cache 显存手算；5080 16GB 与服务器卡的分工 |
+| 4 | 1.3B 与 14B：架构差异与硬件门槛 | 参数、算力、KV Cache 显存手算；16GB 消费卡与服务器卡的分工 |
 | 5 | 参考锚点与身份注入 | concat、KV sink、cross-attn 三种注入的代价；AHIS、AAS |
 | 6 | 滚动 KV Cache 与 RoPE 时间位置重映射 | 为什么不重映射会崩；三种重映射方案 |
 | 7 | 干净 KV Cache 与 History Corrupt | 误差递推；为什么带噪历史反而不累积误差；仿真 |
 | 8 | 因果分块、流式因果 3D VAE 与异步流水线 | 1+4k 对齐；块大小与首帧延迟；DiT/VAE 并行；TPP |
-| 9 | 面向个人项目的选型 | 为什么 Wan 2.1 1.3B 系是最佳基座；训练与部署分工 |
+| 9 | 面向中小规模与单卡部署的选型 | 为什么 Wan 2.1 1.3B 系是最佳基座；训练与部署分工 |
 | 10–12 | 总结、自检、要点回顾 | |
 
 ### 前置知识
@@ -113,7 +113,7 @@ Muse 解析里有六处判断是推断，不是博客原文。它们现在都可
 
 ### 1.3 读完应该知道什么
 
-读完本文，应该能说清：这五个系统分别在“1.3B / 14B”“有无 KV Cache”“参考怎么注入”“历史怎么存”四个维度上的选择；为什么 14B 的 KV Cache 一项就能超过一张 16GB 的卡，而 1.3B 全部放进去还有富余；为什么不重映射 RoPE，sink 的注意力几分钟内就会塌掉；History Corrupt 为什么不矛盾——它不是在“故意变差”，而是把历史里不可信的高频细节过滤掉，把身份交给干净的 sink；以及对一个带自定义视频微调的个人项目，为什么 Wan 2.1 1.3B 系是更合理的基座。第 6、7 节配了一个 CPU 几秒跑完的玩具仿真（[streaming_kv_sim.py](https://github.com/chaowang15/deep-learning/blob/main/code/avatar/streaming_kv_sim.py)），它只演示机制，不复现任何论文。
+读完本文，应该能说清：这五个系统分别在“1.3B / 14B”“有无 KV Cache”“参考怎么注入”“历史怎么存”四个维度上的选择；为什么 14B 的 KV Cache 一项就能超过一张 16GB 的卡，而 1.3B 全部放进去还有富余；为什么不重映射 RoPE，sink 的注意力几分钟内就会塌掉；History Corrupt 为什么不矛盾——它不是在“故意变差”，而是把历史里不可信的高频细节过滤掉，把身份交给干净的 sink；以及对需要针对特定说话人微调的中小规模项目，为什么 Wan 2.1 1.3B 系是更合理的基座。第 6、7 节配了一个 CPU 几秒跑完的玩具仿真（[streaming_kv_sim.py](https://github.com/chaowang15/deep-learning/blob/main/code/avatar/streaming_kv_sim.py)），它只演示机制，不复现任何论文。
 
 ## 2. 符号约定
 
@@ -263,9 +263,9 @@ KV Cache 显存（BF16，一个噪声级别，手算）：
 
 LiveAvatar 的窗口大小 $$w$$ 我没在正文里读到确切值，这里用 5 块只是为了说明量级。
 
-### 4.3 硬件视角：5080 16GB 与服务器卡
+### 4.3 硬件视角：16GB 消费卡与服务器卡
 
-**本地 RTX 5080（16GB，Blackwell）。** Blackwell 的消费级卡原生支持 FP8 和 FP4 张量核（见[高效推理第 6 节](/deep-learning/efficient-inference/#6-量化)）。5080 的显存是 16GB GDDR7，带宽约 960 GB/s，AI 算力官方标称约 1800 TOPS（FP4，含稀疏），稠密 FP8 / BF16 分别低一档到两档。这些规格请以 NVIDIA 官方页面为准。
+**消费级 16GB 显卡（例如 16GB 显存的桌面级 GPU）。** 支持 FP8 / FP4 的新一代消费级 GPU 原生带有对应的低精度张量核（见[高效推理第 6 节](/deep-learning/efficient-inference/#6-量化)）。这一档显卡的显存约 16GB，显存带宽与低精度算力都明显低于数据中心卡，且厂商标称的 FP4 峰值通常含稀疏，稠密 FP8 / BF16 算力要低一档到两档。具体规格请以厂商官方资料为准。
 
 <figure class="rao">
 <svg viewBox="0 0 1040 330" role="img" aria-label="不同规模和精度在 16GB 显存里的预算">
@@ -273,7 +273,7 @@ LiveAvatar 的窗口大小 $$w$$ 我没在正文里读到确切值，这里用 5
  <g class="xs">
   <line x1="200" y1="34" x2="200" y2="272" stroke="#667085"/>
   <line x1="472" y1="30" x2="472" y2="276" stroke="#b3402f" stroke-width="1.8" stroke-dasharray="6 4"/>
-  <text x="472" y="292" text-anchor="middle" style="fill:#b3402f">16 GiB（5080）</text>
+  <text x="472" y="292" text-anchor="middle" style="fill:#b3402f">16 GiB（消费级）</text>
  </g>
  <text class="sm" x="190" y="60" text-anchor="end">1.3B · BF16</text>
  <rect class="blue" x="200" y="44" width="44" height="26" rx="3"/><text class="xs" x="222" y="61" text-anchor="middle">2.6</text>
@@ -300,23 +300,23 @@ LiveAvatar 的窗口大小 $$w$$ 我没在正文里读到确切值，这里用 5
  <rect class="io" x="429" y="236" width="68" height="26" rx="3" style="opacity:.6"/><text class="xs" x="463" y="253" text-anchor="middle">其他 4</text>
  <text class="xs" x="507" y="253">≈ 17.4，勉强超出，且质量风险大</text>
 </svg>
-<figcaption><b>图 2　1.3B 与 14B 在 16GiB 显存里的预算（估算）。</b> 蓝色是权重，紫色是 KV Cache（取上一节的窗口，FP8 缓存按 BF16 的一半计），灰色是 VAE、激活、框架开销的粗估（我取 4 GiB，没有实测）。虚线是 5080 的 16GiB。半透明部分是超出 16GiB 的部分。</figcaption>
+<figcaption><b>图 2　1.3B 与 14B 在 16GiB 显存里的预算（估算）。</b> 蓝色是权重，紫色是 KV Cache（取上一节的窗口，FP8 缓存按 BF16 的一半计），灰色是 VAE、激活、框架开销的粗估（我取 4 GiB，没有实测）。虚线是消费级显卡的 16GiB。半透明部分是超出 16GiB 的部分。</figcaption>
 </figure>
 
 读图的结论：
 
-- **1.3B 在 5080 上显存绰绰有余，真正的约束是算力。** 上一节手算 AURA 1.3B 每秒视频要 147 TFLOP（4 步），16 fps 的实时要求大约 $$147\ \text{TFLOP}/\text{块} \div (16\ \text{帧/块}\div16\ \text{fps}=1\ \text{s})\approx147$$ TFLOPS 的有效算力。H100 上实测的 DiT 有效算力约 265 TFLOPS。5080 的 BF16 稠密算力比 H100 低不少（我估算在 H100 的四分之一到五分之一量级，没有实测），所以 **BF16 跑不到实时，要靠 FP8 / FP4 + CUDA Graph + 融合 kernel**（见[快速视频扩散篇第 8 节](/deep-learning/fast-video-diffusion/#8-推理加速4-bit-量化cuda-graph-与融合-kernel)）。这是一个估算，实际能不能到 16 fps 要实测，我不打算在这里给承诺。FlashHead Lite 在 4090 上有 96 fps 的官方数字，说明 1.3B 加上高压缩 VAE，消费卡实时是现实的。
+- **1.3B 在 16GB 消费卡上显存绰绰有余，真正的约束是算力。** 上一节手算 AURA 1.3B 每秒视频要 147 TFLOP（4 步），16 fps 的实时要求大约 $$147\ \text{TFLOP}/\text{块} \div (16\ \text{帧/块}\div16\ \text{fps}=1\ \text{s})\approx147$$ TFLOPS 的有效算力。H100 上实测的 DiT 有效算力约 265 TFLOPS。16GB 消费卡的 BF16 稠密算力比 H100 低不少（我估算在 H100 的四分之一到五分之一量级，没有实测），所以 **BF16 跑不到实时，要靠 FP8 / FP4 + CUDA Graph + 融合 kernel**（见[快速视频扩散篇第 8 节](/deep-learning/fast-video-diffusion/#8-推理加速4-bit-量化cuda-graph-与融合-kernel)）。这是一个估算，实际能不能到 16 fps 要实测，我不打算在这里给承诺。FlashHead Lite 在 4090 上有 96 fps 的官方数字，说明 1.3B 加上高压缩 VAE，消费卡实时是现实的。
 - **14B 在 16GB 上基本无解。** 就算权重压到 FP4（7 GiB，质量风险大），加上 KV 也勉强超。14B 走的是“多卡 + TPP”这条路，不是把它塞进一张消费卡。
-- **零网络延迟是本地的结构性优势。** LiveAvatar 自己承认 TTFF 1.21 s 加上网络传输，端到端约 3 s [[2]](#ref-2)。本地渲染没有这一项；流媒体方案要再加 WebRTC 编码、网络往返和解码，每一项几十毫秒量级。对话式数字人里，这相当于直接给体验加了半秒到一秒。
+- **零网络延迟是本地部署的结构性优势。** LiveAvatar 自己承认 TTFF 1.21 s 加上网络传输，端到端约 3 s [[2]](#ref-2)。本地渲染没有这一项；流媒体方案要再加 WebRTC 编码、网络往返和解码，每一项几十毫秒量级。对话式数字人里，这相当于直接给体验加了半秒到一秒。
 
-**服务器（A100 80GB、RTX 6000 一类 48–96GB 的卡）做什么？** 主要是训练，不是推理。按混合精度 AdamW（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)） 每参数 16 字节算（BF16 权重 2 + 梯度 2 + FP32 主权重 4 + Adam 两个状态 8，见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)）：
+**数据中心 / 工作站大显存训练卡（48–80GB 级，如 A100 等）做什么？** 主要是训练，不是推理。按混合精度 AdamW（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)） 每参数 16 字节算（BF16 权重 2 + 梯度 2 + FP32 主权重 4 + Adam 两个状态 8，见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)）：
 
 | | 全参数微调的状态 | 判断 |
 |---|---|---|
 | 1.3B | $$1.3\times16=20.8$$ GB，加激活 | 一张 40–80GB 的卡能放下，LoRA 更轻 |
 | 14B | $$14\times16=224$$ GB | 必须 FSDP / ZeRO 多卡（见[大规模训练第 6 节](/deep-learning/large-scale-training/#6-zero-和-fsdp把模型状态切开)）；LoRA 单卡 80GB 勉强 |
 
-蒸馏更重：DMD 要同时有生成器（可训练）、fake score（可训练）、teacher（冻结）三个模型，再加上因果 rollout 的显存。论文里的做法能说明量级：LiveAvatar 的 14B 训练在 128 张 H100 上做（Stage 1 约 25K 步、Stage 2 约 500 步）[[2]](#ref-2)，FlashHead 在 32 张 H20 上做 [[4]](#ref-4)。AURA 1.3B 的教师只用 31 小时真实视频 + LoRA（rank 128，见[LoRA 篇第 4 节](/deep-learning/lora/#4-lora-的公式)）训练，学生也用 LoRA [[1]](#ref-1)，这是个人规模能参考的配方。
+蒸馏更重：DMD 要同时有生成器（可训练）、fake score（可训练）、teacher（冻结）三个模型，再加上因果 rollout 的显存。论文里的做法能说明量级：LiveAvatar 的 14B 训练在 128 张 H100 上做（Stage 1 约 25K 步、Stage 2 约 500 步）[[2]](#ref-2)，FlashHead 在 32 张 H20 上做 [[4]](#ref-4)。AURA 1.3B 的教师只用 31 小时真实视频 + LoRA（rank 128，见[LoRA 篇第 4 节](/deep-learning/lora/#4-lora-的公式)）训练，学生也用 LoRA [[1]](#ref-1)，这是中小规模团队能参考的配方。
 
 ### 4.4 手算一遍：用 TPP 的数字反推 14B 的有效算力
 
@@ -648,23 +648,23 @@ $$t_{\text{audio}}$$ 是等够一块的音频，AURA 强调它只需要当前块
 <figcaption><b>图 6　三种调度的时间线。</b> (a) 串行；(b) DiT 和 VAE 异步，吞吐由较慢的一级决定；(c) LiveAvatar 的 TPP：每张 GPU 固定一个时间步，K 个块同时在流水线上，吞吐与 K 无关 [[2]](#ref-2)。</figcaption>
 </figure>
 
-**用 AURA 的数字手算。** AURA 1.3B 在 H100 上，DiT 单独 28.8 fps，VAE 单独 96.9 fps，端到端 20.7 fps [[1]](#ref-1)。串行时每帧的时间是两者之和：$$1/28.8+1/96.9=0.0450$$ s，对应 22.2 fps，与实测 20.7 fps 接近（剩下的差别是数据搬运等开销）。如果换成异步流水线，上限是 $$\min(28.8,96.9)=28.8$$ fps，约 39% 的潜在提升。这是我的推断：实测数字与串行估计对得上，说明 AURA 开源实现里 DiT 和 VAE 没有重叠。这对部署有直接意义：在 5080 上，除了量化（见[高效推理第 6 节](/deep-learning/efficient-inference/#6-量化)）和 CUDA Graph，**把 VAE 解码放到另一个 CUDA stream 上，是几乎免费的 30% 左右**。
+**用 AURA 的数字手算。** AURA 1.3B 在 H100 上，DiT 单独 28.8 fps，VAE 单独 96.9 fps，端到端 20.7 fps [[1]](#ref-1)。串行时每帧的时间是两者之和：$$1/28.8+1/96.9=0.0450$$ s，对应 22.2 fps，与实测 20.7 fps 接近（剩下的差别是数据搬运等开销）。如果换成异步流水线，上限是 $$\min(28.8,96.9)=28.8$$ fps，约 39% 的潜在提升。这是我的推断：实测数字与串行估计对得上，说明 AURA 开源实现里 DiT 和 VAE 没有重叠。这对部署有直接意义：在 16GB 消费卡上，除了量化（见[高效推理第 6 节](/deep-learning/efficient-inference/#6-量化)）和 CUDA Graph，**把 VAE 解码放到另一个 CUDA stream 上，是几乎免费的 30% 左右**。
 
 **TPP 的约束。** TPP 把每个去噪步固定在一张卡上，每张卡有自己的 KV Cache，只向下一张卡传 latent。它依赖 timestep-forcing：缓存的噪声水平必须与该卡对应的步一致，否则卡之间要传缓存。所以 TPP 和 History Corrupt 是同一个设计的两面。论文给的 14B 数字：单卡 5 fps，传统 4 卡串行并行 6 fps，TPP 之后 45.2 fps，DiT 使用 4 张卡、VAE 另用 1 张 [[2]](#ref-2)。TPP 的前提是每张卡能装下完整的 14B 权重——对消费卡就是个问题。
 
 **FlashHead 的另一种思路。** 没有 KV Cache，也就没有 TPP 的前提。它的加速来自：1.3B + 高压缩 VAE（token 少 8 倍左右）+ FlashAttention（见[高效推理第 4 节](/deep-learning/efficient-inference/#4-flashattention)）-2 + `torch.compile` 融合图 [[4]](#ref-4)。这条路对单卡友好。
 
-## 9. 面向个人项目的选型
+## 9. 面向中小规模与单卡部署的选型
 
 ### 9.1 约束
 
-目标是：（1）后续用自己的视频微调；（2）本地 RTX 5080 16GB 实时跑；（3）服务器 A100 / RTX 6000 做微调和蒸馏。
+目标是：（1）针对特定说话人的视频做微调；（2）在单张 16GB 消费卡上实时推理；（3）用 48–80GB 服务器卡（如 A100）做微调和蒸馏。
 
 ### 9.2 为什么选 Wan 2.1 1.3B 系
 
 | 约束 | 1.3B 系 | 14B 系 |
 |---|---|---|
-| 5080 16GB 推理 | 权重 + KV 约 6–10 GiB，有余量；靠 FP8 / FP4 + CUDA Graph 争取实时（需实测） | 权重 FP8 就占 14 GiB，KV 再 6 GiB 以上，放不下 |
+| 16GB 消费卡推理 | 权重 + KV 约 6–10 GiB，有余量；靠 FP8 / FP4 + CUDA Graph 争取实时（需实测） | 权重 FP8 就占 14 GiB，KV 再 6 GiB 以上，放不下 |
 | 自定义视频微调 | 全参数 20.8 GB 状态可单卡；LoRA 更轻；AURA 教师只用 31 小时数据 + LoRA | 全参数要 224 GB，需要 FSDP 多卡；LoRA 也要 80GB 卡 |
 | 蒸馏 | 论文有完整配方，且参数量小，三模型的 DMD 在几张 80GB 卡上可行（估算） | LiveAvatar 用 128 张 H100 |
 | 零网络延迟 | 可以做到 | 只能远程推流，要加 WebRTC 往返 |
@@ -676,16 +676,16 @@ $$t_{\text{audio}}$$ 是等够一块的音频，AURA 强调它只需要当前块
 
 - **训练配方参考 AURA**：先训（或初始化）一个双向的、音频条件的 1.3B 教师，再两阶段蒸馏：阶段 1 在教师的 ODE 轨迹上回归，阶段 2 用 DMD + 后向模拟（backward simulation，让学生的中间输入来自自己上一步，解决多步学生的训练推理失配）[[1]](#ref-1)。LoRA rank 128 的做法可以直接沿用。注意权重许可证是 CC BY-NC 4.0，商业使用前要核对。
 - **长视频稳定性参考 LiveAvatar 的 History Corrupt、AAS、Rolling RoPE**：它们是推理和蒸馏的设计，和 14B 无关，可以搬到 1.3B 上。AURA 的消融表明 1.3B 上直接截断位置比周期重索引更好，所以先试截断。
-- **速度参考 FlashHead**：Lite 版换用 LTX-Video VAE 的高压缩率换来 96 fps；Pro 版用 Wan VAE 只有 10.8 fps。如果以后你的目标画质要求不高但要多路并发，高压缩 VAE 是最值得借鉴的一点；代价是 VAE 需要重新适配，而且它依赖 motion frames 而不是 KV Cache。
+- **速度参考 FlashHead**：Lite 版换用 LTX-Video VAE 的高压缩率换来 96 fps；Pro 版用 Wan VAE 只有 10.8 fps。如果目标画质要求不高但要多路并发，高压缩 VAE 是最值得借鉴的一点；代价是 VAE 需要重新适配，而且它依赖 motion frames 而不是 KV Cache。
 - **不要照搬的**：LiveAvatar 的 TPP（需要 4–5 张卡）、FlashTalk 的 14B 方案。
 
 ### 9.4 一个可行的分工
 
-1. **服务器（A100 80GB）**：教师微调（LoRA 或全参数）→ 阶段 1 回归 → 阶段 2 DMD（含 History Corrupt / timestep-forcing）；导出 4 步学生。
-2. **本地（5080）**：BF16 先验证正确性；再 FP8（甚至 FP4）量化 + CUDA Graph + VAE 异步；实测帧率和 TTFF，按式 (8) 逐项定位瓶颈。
+1. **服务器卡（如 A100 80GB）**：教师微调（LoRA 或全参数）→ 阶段 1 回归 → 阶段 2 DMD（含 History Corrupt / timestep-forcing）；导出 4 步学生。
+2. **单卡本地部署（16GB 消费卡）**：BF16 先验证正确性；再 FP8（甚至 FP4）量化 + CUDA Graph + VAE 异步；实测帧率和 TTFF，按式 (8) 逐项定位瓶颈。
 3. **备份路径**：如果本地算力不够，把推理搬到服务器卡，用 WebRTC 推流，代价是 $$t_{\text{net}}$$ 加到 TTFF 里。
 
-以上全部是基于公开信息的设计推理，没有一项是我实测过的；特别是 5080 上能否 16 fps 实时，需要实测。
+以上全部是基于公开信息的设计推理，没有一项是我实测过的；特别是 16GB 消费卡上能否 16 fps 实时，需要实测。
 
 ## 10. 总结
 
@@ -745,11 +745,11 @@ $$t_{\text{audio}}$$ 是等够一块的音频，AURA 强调它只需要当前块
 - timestep-forcing 让缓存噪声水平匹配当前块，既减闪烁，又是 TPP 能成立的前提。
 - 块大小 3–4 个 latent 是经验最优；TTFF 随步数线性增加，而稳态 fps 在 TPP 下不依赖步数。
 - DiT 与 VAE 异步几乎免费；AURA 的实测数字提示它没有做。
-- 个人项目：Wan 2.1 1.3B 系 + AURA 的蒸馏配方 + LiveAvatar 的长视频策略；服务器训练，5080 上量化后推理。
+- 中小规模单卡部署：Wan 2.1 1.3B 系 + AURA 的蒸馏配方 + LiveAvatar 的长视频策略；服务器卡训练，16GB 消费卡上量化后推理。
 
 > **易错点**
 >
 > 1. **“History Corrupt 让质量变差”是误解。** 它让局部细节的来源从历史变成 sink，整体反而稳定；代价只在场景剧烈变化时出现。
 > 2. **“位置不重映射所有东西都会崩”是误解。** 窗口内相对位置安全，只有长期缓存的 sink 会出问题。
-> 3. **“14B 一定比 1.3B 好”要看约束。** 本文的玩具仿真和手算都说明，对个人项目而言 1.3B 的稳定性与可部署性才是主要矛盾。
-> 4. **本文的玩具仿真只演示机制**，不能当成任何系统的性能预测；5080 上的帧率是估算，需要实测。
+> 3. **“14B 一定比 1.3B 好”要看约束。** 本文的玩具仿真和手算都说明，对中小规模单卡部署而言 1.3B 的稳定性与可部署性才是主要矛盾。
+> 4. **本文的玩具仿真只演示机制**，不能当成任何系统的性能预测；16GB 消费卡上的帧率是估算，需要实测。
