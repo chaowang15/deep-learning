@@ -2,7 +2,7 @@
 date: 2026-11-28 11:18:00 -0800
 tags: [Neural Networks]
 keywords: >-
-  neural network basics, NumPy from scratch, MLP, activation functions, ReLU, GELU, SiLU, GLU, softmax, cross entropy, BCE, one-hot, label smoothing, backpropagation, autograd, micrograd, gradient check, initialization, Xavier, Kaiming, SGD, momentum, Adam, AdamW, warmup, cosine schedule, EMA, overfitting, regularization, L2 regularization, L1 regularization, dropout, weight decay, convolution, im2col, pooling, receptive field, transposed convolution, checkerboard artifacts, ResNet, residual connection, BatchNorm, LayerNorm, GroupNorm, RMSNorm, adaptive normalization, AutoEncoder, PCA, U-Net, embedding, RNN, PyTorch training loop.
+  neural network basics, NumPy from scratch, MLP, activation functions, ReLU, GELU, SiLU, GLU, softmax, cross entropy, BCE, one-hot, label smoothing, backpropagation, autograd, micrograd, gradient check, initialization, Xavier, Kaiming, SGD, momentum, Adam, AdamW, warmup, cosine schedule, EMA, learning rate range test, initial loss check, update to data ratio, dead neurons, causal convolution, bigram, nn-zero-to-hero, overfitting, regularization, L2 regularization, L1 regularization, dropout, weight decay, convolution, im2col, pooling, receptive field, transposed convolution, checkerboard artifacts, ResNet, residual connection, BatchNorm, LayerNorm, GroupNorm, RMSNorm, adaptive normalization, AutoEncoder, PCA, U-Net, embedding, RNN, PyTorch training loop.
 summary: >-
   面向刚入门机器学习的读者，整理后续 Transformer、扩散模型各篇用到的神经网络基础：MLP 和激活函数、softmax 与交叉熵、手写反向传播和一个最小的 autograd、初始化、SGD 到 AdamW 和学习率调度、EMA、过拟合与正则化（L2、dropout）、卷积与转置卷积、残差连接、BatchNorm / LayerNorm / GroupNorm / RMSNorm、AutoEncoder 与 U-Net、Embedding 与 RNN，最后给出训练循环。每个公式都解释了各个符号；softmax、交叉熵、反向传播、优化器、卷积、训练循环等经典单元同时给出 NumPy 从零实现和 PyTorch 写法，并验证两者数值一致。
 layout: note
@@ -39,20 +39,21 @@ description: "Neural network basics for ML beginners, used throughout the blog: 
 - <a id="ref-11"></a>**[11] U-Net**：Ronneberger, Fischer, Brox. *U-Net: Convolutional Networks for Biomedical Image Segmentation*. MICCAI 2015. [arxiv.org/abs/1505.04597](https://arxiv.org/abs/1505.04597)。
 - <a id="ref-12"></a>**[12] 课程笔记**：Stanford CS231n. [cs231n.github.io](https://cs231n.github.io/)。反向传播、卷积网络、训练技巧的讲义，例子清楚；第 14 节的螺旋数据集也来自这里。
 - <a id="ref-13"></a>**[13] 最小的 autograd**：Karpathy. *micrograd*. [github.com/karpathy/micrograd](https://github.com/karpathy/micrograd)。一百行左右的标量自动求导引擎，第 5.4 节的实现参考了它。
+- <a id="ref-14"></a>**[14] 从零到英雄**：Karpathy. *Neural Networks: Zero to Hero*（课程代码 [github.com/karpathy/nn-zero-to-hero](https://github.com/karpathy/nn-zero-to-hero)）及配套的 [karpathy/makemore](https://github.com/karpathy/makemore)。从 micrograd 到 bigram、MLP、BatchNorm、手写反向传播和 WaveNet 的系列课程；本文第 4.2、5.4、6.3、7.2、9.4、11.1、13.1 节的几个直觉和诊断方法参考了它。
 
 ## 0. 全文路线
 
 | 节 | 内容 | 要点 | 主要用在 |
 |---|---|---|---|
 | [3. MLP 与激活函数](#3-mlp-与激活函数) | 线性层、ReLU / GELU / SiLU、门控 GLU | 没有非线性，多层等于一层 | Transformer 的前馈网络、SD 的 GEGLU、DiT 的 SiLU |
-| [4. 输出层与损失](#4-输出层与损失函数) | softmax、交叉熵、BCE、one-hot | 损失函数接收 logits | 分类、[CLIP](/deep-learning/vit-clip/) 的对比损失、GAN 判别器 |
-| [5. 反向传播](#5-反向传播与-autograd) | 计算图、手写梯度、梯度检查、最小的 autograd | 链式法则；梯度默认累加 | 理解所有训练代码 |
-| [6. 初始化](#6-参数初始化) | Xavier / Kaiming、零初始化 | 保持各层方差；新分支最后一层置零 | [DiT](/deep-learning/dit/) 的 adaLN-Zero、[ControlNet](/deep-learning/controlnet/) 的零卷积、[LoRA](/deep-learning/lora/) 的 B = 0 |
-| [7. 优化器与学习率](#7-优化器与学习率) | SGD、Adam、AdamW、warmup + cosine、EMA | AdamW 解耦 weight decay | 所有训练；扩散模型用 EMA 权重采样 |
+| [4. 输出层与损失](#4-输出层与损失函数) | softmax、交叉熵、BCE、one-hot | 损失函数接收 logits；查表式 bigram 等价于单层网络 | 分类、[CLIP](/deep-learning/vit-clip/) 的对比损失、GAN 判别器 |
+| [5. 反向传播](#5-反向传播与-autograd) | 计算图、手写梯度、梯度检查、最小的 autograd | 链式法则；梯度默认累加；二十行的 MLP 就能把训练闭环跑通 | 理解所有训练代码 |
+| [6. 初始化](#6-参数初始化) | Xavier / Kaiming、零初始化、训练前的初始损失检查与逐层诊断 | 保持各层方差；初始损失应为 $$\ln V$$；`update/data` ≈ 1e-3 | [DiT](/deep-learning/dit/) 的 adaLN-Zero、[ControlNet](/deep-learning/controlnet/) 的零卷积、[LoRA](/deep-learning/lora/) 的 B = 0 |
+| [7. 优化器与学习率](#7-优化器与学习率) | SGD、Adam、AdamW、warmup + cosine、学习率扫描、EMA | AdamW 解耦 weight decay；用指数增长的学习率扫描定量级 | 所有训练；扩散模型用 EMA 权重采样 |
 | [8. 正则化](#8-正则化与-train--eval-模式) | 过拟合、L2 / L1 正则、dropout、train / eval 模式 | 正则化强度在验证集上挑 | CFG 的条件丢弃、所有推理代码 |
-| [9. 卷积](#9-卷积神经网络) | 尺寸公式、感受野、转置卷积 | 转置卷积不是逆运算，注意棋盘格 | [VAE](/deep-learning/generative-models-1-vae/)、[GAN](/deep-learning/generative-models-2-gan/)、[DDPM](/deep-learning/ddpm-from-scratch/) 的 U-Net |
+| [9. 卷积](#9-卷积神经网络) | 尺寸公式、感受野、转置卷积、一维因果卷积 | 转置卷积不是逆运算，注意棋盘格；因果卷积的感受野随层数指数增长 | [VAE](/deep-learning/generative-models-1-vae/)、[GAN](/deep-learning/generative-models-2-gan/)、[DDPM](/deep-learning/ddpm-from-scratch/) 的 U-Net |
 | [10. 残差连接](#10-残差连接) | ResBlock，为什么深层网络能训练 | 梯度有恒等通路 | 所有 U-Net 和 Transformer |
-| [11. 归一化](#11-归一化) | BN / LN / GN / RMSNorm、条件归一化 | 区别只在统计的维度 | U-Net 的 GroupNorm、Transformer 的 LayerNorm、DiT 的 adaLN |
+| [11. 归一化](#11-归一化) | BN / LN / GN / RMSNorm、条件归一化 | 区别只在统计的维度；BN 会耦合同一 batch 的样本 | U-Net 的 GroupNorm、Transformer 的 LayerNorm、DiT 的 adaLN |
 | [12. 编码器-解码器](#12-编码器-解码器结构) | AutoEncoder、U-Net | 跨层连接保留高分辨率细节 | [VAE](/deep-learning/generative-models-1-vae/)、[LDM](/deep-learning/latent-diffusion/)、扩散模型主干 |
 | [13. 序列与嵌入](#13-序列与嵌入) | Embedding、RNN | 查表 = one-hot 乘矩阵 | [Transformer](/deep-learning/transformer-study/) |
 | [14. 训练循环](#14-一个完整的训练循环) | NumPy 与 PyTorch 的最小训练循环对照、完整的训练脚本骨架，最后是代码检查 | 前向、反向、更新、清零 | 所有实验代码 |
@@ -372,6 +373,35 @@ print(cross_entropy(z, y, eps=0.1),
       F.cross_entropy(zt, yt, label_smoothing=0.1).item())
 ```
 
+**交叉熵的梯度：推和拉。** 对 logits $$z$$ 求导，softmax 加交叉熵给出一个非常干净的结果（推导见[第 5.1 节](#51-计算图和链式法则)）：
+
+$$
+\frac{\partial \mathcal{L}}{\partial z_k} = p_k - y_k,\qquad p = \operatorname{softmax}(z).
+$$
+
+这个式子可以当作“推和拉”的物理图像来读：
+
+- **守恒**：$$\sum_k (p_k - y_k) = 1 - 1 = 0$$，一个样本的 logits 梯度之和恒为 0。有人被拉上去，就一定有人被压下来，总量不变；
+- **正确类别**被拉高，推力是 $$1 - p_y$$：模型已经很有把握（$$p_y \to 1$$）时几乎不再用力；
+- **错误类别** $$k$$ 被压低，力度正比于它**被错误赋予的概率** $$p_k$$：一个错误类别占的概率越大，被压得越狠。
+
+所以模型“自信地猜错”时（$$p_y \approx 0$$、某个错误类别 $$p_k \approx 1$$），梯度幅度最大，纠正得最快；而 MSE 在 sigmoid 饱和处梯度会消失。这也是交叉熵配 softmax 成为分类标配的原因之一。
+
+**查表式的 bigram 与单层神经网络是同一个模型。** 字符级语言模型最朴素的做法是 **bigram**：数一遍语料里“字符 $$i$$ 后面接字符 $$j$$”的次数，得到计数矩阵 $$N_{ij}$$，每行归一化得到 $$P_{ij} = N_{ij}/\sum_j N_{ij}$$，预测时直接查表。另一种做法是把它写成单层神经网络：输入是 one-hot 的当前字符，一个 $$V \times V$$ 的权重矩阵 $$W$$ 当作 logits 表（one-hot 乘矩阵就是取一行，见[第 13.1 节](#131-embedding)），再过 softmax，用交叉熵训练：
+
+$$
+p(j \mid i) = \operatorname{softmax}(W_{i,:})_j,\qquad \mathcal{L} = -\frac1n\sum_{(i,j)\in\text{data}} \log p(j \mid i) .
+$$
+
+最小化这个损失，等于最大化对数似然。每一行 $$W_{i,:}$$ 单独求极值并加上“概率和为 1”的约束，解正是**频率**：$$p(j \mid i) = P_{ij}$$。两种做法在数学上是同一个模型：计数是它的解析解，梯度下降是迭代求解；神经网络版的好处是可以直接换成更深的网络、更长的上下文，而计数表的大小随上下文长度指数增长（$$V^{\text{context}}$$）。
+
+两个对应关系值得记住：
+
+- **平滑 ≈ 权重衰减。** 计数法里常给每个计数加 $$k$$ 个“假计数”（拉普拉斯平滑），避免零概率；网络里对应的做法是给 $$W$$ 加 L2 正则（[第 8.2 节](#82-正则化l2-与-l1)），把每一行拉向全 0 的 logits，也就是均匀分布。假计数越多、$$\lambda$$ 越大，分布越平；
+- 如果正则趋于无穷大，两种做法都收敛到均匀分布，损失为 $$-\ln(1/V) = \ln V$$，这正是[第 6.3 节](#63-训练前的初始损失检查与训练中诊断)用来检查初始化的基准。
+
+实验验证（合成语料，$$V = 27$$，30 万个字符转移；脚本 `z2h_diagnostics.py`）：用 $$W$$ 全 0 起步做全批量梯度下降，4000 步后单层网络的 NLL 和计数法的 NLL 同为 3.1768，差值约 1e-10，各概率之差的最大值约 4e-6；每一步 logits 梯度的行和都是 0（断言通过）。给 $$W$$ 加 L2 系数 $$\lambda = 0, 10^{-4}, 10^{-3}, 10^{-2}$$ 时，各行平均熵从 3.178 升到 3.194、3.255、3.294，逼近均匀分布的 $$\ln 27 = 3.296$$。收敛曲线见[第 7.2 节](#72-学习率调度)图的右半部分。
+
 ### 4.3 BCE 和回归损失
 
 不是所有任务都是“从 K 类里选一类”。本小节介绍另外两类常见任务的损失。
@@ -634,7 +664,24 @@ class Value:
         out._backward = _backward
         return out
 
+    def exp(self):
+        e = math.exp(self.data)
+        out = Value(e, (self,))
+        def _backward():                         # (e^u)' = e^u
+            self.grad += e * out.grad
+        out._backward = _backward
+        return out
+
+    def __pow__(self, k):                        # k 是普通数字
+        out = Value(self.data ** k, (self,))
+        def _backward():
+            self.grad += k * self.data ** (k - 1) * out.grad
+        out._backward = _backward
+        return out
+
     __radd__, __rmul__ = __add__, __mul__        # 支持 2 * a、1 + a
+    def __neg__(self): return self * -1
+    def __sub__(self, other): return self + (-other)
 
     def backward(self):
         order, seen = [], set()
@@ -666,6 +713,63 @@ Lt.backward()
 for name, v in dict(x1=x1, x2=x2, w1=w1, w2=w2, b=b).items():
     print(name, v.grad, t[name].grad.item())     # 两列相同
 ```
+
+**把 `Value` 串成一个能训练的 MLP。** 有了这些节点，神经元、层、MLP 只是几行“把 `Value` 拼起来”的代码，不需要新的求导逻辑：
+
+```python
+import random
+
+class Neuron:
+    def __init__(self, n_in):
+        self.w = [Value(random.uniform(-1, 1)) for _ in range(n_in)]
+        self.b = Value(0.0)
+    def __call__(self, x):                        # tanh(Σ w·x + b)
+        return sum((wi * xi for wi, xi in zip(self.w, x)), self.b).tanh()
+
+class Layer:
+    def __init__(self, n_in, n_out):
+        self.neurons = [Neuron(n_in) for _ in range(n_out)]
+    def __call__(self, x):
+        return [n(x) for n in self.neurons]
+
+class MLP:
+    def __init__(self, sizes):                    # 如 [3, 4, 4, 1]
+        self.layers = [Layer(i, o) for i, o in zip(sizes, sizes[1:])]
+        self.params = [p for l in self.layers for n in l.neurons for p in n.w + [n.b]]
+    def __call__(self, x):
+        for l in self.layers:
+            x = l(x)
+        return x[0]
+
+random.seed(1)
+xs = [[2.0, 3.0, -1.0], [3.0, -1.0, 0.5], [0.5, 1.0, 1.0], [1.0, 1.0, -1.0]]
+ys = [1.0, -1.0, -1.0, 1.0]
+net = MLP([3, 4, 4, 1])
+for step in range(20):
+    loss = sum((net(x) - y) ** 2 for x, y in zip(xs, ys))   # 前向：平方误差
+    for p in net.params:
+        p.grad = 0.0                              # 反向之前必须清零
+    loss.backward()
+    for p in net.params:
+        p.data -= 0.05 * p.grad                   # 梯度下降
+    if step % 5 == 0 or step == 19:
+        print(step, round(loss.data, 4))
+# 输出：4.5167 → 0.3726 → 0.1225 → 0.069 → 0.0503（第 0、5、10、15、19 步）
+```
+
+20 步梯度下降，损失从 4.52 降到 0.05，闭环就是“前向建图 → 清零 → 反向 → 更新”四步，和 PyTorch 的训练循环（[第 14 节](#14-一个完整的训练循环)）一一对应。**每步必须清零 `p.grad = 0.0`**，原因就是[第 5.2 节](#52-autograd-的几个行为)的“梯度是累加的”：`_backward` 里用的是 `+=`，上一步的梯度不清掉，就会叠加到这一步上。去掉那一行再跑同样的 20 步，会得到一串忽大忽小的更新（本例中第 10 步的损失反弹到 7.99），不再是在做梯度下降。
+
+**计算图的粒度可以自由选择。** 上面的 `tanh` 是一个整体节点，局部导数 $$1 - t^2$$ 是我们手写的。也可以把它拆成更细的运算 $$\tanh(x) = \frac{e^{2x} - 1}{e^{2x} + 1}$$，只用 `exp`、加减乘和 `**-1` 来搭：
+
+```python
+a, b = Value(0.7), Value(0.7)
+t1 = a.tanh()                                  # 整体节点
+e = (b * 2).exp(); t2 = (e - 1) * (e + 1) ** -1   # 拆成 exp、加减、乘、倒数
+t1.backward(); t2.backward()
+print(t1.data - t2.data, a.grad - b.grad)      # 0.0、~1e-16：值和梯度都相同
+```
+
+两种写法的前向值与梯度在舍入误差内一致。这说明反向传播只要求**每个节点的局部导数是对的**，至于节点粒度是粗是细（一个 `tanh` 还是五个小运算）可以自由选择：粗粒度更快、更省内存，细粒度更灵活。PyTorch 里像 `softmax`、`LayerNorm` 这类常用组合，也是先拆成基本运算验证，再包成一个算子的。
 
 PyTorch 的 autograd 在此基础上把节点换成张量，每个运算的 `_backward` 用矩阵形式写出（例如[第 5.1 节](#51-计算图和链式法则)表格里线性层的两条规则），再加上 GPU 实现，原理是一样的。
 
@@ -741,6 +845,52 @@ print(nn.init.kaiming_normal_(w, nonlinearity="relu").std().item(),
 - [LoRA](/deep-learning/lora/) 的 $$B = 0$$：$$\Delta W = BA$$ 一开始为 0。
 
 注意不能把**所有**层都初始化为 0：同一层的神经元（每个输出分量）会得到完全相同的梯度，更新后仍然相同，永远保持一样，相当于整层只有一个神经元，这叫对称性无法打破。随机初始化的作用之一就是让每个神经元一开始各不相同。上面几个例子都只对最后一层置零，前面的层仍是随机初始化，所以梯度可以流动，见 [ControlNet 第 4.4 节](/deep-learning/controlnet/#44-全零的权重为什么还能学)。
+
+### 6.3 训练前的初始损失检查与训练中诊断
+
+初始化好不好，不用等训练很久才知道。Karpathy 的 makemore 系列把它总结成几条几乎零成本的检查，每条都能在训练开始的几十步内发现问题 [[14]](#ref-14)。下面用一个合成字符语料（$$V = 27$$ 个字符，上下文 3 个字符，Embedding + 100 个 tanh 隐单元，脚本 `z2h_diagnostics.py`）演示。
+
+**① 初始损失校验（曲棍球杆曲线）。** 网络刚初始化时还什么都没学，最合理的预测是对 $$V$$ 个类别均匀猜测，期望的初始损失就是
+
+$$
+\mathcal{L}_0 = -\ln\frac1V = \ln V,\qquad V = 27:\ \ln 27 = 3.296.
+$$
+
+如果第 0 步的损失远大于这个值，说明初始 logits 就很极端，网络一开始是在“自信地乱猜”。原因通常是输出层权重太大：logits 的数值很大，softmax 几乎是 one-hot，猜错的样本损失可以高达几十。此时前几百步的梯度下降全部花在把 logits 压回 0 附近，损失曲线先陡降再平缓，像一根曲棍球杆，这段时间完全是浪费。本例中输出层权重为标准正态时，初始损失是 15.2，前 50 步平均 9.50，要到约 400 步才追上均匀基准；把输出层权重乘 0.01、偏置置 0 之后，初始损失是 3.299，前 50 步平均 3.25，从第一步起就在真正地学习。
+
+解法一句话：**输出层权重缩小（乘 0.1 或 0.01），偏置置 0**，让初始 logits 接近 0（这与[第 6.2 节](#62-零初始化让新模块从什么都不做开始)“最后一层置零”的想法相通）。
+
+**② 激活直方图与死神经元。** 在隐藏层用 tanh 时，每一层都要看激活值的分布，因为 tanh 的反向是
+
+$$
+\frac{\partial t}{\partial u} = 1 - t^2 .
+$$
+
+激活落到 $$\pm 1$$ 附近时 $$1 - t^2 \approx 0$$，梯度被乘上一个接近 0 的数，这一层学不动，这叫**饱和**。如果某个神经元对几乎所有样本都饱和（把“样本 × 神经元”的饱和情况画成黑白矩阵，就是一整列全白），它的参数几乎收不到梯度，叫**死神经元**。下图 (b) 在 6 层、宽度 100 的 tanh 网络的最后一层比较两种初始化：权重过大时（权重标准差放大 8 倍，再加较大的偏置）83% 的激活值落在 $$|t| > 0.97$$ 里，32% 的神经元对 90% 以上的样本都饱和，平均 $$1 - t^2$$ 只有 0.082；用 tanh 的 Kaiming 增益（$$5/3$$）时，激活分布铺满整个区间，饱和只占 6%，没有死神经元，平均 $$1 - t^2$$ 是 0.568。直方图呈 U 形（两端堆积）就是警告信号。
+
+**③ 逐层梯度分布与 `update/data`。** 光看激活还不够，还要看**参数更新相对参数本身有多大**。对每个权重矩阵，计算
+
+$$
+r = \log_{10}\frac{\eta\cdot\operatorname{std}(\text{grad})}{\operatorname{std}(\text{data})}
+$$
+
+其中 $$\eta$$ 是学习率，分子是这一步更新量的典型大小，分母是参数本身的典型大小。经验上 $$r \approx -3$$（即每步更新约是参数的千分之一）比较健康：$$r$$ 明显低于 $$-3$$ 说明学得太慢，学习率偏小；明显高于 $$-3$$（比如 $$-1$$）说明每步改动了参数的百分之十，学习率偏大，容易震荡。更重要的是**各层是否同一节奏**：如果某一层的 $$r$$ 比别的层高或低一两个数量级，说明初始化缩放不一致，该层要么在飞速变化，要么几乎不动。图 (c) 用 `lr = 0.1` 训练 300 步：四个隐藏层的 $$r$$ 都从约 $$-3.3$$ 升到 $$-2.5$$ 附近，节奏基本一致；输出层是例外，它的 $$r$$ 从 $$-0.7$$ 缓慢降到 $$-1.5$$，比其他层高一个数量级以上，这是因为输出层初始权重被刻意缩小了（乘 0.1），权重本身的 std 很小，同样大小的更新就显得很大，训练一段时间后会随权重变大而回落。这种“差别”正是诊断想发现的信号：它告诉我们哪一层的缩放不匹配。
+
+<figure>
+<img src="/deep-learning/assets/nn-basics/init_and_saturation_diag.png" alt="初始损失、激活饱和与 update/data 诊断三联图">
+<figcaption>三项训练前后的诊断（图内为英文标签）。(a) 输出层权重过大时，初始损失为 15.2，远高于均匀猜测的基准 3.30，曲线呈曲棍球杆形；缩小输出层并把偏置置 0 后，从第一步起就贴着基准下降。(b) 6 层 tanh 网络最后一层的激活直方图（纵轴为对数）：权重过大时两端堆积、83% 饱和、32% 的神经元近乎死亡；Kaiming 增益下分布铺开，饱和仅 6%。(c) 各层 log10(update/data) 随训练步数的变化，虚线是 1e-3（即 -3.0）参考线：四个隐藏层节奏一致、接近 -3 到 -2.5，输出层偏高。</figcaption>
+</figure>
+
+这些检查在代码里只需要几行（不需要任何额外工具）：
+
+```python
+loss0 = F.cross_entropy(model(x_batch), y_batch)            # ① 应当 ≈ ln V
+sat = (h.abs() > 0.97).float().mean()                       # ② 某层 tanh 激活的饱和比例
+ratio = [((lr * p.grad.std()) / p.data.std()).log10().item() # ③ 每个参数的 update/data
+         for p in model.parameters() if p.ndim == 2]
+```
+
+三项检查的共同思路是：**在训练真正开始前，先用一两个 batch 验证“应该成立的数字”是否成立**：初始损失是 $$\ln V$$，激活不饱和，`update/data` 约 1e-3。BatchNorm 能让这些检查对初始化的缩放不那么敏感，但代价见[第 11.1 节](#111-四种归一化)。
 
 ## 7. 优化器与学习率
 
@@ -880,6 +1030,15 @@ for s in range(1000):
     opt.step(); sched.step()
 print(max(abs(a - lr_at(s)) for s, a in enumerate(lrs)))   # ~1e-19
 ```
+
+**学习率扫描（LR range test）。** 最大学习率 $$\eta_{\max}$$ 怎么定？一个只需跑一遍的办法：让学习率从很小（如 $$10^{-3}$$）按**指数**增长到很大（如 $$10$$），每步用当前学习率训练一个 batch，记录损失，画“$$\log_{10}\eta$$ 对损失”的曲线。曲线通常有三段：学习率太小时损失几乎不动；进入合适区间后损失明显下降；学习率过大后损失开始震荡，随后爆炸。取损失最低点**稍靠左**（大约低半个到一个数量级）作为 $$\eta_{\max}$$ 的量级，因为扫描时学习率每步在变，最低点已经在发散的边缘，不适合直接拿来长期训练。用对数轴是因为合适的学习率只能确定到数量级，线性网格会把几乎所有点浪费在太大的区间。
+
+<figure>
+<img src="/deep-learning/assets/nn-basics/lr_range_and_bigram.png" alt="学习率扫描与 bigram 等价性两联图">
+<figcaption>(a) 在上一节的小 MLP 上，学习率从 1e-3 指数增长到 10、共 1000 步（图内为英文标签）：损失从 3.30 缓慢下降，降到一半的位置约在 lr = 0.09，最低点 2.86 约在 lr = 0.86，之后迅速发散。绿色区间是下降明显的合适范围，实际取 0.1 到 0.3 的量级。(b) 第 4.2 节的 bigram 计数法与单层神经网络：网络的 NLL 与计数法之差随梯度下降步数线性地下降到 1e-10，概率矩阵的最大误差降到 4e-6；两者的 NLL 都是 3.1768。</figcaption>
+</figure>
+
+训练中也可以用[第 6.3 节](#63-训练前的初始损失检查与训练中诊断)的 `update/data` 交叉验证扫描得到的学习率：选定的学习率下各层 $$r$$ 应在 $$-3$$ 附近，而不是 $$-1$$。
 
 ### 7.3 EMA：参数的滑动平均
 
@@ -1254,6 +1413,41 @@ print(x_rec.shape, ((x_rec - x).norm() / x.norm()))       # 形状恢复成 (1,3
 <figcaption>三种 2 倍上采样作用在 6×6 的全 1 输入上（颜色越深数值越大）。k=3、s=2 的转置卷积出现 1、2、4 交替的棋盘格；k=4、s=2 内部均匀；最近邻放大加 3×3 卷积也均匀，只有边缘因 padding 不同。</figcaption>
 </figure>
 
+### 9.4 一维因果卷积与层级感受野
+
+卷积不止能用于图像。把序列看成 `(B, C, L)`（$$L$$ 是序列长度，$$C$$ 是通道，即每个位置的特征维度），沿 $$L$$ 滑动的一维卷积就是序列上的局部特征提取器。语言模型和音频生成要求**因果**：位置 $$t$$ 的输出不能依赖 $$t$$ 之后的输入。做法是**只在序列左侧补零** $$(k-1)\cdot d$$ 个位置（$$k$$ 是卷积核大小，$$d$$ 是膨胀率），这样输出长度不变，且每个输出只看当前及过去。
+
+想让模型看到很长的上下文时，最直接的做法是把 $$T$$ 个位置的 embedding 展平、拼成一个长向量，送进一个很大的全连接层，参数量随 $$T$$ 线性增长，而且把所有位置一视同仁。**层级结构**（WaveNet 的思路，也是 makemore 第 5 讲的做法）更省：每层只把相邻两个位置合并（核大小 2），或者用**膨胀卷积**（间隔 $$d$$ 取样）。第 $$l$$ 层膨胀率取 $$2^{l-1}$$（1, 2, 4, 8, …）、核大小为 2 时，感受野按
+
+$$
+\text{RF}(L) = 1 + \sum_{l=1}^{L}(k-1)\,2^{l-1} = 2^L
+$$
+
+指数增长：$$L = 4$$ 层就能看到 16 个位置，10 层 1024 个，而参数量只随层数线性增长。与[第 9.2 节](#92-下采样与感受野)堆叠普通卷积感受野只线性增长（$$2L+1$$）相比，差别很明显；这种“一层合并一点”的树状结构，也是后面因果视频模型、音频模型中因果卷积的基础。
+
+```python
+class CausalConv1d(nn.Module):
+    """输入 (B, C, L)；只看当前及过去，输出长度不变。"""
+    def __init__(self, c_in, c_out, k=2, dilation=1):
+        super().__init__()
+        self.pad = (k - 1) * dilation              # 只在左边补零
+        self.conv = nn.Conv1d(c_in, c_out, k, dilation=dilation)
+    def forward(self, x):
+        return self.conv(F.pad(x, (self.pad, 0)))
+
+net = nn.Sequential(*[m for d in (1, 2, 4, 8)
+                      for m in (CausalConv1d(16, 16, 2, d), nn.BatchNorm1d(16), nn.Tanh())])
+x = torch.randn(4, 16, 32).requires_grad_(True)   # (B, C, L)
+net.eval()
+y = net(x)
+y[0, :, 20].sum().backward()                      # 看第 20 个位置的输出依赖哪些输入
+nz = x.grad[0].abs().sum(0).nonzero().flatten()
+print(y.shape, nz.min().item(), nz.max().item(), len(nz))
+# 输出：torch.Size([4, 16, 32]) 5 20 16：只依赖第 5 到 20 个位置，共 2^4 = 16 个
+```
+
+**工程上的经典坑：`nn.BatchNorm1d` 期望输入是 `(B, C, L)`，不是 `(B, L, C)`。** `nn.Embedding` 的输出是 `(B, L, C)`，进卷积前要 `transpose(1, 2)`；如果把 `(B, L, C)` 直接交给 `BatchNorm1d(C)`，它会把第 1 维（这里是 $$L$$）当成通道，通常会报形状不匹配（本例中 `running_mean should contain 32 elements not 16`）；更糟的是当 $$L$$ 恰好等于 $$C$$ 或用 `BatchNorm1d(L)` 时**不会报错**，却是在“每个位置”上、跨样本和通道统计，语义完全错了。训练时最好顺手打印每层输出的形状。
+
 ## 10. 残差连接
 
 **残差连接**（residual connection，也叫 skip connection）是把一个模块的输入直接加到它的输出上。它是训练很深网络的关键，后面所有的 U-Net 和 Transformer 都由带残差连接的模块堆叠而成。本节说明它为什么有效，并用一个小实验对比有无残差和归一化的深层网络。
@@ -1331,6 +1525,20 @@ $$
 </figure>
 
 **BatchNorm 的 train / eval 差异。** 训练时用当前 batch 的统计量，同时维护一份滑动平均的 `running_mean` / `running_var`；`eval()` 后改用滑动平均值。所以 BatchNorm 在 batch 很小时统计量不准，并且训练和推理的行为不一致。极端情况下每个通道只有一个值参与统计（例如 `BatchNorm1d` 的输入是 `(1, C)`），训练模式会直接报错；`BatchNorm2d` 在 $$B = 1$$ 时还能用 $$H \times W$$ 个值统计，可以运行，但统计量只来自一张图。扩散模型的 batch 往往很小、而且每张图的噪声水平不同，混在一起统计没有意义，所以 U-Net 用不依赖 batch 的 GroupNorm（通常 32 组）。
+
+**BatchNorm 的双刃剑。** BatchNorm 让网络对初始化和权重缩放不再敏感：每层的输入都被拉回均值 0、方差 1，即使前面某层的权重大了 10 倍，归一化也会把它抵消，所以大学习率、较随意的初始化也能训练，这是它当年能训练很深网络的原因 [[9]](#ref-9)。但代价同样来自“跨样本统计”：
+
+- 同一个 batch 内的样本被**耦合**起来，一个样本的输出依赖同批的其他样本。这带来一点噪声，起到隐式正则化的作用，但也是训练、推理行为不一致（`running_mean` / `running_var` 与 batch 统计量不同）、batch 太小时不稳定、不同样本之间“互相泄露”的根源；
+- 插入位置要对：线性层、卷积层之后、非线性之前最常见，并且它自带平移 $$\beta$$，前一层的偏置变得多余；
+- 维度要对：`nn.BatchNorm1d` 的输入是 `(B, C)` 或 `(B, C, L)`，序列模型里 `(B, L, C)` 的布局很容易用错（见[第 9.4 节](#94-一维因果卷积与层级感受野)）。
+
+**反向传播的闭式。** BatchNorm 的均值、方差都依赖整个 batch，反向时每个输入 $$x_i$$ 的梯度要把“直接路径”“经过均值的路径”“经过方差的路径”三项合并。对一个特征，设 batch 大小为 $$m$$，$$\hat x_i$$ 是标准化后的值，$$\partial\mathcal{L}/\partial\hat x_i$$ 简记为 $$g_i$$（再乘上 $$\gamma$$ 即得），则
+
+$$
+\frac{\partial \mathcal{L}}{\partial x_i} = \frac{1}{m\sqrt{\sigma^2+\epsilon}}\Big(m\,g_i - \sum_j g_j - \hat x_i\sum_j g_j\hat x_j\Big).
+$$
+
+括号里三项分别对应直接路径、减去均值带来的修正、除以标准差带来的修正。结果是一个只需两个求和（$$\sum g_j$$、$$\sum g_j\hat x_j$$）的简洁形式，不需要把均值、方差的计算图一步步展开。它还说明了一个有意思的性质：括号内对 $$i$$ 求和为 0，所以 BatchNorm 的反向梯度在 batch 内的和恒为 0，与前向“去均值”呼应。
 
 **RMSNorm** 去掉了减均值这一步，只除以均方根（root mean square；它的动机、数值细节和在 Llama 里的实现见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rmsnorm)）：
 
@@ -1486,6 +1694,10 @@ $$
 其中 $$i \in \{0, \dots, V-1\}$$ 是输入的 id，$$V$$ 是 id 的总数（例如词表大小），$$D$$ 是向量维度；$$W \in \mathbb{R}^{V \times D}$$ 是可学习的嵌入表；$$\text{onehot}(i)$$ 是长度为 $$V$$、第 $$i$$ 位为 1 的向量；$$W_{i,:}$$ 表示 $$W$$ 的第 $$i$$ 行。一个 one-hot 向量乘矩阵，结果就是把那一行挑出来。
 
 文本的 token、扩散模型的类别标签都先经过 Embedding 变成向量。
+
+**为什么查表和 one-hot 乘矩阵是同一件事，以及它为什么能“学到几何”。** 这与[第 4.2 节](#42-交叉熵与-one-hot)的 bigram 单层网络是同一个观察：one-hot 输入的 $$x^\top W$$ 就是挑出 $$W$$ 的一行，所以 $$W$$ 的第 $$i$$ 行既可以看成“id 为 $$i$$ 的向量”，也可以看成“输入为 $$i$$ 时的权重”。反向传播时，只有被查到的那几行拿到梯度（one-hot 为 0 的位置乘出来的梯度为 0），所以一次更新只改动 batch 里出现过的 id；而且频繁出现的 id 更新得更多。
+
+训练目标会让**上下文相似的 id 得到相似的向量**：如果两个字符经常出现在相似的前后文里（比如元音 a、e、i、o、u），为了让后面的预测损失更小，网络会把它们放在 embedding 空间里相近的位置，因为下游层对相近的输入给出相近的输出。Karpathy 在字符级模型里把 embedding 降到二维画图，元音、辅音、句点等符号会自然聚成几簇；词向量里“语义相近的词靠得近”也是同样的原因 [[14]](#ref-14)。这种几何结构不是人为规定的，而是“预测下一个符号”的训练目标逼出来的，也是后面 Transformer 里 token embedding 能迁移的基础。
 
 ```python
 # ---------- NumPy ----------
@@ -1699,15 +1911,17 @@ print("ok")
 | 二分类损失 | sigmoid + BCE | `F.binary_cross_entropy_with_logits` |
 | 反向传播 | 链式法则；softmax + 交叉熵的梯度是 $$p - \text{onehot}(y)$$；用有限差分检查 | `loss.backward()`、`opt.zero_grad()` |
 | 初始化 | 保持各层方差；新分支最后一层置零 | 默认即 Kaiming；`nn.init.zeros_` |
+| 训练诊断 | 初始损失应为 $$\ln V$$；看激活饱和比例；各层 `update/data` ≈ 1e-3 | `F.cross_entropy` 的第 0 步值；`p.grad.std() / p.data.std()` |
 | 优化器 | AdamW：自适应步长 + 解耦 weight decay | `torch.optim.AdamW` |
-| 学习率 | warmup + 余弦 | `LambdaLR` |
+| 学习率 | warmup + 余弦；用指数增长的学习率扫描定量级 | `LambdaLR` |
 | EMA | 参数滑动平均，扩散模型用它采样 | 见[第 7.3 节](#73-ema参数的滑动平均) |
 | 过拟合 | 训练误差低、验证误差高；正则化强度在验证集上挑 | 划分训练集 / 验证集 |
 | 正则化 | L2（= SGD 的 weight decay）、L1、dropout、数据增强、早停 | `weight_decay=`、`nn.Dropout`；`model.eval()` 关闭 dropout |
 | 卷积 | 局部连接 + 权重共享；尺寸公式 | `nn.Conv2d` |
 | 转置卷积 | 卷积矩阵的转置，不是逆；注意棋盘格 | `nn.ConvTranspose2d(k=4, s=2, p=1)` 或插值 + 卷积 |
 | 残差 | $$y = x + F(x)$$，梯度有恒等通路 | 写在 `forward` 里 |
-| 归一化 | BN 跨 batch；LN / GN / RMSNorm 不依赖 batch | `nn.GroupNorm`、`nn.LayerNorm`、`nn.RMSNorm` |
+| 序列卷积 | 因果卷积只在左侧补零；膨胀卷积感受野 $$2^L$$ | `nn.Conv1d` + `F.pad`；`BatchNorm1d` 要 `(B, C, L)` |
+| 归一化 | BN 跨 batch 且耦合样本；LN / GN / RMSNorm 不依赖 batch | `nn.GroupNorm`、`nn.LayerNorm`、`nn.RMSNorm` |
 | U-Net | 编码器 + 解码器 + 跨层拼接 | `torch.cat([h, skip], dim=1)` |
 | Embedding | one-hot 乘矩阵 = 查表 | `nn.Embedding` |
 
@@ -1725,6 +1939,8 @@ print("ok")
 10. 残差连接为什么能让深层网络的梯度传回去？32 层的残差网络不加归一化时初始损失为什么很大？
 11. BatchNorm 和 GroupNorm 分别在哪些维度上统计均值和方差？扩散模型的 U-Net 为什么用 GroupNorm？
 12. 普通 AutoEncoder 和 PCA 是什么关系？它为什么不能直接用来生成？
+13. 一个 27 类的分类网络刚初始化时，第 0 步的交叉熵应该是多少？如果看到 15，最可能是什么问题？怎么修？
+14. `log10(lr * grad.std() / data.std())` 在训练中通常应该在多少附近？某一层比其他层高一个数量级说明什么？
 
 <details markdown="1">
 <summary>参考答案</summary>
@@ -1741,6 +1957,8 @@ print("ok")
 10. 残差块的雅可比是 $$I + \partial F/\partial x$$，恒等项让梯度能原样传回前面的层。不加归一化时每层的输出都直接加到主干上，32 层叠加后数值越来越大，logits 很大，初始损失约 150（第 10 节）。
 11. BatchNorm 对每个通道跨 $$B, H, W$$ 统计；GroupNorm 对每个样本的每组通道跨 $$C/G, H, W$$ 统计，不依赖 batch。扩散模型的 batch 往往很小，而且每张图的噪声水平不同，混在一起统计没有意义（第 11.1 节）。
 12. 编码器、解码器都是线性层、损失是 MSE 时，最优解张成的子空间就是 PCA 的前 $$k$$ 个主成分。它不约束 latent 的分布，随便取一个 $$z$$ 解码出来往往不是合理的图像（第 12.1 节）。
+13. $$\ln 27 \approx 3.30$$。看到 15 说明初始 logits 极端，通常是输出层权重太大，网络一开始“自信地乱猜”，前几百步在把 logits 压回 0，损失曲线呈曲棍球杆形；把输出层权重乘 0.1 或 0.01、偏置置 0 即可（第 6.3 节）。
+14. 约 $$-3$$，即每步更新约为参数的千分之一。明显更低说明学习率偏小；明显更高（如 $$-1$$）说明偏大。某一层比其他层高或低一个数量级，说明该层的初始化缩放与其他层不一致，学习节奏不同步（第 6.3 节）。
 
 </details>
 
@@ -1752,9 +1970,12 @@ print("ok")
 - 梯度默认累加，每步要清零；`model.eval()` 和 `torch.no_grad()` 是两件不同的事。
 - 正则化（regularization）防止过拟合，和归一化（normalization）是两回事；L2 正则在 SGD 下等价于 weight decay；dropout 训练时随机置零并放大 $$1/(1-p)$$，推理时什么都不做。
 - 初始化要保持各层激活值的方差；在已训练的网络上加新分支时，把分支的最后一层初始化为 0。
+- 训练前先做三件事：检查第 0 步损失是否 ≈ $$\ln V$$（太大就缩小输出层）；检查 tanh 激活是否饱和；检查各层 `log10(update/data)` 是否在 $$-3$$ 附近且各层一致。学习率先用指数增长的扫描定数量级。
+- bigram 计数表和“one-hot + 线性层 + softmax + 交叉熵”是同一个模型；交叉熵的 logits 梯度 $$p - y$$ 行和为 0；Embedding 查表就是 one-hot 乘矩阵。
+- 序列上的因果卷积只在左侧补零，膨胀卷积使感受野按 $$2^L$$ 增长；`BatchNorm1d` 的输入是 `(B, C, L)`。
 - AdamW 把 weight decay 从梯度里解耦出来；warmup + 余弦是最常用的学习率调度；扩散模型用 EMA 权重采样。
 - 转置卷积是卷积矩阵的转置，只恢复形状；kernel 不能被 stride 整除时会产生棋盘格，可改用 $$k = 4, s = 2$$ 或“插值 + 卷积”。
 - 残差连接给梯度一条恒等通路，归一化控制每层的数值尺度，两者配合才能稳定训练很深的网络。
-- BatchNorm 依赖 batch 统计量，扩散模型的 U-Net 用 GroupNorm，Transformer 用 LayerNorm 或 RMSNorm；条件归一化（adaLN 等）让条件通过 scale 和 shift 控制每一层。
+- BatchNorm 依赖 batch 统计量，会耦合同一 batch 的样本，扩散模型的 U-Net 用 GroupNorm，Transformer 用 LayerNorm 或 RMSNorm；条件归一化（adaLN 等）让条件通过 scale 和 shift 控制每一层。
 - U-Net = 编码器 + 解码器 + 同分辨率的跨层拼接，是扩散模型的经典主干。
 - 易错点：`F.cross_entropy` 传 logits 而不是概率；忘记 `zero_grad()` 梯度会跨步累加；推理时忘记 `model.eval()`，dropout 仍在随机丢弃；PyTorch 的动量 SGD 是带衰减的累加，不是滑动平均。
