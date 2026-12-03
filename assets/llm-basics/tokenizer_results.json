@@ -1,0 +1,121 @@
+{
+ "categories": {
+  "English prose": {
+   "bytes": 1754,
+   "tokens_gpt2_style": 330,
+   "tokens_gpt4_style": 330,
+   "bpt_gpt2_style": 5.315151515151515,
+   "bpt_gpt4_style": 5.315151515151515
+  },
+  "Chinese text": {
+   "bytes": 2052,
+   "tokens_gpt2_style": 535,
+   "tokens_gpt4_style": 547,
+   "bpt_gpt2_style": 3.8355140186915886,
+   "bpt_gpt4_style": 3.7513711151736744
+  },
+  "Python (4-space indent)": {
+   "bytes": 2226,
+   "tokens_gpt2_style": 1098,
+   "tokens_gpt4_style": 535,
+   "bpt_gpt2_style": 2.0273224043715845,
+   "bpt_gpt4_style": 4.160747663551402
+  },
+  "JSON": {
+   "bytes": 3050,
+   "tokens_gpt2_style": 2106,
+   "tokens_gpt4_style": 881,
+   "bpt_gpt2_style": 1.4482431149097816,
+   "bpt_gpt4_style": 3.4619750283768447
+  },
+  "YAML": {
+   "bytes": 1464,
+   "tokens_gpt2_style": 699,
+   "tokens_gpt4_style": 643,
+   "bpt_gpt2_style": 2.0944206008583692,
+   "bpt_gpt4_style": 2.276827371695179
+  }
+ },
+ "vocab_curve": {
+  "gpt2_style": [
+   1.0,
+   1.4746994688286272,
+   1.718241042345277,
+   1.9185306419348973,
+   2.099920382165605,
+   2.21081307627829
+  ],
+  "gpt4_style": [
+   1.0,
+   1.9479320531757756,
+   2.429755872869645,
+   2.8521221951878886,
+   3.2703037817730936,
+   3.590878148400272
+  ]
+ },
+ "yaml_saving_tokens_gpt2_style": 0.6680911680911681,
+ "yaml_saving_tokens_gpt4_style": 0.2701475595913735,
+ "indent_pieces": {
+  "gpt2_style": [
+   "\n",
+   " ",
+   " ",
+   " ",
+   " ",
+   " ",
+   " ",
+   " ",
+   " return",
+   " ",
+   "x"
+  ],
+  "gpt4_style": [
+   "\n",
+   "       ",
+   " return",
+   " ",
+   "x"
+  ]
+ },
+ "digits": {
+  "2024": {
+   "gpt2_pat": [
+    " 2024"
+   ],
+   "gpt4_pat": [
+    " ",
+    "202",
+    "4"
+   ]
+  },
+  "2025": {
+   "gpt2_pat": [
+    " 2025"
+   ],
+   "gpt4_pat": [
+    " ",
+    "202",
+    "5"
+   ]
+  },
+  "20251": {
+   "gpt2_pat": [
+    " 20251"
+   ],
+   "gpt4_pat": [
+    " ",
+    "202",
+    "51"
+   ]
+  }
+ },
+ "vocab_sizes": [
+  256,
+  384,
+  512,
+  640,
+  768,
+  1024
+ ]
+}

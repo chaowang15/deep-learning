@@ -40,6 +40,7 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 - <a id="ref-5"></a>**[5] 用 C / CUDA 实现（llm.c）**：Andrej Karpathy. [llm.c](https://github.com/karpathy/llm.c)。不依赖 PyTorch，手写前向和反向；在 8 张 A100 上约 90 分钟复现 124M。
 - <a id="ref-6"></a>**[6] 图解**：Jay Alammar. [The Illustrated GPT-2](https://jalammar.github.io/illustrated-gpt2/)。写得很清楚的图解博客。
 - <a id="ref-7"></a>**[7] 训练数据（FineWeb-Edu）**：Guilherme Penedo et al. *The FineWeb Datasets: Decanting the Web for the Finest Text Data at Scale*. NeurIPS 2024 Datasets and Benchmarks. [arXiv:2406.17557](https://arxiv.org/abs/2406.17557)，[数据集](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu)
+- <a id="ref-8"></a>**[8] 从零讲起的视频课程（Neural Networks: Zero to Hero）**：Andrej Karpathy. [karpathy/nn-zero-to-hero](https://github.com/karpathy/nn-zero-to-hero)。其中 *Let's build GPT* 一讲从“下三角平均”一步步推出自注意力，第 4 节开头的三步直觉就是沿用这条思路。
 
 ## 0. 全文路线
 
@@ -184,6 +185,26 @@ $$
 整个网络只有在注意力内部、MLP 中间层和最后的 logits（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）处改变形状，其余都在宽度 768 的**残差流**（residual stream）上做加法。
 
 ## 4. 因果自注意力
+
+**先看三步直觉**（思路来自 Karpathy 的 *Let's build GPT* [[8]](#ref-8)）。自注意力可以从一个最朴素的想法一步步长出来：每个位置想要“过去所有 token 的某种汇总”。最简单的汇总是**等权平均**；然后把“平均”换成可以调整的权重；最后让权重由数据本身决定。三步只差几行代码（`x` 是 `[T, d]` 的输入）：
+
+```python
+tril = torch.tril(torch.ones(T, T))                       # 下三角：位置 i 只能看 j <= i
+
+# ① 固定的等权平均：每个位置对过去（含自己）取平均
+w = tril / tril.sum(1, keepdim=True)                      # 每行和为 1
+y = w @ x
+
+# ② 换成 softmax：先给每对位置一个“亲和度”（这里全是 0），未来位置填 -inf
+w = torch.zeros(T, T).masked_fill(tril == 0, float("-inf")).softmax(-1)   # 结果和 ① 完全相同
+y = w @ x
+
+# ③ 让亲和度由数据决定：query 和 key 的点积（除以 sqrt(d_k) 防止 softmax 饱和）
+w = (q @ k.transpose(-2, -1) / d_k ** 0.5).masked_fill(tril == 0, float("-inf")).softmax(-1)
+y = w @ v                                                 # 对 value 加权，而不是直接对 x
+```
+
+①到②没有改变结果，只是把“权重”从写死的 $$1/n$$ 变成了 softmax 的输出，这样才可以引入可学习的亲和度；②到③把 0 换成 $$q_i \cdot k_j / \sqrt{d_k}$$：每个 token 发出一个 query（“我在找什么”），每个 token 也有一个 key（“我有什么”），点积越大，权重越高。所以**自注意力就是数据驱动的加权历史平均**；`-inf` 加 softmax 的掩码保证了每一行只在过去的位置上归一化，这正是下面 `CausalSelfAttention` 里 `is_causal=True` 的含义。
 
 #### 最小例子：因果注意力
 

@@ -2,9 +2,9 @@
 date: 2026-11-28 20:31:00 -0800
 tags: [Transformer, GPT, Sampling, LLM]
 keywords: >-
-  large language model, language modeling, next-token prediction, chain rule, cross-entropy, perplexity, bits per character, tokenization, BPE, byte-level BPE, GPT-2 regex, decoder-only Transformer, causal mask, pre-LN, weight tying, parameter count, FLOPs, 6ND, greedy decoding, beam search, temperature, top-k, top-p, nucleus sampling, scaling laws, Chinchilla, in-context learning, SFT, RLHF, reward model, PPO, DPO, n-gram.
+  large language model, language modeling, next-token prediction, chain rule, cross-entropy, perplexity, bits per character, tokenization, BPE, byte-level BPE, UTF-8, GPT-2 regex, cl100k_base, special tokens, SentencePiece, SolidGoldMagikarp, minbpe, decoder-only Transformer, causal mask, pre-LN, weight tying, parameter count, FLOPs, 6ND, greedy decoding, beam search, temperature, top-k, top-p, nucleus sampling, scaling laws, Chinchilla, in-context learning, SFT, RLHF, reward model, PPO, DPO, n-gram.
 summary: >-
-  LLM（大语言模型）的基础：语言模型为什么就是"预测下一个 token"，交叉熵和困惑度怎样衡量它；BPE 分词怎样把文本切成 token（附从零实现）；decoder-only Transformer 的因果掩码、结构、参数量和计算量；温度、top-k、top-p 等解码策略；scaling law 和 Chinchilla 的"每个参数约 20 个 token"；以及从预训练模型到对话助手的 SFT、RLHF 和 DPO。附 Tiny Shakespeare 上的 BPE 和 n-gram 语言模型小实验。
+  LLM（大语言模型）的基础：语言模型为什么就是"预测下一个 token"，交叉熵和困惑度怎样衡量它；BPE 分词怎样把文本切成 token（附从零实现），包括 UTF-8 字节、GPT-2 与 GPT-4 的预切分正则、特殊 token 与防注入、SentencePiece 的差异，以及分词带来的 7 种 LLM“怪病”；decoder-only Transformer 的因果掩码、结构、参数量和计算量；温度、top-k、top-p 等解码策略；scaling law 和 Chinchilla 的"每个参数约 20 个 token"；以及从预训练模型到对话助手的 SFT、RLHF 和 DPO。附 Tiny Shakespeare 上的 BPE 和 n-gram 语言模型小实验。
 layout: note
 title: "LLM 基础：从预测下一个 token 到对话助手"
 description: "LLM fundamentals: next-token prediction, cross-entropy and perplexity, BPE tokenization from scratch, decoder-only Transformers with causal masks, parameter and FLOP counts, decoding strategies, scaling laws, and post-training with SFT, RLHF and DPO."
@@ -28,7 +28,7 @@ ChatGPT、Claude、Llama 这些 LLM（large language model，大语言模型）�
 
 ## 参考资料
 
-本文主要参考 GPT-2 [[1]](#ref-1)、GPT-3 [[2]](#ref-2) 两篇论文，分词参考 BPE [[3]](#ref-3)，模型规模参考 Chinchilla [[4]](#ref-4)，后训练参考 InstructGPT [[5]](#ref-5)；正文中用 [n] 标注具体出处，其他论文在用到的地方直接给出链接。
+本文主要参考 GPT-2 [[1]](#ref-1)、GPT-3 [[2]](#ref-2) 两篇论文，分词参考 BPE [[3]](#ref-3) 以及 Karpathy 的 minbpe [[8]](#ref-8) 和视频课程 [[7]](#ref-7)，模型规模参考 Chinchilla [[4]](#ref-4)，后训练参考 InstructGPT [[5]](#ref-5)；正文中用 [n] 标注具体出处，其他论文在用到的地方直接给出链接。
 
 - <a id="ref-1"></a>**[1] 主论文（GPT-2）**：Alec Radford, Jeffrey Wu, Rewon Child, David Luan, Dario Amodei, Ilya Sutskever. *Language Models are Unsupervised Multitask Learners*. OpenAI, 2019. [PDF](https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf)
 - <a id="ref-2"></a>**[2] 规模带来的能力（GPT-3）**：Tom B. Brown et al. *Language Models are Few-Shot Learners*. NeurIPS 2020. [arXiv:2005.14165](https://arxiv.org/abs/2005.14165)
@@ -36,6 +36,8 @@ ChatGPT、Claude、Llama 这些 LLM（large language model，大语言模型）�
 - <a id="ref-4"></a>**[4] 模型和数据该多大（Chinchilla）**：Jordan Hoffmann et al. *Training Compute-Optimal Large Language Models*. NeurIPS 2022. [arXiv:2203.15556](https://arxiv.org/abs/2203.15556)
 - <a id="ref-5"></a>**[5] 从语言模型到助手（InstructGPT）**：Long Ouyang et al. *Training language models to follow instructions with human feedback*. NeurIPS 2022. [arXiv:2203.02155](https://arxiv.org/abs/2203.02155)
 - <a id="ref-6"></a>**[6] 写得很清楚的教程和代码**：Andrej Karpathy 的 [minbpe](https://github.com/karpathy/minbpe)（BPE 分词）、[nanoGPT](https://github.com/karpathy/nanoGPT) 和 [build-nanogpt](https://github.com/karpathy/build-nanogpt)（GPT-2 复现），以及配套的视频课程 *Neural Networks: Zero to Hero*。
+- <a id="ref-7"></a>**[7] 视频课程（Neural Networks: Zero to Hero）**：Andrej Karpathy. [karpathy/nn-zero-to-hero](https://github.com/karpathy/nn-zero-to-hero)。本文第 3.2 节的“计数 bigram 等价于单层网络”来自 makemore 的前两讲，第 4 节的分词和各种“怪病”来自 *Let's build the GPT Tokenizer*。
+- <a id="ref-8"></a>**[8] 分词器实现（minbpe）**：Andrej Karpathy. [karpathy/minbpe](https://github.com/karpathy/minbpe)。约 300 行的 BasicTokenizer、RegexTokenizer（GPT-2 / GPT-4 预切分、特殊 token）和 GPT4Tokenizer（与 tiktoken 对齐）。
 
 ## 0. 全文路线
 
@@ -43,13 +45,13 @@ ChatGPT、Claude、Llama 这些 LLM（large language model，大语言模型）�
 |---|---|---|
 | 1 | 背景 | 从“预测下一个 token”出发的导读：语言模型是什么，n-gram 为什么不够，全文怎样展开 |
 | 2 | 符号约定 | |
-| 3 | 语言模型 | 训练目标就是每个位置预测下一个 token 的交叉熵；一次前向同时算 $$T$$ 个位置 |
-| 4 | 分词 | BPE 反复合并最频繁的相邻对；GPT-2 用字节级 BPE，词表 50257 |
+| 3 | 语言模型 | 训练目标就是每个位置预测下一个 token 的交叉熵；一次前向同时算 $$T$$ 个位置；计数 bigram 等价于单层网络 |
+| 4 | 分词 | BPE 反复合并最频繁的相邻对；UTF-8 字节与 GPT-2 / GPT-4 预切分；7 种分词“怪病”；特殊 token、词表扩展、SentencePiece |
 | 5 | decoder-only Transformer | 因果掩码；pre-LN block；参数量约 $$12Ld^2$$，训练计算量约 $$6ND$$ |
 | 6 | 生成 | 贪心、beam search、温度、top-k、top-p |
 | 7 | Scaling law | 损失随参数量、数据量、计算量按幂律下降；算力最优约每参数 20 个 token |
 | 8 | 从预训练到助手 | 上下文学习；SFT；RLHF（奖励模型 + PPO）；DPO |
-| 9 | 实验 | Tiny Shakespeare 上的 BPE 和 n-gram |
+| 9 | 实验 | Tiny Shakespeare 上的 BPE 和 n-gram（分词效率对比图见第 4.4 节） |
 | 10–12 | 总结、自检、要点回顾 | |
 
 ### 前置知识
@@ -219,6 +221,18 @@ print("".join(chars[i] for i in x))
 
 损失远低于均匀分布的 $$\ln V$$，生成的文本有局部的样子，但没有长程结构。把“查表”换成以整个前文为输入的 Transformer，就是 GPT。
 
+在这之前，值得先看清一件事：**这张“计数查表”的 bigram，和一个单层神经网络在数学上是同一个模型**。把前一个字符写成 one-hot 向量 $$e_a$$，乘一个 $$V \times V$$ 的权重矩阵 $$W$$（结果恰好是 $$W$$ 的第 $$a$$ 行，所以 one-hot 乘矩阵就是查表），再过 softmax，就得到下一个字符的分布；用 [式 (2)](#eq-2) 的交叉熵做梯度下降：
+
+```python
+W = torch.zeros(V, V, requires_grad=True)
+logits = F.one_hot(x, V).float() @ W                  # 等价于 W[x]：查第 x 行
+loss = F.cross_entropy(logits, y) + lam * (W ** 2).mean()   # 交叉熵 + L2 正则
+```
+
+不加正则时，最大似然的最优解就是“计数后归一化”的那张概率表（$$W$$ 的每一行是对数概率）。加上 L2 正则后，$$W$$ 被拉向 0，而全零的 logits 经过 softmax 正好是均匀分布，所以**正则化强度 $$\lambda$$ 的作用就是把每一行往均匀分布收缩**。这和上面代码里“每个格子先加 1”的平滑是同一种思想：平滑计数把少数几次观察到的频率和均匀分布混合，$$\lambda$$ 越大就越接近均匀。区别只在优化方式：计数是一步闭式解，神经网络是梯度下降。
+
+两者的差别在上下文变长时才显现。看前 $$n-1$$ 个 token 的查表需要 $$V^{n-1}$$ 行，$$V = 50257$$ 时，两个 token 的上下文就有约 $$2.5 \times 10^9$$ 行，而且大部分组合在训练集里一次也没出现过（[第 9.2 节](#92-n-gram-语言模型)的实验会看到过拟合有多快）。神经网络的做法是把每个 token 先映射成一个 $$d$$ 维的 embedding，再拼接或混合后输出 logits，参数量只随 $$n$$ 线性增长，而且相似的上下文共享同一组参数。这就是从 n-gram 走向神经网络、最终走向 Transformer 的出发点。
+
 ### 3.3 并行训练：一次前向算 $$T$$ 个损失
 
 **Teacher forcing。** 训练时，模型预测第 $$t$$ 个 token 用的前文 $$x_{<t}$$ 是训练文本里的**真实** token，而不是模型自己前几步生成的 token，好比老师在旁边把每一步的正确答案递给学生，这种做法叫 teacher forcing。它的好处是每个位置的输入都是确定的，不必等前一步生成完，各个位置可以独立地算损失；代价是训练和生成不完全一致：生成时前文来自模型自己，一旦前面某步出错，模型面对的是训练时没见过的前文，错误可能越积越多（这称为 exposure bias）。实践中，模型足够大、数据足够多时这个问题并不严重，所以 LLM 的预训练都用 teacher forcing。
@@ -322,20 +336,126 @@ print(re.findall(GPT2_PAT, "Hello world, it's 2024!"))
 
 注意空格是**跟在后面的词一起**的：`" world"` 是一个片段，所以 `"world"` 和 `" world"` 是两个不同的 token。
 
+#### 为什么在 UTF-8 字节上，而不是 Unicode 码点上
+
+直接以 Unicode 码点为最小单位看起来更自然，但有两个麻烦：Unicode 已有 15 万个以上的码点并且还在增加，基础词表就大得离谱，大部分码点在语料里极其罕见，对应的 embedding 几乎学不到东西；而且新字符（新 emoji）出现时词表要改。UTF-8 把每个码点编码成 1–4 个字节：
+
+```python
+for s in ["a", "é", "中", "😀"]:
+    print(s, list(s.encode("utf-8")))
+# a [97]   é [195, 169]   中 [228, 184, 173]   😀 [240, 159, 152, 128]
+```
+
+英文字母 1 个字节，常见汉字 3 个字节，emoji 4 个字节。基础词表固定是 256，任何文本都能表示；常见的多字节序列（比如一个汉字的 3 个字节）再由 BPE 合并成一个 token。代价是**模型可能生成不合法的字节序列**（比如只有半个汉字），所以解码时要写 `bytes.decode("utf-8", errors="replace")`：遇到残缺的字节就替换成 `�`（U+FFFD），而不是让整个程序崩溃。
+
+#### GPT-2 和 GPT-4 的预切分正则
+
+GPT-4 用的 `cl100k_base` 分词器依然是“正则预切分 + 字节级 BPE”，只是正则被改了三处，每一处都对应一个工程教训：
+
+```python
+GPT2_PAT = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
+GPT4_PAT = r"""'(?i:[sdmt]|ll|ve|re)|[^\r\n\p{L}\p{N}]?+\p{L}+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]++[\r\n]*|\s*[\r\n]|\s+(?!\S)|\s+"""
+```
+
+1. **缩写大小写不敏感**：`(?i:[sdmt]|ll|ve|re)`。GPT-2 的 `'s` 只认小写，`HOW'S` 会被切成 `HOW`、`'`、`S`，和 `how's` 的切法完全不同。
+2. **数字最多 1–3 位一组**：`\p{N}{1,3}`。GPT-2 的 `\p{N}+` 把一串连续数字整体当成一个片段，BPE 对这个片段怎么合并取决于训练集里是否见过它，于是 `2024` 和 `2025` 可能被切得完全不一样。限制在 3 位以内之后，`" 2024"` 固定切成 `" "`、`"202"`、`"4"`，`" 2025"` 是 `" "`、`"202"`、`"5"`，同样的数位总是以相似的方式出现，也不会再有一整串长数字被当成一个怪 token。
+3. **连续空白整体处理**：`\s*[\r\n]` 把“尾随空白 + 换行”合成一个片段，`\s+(?!\S)` 则让一段缩进空白整体成为一个片段。这本身还不足以让缩进变便宜；还需要训练 tokenizer 的语料里有足够多的代码，BPE 才会学出“4 个空格”“8 个空格”这样的 token。GPT-2 的词表在这两点上都吃了亏，一段 Python 缩进会被拆成很多个单空格 token（[第 4.4 节](#44-分词带来的现象)会量化这个差距）。
+
+用本节的 BPE 实现，可以在同一份语料上分别训练两种预切分，并对比同样的缩进代码：
+
+```python
+# 8 个空格缩进的 "return x"（词表大小 1024，同一份语料训练）
+# GPT-2 风格：['\n', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' return', ' ', 'x']   -> 11 个 token
+# GPT-4 风格：['\n', '       ', ' return', ' ', 'x']                           -> 5 个 token
+```
+
 ### 4.4 分词带来的现象
 
-分词不是无关紧要的预处理。很多 LLM 的“怪”行为直接来自分词：
+分词不是无关紧要的预处理。很多 LLM 的“怪”行为直接来自分词。下面 7 种最经典：
 
-- **数单词里的字母**：“strawberry” 可能被切成 `str`、`aw`、`berry` 三个 token，模型看到的是三个编号而不是十个字母，所以数 r 的个数很困难。
-- **算术**：数字被切成长短不一的片段（`2024` 可能是一个 token，`2025` 是两个），模型很难学会逐位运算。较新的分词器把数字按单个数字或三位一组切分。
-- **非英语更贵**：词表主要从英语语料学来，同样的意思用中文或其他语言表达，token 数可能是英语的两三倍，上下文更快用完、推理更贵。
-- **空格敏感**：`"Hello"` 和 `" Hello"` 是不同的 token；提示词末尾多一个空格，可能让模型的续写明显变差。
+- **数单词里的字母**：“strawberry” 可能被切成 `str`、`aw`、`berry` 三个 token，模型看到的是三个编号而不是十个字母，所以数 r 的个数很困难。拼写、倒序输出单词、反转字符串这类“字符级”任务都是同一个原因。
+- **算术**：数字被切成长短不一的片段（`2024` 可能是一个 token，`2025` 是两个），模型很难学会逐位运算。较新的分词器把数字按三位一组切分（[第 4.3 节](#43-字节级-bpe-和-gpt-2-的预切分)），但进位仍然要跨 token 完成。
+- **非英语更贵**：词表主要从英语语料学来，同样的意思用中文或其他语言表达，token 数可能是英语的两三倍，上下文更快用完、推理更贵。极端情况下一个汉字的 3 个字节就是 3 个 token。
+- **空格敏感**：`"Hello"` 和 `" Hello"` 是不同的 token；提示词末尾多一个空格，可能让模型的续写明显变差，因为模型在训练时几乎总是看到“空格和下一个词粘在一起”的 token，单独的结尾空格是一个罕见的分布外输入。
+- **Python 缩进和结构化格式的效率**：缩进空白、引号、花括号、逗号都要占 token。GPT-2 的词表里没有学到多空格 token，一段 4 空格缩进的 Python 代码里，缩进被拆成很多个单空格 token，既浪费上下文，也让模型更难学好代码；GPT-4 的分词器在含大量代码的语料上训练，缩进空白被合并成少数几个 token，写代码的效率大为改善。同样的道理也适用于数据格式：同一批记录写成 YAML 往往比 JSON 省下可观的 token，因为 JSON 里每个键都要加引号、每个值之间有逗号和花括号。
+- **“幽灵词”（SolidGoldMagikarp）**：2023 年有人发现，向 GPT 系列输入 ` SolidGoldMagikarp` 这样的字符串会触发胡言乱语、拒答甚至答非所问。原因是训练 tokenizer 的语料和训练 LLM 的语料不是同一份：前者包含大量 Reddit 用户名（这个词来自一个计数论坛的用户名），频率够高，于是被合并成独立的 token；但后者经过清洗，这些词几乎没出现过。于是这个 token 的 embedding 在整个训练中**几乎从未收到梯度**，停留在随机初始化附近；输入它时，模型看到的是一个从未见过的“噪声向量”，行为不可预期。教训是：tokenizer 的训练数据最好和模型的训练数据一致，并且要检查词表里是否有从未被训练过的 token。
+- **为什么大家一直想干掉 tokenizer**：以上问题都源于“先切分、再建模”这个多出来的阶段，所以研究界不断尝试直接以字节为输入的模型（如 MegaByte、Byte Latent Transformer）。但直接按字节处理，序列长度会变成原来的 3–4 倍，而注意力的计算量随长度平方增长，也就是 $$3^2$$ 到 $$4^2$$，即 9–16 倍。目前主流的 LLM 仍然保留 tokenizer，把它当作一个必要的“压缩层”。
+
+为了把前面几点量化，下面用本节的 BPE 实现做一个小实验。在同一份混合语料（英文、中文、Python、JSON/YAML）上用 1024 的词表分别训练两个 tokenizer：一个是“GPT-2 风格”（GPT-2 的正则，且空白字符不合并，模拟没学到缩进 token 的词表），一个是“GPT-4 风格”（上面的 `GPT4_PAT`，整段空白是一个片段，数字三位一组），再在一份留出的文本上比较压缩率（每 token 平均的字节数，越高越好）：
+
+![同一份语料上，GPT-2 风格与 GPT-4 风格预切分的压缩率对比；词表大小对压缩率的影响](/deep-learning/assets/llm-basics/tokenizer_efficiency.png)
+
+*图：(a) 不同类型文本的压缩率（字节 / token）。英文基本持平；Python 缩进代码从约 2.0 提高到约 4.2，JSON 从约 1.5 提高到约 3.5，差距几乎全部来自空白的处理；（实验语料是程序生成的合成数据，绝对数值只用来比较两种预切分的相对差别，不代表真实 tokenizer 的数值）。(b) 随词表增大（256 个字节 + 合并次数），压缩率先快后慢地提高，GPT-4 风格始终更高。*
+
+几个具体数字（词表 1024，留出文本）：4 空格缩进的 Python 代码 2226 字节，GPT-2 风格 1098 个 token，GPT-4 风格 535 个，**少了约一半**；同一批记录写成 JSON 是 2106（GPT-2 风格）和 881（GPT-4 风格）个 token，写成 YAML 是 699 和 643 个，**YAML 比 JSON 在 GPT-2 风格下省 67%，在 GPT-4 风格下仍省 27%**。英文散文两者都是 330 个 token，中文也几乎一样，说明预切分的差别主要体现在空白和数字上，而语言之间的成本差距来自训练语料里各语言的占比，这份合成语料没法体现这一点。
 
 > **易错点**
 >
 > 1. **编码要按合并的顺序，而不是贪心地找最长的 token。** 训练时先学的合并在编码时也要先用，否则同一段文本可能得到和训练时不同的切分。
 > 2. **解码要先拼字节，再整体解码 UTF-8。** 一个汉字是 3 个字节，可能被切到两个 token 里；单独解码某一个 token 会得到半个字符。
-> 3. **特殊 token 不参与 BPE。** `<|endoftext|>` 这样的 token 要在预切分之前单独识别，否则用户输入里的同样字符串会被当成控制符号。
+> 3. **特殊 token 不参与 BPE。** `<|endoftext|>` 这样的 token 要在预切分之前单独识别，否则用户输入里的同样字符串会被当成控制符号（详见下一节）。
+
+### 4.5 特殊 token、模型词表扩展与 SentencePiece 的差异
+
+#### 特殊 token：注册、切分和防注入
+
+除了 BPE 学出来的 token，词表里还有一小批**特殊 token**：`<|endoftext|>`（文档边界）、`<|im_start|>` / `<|im_end|>`（对话轮次，见[第 8.2 节](#82-监督微调sft)）、`<|fim_prefix|>` / `<|fim_middle|>` / `<|fim_suffix|>`（代码补全的“填空”格式）等。它们有三个特点：
+
+- **不参与 BPE 合并**：它们不是从语料统计出来的，而是人为追加在词表末尾的 id（GPT-2 的 50256 就是 `<|endoftext|>`）。
+- **编码时要先按特殊 token 切分**：把文本在特殊 token 处断开，特殊 token 直接映射成它的 id，其余部分才走正则预切分和 BPE。否则 `<|endoftext|>` 会被当成 `<`、`|`、`endoftext` 之类的普通字符。
+- **必须由调用方显式允许**：如果把用户输入的文本里出现的 `<|endoftext|>` 也编码成控制 id，用户就能伪造文档边界或对话轮次，这是一种 **prompt 注入**。所以 tiktoken 的 `encode` 默认遇到特殊 token 会报错，调用者要通过 `allowed_special` 明确表示“这段文本是我自己拼的模板，里面的特殊 token 是真的”；对用户输入则按普通文本编码。
+
+```python
+class RegexTokenizer:
+    def register_special(self, tokens):                   # {"<|endoftext|>": 50256, ...}
+        self.special = tokens
+        self.inv_special = {i: t.encode() for t, i in tokens.items()}
+
+    def encode(self, text, allowed_special="none_raise"):
+        if allowed_special == "none_raise" and any(t in text for t in self.special):
+            raise ValueError("文本里含有特殊 token，请显式指定 allowed_special")
+        if allowed_special == "all":                       # 受信任的模板：按特殊 token 切开
+            parts = re.split("(" + "|".join(map(re.escape, self.special)) + ")", text)
+        else:                                              # 用户输入：整段当普通文本
+            parts = [text]
+        ids = []
+        for part in parts:
+            ids += [self.special[part]] if part in self.special else self.encode_ordinary(part)
+        return ids
+```
+
+实验里的断言验证了这三点：`"hello<|endoftext|>world"` 在 `allowed_special="all"` 下，特殊 token 的 id 恰好出现 1 次；默认模式下抛出异常；按普通文本编码（`allowed_special="none"`）时不含任何特殊 id，并且解码后能还原原字符串。
+
+#### 给预训练模型新增特殊 token：要改两处
+
+假设要给 GPT-2 加一个 `<|im_start|>`，只改 tokenizer 是不够的，因为模型的参数形状是按旧词表大小定的。必须同时改：
+
+1. **输入端的 embedding 矩阵 `wte`**（形状 $$[V, d]$$）：增加新的行；
+2. **输出端的 `lm_head`**（形状 $$[d, V]$$）：增加对应的新列，让模型能“预测”出这个新 token。GPT-2 把这两个矩阵共享（见[第 5.3 节](#53-一个-block)的权重共享段落），所以只需扩一次；不共享的模型两处都要扩。
+
+```python
+old_V = model.wte.num_embeddings
+new = torch.nn.Embedding(old_V + k, d)
+new.weight.data[:old_V] = model.wte.weight.data                  # 旧行原样拷贝
+torch.nn.init.normal_(new.weight.data[old_V:], std=0.02)         # 新行小随机初始化
+model.wte = new                                                  # lm_head 同理（或与 wte 共享）
+# 微调时可以只训练新增的 k 行：冻结旧权重，让梯度只更新新行
+```
+
+新行是从头学的，所以用一批含有新 token 的数据微调：要么整个模型一起训，要么**冻结旧权重、只训新行**（成本低，但新 token 的表达能力受限于其他层）。这也提示了“幽灵词”的另一面：一个没训练好的 token 一旦进入输入就会带来问题。
+
+#### SentencePiece（Llama / Mistral）和 tiktoken（GPT-2 / GPT-4）
+
+两者都是 BPE，工作的层次不同：
+
+| | tiktoken（GPT-2 / GPT-4） | SentencePiece（Llama 2 / Mistral 等） |
+|---|---|---|
+| 基本单位 | 先正则预切分，再在 **UTF-8 字节**上做 BPE | 直接在 **Unicode 码点**上做 BPE，不依赖正则预切分 |
+| 罕见字符 | 总能拆成字节，永远不会未登录 | 词表里没有的码点退回 `byte_fallback`：拆成 `<0x..>` 形式的字节 token |
+| 空格 | 空格是普通字节，粘在后一个词开头 | 用 `▁`（U+2581）表示空格；默认 `add_dummy_prefix`，句首也加一个 `▁`，使 `"world"` 和句中的 `" world"` 切法一致 |
+| 训练 | 只有编码（训练代码需自己写，如 minbpe） | 同时提供训练和推理，参数多（规范化、字符覆盖率等） |
+
+所以 SentencePiece 的 Llama 2 分词器里，句子 `Hello world` 的开头是 `▁Hello`，而 tiktoken 是 `Hello`、` world`。SentencePiece 可配置项很多，容易因为默认值（如 dummy prefix、空白规范化）踩坑；从 Llama 3 开始，Meta 改用了基于 tiktoken 的、有 12.8 万词表的分词器。无论哪一种，上面 4.4 节讨论的现象都存在，因为它们源于“按统计频率合并”这个共同的设计。
 
 ## 5. Decoder-only Transformer
 
@@ -662,6 +782,7 @@ $$
 | 每字符的 token 数 | 1.00 | 0.53 | 0.44 | 0.39 | 0.35 |
 
 - **前 256 次合并就把序列缩短了近一半**，之后收益递减：每次合并只省掉一个越来越罕见的组合。
+- 第 4.4 节的[分词效率图](#44-分词带来的现象)用另一份合成语料比较了两种预切分的压缩率；本节的真实语料上则看到，最先学到的合并是英文里最常见的字母组合。
 - **最早学到的合并**依次是 ` t`、`he`、` a`、`ou`、` s`、` m`、`in`、` w`、`re`、`ha`，第 11 次就是 ` the`。预切分让空格和后面的词粘在一起，所以很多 token 以空格开头。
 - 用 1024 的词表切 “ROMEO:\nBut, soft! what light through yonder window breaks?”：`ROMEO` 是一个 token（剧本里反复出现的人名），` what` 也是，而 ` yonder` 被切成 ` y`、`ond`、`er`，` breaks` 被切成 ` bre`、`ak`、`s`。常见词完整，罕见词拆开，这正是 BPE 的设计目标。
 
@@ -676,7 +797,7 @@ $$
 | BPE-1024，训练 | 3.40 | 2.14 | 1.45 | 1.33 | 1.32 | 1.34 |
 | BPE-1024，验证 | 3.65 | **2.63** | 2.84 | 3.44 | 3.85 | 4.07 |
 
-1. **上下文越长，训练损失越低，但验证损失先降后升。** 字节级在 $$n = 4$$（看前 3 个字符）时验证最好，BPE 在 $$n = 2$$（看前 1 个 token）时最好。再长的上下文组合在训练集里大多只出现过一两次，模型只是在背训练集，遇到新组合就只能靠平滑猜。这就是 n-gram 的根本限制：**它不能在相似的上下文之间共享统计**。
+1. **上下文越长，训练损失越低，但验证损失先降后升。** 字节级在 $$n = 4$$（看前 3 个字符）时验证最好，BPE 在 $$n = 2$$（看前 1 个 token）时最好。再长的上下文组合在训练集里大多只出现过一两次，模型只是在背训练集，遇到新组合就只能靠平滑猜。这就是 n-gram 的根本限制：**它不能在相似的上下文之间共享统计**。（[第 3.2 节](#32-训练目标交叉熵和困惑度)说过，计数查表和“one-hot + softmax + 交叉熵”的单层网络是同一个模型；这里表格行数随 $$n$$ 指数增长，每一行又只靠自己的几次计数估计，所以必须换成参数共享的神经网络。）
 2. **BPE 让同样的 $$n$$ 覆盖更长的文本**：一个 BPE token 平均约 2.3 个字符，所以 BPE 的 2-gram 已经和字节级的 4-gram 差不多好。但 BPE 的组合数也多得多，过拟合（见[神经网络基础第 8.1 节](/deep-learning/nn-basics/#81-欠拟合过拟合与泛化)）来得更早。
 3. **最好的 n-gram 是约 2.6 bpc。** [GPT-2 从零实现第 12 节](/deep-learning/gpt2-from-scratch/#12-实验在-tiny-shakespeare-上训练小-gpt)用一个 290 万参数的小 GPT 在同样的数据上训练，验证集降到 2.20 bpc：神经网络把“见过的上下文”推广到“相似的上下文”，这正是 n-gram 做不到的。
 
@@ -698,7 +819,7 @@ $$
 | 环节 | 做什么 | 关键公式或数字 |
 |---|---|---|
 | 目标 | 预测下一个 token | $$p(x_{1:T}) = \prod_t p(x_t \mid x_{<t})$$；损失 = 交叉熵，初始约 $$\ln V$$ |
-| 分词 | 字节级 BPE，反复合并最频繁的相邻对 | GPT-2：256 + 50000 + 1 = 50257 |
+| 分词 | 字节级 BPE，反复合并最频繁的相邻对；GPT-4 预切分：数字 1–3 位一组、空白整段 | GPT-2：256 + 50000 + 1 = 50257；特殊 token 要显式允许 |
 | 结构 | decoder-only Transformer：因果掩码、pre-LN、权重共享 | $$N \approx 12Ld^2$$；GPT-2 small 1.24 亿 |
 | 训练 | 输入、目标错开一位，一次前向算所有位置 | $$C \approx 6ND$$ |
 | 生成 | 自回归采样，温度 + top-p；KV Cache 加速 | $$p_i \propto \exp(z_i/\tau)$$ |
@@ -714,7 +835,7 @@ $$
 5. 什么是 teacher forcing？它带来的训练和生成之间的不一致是什么？
 6. BPE 训练的每一步做什么？编码新文本时，合并的顺序为什么重要？
 7. GPT-2 为什么用字节级 BPE？为什么要先用正则预切分？
-8. 举两个由分词造成的 LLM 行为问题。
+8. 举出至少四个由分词造成的 LLM 行为问题。为什么 GPT-2 写 Python 缩进很浪费 token？SolidGoldMagikarp 是怎么回事？
 9. pre-LN 和 post-LN 有什么区别？现代 LLM 为什么都用 pre-LN？
 10. 推导一个 block 约 $$12d^2$$ 个参数，以及训练计算量约 $$6ND$$。
 11. 温度、top-k、top-p 分别怎样改变采样分布？top-p 比 top-k 好在哪里？
@@ -722,6 +843,9 @@ $$
 13. Chinchilla 的结论是什么？为什么实际的模型经常用远多于“每参数 20 个 token”的数据？
 14. SFT 和预训练的损失有什么异同？RLHF 里的 KL 项起什么作用？DPO 省掉了什么？
 15. RLHF 的两步分别训练什么？奖励模型为什么只学两个回答的分数之差？PPO 相对普通的策略梯度多了什么？
+16. 为什么现代分词器在 UTF-8 字节而不是 Unicode 码点上做 BPE？GPT-4 的预切分正则相对 GPT-2 有哪三处改进？
+17. 为什么特殊 token 要在预切分之前处理，并且要由调用者显式允许？给预训练模型新增一个特殊 token，要改哪两处？SentencePiece 和 tiktoken 的底层差异是什么？
+18. 计数查表的 bigram 和单层神经网络是什么关系？平滑和 L2 正则怎样对应？上下文变长时为什么必须换成神经网络？
 
 <details markdown="1">
 <summary>参考答案</summary>
@@ -733,7 +857,7 @@ $$
 5. 训练时，预测每个位置所用的前文都是训练文本里的真实 token，而不是模型自己生成的 token。生成时前文来自模型自己，前面一步出错，后面面对的就是训练时没见过的前文，错误可能累积（exposure bias）。
 6. 统计所有相邻对的出现次数，把最频繁的一对合并成新 token 并记下规则。编码时要按学到的顺序应用合并，否则得到的切分和训练时不一致，同一段文本会被编成模型没见过的 token 序列。
 7. 字节级保证任何文本都能表示，没有未登录词，基础词表只有 256。预切分让合并不跨越词、数字和标点的边界，避免学出 `dog.`、`dog!` 这样的冗余 token。
-8. 数单词中的字母（模型看到的是子词编号，不是字母）；算术（数字被切成长短不一的片段）；非英语的 token 数更多；提示末尾的空格改变切分。
+8. 数单词中的字母（模型看到的是子词编号，不是字母）；算术（数字被切成长短不一的片段）；非英语的 token 数更多；提示末尾的空格改变切分；缩进和 JSON 的符号占很多 token；幽灵词（词在 tokenizer 语料里频繁、在模型语料里几乎没有，embedding 没被训练）。GPT-2 的词表没学到多空格 token，缩进被拆成很多单空格 token。
 9. pre-LN 把 LayerNorm 放在子层之前，残差路径是纯粹的恒等映射；post-LN 在残差相加之后归一化。pre-LN 的梯度可以沿恒等路径直接传到底层，深层网络训练更稳定，对学习率预热（见[神经网络基础第 7.2 节](/deep-learning/nn-basics/#72-学习率调度)）的依赖更小。
 10. 注意力有 $$W_Q, W_K, W_V, W_O$$ 四个 $$d \times d$$ 矩阵，共 $$4d^2$$；MLP 有 $$d \times 4d$$ 和 $$4d \times d$$ 两个矩阵，共 $$8d^2$$。前向每个参数每 token 一次乘加，即 $$2N$$ FLOPs；反向对激活和权重各求一次梯度，约 $$4N$$；合计 $$6N$$ 每 token，乘以 $$D$$。
 11. 温度缩放 logits，控制分布的尖锐程度；top-k 只保留概率最大的 $$k$$ 个；top-p 保留累计概率达到 $$p$$ 的最小集合。top-p 的候选数随分布自适应：分布尖时只留很少几个，分布平时保留更多。
@@ -741,13 +865,16 @@ $$
 13. 给定算力时，参数量和数据量应同比例增长，大约每参数 20 个 token。这只最小化了训练成本；模型上线后的推理成本和参数量成正比，所以训练一个更小但数据更多的模型，总成本更低。
 14. 损失形式相同，都是下一个 token 的交叉熵；SFT 用对话格式的示范数据，只在回答部分算损失。KL 项让策略不要离 SFT 模型太远，防止利用奖励模型的漏洞、生成退化的文本。DPO 省掉了单独的奖励模型和 PPO 的强化学习循环，直接在偏好对上做监督式训练。
 15. 先用偏好对和 Bradley–Terry 损失训练奖励模型，再把语言模型当作策略，用 PPO 最大化奖励并加 KL 约束。人更擅长比较两个回答而不是给绝对分数，不同标注者的绝对分数也难统一；只用分数之差，奖励整体平移不影响结果。价值网络作为基线来自 actor-critic 方法，PPO 自己的贡献是裁剪：限制每次更新时策略变化的幅度。
+16. Unicode 有 15 万以上码点且在增长，基础词表太大、稀有码点学不好；UTF-8 字节只有 256 种，任何文本都能表示，解码用 `errors="replace"` 处理残缺字节。三处改进：缩写大小写不敏感；数字最多三位一组；空白整段处理（配合含代码的语料学出多空格 token）。
+17. 特殊 token 不是统计出来的，要先按它们切分再编码；若用户输入里的同样字符串也被编成控制 id，就是 prompt 注入，所以默认按普通文本，由 `allowed_special` 显式放行。新增 token 要扩 `wte` 的行和 `lm_head` 的列（共享权重时只扩一次），新行需要微调训练。SentencePiece 直接在码点上做 BPE，带 `byte_fallback`，用 `▁` 表示空格并默认加 dummy prefix；tiktoken 先正则预切分，再在 UTF-8 字节上做 BPE。
+18. one-hot 乘权重矩阵就是查表，softmax + 交叉熵的最优解就是归一化的计数表；L2 正则把 logits 拉向 0，即向均匀分布收缩，作用和加 $$k$$ 平滑相同。上下文变长时表的行数按 $$V^{n-1}$$ 增长且大多数组合没见过，网络用 embedding 共享参数。
 
 </details>
 
 ## 12. 要点回顾
 
-- 语言模型就是**预测下一个 token**：链式法则把序列概率拆成条件概率的乘积，训练损失是每个位置的交叉熵，初始值约 $$\ln V$$。
-- **分词**：现代 LLM 用字节级 BPE，反复合并最频繁的相邻对；GPT-2 词表 50257，先用正则预切分。很多“怪”行为（数字母、算术、多语言成本）来自分词。
+- 语言模型就是**预测下一个 token**：链式法则把序列概率拆成条件概率的乘积，训练损失是每个位置的交叉熵，初始值约 $$\ln V$$；计数查表的 bigram 等价于 one-hot + softmax 的单层网络，平滑对应向均匀分布收缩的正则。
+- **分词**：现代 LLM 用字节级 BPE，反复合并最频繁的相邻对；GPT-2 词表 50257，先用正则预切分。很多“怪”行为（数字母、算术、多语言成本、缩进和 JSON 的开销、幽灵词）来自分词；UTF-8 字节解决未登录问题，GPT-4 的正则（缩写不区分大小写、数字三位一组、空白整段）进一步提高效率；特殊 token 要显式允许以防注入，扩词表要同时改 `wte` 和 `lm_head`；SentencePiece 在码点上做 BPE，用 `▁` 表示空格。
 - **结构**：decoder-only Transformer，因果掩码、pre-LN、MLP 宽 $$4d$$、输入输出权重共享；参数量约 $$12Ld^2$$，GPT-2 small 是 124,439,808 个。
 - **训练**：输入和目标错开一位，一次前向算所有位置；训练计算量约 $$6ND$$。
 - **生成**：自回归采样；温度控制尖锐程度，top-p 截掉长尾；KV Cache 避免重复计算。
