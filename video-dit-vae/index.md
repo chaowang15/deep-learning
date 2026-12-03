@@ -1,5 +1,5 @@
 ---
-date: 2026-12-02 17:30:00 -0800
+date: 2026-12-02 17:10:00 -0800
 tags: [Video, VAE, DiT, Transformer]
 keywords: >-
   video foundation model, Wan 2.1, Wan-VAE, Movie Gen, TAE, CogVideoX, Open-Sora, causal 3D VAE, CausalConv3d, causal convolution, feature cache, streaming decoding, 1+4k frames, temporal compression, 3D patchify, unpatchify, RoPE3D, 3D RoPE, rotary position embedding, d_t d_h d_w split, 44/42/42, relative position invariance, video DiT, 3D full attention, adaLN-Zero, QK-Norm, RMSNorm, SwiGLU, Flow Matching, Euler sampler, token count, attention FLOPs, PyTorch.

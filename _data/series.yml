@@ -7,6 +7,13 @@
 # New post: insert its URL into the category where it fits; URLs never change.
 # A post with a `summary` that is not listed here shows up under "其他" on the homepage.
 
+- name: "专题指南"
+  name_en: "Learning paths"
+  desc: "跨分类、由浅入深的端到端专题路线：按步骤串联站内从数学基础到系统落地的核心文章，标明必读章节、衔接关系与通关自检。"
+  desc_en: "Cross-category, step-by-step learning paths that connect posts from mathematical foundations to end-to-end systems, with required sections, transitions, and self-checks."
+  posts:
+    - /path-realtime-avatar/
+
 - name: "基础"
   name_en: "Foundations"
   desc: "后面所有文章默认读者已经掌握的数学和神经网络知识。"
@@ -67,12 +74,14 @@
 
 - name: "视频与数字人"
   name_en: "Video and avatars"
-  desc: "实时视频扩散的关键技术、Meta Muse 案例解析，以及从开源流式架构、音频口型同步、个人视频定制微调、半身手部动作到端到端实时交互系统的完整数字人路线。"
-  desc_en: "Key techniques for real-time video diffusion, a case study of Meta Muse, and a complete series on building personalized real-time avatars: open streaming architectures, audio-driven lip sync, personal video fine-tuning, upper-body gestures, and end-to-end systems."
+  desc: "从因果 3D VAE 与视频 DiT 底座出发，串联实时视频扩散蒸馏、Meta Muse 案例、开源流式架构、从零实现迷你流式数字人，以及音频口型同步、特定说话人微调、半身手部动作与端到端实时交互系统。"
+  desc_en: "From causal 3D VAEs and video DiT backbones to real-time video distillation, Meta Muse, open streaming architectures, a from-scratch streaming avatar, audio lip sync, speaker-specific fine-tuning, upper-body gestures, and end-to-end interactive systems."
   posts:
+    - /video-dit-vae/
     - /fast-video-diffusion/
     - /muse-realtime-avatar/
     - /realtime-avatar-open-arch/
+    - /streaming-avatar-from-scratch/
     - /audio-driven-lipsync/
     - /personal-avatar-finetuning/
     - /upper-body-hand-avatar/

@@ -1,5 +1,5 @@
 ---
-date: 2026-12-02 17:30:00 -0800
+date: 2026-12-02 17:20:00 -0800
 tags: [Diffusion, DiT, KV Cache, Self-Forcing, Distillation, "Video & Avatar"]
 keywords: >-
   streaming avatar from scratch, block-causal DiT, rolling KV cache, attention sink, reference anchor, Pre-RoPE cache, Post-RoPE cache, Rolling RoPE, 3D RoPE, RoPE remapping, temporal-local audio cross-attention, audio look-ahead, flow matching sampler, few-step sampling, History Corrupt, clean KV cache, Self-Forcing, DMD, fake score, real score, CFG, exit step, truncated backprop, PyTorch, CPU unit test, Wan2.1 1.3B, AURA, LiveTalk, LiveAvatar, CausVid, DMD2.

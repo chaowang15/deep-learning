@@ -1,5 +1,5 @@
 ---
-date: 2026-12-02 17:00:00 -0800
+date: 2026-12-02 17:30:00 -0800
 tags: [Diffusion, Flow Matching, DiT, LoRA, Distillation, "Video & Avatar"]
 keywords: >-
   learning path, roadmap, real-time video avatar, talking head, streaming avatar, causal 3D VAE, video DiT, 3D RoPE, Flow Matching, latent diffusion, DiT, adaLN-Zero, LoRA, DMD, Self-Forcing, rolling KV cache, audio-driven lip sync, speaker-specific fine-tuning, 3D Gaussian Splatting head avatar, half-body avatar, co-speech gesture, VAD ASR LLM TTS, barge-in, WebRTC, quantization.
