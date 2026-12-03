@@ -1,5 +1,5 @@
 ---
-date: 2026-12-02 15:30:00 -0800
+date: 2026-12-02 15:50:00 -0800
 tags: [DiT, KV Cache, Quantization, "Video & Avatar", Systems]
 keywords: >-
   real-time interactive digital human, end-to-end avatar chatbot, streaming ASR LLM TTS, voice cloning, Qwen3-Omni, Moshi, Unmute, Kyutai, LiveTalk, AURA, barge-in, echo cancellation AEC, turn detection, Silero VAD, Smart Turn, WebRTC, jitter buffer, NVENC, Pipecat, LiveKit Agents, FastRTC, 16GB consumer GPU, datacenter GPU, NVFP4, FP8, CUDA Graph, torch.compile, latency budget, discrete-event simulation.

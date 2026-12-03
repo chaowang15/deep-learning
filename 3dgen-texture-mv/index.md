@@ -1,5 +1,5 @@
 ---
-date: 2026-12-02 22:00:00 -0800
+date: 2026-12-02 11:45:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, texture generation, texturing, UV mapping, UV unwrapping, texture atlas, texel, seam, xatlas, back-projection, baking, visibility, z-buffer, view weighting, cosine weighting, UV inpainting, LaMa, vertex propagation, TEXTure, Text2Tex, trimap, next best view, SyncMVD, synchronized multi-view diffusion, latent texture, self-attention reuse, Paint3D, TEXGen, UV-space diffusion, MV-Adapter, decoupled attention, raymap, position map, normal map, canonical coordinate map, CCM, Hunyuan3D-Paint, reference attention, multi-task attention, view dropout, view selection, super-resolution, delighting, RomanTex, multi-view consistency, ControlNet, depth-to-image.

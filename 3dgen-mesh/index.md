@@ -1,5 +1,5 @@
 ---
-date: 2026-12-02 12:00:00 -0800
+date: 2026-12-02 11:00:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, mesh extraction, isosurface extraction, training data, watertight mesh, manifold, signed distance function, SDF, truncated SDF, TSDF, unsigned distance function, UDF, occupancy, point cloud, sparse voxel, generalized winding number, flood fill, ray parity, double-layer surface, surface sampling, near-surface sampling, sharp edge sampling, Dora, voxelization, separating axis theorem, Marching Squares, Marching Cubes, Lewiner, Marching Cubes 33, Dual Contouring, Hermite data, quadratic error function, QEF, Surface Nets, Dual Marching Cubes, Marching Tetrahedra, DMTet, FlexiCubes, differentiable isosurface, MeshUDF, open surface, Sparc3D, Sparcubes, SparseFlex, TRELLIS, TRELLIS.2, O-Voxel, Flexible Dual Grid, Faithful Contouring, FaithC, Hunyuan3D, TripoSG, CLAY, 3DShape2VecSet, Direct3D-S2, hierarchical volume decoding.

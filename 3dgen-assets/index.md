@@ -1,5 +1,5 @@
 ---
-date: 2026-12-02 23:50:00 -0800
+date: 2026-12-02 12:30:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, artist mesh, autoregressive mesh generation, mesh tokenization, quantization, face ordering, PolyGen, MeshGPT, residual vector quantization, MeshAnything, MeshAnything V2, Adjacent Mesh Tokenization, EdgeRunner, BPT, blocked and patchified tokenization, Meshtron, hourglass transformer, sliding window, truncated training, DeepMesh, DPO, preference optimization, Masked DPO, retopology, part segmentation, part decomposition, P3-SAM, X-Part, PartField, HoloPart, OmniPart, PartCrafter, SeamGPT, PartUV, auto rigging, skeleton generation, ARMO, OmniRig, RigNet, Pinocchio, MagicArticulate, UniRig, RigAnything, skinning weights, geodesic voxel binding, Hunyuan3D Studio, Chamfer distance, Hausdorff distance.

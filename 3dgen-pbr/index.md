@@ -1,5 +1,5 @@
 ---
-date: 2026-12-02 23:00:00 -0800
+date: 2026-12-02 12:00:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, PBR, physically based rendering, material, BRDF, rendering equation, microfacet, Cook-Torrance, GGX, Trowbridge-Reitz, Fresnel, Schlick, Smith G, Schlick-GGX, metallic-roughness workflow, base color, albedo, metallic, roughness, F0, glTF, metallicRoughnessTexture, normal map, occlusion, ORM, image-based lighting, baked lighting, delighting, intrinsic decomposition, CLAY, Hunyuan3D 2.1, Hunyuan3D-Paint PBR, dual-branch UNet, spatial-aligned multi-attention, 3D-aware RoPE, illumination-invariant training, MaterialMVP, material embedding, multi-channel aligned attention, consistency-regularized training, DreamMat, light-aware diffusion, TRELLIS.2, O-Voxel, native 3D material, TEXTRIX, Seed3D.

@@ -1,5 +1,5 @@
 ---
-date: 2026-12-02 16:00:00 -0800
+date: 2026-12-02 15:30:00 -0800
 tags: [Diffusion, DMD, LoRA, Fine-tuning, 3DGS, "Video & Avatar"]
 keywords: >-
   speaker-specific avatar, target speaker, personalized talking head, person-specific avatar, dynamic identity, speaking style, head pose style, one-to-many mapping, video diffusion LoRA, DreamBooth, DMD student fine-tuning, teacher fine-tuning then distillation, Uni-DAD, PSO pairwise sample optimization, Wan2.1 1.3B, TalkingGaussian, GaussianTalker, InsTaG, FlashAvatar, SyncTalk, GeneFace++, MimicTalk, Imitator, DiffPoseTalk, StyleTalk, LivePortrait, Ditto, Audio2Photoreal, target-speaker video data collection, constant frame rate, SyncNet, held-out evaluation, catastrophic forgetting, consumer 16GB GPU, 48–80GB training GPU.

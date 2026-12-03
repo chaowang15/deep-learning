@@ -1,5 +1,5 @@
 ---
-date: 2026-12-02 23:30:00 -0800
+date: 2026-12-02 12:15:00 -0800
 tags: [3D, 3D Generation]
 keywords: >-
   UV mapping, UV unwrapping, texture coordinates, seam, chart, UV island, texture atlas, atlas packing, bin packing, shelf packing, xatlas, texel density, Jacobian, singular values, conformal, area distortion, isometric, Gaussian curvature, Theorema Egregium, planar projection, cylindrical projection, triplanar, LSCM, least squares conformal maps, Cauchy-Riemann, ABF, ABF++, ARAP, SLIM, OptCuts, PartUV, ArtUV, SeamGPT, texture baking, vertex colors, point cloud colors, high-to-low baking, normal map, tangent space, MikkTSpace, cage, ray casting, ambient occlusion, padding, dilation, gutter, mipmap, texture bleeding, block compression, UDIM, texture transfer, re-UV, repacking, texture editing, projection painting, decal, seam-aware filtering, glTF.

@@ -1,5 +1,5 @@
 ---
-date: 2026-12-02 20:00:00 -0800
+date: 2026-12-02 11:30:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, sparse voxel, structured latent, SLAT, TRELLIS, TRELLIS.2, O-Voxel, Flexible Dual Grid, SC-VAE, sparse compression VAE, sparse residual autoencoding, space-to-channel, DC-AE, early pruning, submanifold sparse convolution, sparse convolution, 3D shifted window attention, serialization, sparse structure, rectified flow, flow matching, DiT, AdaLN-single, RoPE, DINOv2, DINOv3, multiview feature aggregation, 3D Gaussian, radiance field, FlexiCubes, PBR material, base color, metallic, roughness, opacity, cascade, 1536 resolution, Direct3D-S2, spatial sparse attention, SparseFlex, TripoSF, Sparc3D, Sparcubes, SAM 3D Objects, Direct3D-V3, Pixal3D, pixel-aligned conditioning, RePaint, 3D editing.

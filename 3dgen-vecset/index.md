@@ -1,5 +1,5 @@
 ---
-date: 2026-12-02 18:00:00 -0800
+date: 2026-12-02 11:15:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, vecset, vector set, 3DShape2VecSet, 3DILG, radial basis function, kernel regression, cross-attention, Perceiver, farthest point sampling, FPS, point query, learnable query, KL bottleneck, VAE, occupancy, SDF, TSDF, eikonal loss, Michelangelo, CLAY, Dora, sharp edge sampling, dual cross-attention, Hunyuan3D 2.0, Hunyuan3D 2.1, ShapeVAE, importance sampling, TripoSG, Step1X-3D, Seed3D, LATTICE, VoxSet, DiT, MMDiT, double-stream, single-stream, U-ViT long skip, mixture of experts, MoE, rectified flow, flow matching, EDM, v-prediction, logit-normal, resolution shift, DINOv2, CLIP, classifier-free guidance, Marching Cubes, hierarchical decoding, token count.
