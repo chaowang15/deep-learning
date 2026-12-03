@@ -1,0 +1,15 @@
+# Local private preview overlay: includes radar/ (preprint & private paper notes)
+# Usage: ./preview_private.sh
+#        or: jekyll serve --config _config.yml,_config_private.yml
+exclude:
+  - README.md
+  - PLAN.md
+  - TRANSLATION.md
+  - HANDOFF.md
+  - GPU_RUNNER_HANDOFF.md
+  - gpu_runs
+  - Gemfile
+  - Gemfile.lock
+  - code
+  - _config_private.yml
+  - preview_private.sh

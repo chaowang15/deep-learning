@@ -5,7 +5,7 @@
 
 <p class="note-index-intro">{{ T.home_intro }}</p>
 {%- if L == "en" %}
-{%- assign hp_total = 0 %}{% for s in site.data.series %}{% assign hp_total = hp_total | plus: s.posts.size %}{% endfor %}
+{%- assign hp_total = 0 %}{% for s in site.data.series %}{% for u in s.posts %}{% unless u contains "/radar/" %}{% assign hp_total = hp_total | plus: 1 %}{% endunless %}{% endfor %}{% endfor %}
 {%- if hn_notes.size < hp_total %}
 <p class="note-index-progress">{{ hn_notes.size }} of {{ hp_total }} posts are translated so far. The rest are on the <a href="{{ '/' | relative_url }}" hreflang="zh-CN">Chinese site</a>.</p>
 {%- endif %}

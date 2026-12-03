@@ -44,6 +44,7 @@
     - /score-sde/
     - /consistency-models/
     - /metrics/
+    - /radar/rad/
 
 - name: "Transformer"
   name_en: "Transformer"
