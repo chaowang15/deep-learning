@@ -34,14 +34,14 @@ rsync -avz --delete \
   "$LOCAL_REPO/code/" "$REMOTE_HOST:$REMOTE_DIR/code/"
 
 # 服务器上需确保有空的 assets 目录供脚本写入（脚本默认按相对路径 ../../assets/<slug>/ 输出）
-ssh "$REMOTE_HOST" "mkdir -p $REMOTE_DIR/assets/{3dgen-overview,ip-adapter} $REMOTE_DIR/logs $REMOTE_DIR/patches"
+ssh "$REMOTE_HOST" "mkdir -p $REMOTE_DIR/assets/ip-adapter $REMOTE_DIR/logs $REMOTE_DIR/patches"
 ```
 
 ---
 
 ## 3. 待跑实验清单（按优先级）
 
-> **进度说明（2026-12-03）**：原 P0 三项（NeRF / 3DGS / Triplane，以及 3DGS 的 `aliasing` 超采样对照实验）均已完成、通过主 Agent 验收并提交合入仓库，**无需重跑**。当前有 **2 项待跑 P0 任务**：**Task 4（`3dgen-overview` InstantMesh 多视角不一致）** 与 **Task 4B（`ip-adapter` 解耦 Cross-Attention 对比，需由 GPU Runner 编写 `ip_adapter.py` 并运行）**。所有产出数据图请统一输出**纯英文标签**（`FIG_LANG=en`）。
+> **进度说明（2026-12-03）**：原 P0 三项（NeRF / 3DGS 含 `aliasing` 超采样对照 / Triplane）均已完成并合入仓库；原 Task 4（`3dgen-overview` InstantMesh）因属于第三方预训练模型纯推理验证、无独立训练对照价值，已取消不再运行。当前**唯一待跑 P0 任务**为 **Task 4B（`ip-adapter` 解耦 Cross-Attention 对比，由 GPU Runner 编写 `ip_adapter.py` 并运行）**。所有产出数据图请统一输出**纯英文标签**（`FIG_LANG=en`）。
 
 ### ~~Task 1–3（已完成）~~：NeRF / 3DGS（含 aliasing）/ Triplane
 
@@ -49,22 +49,9 @@ ssh "$REMOTE_HOST" "mkdir -p $REMOTE_DIR/assets/{3dgen-overview,ip-adapter} $REM
 
 ---
 
-### Task 4（P0）：三维生成多视角不一致（`code/3dgen/mv_inconsistency.py`）
+### ~~Task 4（已取消）~~：三维生成多视角不一致（InstantMesh）
 
-- **前置**：需要能够克隆 [TencentARC/InstantMesh](https://github.com/TencentARC/InstantMesh) 并从 HuggingFace 下载 Zero123++ 与 InstantMesh-large 权重（单卡 24 GB 显存足够；Zero123++ fp16 约 8–10 GB，InstantMesh large 重建约 10–16 GB，两阶段分开跑）。
-- **执行命令**（工作目录：InstantMesh 仓库根目录）：
-  ```bash
-  # 先 1 张图 × 2 种子冒烟验证接口
-  python $REMOTE_DIR/code/3dgen/mv_inconsistency.py gen --inputs examples --seeds 0 1 --max-images 1
-  # 通过后跑全量（8 张图 × 4 种子，预计 15–30 分钟）
-  python $REMOTE_DIR/code/3dgen/mv_inconsistency.py gen --inputs examples --seeds 0 1 2 3
-  python $REMOTE_DIR/code/3dgen/mv_inconsistency.py recon
-  FIG_LANG=en python $REMOTE_DIR/code/3dgen/mv_inconsistency.py summary
-  ```
-- **必需产出**（复制到 `$REMOTE_DIR/assets/3dgen-overview/`）：
-  - `mv_inconsistency.json`、`mv_inconsistency-en.png`（纯英文标签图；如脚本同时写出 `mv_inconsistency.png` 也可一并拉回）
-  - **不要拉回** `mv_exp/` 目录（含大量中间网格和图）。
-- **容错**：如果 `InstantMesh` 上游接口有变动导致脚本报错，允许小幅修补 `mv_inconsistency.py` 并把 diff 放进 `patches/3dgen_mv.patch`；如果 `forward_geometry` 渲染朝向与 Zero123++ 视角顺序对不上（mask IoU 普遍极低），请在 `REPORT.md` 里注明。
+- 仅涉及外部预训练模型（Zero123++ / InstantMesh-large）推理，不涉及自训对比，已决定不跑，**跳过即可**。
 
 ---
 

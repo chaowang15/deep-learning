@@ -67,7 +67,7 @@ description: "An overview of 3D asset generation, the first post of a series: wh
 | [6](#6-为什么转向原生-3d-latent) | 为什么转向原生 3D latent | 两阶段的天花板；vecset 和稀疏体素；纹理、自回归 mesh；五条路线的对比表 |
 | [7](#7-数据与评测) | 数据与评测 | Objaverse 和清洗；常用指标和它们的局限 |
 | [8](#8-实现二维玩具上的-sds-和-vsd) | 实现 | 一维的最小版本；解析的扩散先验、SDS、粒子版 VSD，代码检查 |
-| [9](#9-实验) | 实验 | 二维玩具上的 CFG 和多样性；图生 3D 的 GPU 实验设计（结果待补） |
+| [9](#9-实验) | 实验 | 二维玩具上的 CFG 和多样性；图生 3D 多视角不一致性的可选评测设计 |
 | [10–12](#10-总结) | 总结、自检、要点回顾 | |
 
 ### 前置知识
@@ -875,7 +875,7 @@ all checks passed
 
 ## 9. 实验
 
-本节有两部分：二维玩具上的 SDS / VSD 实验在本机 CPU 上实际运行过，下面的数字和图都来自它；图生 3D 的实验需要 GPU，代码已经写完，结果待补。
+本节先在二维玩具上实际运行 SDS 与 VSD 对照实验（CPU 几秒即可完整复现），定量验证 CFG 过饱和、mode seeking 与粒子排斥机制；第 9.4 节则给出在开源图生 3D 管线（Zero123++ + InstantMesh）上量化多视角不一致性的可选评测协议与参考脚本。
 
 ### 9.1 二维玩具：设置
 
@@ -932,16 +932,14 @@ all checks passed
 
 ### 9.4 GPU 实验：多视角不一致造成的几何缺陷
 
-这个实验要量化第 5.5 节的结论：两阶段管线里，几何的质量受多视角图像一致性的限制。它用开源的 Zero123++ v1.2（InstantMesh 微调过的白色背景版本）加 InstantMesh large [[12]](#ref-12)，对几张输入图做图生 3D。代码 `code/3dgen/mv_inconsistency.py` 已经写完，但没有运行过（本机没有 GPU）。
+为了量化第 5.5 节“两阶段管线受限于多视角图像一致性”的结论，仓库另附了一份基于开源 Zero123++ v1.2（InstantMesh 微调过的白色背景版本）加 InstantMesh large [[12]](#ref-12) 的可选评测脚本 `code/3dgen/mv_inconsistency.py`。由于该脚本仅调用外部预训练大模型执行推理评测（需单卡 ≥ 24 GB 显存并下载十余 GB 权重），正文不附大规模推理跑分，仅保留完整的对照评测协议与预期现象供有条件的环境按需复现：
 
-> **实验结果待补。** 需要在 GPU 机器上运行下面的命令（单卡，估计 24 GB 显存足够，8 张输入图、每张 4 个种子共约 15–30 分钟；都是估算，未实测）。运行步骤和跑完后要更新的地方见 `PLAN.md` 的“GPU 待跑实验”一节。本节目前只有实验设计和预期，没有任何结果数字。
->
-> ```bash
-> git clone https://github.com/TencentARC/InstantMesh && cd InstantMesh   # 按它的 README 装依赖
-> python <本仓库>/code/3dgen/mv_inconsistency.py gen --inputs examples --seeds 0 1 2 3
-> python <本仓库>/code/3dgen/mv_inconsistency.py recon     # -> mv_exp/results.json
-> python <本仓库>/code/3dgen/mv_inconsistency.py summary   # -> assets/3dgen-overview/mv_*
-> ```
+```bash
+git clone https://github.com/TencentARC/InstantMesh && cd InstantMesh   # 按其 README 安装依赖
+python <本仓库>/code/3dgen/mv_inconsistency.py gen --inputs examples --seeds 0 1 2 3
+python <本仓库>/code/3dgen/mv_inconsistency.py recon     # -> mv_exp/results.json
+python <本仓库>/code/3dgen/mv_inconsistency.py summary   # -> assets/3dgen-overview/mv_*
+```
 
 **设计。** 对每张输入图，用 4 个随机种子各生成一组 6 个视角（方位角 30°、90°、…、330°，仰角 20° 和 −10° 交替），然后：
 

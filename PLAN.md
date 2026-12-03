@@ -84,22 +84,9 @@
   - 第 8.5 节局限、第 10 节总结、第 12 节要点回顾里加上实验结论；`code/README.md` 和 `code/grids/README.md` 里的耗时改成实测值。
   - 如果 `mlp` 和 NeRF 篇 `no_hier` 的结果差别很大，检查包围盒的影响并在第 8.3 节说明。
 
-### 三维生成全景（`3dgen-overview/index.md` 第 9.4 节，英文版同节）
+### ~~三维生成全景（`3dgen-overview/index.md` 第 9.4 节，英文版同节）~~（已取消，2026-12-03）
 
-- 命令（在 [InstantMesh](https://github.com/TencentARC/InstantMesh) 仓库的根目录下，先按它的 README 装好依赖；权重第一次运行时从 HuggingFace 自动下载）：
-  ```bash
-  python <本仓库>/code/3dgen/mv_inconsistency.py gen --inputs examples --seeds 0 1 2 3   # Zero123++，每张图 4 个种子
-  python <本仓库>/code/3dgen/mv_inconsistency.py recon                                  # InstantMesh 重建、换视角、4 视角
-  python <本仓库>/code/3dgen/mv_inconsistency.py summary                                # 汇总 + 中文图
-  FIG_LANG=en python <本仓库>/code/3dgen/mv_inconsistency.py summary                    # 英文图
-  ```
-- 预计（估算，未实测）：单卡 24 GB 显存足够（Zero123++ fp16 约 8–10 GB，InstantMesh large 重建加渲染约 10–16 GB，两个阶段分开跑）；生成每张图每个种子 75 步约 5–10 秒，重建每次几秒，每张图共 1 + 4 + 6 + 1 = 12 次重建；8 张图共 15–30 分钟。脚本按 InstantMesh 2024 年的 `run.py` 和 `src/` 接口写的，没有运行过，第一次先用 `--max-images 1 --seeds 0 1` 走通。
-- 产出：`mv_exp/`（InstantMesh 目录下：视角图、`results.json`、`meshes.npz`，不进 git）；`assets/3dgen-overview/mv_inconsistency.json`、`mv_inconsistency.png`、`mv_inconsistency-en.png`（复制回本仓库）。
-- 更新文章（中英文两版都改）：
-  - 第 8.4 节的“实验结果待补”引用块删掉，改成一句话说明硬件、输入图（InstantMesh 的 `examples/`）和总耗时。
-  - “预期”保留，后面加“结果”：`mv_inconsistency.png` 和一张表（每个视角的种子间标准差、mask IoU、换掉该视角后的 Chamfer 距离；两个种子完整重建之间的距离；4 视角对 6 视角），逐条对照预期。
-  - 第 8.5 节局限、第 9 节总结、第 11 节要点回顾里加上实验结论；`code/README.md` 和 `code/3dgen/README.md` 里的耗时改成实测值。
-  - 如果 `forward_geometry` 渲染出的图和生成视角的朝向对不上（mask IoU 普遍很低），先检查 `spherical_camera_pose` 和 Zero123++ 视角顺序是否一致，在文中说明。
+- 仅涉及外部预训练模型（Zero123++ / InstantMesh-large）纯推理评测、不含自训对照，已决定不跑；文章第 9.4 节已收口为可选扩展评测协议与参考脚本说明（`code/3dgen/mv_inconsistency.py`）。
 
 - [x] 手机宽度（390px）下，文章页会因为宽表格、代码块和长公式横向滚动。已修复：给表格加 `.note-table-wrap` 横向滚动容器，给 display/inline MathJax、代码块、`<figure>`/`<svg>` 加 `max-width: 100%` 与横向滚动，并在 `html, body` 上加 `overflow-x: clip`（不破坏 `position: sticky`）。
 

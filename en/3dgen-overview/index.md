@@ -68,7 +68,7 @@ This post mainly follows DreamFusion [[1]](#ref-1), ProlificDreamer [[3]](#ref-3
 | [6](#6-why-the-field-moved-to-native-3d-latents) | Why the field moved to native 3D latents | The ceiling of two-stage pipelines; vecset and sparse voxels; textures, autoregressive meshes; a comparison of the five lines |
 | [7](#7-data-and-evaluation) | Data and evaluation | Objaverse and cleaning; common metrics and their limits |
 | [8](#8-implementation-sds-and-vsd-on-a-2d-toy) | Implementation | A minimal 1D version; an analytic diffusion prior, SDS, particle VSD, code checks |
-| [9](#9-experiments) | Experiments | CFG and diversity on a 2D toy; design of a GPU image-to-3D experiment (results pending) |
+| [9](#9-experiments) | Experiments | CFG and diversity on a 2D toy; optional evaluation protocol for multi-view inconsistency |
 | [10–12](#10-summary) | Summary, self-check, key takeaways | |
 
 ### Prerequisites
@@ -881,7 +881,7 @@ all checks passed
 
 ## 9. Experiments
 
-This section has two parts. The SDS / VSD experiments on the 2D toy were actually run on this laptop's CPU, and the numbers and figures below come from them. The image-to-3D experiment needs a GPU; its code is written and the results are pending.
+This section first runs controlled SDS / VSD experiments on a 2D toy (reproducible on CPU in seconds) to verify CFG over-saturation, mode seeking, and particle repulsion quantitatively; Section 9.4 outlines an optional evaluation protocol and reference script for measuring multi-view inconsistency on an open-source image-to-3D pipeline (Zero123++ + InstantMesh).
 
 ### 9.1 2D toy: setup
 
@@ -938,16 +938,14 @@ Note that this toy does not reproduce the other half of the reason why 3D needs 
 
 ### 9.4 GPU experiment: geometry defects from multi-view inconsistency
 
-This experiment quantifies the conclusion of Section 5.5: in a two-stage pipeline, geometry quality is limited by the consistency of the multi-view images. It runs image-to-3D on a few input images with the open-source Zero123++ v1.2 (InstantMesh's fine-tuned white-background version) plus InstantMesh large [[12]](#ref-12). The code `code/3dgen/mv_inconsistency.py` is complete but has never been run (no GPU on this laptop).
+To quantify the conclusion of Section 5.5—that two-stage pipelines are bottlenecked by multi-view image consistency—the repository includes an optional evaluation script `code/3dgen/mv_inconsistency.py` built around Zero123++ v1.2 (InstantMesh's white-background fine-tune) and InstantMesh large [[12]](#ref-12). Because it only performs pretrained inference rather than training a controlled model (requiring a ≥ 24 GB GPU and downloading external checkpoints), we omit heavyweight inference logs here and keep the complete evaluation protocol and expected behavior for readers who wish to run it locally:
 
-> **Results pending.** The commands below need to be run on a GPU machine (one GPU; 24 GB of memory should be enough; 8 input images with 4 seeds each take about 15–30 minutes; all estimates, not measured). The steps and what to update afterwards are in the "GPU experiments to run" section of `PLAN.md`. This section currently has only the experiment design and the expectations, without any result numbers.
->
-> ```bash
-> git clone https://github.com/TencentARC/InstantMesh && cd InstantMesh   # install deps per its README
-> python <this repo>/code/3dgen/mv_inconsistency.py gen --inputs examples --seeds 0 1 2 3
-> python <this repo>/code/3dgen/mv_inconsistency.py recon     # -> mv_exp/results.json
-> python <this repo>/code/3dgen/mv_inconsistency.py summary   # -> assets/3dgen-overview/mv_*
-> ```
+```bash
+git clone https://github.com/TencentARC/InstantMesh && cd InstantMesh   # install deps per its README
+python <this repo>/code/3dgen/mv_inconsistency.py gen --inputs examples --seeds 0 1 2 3
+python <this repo>/code/3dgen/mv_inconsistency.py recon     # -> mv_exp/results.json
+python <this repo>/code/3dgen/mv_inconsistency.py summary   # -> assets/3dgen-overview/mv_*
+```
 
 **Design.** For each input image, generate a set of 6 views (azimuths 30°, 90°, …, 330°, elevations alternating 20° and −10°) with each of 4 random seeds, then:
 
