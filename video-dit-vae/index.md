@@ -13,7 +13,7 @@ description: "From 2D to video foundation models, module by module: causal 3D co
 <style>
 .vd-fig{margin:1.4em 0}
 .vd-fig svg{width:100%;height:auto;display:block;max-width:780px;margin:0 auto}
-.vd-fig svg text{font-family:"Bradley Hand","Segoe Print","Chalkboard SE","PingFang SC","Helvetica Neue",sans-serif;font-size:12.5px;fill:#202124}
+.vd-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:12.5px;fill:#202124;stroke:none}
 .vd-fig svg .sm{font-size:11px;fill:#667085}
 .vd-fig svg .mono{font-family:"SF Mono",Menlo,Consolas,monospace;font-size:10.5px;fill:#475467}
 .vd-fig svg .b{font-weight:600}

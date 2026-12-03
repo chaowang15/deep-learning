@@ -4,7 +4,7 @@ tags: [Diffusion, Flow Matching, DiT, LoRA, Distillation, "Video & Avatar"]
 keywords: >-
   learning path, roadmap, real-time video avatar, talking head, streaming avatar, causal 3D VAE, video DiT, 3D RoPE, Flow Matching, latent diffusion, DiT, adaLN-Zero, LoRA, DMD, Self-Forcing, rolling KV cache, audio-driven lip sync, speaker-specific fine-tuning, 3D Gaussian Splatting head avatar, half-body avatar, co-speech gesture, VAD ASR LLM TTS, barge-in, WebRTC, quantization.
 summary: >-
-  专题指南第 1 篇：把站内分散在基础、扩散模型、[Transformer](/deep-learning/transformer-study/)、Latent 扩散、微调与控制、视频与数字人、工程专题和三维视觉里的文章，串成一条从零到定制化实时视频数字人的 8 步主线。附一张带可并行分支的路线图；区分三类读者（完整走完、从扩散或 Transformer 基础切入、只想先跑通说话人头像的最短路径）；每一步讲清为什么学、读哪几节、哪些可以先跳过、怎样衔接下一步和通关标准。最后给出常见弯路清单、综合自检题和后续专题预告。
+  专题指南第 1 篇：把站内分散在基础、扩散模型、Transformer、Latent 扩散、微调与控制、视频与数字人、工程专题和三维视觉里的文章，串成一条从零到定制化实时视频数字人的 8 步主线。附一张带可并行分支的路线图；区分三类读者（完整走完、从扩散或 Transformer 基础切入、只想先跑通说话人头像的最短路径）；每一步讲清为什么学、读哪几节、哪些可以先跳过、怎样衔接下一步和通关标准。最后给出常见弯路清单、综合自检题和后续专题预告。
 layout: note
 title: "专题指南：从零到定制化实时视频数字人"
 description: "A learning path from zero to a customized real-time video avatar: eight steps across math, Transformers, Flow Matching, latent diffusion, DiT, LoRA, causal 3D VAE and video DiT, few-step distillation and Self-Forcing, audio-driven lip sync, speaker-specific fine-tuning, half-body gestures, and end-to-end real-time systems, with a roadmap diagram, reading strategies, pitfalls and a final self-test."
@@ -31,6 +31,8 @@ description: "A learning path from zero to a customized real-time video avatar: 
 .pth svg .fasttxt{font-size:10.5px;font-weight:700;fill:#fff;text-anchor:middle}
 @media (max-width:560px){.pth svg .mono,.pth svg .sm{font-size:13px}.pth svg .lbl{font-size:15px}}
 </style>
+
+# 专题指南：从零到定制化实时视频数字人
 
 这是“专题指南”分类的第一篇。站内的文章按类别排列：基础、经典生成模型、扩散模型、[Transformer](/deep-learning/transformer-study/)、Latent 扩散、微调与控制、视频与数字人、工程专题、三维视觉。每一篇都讲得比较细，但**想做出一个能实时对话、而且像某个特定的人的视频数字人，需要的知识横跨其中八个类别**，按分类顺序读下来要绕很多弯路，也很难判断哪些细节现在用不上。
 
