@@ -32,7 +32,7 @@ description: "A learning path from zero to a customized real-time video avatar: 
 @media (max-width:560px){.pth svg .mono,.pth svg .sm{font-size:13px}.pth svg .lbl{font-size:15px}}
 </style>
 
-这是“专题指南”分类的第一篇。站内的文章按类别排列：基础、经典生成模型、扩散模型、Transformer、Latent 扩散、微调与控制、视频与数字人、工程专题、三维视觉。每一篇都讲得比较细，但**想做出一个能实时对话、而且像某个特定的人的视频数字人，需要的知识横跨其中八个类别**，按分类顺序读下来要绕很多弯路，也很难判断哪些细节现在用不上。
+这是“专题指南”分类的第一篇。站内的文章按类别排列：基础、经典生成模型、扩散模型、[Transformer](/deep-learning/transformer-study/)、Latent 扩散、微调与控制、视频与数字人、工程专题、三维视觉。每一篇都讲得比较细，但**想做出一个能实时对话、而且像某个特定的人的视频数字人，需要的知识横跨其中八个类别**，按分类顺序读下来要绕很多弯路，也很难判断哪些细节现在用不上。
 
 这篇不重复任何一篇的内容，只做三件事：
 
