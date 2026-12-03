@@ -34,22 +34,22 @@ rsync -avz --delete \
   "$LOCAL_REPO/code/" "$REMOTE_HOST:$REMOTE_DIR/code/"
 
 # 服务器上需确保有空的 assets 目录供脚本写入（脚本默认按相对路径 ../../assets/<slug>/ 输出）
-ssh "$REMOTE_HOST" "mkdir -p $REMOTE_DIR/assets/{nerf,3dgs,triplane,3dgen-overview} $REMOTE_DIR/logs $REMOTE_DIR/patches"
+ssh "$REMOTE_HOST" "mkdir -p $REMOTE_DIR/assets/{3dgen-overview,ip-adapter} $REMOTE_DIR/logs $REMOTE_DIR/patches"
 ```
 
 ---
 
 ## 3. 待跑实验清单（按优先级）
 
-> **进度说明（2026-12-03）**：原 P0 三项（NeRF / 3DGS / Triplane）已由 `20261202-1739`（2× A100-SXM4-80GB）跑完并全部回填进文章。当前**唯一待跑 P0 任务**是 **`3dgen-overview`（InstantMesh 多视角不一致性实验）**。所有产出数据图请统一输出**纯英文标签**（`FIG_LANG=en`）。
+> **进度说明（2026-12-03）**：原 P0 三项（NeRF / 3DGS / Triplane，以及 3DGS 的 `aliasing` 超采样对照实验）均已完成、通过主 Agent 验收并提交合入仓库，**无需重跑**。当前有 **2 项待跑 P0 任务**：**Task 4（`3dgen-overview` InstantMesh 多视角不一致）** 与 **Task 4B（`ip-adapter` 解耦 Cross-Attention 对比，需由 GPU Runner 编写 `ip_adapter.py` 并运行）**。所有产出数据图请统一输出**纯英文标签**（`FIG_LANG=en`）。
 
-### ~~Task 1–3（已完成）~~：NeRF / 3DGS / Triplane
+### ~~Task 1–3（已完成）~~：NeRF / 3DGS（含 aliasing）/ Triplane
 
-- 已于 `20261202-1739` 完成并合入仓库，**无需重跑**。
+- 已完成并合入仓库，**无需重跑**。
 
 ---
 
-### Task 4（当前唯一 P0）：三维生成多视角不一致（`code/3dgen/mv_inconsistency.py`）
+### Task 4（P0）：三维生成多视角不一致（`code/3dgen/mv_inconsistency.py`）
 
 - **前置**：需要能够克隆 [TencentARC/InstantMesh](https://github.com/TencentARC/InstantMesh) 并从 HuggingFace 下载 Zero123++ 与 InstantMesh-large 权重（单卡 24 GB 显存足够；Zero123++ fp16 约 8–10 GB，InstantMesh large 重建约 10–16 GB，两阶段分开跑）。
 - **执行命令**（工作目录：InstantMesh 仓库根目录）：
@@ -106,43 +106,51 @@ ssh "$REMOTE_HOST" "mkdir -p $REMOTE_DIR/assets/{nerf,3dgs,triplane,3dgen-overvi
 gpu_runs/<run_id>/
 ├── MANIFEST.json          # 【必需】机器可读元数据（格式见下）
 ├── REPORT.md              # 【必需】简明总结（硬件、各任务关键指标、异常/改动的参数或代码）
-├── patches/               # 【如有代码修补】存放对 code/ 所做的 .patch 或修改后的 .py 文件
-├── logs/                  # 每个任务的运行日志（如 nerf.log, 3dgs.log, 3dgs_table.md, triplane.log）
+├── patches/               # 【必需/如有】存放新建的 ip_adapter.py 或对既有脚本的 .patch
+├── logs/                  # 每个任务的运行日志（如 3dgen_mv.log, ip_adapter.log）
 └── assets/
-    ├── nerf/              # 仅 *.json 和 *.png
-    ├── 3dgs/              # 仅 *.json 和 *.png
-    ├── triplane/          # 仅 *.json 和 *.png
-    └── 3dgen-overview/    # 仅 mv_inconsistency.{json,png} 与 mv_inconsistency-en.png
+    ├── 3dgen-overview/    # mv_inconsistency.json 与 mv_inconsistency-en.png
+    └── ip-adapter/        # ip_adapter_results.json、ip_adapter_lambda_sweep.png、ip_adapter_samples.png
 ```
 
 ### `MANIFEST.json` 规范格式
 
 ```json
 {
-  "run_id": "20261202-1800",
+  "run_id": "20261203-1500",
   "gpu": "NVIDIA A100-SXM4-80GB",
   "gpu_count": 1,
   "cuda": "12.4",
   "pytorch": "2.5.1",
   "tasks": {
-    "nerf": {
+    "3dgen-overview": {
       "status": "success",
-      "duration_sec": 5420,
+      "duration_sec": 1200,
       "commands": [
-        "python scene.py --res 100 --n-train 100",
-        "python nerf.py all --preset gpu --device cuda",
-        "python pe_fit.py --device cuda",
-        "python figs.py"
+        "python $REMOTE_DIR/code/3dgen/mv_inconsistency.py gen --inputs examples --seeds 0 1 2 3",
+        "python $REMOTE_DIR/code/3dgen/mv_inconsistency.py recon",
+        "FIG_LANG=en python $REMOTE_DIR/code/3dgen/mv_inconsistency.py summary"
       ],
       "modified_params": [],
       "outputs": [
-        "assets/nerf/full.json",
-        "assets/nerf/renders.png"
+        "assets/3dgen-overview/mv_inconsistency.json",
+        "assets/3dgen-overview/mv_inconsistency-en.png"
       ]
     },
-    "3dgs": { "status": "success", "duration_sec": 1800, "commands": [], "modified_params": [], "outputs": [] },
-    "triplane": { "status": "success", "duration_sec": 4900, "commands": [], "modified_params": [], "outputs": [] },
-    "3dgen-overview": { "status": "skipped", "reason": "no huggingface network access" }
+    "ip-adapter": {
+      "status": "success",
+      "duration_sec": 420,
+      "commands": [
+        "python code/adapters/ip_adapter.py --device cuda"
+      ],
+      "modified_params": [],
+      "outputs": [
+        "assets/ip-adapter/ip_adapter_results.json",
+        "assets/ip-adapter/ip_adapter_lambda_sweep.png",
+        "assets/ip-adapter/ip_adapter_samples.png",
+        "patches/ip_adapter.py"
+      ]
+    }
   }
 }
 ```
