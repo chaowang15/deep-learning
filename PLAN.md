@@ -103,9 +103,14 @@
 
 - [x] 手机宽度（390px）下，文章页会因为宽表格、代码块和长公式横向滚动。已修复：给表格加 `.note-table-wrap` 横向滚动容器，给 display/inline MathJax、代码块、`<figure>`/`<svg>` 加 `max-width: 100%` 与横向滚动，并在 `html, body` 上加 `overflow-x: clip`（不破坏 `position: sticky`）。
 
-### 英文版的实验图（需要重新训练）
+### 英文版的实验图（P2 暂缓；未来批量在 DevSpace 重跑）
 
-这些图的画图脚本要读训练好的模型权重，权重当时在云端机器的 `/tmp` 里，没有进仓库。重新训练后用 `FIG_LANG=en` 再跑一次画图脚本，生成 `*-en.png`，然后把英文文章里的引用改成 `-en` 版本。中文版的图不用重画（文章里的数字和现有中文图一致；重训后数字可能有细微差别，只更新英文图即可）。
+这些早期实验的画图脚本要读训练好的模型权重，权重当时在云端机器的 `/tmp` 里没有留存，因此目前缺少纯英文图。这些实验都是 **CPU 量级**（每个几分钟到十几分钟），不需要 GPU，未来统一在 DevSpace 上跑预计总耗时不到 1 小时。
+
+**未来重跑时的执行约定（来自 GPU Runner 经验总结）**：
+1. **权重改存 `ckpt/`，画图不重写 `.json`**：重训时把权重保存到各实验目录下的 `ckpt/`（`*.pt` 已在 `.gitignore` 中），并尽量改造画图脚本使其只读 `.json` 和 `ckpt/`、不再覆盖重写 `.json`，避免日后微调排版还得重训。
+2. **数字一致性处理**：重训后印在图上的指标（PSNR / FID 等）可能因随机性出现细微变化。届时二选一：（a）只拉回 `*-en.png`、`git checkout` 还原被重写的 `.json` 并接受细微数字差异；或（b）按全站**纯英文数据图**新规范，直接用新出的纯英文图同时替换中英文两版，并同步更新正文数字。
+3. **Linux 字体**：纯英文图（`FIG_LANG=en`）不受中文字体限制；若在 Linux 上画中文图需安装 `fonts-wqy-zenhei`，且该字体缺上标数字与数学负号，对数坐标轴需单独处理（参考 `code/grids/figs.py`）。
 
 | 文章 | 图片 | 训练 | 画图 |
 |---|---|---|---|
@@ -133,14 +138,14 @@
 - [x] `assets/transformer-study/qk-scores-phi.png`
 - [x] `assets/generative-models/vae-full-picture.png`
 
-建议重画成本站风格的（内容没错，是课件截图或第三方图）：
+建议重画成本站风格的（内容没错，是课件截图或第三方图，已全部替换为无衬线自绘 SVG，2026-12-03）：
 
-- [ ] transformer-study：一张可以高亮当前模块的 Transformer 结构 SVG，替代已删除的原论文图 1 局部裁剪。
-- [ ] VAE / GAN：`cs231n-vae-forward.png`、`cs231n-vae-reparameterization.png`、`cs231n-vae-decoder-generative-process.png`、`cs231n-gan-two-player-game.png`（英文文字多的课件截图）。
+- [x] transformer-study：已补本站风格完整编码器-解码器结构 SVG。
+- [x] VAE / GAN：`cs231n-vae-forward.png`、`cs231n-vae-reparameterization.png`、`cs231n-vae-decoder-generative-process.png`、`cs231n-gan-two-player-game.png` 已全部替换为本站风格无衬线 SVG。
 
-来源待确认：
+来源待确认（已全部替换为本站自绘 SVG，2026-12-03）：
 
-- [ ] `assets/diffusion-study/sunflower-example.png`、`assets/transformer-study/padding-mask.png`：没有找到原始出处，图注里写了“来源未确认”。
+- [x] `assets/diffusion-study/sunflower-example.png`、`assets/transformer-study/padding-mask.png`：已替换为本站自绘无衬线 SVG。
 - [x] `assets/generative-models/vae-full-picture.png` 与 `beta-schedule-linear-vs-scaled.png` 已重画自绘，不再依赖外部来源。
 
 ## 待确认

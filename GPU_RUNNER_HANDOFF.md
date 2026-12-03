@@ -90,11 +90,11 @@ ssh "$REMOTE_HOST" "mkdir -p $REMOTE_DIR/assets/{nerf,3dgs,triplane,3dgen-overvi
 
 ---
 
-### Task 5（P2，可选）：英文版需要重训权重的 `*-en.png` 实验图
+### Task 5（P2，暂缓 / 可选）：早期英文版实验图重跑（CPU 量级，DevSpace < 1 小时）
 
-详见本仓库 `PLAN.md` 末尾表格（`vae`、`gan`、`flow`、`score`、`vitclip`、`dit`、`consistency`）。如果时间充裕顺手跑了：
-- 只把新生成的 **`*-en.png`** 放进 `gpu_runs/<run_id>/assets/<slug>/`；
-- **不要**把重跑覆盖掉的 `.json` 或中文 `.png` 放进拉回清单（中文版文章数字以现有仓库 `.json` 为准）。
+详见本仓库 `PLAN.md` 末尾表格（`vae`、`gan`、`flow`、`score`、`vitclip`、`dit`、`consistency`）。这批均为 CPU 量级实验，不需要 GPU；当前英文翻译整体暂缓，仅在时间充裕或主线空闲时按以下约定执行：
+- **权重改存 `ckpt/`**：不要再存 `/tmp`，改为保存到各实验目录的 `ckpt/`（`*.pt` 已在 `.gitignore` 里），并尽量让画图脚本只读 `.json` 和 `ckpt/`、不重写 `.json`；
+- **只拉回纯英文图**：统一用 `FIG_LANG=en` 输出纯英文标签图（不受 Linux CJK 字体缺上标/负号影响）；若脚本重写了 `.json`，拉回时只保留 `*-en.png`、还原 `.json`，并在 `REPORT.md` 中标注图上数字与旧 `.json` 是否有肉眼可见差异（供主 Agent 决定是接受细微差异，还是中英文统一换新图并更新正文）。
 
 ---
 
