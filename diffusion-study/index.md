@@ -13,7 +13,7 @@ description: "Diffusion models and DDPM from first principles: forward process, 
 <style>
 .ddpm-fig{margin:1.2em 0}
 .ddpm-fig svg{width:100%;height:auto;display:block;max-width:760px;margin:0 auto}
-.ddpm-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:13px;fill:#202124}
+.ddpm-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:13px;fill:#202124;stroke:none}
 .ddpm-fig svg .sm{font-size:11.5px;fill:#667085}
 .ddpm-fig figcaption{text-align:center;color:#667085;font-size:.9em;margin-top:.4em}
 </style>
@@ -81,7 +81,88 @@ $$
 
 一张 $$256 \times 256$$ 的彩色图像可以看成 $$256 \times 256 \times 3 \approx 20$$ 万维空间中的一个点。在这个巨大的空间里，绝大多数点只是杂乱的噪声，“看起来像向日葵”的图像只占极小的一块区域。
 
-<figure><img src="/deep-learning/assets/diffusion-study/sunflower-example.png" alt="一张向日葵照片"><figcaption>一张 500×400 的彩色照片就是 60 万维空间里的一个点；所有“像向日葵”的点只占这个空间里极小的一块。示例照片，原始出处未记录。</figcaption></figure>
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="扩散模型前向加噪与反向去噪双向流程示意">
+  <defs>
+    <marker id="diff-fwd" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#b5651d"/>
+    </marker>
+    <marker id="diff-rev" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#2f5d8a"/>
+    </marker>
+  </defs>
+
+  <!-- Top forward banner -->
+  <text x="380" y="22" text-anchor="middle" font-weight="600" fill="#b5651d">前向加噪过程 q(x_t | x_{t-1})（固定高斯加噪，无参数）→</text>
+
+  <!-- Forward arrows (left to right) -->
+  <path d="M168 74 Q212 42 256 74" stroke="#b5651d" stroke-width="1.8" fill="none" marker-end="url(#diff-fwd)"/>
+  <text x="212" y="50" text-anchor="middle" class="sm" fill="#b5651d">加噪</text>
+
+  <path d="M352 74 Q396 42 440 74" stroke="#b5651d" stroke-width="1.8" fill="none" marker-end="url(#diff-fwd)"/>
+  <text x="396" y="50" text-anchor="middle" class="sm" fill="#b5651d">q(x_t | x_{t-1})</text>
+
+  <path d="M536 74 Q580 42 624 74" stroke="#b5651d" stroke-width="1.8" fill="none" marker-end="url(#diff-fwd)"/>
+  <text x="580" y="50" text-anchor="middle" class="sm" fill="#b5651d">加噪</text>
+
+  <!-- State 1: x_0 (clean sample) -->
+  <rect x="44" y="76" width="128" height="92" rx="10" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1.5"/>
+  <!-- Stylized clean pattern inside x_0 -->
+  <circle cx="108" cy="108" r="14" fill="#ffffff" stroke="#3f7a4f" stroke-width="1.4"/>
+  <circle cx="108" cy="108" r="6" fill="#3f7a4f"/>
+  <text x="108" y="142" text-anchor="middle" font-weight="600" fill="#202124">干净样本 x₀</text>
+  <text x="108" y="159" text-anchor="middle" class="sm">x₀ ~ p_data(x)</text>
+
+  <!-- State 2: x_{t-1} -->
+  <rect x="242" y="76" width="114" height="92" rx="10" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.5"/>
+  <circle cx="299" cy="108" r="14" fill="#ffffff" stroke="#2f5d8a" stroke-width="1.2" stroke-dasharray="4 2"/>
+  <circle cx="299" cy="108" r="5" fill="#2f5d8a" opacity="0.7"/>
+  <circle cx="282" cy="96" r="1.6" fill="#667085"/><circle cx="318" cy="100" r="1.6" fill="#667085"/>
+  <circle cx="286" cy="120" r="1.6" fill="#667085"/><circle cx="315" cy="118" r="1.6" fill="#667085"/>
+  <text x="299" y="142" text-anchor="middle" font-weight="600" fill="#202124">中间态 xₜ₋₁</text>
+  <text x="299" y="159" text-anchor="middle" class="sm">轻度含噪</text>
+
+  <!-- State 3: x_t -->
+  <rect x="426" y="76" width="114" height="92" rx="10" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.5"/>
+  <circle cx="483" cy="108" r="14" fill="#ffffff" stroke="#6a4c93" stroke-width="1" stroke-dasharray="2 3" opacity="0.65"/>
+  <circle cx="466" cy="94" r="1.8" fill="#6a4c93"/><circle cx="478" cy="102" r="1.6" fill="#6a4c93"/>
+  <circle cx="496" cy="96" r="1.8" fill="#6a4c93"/><circle cx="504" cy="110" r="1.6" fill="#6a4c93"/>
+  <circle cx="472" cy="116" r="1.8" fill="#6a4c93"/><circle cx="488" cy="118" r="1.6" fill="#6a4c93"/>
+  <circle cx="498" cy="122" r="1.8" fill="#6a4c93"/><circle cx="482" cy="93" r="1.5" fill="#6a4c93"/>
+  <text x="483" y="142" text-anchor="middle" font-weight="600" fill="#202124">中间态 xₜ</text>
+  <text x="483" y="159" text-anchor="middle" class="sm">较强含噪</text>
+
+  <!-- State 4: x_T (pure Gaussian noise) -->
+  <rect x="610" y="76" width="128" height="92" rx="10" fill="#f8ece0" stroke="#b5651d" stroke-width="1.5"/>
+  <circle cx="650" cy="94" r="1.7" fill="#b5651d"/><circle cx="662" cy="99" r="1.8" fill="#b5651d"/>
+  <circle cx="674" cy="92" r="1.6" fill="#b5651d"/><circle cx="688" cy="96" r="1.8" fill="#b5651d"/>
+  <circle cx="698" cy="104" r="1.7" fill="#b5651d"/><circle cx="655" cy="109" r="1.6" fill="#b5651d"/>
+  <circle cx="668" cy="112" r="1.8" fill="#b5651d"/><circle cx="681" cy="107" r="1.7" fill="#b5651d"/>
+  <circle cx="692" cy="115" r="1.6" fill="#b5651d"/><circle cx="648" cy="120" r="1.8" fill="#b5651d"/>
+  <circle cx="661" cy="122" r="1.7" fill="#b5651d"/><circle cx="676" cy="120" r="1.8" fill="#b5651d"/>
+  <circle cx="689" cy="123" r="1.6" fill="#b5651d"/><circle cx="701" cy="116" r="1.7" fill="#b5651d"/>
+  <text x="674" y="142" text-anchor="middle" font-weight="600" fill="#202124">纯高斯噪声 x_T</text>
+  <text x="674" y="159" text-anchor="middle" class="sm">x_T ~ N(0, I)</text>
+
+  <!-- Dots indicators between steps -->
+  <text x="206" y="126" text-anchor="middle" font-weight="600" fill="#667085">···</text>
+  <text x="574" y="126" text-anchor="middle" font-weight="600" fill="#667085">···</text>
+
+  <!-- Reverse arrows (right to left) -->
+  <path d="M624 170 Q580 202 536 170" stroke="#2f5d8a" stroke-width="1.8" fill="none" marker-end="url(#diff-rev)"/>
+  <text x="580" y="206" text-anchor="middle" class="sm" fill="#2f5d8a">去噪</text>
+
+  <path d="M440 170 Q396 202 352 170" stroke="#2f5d8a" stroke-width="1.8" fill="none" marker-end="url(#diff-rev)"/>
+  <text x="396" y="206" text-anchor="middle" class="sm" fill="#2f5d8a">p_θ(x_{t-1} | x_t)</text>
+
+  <path d="M256 170 Q212 202 168 170" stroke="#2f5d8a" stroke-width="1.8" fill="none" marker-end="url(#diff-rev)"/>
+  <text x="212" y="206" text-anchor="middle" class="sm" fill="#2f5d8a">去噪</text>
+
+  <!-- Bottom reverse banner -->
+  <text x="380" y="236" text-anchor="middle" font-weight="600" fill="#2f5d8a">← 反向去噪过程 p_θ(x_{t-1} | x_t)（神经网络逐步还原高维空间中的真实样本）</text>
+</svg>
+<figcaption>扩散模型的双向流程：真实图像（高维像素空间中极小区域内的干净样本 x₀）经固定前向过程 q(x_t | x_{t-1}) 逐步加噪变为纯高斯噪声 x_T；再由神经网络学习反向过程 p_θ(x_{t-1} | x_t)，从噪声一步步去噪还原出新样本。</figcaption>
+</figure>
 
 我们可以把真实图像看成从某个未知分布 $$p_\text{data}(x)$$ 中采样得到的样本。**生成模型**要做的，就是只根据一批样本 $$x^{(1)}, \dots, x^{(N)}$$，学到一个能采样的模型 $$p_\theta(x) \approx p_\text{data}(x)$$，$$\theta$$ 是网络的参数。这个分布极其复杂，无法写出解析式；让网络一步把随机噪声变成图像（GAN、VAE 的做法）各有难处，见 [DDPM 从零实现第 1.2 节](/deep-learning/ddpm-from-scratch/#12-一步生成为什么难)。
 

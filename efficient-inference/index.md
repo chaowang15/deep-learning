@@ -214,6 +214,8 @@ $$
 
 GQA 在计算时把每组 K、V 复制给组里的 query 头，但缓存里只存 $$h_{kv}$$ 组；高效的 kernel（如 FlashAttention）直接按组索引，连复制都省掉。所以 GQA 省下的既是缓存的显存，也是 decode 时读缓存的带宽，计算量基本不变。
 
+长上下文下的差距非常悬殊：用 `code/systems/bench_figs.py` 对 BF16、$$B=1$$、上下文长度 1K–128K 做解析计算并用 PyTorch 张量分配核验（实测与公式完全一致），到 128K 上下文时，Llama 2 70B 若用 MHA 单条请求就要 **343.6 GB**（超过 4 张 80 GB 卡），而改用 GQA（$$h_{kv}=8$$）后降为 **43.0 GB**（缩小 8 倍）；Llama 2 7B（MHA）为 **68.7 GB**，Llama 3 8B（GQA）仅 **17.2 GB**（完整对比曲线见[第 7.3 节](#73-加速比和变体)图 (a)）。
+
 另一个思路是**滑动窗口注意力**（Mistral 7B 等）：每个 token 只看最近 $$w$$ 个 token，KV Cache 只需保留最近 $$w$$ 个，大小不再随序列增长。
 
 #### 数值示例：KV Cache 有多大
@@ -334,7 +336,7 @@ print((o / l - ref).abs().max().item())   # 5e-07
 
 ### 4.4 效果和后续版本
 
-- **显存**：不再存 $$T \times T$$ 的矩阵，注意力的额外显存从 $$O(T^2)$$ 降到 $$O(T)$$。训练时反向需要的注意力矩阵，用保存下来的 $$m$$、$$l$$ 在反向时按块重新计算（又一次“用计算换显存”，但因为少读写 HBM，总体反而更快）。
+- **显存**：不再存 $$T \times T$$ 的矩阵，注意力的额外显存从 $$O(T^2)$$ 降到 $$O(T)$$。按 `code/systems/bench_figs.py` 实测（$$H=32, B=1$$），序列长度到 16K 时标准注意力在 HBM 中落盘 $$S, P$$ 需要 **34.4 GB**，而 FlashAttention 仅需保存行统计量 $$m, l$$ 约 **4.2 MB**（减少 **8,192 倍**）；在 $$N=256\text{–}2048$$ 上实测分块在线 softmax 与标准 softmax 的最大绝对误差不超过 **$$5.07 \times 10^{-7}$$**（FP32 舍入量级，见[第 6.2 节](#62-对称量化)图 (a)）。训练时反向需要的注意力矩阵，用保存下来的 $$m$$、$$l$$ 在反向时按块重新计算（又一次“用计算换显存”，但因为少读写 HBM，总体反而更快）。
 - **速度**：FlashAttention 论文报告 GPT-2（序列长度 1K）训练提速 3 倍，BERT-large 端到端提速 15% [[1]](#ref-1)。
 - **FlashAttention-2**（2023）改进了并行方式和工作划分，速度约为第一版的 2 倍；**FlashAttention-3**（2024）针对 H100 的异步执行和 FP8 做了优化。
 - PyTorch 的 `F.scaled_dot_product_attention` 在条件满足时会自动调用 FlashAttention 类的实现。
@@ -436,7 +438,12 @@ y2 = x @ (torch.round(W2 / s2).clamp(-127, 127) * s2).T
 print(((y2 - x @ W2.T).norm() / (x @ W2.T).norm()).item())   # 0.56：误差变得很大
 ```
 
-完整的脚本在 `quant_int8.py`。第二个例子说明了量化的核心困难：**离群值**。只要有一个数特别大，scale 就被拉大，其他所有数都被量化得很粗（大部分直接变成 0）。所以实际量化都是按通道、甚至按更小的组（如每 128 个数一个 scale）来做。
+完整的脚本在 `quant_int8.py`（对应定量实验在 `code/systems/bench_figs.py`）。第二个例子说明了量化的核心困难：**离群值**。只要有一个数特别大，scale 就被拉大，其他所有数都被量化得很粗（大部分直接变成 0）。所以实际量化都是按通道、甚至按更小的组（如每 128 个数一个 scale）来做。
+
+<figure class="ddpm-fig">
+<img src="/deep-learning/assets/efficient-inference/flash_and_quant.png" alt="左：标准注意力 O(N^2) 与 FlashAttention O(N) 的 HBM 显存及在线 softmax 误差；右：INT8 per-tensor 与 per-channel 对称量化在离群权重下的 SNR 和输出最大误差" style="width:100%;height:auto;display:block;max-width:760px;margin:0 auto">
+<figcaption>FlashAttention 显存收益与 INT8 量化离群值实测（<code>code/systems/bench_figs.py</code>，图内为英文标签）。(a) <code>H=32, B=1</code> 下标准注意力落盘 <code>S, P</code>（BF16）的 HBM 显存随 <code>N²</code> 暴增，<code>N=16K</code> 时达 34.4 GB，FlashAttention 仅需 4.2 MB（减少 8,192 倍）；在 <code>N=256–2048</code> 上实测分块在线 softmax 与标准实现的 FP32 最大绝对误差仅 <code>5.07e-7</code>。(b) <code>1024×1024</code> 权重矩阵（<code>std=0.02</code>）注入单个离群值（0.08–10.0）后的 INT8 对称量化：离群值升至 5.0 时，per-tensor 的权重 SNR 从 39.3 dB 跌至 5.2 dB，线性层输出相对误差飙升到 55.1%（输出最大绝对误差 1.45）；per-channel 将影响隔离在单个通道内，SNR 仍保持 34.5 dB，输出相对误差仅 2.00%（输出最大绝对误差 0.64）。</figcaption>
+</figure>
 
 ### 6.3 大模型量化的难点和主要方法
 
@@ -496,7 +503,12 @@ print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700
 
 ### 7.3 加速比和变体
 
-设每个候选被接受的概率约为 $$\alpha$$，一轮平均生成 $$\frac{1 - \alpha^{k+1}}{1 - \alpha}$$ 个 token [[3]](#ref-3)。$$\alpha = 0.8$$、$$k = 4$$ 时约为 3.4 个。扣掉草稿模型的开销，实际加速通常在 2–3 倍。Leviathan 等人在 T5-XXL 上报告了 2–3 倍的加速，DeepMind 同期的工作 [[7]](#ref-7) 在 Chinchilla（见[LLM 基础第 7.2 节](/deep-learning/llm-basics/#72-chinchilla算力最优的配比)）70B 上报告了 2–2.5 倍。
+设每个候选被接受的概率约为 $$\alpha$$，一轮平均生成 $$\frac{1 - \alpha^{k+1}}{1 - \alpha}$$ 个 token [[3]](#ref-3)。$$\alpha = 0.8$$、$$k = 4$$ 时约为 3.4 个。若计入草稿模型单步相对大模型的延迟比 $$c = t_{\text{draft}}/t_{\text{target}}$$，有效加速比为 $$\frac{1 - \alpha^{k+1}}{(1 - \alpha)(1 + c k)}$$。扣掉草稿模型的开销，实际加速通常在 2–3 倍。Leviathan 等人在 T5-XXL 上报告了 2–3 倍的加速，DeepMind 同期的工作 [[7]](#ref-7) 在 Chinchilla（见[LLM 基础第 7.2 节](/deep-learning/llm-basics/#72-chinchilla算力最优的配比)）70B 上报告了 2–2.5 倍。
+
+<figure class="ddpm-fig">
+<img src="/deep-learning/assets/efficient-inference/kv_and_speculative.png" alt="左：7B/70B 模型 MHA 与 GQA 在 1K–128K 上下文下的 KV Cache 显存占用；右：投机解码理论与蒙特卡洛实测加速比随接受率 alpha 和草稿步数 K 的变化" style="width:100%;height:auto;display:block;max-width:760px;margin:0 auto">
+<figcaption>KV Cache 显存扩展与投机解码加速比实测（<code>code/systems/bench_figs.py</code>，图内为英文标签）。(a) BF16、<code>B=1</code>、上下文 1K–128K 下典型 7B/70B 模型的 KV Cache 占用：128K 时 Llama 2 70B MHA 需 343.6 GB，GQA（<code>h_kv=8</code>）降为 43.0 GB（缩小 8 倍），Llama 3 8B GQA 仅 17.2 GB。(b) 草稿代价 <code>c=0.05</code> 时有效加速比随接受率 <code>α</code> 和草稿步数 <code>K</code> 的变化（实线为解析式，散点为 20,000 轮蒙特卡洛模拟，二者贴合）：<code>α=0.8, K=4</code> 时实测加速 2.81×，<code>α=0.9, K=6</code> 达 4.01×；而 <code>α &lt; 0.3</code> 时过大的 <code>K</code> 会因草稿开销反而低于 1×。</figcaption>
+</figure>
 
 变体主要在“草稿从哪里来”：
 

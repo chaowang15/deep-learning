@@ -13,7 +13,7 @@ description: "Mesh UV and texture processing from scratch: why surfaces must be 
 <style>
 .g3-fig{margin:1.4em 0}
 .g3-fig svg{width:100%;height:auto;display:block;max-width:820px;margin:0 auto}
-.g3-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:12.5px;fill:#202124}
+.g3-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:12.5px;fill:#202124;stroke:none}
 .g3-fig svg .sm{font-size:11px;fill:#667085}
 .g3-fig svg .lab{font-size:12.5px;font-weight:600}
 .g3-fig svg .acc{font-size:11px;fill:#2f5d8a;font-weight:600}
@@ -94,6 +94,75 @@ UV 看起来只是两个数，背后却有一整套问题：三维表面怎样�
 ### 1.3 本文的顺序
 
 先讲 UV 本身（第 3 节）：它在数据结构里长什么样、怎样衡量好坏、为什么不可能完美。然后按资产制作的流程走：展开（第 4 节）→ 打包（第 5 节）→ 烘焙（第 6 节）→ 编辑（第 7 节）。第 8 节的实验把每一步的效果在一个小模型上定量地测出来。
+
+<figure class="g3-fig">
+<svg viewBox="0 0 820 260" role="img" aria-label="3D Mesh 切缝、2D 展开、图集排布与高模到低模贴图烘焙全流程">
+  <defs>
+    <marker id="uv-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#667085"/>
+    </marker>
+  </defs>
+  <!-- Stage 1: Seam Cutting -->
+  <rect x="12" y="18" width="176" height="114" rx="8" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.4"/>
+  <text x="100" y="42" text-anchor="middle" class="lab" stroke="none">1. 3D Mesh 切缝</text>
+  <text x="100" y="60" text-anchor="middle" class="acc" stroke="none">Seam Cutting</text>
+  <text x="100" y="82" text-anchor="middle" class="sm" stroke="none">沿折边 / 部件边界剪开</text>
+  <text x="100" y="100" text-anchor="middle" class="sm" stroke="none">将闭合曲面切成圆盘图块</text>
+  <text x="100" y="118" text-anchor="middle" class="sm" stroke="none">xatlas / PartUV / ArtUV</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="188" y1="75" x2="213" y2="75" stroke="#667085" stroke-width="1.5" marker-end="url(#uv-arr)"/>
+
+  <!-- Stage 2: Parameterization -->
+  <rect x="216" y="18" width="176" height="114" rx="8" fill="#f8ece0" stroke="#b5651d" stroke-width="1.4"/>
+  <text x="304" y="42" text-anchor="middle" class="lab" stroke="none">2. 2D 展开（参数化）</text>
+  <text x="304" y="60" text-anchor="middle" style="font-size:11px;fill:#b5651d;font-weight:600" stroke="none">Parameterization</text>
+  <text x="304" y="82" text-anchor="middle" class="sm" stroke="none">将各图块摊平到 (u, v)</text>
+  <text x="304" y="100" text-anchor="middle" class="sm" stroke="none">最小化角度 / 面积失真</text>
+  <text x="304" y="118" text-anchor="middle" class="sm" stroke="none">LSCM / ABF++ / ARAP</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="392" y1="75" x2="417" y2="75" stroke="#667085" stroke-width="1.5" marker-end="url(#uv-arr)"/>
+
+  <!-- Stage 3: Atlas Packing + Gutter -->
+  <rect x="420" y="18" width="180" height="114" rx="8" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1.4"/>
+  <text x="510" y="42" text-anchor="middle" class="lab" stroke="none">3. 图集排布与留白</text>
+  <text x="510" y="60" text-anchor="middle" style="font-size:11px;fill:#3f7a4f;font-weight:600" stroke="none">Atlas Packing + Gutter</text>
+  <text x="510" y="82" text-anchor="middle" class="sm" stroke="none">统一 texel 密度、二维装箱</text>
+  <text x="510" y="100" text-anchor="middle" class="sm" stroke="none">图块间预留 gutter 空隙</text>
+  <text x="510" y="118" text-anchor="middle" class="sm" stroke="none">防止插值 / mipmap 渗色</text>
+
+  <!-- Arrow 3 -> 4 -->
+  <line x1="600" y1="75" x2="625" y2="75" stroke="#667085" stroke-width="1.5" marker-end="url(#uv-arr)"/>
+
+  <!-- Stage 4: Baking -->
+  <rect x="628" y="18" width="180" height="114" rx="8" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.4"/>
+  <text x="718" y="42" text-anchor="middle" class="lab" stroke="none">4. 高模→低模贴图烘焙</text>
+  <text x="718" y="60" text-anchor="middle" style="font-size:11px;fill:#6a4c93;font-weight:600" stroke="none">Texture Baking + Dilation</text>
+  <text x="718" y="82" text-anchor="middle" class="sm" stroke="none">UV 光栅化 → 笼子射线投射</text>
+  <text x="718" y="100" text-anchor="middle" class="sm" stroke="none">写入 Normal / AO / Albedo</text>
+  <text x="718" y="118" text-anchor="middle" class="sm" stroke="none">边缘扩边填满 gutter</text>
+
+  <!-- Connectors to bottom summary boxes -->
+  <line x1="100" y1="132" x2="100" y2="164" stroke="#98a2b3" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <line x1="304" y1="132" x2="304" y2="164" stroke="#98a2b3" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <line x1="510" y1="132" x2="510" y2="164" stroke="#98a2b3" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <line x1="718" y1="132" x2="718" y2="164" stroke="#98a2b3" stroke-width="1.2" stroke-dasharray="4 3"/>
+
+  <!-- Bottom Left Note -->
+  <rect x="12" y="166" width="380" height="76" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="202" y="188" text-anchor="middle" class="lab" stroke="none">核心几何权衡（第 3–4 节）</text>
+  <text x="202" y="208" text-anchor="middle" class="sm" stroke="none">切得越细：失真 σ1/σ2 与面积比越接近 1，但接缝越长、顶点数越多</text>
+  <text x="202" y="226" text-anchor="middle" class="sm" stroke="none">生成 mesh 表面含噪声 → 纯几何区域生长易切碎，需部件 / 语义先验</text>
+
+  <!-- Bottom Right Note -->
+  <rect x="420" y="166" width="388" height="76" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="614" y="188" text-anchor="middle" class="lab" stroke="none">渲染输出与工程细节（第 5–7 节）</text>
+  <text x="614" y="208" text-anchor="middle" class="sm" stroke="none">输出切线空间 Normal（MikkTSpace）/ AO / Albedo 等资产贴图</text>
+  <text x="614" y="226" text-anchor="middle" class="sm" stroke="none">扩边宽度 ≥ 2^L texel 保护前 L 级 mipmap；跨接缝编辑宜在 3D 进行</text>
+</svg>
+<figcaption>UV 与贴图全流程：从 3D Mesh 切缝、2D 参数化展开、带 gutter 的图集装箱，到高模向低模烘焙 Normal / AO / Albedo 贴图并扩边。</figcaption>
+</figure>
 
 这一章不做推导，下面从 UV 的定义开始。
 

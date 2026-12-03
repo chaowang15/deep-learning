@@ -68,6 +68,28 @@ ssh "$REMOTE_HOST" "mkdir -p $REMOTE_DIR/assets/{nerf,3dgs,triplane,3dgen-overvi
 
 ---
 
+### Task 4B（当前 P0，需由 GPU Runner Agent 编写脚本并运行）：IP-Adapter 解耦 Cross-Attention 对比实验（`code/adapters/ip_adapter.py`）
+
+- **背景与目标**：本仓库 `code/adapters/` 已有 `lora.py`、`controlnet.py`、`t2i_adapter.py`，共用 `code/adapters/shared.py` 里的 FashionMNIST 28×28 条件扩散 Tiny U-Net 底座，唯独缺少 **`ip-adapter`** 的端到端实验代码与数据图。请 GPU Runner Agent 直接编写 `code/adapters/ip_adapter.py`（放到 `$REMOTE_DIR/code/adapters/ip_adapter.py`，并随 `patches/` 带回本机），在 GPU 上跑完对比实验并生成**纯英文标签**高清图。
+- **架构与实验要求**：
+  1. **参考图编码器**：用一个在 FashionMNIST 训练集上轻量预训练好的小型 CNN 分类/表征编码器（冻结参数，提取 128-d 全局向量，类比冻结 CLIP 图像编码器），再用一个线性 + LayerNorm 投影层映射为 **4 个图像 token**（`[B, 4, D]`）。
+  2. **两种注入方式对照**：在 Tiny U-Net 的中层/上采样层加入 Cross-Attention（以类别 embedding 模拟文本 token，以 4 个图像 token 作为图像条件），实现并对比：
+     - **Concat（拼接基线）**：把 4 个图像 token 拼到文本 token 后，共用同一套 `W_k, W_v` 与同一个 softmax；
+     - **Decoupled（IP-Adapter 核心）**：共享 `Q`，为图像 token 单独新建一套 `W_k', W_v'` 与独立 softmax，输出按 `Attn_text + λ * Attn_img` 相加（只训练图像投影层与 `W_k', W_v'`，冻结 U-Net 主干）。
+  3. **必须验证的断言**：`λ = 0.0` 时，Decoupled IP-Adapter 的前向输出与未挂载 adapter 的原模型输出最大绝对误差 `< 1e-6`。
+  4. **定量评测与扫参**：
+     - 对比 **Concat vs Decoupled** 在相同训练步数（例如 2000–4000 步）下的收敛曲线与参考图特征余弦相似度（Image Alignment，用冻结编码器度量）；
+     - 在 Decoupled 模型上扫描推理强度 **`λ ∈ {0.0, 0.25, 0.5, 0.75, 1.0, 1.5}`**，同时测量：
+       - **Reference Alignment**（生成图与参考图在冻结编码器特征空间的余弦相似度，应随 `λ` 上升）；
+       - **Class/Text Adherence**（生成图被独立分类器判为目标文本类别的准确率，当参考图与目标类别不同时，应随 `λ` 过大而下降，直观体现“λ 太大就不听文本”的权衡）。
+- **必需产出**（位于 `$REMOTE_DIR/assets/ip-adapter/`，全部 **纯英文标签**，300 dpi）：
+  - `ip_adapter_results.json`（含 `zero_scale_max_diff`、Concat vs Decoupled 指标、各 `λ` 下的 Reference Alignment 与 Class Adherence 数值、GPU 型号与耗时）
+  - `ip_adapter_lambda_sweep.png`（双曲线或 Pareto 散点图：横轴 `λ`，展示 Reference Alignment ↑ 与 Class Adherence ↓ 的权衡，并标出 Concat 基线点）
+  - `ip_adapter_samples.png`（网格对比图：行 = 不同目标类别/参考图组合，列 = 参考图 + `λ = 0.0, 0.5, 1.0, 1.5` 的生成样本，纯英文列标题）
+  - 脚本本身请保存一份到 `patches/ip_adapter.py`，方便主 Agent 审阅后合入 `code/adapters/ip_adapter.py`。
+
+---
+
 ### Task 5（P2，可选）：英文版需要重训权重的 `*-en.png` 实验图
 
 详见本仓库 `PLAN.md` 末尾表格（`vae`、`gan`、`flow`、`score`、`vitclip`、`dit`、`consistency`）。如果时间充裕顺手跑了：

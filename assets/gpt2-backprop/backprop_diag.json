@@ -1,0 +1,135 @@
+{
+  "gradient_check": {
+    "mini_gpt_cfg": {
+      "block_size": 32,
+      "vocab_size": 64,
+      "n_layer": 2,
+      "n_head": 4,
+      "n_embd": 32,
+      "dropout": 0.0
+    },
+    "loss_numpy": 4.156595719287104,
+    "loss_torch": 4.156595719287104,
+    "loss_abs_diff": 0.0,
+    "worst_param": "transformer.h.1.ln_2.weight",
+    "worst_param_err": 1.5188137769106539e-15,
+    "module_errors": [
+      {
+        "name": "Embedding\n(wte + wpe)",
+        "key": "embedding",
+        "max_rel_err": 0.0
+      },
+      {
+        "name": "LayerNorm\n(dx, d\u03b3, d\u03b2)",
+        "key": "layernorm",
+        "max_rel_err": 5.173487190660248e-16
+      },
+      {
+        "name": "Causal Attn\n(QKV + Softmax)",
+        "key": "attention",
+        "max_rel_err": 3.9046736761037667e-16
+      },
+      {
+        "name": "MLP + GELU\n(fc + tanh + proj)",
+        "key": "mlp_gelu",
+        "max_rel_err": 1.5782106839977527e-15
+      },
+      {
+        "name": "LM Head +\nCross-Entropy",
+        "key": "lm_head_ce",
+        "max_rel_err": 2.018232339345232e-16
+      },
+      {
+        "name": "Full Mini-GPT-2\n(worst of 28)",
+        "key": "full_gpt2",
+        "max_rel_err": 1.5188137769106539e-15
+      }
+    ],
+    "param_errors": {
+      "transformer.wte.weight": 4.344316828222533e-16,
+      "transformer.wpe.weight": 4.321994215223467e-16,
+      "transformer.h.0.ln_1.weight": 5.25859684893563e-16,
+      "transformer.h.0.ln_1.bias": 5.494493251029828e-16,
+      "transformer.h.0.attn.c_attn.weight": 5.314546134814494e-16,
+      "transformer.h.0.attn.c_attn.bias": 3.954120292113713e-16,
+      "transformer.h.0.attn.c_proj.weight": 3.9865244301522496e-16,
+      "transformer.h.0.attn.c_proj.bias": 4.324483503299851e-16,
+      "transformer.h.0.ln_2.weight": 1.1097283427895406e-15,
+      "transformer.h.0.ln_2.bias": 7.629590979251637e-16,
+      "transformer.h.0.mlp.c_fc.weight": 1.02570488956127e-15,
+      "transformer.h.0.mlp.c_fc.bias": 7.478454348880863e-16,
+      "transformer.h.0.mlp.c_proj.weight": 6.4488297586658845e-16,
+      "transformer.h.0.mlp.c_proj.bias": 4.1303995140554864e-16,
+      "transformer.h.1.ln_1.weight": 6.538970906709409e-16,
+      "transformer.h.1.ln_1.bias": 5.637656830451933e-16,
+      "transformer.h.1.attn.c_attn.weight": 4.960566570253574e-16,
+      "transformer.h.1.attn.c_attn.bias": 3.7016362054169064e-16,
+      "transformer.h.1.attn.c_proj.weight": 6.853287515576305e-16,
+      "transformer.h.1.attn.c_proj.bias": 4.0662188711619466e-16,
+      "transformer.h.1.ln_2.weight": 1.5188137769106539e-15,
+      "transformer.h.1.ln_2.bias": 4.9052425377988e-16,
+      "transformer.h.1.mlp.c_fc.weight": 1.0421083387101659e-15,
+      "transformer.h.1.mlp.c_fc.bias": 6.773082167424091e-16,
+      "transformer.h.1.mlp.c_proj.weight": 6.389162271127789e-16,
+      "transformer.h.1.mlp.c_proj.bias": 3.765807830306736e-16,
+      "transformer.ln_f.weight": 5.469971596238451e-16,
+      "transformer.ln_f.bias": 4.2645930131779575e-16
+    }
+  },
+  "memory_breakdown": {
+    "model": "GPT-2 124M (L=12, d=768, h=12, V=50257)",
+    "dtype": "FP32 (4 bytes)",
+    "total_params": 124439808,
+    "configs": [
+      {
+        "label": "B=1\nT=256",
+        "B": 1,
+        "T": 256,
+        "params_grads_gb": 0.9271,
+        "attn_qkv_ln_gb": 0.0623,
+        "mlp_gelu_gb": 0.1143,
+        "attn_p_gb": 0.0352,
+        "lm_head_gb": 0.0479,
+        "total_gb": 1.1868,
+        "act_share_pct": 21.9
+      },
+      {
+        "label": "B=4\nT=512",
+        "B": 4,
+        "T": 512,
+        "params_grads_gb": 0.9271,
+        "attn_qkv_ln_gb": 0.4982,
+        "mlp_gelu_gb": 0.9141,
+        "attn_p_gb": 0.5625,
+        "lm_head_gb": 0.3834,
+        "total_gb": 3.2854,
+        "act_share_pct": 71.8
+      },
+      {
+        "label": "B=8\nT=512",
+        "B": 8,
+        "T": 512,
+        "params_grads_gb": 0.9271,
+        "attn_qkv_ln_gb": 0.9965,
+        "mlp_gelu_gb": 1.8281,
+        "attn_p_gb": 1.125,
+        "lm_head_gb": 0.7669,
+        "total_gb": 5.6436,
+        "act_share_pct": 83.6
+      },
+      {
+        "label": "B=8\nT=1024",
+        "B": 8,
+        "T": 1024,
+        "params_grads_gb": 0.9271,
+        "attn_qkv_ln_gb": 1.993,
+        "mlp_gelu_gb": 3.6562,
+        "attn_p_gb": 4.5,
+        "lm_head_gb": 1.5337,
+        "total_gb": 12.6101,
+        "act_share_pct": 92.6
+      }
+    ]
+  },
+  "elapsed_sec": 0.151
+}

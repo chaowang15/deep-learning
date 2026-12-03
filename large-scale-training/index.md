@@ -457,6 +457,11 @@ for N in (2, 4, 8):
 1. **节点内比节点间快约 10 倍。** 所以通信最频繁的并行方式（张量并行）放在节点内，通信少的（数据并行、流水线并行）跨节点。这是[第 9 节](#9-组合起来3d-并行)选择配置的基本原则。
 2. **通信时间可以估算。** 一次 all-reduce 的时间约为 $$2\frac{N-1}{N} \cdot \frac{M}{\text{带宽}}$$。例如 7B 模型的 bf16 梯度 $$M = 14$$ GB，8 张 A100 用 NVLink（按 300 GB/s 的单向有效带宽算）约需 0.08 秒；如果跨节点、每节点 200 GB/s，约 0.12 秒；如果是消费级显卡走 PCIe（约 25 GB/s 有效），约 1 秒。和一步计算时间相比，通信能否被“藏起来”（[第 5.3 节](#53-ddp-的实现细节分桶和重叠)）决定了多卡能加速多少。
 
+<figure class="ddpm-fig">
+<img src="/deep-learning/assets/large-scale-training/ring_allreduce_scaling.png" alt="左：Ring AllReduce 单卡通信量与 Parameter Server 瓶颈通信量随卡数 P 的对比；右：不同互联带宽与通信重叠下的 7B 模型 DP 扩展效率" style="width:100%;height:auto;display:block;max-width:760px;margin:0 auto">
+<figcaption>Ring AllReduce 通信量与数据并行扩展效率分析（<code>code/systems/bench_figs.py</code>，图内为英文标签）。(a) 瓶颈通信量随卡数 <code>P</code> 的变化：Parameter Server 中心节点需收发 <code>2(P−1)M</code>（<code>P=128</code> 时达 254M），而 Ring AllReduce 单卡仅 <code>2(P−1)/P · M</code>，随 <code>P</code> 增大趋近常数 <code>2M</code>（<code>P=2..32</code> 橙色散点为 NumPy 环模拟实测值，与公式完全吻合）。(b) 7B 模型（梯度 <code>M=14 GB</code>，单步计算 <code>T_comp=0.30 s</code>，单跳延迟 40 μs）在不同带宽/计算比 <code>γ</code> 下的 DP 扩展效率：NVLink（300 GB/s）开启分桶重叠后在 64 卡仍保持 96.9%；InfiniBand（100 GB/s）在 64 卡时是否与反向重叠使效率从 51.7% 提升至 78.8%；而 PCIe/200GbE（25 GB/s）受带宽瓶颈限制仅约 24.8%。</figcaption>
+</figure>
+
 ## 5. 数据并行（DDP）
 
 数据并行是最经典、最常用的多卡训练方式。只要模型能放进一张卡，第一选择就是它。
@@ -620,6 +625,11 @@ DDP 里每张卡都存着**完整**的参数、梯度和优化器状态。$$N$$ 
 **Offload。** 显存还是不够时，可以把优化器状态和更新计算放到 CPU 内存里（ZeRO-Offload），甚至放到 NVMe 硬盘上（ZeRO-Infinity）。代价是 CPU 和 GPU 之间的 PCIe 传输，速度会明显变慢，适合卡很少、想训练大模型的场合。
 
 > **易错点：ZeRO 不减少激活值。** ZeRO 切的是模型状态；激活值仍然在每张卡上完整保存。长序列、大 micro-batch 时激活值占大头，要配合激活重计算、序列并行或张量并行。
+
+<figure class="ddpm-fig">
+<img src="/deep-learning/assets/large-scale-training/zero_memory_breakdown.png" alt="左：7B 模型在 8 卡下 DDP 与 ZeRO-1/2/3 及梯度检查点的单卡显存拆解；右：1 到 64 卡的单卡总显存扩展曲线" style="width:100%;height:auto;display:block;max-width:760px;margin:0 auto">
+<figcaption>7B 模型（BF16 + Adam，FlashAttention，<code>s=4096, b=1</code>）在不同并行策略与卡数下的单卡显存精确拆解（<code>code/systems/bench_figs.py</code>，图内为英文标签）。(a) <code>N=8</code> 卡时的四项显存构成：DDP 单卡需 130.3 GB（超出 80 GB 显存上限）；ZeRO-1/2/3 依次切分优化器状态、梯度和参数，将单卡显存降至 56.8 / 44.5 / 32.3 GB；再开启激活重计算（CKPT）后激活值从 18.3 GB 降至 1.1 GB，总计仅 15.1 GB。(b) <code>N=1, 4, 8, 16, 64</code> 卡的扩展曲线：单纯 ZeRO-3 在 64 卡时受限于未切分的 18.3 GB 激活值下界（总计 20.0 GB），配合 CKPT 后 64 卡单卡仅需 2.8 GB。</figcaption>
+</figure>
 
 ### 6.3 FSDP
 

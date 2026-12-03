@@ -13,6 +13,7 @@ description: "Hand-written backward pass for GPT-2 in pure NumPy (llm.c style): 
 <style>
 .gpt-fig{margin:1.4em 0}
 .gpt-fig svg{width:100%;height:auto;display:block;max-width:780px;margin:0 auto}
+.gpt-fig img{width:100%;height:auto;display:block;max-width:780px;margin:0 auto;border:1px solid #eaecf0;border-radius:6px}
 .gpt-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:12.5px;fill:#202124}
 .gpt-fig svg .sm{font-size:11px;fill:#667085}
 .gpt-fig svg .mono{font-family:"SF Mono",Menlo,Consolas,monospace;font-size:11px;fill:#475467}
@@ -487,6 +488,13 @@ def gpt_forward_backward(P, idx, targets, n_layer, n_head):
 | LayerNorm，式 (5) | vs autograd / 有限差分 | $$5.2\times10^{-16}$$ / $$4.6\times10^{-10}$$ |
 | 因果注意力，式 (6) | vs autograd / 有限差分 | $$2.6\times10^{-16}$$ / $$5.4\times10^{-10}$$ |
 | 整个 GPT（2 层，28 个参数张量） | 损失 / 每个参数的梯度 vs autograd | 损失相同到小数点后 12 位 / 最差 $$6.6\times10^{-16}$$ |
+
+下图左面板汇总了迷你 GPT-2（2 层、4 头、$$d=32$$、词表 64）各模块手写反向与 PyTorch autograd 的 float64 最大相对误差，右面板则按上面 `gpt_forward_backward` 实际保存的缓存拆解了 GPT-2 124M（FP32）在不同 $$(B, T)$$ 下的显存构成（脚本见 `code/llm/backprop_check_figs.py`）：
+
+<figure class="gpt-fig">
+<img src="/deep-learning/assets/gpt2-backprop/backprop_grad_and_mem.png" alt="GPT-2 手写反向逐模块梯度误差检验与 124M 训练显存拆解">
+<figcaption>左：迷你 GPT-2 各模块（Embedding、LayerNorm、因果注意力、MLP+GELU、LM Head+交叉熵及整网 28 个参数中最差项）的手写反向与 PyTorch autograd 在 float64 下的最大相对误差，全部落在 10⁻¹⁵ 量级以内；右：GPT-2 124M（FP32）在不同 batch 与序列长度下的显存拆解，参数+梯度固定约 0.93 GB，随着 B 与 T 增大，前向缓存的激活值占比升至 93%（其中随 T² 增长的注意力概率矩阵 P 达 4.50 GB，LM Head 概率与 MLP 缓存亦占大头）。</figcaption>
+</figure>
 
 **用手写的梯度从头训练。** 梯度对了还不够直观，再做一个端到端的对照：同一个小 GPT（2 层、4 头、$$d = 64$$、词表 1024，17 万个参数），同样的初始化和同样的 batch（Tiny Shakespeare，$$B = 16$$、$$T = 64$$），一边用手写反向加 NumPy 写的 AdamW（[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)），一边用 autograd 加 `torch.optim.AdamW`，各训练 300 步。
 

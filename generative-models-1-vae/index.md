@@ -13,7 +13,7 @@ description: "VAE derivation (ELBO, reconstruction and KL terms), how the ELBO b
 <style>
 .ddpm-fig{margin:1.2em 0}
 .ddpm-fig svg{width:100%;height:auto;display:block;max-width:760px;margin:0 auto}
-.ddpm-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:13px;fill:#202124}
+.ddpm-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:13px;fill:#202124;stroke:none}
 .ddpm-fig svg .sm{font-size:11.5px;fill:#667085}
 .ddpm-fig svg .lane{font-size:14px;font-weight:600}
 .ddpm-fig svg .it{font-style:italic;font-family:"Times New Roman",serif;font-size:16px}
@@ -210,9 +210,60 @@ Decoder 的参数是 $$\theta$$，Encoder 的参数是 $$\phi$$，全文一致�
 
 不妨假设 $$Z$$ 有一个先验分布 $$P(Z)$$。一个合理的选择是标准正态分布 $$\mathcal{N}(0, I)$$，用来描述头发长短、年龄大小、笑容大小这类连续属性。生成 $$X$$ 的过程是：先从先验中采样一个取值 $$z$$，再把它输入一个参数为 $$\theta$$ 的 Decoder，得到 $$X$$。
 
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/cs231n-vae-decoder-generative-process.png" alt="生成过程的假设：z 从先验采样，经 Decoder 网络得到 x">
-<figcaption>VAE 对数据生成过程的假设：先从简单的先验（例如高斯）中采样 z，再由 Decoder 网络表示的条件分布 p(x | z) 生成图像 x。右侧文字：先验选简单的高斯，条件分布很复杂，所以用神经网络表示。图源：CS231n 课件 <a href="#ref-3">[3]</a>。</figcaption>
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="VAE 生成过程假设：从先验采样 z 经 Decoder 网络生成 x">
+  <defs>
+    <marker id="vae-gen-ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#475467"/>
+    </marker>
+  </defs>
+
+  <!-- Left: generative process diagram (bottom to top) -->
+  <text x="195" y="22" text-anchor="middle" font-weight="600" fill="#2f5d8a">数据生成过程（自下而上）</text>
+
+  <!-- Top: x -->
+  <rect x="115" y="42" width="160" height="36" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.5"/>
+  <text x="195" y="65" text-anchor="middle" font-weight="600" fill="#202124">观测样本 x</text>
+  <text x="103" y="56" text-anchor="end" class="sm">从条件分布采样</text>
+  <text x="103" y="72" text-anchor="end" class="sm" fill="#2f5d8a">p_θ*(x | z^(i))</text>
+
+  <!-- Decoder box -->
+  <rect x="125" y="106" width="140" height="36" rx="6" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.4"/>
+  <text x="195" y="129" text-anchor="middle" font-weight="600" fill="#6a4c93">Decoder 网络</text>
+  <text x="275" y="129" text-anchor="start" class="sm" fill="#6a4c93">p_θ(x | z)</text>
+
+  <!-- Latent z -->
+  <rect x="135" y="168" width="120" height="34" rx="6" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1.5"/>
+  <text x="195" y="190" text-anchor="middle" font-weight="600" fill="#202124">隐变量 z</text>
+  <text x="123" y="182" text-anchor="end" class="sm">从先验采样</text>
+  <text x="123" y="198" text-anchor="end" class="sm" fill="#3f7a4f">z^(i) ~ p(z)</text>
+
+  <!-- Prior bell curve box -->
+  <rect x="145" y="218" width="100" height="36" rx="6" fill="#f8ece0" stroke="#b5651d" stroke-width="1.2"/>
+  <path d="M157 247 C172 247, 179 224, 195 224 C211 224, 218 247, 233 247" stroke="#b5651d" stroke-width="1.8" fill="none"/>
+  <text x="255" y="240" text-anchor="start" class="sm" fill="#b5651d">N(0, I)</text>
+
+  <!-- Arrows -->
+  <path d="M195 218 V204" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#vae-gen-ar)"/>
+  <path d="M195 168 V144" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#vae-gen-ar)"/>
+  <path d="M195 106 V80" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#vae-gen-ar)"/>
+
+  <!-- Right: Modeling assumptions panel -->
+  <rect x="380" y="34" width="352" height="214" rx="10" fill="#f8fafc" stroke="#d0d5dd" stroke-width="1.2"/>
+  <text x="398" y="60" font-weight="600" fill="#202124">如何表示这个生成模型？</text>
+
+  <rect x="398" y="74" width="316" height="52" rx="6" fill="#e5f1e7" stroke="#3f7a4f"/>
+  <text x="410" y="94" font-weight="600" fill="#3f7a4f">1. 先验分布 p(z) 选简单高斯 N(0, I)</text>
+  <text x="410" y="114" class="sm">适合刻画连续的潜在属性（如姿态、表情、年龄）</text>
+
+  <rect x="398" y="138" width="316" height="52" rx="6" fill="#efe8f6" stroke="#6a4c93"/>
+  <text x="410" y="158" font-weight="600" fill="#6a4c93">2. 条件分布 p_θ(x | z) 用神经网络表示</text>
+  <text x="410" y="178" class="sm">从低维属性映射到完整图像很复杂，交由 Decoder 建模</text>
+
+  <text x="398" y="216" class="sm" fill="#475467">训练目标：给定观测数据 x，估计真实参数 θ*（最大化似然）</text>
+  <text x="398" y="234" class="sm" fill="#667085">参考：Kingma &amp; Welling (ICLR 2014) / CS231n</text>
+</svg>
+<figcaption>VAE 对数据生成过程的假设：先从简单的先验（例如高斯）中采样 z，再由 Decoder 网络表示的条件分布 p(x | z) 生成图像 x。右侧说明：先验选简单的高斯，条件分布很复杂，所以用神经网络表示。参考 CS231n 课件 <a href="#ref-3">[3]</a> 重绘。</figcaption>
 </figure>
 
 最终目标是**让模型生成的 $$X$$ 尽可能像真实数据**。用数学语言表示，目标和 FVBN 一致：最大化似然 $$P(X)$$，只是此时它由 Decoder 的参数 $$\theta$$ 决定：
@@ -490,9 +541,69 @@ $$
 2. 从正态分布 $$\mathcal{N} (\mu, \sigma^2)$$ 中采样，得到 $$z$$；
 3. 将 $$z$$ 作为 Decoder 的输入，重建出 $$\hat{x}$$。
 
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/cs231n-vae-forward.png" alt="VAE 的前向流程：Encoder 输出 z 的分布，采样 z，Decoder 输出 x 的分布">
-<figcaption>VAE 的前向流程（自下而上）。Encoder q<sub>φ</sub>(z | x) 输出均值 μ<sub>z|x</sub> 和协方差 Σ<sub>z|x</sub>，从这个高斯中采样 z；Decoder p<sub>θ</sub>(x | z) 输出 μ<sub>x|z</sub> 和 Σ<sub>x|z</sub>（实践中通常只输出均值）。图源：CS231n 课件 <a href="#ref-3">[3]</a>。</figcaption>
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 350" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="VAE 的前向流程：Encoder 输出 z 的分布，采样 z，Decoder 输出 x 的分布">
+  <defs>
+    <marker id="vae-fwd-ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#475467"/>
+    </marker>
+    <marker id="vae-fwd-ar-org" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#b5651d"/>
+    </marker>
+  </defs>
+
+  <!-- Decoder region label -->
+  <text x="48" y="88" font-weight="600" fill="#2f5d8a">Decoder 网络</text>
+  <text x="48" y="108" fill="#2f5d8a">p_θ(x | z)</text>
+
+  <!-- Encoder region label -->
+  <text x="48" y="264" font-weight="600" fill="#3f7a4f">Encoder 网络</text>
+  <text x="48" y="284" fill="#3f7a4f">q_φ(z | x)</text>
+
+  <!-- Top: x_hat -->
+  <rect x="275" y="18" width="210" height="36" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.5"/>
+  <text x="380" y="41" text-anchor="middle" font-weight="600" fill="#202124">重建输出 x̂</text>
+
+  <!-- Decoder outputs: mu_{x|z}, Sigma_{x|z} -->
+  <rect x="210" y="78" width="145" height="36" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.4"/>
+  <text x="282" y="101" text-anchor="middle" font-weight="600">μ_{x|z}</text>
+  <rect x="405" y="78" width="145" height="36" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.4"/>
+  <text x="478" y="101" text-anchor="middle" font-weight="600">Σ_{x|z}</text>
+
+  <!-- Latent z -->
+  <rect x="305" y="150" width="150" height="34" rx="6" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1.5"/>
+  <text x="380" y="172" text-anchor="middle" font-weight="600">隐变量 z</text>
+
+  <!-- Sampling note banner -->
+  <rect x="200" y="198" width="360" height="28" rx="5" fill="#f8ece0" stroke="#b5651d" stroke-dasharray="4 3"/>
+  <text x="380" y="217" text-anchor="middle" font-size="12" fill="#b5651d" font-weight="600">随机采样：z | x ~ N(μ_{z|x}, Σ_{z|x})</text>
+  <text x="574" y="216" class="sm" fill="#b5651d">← 直接采样不可导</text>
+
+  <!-- Encoder outputs: mu_{z|x}, Sigma_{z|x} -->
+  <rect x="210" y="244" width="145" height="36" rx="6" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1.4"/>
+  <text x="282" y="267" text-anchor="middle" font-weight="600">μ_{z|x}</text>
+  <rect x="405" y="244" width="145" height="36" rx="6" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1.4"/>
+  <text x="478" y="267" text-anchor="middle" font-weight="600">Σ_{z|x}</text>
+
+  <!-- Bottom: Input x -->
+  <rect x="275" y="304" width="210" height="36" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.5"/>
+  <text x="380" y="327" text-anchor="middle" font-weight="600" fill="#202124">输入数据 x</text>
+
+  <!-- Forward arrows -->
+  <path d="M355 304 L295 282" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#vae-fwd-ar)"/>
+  <path d="M405 304 L465 282" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#vae-fwd-ar)"/>
+
+  <path d="M295 244 L340 228" stroke="#b5651d" stroke-width="1.5" stroke-dasharray="4 3" fill="none" marker-end="url(#vae-fwd-ar-org)"/>
+  <path d="M465 244 L420 228" stroke="#b5651d" stroke-width="1.5" stroke-dasharray="4 3" fill="none" marker-end="url(#vae-fwd-ar-org)"/>
+  <path d="M380 198 V186" stroke="#b5651d" stroke-width="1.5" stroke-dasharray="4 3" fill="none" marker-end="url(#vae-fwd-ar-org)"/>
+
+  <path d="M355 150 L295 116" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#vae-fwd-ar)"/>
+  <path d="M405 150 L465 116" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#vae-fwd-ar)"/>
+
+  <path d="M295 78 L355 56" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#vae-fwd-ar)"/>
+  <path d="M465 78 L405 56" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#vae-fwd-ar)"/>
+</svg>
+<figcaption>VAE 的前向流程（自下而上）。Encoder q<sub>φ</sub>(z | x) 输出均值 μ<sub>z|x</sub> 和协方差 Σ<sub>z|x</sub>，从这个高斯中采样 z；Decoder p<sub>θ</sub>(x | z) 输出 μ<sub>x|z</sub> 和 Σ<sub>x|z</sub>（实践中通常只输出均值）。参考 CS231n 课件 <a href="#ref-3">[3]</a> 重绘。</figcaption>
 </figure>
 
 这里有一个问题：$$z$$ 是从 $$q_\phi(z \mid x)$$ 中**随机采样**得到的，而“采样”这个操作对分布的参数 $$\mu, \sigma$$ 不可导。代码实现要求每一步都可导，才能做反向传播（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)），把重建 loss 的梯度传回 Encoder。
@@ -506,9 +617,79 @@ $$\epsilon$$ 和 $$\phi$$ 无关，所以 $$z = \mu_\phi + \sigma_\phi \odot \ep
 
 实际上，从任意高斯分布 $$\mathcal{N} (\mu,\sigma^2)$$ 采样，标准做法本来就是先采 $$\epsilon \sim \mathcal{N} (0,1)$$ 再计算 $$z=\mu + \sigma\epsilon$$。重参数化只是把这一步显式地写进计算图里。
 
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/cs231n-vae-reparameterization.png" alt="重参数化：epsilon 作为计算图的输入">
-<figcaption>重参数化：先采样 ε ~ N(0, I)，再计算 z = μ<sub>z|x</sub> + ε σ<sub>z|x</sub>。蓝框的 μ、σ 是计算图的一部分，可以求导；红框的 ε 是计算图的输入，不需要求导。图源：CS231n 课件 <a href="#ref-3">[3]</a>。</figcaption>
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="重参数化技巧计算图与反向梯度流：epsilon 作为外部随机输入，梯度沿 μ 和 σ 畅通回传">
+  <defs>
+    <marker id="vae-rep-fwd" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#475467"/>
+    </marker>
+    <marker id="vae-rep-bwd" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#b42318"/>
+    </marker>
+    <marker id="vae-rep-org" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#b5651d"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="380" y="22" text-anchor="middle" font-weight="600" fill="#2f5d8a">重参数化技巧（Reparameterization Trick）：让采样步骤可导</text>
+
+  <!-- Top: z -->
+  <rect x="240" y="42" width="160" height="36" rx="6" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1.5"/>
+  <text x="320" y="65" text-anchor="middle" font-weight="600">z（送入 Decoder）</text>
+
+  <!-- Deterministic op node -->
+  <rect x="195" y="106" width="250" height="40" rx="8" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.6"/>
+  <text x="320" y="131" text-anchor="middle" font-weight="600" fill="#6a4c93">z = μ_{z|x} + ε ⊙ σ_{z|x}</text>
+
+  <!-- Bypass random noise node on the right -->
+  <rect x="520" y="102" width="196" height="48" rx="8" fill="#f8ece0" stroke="#b5651d" stroke-width="1.5"/>
+  <text x="618" y="123" text-anchor="middle" font-weight="600" fill="#b5651d">ε ~ N(0, I)</text>
+  <text x="618" y="141" text-anchor="middle" class="sm" fill="#b5651d">外部随机输入（无需对其求导）</text>
+  <path d="M520 126 H447" stroke="#b5651d" stroke-width="1.6" fill="none" marker-end="url(#vae-rep-org)"/>
+
+  <!-- Differentiable mu and sigma boxes -->
+  <rect x="145" y="184" width="145" height="38" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.6"/>
+  <text x="217" y="208" text-anchor="middle" font-weight="600" fill="#2f5d8a">μ_{z|x}</text>
+
+  <rect x="350" y="184" width="145" height="38" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.6"/>
+  <text x="422" y="208" text-anchor="middle" font-weight="600" fill="#2f5d8a">σ_{z|x}</text>
+
+  <!-- Differentiable label -->
+  <text x="510" y="200" class="sm" fill="#2f5d8a" font-weight="600">蓝框属于确定性计算图</text>
+  <text x="510" y="216" class="sm" fill="#2f5d8a">反向传播可直接求导</text>
+
+  <!-- Encoder & input x -->
+  <rect x="220" y="260" width="200" height="38" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.5"/>
+  <text x="320" y="284" text-anchor="middle" font-weight="600">输入数据 x → Encoder q_φ</text>
+
+  <!-- Forward arrows (solid dark grey) -->
+  <path d="M290 260 L228 224" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#vae-rep-fwd)"/>
+  <path d="M350 260 L412 224" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#vae-rep-fwd)"/>
+  <path d="M228 184 L285 148" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#vae-rep-fwd)"/>
+  <path d="M412 184 L355 148" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#vae-rep-fwd)"/>
+  <path d="M320 106 V80" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#vae-rep-fwd)"/>
+
+  <!-- Backward gradient arrows (dashed crimson, clearly offset to avoid overlapping text) -->
+  <path d="M250 78 V104" stroke="#b42318" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#vae-rep-bwd)"/>
+  <text x="242" y="95" text-anchor="end" class="sm" fill="#b42318" font-weight="600">∂L/∂z</text>
+
+  <path d="M262 146 L205 182" stroke="#b42318" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#vae-rep-bwd)"/>
+  <text x="218" y="162" text-anchor="end" class="sm" fill="#b42318">∂z/∂μ = 1</text>
+
+  <path d="M378 146 L435 182" stroke="#b42318" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#vae-rep-bwd)"/>
+  <text x="424" y="162" text-anchor="start" class="sm" fill="#b42318">∂z/∂σ = ε</text>
+
+  <path d="M205 222 L265 258" stroke="#b42318" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#vae-rep-bwd)"/>
+  <path d="M435 222 L375 258" stroke="#b42318" stroke-width="1.6" stroke-dasharray="4 3" fill="none" marker-end="url(#vae-rep-bwd)"/>
+
+  <!-- Legend at left -->
+  <line x1="24" y1="264" x2="54" y2="264" stroke="#475467" stroke-width="1.6"/>
+  <text x="62" y="268" class="sm">前向数据流</text>
+  <line x1="24" y1="286" x2="54" y2="286" stroke="#b42318" stroke-width="1.6" stroke-dasharray="4 3"/>
+  <text x="62" y="290" class="sm" fill="#b42318">反向梯度流（畅通）</text>
+</svg>
+<figcaption>重参数化：先采样 ε ~ N(0, I) 作为外部随机输入，再确定性地计算 z = μ<sub>z|x</sub> + ε ⊙ σ<sub>z|x</sub>。蓝框的 μ、σ 是计算图的一部分，红色虚线所示梯度可顺畅回传至 Encoder 参数 φ；橙框的 ε 位于旁路，不需要对其求导。参考 CS231n 课件 <a href="#ref-3">[3]</a> 重绘。</figcaption>
 </figure>
 
 ### 4.6 VAE 最终流程图

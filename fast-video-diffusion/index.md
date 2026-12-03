@@ -207,6 +207,30 @@ $$
 - **Guidance Distillation** [[6]](#ref-6)：先训练一个学生，一次调用直接输出 CFG 之后的结果（$$w$$ 可以作为输入），再做步数蒸馏。LCM 也是这样把 $$w$$ 作为输入的，见 [一致性模型第 6 节](/deep-learning/consistency-models/#6-lcm把一致性蒸馏用到-stable-diffusion)。
 - **DMD 的做法**：CFG 只用在教师（real score）一侧，学生匹配的是“带 guidance 的分布”，训练完推理时天然不需要 CFG。这就是 Muse 说的“two unguided evaluations”：2 步，每步 1 次调用。代价是 guidance 强度在训练时就固定了，推理时不能再调。
 
+下面给出多条件 CFG 合并与 Guidance Distillation 的可运行核心实现（单步把三路教师前向压成学生单路前向）：
+
+```python
+import torch
+import torch.nn.functional as F
+
+@torch.no_grad()
+def multi_cond_cfg(teacher, x_t, t, ref_img, audio, s_ref=2.0, s_aud=3.0):
+    """三路多条件 CFG，对应式 (2)，单步 3 次网络调用。"""
+    null_r = torch.zeros_like(ref_img)
+    null_a = torch.zeros_like(audio)
+    # 批维拼在一起一次前向，或分三次调用；显存等价于 3x NFE
+    v_00 = teacher(x_t, t, null_r, null_a)        # v(∅, ∅)
+    v_r0 = teacher(x_t, t, ref_img, null_a)       # v(r, ∅)
+    v_ra = teacher(x_t, t, ref_img, audio)        # v(r, a)
+    return v_00 + s_ref * (v_r0 - v_00) + s_aud * (v_ra - v_r0)
+
+def guidance_distill_loss(student, teacher, x_t, t, ref_img, audio, s_ref=2.0, s_aud=3.0):
+    """CFG 蒸馏损失：学生单次调用直接拟合教师的三路 CFG 输出。"""
+    v_target = multi_cond_cfg(teacher, x_t, t, ref_img, audio, s_ref, s_aud)
+    v_student = student(x_t, t, ref_img, audio)   # 推理时只需这 1 次调用
+    return F.mse_loss(v_student, v_target)
+```
+
 ## 4. DMD：分布匹配蒸馏
 
 DMD（Distribution Matching Distillation）[[1]](#ref-1) 训练一个一步或少步的学生生成器，要求它的**输出分布**和教师一致，而不要求每个样本和教师逐点对应。Muse 的学生就是用它（加上[第 7 节](#7-self-forcing训练时就像推理一样)的 Self-Forcing）训练的。本节讲它的核心推导和训练流程。
@@ -316,6 +340,42 @@ for step in range(num_steps):
         opt_F.zero_grad(); loss_F.backward(); opt_F.step()
 ```
 
+将上述流程封装为可直接接入 PyTorch 训练循环的核心模块（含直线流路径 `x_t = (1 - t) * x + t * eps` 的 Tweedie 换算与伪目标梯度注入）：
+
+```python
+import torch
+import torch.nn.functional as F
+
+def dmd_generator_loss(x_student, teacher_cfg_fn, fake_net, cond, t_min=0.02, t_max=0.98):
+    """DMD 分布匹配梯度核心实现（式 3–5）：返回对 x_student 可微的伪目标损失。"""
+    B = x_student.shape[0]
+    t = torch.rand(B, 1, device=x_student.device) * (t_max - t_min) + t_min
+    t_view = t.view(B, *([1] * (x_student.ndim - 1)))
+    eps = torch.randn_like(x_student)
+    x_t = (1.0 - t_view) * x_student + t_view * eps           # 直线路径加噪
+
+    with torch.no_grad():
+        mu_real = teacher_cfg_fn(x_t, t, cond)                # 冻结教师（含 CFG）
+        mu_fake = fake_net(x_t, t, cond)                      # 在线 fake score
+        # 逐样本 L1 归一化权重，平衡不同噪声水平下的梯度量级
+        reduce_dims = tuple(range(1, x_student.ndim))
+        denom = (x_student - mu_real).abs().mean(dim=reduce_dims, keepdim=True).clamp(min=1e-4)
+        grad = (mu_fake - mu_real) / denom                    # 方向：推向 μ_real、远离 μ_fake
+
+    # 伪目标技巧：d/dx [0.5 * ||x - sg(x - grad)||^2] = grad
+    target = (x_student - grad).detach()
+    return 0.5 * F.mse_loss(x_student, target, reduction="mean")
+
+def fake_score_loss(x_student, fake_net, cond, t_min=0.02, t_max=0.98):
+    """在线更新 fake score 网络，追踪学生当前输出分布（式 6）。"""
+    x_det = x_student.detach()
+    B = x_det.shape[0]
+    t = torch.rand(B, 1, device=x_det.device) * (t_max - t_min) + t_min
+    t_view = t.view(B, *([1] * (x_det.ndim - 1)))
+    x_t = (1.0 - t_view) * x_det + t_view * torch.randn_like(x_det)
+    return F.mse_loss(fake_net(x_t, t, cond), x_det)
+```
+
 > **易错点**
 >
 > 1. **梯度只经过 $$x_t$$ 回传到学生，不经过两个 score 网络。** `mu_real`、`mu_fake` 都在 `no_grad` 下计算。如果让梯度穿过 fake 网络，学生会去“改变 fake 网络的判断”，而不是改自己的样本。
@@ -413,6 +473,46 @@ CausVid [[4]](#ref-4) 由 DMD 的作者提出，把 DMD 用到视频上：
 
 Muse 的“双向教师 → 因果学生”和 CausVid 的框架一致。
 
+下面给出块因果注意力掩码（chunk 内双向、chunk 间严格因果）以及带 Attention Sink 锚点的滚动 KV Cache 索引核心实现：
+
+```python
+import torch
+
+def build_block_causal_mask(num_chunks: int, tokens_per_chunk: int, device="cpu"):
+    """构造块因果注意力掩码：True 表示允许关注（块内全双向、块间只能看过去）。"""
+    total = num_chunks * tokens_per_chunk
+    chunk_ids = torch.arange(total, device=device) // tokens_per_chunk
+    # query 所在块 >= key 所在块 才允许关注
+    return chunk_ids[:, None] >= chunk_ids[None, :]           # shape: (total, total)
+
+class RollingKVCache:
+    """固定长度滚动 KV Cache：保留前 sink_chunks 个锚点块 + 最近 window_chunks 个历史块。"""
+
+    def __init__(self, sink_chunks: int = 1, window_chunks: int = 4):
+        self.sink_chunks = sink_chunks
+        self.window_chunks = window_chunks
+        self.sink_kv = []       # 永不驱逐（如参考图 / 首帧锚点）
+        self.window_kv = []     # FIFO 滚动窗口
+
+    def append_chunk(self, k_chunk: torch.Tensor, v_chunk: torch.Tensor):
+        """写入当前刚生成完的干净 chunk（shape: [B, H, S_chunk, D]）。"""
+        if len(self.sink_kv) < self.sink_chunks:
+            self.sink_kv.append((k_chunk, v_chunk))
+        else:
+            self.window_kv.append((k_chunk, v_chunk))
+            if len(self.window_kv) > self.window_chunks:
+                self.window_kv.pop(0)                         # 驱逐窗口外最早的 chunk
+
+    def get_context(self):
+        """拼出当前步可见的 (K_ctx, V_ctx)，总长度恒 ≤ (sink + window) * S_chunk。"""
+        items = self.sink_kv + self.window_kv
+        if not items:
+            return None, None
+        k_ctx = torch.cat([kv[0] for kv in items], dim=2)
+        v_ctx = torch.cat([kv[1] for kv in items], dim=2)
+        return k_ctx, v_ctx
+```
+
 ## 7. Self-Forcing：训练时就像推理一样
 
 CausVid 的学生训练时，上下文来自真实视频（或教师生成的视频）；推理时上下文却是它自己生成的帧。Self-Forcing [[5]](#ref-5) 消除了这个不一致，是 Muse 博客点名的第二项核心技术。
@@ -470,6 +570,28 @@ Muse 博客说学生是“通过 self-forcing 和 distribution matching distilla
 
 Self-Forcing 训练时只 rollout 几秒，生成更长的视频还是会退化。[Self-Forcing++](https://arxiv.org/abs/2510.02283) 让学生先自己生成远超教师长度的视频，再从中截取片段让教师纠正，把稳定生成的长度推到分钟级。数字人对话可能持续几十分钟，Muse 的“参考图锚点 + 滚动窗口 + memory-aware 位置编码”也是在解决同一个问题。还有很多针对数字人的变体，比如 [AvatarForcing](https://arxiv.org/abs/2603.14331)、[LiveTalk](https://arxiv.org/abs/2512.23576)，对比见 [Muse 解析第 9.6 节](/deep-learning/muse-realtime-avatar/#96-和公开的实时数字人系统对比)。
 
+### 7.4 轻实验：Exposure Bias 累积漂移与 Rolling KV Cache 扩展性
+
+为了直观验证 exposure bias 和滚动 KV Cache 的开销差异，脚本 `code/avatar/fast_video_exp.py` 在 CPU 上运行了两组轻实验（原始数值保存在 `assets/fast-video-diffusion/fast_video_exp.json`）：
+
+1. **长序列块因果去噪漂移**：构造 6 维“高自相关身份 + 音频驱动运动”潜空间序列，训练期仅看 8 个 chunk，测试期自回归 rollout 24 个 chunk（3 倍外推），并在写回缓存时加入轻微的 2 步去噪/潜空间衰减偏差，对比 Teacher Forcing、Diffusion Forcing 与 Self-Forcing 的平均 L2 漂移。
+2. **KV Cache 显存与单块注意力算力**：按典型流式视频 DiT 配置（30 层、12 头、head_dim=128、BF16、每块 2400 tokens、每块 2 步去噪），计算全因果注意力与“4 块滚动窗口 + 1 块 Attention Sink”在 1–60 块（约 19.2 秒 @ 25 fps）下的显存和单块算力曲线。
+
+<figure class="fvd">
+<img src="/deep-learning/assets/fast-video-diffusion/exposure_bias_and_kv.png" alt="Autoregressive rollout drift under Teacher Forcing vs Diffusion Forcing vs Self-Forcing, and KV cache memory and per-chunk compute scaling" style="width:100%;height:auto;display:block">
+<figcaption><b>图 4　Exposure Bias 累积漂移与滚动 KV Cache 扩展性实测。</b> (a) 训练长度 8 chunk、测试自回归 rollout 24 chunk 的平均 L2 漂移：Teacher Forcing 误差持续累积，Diffusion Forcing 有所缓解但仍存在系统性偏移，Self-Forcing 因训练期即面对自身生成误差，在 3 倍外推长度上保持低漂移。(b)(c) 全因果注意力的 KV 显存与单块注意力 FLOPs 随 chunk 数线性增长；采用“4 块滑窗 + 1 块 Sink 锚点”后，从第 5 块起显存锁定在 2.06 GB、单块算力锁定在 10.62 TFLOPs。</figcaption>
+</figure>
+
+| 实验维度 | 对比项 | Chunk 1 / 5 | Chunk 8（训练上限） / 20 | Chunk 24 / 60 |
+|---|---|---:|---:|---:|
+| **Rollout 漂移（Mean L2）** | Teacher Forcing | 0.0147（Chunk 1） | 0.4956（Chunk 8） | 0.8054（Chunk 24） |
+| **Rollout 漂移（Mean L2）** | Diffusion Forcing | 0.0909（Chunk 1） | 0.3682（Chunk 8） | 0.4450（Chunk 24） |
+| **Rollout 漂移（Mean L2）** | Self-Forcing（on-policy） | 0.0713（Chunk 1） | **0.0619**（Chunk 8） | **0.1983**（Chunk 24） |
+| **KV Cache 显存（GB）** | Full Causal vs Rolling(4)+Sink(1) | 2.06 vs 2.06（Chunk 5） | 8.24 vs **2.06**（Chunk 20） | 24.72 vs **2.06**（Chunk 60） |
+| **单块注意力算力（TFLOPs）** | Full Causal vs Rolling(4)+Sink(1) | 10.62 vs 10.62（Chunk 5） | 42.47 vs **10.62**（Chunk 20） | 127.40 vs **10.62**（Chunk 60） |
+
+**现象观察**：Teacher Forcing 在 Chunk 1 误差最低（0.0147），因为训练时总能看到精确的真实历史，模型倾向于直接复制上一块；一旦进入自回归推理，轻微偏差被逐块放大，到 Chunk 24 漂移升至 0.8054。Diffusion Forcing 通过给历史加高斯噪声迫使模型减少对上一块的盲目依赖，Chunk 24 漂移降到 0.4450，但各向同性噪声仍不等于模型自身的结构化偏差。Self-Forcing 在训练期就按推理方式 rollout，Chunk 24 漂移降至 0.1983（较 Teacher Forcing 降低约 75%），同时配合“滚动滑窗 + Sink 锚点”把 60 块时的 KV 显存和单块算力同时压缩了 12 倍，这也是长时流式推理可落地且适配固定形状 CUDA Graph 的前提。
+
 ## 8. 推理加速：4-bit 量化、CUDA Graph 与融合 kernel
 
 蒸馏减少了网络调用的次数，本节讨论怎样让每次调用更快。量化、FlashAttention 等通用的推理优化见 [高效推理](/deep-learning/efficient-inference/)，这里只讲扩散模型和 Muse 相关的部分。
@@ -491,6 +613,32 @@ Self-Forcing 训练时只 rollout 几秒，生成更长的视频还是会退化�
 >
 > 1. **CUDA Graph 录制的是固定的内存地址。** 每次调用前要把新输入拷贝进录制时用的那块缓冲区，而不是传一个新张量；形状变了就要重新录制。
 > 2. **量化收益取决于瓶颈。** 小 batch 时推理通常受显存带宽限制，降低权重位宽收益最大；大 batch 时受算力限制，激活也要量化并用低精度 tensor core 才有收益。
+
+### 8.3 轻实验：多条件 CFG 蒸馏延迟与 4-bit PTQ/QAT 少步对比
+
+同样在 `code/avatar/fast_video_exp.py` 中（完整数据见 `assets/fast-video-diffusion/fast_video_exp.json`），我们实测了两条核心加速手段的效果：
+
+1. **多条件 CFG 步数–延迟曲线**：用轻量 Mini-DiT 模块在 CPU 上实测 3 路多条件 CFG（3 NFE/步）、2 路标准 CFG（2 NFE/步）与 1 路 CFG 蒸馏模型（1 NFE/步）在 1–40 步下的单块延迟。
+2. **少步采样下的 4-bit PTQ vs QAT**：在二维 6 模态环形分布的流匹配任务上，从 20 步教师蒸馏出 2/3/4 步学生，再对比 FP16 基线、W4A4 对称 PTQ（每通道权重 + 每 token 激活，无微调）与 W4A4 QAT（带 STE 直通估计、对 FP 学生输出做蒸馏微调）的重构 MSE 和 Sliced Wasserstein-1 距离。
+
+<figure class="fvd">
+<img src="/deep-learning/assets/fast-video-diffusion/cfg_dmd_and_quant.png" alt="Denoising steps vs measured latency for 3-way CFG vs 1-way distilled model, and few-step flow-matching error for FP16 vs 4-bit PTQ vs 4-bit QAT" style="width:100%;height:auto;display:block">
+<figcaption><b>图 5　多条件 CFG 蒸馏的步数–延迟曲线与少步流匹配 4-bit PTQ/QAT 对比。</b> (a) 单步网络调用从 3 路压到 1 路直接带来约 3 倍加速；叠加步数从 40 步压到 2 步后，总 NFE 从 120 降至 2，实测单块延迟从 31.49 ms 降至 0.52 ms（约 60.6 倍）。(b) 2–4 步少步采样下，直接做 4-bit PTQ 会使重构 MSE 暴涨数十倍（尤以 2 步最严重），经 STE 量化感知微调（QAT）后误差回落 73%–81%。</figcaption>
+</figure>
+
+| 实验（a）CFG 延迟对比 | 2 步延迟（NFE） | 16 步延迟（NFE） | 40 步延迟（NFE） | 单步均耗（ms） |
+|---|---:|---:|---:|---:|
+| 3-Way Multi-Cond CFG | 1.57 ms（6） | 12.60 ms（48） | 31.49 ms（120） | 0.787 |
+| 2-Way Standard CFG | 1.05 ms（4） | 8.40 ms（32） | 21.00 ms（80） | 0.525 |
+| CFG-Distilled / DMD（1-Way） | **0.52 ms（2）** | **4.14 ms（16）** | **10.36 ms（40）** | **0.259** |
+
+| 实验（b）少步量化对比 | 2 步 MSE / Sliced $$W_1$$ | 3 步 MSE / Sliced $$W_1$$ | 4 步 MSE / Sliced $$W_1$$ |
+|---|---:|---:|---:|
+| FP16 基线 | 0.00131 / 0.0918 | 0.00079 / 0.0912 | 0.00089 / 0.0943 |
+| 4-bit PTQ（W4A4，无微调） | 0.15872 / 0.2416 | 0.09589 / 0.1974 | 0.06631 / 0.1761 |
+| 4-bit QAT（W4A4 + STE） | **0.02995 / 0.1102** | **0.02406 / 0.1156** | **0.01762 / 0.1040** |
+
+**现象观察**：在少步流匹配模型中，每一步的步长 $$\Delta t = 1/S$$ 很大，量化引入的速度场误差直接按 $$\Delta t$$ 放大，且缺少后续步去“修补”，因此 2 步下 4-bit PTQ 的 MSE 飙升到 0.15872（4 步时为 0.06631）；引入 QAT 后，网络在训练期适应了 4-bit 舍入噪声，2 步 MSE 降回 0.02995（下降 81.1%），分布距离 Sliced $$W_1$$ 也从 0.2416 回到 0.1102，已接近 FP16 基线（0.0918）。这也印证了实时视频蒸馏模型在压到 2 步、4-bit 时通常必须配合 QAT 而非简单 PTQ。
 
 ## 9. 总结
 

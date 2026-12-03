@@ -1,0 +1,342 @@
+{
+  "zero_memory": {
+    "model": {
+      "name": "7B Transformer (BF16 + Adam, FlashAttn)",
+      "params": 7000000000.0,
+      "L": 32,
+      "s": 4096,
+      "b": 1,
+      "h": 4096
+    },
+    "gpu_counts": [
+      1,
+      4,
+      8,
+      16,
+      64
+    ],
+    "strategies": {
+      "DDP": {
+        "1": {
+          "params_gb": 14.0,
+          "grads_gb": 14.0,
+          "optimizer_gb": 84.0,
+          "activations_gb": 18.254,
+          "total_gb": 130.254
+        },
+        "4": {
+          "params_gb": 14.0,
+          "grads_gb": 14.0,
+          "optimizer_gb": 84.0,
+          "activations_gb": 18.254,
+          "total_gb": 130.254
+        },
+        "8": {
+          "params_gb": 14.0,
+          "grads_gb": 14.0,
+          "optimizer_gb": 84.0,
+          "activations_gb": 18.254,
+          "total_gb": 130.254
+        },
+        "16": {
+          "params_gb": 14.0,
+          "grads_gb": 14.0,
+          "optimizer_gb": 84.0,
+          "activations_gb": 18.254,
+          "total_gb": 130.254
+        },
+        "64": {
+          "params_gb": 14.0,
+          "grads_gb": 14.0,
+          "optimizer_gb": 84.0,
+          "activations_gb": 18.254,
+          "total_gb": 130.254
+        }
+      },
+      "ZeRO-1": {
+        "1": {
+          "params_gb": 14.0,
+          "grads_gb": 14.0,
+          "optimizer_gb": 84.0,
+          "activations_gb": 18.254,
+          "total_gb": 130.254
+        },
+        "4": {
+          "params_gb": 14.0,
+          "grads_gb": 14.0,
+          "optimizer_gb": 21.0,
+          "activations_gb": 18.254,
+          "total_gb": 67.254
+        },
+        "8": {
+          "params_gb": 14.0,
+          "grads_gb": 14.0,
+          "optimizer_gb": 10.5,
+          "activations_gb": 18.254,
+          "total_gb": 56.754
+        },
+        "16": {
+          "params_gb": 14.0,
+          "grads_gb": 14.0,
+          "optimizer_gb": 5.25,
+          "activations_gb": 18.254,
+          "total_gb": 51.504
+        },
+        "64": {
+          "params_gb": 14.0,
+          "grads_gb": 14.0,
+          "optimizer_gb": 1.312,
+          "activations_gb": 18.254,
+          "total_gb": 47.566
+        }
+      },
+      "ZeRO-2": {
+        "1": {
+          "params_gb": 14.0,
+          "grads_gb": 14.0,
+          "optimizer_gb": 84.0,
+          "activations_gb": 18.254,
+          "total_gb": 130.254
+        },
+        "4": {
+          "params_gb": 14.0,
+          "grads_gb": 3.5,
+          "optimizer_gb": 21.0,
+          "activations_gb": 18.254,
+          "total_gb": 56.754
+        },
+        "8": {
+          "params_gb": 14.0,
+          "grads_gb": 1.75,
+          "optimizer_gb": 10.5,
+          "activations_gb": 18.254,
+          "total_gb": 44.504
+        },
+        "16": {
+          "params_gb": 14.0,
+          "grads_gb": 0.875,
+          "optimizer_gb": 5.25,
+          "activations_gb": 18.254,
+          "total_gb": 38.379
+        },
+        "64": {
+          "params_gb": 14.0,
+          "grads_gb": 0.219,
+          "optimizer_gb": 1.312,
+          "activations_gb": 18.254,
+          "total_gb": 33.785
+        }
+      },
+      "ZeRO-3": {
+        "1": {
+          "params_gb": 14.0,
+          "grads_gb": 14.0,
+          "optimizer_gb": 84.0,
+          "activations_gb": 18.254,
+          "total_gb": 130.254
+        },
+        "4": {
+          "params_gb": 3.5,
+          "grads_gb": 3.5,
+          "optimizer_gb": 21.0,
+          "activations_gb": 18.254,
+          "total_gb": 46.254
+        },
+        "8": {
+          "params_gb": 1.75,
+          "grads_gb": 1.75,
+          "optimizer_gb": 10.5,
+          "activations_gb": 18.254,
+          "total_gb": 32.254
+        },
+        "16": {
+          "params_gb": 0.875,
+          "grads_gb": 0.875,
+          "optimizer_gb": 5.25,
+          "activations_gb": 18.254,
+          "total_gb": 25.254
+        },
+        "64": {
+          "params_gb": 0.219,
+          "grads_gb": 0.219,
+          "optimizer_gb": 1.312,
+          "activations_gb": 18.254,
+          "total_gb": 20.004
+        }
+      },
+      "ZeRO-3 + CKPT": {
+        "1": {
+          "params_gb": 14.0,
+          "grads_gb": 14.0,
+          "optimizer_gb": 84.0,
+          "activations_gb": 1.074,
+          "total_gb": 113.074
+        },
+        "4": {
+          "params_gb": 3.5,
+          "grads_gb": 3.5,
+          "optimizer_gb": 21.0,
+          "activations_gb": 1.074,
+          "total_gb": 29.074
+        },
+        "8": {
+          "params_gb": 1.75,
+          "grads_gb": 1.75,
+          "optimizer_gb": 10.5,
+          "activations_gb": 1.074,
+          "total_gb": 15.074
+        },
+        "16": {
+          "params_gb": 0.875,
+          "grads_gb": 0.875,
+          "optimizer_gb": 5.25,
+          "activations_gb": 1.074,
+          "total_gb": 8.074
+        },
+        "64": {
+          "params_gb": 0.219,
+          "grads_gb": 0.219,
+          "optimizer_gb": 1.312,
+          "activations_gb": 1.074,
+          "total_gb": 2.824
+        }
+      }
+    }
+  },
+  "ring_allreduce": {
+    "p_vol": [
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128
+    ],
+    "ring_theory_M": [
+      1.0,
+      1.5,
+      1.75,
+      1.875,
+      1.9375,
+      1.96875,
+      1.98438
+    ],
+    "ps_theory_M": [
+      2.0,
+      6.0,
+      14.0,
+      30.0,
+      62.0,
+      126.0,
+      254.0
+    ],
+    "ring_sim_checks": {
+      "2": {
+        "correct": true,
+        "measured_ratio_M": 1.0,
+        "theory_ratio_M": 1.0
+      },
+      "4": {
+        "correct": true,
+        "measured_ratio_M": 1.5,
+        "theory_ratio_M": 1.5
+      },
+      "8": {
+        "correct": true,
+        "measured_ratio_M": 1.75,
+        "theory_ratio_M": 1.75
+      },
+      "16": {
+        "correct": true,
+        "measured_ratio_M": 1.875,
+        "theory_ratio_M": 1.875
+      },
+      "32": {
+        "correct": true,
+        "measured_ratio_M": 1.9375,
+        "theory_ratio_M": 1.9375
+      }
+    },
+    "p_scale": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256
+    ],
+    "model_grad_gb": 14.0,
+    "step_compute_s": 0.3,
+    "hop_latency_us": 40.0,
+    "scaling_regimes": {
+      "NVLink (300 GB/s, overlap)": {
+        "bw_gbs": 300.0,
+        "overlap": true,
+        "comm_to_comp_gamma": 0.156,
+        "efficiency_pct": [
+          100.0,
+          98.47,
+          97.71,
+          97.33,
+          97.13,
+          97.0,
+          96.87,
+          96.69,
+          96.36
+        ]
+      },
+      "InfiniBand (100 GB/s, overlap)": {
+        "bw_gbs": 100.0,
+        "overlap": true,
+        "comm_to_comp_gamma": 0.467,
+        "efficiency_pct": [
+          100.0,
+          95.54,
+          93.45,
+          86.82,
+          82.49,
+          80.27,
+          78.81,
+          77.33,
+          75.13
+        ]
+      },
+      "InfiniBand (100 GB/s, no overlap)": {
+        "bw_gbs": 100.0,
+        "overlap": false,
+        "comm_to_comp_gamma": 0.467,
+        "efficiency_pct": [
+          100.0,
+          68.17,
+          58.8,
+          54.99,
+          53.22,
+          52.29,
+          51.66,
+          51.02,
+          50.06
+        ]
+      },
+      "PCIe / 200GbE (25 GB/s, overlap)": {
+        "bw_gbs": 25.0,
+        "overlap": true,
+        "comm_to_comp_gamma": 1.867,
+        "efficiency_pct": [
+          100.0,
+          45.45,
+          31.91,
+          27.76,
+          26.06,
+          25.26,
+          24.84,
+          24.56,
+          24.27
+        ]
+      }
+    }
+  }
+}

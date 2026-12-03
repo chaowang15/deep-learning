@@ -13,7 +13,7 @@ description: "GAN from the minimax objective to the optimal discriminator and JS
 <style>
 .ddpm-fig{margin:1.2em 0}
 .ddpm-fig svg{width:100%;height:auto;display:block;max-width:760px;margin:0 auto}
-.ddpm-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:13px;fill:#202124}
+.ddpm-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:13px;fill:#202124;stroke:none}
 .ddpm-fig svg .sm{font-size:11.5px;fill:#667085}
 .ddpm-fig svg .lane{font-size:14px;font-weight:600}
 .ddpm-fig figcaption{text-align:center;color:#667085;font-size:.9em;margin-top:.4em}
@@ -83,9 +83,65 @@ GAN 的出发点不同：它不定义任何密度函数，而是直接学习“�
 
 GAN 由生成器（Generator）和判别器（Discriminator）两个网络组成，进行一个两人博弈（two-player game）[[3]](#ref-3) [[5]](#ref-5)。
 
-<figure class="sd-img">
-<img src="/deep-learning/assets/generative-models/cs231n-gan-two-player-game.png" alt="GAN 的两人博弈：生成器把噪声变成假图，判别器区分真假">
-<figcaption>生成器把随机噪声 z 变成假图，判别器同时看假图和训练集中的真图，输出“真”或“假”。生成器想骗过判别器，判别器想分清真假。图源：CS231n 课件 <a href="#ref-3">[3]</a>。</figcaption>
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 310" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="GAN 的两人博弈架构：生成器把随机噪声 z 变成假图 G(z)，判别器区分假图与真图 x">
+  <defs>
+    <marker id="gan-fwd" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#475467"/>
+    </marker>
+    <marker id="gan-bwd" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#b42318"/>
+    </marker>
+  </defs>
+
+  <!-- Top: Real or Fake output -->
+  <rect x="245" y="16" width="270" height="36" rx="6" fill="#f3f5f7" stroke="#667085" stroke-width="1.4"/>
+  <text x="380" y="39" text-anchor="middle" font-weight="600" fill="#202124">真 / 假 概率：D(x) → 1，D(G(z)) → 0</text>
+
+  <!-- Discriminator -->
+  <rect x="245" y="76" width="270" height="44" rx="8" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.6"/>
+  <text x="380" y="96" text-anchor="middle" font-weight="600" fill="#2f5d8a">判别器网络 Discriminator D</text>
+  <text x="380" y="113" text-anchor="middle" class="sm" fill="#2f5d8a">目标：尽可能分清真图与假图</text>
+
+  <!-- Left branch: Fake images G(z) -->
+  <rect x="112" y="152" width="196" height="40" rx="6" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.4"/>
+  <text x="210" y="170" text-anchor="middle" font-weight="600" fill="#6a4c93">生成图像（假图）G(z)</text>
+  <text x="210" y="186" text-anchor="middle" class="sm" fill="#6a4c93">分布 p_g（隐式定义）</text>
+
+  <!-- Right branch: Real images x -->
+  <rect x="452" y="152" width="196" height="40" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.4"/>
+  <text x="550" y="170" text-anchor="middle" font-weight="600" fill="#2f5d8a">真实图像（真图）x</text>
+  <text x="550" y="186" text-anchor="middle" class="sm" fill="#2f5d8a">来自训练集 x ~ p_data(x)</text>
+
+  <!-- Generator -->
+  <rect x="112" y="216" width="196" height="42" rx="8" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1.6"/>
+  <text x="210" y="235" text-anchor="middle" font-weight="600" fill="#3f7a4f">生成器网络 Generator G</text>
+  <text x="210" y="252" text-anchor="middle" class="sm" fill="#3f7a4f">目标：造出逼真样本骗过 D</text>
+
+  <!-- Random noise z -->
+  <rect x="130" y="274" width="160" height="30" rx="6" fill="#f8ece0" stroke="#b5651d" stroke-width="1.4"/>
+  <text x="210" y="294" text-anchor="middle" font-weight="600" fill="#b5651d">随机噪声 z ~ p(z)</text>
+
+  <!-- Forward arrows -->
+  <path d="M210 274 V260" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#gan-fwd)"/>
+  <path d="M210 216 V194" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#gan-fwd)"/>
+  <path d="M245 152 L335 122" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#gan-fwd)"/>
+  <path d="M515 152 L425 122" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#gan-fwd)"/>
+  <path d="M380 76 V54" stroke="#475467" stroke-width="1.5" fill="none" marker-end="url(#gan-fwd)"/>
+
+  <!-- Feedback gradient arc from D back to G (left outer lane) -->
+  <path d="M245 98 H82 V237 H110" stroke="#b42318" stroke-width="1.5" stroke-dasharray="4 3" fill="none" marker-end="url(#gan-bwd)"/>
+  <text x="74" y="166" text-anchor="end" class="sm" fill="#b42318" font-weight="600">判别梯度</text>
+  <text x="74" y="182" text-anchor="end" class="sm" fill="#b42318">指导 G 更新</text>
+
+  <!-- Right summary box -->
+  <rect x="452" y="216" width="268" height="84" rx="8" fill="#f8fafc" stroke="#d0d5dd"/>
+  <text x="466" y="238" font-weight="600" fill="#202124">两人极小极大博弈（交替训练）</text>
+  <text x="466" y="258" class="sm" fill="#475467">• 固定 G 更新 D：最大化真假分类准确率</text>
+  <text x="466" y="276" class="sm" fill="#475467">• 固定 D 更新 G：沿 D 的梯度让假图更像真图</text>
+  <text x="466" y="294" class="sm" fill="#667085">理想平衡点：p_g = p_data，D(x) = 0.5</text>
+</svg>
+<figcaption>生成器把随机噪声 z 变成假图 G(z)，判别器同时看假图和训练集中的真图 x，输出“真”或“假”。生成器沿判别器回传的梯度改进造假能力，判别器努力分清真假，两者交替博弈。参考 CS231n 课件 <a href="#ref-3">[3]</a> 重绘。</figcaption>
 </figure>
 
 **判别器**是一个二分类器：把来自训练集的真实图像判为 1，把生成器产生的图像判为 0。

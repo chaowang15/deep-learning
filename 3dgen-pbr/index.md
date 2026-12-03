@@ -13,7 +13,7 @@ description: "Post 5b of the 3D generation series: generating PBR materials. PBR
 <style>
 .g3-fig{margin:1.4em 0}
 .g3-fig svg{width:100%;height:auto;display:block;max-width:820px;margin:0 auto}
-.g3-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:12.5px;fill:#202124}
+.g3-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:12.5px;fill:#202124;stroke:none}
 .g3-fig svg .sm{font-size:11px;fill:#667085}
 .g3-fig svg .lab{font-size:12.5px;font-weight:600}
 .g3-fig svg .acc{font-size:11px;fill:#2f5d8a;font-weight:600}
@@ -343,6 +343,72 @@ def shade(n, v, l, base, metallic, rough, light=3.0, ambient=0.08):
 </figure>
 
 ## 4. 从照片到材质为什么难
+
+第 3 节讲的是**正向物理渲染**：给定 PBR 材质通道与环境光，Cook-Torrance BRDF 确定性地算出每个像素的出射亮度。而材质生成面对的是它的**逆问题**：从带光照的照片反推去光照后的 Albedo 与 Metallic / Roughness。
+
+<figure class="g3-fig">
+<svg viewBox="0 0 820 302" role="img" aria-label="PBR 正向物理渲染与逆向去光照及多视角 PBR 预测的双向关系">
+  <defs>
+    <marker id="pbr-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#667085"/>
+    </marker>
+    <marker id="pbr-arr-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#6a4c93"/>
+    </marker>
+    <marker id="pbr-arr-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#2f5d8a"/>
+    </marker>
+  </defs>
+
+  <!-- Forward header -->
+  <text x="16" y="18" class="acc" stroke="none">正向：物理渲染（确定性、良态）</text>
+
+  <!-- Top-left: IBL / Lighting -->
+  <rect x="16" y="28" width="214" height="50" rx="8" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1.4"/>
+  <text x="123" y="49" text-anchor="middle" class="lab" stroke="none">环境光（IBL / HDRI）与光源</text>
+  <text x="123" y="67" text-anchor="middle" class="sm" stroke="none">入射辐亮度 L_i(l) + 表面法线 n</text>
+
+  <!-- Mid-left: PBR Material Channels -->
+  <rect x="16" y="90" width="214" height="74" rx="8" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.4"/>
+  <text x="123" y="113" text-anchor="middle" class="lab" stroke="none">PBR 材质通道</text>
+  <text x="123" y="133" text-anchor="middle" class="sm" stroke="none">Albedo（Base Color, sRGB）</text>
+  <text x="123" y="151" text-anchor="middle" class="sm" stroke="none">Metallic / Roughness / Normal</text>
+
+  <!-- Center-top: Cook-Torrance BRDF -->
+  <rect x="284" y="34" width="266" height="124" rx="10" fill="#f8ece0" stroke="#b5651d" stroke-width="1.4"/>
+  <text x="417" y="58" text-anchor="middle" class="lab" stroke="none">Cook-Torrance 微表面 BRDF</text>
+  <text x="417" y="78" text-anchor="middle" style="font-size:11.5px;fill:#b5651d;font-weight:600" stroke="none">f = f_diff + f_spec</text>
+  <text x="417" y="100" text-anchor="middle" class="sm" stroke="none">漫反射：(1 − F)(1 − m) · c / π</text>
+  <text x="417" y="120" text-anchor="middle" class="sm" stroke="none">镜面项：D(GGX) · F(Schlick) · G(Smith)</text>
+  <text x="417" y="140" text-anchor="middle" class="sm" stroke="none">除以 4 (n·l)(n·v)，对半球入射光积分</text>
+
+  <!-- Right: Rendered Image -->
+  <rect x="602" y="52" width="202" height="88" rx="8" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.4"/>
+  <text x="703" y="78" text-anchor="middle" class="lab" stroke="none">渲染图像 / 照片</text>
+  <text x="703" y="99" text-anchor="middle" class="sm" stroke="none">出射亮度 L_o(v)</text>
+  <text x="703" y="119" text-anchor="middle" class="sm" stroke="none">材质 + 高光 + 阴影耦合</text>
+
+  <!-- Forward arrows -->
+  <line x1="230" y1="53" x2="280" y2="74" stroke="#667085" stroke-width="1.5" marker-end="url(#pbr-arr)"/>
+  <line x1="230" y1="127" x2="280" y2="114" stroke="#667085" stroke-width="1.5" marker-end="url(#pbr-arr)"/>
+  <line x1="550" y1="96" x2="598" y2="96" stroke="#667085" stroke-width="1.5" marker-end="url(#pbr-arr)"/>
+
+  <!-- Bottom-center: Inverse Delighting & Multi-view PBR Prediction -->
+  <rect x="284" y="190" width="266" height="96" rx="10" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.4"/>
+  <text x="417" y="214" text-anchor="middle" class="lab" stroke="none">逆向：去光照与多视角 PBR 预测</text>
+  <text x="417" y="234" text-anchor="middle" class="red" stroke="none">病态逆问题（未知数多于观测方程）</text>
+  <text x="417" y="254" text-anchor="middle" class="sm" stroke="none">去光照（Delighting）：剔除高光与阴影</text>
+  <text x="417" y="272" text-anchor="middle" class="sm" stroke="none">多视角扩散：MCAA 对齐 + 光照不变正则</text>
+
+  <!-- Reverse arrows -->
+  <path d="M703 140 L703 238 L554 238" fill="none" stroke="#6a4c93" stroke-width="1.6" marker-end="url(#pbr-arr-p)"/>
+  <text x="628" y="228" text-anchor="middle" class="sm" stroke="none">输入照片 / 参考图</text>
+
+  <path d="M284 238 L123 238 L123 168" fill="none" stroke="#2f5d8a" stroke-width="1.6" marker-end="url(#pbr-arr-b)"/>
+  <text x="204" y="228" text-anchor="middle" class="sm" stroke="none">预测并烘焙 PBR 贴图</text>
+</svg>
+<figcaption>PBR 渲染与逆向材质生成的双向关系：上半部分为给定 PBR 通道与 IBL 经 Cook-Torrance 微表面 BRDF 渲染出图像的正向过程；下半部分为从照片去光照并经多视角扩散反推 PBR 通道的病态逆问题。</figcaption>
+</figure>
 
 ### 4.1 分解是病态的
 

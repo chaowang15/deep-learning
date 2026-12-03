@@ -12,9 +12,10 @@ description: "Transformer from RNN seq2seq to attention, multi-head attention, e
 
 <style>
 .tf-fig{margin:1.2em 0}
-.tf-fig svg{width:100%;height:auto;display:block;max-width:720px;margin:0 auto}
-.tf-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:13px;fill:#202124}
+.tf-fig svg{width:100%;height:auto;display:block;max-width:760px;margin:0 auto}
+.tf-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:13px;fill:#202124;stroke:none}
 .tf-fig svg .sm{font-size:11.5px;fill:#667085}
+.tf-fig svg .mono{font-family:"SF Mono",Menlo,Consolas,monospace;font-size:11.5px;fill:#202124}
 .tf-fig figcaption{text-align:center;color:#667085;font-size:.9em;margin-top:.4em}
 </style>
 
@@ -339,6 +340,112 @@ Transformer 的整体结构如下，左边是 Encoder，右边是 Decoder：
 
 其中的核心模块是多头注意力。它在 Transformer 中有两种用法：Q、K、V 来自同一个序列时称为 **Self-Attention**（Encoder 中的注意力、Decoder 中的第一个注意力）；Q 来自 Decoder、K 和 V 来自 Encoder 输出时称为 **Cross-Attention**（Decoder 中的第二个注意力，见 [3.8.3 节](#383-交叉注意力)）。
 
+<figure class="tf-fig">
+<svg viewBox="0 0 760 510" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Transformer 编码器-解码器完整架构示意">
+  <defs>
+    <marker id="tf-arch-ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#475467"/>
+    </marker>
+    <marker id="tf-arch-ar-blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#2f5d8a"/>
+    </marker>
+  </defs>
+
+  <!-- Title labels -->
+  <text x="180" y="24" text-anchor="middle" font-weight="600" fill="#2f5d8a">Encoder（编码器 × L）</text>
+  <text x="555" y="24" text-anchor="middle" font-weight="600" fill="#b5651d">Decoder（解码器 × L）</text>
+
+  <!-- Encoder outer container -->
+  <rect x="42" y="138" width="276" height="236" rx="10" fill="#f8fafc" stroke="#2f5d8a" stroke-dasharray="5 4" stroke-width="1.4"/>
+  <text x="54" y="158" class="sm" fill="#2f5d8a" font-weight="600">EncoderLayer × L</text>
+
+  <!-- Encoder blocks (bottom to top) -->
+  <rect x="78" y="454" width="204" height="34" rx="6" fill="#f3f5f7" stroke="#667085"/>
+  <text x="180" y="476" text-anchor="middle">源序列输入（Inputs）</text>
+
+  <rect x="78" y="396" width="204" height="38" rx="6" fill="#efe8f6" stroke="#6a4c93"/>
+  <text x="180" y="419" text-anchor="middle">Input Embedding + PE</text>
+
+  <rect x="78" y="324" width="204" height="36" rx="6" fill="#e6eef6" stroke="#2f5d8a"/>
+  <text x="180" y="347" text-anchor="middle">Multi-Head Self-Attention</text>
+
+  <rect x="78" y="274" width="204" height="30" rx="6" fill="#e5f1e7" stroke="#3f7a4f"/>
+  <text x="180" y="294" text-anchor="middle">Add &amp; Norm</text>
+
+  <rect x="78" y="218" width="204" height="36" rx="6" fill="#f8ece0" stroke="#b5651d"/>
+  <text x="180" y="241" text-anchor="middle">Feed Forward (FFN)</text>
+
+  <rect x="78" y="168" width="204" height="30" rx="6" fill="#e5f1e7" stroke="#3f7a4f"/>
+  <text x="180" y="188" text-anchor="middle">Add &amp; Norm</text>
+
+  <!-- Encoder arrows -->
+  <path d="M180 454 V436" stroke="#475467" stroke-width="1.4" fill="none" marker-end="url(#tf-arch-ar)"/>
+  <path d="M180 396 V362" stroke="#475467" stroke-width="1.4" fill="none" marker-end="url(#tf-arch-ar)"/>
+  <path d="M180 324 V306" stroke="#475467" stroke-width="1.4" fill="none" marker-end="url(#tf-arch-ar)"/>
+  <path d="M180 274 V256" stroke="#475467" stroke-width="1.4" fill="none" marker-end="url(#tf-arch-ar)"/>
+  <path d="M180 218 V200" stroke="#475467" stroke-width="1.4" fill="none" marker-end="url(#tf-arch-ar)"/>
+
+  <!-- Encoder residual arcs (left side) -->
+  <path d="M180 368 H58 V289 H76" stroke="#3f7a4f" stroke-width="1.3" fill="none" marker-end="url(#tf-arch-ar)"/>
+  <path d="M180 264 H58 V183 H76" stroke="#3f7a4f" stroke-width="1.3" fill="none" marker-end="url(#tf-arch-ar)"/>
+
+  <!-- Decoder outer container -->
+  <rect x="414" y="138" width="292" height="236" rx="10" fill="#fffaf5" stroke="#b5651d" stroke-dasharray="5 4" stroke-width="1.4"/>
+  <text x="426" y="158" class="sm" fill="#b5651d" font-weight="600">DecoderLayer × L</text>
+
+  <!-- Decoder blocks (bottom to top) -->
+  <rect x="448" y="454" width="224" height="34" rx="6" fill="#f3f5f7" stroke="#667085"/>
+  <text x="560" y="476" text-anchor="middle">目标序列（右移 Outputs）</text>
+
+  <rect x="448" y="396" width="224" height="38" rx="6" fill="#efe8f6" stroke="#6a4c93"/>
+  <text x="560" y="419" text-anchor="middle">Output Embedding + PE</text>
+
+  <rect x="448" y="330" width="224" height="32" rx="6" fill="#e6eef6" stroke="#2f5d8a"/>
+  <text x="560" y="350" text-anchor="middle" font-size="12">Masked Multi-Head Self-Attn</text>
+
+  <rect x="448" y="294" width="224" height="24" rx="5" fill="#e5f1e7" stroke="#3f7a4f"/>
+  <text x="560" y="310" text-anchor="middle" font-size="12">Add &amp; Norm</text>
+
+  <rect x="448" y="250" width="224" height="32" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.5"/>
+  <text x="560" y="270" text-anchor="middle" font-size="12">Multi-Head Cross-Attention</text>
+
+  <rect x="448" y="214" width="224" height="24" rx="5" fill="#e5f1e7" stroke="#3f7a4f"/>
+  <text x="560" y="230" text-anchor="middle" font-size="12">Add &amp; Norm</text>
+
+  <rect x="448" y="172" width="224" height="30" rx="6" fill="#f8ece0" stroke="#b5651d"/>
+  <text x="560" y="191" text-anchor="middle" font-size="12">Feed Forward (FFN) + Add &amp; Norm</text>
+
+  <!-- Output Head (Linear + Softmax) -->
+  <rect x="448" y="88" width="224" height="32" rx="6" fill="#efe8f6" stroke="#6a4c93"/>
+  <text x="560" y="109" text-anchor="middle">Linear + Softmax</text>
+
+  <rect x="448" y="40" width="224" height="32" rx="6" fill="#f3f5f7" stroke="#667085"/>
+  <text x="560" y="61" text-anchor="middle">词表概率分布 Output Probs</text>
+
+  <!-- Decoder arrows -->
+  <path d="M560 454 V436" stroke="#475467" stroke-width="1.4" fill="none" marker-end="url(#tf-arch-ar)"/>
+  <path d="M560 396 V364" stroke="#475467" stroke-width="1.4" fill="none" marker-end="url(#tf-arch-ar)"/>
+  <path d="M560 330 V320" stroke="#475467" stroke-width="1.4" fill="none" marker-end="url(#tf-arch-ar)"/>
+  <path d="M560 294 V284" stroke="#475467" stroke-width="1.4" fill="none" marker-end="url(#tf-arch-ar)"/>
+  <path d="M560 250 V240" stroke="#475467" stroke-width="1.4" fill="none" marker-end="url(#tf-arch-ar)"/>
+  <path d="M560 214 V204" stroke="#475467" stroke-width="1.4" fill="none" marker-end="url(#tf-arch-ar)"/>
+  <path d="M560 172 V122" stroke="#475467" stroke-width="1.4" fill="none" marker-end="url(#tf-arch-ar)"/>
+  <path d="M560 88 V74" stroke="#475467" stroke-width="1.4" fill="none" marker-end="url(#tf-arch-ar)"/>
+
+  <!-- Decoder residual arcs (right side) -->
+  <path d="M560 368 H692 V306 H674" stroke="#3f7a4f" stroke-width="1.3" fill="none" marker-end="url(#tf-arch-ar)"/>
+  <path d="M560 288 H692 V226 H674" stroke="#3f7a4f" stroke-width="1.3" fill="none" marker-end="url(#tf-arch-ar)"/>
+
+  <!-- Cross-Attention K, V connection from Encoder to Decoder -->
+  <path d="M180 168 V116 H364 V266 H446" stroke="#2f5d8a" stroke-width="1.8" fill="none" marker-end="url(#tf-arch-ar-blue)"/>
+  <rect x="328" y="182" width="72" height="36" rx="5" fill="#ffffff" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="364" y="198" text-anchor="middle" font-size="11.5" fill="#2f5d8a" font-weight="600">K, V</text>
+  <text x="364" y="212" text-anchor="middle" font-size="10.5" fill="#667085">memory</text>
+  <text x="572" y="290" class="sm" fill="#b5651d">Q</text>
+</svg>
+<figcaption>Transformer 完整编码器-解码器架构：左侧 Encoder（×L）对源序列做双向自注意力与 FFN 编码，将最终表示作为 K、V 送入右侧 Decoder（×L）的 Cross-Attention；Decoder 底部先经因果 Masked Self-Attention，顶层经 Linear + Softmax 输出词表概率分布。</figcaption>
+</figure>
+
 下面的交互图把上面的结构图拆开：点选任意模块可以看到它的输入输出形状、公式、参考实现里的代码和对应的小节，带 + 的模块可以展开内部；也可以点“下一步”，按数据流动的顺序走完一次前向。读后面各小节时可以随时回来对照。
 
 <figure class="viz-figure">
@@ -484,7 +591,121 @@ $$
 
 一个 batch 里的句子长度一般不同，但 batch 必须是固定形状的张量 $$(B, T)$$，$$T$$ 通常取当前 batch 中最长句子的长度（有时取整个数据集的最大长度）。短句子在末尾补上一个专门的 pad token，id 通常取 0。pad 不对应任何真实的单词，计算注意力时，任何 token 都不应该关注 pad 所在的位置，所以要把 scores 中的这些位置屏蔽掉，使它们在 softmax 之后的权重为 0。不在词表中的单词则不同：它们被映射到专门的 `<unk>` token，`<unk>` 是正常的 token，参与计算，不会被屏蔽。
 
-<figure><img src="/deep-learning/assets/transformer-study/padding-mask.png" alt="pad mask 示意"><figcaption>左：一个 batch 的 token 矩阵，白色是 pad；中：对一个句子，scores 中与 pad 有关的位置（黄色）被屏蔽，softmax 沿每一行做；右：原论文图 2 的缩放点积注意力，Mask 在 Scale 之后、SoftMax 之前。参考实现只屏蔽 pad 所在的列（pad 作为 key），pad 自己那一行照常计算，之后在损失中被忽略。图源：原出处未能确认，右侧子图出自原论文 [1]。</figcaption></figure>
+<figure class="tf-fig">
+<svg viewBox="0 0 760 245" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Padding Mask 屏蔽 pad 列并使 softmax 后权重归零的矩阵示意">
+  <defs>
+    <marker id="tf-pad-ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#475467"/>
+    </marker>
+  </defs>
+
+  <!-- Panel 1: Raw Scores -->
+  <text x="128" y="20" text-anchor="middle" font-weight="600" fill="#202124">1. 缩放点积分数 Scores</text>
+  <text x="128" y="36" text-anchor="middle" class="sm">Key 列：I / like / AI / &lt;pad&gt;</text>
+  <g transform="translate(52, 48)">
+    <!-- Column headers -->
+    <text x="19" y="12" text-anchor="middle" class="sm">I</text>
+    <text x="57" y="12" text-anchor="middle" class="sm">like</text>
+    <text x="95" y="12" text-anchor="middle" class="sm">AI</text>
+    <text x="133" y="12" text-anchor="middle" class="sm" fill="#b5651d">&lt;pad&gt;</text>
+    <!-- Row headers -->
+    <text x="-8" y="38" text-anchor="end" class="sm">I</text>
+    <text x="-8" y="74" text-anchor="end" class="sm">like</text>
+    <text x="-8" y="110" text-anchor="end" class="sm">AI</text>
+    <text x="-8" y="146" text-anchor="end" class="sm" fill="#b5651d">&lt;pad&gt;</text>
+    <!-- Cells -->
+    <rect x="0" y="18" width="38" height="34" fill="#e6eef6" stroke="#98a2b3"/><text x="19" y="40" text-anchor="middle" class="mono">1.2</text>
+    <rect x="38" y="18" width="38" height="34" fill="#e6eef6" stroke="#98a2b3"/><text x="57" y="40" text-anchor="middle" class="mono">0.8</text>
+    <rect x="76" y="18" width="38" height="34" fill="#e6eef6" stroke="#98a2b3"/><text x="95" y="40" text-anchor="middle" class="mono">0.4</text>
+    <rect x="114" y="18" width="38" height="34" fill="#f3f5f7" stroke="#98a2b3"/><text x="133" y="40" text-anchor="middle" class="mono">0.5</text>
+
+    <rect x="0" y="52" width="38" height="34" fill="#e6eef6" stroke="#98a2b3"/><text x="19" y="74" text-anchor="middle" class="mono">0.6</text>
+    <rect x="38" y="52" width="38" height="34" fill="#e6eef6" stroke="#98a2b3"/><text x="57" y="74" text-anchor="middle" class="mono">1.5</text>
+    <rect x="76" y="52" width="38" height="34" fill="#e6eef6" stroke="#98a2b3"/><text x="95" y="74" text-anchor="middle" class="mono">1.1</text>
+    <rect x="114" y="52" width="38" height="34" fill="#f3f5f7" stroke="#98a2b3"/><text x="133" y="74" text-anchor="middle" class="mono">0.3</text>
+
+    <rect x="0" y="86" width="38" height="34" fill="#e6eef6" stroke="#98a2b3"/><text x="19" y="108" text-anchor="middle" class="mono">0.2</text>
+    <rect x="38" y="86" width="38" height="34" fill="#e6eef6" stroke="#98a2b3"/><text x="57" y="108" text-anchor="middle" class="mono">0.9</text>
+    <rect x="76" y="86" width="38" height="34" fill="#e6eef6" stroke="#98a2b3"/><text x="95" y="108" text-anchor="middle" class="mono">1.8</text>
+    <rect x="114" y="86" width="38" height="34" fill="#f3f5f7" stroke="#98a2b3"/><text x="133" y="108" text-anchor="middle" class="mono">0.7</text>
+
+    <rect x="0" y="120" width="38" height="34" fill="#f3f5f7" stroke="#98a2b3"/><text x="19" y="142" text-anchor="middle" class="mono">0.1</text>
+    <rect x="38" y="120" width="38" height="34" fill="#f3f5f7" stroke="#98a2b3"/><text x="57" y="142" text-anchor="middle" class="mono">0.2</text>
+    <rect x="76" y="120" width="38" height="34" fill="#f3f5f7" stroke="#98a2b3"/><text x="95" y="142" text-anchor="middle" class="mono">0.1</text>
+    <rect x="114" y="120" width="38" height="34" fill="#f3f5f7" stroke="#98a2b3"/><text x="133" y="142" text-anchor="middle" class="mono">0.4</text>
+  </g>
+
+  <!-- Plus sign / arrow 1 -->
+  <text x="234" y="135" text-anchor="middle" font-size="20" font-weight="600" fill="#475467">+</text>
+
+  <!-- Panel 2: Padding Mask -->
+  <text x="356" y="20" text-anchor="middle" font-weight="600" fill="#b5651d">2. Padding Mask（广播至每行）</text>
+  <text x="356" y="36" text-anchor="middle" class="sm">有效 token = 0，&lt;pad&gt; 列 = −∞</text>
+  <g transform="translate(280, 48)">
+    <text x="19" y="12" text-anchor="middle" class="sm">I</text>
+    <text x="57" y="12" text-anchor="middle" class="sm">like</text>
+    <text x="95" y="12" text-anchor="middle" class="sm">AI</text>
+    <text x="133" y="12" text-anchor="middle" class="sm" fill="#b5651d">&lt;pad&gt;</text>
+    <!-- Row 1..4 -->
+    <rect x="0" y="18" width="38" height="34" fill="#e5f1e7" stroke="#98a2b3"/><text x="19" y="40" text-anchor="middle" class="mono" fill="#3f7a4f">0</text>
+    <rect x="38" y="18" width="38" height="34" fill="#e5f1e7" stroke="#98a2b3"/><text x="57" y="40" text-anchor="middle" class="mono" fill="#3f7a4f">0</text>
+    <rect x="76" y="18" width="38" height="34" fill="#e5f1e7" stroke="#98a2b3"/><text x="95" y="40" text-anchor="middle" class="mono" fill="#3f7a4f">0</text>
+    <rect x="114" y="18" width="38" height="34" fill="#f8ece0" stroke="#b5651d"/><text x="133" y="40" text-anchor="middle" class="mono" fill="#b5651d">−∞</text>
+
+    <rect x="0" y="52" width="38" height="34" fill="#e5f1e7" stroke="#98a2b3"/><text x="19" y="74" text-anchor="middle" class="mono" fill="#3f7a4f">0</text>
+    <rect x="38" y="52" width="38" height="34" fill="#e5f1e7" stroke="#98a2b3"/><text x="57" y="74" text-anchor="middle" class="mono" fill="#3f7a4f">0</text>
+    <rect x="76" y="52" width="38" height="34" fill="#e5f1e7" stroke="#98a2b3"/><text x="95" y="74" text-anchor="middle" class="mono" fill="#3f7a4f">0</text>
+    <rect x="114" y="52" width="38" height="34" fill="#f8ece0" stroke="#b5651d"/><text x="133" y="74" text-anchor="middle" class="mono" fill="#b5651d">−∞</text>
+
+    <rect x="0" y="86" width="38" height="34" fill="#e5f1e7" stroke="#98a2b3"/><text x="19" y="108" text-anchor="middle" class="mono" fill="#3f7a4f">0</text>
+    <rect x="38" y="86" width="38" height="34" fill="#e5f1e7" stroke="#98a2b3"/><text x="57" y="108" text-anchor="middle" class="mono" fill="#3f7a4f">0</text>
+    <rect x="76" y="86" width="38" height="34" fill="#e5f1e7" stroke="#98a2b3"/><text x="95" y="108" text-anchor="middle" class="mono" fill="#3f7a4f">0</text>
+    <rect x="114" y="86" width="38" height="34" fill="#f8ece0" stroke="#b5651d"/><text x="133" y="108" text-anchor="middle" class="mono" fill="#b5651d">−∞</text>
+
+    <rect x="0" y="120" width="38" height="34" fill="#e5f1e7" stroke="#98a2b3"/><text x="19" y="142" text-anchor="middle" class="mono" fill="#3f7a4f">0</text>
+    <rect x="38" y="120" width="38" height="34" fill="#e5f1e7" stroke="#98a2b3"/><text x="57" y="142" text-anchor="middle" class="mono" fill="#3f7a4f">0</text>
+    <rect x="76" y="120" width="38" height="34" fill="#e5f1e7" stroke="#98a2b3"/><text x="95" y="142" text-anchor="middle" class="mono" fill="#3f7a4f">0</text>
+    <rect x="114" y="120" width="38" height="34" fill="#f8ece0" stroke="#b5651d"/><text x="133" y="142" text-anchor="middle" class="mono" fill="#b5651d">−∞</text>
+  </g>
+
+  <!-- Arrow to Softmax -->
+  <path d="M448 130 H526" stroke="#475467" stroke-width="1.6" fill="none" marker-end="url(#tf-pad-ar)"/>
+  <text x="486" y="122" text-anchor="middle" class="sm" font-weight="600" fill="#2f5d8a">逐行 Softmax</text>
+  <text x="486" y="148" text-anchor="middle" class="sm">e^(−∞) = 0</text>
+
+  <!-- Panel 3: Attention Weights after Softmax -->
+  <text x="630" y="20" text-anchor="middle" font-weight="600" fill="#2f5d8a">3. 注意力权重 A（每行和为 1）</text>
+  <text x="630" y="36" text-anchor="middle" class="sm">&lt;pad&gt; 列权重严格归零</text>
+  <g transform="translate(544, 48)">
+    <text x="21" y="12" text-anchor="middle" class="sm">I</text>
+    <text x="63" y="12" text-anchor="middle" class="sm">like</text>
+    <text x="105" y="12" text-anchor="middle" class="sm">AI</text>
+    <text x="147" y="12" text-anchor="middle" class="sm" fill="#b5651d">&lt;pad&gt;</text>
+
+    <rect x="0" y="18" width="42" height="34" fill="#c7dcf0" stroke="#2f5d8a"/><text x="21" y="40" text-anchor="middle" class="mono">0.47</text>
+    <rect x="42" y="18" width="42" height="34" fill="#dceaf7" stroke="#2f5d8a"/><text x="63" y="40" text-anchor="middle" class="mono">0.32</text>
+    <rect x="84" y="18" width="42" height="34" fill="#eaf2fa" stroke="#2f5d8a"/><text x="105" y="40" text-anchor="middle" class="mono">0.21</text>
+    <rect x="126" y="18" width="42" height="34" fill="#f3f5f7" stroke="#98a2b3"/><text x="147" y="40" text-anchor="middle" class="mono" fill="#98a2b3">0.00</text>
+
+    <rect x="0" y="52" width="42" height="34" fill="#eaf2fa" stroke="#2f5d8a"/><text x="21" y="74" text-anchor="middle" class="mono">0.20</text>
+    <rect x="42" y="52" width="42" height="34" fill="#c7dcf0" stroke="#2f5d8a"/><text x="63" y="74" text-anchor="middle" class="mono">0.48</text>
+    <rect x="84" y="52" width="42" height="34" fill="#dceaf7" stroke="#2f5d8a"/><text x="105" y="74" text-anchor="middle" class="mono">0.32</text>
+    <rect x="126" y="52" width="42" height="34" fill="#f3f5f7" stroke="#98a2b3"/><text x="147" y="74" text-anchor="middle" class="mono" fill="#98a2b3">0.00</text>
+
+    <rect x="0" y="86" width="42" height="34" fill="#eff5fb" stroke="#2f5d8a"/><text x="21" y="108" text-anchor="middle" class="mono">0.13</text>
+    <rect x="42" y="86" width="42" height="34" fill="#e1edf8" stroke="#2f5d8a"/><text x="63" y="108" text-anchor="middle" class="mono">0.25</text>
+    <rect x="84" y="86" width="42" height="34" fill="#b7d2ec" stroke="#2f5d8a"/><text x="105" y="108" text-anchor="middle" class="mono">0.62</text>
+    <rect x="126" y="86" width="42" height="34" fill="#f3f5f7" stroke="#98a2b3"/><text x="147" y="108" text-anchor="middle" class="mono" fill="#98a2b3">0.00</text>
+
+    <rect x="0" y="120" width="42" height="34" fill="#f8fafc" stroke="#98a2b3" stroke-dasharray="3 2"/><text x="21" y="142" text-anchor="middle" class="mono" fill="#667085">0.32</text>
+    <rect x="42" y="120" width="42" height="34" fill="#f8fafc" stroke="#98a2b3" stroke-dasharray="3 2"/><text x="63" y="142" text-anchor="middle" class="mono" fill="#667085">0.36</text>
+    <rect x="84" y="120" width="42" height="34" fill="#f8fafc" stroke="#98a2b3" stroke-dasharray="3 2"/><text x="105" y="142" text-anchor="middle" class="mono" fill="#667085">0.32</text>
+    <rect x="126" y="120" width="42" height="34" fill="#f3f5f7" stroke="#98a2b3"/><text x="147" y="142" text-anchor="middle" class="mono" fill="#98a2b3">0.00</text>
+  </g>
+  <text x="380" y="230" text-anchor="middle" class="sm">参考实现只屏蔽 &lt;pad&gt; 所在的列（不让任何 token 关注 pad）；&lt;pad&gt; 自己那一行（虚线）照常计算，后续在损失中忽略。</text>
+</svg>
+<figcaption>Padding Mask 矩阵示意：缩放点积分数加上广播后的 Padding Mask（有效 token 列为 0，&lt;pad&gt; 列为 −∞），逐行做 softmax 后 &lt;pad&gt; 列权重严格归零，不会影响任何有效 token 的加权求和。</figcaption>
+</figure>
 
 实现很直接：根据 token id 做一个 0/1 mask，pad 的位置为 0，其余为 1。设 `src` 是形状为 $$(B, T)$$ 的 token id 张量（建 batch 时已经在句子末尾补好了 pad），那么 `src_mask = (src != pad)`，其中 `pad = 0`。为了作用到 scores 上，还要用 `unsqueeze(-2)` 把它变成 $$(B, 1, T)$$。
 

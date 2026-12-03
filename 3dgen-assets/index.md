@@ -13,7 +13,7 @@ description: "Post 6 of the 3D generation series: from a generated shape to a us
 <style>
 .g3-fig{margin:1.4em 0}
 .g3-fig svg{width:100%;height:auto;display:block;max-width:820px;margin:0 auto}
-.g3-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:12.5px;fill:#202124}
+.g3-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:12.5px;fill:#202124;stroke:none}
 .g3-fig svg .sm{font-size:11px;fill:#667085}
 .g3-fig svg .lab{font-size:12.5px;font-weight:600}
 .g3-fig svg .acc{font-size:11px;fill:#2f5d8a;font-weight:600}
@@ -143,6 +143,68 @@ Chamfer 距离小说明整体贴合；Hausdorff 距离小说明没有漏掉的�
 
 ## 3. 自回归 mesh
 
+自回归 mesh 的核心思路是把三维网格压缩成离散 token 序列，用 decoder-only Transformer（以点云为条件）自回归生成，再反量化解码回低面数、布线规整的美术风格网格：
+
+<figure class="g3-fig">
+<svg viewBox="0 0 820 270" role="img" aria-label="自回归 mesh 生成全流程：原始网格到量化、排序、压缩 token、Transformer 生成与解码">
+  <defs>
+    <marker id="ar-mesh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#667085"/>
+    </marker>
+  </defs>
+
+  <!-- Row 1 (Left -> Right): 1 -> 2 -> 3 -->
+  <rect x="16" y="18" width="236" height="96" rx="8" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.4"/>
+  <text x="134" y="42" text-anchor="middle" class="lab" stroke="none">1. 原始三角网格</text>
+  <text x="134" y="62" text-anchor="middle" class="sm" stroke="none">顶点 V ∈ R^(n_v×3)，三角面 F</text>
+  <text x="134" y="80" text-anchor="middle" class="sm" stroke="none">归一化到 [−0.5, 0.5]³ 立方体</text>
+  <text x="134" y="98" text-anchor="middle" class="sm" stroke="none">（重拓扑时另采样条件点云 c）</text>
+
+  <line x1="252" y1="66" x2="288" y2="66" stroke="#667085" stroke-width="1.5" marker-end="url(#ar-mesh)"/>
+
+  <rect x="292" y="18" width="236" height="96" rx="8" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.4"/>
+  <text x="410" y="42" text-anchor="middle" class="lab" stroke="none">2. 顶点坐标量化</text>
+  <text x="410" y="62" text-anchor="middle" class="acc" stroke="none">b = 7–10 bit（r = 2^b 格）</text>
+  <text x="410" y="80" text-anchor="middle" class="sm" stroke="none">q = ⌊(x + 0.5) · r⌋ ∈ [0, r − 1]</text>
+  <text x="410" y="98" text-anchor="middle" class="sm" stroke="none">连续坐标 → 离散整数格点</text>
+
+  <line x1="528" y1="66" x2="564" y2="66" stroke="#667085" stroke-width="1.5" marker-end="url(#ar-mesh)"/>
+
+  <rect x="568" y="18" width="236" height="96" rx="8" fill="#f8ece0" stroke="#b5651d" stroke-width="1.4"/>
+  <text x="686" y="42" text-anchor="middle" class="lab" stroke="none">3. 空间规范排序</text>
+  <text x="686" y="62" text-anchor="middle" class="sm" stroke="none">顶点按 (z, y, x) 字典序排列</text>
+  <text x="686" y="80" text-anchor="middle" class="sm" stroke="none">面内旋转使最小下标居首</text>
+  <text x="686" y="98" text-anchor="middle" class="sm" stroke="none">保持法线朝向，自底向上生长</text>
+
+  <!-- Connector 3 -> 4 -->
+  <line x1="686" y1="114" x2="686" y2="152" stroke="#667085" stroke-width="1.5" marker-end="url(#ar-mesh)"/>
+
+  <!-- Row 2 (Right -> Left): 4 -> 5 -> 6 -->
+  <rect x="568" y="156" width="236" height="98" rx="8" fill="#f8ece0" stroke="#b5651d" stroke-width="1.4"/>
+  <text x="686" y="180" text-anchor="middle" class="lab" stroke="none">4. 压缩 Token 序列</text>
+  <text x="686" y="200" text-anchor="middle" style="font-size:11px;fill:#b5651d;font-weight:600" stroke="none">朴素 9 tok/面 → 压缩 2.3–4.5</text>
+  <text x="686" y="220" text-anchor="middle" class="sm" stroke="none">MeshGPT(RVQ) / EdgeRunner(半边)</text>
+  <text x="686" y="238" text-anchor="middle" class="sm" stroke="none">BPT / DeepMesh(分块 + 块坐标)</text>
+
+  <line x1="568" y1="205" x2="532" y2="205" stroke="#667085" stroke-width="1.5" marker-end="url(#ar-mesh)"/>
+
+  <rect x="292" y="156" width="236" height="98" rx="8" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.4"/>
+  <text x="410" y="180" text-anchor="middle" class="lab" stroke="none">5. 自回归 Transformer 生成</text>
+  <text x="410" y="200" text-anchor="middle" style="font-size:11px;fill:#6a4c93;font-weight:600" stroke="none">p_θ(s_t | s_&lt;t, c) 逐 token 采样</text>
+  <text x="410" y="220" text-anchor="middle" class="sm" stroke="none">点云条件（前缀 / 交叉注意力）</text>
+  <text x="410" y="238" text-anchor="middle" class="sm" stroke="none">Hourglass + 滑动窗口 + DPO</text>
+
+  <line x1="292" y1="205" x2="256" y2="205" stroke="#667085" stroke-width="1.5" marker-end="url(#ar-mesh)"/>
+
+  <rect x="16" y="156" width="236" height="98" rx="8" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1.4"/>
+  <text x="134" y="180" text-anchor="middle" class="lab" stroke="none">6. 解码回 Artist-Style Mesh</text>
+  <text x="134" y="200" text-anchor="middle" style="font-size:11px;fill:#3f7a4f;font-weight:600" stroke="none">拓扑干净、低面数可用网格</text>
+  <text x="134" y="220" text-anchor="middle" class="sm" stroke="none">解析块 / 边 token → 重建三角面</text>
+  <text x="134" y="238" text-anchor="middle" class="sm" stroke="none">反量化 (q + 0.5)/r − 0.5 还原坐标</text>
+</svg>
+<figcaption>自回归 mesh 生成管线：上排完成从三角网格到量化与 (z, y, x) 规范排序的预处理；下排（自右向左）经序列压缩、条件 Transformer 自回归采样，最终解码并反量化为布线规整的 Artist-Style Mesh。</figcaption>
+</figure>
+
 ### 3.1 把 mesh 写成序列
 
 LLM 生成文本时，每一步从一个有限的词表里选一个 token。要用同样的方法生成 mesh，得先把 mesh 变成一个有限词表上的序列。这需要三步。
@@ -168,6 +230,35 @@ $$
 **第三步：写成 token。** 最直接的写法是每个面依次写出 3 个顶点、每个顶点写 3 个坐标，每个面 9 个 token，面与面之间不需要分隔符（固定每 9 个一组）。开头加一个 `<bos>`，结尾加 `<eos>`，模型生成到 `<eos>` 就停，所以面数是模型自己决定的。
 
 这种写法的问题是长：一个顶点通常被 6 个面共用，在序列里会被重复写 6 次。800 个面就是 7200 个 token，8000 个面就是 7.2 万个 token。第 3.4 节讲怎样压缩。
+
+归一、量化与规范排序的实现只有十几行（`code/3dgen/mesh_tokens.py`）：
+
+```python
+def normalise(V):
+    V = V - 0.5 * (V.min(0) + V.max(0))
+    return V / np.abs(V).max() * 0.5                     # 缩放到 [-0.5, 0.5]^3
+
+def quantise(V, bits):                                   # 式 (3)：连续坐标 -> 离散格点
+    r = 2 ** bits
+    return np.clip(np.floor((V + 0.5) * r), 0, r - 1).astype(np.int64)
+
+def sort_mesh(V, F):
+    """顶点按 (z, y, x) 排序；每个面循环移位使最小下标居首（保持朝向）；面按三元组排序。"""
+    order = np.lexsort((V[:, 0], V[:, 1], V[:, 2]))
+    rank = np.empty_like(order); rank[order] = np.arange(len(order))
+    F2 = rank[F]
+    k = np.argmin(F2, axis=1)                            # 只做循环移位，不破坏环绕方向
+    F2 = np.stack([F2[np.arange(len(F2)), (k + j) % 3] for j in range(3)], 1)
+    F2 = F2[np.lexsort((F2[:, 2], F2[:, 1], F2[:, 0]))]
+    return V[order], F2
+```
+
+| 步骤 / 公式 | 代码 |
+|---|---|
+| 缩放到 $$[-0.5, 0.5]^3$$ | `normalise(V)` |
+| 式 (3)：$$q = \lfloor (x + 0.5) r \rfloor$$ | `quantise(V, bits)` |
+| 顶点 $$(z, y, x)$$ 字典序 | `np.lexsort((V[:, 0], V[:, 1], V[:, 2]))` |
+| 面内最小下标居首且保持朝向 | `k = np.argmin(F2, axis=1)`，按 `(k + j) % 3` 循环移位 |
 
 ### 3.2 训练和条件
 
@@ -214,6 +305,66 @@ MeshAnything [[1]](#ref-1) 沿用了 MeshGPT 的这套 VQ-VAE 写法（残差 VQ
 **手算一个例子。** 一个正六边形，中心一个顶点，周围 6 个顶点，6 个三角形。朴素写法 $$6 \times 9 = 54$$ 个 token。分块写法：一个分隔符，中心 1 个顶点，周围一圈闭合，写 7 个顶点（第一个在结尾再写一次表示闭合），共 8 个顶点 $$\times$$ 3 = 24 个坐标 token，加分隔符 25 个，压缩率 0.46。如果 7 个顶点都在同一个大块里，块坐标写法是 1 个分隔符 + 1 个块编号 + 8 个偏移 = 10 个 token，压缩率 0.19。
 
 表面上越平坦、越规则，块坐标省得越多；稠密 mesh 的相邻顶点挨得近，几乎总在同一个大块里，省得最多（第 8.2 节）。
+
+下面这段核心代码展示了 BPT 风格的分块遍历、块坐标压缩，以及对应的解码与反量化还原循环（编码部分见 `code/3dgen/mesh_tokens.py`）：
+
+```python
+def patches(F, n_v):
+    """贪心选未覆盖度数最高的顶点作中心，沿其周围一圈未覆盖面串成 (centre, ring) 链。"""
+    vf = [[] for _ in range(n_v)]
+    for i, f in enumerate(F):
+        for v in f:
+            vf[v].append(i)
+    alive = np.ones(len(F), bool); deg = np.array([len(x) for x in vf])
+    out = []
+    while alive.any():
+        c = int(np.argmax(deg))
+        fs = [i for i in vf[c] if alive[i]]
+        opp = {}
+        for i in fs:
+            f = list(F[i]); k = f.index(c)
+            opp[f[(k + 1) % 3]] = (f[(k + 2) % 3], i)    # 中心 c 的对边 (a, b)
+        starts = set(opp) - {b for b, _ in opp.values()}
+        used = set()
+        def walk(a):
+            chain = [a]
+            while a in opp and opp[a][1] not in used:
+                b, i = opp[a]; used.add(i); chain.append(b); a = b
+            return chain
+        for s in sorted(starts):                         # 开放扇形
+            out.append((c, walk(s)))
+        for a in sorted(opp):                            # 闭合扇形（无起点）
+            if opp[a][1] not in used:
+                out.append((c, walk(a)))
+        for i in fs:
+            alive[i] = False
+            for v in F[i]:
+                deg[v] -= 1
+    return out
+
+def block_tokens(seq, Vq, block):
+    """每个顶点写成 (大块编号, 块内偏移)；与上一顶点同块时省去大块编号 token。"""
+    toks, last = 0, None
+    for v in seq:
+        if v is None:                                    # 块分隔符或重开 token
+            toks += 1; last = None; continue
+        b = tuple(Vq[v] // block)
+        if b != last:
+            toks += 1; last = b
+        toks += 1                                        # 块内偏移 token
+    return toks
+
+def decode_patches(patch_list, Vq, bits):
+    """将 (centre, ring) 序列还原为三角面，并将离散格点反量化回 [-0.5, 0.5]^3。"""
+    faces = []
+    for c, ring in patch_list:
+        for i in range(len(ring) - 1):
+            faces.append((c, ring[i], ring[i + 1]))      # 中心与相邻两个环顶点构成一面
+    V_hat = (Vq + 0.5) / (2 ** bits) - 0.5               # 取格点中心，误差 ≤ √3 / (2·2^b)
+    return V_hat, np.asarray(faces, dtype=np.int64)
+```
+
+编码时，每个分块只写一次中心顶点和一圈环顶点，再用 `block_tokens` 把连续落入同一大块的顶点合并块编号；解码时，只需把 `ring` 中相邻顶点与中心 `c` 配对恢复三角面，再按 `(q + 0.5) / 2**bits - 0.5` 反量化回三维坐标（对应 `code/3dgen/mesh_tokens.py` 中 `quant_stats` 与 `check` 的校验逻辑）。
 
 ### 3.5 长序列：hourglass 和截断训练
 
