@@ -740,7 +740,7 @@ class QLinear(nn.Linear):
  <text class="mono" x="966" y="154" text-anchor="middle">clamp(−8, 7)</text>
  <text class="mono" x="966" y="174" text-anchor="middle">w_q = q · s</text>
  <text class="mono" x="966" y="204" text-anchor="middle">forward: w_q</text>
- <text class="mono" x="966" y="224" text-anchor="middle">backward: ∂w_q/∂w=1</text>
+ <text class="mono" x="966" y="224" text-anchor="middle">STE: ∂w_q/∂w = 1</text>
  <text class="xs" x="966" y="250" text-anchor="middle">x + (q − x).detach()</text>
 </svg>
 <figcaption><b>图 4　QAT 的轻量蒸馏。</b> 同一个噪声、同一个再加噪，FP 学生的输出当作目标，假量化学生去对齐。因为目标是“FP 学生自己”，不需要真实视频，也不需要教师和 fake score，每步只多一份冻结的 FP 学生。</figcaption>

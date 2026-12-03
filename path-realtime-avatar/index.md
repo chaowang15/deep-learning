@@ -14,11 +14,12 @@ description: "A learning path from zero to a customized real-time video avatar: 
 .pth{margin:1.6em 0}
 .pth svg{width:100%;height:auto;display:block}
 .pth figcaption{color:#667085;font-size:.9em;margin-top:.5em;line-height:1.6}
-.pth svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;fill:#202124}
-.pth svg .sm{font-size:11.5px;fill:#667085}
+.pth svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;fill:#202124;stroke:none}
+.pth svg .step-tag{font-size:10.5px;font-weight:700;fill:#52606d;letter-spacing:.5px}
+.pth svg .sm{font-size:11.5px;fill:#52606d}
 .pth svg .mono{font-family:"SF Mono",Menlo,Consolas,monospace;font-size:11px;fill:#444b55}
-.pth svg .lbl{font-size:13.5px;font-weight:600}
-.pth svg .ttl{font-size:15px;font-weight:700}
+.pth svg .lbl{font-size:13.5px;font-weight:700;fill:#202124}
+.pth svg .ttl{font-size:14.5px;font-weight:700;fill:#202124}
 .pth svg .blue{fill:#e6eef6;stroke:#2f5d8a;stroke-width:1.6}
 .pth svg .warm{fill:#f8ece0;stroke:#b5651d;stroke-width:1.6}
 .pth svg .green{fill:#e5f1e7;stroke:#3f7a4f;stroke-width:1.6}
@@ -45,118 +46,116 @@ description: "A learning path from zero to a customized real-time video avatar: 
 下面是整条路线的全景图。实线是主线，虚线是可以并行或按需选读的分支；绿色小圆点标出的是“只想先跑通说话人头像原型”的最短路径。
 
 <figure class="pth">
-<svg viewBox="0 0 940 560" role="img" aria-label="从零到定制化实时视频数字人的八步学习路线图">
+<svg viewBox="0 0 960 560" role="img" aria-label="从零到定制化实时视频数字人的八步学习路线图">
   <defs>
     <marker id="pth-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#202124"/></marker>
     <marker id="pth-ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#667085"/></marker>
   </defs>
 
-  <text x="20" y="26" class="ttl">第一段：通用地基（图像生成）</text>
-  <text x="500" y="26" class="ttl">第二段：跨入视频</text>
+  <text x="20" y="26" class="ttl">第一段：通用图像生成地基</text>
+  <text x="725" y="26" class="ttl">第二段：跨入视频底座</text>
 
-  <!-- Row 1 -->
-  <rect x="20" y="40" width="200" height="112" rx="10" class="blue"/>
-  <text x="34" y="64" class="lbl">Step 1 · 数学与 NN 地基</text>
-  <text x="34" y="86" class="mono">math-foundation</text>
-  <text x="34" y="104" class="mono">nn-basics</text>
-  <text x="34" y="122" class="mono">transformer-study</text>
-  <text x="34" y="141" class="sm">KL · AdamW · 注意力</text>
+  <!-- Row 1: 4 cards, width=205, gap=30, x = 20, 255, 490, 725 -->
+  <rect x="20" y="40" width="205" height="114" rx="10" class="blue"/>
+  <text x="34" y="60" class="step-tag">STEP 1 · 3 篇</text>
+  <text x="34" y="83" class="lbl">数学与 NN 地基</text>
+  <text x="34" y="106" class="sm">概率 · KL 散度 · AdamW</text>
+  <text x="34" y="125" class="sm">自注意力 · Transformer</text>
 
-  <rect x="250" y="40" width="200" height="112" rx="10" class="blue"/>
-  <text x="264" y="64" class="lbl">Step 2 · Latent 与 Flow</text>
-  <text x="264" y="86" class="mono">generative-models-1-vae</text>
-  <text x="264" y="104" class="mono">diffusion-study · ddpm-…</text>
-  <text x="264" y="122" class="mono">flow-matching</text>
-  <text x="264" y="141" class="mono">latent-diffusion</text>
+  <rect x="255" y="40" width="205" height="114" rx="10" class="blue"/>
+  <text x="269" y="60" class="step-tag">STEP 2 · 4 篇</text>
+  <text x="269" y="83" class="lbl">Latent 与 Flow</text>
+  <text x="269" y="106" class="sm">VAE · DDPM 扩散</text>
+  <text x="269" y="125" class="sm">Flow Matching · LDM</text>
 
-  <rect x="480" y="40" width="200" height="112" rx="10" class="blue"/>
-  <text x="494" y="64" class="lbl">Step 3 · DiT 与微调接口</text>
-  <text x="494" y="86" class="mono">dit</text>
-  <text x="494" y="104" class="mono">lora</text>
-  <text x="494" y="122" class="mono">controlnet · ip-adapter</text>
-  <text x="494" y="141" class="sm">adaLN-Zero · 条件注入</text>
+  <rect x="490" y="40" width="205" height="114" rx="10" class="blue"/>
+  <text x="504" y="60" class="step-tag">STEP 3 · 4 篇</text>
+  <text x="504" y="83" class="lbl">DiT 与微调接口</text>
+  <text x="504" y="106" class="sm">DiT · adaLN-Zero</text>
+  <text x="504" y="125" class="sm">LoRA · 条件注入</text>
 
-  <rect x="710" y="40" width="210" height="112" rx="10" class="warm"/>
-  <text x="724" y="64" class="lbl">Step 4 · 因果 3D VAE 与视频 DiT</text>
-  <text x="724" y="86" class="mono">video-dit-vae</text>
-  <text x="724" y="108" class="sm">时间压缩 · 时空 token</text>
-  <text x="724" y="126" class="sm">3D RoPE</text>
+  <rect x="725" y="40" width="215" height="114" rx="10" class="warm"/>
+  <text x="739" y="60" class="step-tag">STEP 4 · 1 篇</text>
+  <text x="739" y="83" class="lbl">因果 3D VAE 与 DiT</text>
+  <text x="739" y="106" class="sm">时间因果卷积 · 1+4k</text>
+  <text x="739" y="125" class="sm">时空 token · 3D RoPE</text>
 
-  <path d="M220 96H246" class="arrow" marker-end="url(#pth-ar)"/>
-  <path d="M450 96H476" class="arrow" marker-end="url(#pth-ar)"/>
-  <path d="M680 96H706" class="arrow" marker-end="url(#pth-ar)"/>
+  <path d="M225 97H251" class="arrow" marker-end="url(#pth-ar)"/>
+  <path d="M460 97H486" class="arrow" marker-end="url(#pth-ar)"/>
+  <path d="M695 97H721" class="arrow" marker-end="url(#pth-ar)"/>
 
-  <!-- elbow from step 4 to step 5 -->
-  <path d="M815 152V196H120V232" class="arrow" marker-end="url(#pth-ar)"/>
-  <text x="130" y="190" class="sm">视频底座就绪，进入实时化</text>
+  <!-- elbow from step 4 to step 5 (cleanly routed left of Row 2 title) -->
+  <path d="M832 154V192H70V242" class="arrow" marker-end="url(#pth-ar)"/>
+  <text x="480" y="184" class="sm" text-anchor="middle">视频底座就绪，进入实时化与定制</text>
 
-  <text x="20" y="224" class="ttl">第三段：实时流式与定制化</text>
+  <text x="92" y="232" class="ttl">第三段：实时流式、说话人定制与系统部署</text>
 
-  <!-- Row 2 -->
-  <rect x="20" y="240" width="200" height="134" rx="10" class="warm"/>
-  <text x="34" y="264" class="lbl">Step 5 · 少步蒸馏与流式</text>
-  <text x="34" y="284" class="mono">fast-video-diffusion</text>
-  <text x="34" y="300" class="mono">muse · open-arch</text>
-  <text x="34" y="316" class="mono">streaming-avatar-from-scratch</text>
-  <text x="34" y="332" class="mono">video-distillation-from-scratch</text>
-  <text x="34" y="354" class="sm">DMD · Self-Forcing · QAT · 滚动 KV</text>
+  <!-- Row 2: 4 cards, width=205, gap=30, x = 20, 255, 490, 725 -->
+  <rect x="20" y="246" width="205" height="120" rx="10" class="warm"/>
+  <text x="34" y="266" class="step-tag">STEP 5 · 5 篇</text>
+  <text x="34" y="289" class="lbl">少步蒸馏与流式</text>
+  <text x="34" y="312" class="sm">DMD · Self-Forcing · QAT</text>
+  <text x="34" y="331" class="sm">块因果 · 滚动 KV Cache</text>
+  <text x="34" y="350" class="sm">含手写与蒸馏实战</text>
 
-  <rect x="250" y="240" width="200" height="134" rx="10" class="green"/>
-  <text x="264" y="264" class="lbl">Step 6 · 声音驱动与说话人</text>
-  <text x="264" y="286" class="mono">audio-driven-lipsync</text>
-  <text x="264" y="304" class="mono">personal-avatar-finetuning</text>
-  <text x="264" y="322" class="mono">avatar-data-and-finetune-pipeline</text>
-  <text x="264" y="344" class="sm">纯 2D 说话人定制：数据清洗、</text>
-  <text x="264" y="361" class="sm">分层 LoRA 与专属蒸馏</text>
+  <rect x="255" y="246" width="205" height="120" rx="10" class="green"/>
+  <text x="269" y="266" class="step-tag">STEP 6 · 3 篇</text>
+  <text x="269" y="289" class="lbl">声音驱动与定制</text>
+  <text x="269" y="312" class="sm">音频口型 · 协同发音</text>
+  <text x="269" y="331" class="sm">纯 2D 分层 LoRA 微调</text>
+  <text x="269" y="350" class="sm">数据清洗与专属蒸馏</text>
 
-  <rect x="480" y="240" width="200" height="134" rx="10" class="green"/>
-  <text x="494" y="264" class="lbl">Step 7 · 半身与手部动作</text>
-  <text x="494" y="288" class="mono">upper-body-hand-avatar</text>
-  <text x="494" y="312" class="sm">端到端 vs 两阶段骨架引导</text>
-  <text x="494" y="330" class="sm">选修扩展：只做面部可跳过</text>
+  <rect x="490" y="246" width="205" height="120" rx="10" class="green"/>
+  <text x="504" y="266" class="step-tag">STEP 7 · 1 篇（选修）</text>
+  <text x="504" y="289" class="lbl">半身与手部动作</text>
+  <text x="504" y="312" class="sm">端到端 vs 骨架引导</text>
+  <text x="504" y="331" class="sm">一音多动与手部稳定</text>
+  <text x="504" y="350" class="sm">只做面部/头肩可跳过</text>
 
-  <rect x="710" y="240" width="210" height="134" rx="10" class="red"/>
-  <text x="724" y="264" class="lbl">Step 8 · 实时系统与部署</text>
-  <text x="724" y="288" class="mono">realtime-avatar-system</text>
-  <text x="724" y="306" class="mono">efficient-inference</text>
-  <text x="724" y="324" class="mono">large-scale-training</text>
-  <text x="724" y="347" class="sm">三态 · 打断 · WebRTC · 延迟账</text>
+  <rect x="725" y="246" width="215" height="120" rx="10" class="red"/>
+  <text x="739" y="266" class="step-tag">STEP 8 · 3 篇</text>
+  <text x="739" y="289" class="lbl">实时系统与部署</text>
+  <text x="739" y="312" class="sm">三态机 · 打断 Barge-in</text>
+  <text x="739" y="331" class="sm">WebRTC · 端到端延迟账</text>
+  <text x="739" y="350" class="sm">推理优化与训练并行</text>
 
-  <path d="M220 307H246" class="arrow" marker-end="url(#pth-ar)"/>
-  <path d="M450 307H476" class="arrow" marker-end="url(#pth-ar)"/>
-  <path d="M680 307H706" class="arrow" marker-end="url(#pth-ar)"/>
+  <path d="M225 306H251" class="arrow" marker-end="url(#pth-ar)"/>
+  <path d="M460 306H486" class="arrow" marker-end="url(#pth-ar)"/>
+  <path d="M695 306H721" class="arrow" marker-end="url(#pth-ar)"/>
+
   <!-- step 6 -> step 8 skipping step 7 (head-only path) -->
-  <path d="M350 374V402H815V378" class="arrow dash" marker-end="url(#pth-ar)"/>
-  <text x="580" y="420" class="sm" text-anchor="middle">只做头肩/面部：Step 6 直接接 Step 8</text>
+  <path d="M357 366V402H832V370" class="arrow dash" marker-end="url(#pth-ar)"/>
+  <text x="458" y="395" class="sm" text-anchor="middle">只做头肩/面部：跳过 Step 7</text>
 
   <!-- Parallel branches -->
-  <text x="20" y="446" class="ttl">可并行或按需选读的分支</text>
-  <rect x="20" y="458" width="220" height="76" rx="10" fill="#fff" stroke="#667085" stroke-width="1.5" class="dash"/>
-  <text x="34" y="482" class="lbl">分支 A · 可选理论加深</text>
-  <text x="34" y="502" class="mono">ddim · score-sde · metrics</text>
-  <text x="34" y="520" class="sm">不在主线上，卡住时再查</text>
+  <text x="20" y="446" class="ttl">按需选读分支</text>
+  <rect x="20" y="458" width="225" height="76" rx="10" fill="#fff" stroke="#667085" stroke-width="1.5" class="dash"/>
+  <text x="34" y="481" class="lbl">分支 A · 理论加深</text>
+  <text x="34" y="501" class="sm">DDIM · Score SDE · 评测指标</text>
+  <text x="34" y="519" class="sm">不在主线上，卡住时再查</text>
 
-  <rect x="480" y="458" width="200" height="76" rx="10" fill="#fff" stroke="#667085" stroke-width="1.5" class="dash"/>
-  <text x="494" y="482" class="lbl">分支 B · 半身手势前置</text>
-  <text x="494" y="502" class="mono">3d-animation</text>
-  <text x="494" y="520" class="sm">骨架、蒙皮；Step 7 按需回看</text>
-  <path d="M580 458V378" class="branch" marker-end="url(#pth-ar2)"/>
+  <rect x="490" y="458" width="205" height="76" rx="10" fill="#fff" stroke="#667085" stroke-width="1.5" class="dash"/>
+  <text x="504" y="481" class="lbl">分支 B · 半身手势前置</text>
+  <text x="504" y="501" class="sm">骨骼与蒙皮（3d-animation）</text>
+  <text x="504" y="519" class="sm">做 Step 7 时按需回看</text>
+  <path d="M592 458V370" class="branch" marker-end="url(#pth-ar2)"/>
 
-  <!-- fast path badges -->
-  <circle cx="436" cy="56" r="9" class="fast"/><text x="436" y="60" class="fasttxt">★</text>
-  <circle cx="906" cy="56" r="9" class="fast"/><text x="906" y="60" class="fasttxt">★</text>
-  <circle cx="206" cy="256" r="9" class="fast"/><text x="206" y="260" class="fasttxt">★</text>
-  <circle cx="436" cy="256" r="9" class="fast"/><text x="436" y="260" class="fasttxt">★</text>
-  <circle cx="906" cy="256" r="9" class="fast"/><text x="906" y="260" class="fasttxt">★</text>
+  <!-- fast path badges (neatly aligned in top-right of STEP header row, zero overlap with title) -->
+  <circle cx="444" cy="56" r="8.5" class="fast"/><text x="444" y="60" class="fasttxt">★</text>
+  <circle cx="924" cy="56" r="8.5" class="fast"/><text x="924" y="60" class="fasttxt">★</text>
+  <circle cx="209" cy="262" r="8.5" class="fast"/><text x="209" y="266" class="fasttxt">★</text>
+  <circle cx="444" cy="262" r="8.5" class="fast"/><text x="444" y="266" class="fasttxt">★</text>
+  <circle cx="924" cy="262" r="8.5" class="fast"/><text x="924" y="266" class="fasttxt">★</text>
 
-  <circle cx="730" cy="470" r="9" class="fast"/><text x="730" y="474" class="fasttxt">★</text>
-  <text x="748" y="475" class="sm">最短路径经过的步骤（Step 2、4、5、6、8）</text>
-  <path d="M722 505H752" class="arrow" marker-end="url(#pth-ar)"/>
-  <text x="760" y="509" class="sm">主线依赖</text>
-  <path d="M722 527H752" class="branch" marker-end="url(#pth-ar2)"/>
-  <text x="760" y="531" class="sm">并行 / 按需分支</text>
+  <!-- Legend (cleanly positioned inside right margin) -->
+  <circle cx="732" cy="472" r="8.5" class="fast"/><text x="732" y="476" class="fasttxt">★</text>
+  <text x="748" y="476" class="sm">最短路径（Step 2, 4, 5, 6, 8）</text>
+  <path d="M724 503H754" class="arrow" marker-end="url(#pth-ar)"/>
+  <text x="762" y="507" class="sm">主线依赖</text>
+  <path d="M724 527H754" class="branch" marker-end="url(#pth-ar2)"/>
+  <text x="762" y="531" class="sm">跳过或按需分支</text>
 </svg>
-<figcaption>整条路线分三段：Step 1–3 是图像生成的通用地基，Step 4 把它推广到视频，Step 5–8 是实时流式、说话人定制、半身扩展和系统部署。暖色是视频与实时化的核心难点，绿色是定制化，红色是系统工程。虚线是不在主线上、可以并行或按需选读的内容。</figcaption>
+<figcaption>整条路线分三段：Step 1–3 是图像生成的通用地基，Step 4 跨入视频底座，Step 5–8 是实时流式蒸馏、纯 2D 说话人定制、可选半身扩展和系统部署。暖色是视频与实时化的核心难点，绿色是定制化，红色是系统工程；每一步对应的具体文章目录与小节清单见下文各节。</figcaption>
 </figure>
 
 ## 0. 全文路线

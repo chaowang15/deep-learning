@@ -540,7 +540,7 @@ def train_teacher(dit, ds, steps=6000, bs=2, grad_accum=4):
  <rect class="warm" x="440" y="40" width="250" height="66" rx="8"/><text class="lbl" x="565" y="66" text-anchor="middle">通用学生 + 专属 LoRA（或全参）</text><text class="xs" x="565" y="86" text-anchor="middle">Self-Forcing rollout + DMD 损失</text>
  <path class="arr" d="M690 73 H726" marker-end="url(#pd-ah)"/>
  <rect class="green" x="730" y="40" width="170" height="66" rx="8"/><text class="lbl" x="815" y="66" text-anchor="middle">专属 2–4 步学生</text><text class="xs" x="815" y="86" text-anchor="middle">数百–数千步（估算）</text>
- <rect class="violet" x="440" y="124" width="250" height="40" rx="8"/><text class="sm" x="565" y="149" text-anchor="middle">真值锚定：真实 (音频, 帧) 对回归 + 运动差分损失</text>
+ <rect class="violet" x="440" y="124" width="250" height="40" rx="8"/><text class="sm" x="565" y="149" text-anchor="middle">真值锚定：真实帧回归 + 运动差分</text>
  <path class="arr v" d="M565 124 V108" marker-end="url(#pd-ah-v)"/>
  <text class="lbl" x="20" y="214">路径 2　跳过教师，直接在学生上做蒸馏兼容微调（成本最低）</text>
  <rect class="io" x="20" y="230" width="150" height="66" rx="8"/><text class="lbl" x="95" y="258" text-anchor="middle">真实切片缓存</text><text class="xs" x="95" y="278" text-anchor="middle">+ 冻结旧学生 rollout</text>
