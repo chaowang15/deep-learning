@@ -10,6 +10,7 @@ exclude:
   - TRANSLATION.md
   - HANDOFF.md
   - GPU_RUNNER_HANDOFF.md
+  - AGENTS.md
   - gpu_runs
   - Gemfile
   - Gemfile.lock
