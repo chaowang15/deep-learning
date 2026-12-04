@@ -1,10 +1,11 @@
-# adapters/：ControlNet、T2I-Adapter、LoRA 实验
+# adapters/：ControlNet、T2I-Adapter、LoRA、IP-Adapter 实验
 
-三篇文章的完整实验代码，都在同一个冻结的小扩散模型上做：
+四篇文章的完整实验代码，都在 FashionMNIST 的冻结小扩散模型上做：
 
 - [ControlNet：给扩散模型加上结构控制](https://chaowang15.github.io/deep-learning/controlnet/)（第 4、5 节）
 - [T2I-Adapter](https://chaowang15.github.io/deep-learning/t2i-adapter/)（第 6 节）
 - [LoRA](https://chaowang15.github.io/deep-learning/lora/)（第 4、5 节）
+- [IP-Adapter：让扩散模型用图片当提示词](https://chaowang15.github.io/deep-learning/ip-adapter/)（第 8 节）
 
 底模是 [DDPM 篇](https://chaowang15.github.io/deep-learning/ddpm-from-scratch/)第 9 节的类别条件 Tiny U-Net（FashionMNIST，$T=300$，基础通道 48，461,633 个参数），网络和调度表直接复用 `code/diffusion/src/`。模型代码和页面上的代码块一致，这里补上了页面没有展开的部分：数据、训练循环、评估、画图。
 
@@ -24,9 +25,12 @@ python t2i_adapter.py                           # 3. T2I-Adapter，2000 步（�
 python t2i_adapter.py --figs                    #    F1 曲线和 ControlNet 画在一起
 python lora.py                                  # 4. 全量微调 + LoRA r=1/4/16，各 1000 步（共约 15 分钟）
 python lora.py --figs
+python ip_adapter.py --device cuda              # 5. IP-Adapter：自己的底模 + 拼接 vs 解耦，各 20000 步（A100 约 9 分钟）
+python ip_adapter.py --attn-share               #    拼接模型里图像 token 分到的注意力
+python ip_adapter.py --figs
 ```
 
-所有结果（checkpoint、JSON、图）写到 `outputs/`，不进 git，也不会覆盖博客 `assets/` 里的图。环境变量 `THREADS` 设置 CPU 线程数（默认 4），`BASE_CKPT` 可以换一个底模。
+前三个实验的结果（checkpoint、JSON、图）写到 `outputs/`，不进 git，也不会覆盖博客 `assets/` 里的图。`ip_adapter.py` 的 checkpoint 也在 `outputs/`，JSON 和图直接写到 `assets/ip-adapter/`；它不用 `train_base.py` 的底模（那个底模的类别不经过 cross-attention），而是自己训练一个类别只走 cross-attention 的底模。它需要 GPU 才能在几分钟内跑完，全程关掉 TF32（原因见文章第 8.2 节）。环境变量 `THREADS` 设置 CPU 线程数（默认 4），`BASE_CKPT` 可以换一个底模。
 
 ## 文件
 
@@ -37,6 +41,7 @@ python lora.py --figs
 | `controlnet.py` | ControlNet 篇第 4、5 节 | 零卷积、`TinyControlBranch`、`TinyControlNet`、自检、训练、control scale 扫描 |
 | `t2i_adapter.py` | T2I-Adapter 篇第 6 节 | `TinyT2IAdapter`、接进 U-Net 的前向、训练、ω 扫描、推理测速 |
 | `lora.py` | LoRA 篇第 4、5 节 | `LoRALinear`、`LoRAConv2d`、注入 / 保存 / 合并、全量微调对比、强度扫描 |
+| `ip_adapter.py` | IP-Adapter 篇第 5、8 节 | 类别只走 cross-attention 的 Tiny U-Net、`ImageProjModel`、`IPCrossAttention`（和第 5.1 节同一份代码）、充当 CLIP 的冻结 CNN 和独立的打分 CNN、拼接 vs 解耦训练、λ = 0 检查、λ 扫描、检索、注意力占比 |
 
 ## 实验设置
 

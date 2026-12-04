@@ -15,7 +15,7 @@
 | [`consistency/`](consistency/) | 一致性模型实验（二维 CD / CT，FashionMNIST 一致性蒸馏） |
 | [`dit/`](dit/) | DiT 实现与实验 |
 | [`vitclip/`](vitclip/) | ViT 与 CLIP 实现与实验 |
-| [`adapters/`](adapters/) | ControlNet、T2I-Adapter、LoRA 实验（共用一个冻结的 Tiny U-Net） |
+| [`adapters/`](adapters/) | ControlNet、T2I-Adapter、LoRA、IP-Adapter 实验（FashionMNIST 上冻结的 Tiny U-Net） |
 | [`ldm/`](ldm/) | Latent Diffusion：KL 自编码器 + latent 扩散 + 像素对照 |
 | [`llm/`](llm/) | LLM：BPE 分词器、n-gram 语言模型、GPT-2 从零实现与训练 |
 | [`posttrain/`](posttrain/) | 后训练：SFT、DPO、RFT、GRPO（玩具任务上的小 Llama） |
@@ -52,6 +52,7 @@
 | ControlNet | [`adapters/`](adapters/) | `train_base.py` → `controlnet.py` | 底模约 25 分钟 + 12 分钟 |
 | T2I-Adapter | [`adapters/`](adapters/) | `train_base.py` → `t2i_adapter.py` | 约 10 分钟（共用底模） |
 | LoRA | [`adapters/`](adapters/) | `train_base.py` → `lora.py` | 约 15 分钟（共用底模） |
+| IP-Adapter | [`adapters/`](adapters/) | `ip_adapter.py --device cuda`（自己训练底模） | A100 约 9 分钟 |
 | 大规模训练、高效推理 | [`systems/`](systems/) | 见目录 README | 几秒到几分钟 |
 | 三维基础 | [`geom3d/`](geom3d/) | `geom3d_checks.py`、`rot_regress.py`、`figs.py` | 检查几秒；实验每种表示约 40 秒 |
 | 三维动画基础 | [`anim/`](anim/) | `anim_checks.py`、`skin_exp.py`、`fit_weights.py`、`ik_exp.py`、`retarget.py`、`curves.py` | 每个几秒以内 |

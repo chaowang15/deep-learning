@@ -4,7 +4,7 @@ tags: [Diffusion, IP-Adapter, CLIP, Transformer, Control, Stable Diffusion]
 keywords: >-
   IP-Adapter, image prompt, decoupled cross-attention, CLIP image embedding, OpenCLIP ViT-H/14, image projection, IP-Adapter Plus, IP-Adapter FaceID, Stable Diffusion 1.5, SDXL, ControlNet, T2I-Adapter, diffusers, PyTorch.
 summary: >-
-  IP-Adapter 怎么让 Stable Diffusion 接受"一张图"作为提示：用冻结的 CLIP 图像编码器提取参考图特征，投影成 4 个图像 token，再给 U-Net 的每个 cross-attention 加一对新的 K、V 投影，和文本分支解耦地各算一次注意力后相加。讲清楚为什么必须解耦、只训练 2200 万参数够在哪、训练数据和丢弃策略、推理时的 λ 和 CFG，给出 SD 1.5 上逐层精确并经过验证的实现，以及 Diffusers 的用法、和 ControlNet / T2I-Adapter 的组合、Plus / Face / FaceID 等变体。
+  IP-Adapter 怎么让 Stable Diffusion 接受"一张图"作为提示：用冻结的 CLIP 图像编码器提取参考图特征，投影成 4 个图像 token，再给 U-Net 的每个 cross-attention 加一对新的 K、V 投影，和文本分支解耦地各算一次注意力后相加。讲清楚为什么必须解耦、只训练 2200 万参数够在哪、训练数据和丢弃策略、推理时的 λ 和 CFG，给出 SD 1.5 上逐层精确并经过验证的实现，在 FashionMNIST 小扩散模型上实际训练并对比拼接和解耦、扫描 λ，以及 Diffusers 的用法、和 ControlNet / T2I-Adapter 的组合、Plus / Face / FaceID 等变体。
 layout: note
 title: "IP-Adapter：让扩散模型用图片当提示词"
 description: "How IP-Adapter lets Stable Diffusion take an image as a prompt: CLIP image features projected to tokens, decoupled cross-attention with new key/value projections, why decoupling matters, training data and dropout, inference scale and CFG, an exact verified SD 1.5 implementation, diffusers usage, combining with ControlNet / T2I-Adapter, and the Plus / Face / FaceID variants."
@@ -37,8 +37,8 @@ description: "How IP-Adapter lets Stable Diffusion take an image as a prompt: CL
 
 - <a id="ref-1"></a>**[1] 主论文**：Ye et al. *IP-Adapter: Text Compatible Image Prompt Adapter for Text-to-Image Diffusion Models*. 2023. [arxiv.org/abs/2308.06721](https://arxiv.org/abs/2308.06721)。解耦 cross-attention、图像投影、训练数据和丢弃比例都来自这篇（第 4、5 节）。
 - <a id="ref-2"></a>**[2] 官方仓库**：tencent-ailab/IP-Adapter [github.com/tencent-ailab/IP-Adapter](https://github.com/tencent-ailab/IP-Adapter)。训练脚本、Plus / FaceID 等变体的实现。
-- <a id="ref-3"></a>**[3] Diffusers 文档**：Hugging Face Diffusers: IP-Adapter [huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter](https://huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter)。[第 8 节](#8-用-diffusers)的加载、调强度、缓存嵌入。
-- <a id="ref-4"></a>**[4] 权重**：h94/IP-Adapter [huggingface.co/h94/IP-Adapter](https://huggingface.co/h94/IP-Adapter)。[第 8.4 节](#84-常用权重)列出的各个权重文件。
+- <a id="ref-3"></a>**[3] Diffusers 文档**：Hugging Face Diffusers: IP-Adapter [huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter](https://huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter)。[第 9 节](#9-用-diffusers)的加载、调强度、缓存嵌入。
+- <a id="ref-4"></a>**[4] 权重**：h94/IP-Adapter [huggingface.co/h94/IP-Adapter](https://huggingface.co/h94/IP-Adapter)。[第 9.4 节](#94-常用权重)列出的各个权重文件。
 
 ## 0. 全文路线
 
@@ -51,9 +51,10 @@ description: "How IP-Adapter lets Stable Diffusion take an image as a prompt: CL
 | 5 | SD 1.5 上逐层精确的实现（2232 万参数），并验证 λ = 0 时等于原模型 | 残差不能在 attention 里再加一次 |
 | 6 | 训练：数据、冻结、丢弃策略、训练一步 | 参考图 = 目标图；丢图像是把嵌入置零 |
 | 7 | 推理：λ、CFG、和文本 / 空间控制组合 | λ 太大就不听文本 |
-| 8 | 用 Diffusers：加载、调强度、和 ControlNet 组合、缓存图像嵌入 | `load_ip_adapter`、`set_ip_adapter_scale` |
-| 9 | 变体（Plus、Face、FaceID）、相关方法 | 主干不变，换的是参考图的特征 |
-| 10–12 | 总结、自检、要点回顾 | |
+| 8 | 实验：在 FashionMNIST 的小扩散模型上对比拼接和解耦，扫描 λ | 拼接把文本挤掉；λ 越大越像参考图、越不听文本 |
+| 9 | 用 Diffusers：加载、调强度、和 ControlNet 组合、缓存图像嵌入 | `load_ip_adapter`、`set_ip_adapter_scale` |
+| 10 | 变体（Plus、Face、FaceID）、相关方法 | 主干不变，换的是参考图的特征 |
+| 11–13 | 总结、自检、要点回顾 | |
 
 ### 前置知识
 
@@ -101,7 +102,7 @@ IP-Adapter 把参考图变成 4 个 token，交给 U-Net 的 cross-attention 去
 
 IP-Adapter 的思路可以概括成一句：**图像和文本各算各的注意力，最后再相加**。参考图先经冻结的 CLIP 图像编码器变成几个图像 token；每个 cross-attention 里给图像 token 另配一套可训练的 K、V，和原来的文本注意力解耦地各算一次 softmax，再按强度 $$\lambda$$ 相加。底模和编码器都不动，只训练一个小外挂，训练一次之后任何参考图都能直接使用，还能挂到同一底模的不同微调版本上。整体结构见[第 4.1 节](#41-整体数据流)。
 
-读完这篇，应该能回答：为什么只靠 CLIP 图像特征传得过去语义和风格、传不过去细节（[第 3 节](#3-图像提示要解决什么)）；解耦 cross-attention 的公式和“为什么必须解耦”（[第 4 节](#4-结构和公式)）；SD 1.5 上怎样逐层精确地实现并验证（[第 5 节](#5-sd-15-上的精确实现)）；怎样训练和推理（[第 6 节](#6-训练)、[第 7 节](#7-推理)）；以及 Diffusers 用法和各种变体（[第 8 节](#8-用-diffusers)、[第 9 节](#9-变体和相关方法)）。
+读完这篇，应该能回答：为什么只靠 CLIP 图像特征传得过去语义和风格、传不过去细节（[第 3 节](#3-图像提示要解决什么)）；解耦 cross-attention 的公式和“为什么必须解耦”（[第 4 节](#4-结构和公式)）；SD 1.5 上怎样逐层精确地实现并验证（[第 5 节](#5-sd-15-上的精确实现)）；怎样训练和推理（[第 6 节](#6-训练)、[第 7 节](#7-推理)）；在一个小模型上实际训练出来，拼接和解耦差在哪、λ 怎样权衡（[第 8 节](#8-实验在-fashionmnist-上对比拼接和解耦)）；以及 Diffusers 用法和各种变体（[第 9 节](#9-用-diffusers)、[第 10 节](#10-变体和相关方法)）。
 
 ## 2. 符号约定
 
@@ -137,7 +138,7 @@ IP-Adapter 的定位是：像 unCLIP 一样“给一张图就能用”，又像 
 
 CLIP 的图像编码器和文本编码器是对齐训练的，它的图像嵌入天然编码了“这张图是什么、什么风格”这类语义，而不是像素细节。SD 1.5 版本的 IP-Adapter 用的是 OpenCLIP **ViT-H/14**（见[ViT 与 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-vit)），取的是它最后投影出来的全局图像嵌入（1024 维）。
 
-这也决定了 IP-Adapter 的能力边界：**它看到的是 CLIP 看到的东西**。语义、风格、配色、大致构图能传过去；精确的人脸身份、文字、细小的花纹就容易丢，这正是后面 Plus、FaceID 等变体要补的地方（[9.1 节](#91-变体)）。
+这也决定了 IP-Adapter 的能力边界：**它看到的是 CLIP 看到的东西**。语义、风格、配色、大致构图能传过去；精确的人脸身份、文字、细小的花纹就容易丢，这正是后面 Plus、FaceID 等变体要补的地方（[10.1 节](#101-变体)）。
 
 > **易错点**
 >
@@ -387,6 +388,7 @@ with torch.no_grad():
 >
 > 1. **切分 token 的位置要和拼接一致。** 这里约定图像 token 在最后 `num_tokens` 个；如果拼接时放在前面、或者 Plus 版本换成了 16 个 token 而这里还写 4，代码不会报错，但文本和图像的 K、V 会错位。
 > 2. **CFG**（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）**的负分支也有图像 token。** 无条件分支用的是**全零图像嵌入**经过投影层得到的 token（和训练时“丢掉图像”的做法一致，见 [6.2 节](#62-丢弃策略)），不是直接去掉这 4 个 token。
+> 3. **在 GPU 上做 λ = 0 的检查，要注意 TF32。** `context[:, :-num_tokens]` 切出来的文本 token 在内存里不连续，GPU 可能换一条计算路径；开着 TF32 时，结果和原模型会差 $$10^{-4}$$ 量级，看起来像实现错了。上面的检查在 CPU 上跑；在 GPU 上要关掉 TF32 再比较（[第 8.2 节](#82-λ--0-的检查)）。
 
 ## 6. 训练
 
@@ -477,7 +479,7 @@ $$
 | 图像 + 文本（参考图的风格，文本改内容） | 0.5 左右 | 正常写 |
 | 只想借一点风格或配色 | 0.2～0.4 | 正常写 |
 
-λ 太大时文本几乎不起作用（图像 token 的信息比文本具体得多），这是 IP-Adapter 最常见的“不听 prompt”问题，调小 λ 就好。
+λ 太大时文本几乎不起作用（图像 token 的信息比文本具体得多），这是 IP-Adapter 最常见的“不听 prompt”问题，调小 λ 就好。[第 8.4 节](#84-λ-扫描)在一个小模型上量化了这个取舍。
 
 ### 7.2 和空间控制一起用
 
@@ -493,12 +495,102 @@ IP-Adapter 改的是 cross-attention，ControlNet 和 T2I-Adapter 改的是卷�
 
 > **易错点**
 >
-> 1. **图像嵌入每次生成只需要算一次。** CLIP 编码器不依赖 $$z_t$$ 和 $$t$$，图像 token 在整个采样过程中不变。批量生成、或者同一张参考图配多个 prompt 时，把嵌入缓存下来（[8.3 节](#83-缓存图像嵌入)）。
+> 1. **图像嵌入每次生成只需要算一次。** CLIP 编码器不依赖 $$z_t$$ 和 $$t$$，图像 token 在整个采样过程中不变。批量生成、或者同一张参考图配多个 prompt 时，把嵌入缓存下来（[9.3 节](#93-缓存图像嵌入)）。
 > 2. **参考图的背景也会被“学”过去。** CLIP 嵌入是整张图的语义，参考图里的背景、画框、文字水印都会影响结果。只想要主体时，先把参考图裁剪到主体。
 
-## 8. 用 Diffusers
+## 8. 实验：在 FashionMNIST 上对比拼接和解耦
 
-### 8.1 加载和生成
+在 SD 1.5 上训练 IP-Adapter 要上千万对图文数据和几百个 GPU 日。这里把[第 5.1 节](#51-投影层和解耦-cross-attention)的同一份代码搬到 [ControlNet 篇第 6 节](/deep-learning/controlnet/)、[T2I-Adapter 篇第 7 节](/deep-learning/t2i-adapter/)用过的 FashionMNIST 小扩散模型上，回答三个问题：λ = 0 是不是真的等于原模型；同样训练下，拼接和解耦差在哪；λ 怎样在“像参考图”和“听文本”之间取舍。代码在 `code/adapters/ip_adapter.py`，在单张 A100 上全部跑完约 9 分钟。
+
+### 8.1 设置
+
+| SD 1.5 | 这里 |
+|---|---|
+| 文本编码器输出的 77 个文本 token | 每个类别 4 个可学习的“文本 token”（64 维）；第 11 个类别 ∅ 相当于空串 |
+| U-Net 里的 16 个 cross-attention | Tiny U-Net（50 万参数）里的 2 个：14×14 的中间层和 28×28 的解码层，都是 `x = attn2(norm2(x), context) + x` |
+| 冻结的 CLIP ViT-H 图像编码器，1024 维 | 在 FashionMNIST 上训练的小 CNN 分类器（测试准确率 89.5%），取 128 维全局特征，冻结 |
+| 投影层 1024 → 4 × 768 | 128 → 4 × 64 |
+| `ImageProjModel`、`IPCrossAttention` | 第 5.1 节的代码，只改了维度 |
+
+底模要重新训练。ControlNet、T2I-Adapter、LoRA 三篇共用的 Tiny U-Net 把类别嵌入加在时间嵌入上，没有文本的 K、V，也就谈不上“拼接还是解耦”。这里的类别**只**通过 cross-attention 进入网络，和 SD 里文本的位置一样。底模训练 4000 步，10% 的样本丢掉类别（为了 CFG）。
+
+两种注入方式都冻结底模，训练设置完全相同，都按[第 6 节](#6-训练)：参考图就是目标图本身；文本、图像、两者各以 5% 的概率丢弃；AdamW，学习率 $$10^{-4}$$，weight decay 0.01，batch 128，20000 步。
+
+- **拼接**（[第 4.4 节](#44-为什么必须解耦)的朴素做法）：4 个图像 token 接在 4 个文本 token 后面，走原来冻结的 $$W_k, W_v$$ 和同一个 softmax，只训练投影层，33,152 个参数；
+- **解耦**（IP-Adapter）：投影层，加上 2 对用 $$W_k, W_v$$ 初始化的 $$W_k', W_v'$$，共 51,584 个参数。
+
+评估用 DDIM 20 步，CFG $$w = 3$$，负分支是空文本加全零图像嵌入（[第 5.2 节](#52-验证参数量和-λ--0)易错点 2），$$x_T$$ 固定。为了不让“当条件的网络”同时当裁判，另外训练了一个结构不同的 CNN（测试准确率 90.5%）专门打分：
+
+- **参考图和文本冲突**（200 对：参考图是类别 A，文本是另一个类别 B）。**参考相似度**：生成图和参考图在打分网络特征上的余弦相似度。**文本遵从率**：生成图被判成 B 的比例。另外记下被判成 A 的比例。
+- **参考图和文本一致**（另外 200 张，文本就是参考图自己的类别）。除了参考相似度和类别准确率，还做一次**检索**：在同类的 1000 张测试图里找出和生成图最像的 5 张，看参考图本身在不在里面（随机水平 0.5%）。这一项排除了“只是像这一类”，看的是这张参考图自己的特点有没有传过去。
+
+### 8.2 λ = 0 的检查
+
+[第 5.2 节](#52-验证参数量和-λ--0)的检查在这里也成立。随机输入下，λ = 0 的解耦模型和底模在 CPU 的 FP32 上最大误差是 **0**，逐位相同；λ = 1 时平均差 0.15。
+
+第一次在 GPU 上跑，误差是 $$3.2\times10^{-4}$$。问题不在逻辑：底模自己分别用“连续的 context”和“从更长的 context 里切出来的、内存不连续的 context”算一次，也差这么多。`IPCrossAttention` 里的 `context[:, :-num_tokens]` 正是这样一个切片，GPU 对它换了一条计算路径，TF32（约 3 位有效数字）的误差就显出来了。把 `torch.backends.cudnn.allow_tf32` 和 `torch.backends.cuda.matmul.allow_tf32` 都关掉以后，GPU 上的误差是 $$7\times10^{-7}$$。所以在 GPU 上验证 λ = 0 时，要么关掉 TF32，要么把容差放宽到 $$10^{-3}$$ 量级，否则会误以为实现错了。
+
+### 8.3 拼接 vs 解耦
+
+| | 底模（只有文本） | 拼接 | 解耦（λ = 1） |
+|---|---:|---:|---:|
+| 训练损失（最后 1250 步的平均） | 0.0752 | 0.0731 | **0.0722** |
+| 冲突：参考相似度 | 0.544 | 0.835 | 0.714 |
+| 冲突：文本遵从率 | 81% | 21% | 53% |
+| 冲突：被判成参考图的类别 | 2.5% | 44.5% | 16.5% |
+| 一致：参考相似度 | 0.869 | 0.908 | **0.923** |
+| 一致：类别准确率 | 86% | 77.5% | **87%** |
+| 一致：参考图排进前 5 | 1% | 5% | **10%** |
+
+（底模的训练损失是它自己训练最后 250 步的平均，没有图像条件，只作参照。）
+
+<figure class="ddpm-fig">
+  <img src="/deep-learning/assets/ip-adapter/ip_adapter_training.png" alt="拼接和解耦的训练损失、参考相似度和文本遵从率随训练步数的变化">
+  <figcaption>图 8.1：左：训练损失；中：文本和参考图一致时的参考相似度；右：冲突时的参考相似度（实线）和文本遵从率（虚线）。都在 λ = 1 下评估，点线是只有文本的底模。</figcaption>
+</figure>
+
+1. **拼接把文本挤掉了。** 冲突时只有 21% 的结果听文本，44.5% 直接画成了参考图的类别，而且训练越久，文本遵从率越低（图 8.1 右）。测一下拼接模型的注意力（`ip_adapter.py --attn-share`）：两个 cross-attention 里，4 个图像 token 合起来分到 49%–55% 的注意力，正是[第 4.4 节](#44-为什么必须解耦)数值示例里“分数差不多时按个数平分”的情形（这里是 $$4/8$$，SD 1.5 上是 $$4/81$$）。也就是说，文本分到的注意力从 100% 降到了一半左右；而图像 token 是经过文本的 $$W_k, W_v$$ 读进来的，相当于多了 4 个“说参考图那一类”的文本 token，生成结果自然被拉向参考图的类别。
+2. **文本和参考图一致时，拼接也会伤到文本。** 两个条件说的是同一类，拼接的类别准确率却从底模的 86% 掉到 77.5%；解耦是 87%，和底模持平。参考相似度、检索、训练损失也都是解耦更好。
+3. **只看冲突时的取舍，拼接并不更差。** 在[图 8.2](#84-λ-扫描) 右图里，拼接的点大致落在解耦的 λ 曲线往外延长的方向上，并没有被压在下面。它的问题是固定在“图像压倒文本”的那一端，没有旋钮可调。
+
+### 8.4 λ 扫描
+
+| λ | 冲突：参考相似度 | 冲突：文本遵从率 | 冲突：判成参考类 | 一致：参考相似度 | 一致：类别准确率 | 一致：参考图排进前 5 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 0.544 | 81% | 2.5% | 0.869 | 86% | 1% |
+| 0.25 | 0.576 | 80.5% | 4% | 0.893 | 85.5% | 0.5% |
+| 0.5 | 0.620 | 73.5% | 7.5% | 0.909 | 88% | 3% |
+| 0.75 | 0.670 | 63.5% | 11% | 0.917 | 88% | 7.5% |
+| 1.0 | 0.714 | 53% | 16.5% | 0.923 | 87% | 10% |
+| 1.5 | 0.773 | 31.5% | 27.5% | 0.924 | 84.5% | 17% |
+
+<figure class="ddpm-fig">
+  <img src="/deep-learning/assets/ip-adapter/ip_adapter_lambda_sweep.png" alt="λ 扫描：参考相似度和文本遵从率的取舍">
+  <figcaption>图 8.2：参考图和文本冲突时的 λ 扫描。左：参考相似度、文本遵从率和“判成参考图类别”的比例随 λ 的变化，点线是拼接；右：两者的取舍，菱形是只有文本的底模，星号是拼接。</figcaption>
+</figure>
+
+<figure class="ddpm-fig">
+  <img src="/deep-learning/assets/ip-adapter/ip_adapter_samples.png" alt="不同 λ 下的生成样本">
+  <figcaption>图 8.3：参考图和文本冲突时的样本。每行左边是参考图，行标签是参考图类别和文本类别；同一行用同一个 $$x_T$$，最后一列是拼接（没有 λ）。</figcaption>
+</figure>
+
+- **λ 是一个单调、可预测的旋钮。** 冲突时，参考相似度从 0.544 升到 0.773，文本遵从率从 81% 降到 31.5%；λ = 0 时和底模完全一样。
+- **小的 λ 几乎不伤文本。** λ ≤ 0.25 时文本遵从率基本不变，0.5 时还有 73.5%，到 1.5 只剩 31.5%。这就是[第 7.1 节](#71-λ-和-cfg)的经验：图像加文本时取 0.5 左右，λ 太大就不听文本。
+- **文本和参考图一致时，λ 到 1 都是净收益。** 类别准确率保持在 86%–88%，参考相似度和检索一路上升；λ = 1.5 时准确率才开始下降。
+- **样本**：Boot → Sandal 那一行，λ = 0 是镂空的凉鞋，λ 越大鞋面越实、越像靴子，拼接直接画成了靴子的轮廓；Bag → Dress 那一行，λ 越大裙子越宽、越方。
+- **个体细节传过去的有限。** 检索从 1% 升到 10%（λ = 1）、17%（λ = 1.5），远高于随机的 0.5%，说明参考图自己的特点也传过去了一些。但这里的“图像编码器”是个分类器，特征主要编码类别，这和[第 3.2 节](#32-为什么用-clip-图像特征)说的“它看到的是 CLIP 看到的东西”是同一个道理：编码器保留了什么，IP-Adapter 才能传什么。
+
+### 8.5 局限
+
+- 每个设置只跑了一个种子。
+- 只有 2 个 cross-attention、4 个文本 token，和 SD 1.5 的 16 层、77 个 token 差得很远；第 4.4 节数值示例里的 $$4/81$$，在这里是 $$4/8$$。
+- FashionMNIST 上参考图的信息主要就是类别，测不了“风格”的迁移。
+- 拼接按论文对比的做法只训练投影层，可训练参数比解耦少 36%。
+- 训练到 20000 步时曲线已基本走平，但没有完全收敛。3000 步时各项差距更小，方向相同。
+
+## 9. 用 Diffusers
+
+### 9.1 加载和生成
 
 ```python
 import torch
@@ -523,7 +615,7 @@ out = pipe(
 
 `load_ip_adapter` 会同时加载图像编码器（同一个仓库的 `models/image_encoder`，即 ViT-H/14），并把 U-Net 的 cross-attention 换成解耦版，也就是[第 5 节](#5-sd-15-上的精确实现)做的事。`pipe.unload_ip_adapter()` 可以卸载，恢复原模型。 [[3]](#ref-3)
 
-### 8.2 和 ControlNet 一起用
+### 9.2 和 ControlNet 一起用
 
 ```python
 from diffusers import ControlNetModel, StableDiffusionControlNetPipeline
@@ -548,7 +640,7 @@ out = pipe(
 
 T2I-Adapter 的 pipeline 同样支持 `load_ip_adapter`，用法相同。
 
-### 8.3 缓存图像嵌入
+### 9.3 缓存图像嵌入
 
 ```python
 image_embeds = pipe.prepare_ip_adapter_image_embeds(
@@ -562,7 +654,7 @@ for prompt in ["a cat on a sofa", "a cat in the snow", "a cat in a spaceship"]:
 
 嵌入可以存成文件，下次直接加载，省掉每次跑 CLIP 图像编码器。
 
-### 8.4 常用权重
+### 9.4 常用权重
 
 `h94/IP-Adapter` 仓库里 SD 1.5 的几个版本 [[4]](#ref-4)：
 
@@ -573,16 +665,16 @@ for prompt in ["a cat on a sofa", "a cat in the snow", "a cat in a spaceship"]:
 | `ip-adapter-plus_sd15.bin` | CLIP patch 特征 + resampler | 16 | 更贴近参考图的细节 |
 | `ip-adapter-plus-face_sd15.bin` | 同上，用裁好的人脸训练 | 16 | 人脸参考 |
 
-FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA（[9.1 节](#91-变体)，见[LoRA 篇第 4 节](/deep-learning/lora/#4-lora-的公式)）。SDXL 的权重在同一仓库的 `sdxl_models` 目录。
+FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA（[10.1 节](#101-变体)，见[LoRA 篇第 4 节](/deep-learning/lora/#4-lora-的公式)）。SDXL 的权重在同一仓库的 `sdxl_models` 目录。
 
 > **易错点**
 >
 > 1. **Plus 版本和图像编码器的输出要对上。** Plus 用的是 CLIP 倒数第二层的 patch 特征，不是全局嵌入；Diffusers 会根据权重自动处理，但自己写训练或推理代码时要换输入。
 > 2. **用了 IP-Adapter 以后，负向图像也可以给。** `ip_adapter_image_embeds` 里负分支默认是全零嵌入；也可以换成一张“不想要的风格”图的嵌入，作用类似负向提示词。
 
-## 9. 变体和相关方法
+## 10. 变体和相关方法
 
-### 9.1 变体
+### 10.1 变体
 
 | 变体 | 改了什么 | 解决什么 |
 |---|---|---|
@@ -594,7 +686,7 @@ FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA�
 
 结构的主干（解耦 cross-attention + 投影层）都不变，变的是“用什么特征表示参考图”和“变成几个 token”。 [[2]](#ref-2)
 
-### 9.2 相关方法
+### 10.2 相关方法
 
 | 方法 | 和 IP-Adapter 的关系 |
 |---|---|
@@ -603,7 +695,7 @@ FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA�
 | DreamBooth / LoRA / Textual Inversion | 每个新概念训练一次；保真度更高，但不是“给图就能用” |
 | Prompt-to-Prompt | 不训练，只操作 cross-attention 的注意力图来编辑已有生成结果 |
 
-### 9.3 和 T2I-Adapter、ControlNet 放在一起
+### 10.3 和 T2I-Adapter、ControlNet 放在一起
 
 | | ControlNet | T2I-Adapter | IP-Adapter |
 |---|---|---|---|
@@ -614,7 +706,7 @@ FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA�
 | 每次生成的额外前向 | 每步一次 | 一次 | 一次（CLIP 编码器） |
 | 退回原模型 | 强度 0 | 强度 0 | λ = 0 |
 
-## 10. 总结
+## 11. 总结
 
 | 环节 | 做法 | 要点 |
 |---|---|---|
@@ -625,8 +717,9 @@ FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA�
 | 推理 | $$\lambda$$ 调参考图的强度；CFG 负分支用全零图像嵌入 | $$\lambda = 0$$ 精确退回原模型 |
 | 组合 | 和文本、ControlNet、T2I-Adapter 同时用 | 参考图管“像什么”，条件图管“摆成什么样” |
 | 变体 | Plus（patch 特征 + resampler，16 个 token）、Face、FaceID（人脸识别嵌入 + LoRA） | 主干结构不变 |
+| 实验（FashionMNIST 小模型） | 同一份代码，拼接 vs 解耦，λ 从 0 扫到 1.5 | 拼接把文本挤掉（冲突时只有 21% 听文本），解耦的 λ 是单调的旋钮 |
 
-## 11. 自检
+## 12. 自检
 
 1. IP-Adapter 和 ControlNet、T2I-Adapter 给的条件有什么本质不同？
 2. 为什么要把 CLIP 的全局嵌入投影成 4 个 token，而不是直接当 1 个 token 用？
@@ -638,6 +731,7 @@ FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA�
 8. 推理时 CFG 的负分支里，图像条件怎么给？
 9. $$\lambda$$ 调大和调小分别有什么效果？
 10. 为什么同一个 IP-Adapter 可以挂在同一底模的各种微调版本上？
+11. 第 8 节的实验里，文本和参考图说的是同一类时，拼接为什么也会降低类别准确率？
 
 <details markdown="1">
 <summary>参考答案</summary>
@@ -652,10 +746,11 @@ FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA�
 8. 用全零的图像嵌入，和训练时“丢弃图像条件”的做法一致。
 9. 调大：生成结果越像参考图，但越不听文本提示；调小：越听文本，参考图的影响越弱。只用图像提示时常取 1，图像加文本时 0.5 左右，只借一点风格时 0.2～0.4（第 7.1 节）。
 10. 训练时底模冻结，IP-Adapter 只学“怎样把图像特征送进 cross-attention”；同一底模的微调版本（风格模型、LoRA）的 cross-attention 结构和特征空间基本一致，所以可以直接挂上去。
+11. 拼接时图像和文本 token 共用一个 softmax，实测图像 token 分走了约一半的注意力，文本分到的从 100% 降到一半左右，文本那一路的信号变弱；图像 token 又是经过文本的 $$W_k, W_v$$ 读进来的，投影层只能让它们“模仿”文本 token，表达不准。所以即使两个条件一致，结果也更不像目标类别。解耦时文本的 softmax 不受图像 token 影响，λ = 1 时类别准确率（87%）和底模（86%）持平。
 
 </details>
 
-## 12. 要点回顾
+## 13. 要点回顾
 
 - IP-Adapter 把参考图当提示：冻结的 CLIP 图像编码器 → 全局嵌入 → Linear + LayerNorm → 4 个图像 token。
 - 每个 cross-attention 加一对新的 $$W_k', W_v'$$（用文本的 $$W_k, W_v$$ 初始化），共用 Q，和文本注意力分开算再相加：$$Z = \operatorname{Attn}(Q, K, V) + \lambda \operatorname{Attn}(Q, K', V')$$。
@@ -663,4 +758,5 @@ FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA�
 - SD 1.5 上只训练 2232 万参数；$$\lambda = 0$$ 精确退回原模型，但初始化不是零，$$\lambda = 1$$ 从第一步就有影响。
 - 训练用参考图 = 目标图，文本、图像、两者各以 0.05 的概率丢弃，丢图像就是把嵌入置零，推理时 CFG 的负分支同样用全零嵌入。
 - 推理时 λ 越大越像参考图、越不听文本；和 ControlNet / T2I-Adapter 作用在不同位置，可以直接组合成“参考图的外观 + 条件图的结构”。
+- FashionMNIST 小模型上的实验：λ = 0 和底模逐位相同；拼接把文本挤掉（参考图和文本冲突时只有 21% 听文本），文本和参考图一致时也会降低类别准确率；解耦的 λ 单调地在“像参考图”和“听文本”之间取舍，λ ≤ 0.5 时文本基本不受影响。
 - 易错点：残差只在 Transformer block 里加一次，不要在解耦 attention 里再加；λ 乘在注意力输出上，不乘在图像 token 上；图像编码器和 CLIP 预处理要和训练时一致；图像 token 的切分位置和个数要和拼接时一致。

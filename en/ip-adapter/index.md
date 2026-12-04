@@ -4,7 +4,7 @@ tags: [Diffusion, IP-Adapter, CLIP, Transformer, Control, Stable Diffusion]
 keywords: >-
   IP-Adapter, image prompt, decoupled cross-attention, CLIP image embedding, OpenCLIP ViT-H/14, image projection, IP-Adapter Plus, IP-Adapter FaceID, Stable Diffusion 1.5, SDXL, ControlNet, T2I-Adapter, diffusers, PyTorch.
 summary: >-
-  How IP-Adapter lets Stable Diffusion take an image as a prompt: a frozen CLIP image encoder turns the reference into 4 image tokens, and every cross-attention gets a new pair of K, V projections whose attention is computed separately from the text branch and then added. Covers why decoupling matters, training dropout, and λ and CFG at inference, with an exact verified SD 1.5 implementation, diffusers usage, and the Plus / Face / FaceID variants.
+  How IP-Adapter lets Stable Diffusion take an image as a prompt: a frozen CLIP image encoder turns the reference into 4 image tokens, and every cross-attention gets a new pair of K, V projections whose attention is computed separately from the text branch and then added. Covers why decoupling matters, training dropout, and λ and CFG at inference, with an exact verified SD 1.5 implementation, an experiment that trains concat and decoupled on a small FashionMNIST diffusion model and sweeps λ, diffusers usage, and the Plus / Face / FaceID variants.
 layout: note
 lang: en
 title: "IP-Adapter: images as prompts for diffusion models"
@@ -38,8 +38,8 @@ This post mainly follows the original IP-Adapter paper [[1]](#ref-1) and the off
 
 - <a id="ref-1"></a>**[1] Main paper**: Ye et al. *IP-Adapter: Text Compatible Image Prompt Adapter for Text-to-Image Diffusion Models*. 2023. [arxiv.org/abs/2308.06721](https://arxiv.org/abs/2308.06721). Decoupled cross-attention, the image projection, the training data and the dropout rates all come from this paper (Sections 4 and 5).
 - <a id="ref-2"></a>**[2] Official repository**: tencent-ailab/IP-Adapter [github.com/tencent-ailab/IP-Adapter](https://github.com/tencent-ailab/IP-Adapter). Training scripts and the implementations of variants such as Plus and FaceID.
-- <a id="ref-3"></a>**[3] Diffusers documentation**: Hugging Face Diffusers: IP-Adapter [huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter](https://huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter). Loading, adjusting the scale and caching embeddings in [Section 8](#8-using-diffusers).
-- <a id="ref-4"></a>**[4] Weights**: h94/IP-Adapter [huggingface.co/h94/IP-Adapter](https://huggingface.co/h94/IP-Adapter). The weight files listed in [Section 8.4](#84-common-weights).
+- <a id="ref-3"></a>**[3] Diffusers documentation**: Hugging Face Diffusers: IP-Adapter [huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter](https://huggingface.co/docs/diffusers/en/using-diffusers/ip_adapter). Loading, adjusting the scale and caching embeddings in [Section 9](#9-using-diffusers).
+- <a id="ref-4"></a>**[4] Weights**: h94/IP-Adapter [huggingface.co/h94/IP-Adapter](https://huggingface.co/h94/IP-Adapter). The weight files listed in [Section 9.4](#94-common-weights).
 
 ## 0. Roadmap
 
@@ -52,9 +52,10 @@ This post mainly follows the original IP-Adapter paper [[1]](#ref-1) and the off
 | 5 | An exact layer-by-layer implementation on SD 1.5 (22.32M parameters), checked to equal the original model at λ = 0 | The residual must not be added a second time inside attention |
 | 6 | Training: data, frozen parts, dropout, one training step | Reference image = target image; dropping the image means zeroing the embedding |
 | 7 | Inference: λ, CFG, combining with text and spatial control | A large λ ignores the text |
-| 8 | Using Diffusers: loading, adjusting the scale, combining with ControlNet, caching image embeddings | `load_ip_adapter`, `set_ip_adapter_scale` |
-| 9 | Variants (Plus, Face, FaceID) and related methods | Same backbone; what changes is the feature of the reference image |
-| 10–12 | Summary, self-check, key takeaways | |
+| 8 | Experiment: concat vs decoupled on a small FashionMNIST diffusion model, and a λ sweep | Concat squeezes out the text; a larger λ looks more like the reference and follows the text less |
+| 9 | Using Diffusers: loading, adjusting the scale, combining with ControlNet, caching image embeddings | `load_ip_adapter`, `set_ip_adapter_scale` |
+| 10 | Variants (Plus, Face, FaceID) and related methods | Same backbone; what changes is the feature of the reference image |
+| 11–13 | Summary, self-check, key takeaways | |
 
 ### Prerequisites
 
@@ -102,7 +103,7 @@ IP-Adapter turns the reference image into 4 tokens for the U-Net cross-attention
 
 The idea of IP-Adapter fits in one sentence: **image and text each compute their own attention, and the results are added at the end**. The reference image first goes through a frozen CLIP image encoder and becomes a few image tokens. In every cross-attention, the image tokens get their own trainable K, V; one softmax is computed decoupled from the text attention, and the result is added with strength $$\lambda$$. The base model and the encoders stay untouched, and only a small add-on is trained. After training once, any reference image can be used directly, and the adapter can be attached to different fine-tuned versions of the same base model. The overall structure is in [Section 4.1](#41-overall-data-flow).
 
-After reading this post, you should be able to answer these questions: why CLIP image features can carry semantics and style but not details ([Section 3](#3-what-image-prompting-must-solve)); the equation of decoupled cross-attention and why decoupling is necessary ([Section 4](#4-architecture-and-equations)); how to implement and verify it exactly, layer by layer, on SD 1.5 ([Section 5](#5-an-exact-implementation-on-sd-15)); how to train and run inference ([Section 6](#6-training), [Section 7](#7-inference)); and how Diffusers is used and what the variants are ([Section 8](#8-using-diffusers), [Section 9](#9-variants-and-related-methods)).
+After reading this post, you should be able to answer these questions: why CLIP image features can carry semantics and style but not details ([Section 3](#3-what-image-prompting-must-solve)); the equation of decoupled cross-attention and why decoupling is necessary ([Section 4](#4-architecture-and-equations)); how to implement and verify it exactly, layer by layer, on SD 1.5 ([Section 5](#5-an-exact-implementation-on-sd-15)); how to train and run inference ([Section 6](#6-training), [Section 7](#7-inference)); what actually happens when you train it on a small model, where concatenation and decoupling differ and how λ trades off ([Section 8](#8-experiment-concat-vs-decoupled-on-fashionmnist)); and how Diffusers is used and what the variants are ([Section 9](#9-using-diffusers), [Section 10](#10-variants-and-related-methods)).
 
 ## 2. Notation
 
@@ -138,7 +139,7 @@ The position of IP-Adapter is: like unCLIP, it works as soon as you give it an i
 
 The image encoder and the text encoder of CLIP are trained to be aligned, so its image embedding naturally encodes semantics such as what the picture shows and what style it has, rather than pixel details. The SD 1.5 version of IP-Adapter uses OpenCLIP **ViT-H/14** (see [the ViT and CLIP post, Section 3](/deep-learning/en/vit-clip/#3-vit)) and takes its final projected global image embedding (1024 dimensions).
 
-This also sets the limits of IP-Adapter: **it sees what CLIP sees**. Semantics, style, color palette and rough composition get through; exact face identity, text and tiny patterns are easily lost, which is exactly what variants such as Plus and FaceID try to fix ([Section 9.1](#91-variants)).
+This also sets the limits of IP-Adapter: **it sees what CLIP sees**. Semantics, style, color palette and rough composition get through; exact face identity, text and tiny patterns are easily lost, which is exactly what variants such as Plus and FaceID try to fix ([Section 10.1](#101-variants)).
 
 > **Pitfalls**
 >
@@ -388,6 +389,7 @@ That is only 2.6% of the U-Net (860M), much smaller than T2I-Adapter (77M) and C
 >
 > 1. **The split position must match the concatenation.** Here the convention is that the image tokens are the last `num_tokens`. If you put them in front when concatenating, or the Plus version uses 16 tokens while this code still says 4, there is no error, but the K, V of text and image get misaligned.
 > 2. **The negative CFG branch also has image tokens.** The unconditional branch uses the tokens obtained by passing an **all-zero image embedding** through the projection layer (consistent with "dropping the image" in training, see [Section 6.2](#62-dropout)), not by simply removing these 4 tokens. See CFG in [the DDPM post, Section 10.2](/deep-learning/en/ddpm-from-scratch/#102-classifier-free-guidance-cfg).
+> 3. **Watch out for TF32 when checking λ = 0 on a GPU.** The text tokens sliced out by `context[:, :-num_tokens]` are not contiguous in memory, and the GPU may take a different computation path for them; with TF32 on, the result differs from the original model by around $$10^{-4}$$, which looks like a bug. The check above runs on the CPU; on a GPU, turn off TF32 before comparing ([Section 8.2](#82-the-λ--0-check)).
 
 ## 6. Training
 
@@ -479,7 +481,7 @@ Rules of thumb:
 | Image + text (style from the reference, content from the text) | about 0.5 | Write normally |
 | Borrow just a bit of style or color | 0.2–0.4 | Write normally |
 
-When λ is too large, the text has almost no effect (the information in the image tokens is much more specific than in the text). This is the most common "ignores the prompt" problem of IP-Adapter, and lowering λ fixes it.
+When λ is too large, the text has almost no effect (the information in the image tokens is much more specific than in the text). This is the most common "ignores the prompt" problem of IP-Adapter, and lowering λ fixes it. [Section 8.4](#84-λ-sweep) quantifies this trade-off on a small model.
 
 ### 7.2 Using it together with spatial control
 
@@ -495,12 +497,102 @@ Also, because the base model is frozen, the same IP-Adapter can usually be used 
 
 > **Pitfalls**
 >
-> 1. **The image embedding needs to be computed only once per generation.** The CLIP encoder does not depend on $$z_t$$ or $$t$$, so the image tokens stay the same during the whole sampling process. For batch generation, or when one reference image goes with several prompts, cache the embedding ([Section 8.3](#83-caching-image-embeddings)).
+> 1. **The image embedding needs to be computed only once per generation.** The CLIP encoder does not depend on $$z_t$$ or $$t$$, so the image tokens stay the same during the whole sampling process. For batch generation, or when one reference image goes with several prompts, cache the embedding ([Section 9.3](#93-caching-image-embeddings)).
 > 2. **The background of the reference image is "learned" too.** The CLIP embedding is the semantics of the whole image, so the background, frames and text watermarks in the reference image all affect the result. If you want only the subject, crop the reference image to the subject first.
 
-## 8. Using Diffusers
+## 8. Experiment: concat vs decoupled on FashionMNIST
 
-### 8.1 Loading and generating
+Training IP-Adapter on SD 1.5 takes about ten million image-text pairs and hundreds of GPU-days. Here the same code as [Section 5.1](#51-the-projection-layer-and-decoupled-cross-attention) is moved onto the small FashionMNIST diffusion model used in [the ControlNet post](/deep-learning/en/controlnet/) and [the T2I-Adapter post](/deep-learning/en/t2i-adapter/), to answer three questions: is λ = 0 really the original model; with the same training, where do concatenation and decoupling differ; and how does λ trade "looking like the reference" against "following the text". The code is `code/adapters/ip_adapter.py`; everything runs in about 9 minutes on one A100.
+
+### 8.1 Setup
+
+| SD 1.5 | Here |
+|---|---|
+| 77 text tokens from the text encoder | 4 learned "text tokens" (64-d) per class; an 11th class ∅ plays the role of the empty prompt |
+| 16 cross-attentions in the U-Net | 2 in a Tiny U-Net (0.5M parameters): the 14×14 middle layer and the 28×28 decoder layer, both `x = attn2(norm2(x), context) + x` |
+| Frozen CLIP ViT-H image encoder, 1024-d | A small CNN classifier trained on FashionMNIST (89.5% test accuracy), 128-d global feature, frozen |
+| Projection 1024 → 4 × 768 | 128 → 4 × 64 |
+| `ImageProjModel`, `IPCrossAttention` | The code of Section 5.1 with smaller dimensions |
+
+The base model has to be trained from scratch. The Tiny U-Net shared by the ControlNet, T2I-Adapter and LoRA posts adds the class embedding to the time embedding; it has no text K and V, so "concatenate or decouple" does not even arise. Here the class enters the network **only** through cross-attention, the same place as the text in SD. The base model trains for 4000 steps with 10% of the labels dropped (for CFG).
+
+Both ways of injecting the image freeze the base model and use exactly the same training, following [Section 6](#6-training): the reference image is the target image itself; text, image and both are each dropped with probability 5%; AdamW, learning rate $$10^{-4}$$, weight decay 0.01, batch 128, 20000 steps.
+
+- **Concat** (the naive approach of [Section 4.4](#44-why-decoupling-is-necessary)): the 4 image tokens follow the 4 text tokens through the original frozen $$W_k, W_v$$ and the same softmax; only the projection layer is trained, 33,152 parameters.
+- **Decoupled** (IP-Adapter): the projection layer plus 2 pairs of $$W_k', W_v'$$ initialized from $$W_k, W_v$$, 51,584 parameters.
+
+Evaluation uses 20 DDIM steps, CFG $$w = 3$$, a negative branch of empty text plus an all-zero image embedding (pitfall 2 of [Section 5.2](#52-checks-parameter-count-and-λ--0)), and a fixed $$x_T$$. So that the network used as the condition is not also the judge, a separate CNN with a different architecture (90.5% test accuracy) does the scoring:
+
+- **Reference and text conflict** (200 pairs: the reference is class A, the text is another class B). **Reference similarity**: cosine similarity between the generated image and the reference in the judge's feature space. **Text adherence**: the fraction of generated images classified as B. The fraction classified as A is also recorded.
+- **Reference and text agree** (another 200 images, the text is the reference's own class). Besides reference similarity and class accuracy, a **retrieval** test: among the 1000 test images of that class, take the 5 most similar to the generated image and check whether the reference itself is among them (chance: 0.5%). This removes "merely looks like the class" and checks whether something specific to this reference got through.
+
+### 8.2 The λ = 0 check
+
+The check of [Section 5.2](#52-checks-parameter-count-and-λ--0) holds here too. On random inputs, the decoupled model at λ = 0 and the base model differ by at most **0** in FP32 on the CPU, i.e. they are bit-identical; at λ = 1 the mean difference is 0.15.
+
+The first run on the GPU gave a difference of $$3.2\times10^{-4}$$. The logic is not the problem: the base model alone differs by that much between a contiguous context and a non-contiguous context sliced out of a longer one. `context[:, :-num_tokens]` in `IPCrossAttention` is exactly such a slice, the GPU takes a different computation path for it, and the error of TF32 (about 3 significant digits) shows up. With both `torch.backends.cudnn.allow_tf32` and `torch.backends.cuda.matmul.allow_tf32` turned off, the difference on the GPU is $$7\times10^{-7}$$. So when checking λ = 0 on a GPU, either turn off TF32 or loosen the tolerance to around $$10^{-3}$$; otherwise a correct implementation looks wrong.
+
+### 8.3 Concat vs decoupled
+
+| | Base (text only) | Concat | Decoupled (λ = 1) |
+|---|---:|---:|---:|
+| Training loss (mean of the last 1250 steps) | 0.0752 | 0.0731 | **0.0722** |
+| Conflict: reference similarity | 0.544 | 0.835 | 0.714 |
+| Conflict: text adherence | 81% | 21% | 53% |
+| Conflict: classified as the reference's class | 2.5% | 44.5% | 16.5% |
+| Agree: reference similarity | 0.869 | 0.908 | **0.923** |
+| Agree: class accuracy | 86% | 77.5% | **87%** |
+| Agree: reference in the top 5 | 1% | 5% | **10%** |
+
+(The base model's loss is the mean over the last 250 steps of its own training, without any image condition; it is only a reference point.)
+
+<figure class="ddpm-fig">
+  <img src="/deep-learning/assets/ip-adapter/ip_adapter_training.png" alt="Training loss, reference similarity and text adherence of concat and decoupled over training steps">
+  <figcaption>Figure 8.1: left, training loss; middle, reference similarity when text and reference agree; right, reference similarity (solid) and text adherence (dashed) when they conflict. All evaluated at λ = 1; the dotted line is the text-only base model.</figcaption>
+</figure>
+
+1. **Concatenation squeezes out the text.** In the conflict case only 21% of the results follow the text and 44.5% are drawn as the reference's class, and the longer it trains, the lower the text adherence (Figure 8.1, right). Measuring the attention of the concat model (`ip_adapter.py --attn-share`): in both cross-attentions the 4 image tokens together get 49%–55% of the attention, which is exactly the "split by count when the scores are similar" case of the numeric example in [Section 4.4](#44-why-decoupling-is-necessary) (here $$4/8$$, on SD 1.5 $$4/81$$). In other words, the attention on the text drops from 100% to about half; and since the image tokens are read through the text's $$W_k, W_v$$, they act like 4 extra text tokens that "say the reference's class", so the result is pulled toward that class.
+2. **Even when text and reference agree, concatenation hurts the text.** Both conditions name the same class, yet the class accuracy of concat drops from the base model's 86% to 77.5%; decoupled stays at 87%, the same as the base. Reference similarity, retrieval and training loss are also better for decoupled.
+3. **Looking only at the conflict trade-off, concat is not worse.** In the right panel of [Figure 8.2](#84-λ-sweep), the concat point lies roughly on the outward extension of the decoupled λ curve rather than below it. Its problem is that it sits at the "image overrides text" end with no knob to turn.
+
+### 8.4 λ sweep
+
+| λ | Conflict: reference similarity | Conflict: text adherence | Conflict: classified as reference | Agree: reference similarity | Agree: class accuracy | Agree: reference in top 5 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 0.544 | 81% | 2.5% | 0.869 | 86% | 1% |
+| 0.25 | 0.576 | 80.5% | 4% | 0.893 | 85.5% | 0.5% |
+| 0.5 | 0.620 | 73.5% | 7.5% | 0.909 | 88% | 3% |
+| 0.75 | 0.670 | 63.5% | 11% | 0.917 | 88% | 7.5% |
+| 1.0 | 0.714 | 53% | 16.5% | 0.923 | 87% | 10% |
+| 1.5 | 0.773 | 31.5% | 27.5% | 0.924 | 84.5% | 17% |
+
+<figure class="ddpm-fig">
+  <img src="/deep-learning/assets/ip-adapter/ip_adapter_lambda_sweep.png" alt="λ sweep: trade-off between reference similarity and text adherence">
+  <figcaption>Figure 8.2: λ sweep when reference and text conflict. Left: reference similarity, text adherence and the fraction classified as the reference's class against λ, dotted lines for concat. Right: the trade-off between the two; the diamond is the text-only base model, the star is concat.</figcaption>
+</figure>
+
+<figure class="ddpm-fig">
+  <img src="/deep-learning/assets/ip-adapter/ip_adapter_samples.png" alt="Samples at different λ">
+  <figcaption>Figure 8.3: samples when reference and text conflict. The left column is the reference; row labels give the reference class and the text class. Each row uses the same $$x_T$$; the last column is concat (which has no λ).</figcaption>
+</figure>
+
+- **λ is a monotone, predictable knob.** In the conflict case, reference similarity rises from 0.544 to 0.773 and text adherence falls from 81% to 31.5%; at λ = 0 the model is identical to the base.
+- **A small λ barely hurts the text.** Text adherence is essentially unchanged for λ ≤ 0.25, still 73.5% at 0.5, and only 31.5% at 1.5. This is the rule of thumb in [Section 7.1](#71-λ-and-cfg): use about 0.5 for image plus text, and a large λ ignores the text.
+- **When text and reference agree, λ up to 1 is a net gain.** Class accuracy stays at 86%–88% while reference similarity and retrieval keep rising; accuracy only starts to drop at λ = 1.5.
+- **Samples**: in the Boot → Sandal row, λ = 0 gives an open sandal, a larger λ fills in the upper and makes it more boot-like, and concat draws a boot outright; in the Bag → Dress row, the dress gets wider and boxier as λ grows.
+- **Only a limited amount of instance detail gets through.** Retrieval rises from 1% to 10% (λ = 1) and 17% (λ = 1.5), far above the 0.5% chance level, so some of what is specific to the reference does carry over. But the "image encoder" here is a classifier whose features mostly encode the class, which is the same point as "it sees what CLIP sees" in [Section 3.2](#32-why-clip-image-features): IP-Adapter can only pass on what the encoder keeps.
+
+### 8.5 Limitations
+
+- Each setting was run with a single seed.
+- There are only 2 cross-attentions and 4 text tokens, far from the 16 layers and 77 tokens of SD 1.5; the $$4/81$$ of the numeric example in Section 4.4 is $$4/8$$ here.
+- On FashionMNIST the information in a reference image is mostly its class, so transfer of "style" cannot be measured.
+- Following the paper's comparison, concat trains only the projection layer and has 36% fewer trainable parameters than decoupled.
+- At 20000 steps the curves have mostly flattened but have not fully converged. At 3000 steps the gaps were smaller, in the same direction.
+
+## 9. Using Diffusers
+
+### 9.1 Loading and generating
 
 ```python
 import torch
@@ -525,7 +617,7 @@ out = pipe(
 
 `load_ip_adapter` also loads the image encoder (`models/image_encoder` in the same repository, which is ViT-H/14) and replaces the U-Net cross-attentions with the decoupled version, which is exactly what [Section 5](#5-an-exact-implementation-on-sd-15) did. `pipe.unload_ip_adapter()` unloads it and restores the original model [[3]](#ref-3).
 
-### 8.2 Using it together with ControlNet
+### 9.2 Using it together with ControlNet
 
 ```python
 from diffusers import ControlNetModel, StableDiffusionControlNetPipeline
@@ -550,7 +642,7 @@ out = pipe(
 
 The T2I-Adapter pipeline also supports `load_ip_adapter`, used the same way.
 
-### 8.3 Caching image embeddings
+### 9.3 Caching image embeddings
 
 ```python
 image_embeds = pipe.prepare_ip_adapter_image_embeds(
@@ -564,7 +656,7 @@ for prompt in ["a cat on a sofa", "a cat in the snow", "a cat in a spaceship"]:
 
 The embeddings can be saved to a file and loaded directly next time, which saves running the CLIP image encoder every time.
 
-### 8.4 Common weights
+### 9.4 Common weights
 
 The SD 1.5 versions in the `h94/IP-Adapter` repository [[4]](#ref-4):
 
@@ -575,16 +667,16 @@ The SD 1.5 versions in the `h94/IP-Adapter` repository [[4]](#ref-4):
 | `ip-adapter-plus_sd15.bin` | CLIP patch features + resampler | 16 | Closer to the details of the reference image |
 | `ip-adapter-plus-face_sd15.bin` | Same, trained on cropped faces | 16 | Face references |
 
-The FaceID series lives in a separate repository and needs an extra face recognition model and a LoRA ([Section 9.1](#91-variants); for LoRA see [the LoRA post, Section 4](/deep-learning/en/lora/#4-the-lora-formula)). The SDXL weights are in the `sdxl_models` directory of the same repository.
+The FaceID series lives in a separate repository and needs an extra face recognition model and a LoRA ([Section 10.1](#101-variants); for LoRA see [the LoRA post, Section 4](/deep-learning/en/lora/#4-the-lora-formula)). The SDXL weights are in the `sdxl_models` directory of the same repository.
 
 > **Pitfalls**
 >
 > 1. **The Plus versions must match the output of the image encoder.** Plus uses the patch features of CLIP's second-to-last layer, not the global embedding. Diffusers handles this automatically based on the weights, but when you write your own training or inference code you have to change the input.
 > 2. **With IP-Adapter you can also give a negative image.** In `ip_adapter_image_embeds` the negative branch is an all-zero embedding by default; you can also replace it with the embedding of a picture of a "style you do not want", which works like a negative prompt.
 
-## 9. Variants and related methods
+## 10. Variants and related methods
 
-### 9.1 Variants
+### 10.1 Variants
 
 | Variant | What changed | What it solves |
 |---|---|---|
@@ -596,7 +688,7 @@ The FaceID series lives in a separate repository and needs an extra face recogni
 
 The backbone of the structure (decoupled cross-attention + projection layer) does not change; what changes is "which feature represents the reference image" and "how many tokens it becomes" [[2]](#ref-2).
 
-### 9.2 Related methods
+### 10.2 Related methods
 
 | Method | Relation to IP-Adapter |
 |---|---|
@@ -605,7 +697,7 @@ The backbone of the structure (decoupled cross-attention + projection layer) doe
 | DreamBooth / LoRA / Textual Inversion | Train once per new concept; higher fidelity, but not "works as soon as you give an image" |
 | Prompt-to-Prompt | No training; only manipulates the cross-attention maps to edit an existing generation |
 
-### 9.3 Putting it next to T2I-Adapter and ControlNet
+### 10.3 Putting it next to T2I-Adapter and ControlNet
 
 | | ControlNet | T2I-Adapter | IP-Adapter |
 |---|---|---|---|
@@ -616,7 +708,7 @@ The backbone of the structure (decoupled cross-attention + projection layer) doe
 | Extra forward pass per generation | Once per step | Once | Once (CLIP encoder) |
 | Return to the original model | Strength 0 | Strength 0 | λ = 0 |
 
-## 10. Summary
+## 11. Summary
 
 | Stage | What is done | Key points |
 |---|---|---|
@@ -627,8 +719,9 @@ The backbone of the structure (decoupled cross-attention + projection layer) doe
 | Inference | $$\lambda$$ sets the strength of the reference image; the negative CFG branch uses an all-zero image embedding | $$\lambda = 0$$ recovers the original model exactly |
 | Combination | Use together with text, ControlNet and T2I-Adapter | The reference image decides "what it looks like", the condition map decides "how it is laid out" |
 | Variants | Plus (patch features + resampler, 16 tokens), Face, FaceID (face recognition embedding + LoRA) | Same backbone structure |
+| Experiment (small FashionMNIST model) | Same code, concat vs decoupled, λ swept from 0 to 1.5 | Concat squeezes out the text (only 21% follow it in the conflict case); decoupled λ is a monotone knob |
 
-## 11. Self-check
+## 12. Self-check
 
 1. What is the essential difference between the conditions of IP-Adapter and those of ControlNet and T2I-Adapter?
 2. Why project the global CLIP embedding into 4 tokens instead of using it directly as 1 token?
@@ -640,6 +733,7 @@ The backbone of the structure (decoupled cross-attention + projection layer) doe
 8. In the negative CFG branch at inference, how is the image condition given?
 9. What happens when $$\lambda$$ is increased or decreased?
 10. Why can the same IP-Adapter be attached to various fine-tuned versions of the same base model?
+11. In the experiment of Section 8, why does concatenation lower the class accuracy even when the text and the reference name the same class?
 
 <details markdown="1">
 <summary>Answers</summary>
@@ -654,10 +748,11 @@ The backbone of the structure (decoupled cross-attention + projection layer) doe
 8. Use an all-zero image embedding, consistent with "dropping the image condition" in training.
 9. Larger: the result looks more like the reference but follows the text prompt less. Smaller: it follows the text more and the reference has less influence. Use about 1 for the image prompt only, about 0.5 for image plus text, and 0.2–0.4 to borrow just a bit of style (Section 7.1).
 10. During training the base model is frozen, and IP-Adapter learns only "how to feed image features into cross-attention". The cross-attention structure and feature space of fine-tuned versions of the same base model (style models, LoRA) are largely the same, so it can be attached directly.
+11. With concatenation, image and text tokens share one softmax. Measured, the image tokens take about half of the attention, so the attention on the text drops from 100% to about half and the text signal weakens; and the image tokens are read through the text's $$W_k, W_v$$, so the projection layer can only make them "imitate" text tokens, which is imprecise. So even when the two conditions agree, the result looks less like the target class. With decoupling, the text softmax is unaffected by the image tokens, and at λ = 1 the class accuracy (87%) matches the base model (86%).
 
 </details>
 
-## 12. Key takeaways
+## 13. Key takeaways
 
 - IP-Adapter uses the reference image as a prompt: frozen CLIP image encoder → global embedding → Linear + LayerNorm → 4 image tokens.
 - Every cross-attention gets a new pair $$W_k', W_v'$$ (initialized from the text $$W_k, W_v$$), shares Q, computes attention separately from the text, and adds the results: $$Z = \operatorname{Attn}(Q, K, V) + \lambda \operatorname{Attn}(Q, K', V')$$.
@@ -665,4 +760,5 @@ The backbone of the structure (decoupled cross-attention + projection layer) doe
 - On SD 1.5 only 22.32M parameters are trained; $$\lambda = 0$$ recovers the original model exactly, but the initialization is not zero, and $$\lambda = 1$$ has an effect from the first step.
 - Training uses reference image = target image, and text, image, and both are each dropped with probability 0.05. Dropping the image means zeroing the embedding, and the negative CFG branch at inference uses an all-zero embedding as well.
 - At inference a larger λ looks more like the reference and follows the text less. IP-Adapter acts at a different place from ControlNet / T2I-Adapter, so they combine directly into "appearance from the reference + structure from the condition map".
+- Experiment on a small FashionMNIST model: λ = 0 is bit-identical to the base model; concatenation squeezes out the text (only 21% follow it when reference and text conflict) and lowers class accuracy even when they agree; decoupled λ trades "looks like the reference" against "follows the text" monotonically, and for λ ≤ 0.5 the text is barely affected.
 - Pitfalls: the residual is added only once, in the Transformer block, so do not add it again inside decoupled attention; λ multiplies the attention output, not the image tokens; the image encoder and CLIP preprocessing must match training; the split position and number of image tokens must match the concatenation.
