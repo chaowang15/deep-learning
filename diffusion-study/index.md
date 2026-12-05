@@ -69,9 +69,11 @@ $$
 
 **3. 贝叶斯公式。** $$p(a \mid b) = \dfrac{p(b \mid a)\,p(a)}{p(b)}$$，加上条件 $$c$$ 时同样成立：$$p(a \mid b, c) = \dfrac{p(b \mid a, c)\,p(a \mid c)}{p(b \mid c)}$$。
 
-**4. 马尔可夫链**（见[数学基础第 3.5 节](/deep-learning/math-foundation/#35-马尔可夫链)）**。** 若 $$x_t$$ 只依赖 $$x_{t-1}$$，联合分布可以写成相邻两步条件分布的连乘：$$q(x_{0:T}) = q(x_0)\prod_{t=1}^{T} q(x_t \mid x_{t-1})$$。这里 $$x_{0:T}$$ 是 $$x_0, x_1, \dots, x_T$$ 的简写。
+**4. 马尔可夫链**（见[数学基础第 3.5 节](/deep-learning/math-foundation/#35-马尔可夫链)）**。** 若 $$x_t$$ 只依赖 $$x_{t-1}$$（给定 $$x_{t-1}$$ 后与更早的历史条件独立），联合分布可以写成相邻两步条件分布的连乘：$$q(x_{0:T}) = q(x_0)\prod_{t=1}^{T} q(x_t \mid x_{t-1})$$。这里 $$x_{0:T}$$ 是 $$x_0, x_1, \dots, x_T$$ 的简写。
 
-**5. KL 散度**（见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）**。** 衡量两个分布 $$q$$、$$p$$ 的差异，$$\mathrm{KL}(q \,\Vert\, p) = \mathbb{E}_{q}\big[\log \frac{q}{p}\big] \ge 0$$，两者相等时为 0。两个高斯之间的 KL 有闭式解，[第 4.4 节](#44-从-kl-到预测噪声)用到时再给出。
+**5. 边缘化与多变量期望**（见[数学基础第 3.2 节](/deep-learning/math-foundation/#32-联合边缘和条件分布)、[第 4.1 节](/deep-learning/math-foundation/#41-期望)）**。** 对联合分布下的期望 $$\mathbb{E}_{q(x_{1:T} \mid x_0)}[f(\cdot)]$$，若 $$f$$ 只依赖其中一两个变量，其余无关变量积分为 1 会自动消去；需要把期望改写成内层 KL 时，可利用 $$q(a, b) = q(b)\,q(a \mid b)$$ 拆成两层嵌套期望。
+
+**6. Jensen 不等式与 KL 散度**（见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)、[第 9.1 节](/deep-learning/math-foundation/#91-jensen-不等式)）**。** 对凹函数 $$\log$$ 有 $$\log\mathbb{E}[X] \ge \mathbb{E}[\log X]$$。KL 散度衡量两个分布 $$q$$、$$p$$ 的差异，$$\mathrm{KL}(q \,\Vert\, p) = \mathbb{E}_{q}\big[\log \frac{q}{p}\big] \ge 0$$，两者相等时为 0（注意 $$\mathbb{E}_q\big[\log\frac{p}{q}\big] = -\mathrm{KL}(q \,\Vert\, p)$$）。两个高斯之间的 KL 有闭式解，[第 4.4 节](#44-从-kl-到预测噪声)用到时再给出。
 
 ## 1. 背景
 
@@ -482,7 +484,13 @@ q(x_{0:T}) = q(x_0) \prod_{t=1}^{T} q(x_t \mid x_{t-1}), \qquad
 p_\theta(x_{0:T}) = p(x_T) \prod_{t=1}^{T} p_\theta(x_{t-1} \mid x_t),
 $$
 
-其中 $$q(x_0)$$ 就是真实数据分布，$$p(x_T) = \mathcal{N}(0, I)$$ 是反向过程的起点。下一节的 ELBO 就从这两个连乘出发。
+其中 $$q(x_0)$$ 就是真实数据分布，$$p(x_T) = \mathcal{N}(0, I)$$ 是反向过程的起点。把前向联合分布两边除以 $$q(x_0)$$，立刻得到给定原图 $$x_0$$ 时整条加噪轨迹的条件分布：
+
+$$
+q(x_{1:T} \mid x_0) = \frac{q(x_{0:T})}{q(x_0)} = \prod_{t=1}^{T} q(x_t \mid x_{t-1}).
+$$
+
+下一节的 ELBO 就从 $$p_\theta(x_{0:T})$$ 和 $$q(x_{1:T} \mid x_0)$$ 这两个连乘出发。
 
 ### 4.2 证据下界 ELBO
 
@@ -515,22 +523,34 @@ $$
 &= \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p(x_T) \prod_{t=1}^{T} p_\theta(x_{t-1} \mid x_t)}{\prod_{t=1}^{T} q(x_t \mid x_{t-1})}\Big] \\
 &= \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p(x_T)\, p_\theta(x_0 \mid x_1) \prod_{t=1}^{T-1} p_\theta(x_t \mid x_{t+1})}{q(x_T \mid x_{T-1}) \prod_{t=1}^{T-1} q(x_t \mid x_{t-1})}\Big] \\
 &= \mathbb{E}_{q(x_{1:T} \mid x_0)}\big[\log p_\theta(x_0 \mid x_1)\big]
- + \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p(x_T)}{q(x_T \mid x_{T-1})}\Big]
- + \sum_{t=1}^{T-1} \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p_\theta(x_t \mid x_{t+1})}{q(x_t \mid x_{t-1})}\Big] .
+ + \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p(x_T)}{q(x_T \mid x_{T-1})}\Big] \\
+&\quad + \sum_{t=1}^{T-1} \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p_\theta(x_t \mid x_{t+1})}{q(x_t \mid x_{t-1})}\Big] .
 \end{aligned}
 $$
 
-第 2 行把分子中 $$t = 1$$ 的 $$p_\theta(x_0 \mid x_1)$$ 和分母中 $$t = T$$ 的 $$q(x_T \mid x_{T-1})$$ 各拆出来，再把分子剩余连乘的下标从 $$t - 1$$ 平移成 $$t$$；第 3 行把 $$\log$$ 内的乘积拆成求和，并交换求和与期望。
+第 2 行把分子中 $$t = 1$$ 的 $$p_\theta(x_0 \mid x_1)$$ 和分母中 $$t = T$$ 的 $$q(x_T \mid x_{T-1})$$ 各拆出来；分子剩下的 $$\prod_{t=2}^{T} p_\theta(x_{t-1} \mid x_t)$$ 做变量代换（令新下标为 $$t - 1$$，范围随之变为 $$1$$ 到 $$T - 1$$），即可写成 $$\prod_{t=1}^{T-1} p_\theta(x_t \mid x_{t+1})$$；第 3 行把 $$\log$$ 内的乘积拆成求和，并交换求和与期望。
 
-随后把每一项的期望缩小到真正用到的变量上（对其余变量边缘化积掉）。以第一项为例，$$\log p_\theta(x_0 \mid x_1)$$ 只依赖 $$x_1$$，对 $$x_{2:T}$$ 积分恒为 1：
+随后把每一项的期望缩小到真正用到的变量上（对其余无关变量边缘化积掉）。以第一项为例，$$\log p_\theta(x_0 \mid x_1)$$ 只依赖 $$x_1$$，对 $$x_{2:T}$$ 积分恒为 1：
 
 $$
+\begin{aligned}
 \mathbb{E}_{q(x_{1:T} \mid x_0)}\big[\log p_\theta(x_0 \mid x_1)\big]
-= \int q(x_1 \mid x_0) \log p_\theta(x_0 \mid x_1) \Big[\int q(x_{2:T} \mid x_1)\, dx_{2:T}\Big] dx_1
-= \mathbb{E}_{q(x_1 \mid x_0)}\big[\log p_\theta(x_0 \mid x_1)\big].
+&= \int q(x_1 \mid x_0) \log p_\theta(x_0 \mid x_1) \Big[\int q(x_{2:T} \mid x_1)\, dx_{2:T}\Big] dx_1 \\
+&= \mathbb{E}_{q(x_1 \mid x_0)}\big[\log p_\theta(x_0 \mid x_1)\big].
+\end{aligned}
 $$
 
-第二项只依赖 $$(x_{T-1}, x_T)$$，按 $$q(x_{T-1}, x_T \mid x_0) = q(x_{T-1} \mid x_0)\,q(x_T \mid x_{T-1})$$ 先对 $$x_T$$ 求期望，正好化成一个负 KL 散度。于是前两项可以写成
+第二项只依赖 $$(x_{T-1}, x_T)$$，把联合分布拆成 $$q(x_{T-1}, x_T \mid x_0) = q(x_{T-1} \mid x_0)\,q(x_T \mid x_{T-1})$$ 后写成两层嵌套期望，再利用 $$\log\frac{p}{q} = -\log\frac{q}{p}$$，内层对 $$x_T$$ 的期望正好化成一个负 KL 散度：
+
+$$
+\begin{aligned}
+\mathbb{E}_{q(x_{T-1}, x_T \mid x_0)}\Big[\log \frac{p(x_T)}{q(x_T \mid x_{T-1})}\Big]
+&= -\mathbb{E}_{q(x_{T-1} \mid x_0)}\Big[\mathbb{E}_{q(x_T \mid x_{T-1})}\Big[\log \frac{q(x_T \mid x_{T-1})}{p(x_T)}\Big]\Big] \\
+&= -\mathbb{E}_{q(x_{T-1} \mid x_0)}\big[\mathrm{KL}\big(q(x_T \mid x_{T-1}) \,\Vert\, p(x_T)\big)\big].
+\end{aligned}
+$$
+
+于是三项合起来写成
 
 $$
 \begin{aligned}
@@ -547,7 +567,7 @@ $$
 
 #### 第二种分解：以 $$x_0$$ 为条件
 
-为了把求和项真正化成解析的 KL 散度，需要让分母里前向过程的单步和分子 $$p_\theta(x_{t-1} \mid x_t)$$ 保持**相同的条件方向**（由 $$x_t$$ 指向 $$x_{t-1}$$）。利用前向过程的马尔可夫性给 $$q(x_t \mid x_{t-1})$$ 补上条件 $$x_0$$，再用贝叶斯公式把它“翻转”过来：
+为了把求和项真正化成解析的 KL 散度，需要让分母里前向过程的单步和分子 $$p_\theta(x_{t-1} \mid x_t)$$ 保持**相同的条件方向**（由 $$x_t$$ 指向 $$x_{t-1}$$）。由于前向过程是马尔可夫链，$$x_t$$ 在给定紧邻的前一步 $$x_{t-1}$$ 后与更早的 $$x_0$$ 条件独立，因此多加一个条件 $$x_0$$ 并不改变分布（$$q(x_t \mid x_{t-1}) = q(x_t \mid x_{t-1}, x_0)$$）；接着套用带条件 $$x_0$$ 的贝叶斯公式，就把条件方向从 $$x_{t-1} \to x_t$$ 翻转成了 $$x_t \to x_{t-1}$$：
 
 $$
 q(x_t \mid x_{t-1}) = q(x_t \mid x_{t-1}, x_0) = \frac{q(x_{t-1} \mid x_t, x_0)\; q(x_t \mid x_0)}{q(x_{t-1} \mid x_0)} .
@@ -566,25 +586,27 @@ $$
 分母末尾的连乘正好是一个望远镜乘积，前一项的分子与后一项的分母逐项抵消，只剩首尾两项：
 
 $$
+\begin{aligned}
 \prod_{t=2}^{T} \frac{q(x_t \mid x_0)}{q(x_{t-1} \mid x_0)}
-= \frac{q(x_2 \mid x_0)}{q(x_1 \mid x_0)} \cdot \frac{q(x_3 \mid x_0)}{q(x_2 \mid x_0)} \cdots \frac{q(x_T \mid x_0)}{q(x_{T-1} \mid x_0)}
-= \frac{q(x_T \mid x_0)}{q(x_1 \mid x_0)} .
+&= \frac{q(x_2 \mid x_0)}{q(x_1 \mid x_0)} \cdot \frac{q(x_3 \mid x_0)}{q(x_2 \mid x_0)} \cdots \frac{q(x_T \mid x_0)}{q(x_{T-1} \mid x_0)} \\
+&= \frac{q(x_T \mid x_0)}{q(x_1 \mid x_0)} .
+\end{aligned}
 $$
 
-剩下的 $$1 / q(x_1 \mid x_0)$$ 又恰好和前面提出来的 $$q(x_1 \mid x_0)$$ 相消，分母干净地化为 $$q(x_T \mid x_0) \prod_{t=2}^{T} q(x_{t-1} \mid x_t, x_0)$$。将 $$\log$$ 内的乘积拆成求和，再像刚才那样把各项的期望边缘化到真正涉及的变量上 [[1]](#ref-1)[[4]](#ref-4)：
+剩下的 $$1 / q(x_1 \mid x_0)$$ 又恰好和前面提出来的 $$q(x_1 \mid x_0)$$ 相消，分母干净地化为 $$q(x_T \mid x_0) \prod_{t=2}^{T} q(x_{t-1} \mid x_t, x_0)$$。将 $$\log$$ 内的乘积拆成三组求和，再把每组的期望边缘化到真正涉及的变量上 [[1]](#ref-1)[[4]](#ref-4)：
 
 $$
 \begin{aligned}
 \text{ELBO}
 &= \mathbb{E}_{q(x_{1:T} \mid x_0)}\big[\log p_\theta(x_0 \mid x_1)\big]
-+ \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p(x_T)}{q(x_T \mid x_0)}\Big]
-+ \sum_{t=2}^{T} \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p_\theta(x_{t-1} \mid x_t)}{q(x_{t-1} \mid x_t, x_0)}\Big] \\
+ + \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p(x_T)}{q(x_T \mid x_0)}\Big] \\
+&\quad + \sum_{t=2}^{T} \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p_\theta(x_{t-1} \mid x_t)}{q(x_{t-1} \mid x_t, x_0)}\Big] \\
 &= \mathbb{E}_{q(x_1 \mid x_0)}\big[\log p_\theta(x_0 \mid x_1)\big]
-+ \mathbb{E}_{q(x_T \mid x_0)}\Big[\log \frac{p(x_T)}{q(x_T \mid x_0)}\Big]
-+ \sum_{t=2}^{T} \mathbb{E}_{q(x_t \mid x_0)}\Big[\mathbb{E}_{q(x_{t-1} \mid x_t, x_0)}\Big[\log \frac{p_\theta(x_{t-1} \mid x_t)}{q(x_{t-1} \mid x_t, x_0)}\Big]\Big] \\
+ + \mathbb{E}_{q(x_T \mid x_0)}\Big[\log \frac{p(x_T)}{q(x_T \mid x_0)}\Big] \\
+&\quad + \sum_{t=2}^{T} \mathbb{E}_{q(x_t \mid x_0)}\Big[\mathbb{E}_{q(x_{t-1} \mid x_t, x_0)}\Big[\log \frac{p_\theta(x_{t-1} \mid x_t)}{q(x_{t-1} \mid x_t, x_0)}\Big]\Big] \\
 &= \underbrace{\mathbb{E}_{q(x_1 \mid x_0)}\big[\log p_\theta(x_0 \mid x_1)\big]}_{-L_0\text{：重建项}}
-- \underbrace{\mathrm{KL}\big(q(x_T \mid x_0) \,\Vert\, p(x_T)\big)}_{L_T\text{：先验匹配项}}
-- \sum_{t=2}^{T} \underbrace{\mathbb{E}_{q(x_t \mid x_0)}\Big[\mathrm{KL}\big(q(x_{t-1} \mid x_t, x_0) \,\Vert\, p_\theta(x_{t-1} \mid x_t)\big)\Big]}_{L_{t-1}\text{：去噪匹配项}} .
+ - \underbrace{\mathrm{KL}\big(q(x_T \mid x_0) \,\Vert\, p(x_T)\big)}_{L_T\text{：先验匹配项}} \\
+&\quad - \sum_{t=2}^{T} \underbrace{\mathbb{E}_{q(x_t \mid x_0)}\Big[\mathrm{KL}\big(q(x_{t-1} \mid x_t, x_0) \,\Vert\, p_\theta(x_{t-1} \mid x_t)\big)\Big]}_{L_{t-1}\text{：去噪匹配项}} .
 \end{aligned}
 $$
 
@@ -598,30 +620,31 @@ $$q(x_{t-1} \mid x_t)$$ 无法计算，但加上条件 $$x_0$$ 后的 $$q(x_{t-1
 
 ### 4.3 后验 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差
 
-由上面的贝叶斯公式，当 $$t \ge 2$$ 时，右边三个分布都已知而且都是各向同性的高斯分布：
+把上一节的贝叶斯翻转式移项，当 $$t \ge 2$$ 时，右边三个分布都已知且都是各向同性的高斯分布：
 
 $$
-q(x_{t-1} \mid x_t, x_0) = q(x_t \mid x_{t-1})\, \frac{q(x_{t-1} \mid x_0)}{q(x_t \mid x_0)} ,
+q(x_{t-1} \mid x_t, x_0) = \frac{q(x_t \mid x_{t-1})\, q(x_{t-1} \mid x_0)}{q(x_t \mid x_0)} \propto q(x_t \mid x_{t-1})\, q(x_{t-1} \mid x_0),
 $$
 
+其中分母 $$q(x_t \mid x_0)$$ 不含变量 $$x_{t-1}$$，作为与 $$x_{t-1}$$ 无关的归一化因子直接并入比例符号 $$\propto$$；分子的两个分布分别为
+
 $$
-q(x_t \mid x_{t-1}) = \mathcal{N}(\sqrt{\alpha_t}\, x_{t-1},\ \beta_t I), \quad
-q(x_{t-1} \mid x_0) = \mathcal{N}(\sqrt{\bar\alpha_{t-1}}\, x_0,\ (1 - \bar\alpha_{t-1}) I), \quad
-q(x_t \mid x_0) = \mathcal{N}(\sqrt{\bar\alpha_t}\, x_0,\ (1 - \bar\alpha_t) I).
+q(x_t \mid x_{t-1}) = \mathcal{N}(\sqrt{\alpha_t}\, x_{t-1},\ \beta_t I), \qquad
+q(x_{t-1} \mid x_0) = \mathcal{N}(\sqrt{\bar\alpha_{t-1}}\, x_0,\ (1 - \bar\alpha_{t-1}) I).
 $$
 
-因为三个分布的协方差矩阵都是标量乘单位矩阵 $$I$$，各维坐标彼此独立，下面只需对单个坐标做配方（对向量则是把平方理解为 $$\Vert \cdot \Vert^2$$、乘积理解为内积）。高斯密度 $$\propto \exp\big(-\frac{(x - \mu)^2}{2\sigma^2}\big)$$，三者相乘除对应指数相加减，展开后按 $$x_{t-1}^2$$ 和 $$x_{t-1}$$ 合并同类项 [[3]](#ref-3)：
+因为协方差矩阵都是标量乘单位矩阵 $$I$$，各维坐标彼此独立，下面只需对单个坐标做配方（对向量则是把平方理解为 $$\Vert \cdot \Vert^2$$、乘积理解为内积）。高斯密度 $$\propto \exp\big(-\frac{(x - \mu)^2}{2\sigma^2}\big)$$，两个高斯相乘对应指数相加，展开后按 $$x_{t-1}^2$$ 和 $$x_{t-1}$$ 合并同类项 [[3]](#ref-3)：
 
 $$
 \begin{aligned}
 q(x_{t-1} \mid x_t, x_0)
-&\propto \exp\Big(-\frac{1}{2}\Big(\frac{(x_t - \sqrt{\alpha_t}\, x_{t-1})^2}{\beta_t} + \frac{(x_{t-1} - \sqrt{\bar\alpha_{t-1}}\, x_0)^2}{1 - \bar\alpha_{t-1}} - \frac{(x_t - \sqrt{\bar\alpha_t}\, x_0)^2}{1 - \bar\alpha_t}\Big)\Big) \\
-&= \exp\Big(-\frac{1}{2}\Big(\frac{x_t^2 - 2\sqrt{\alpha_t}\, x_t {\color{blue}{x_{t-1}}} + \alpha_t {\color{red}{x_{t-1}^2}}}{\beta_t} + \frac{ {\color{red}{x_{t-1}^2}} - 2\sqrt{\bar\alpha_{t-1}}\, x_0 {\color{blue}{x_{t-1}}} + \bar\alpha_{t-1} x_0^2}{1 - \bar\alpha_{t-1}} - \frac{(x_t - \sqrt{\bar\alpha_t}\, x_0)^2}{1 - \bar\alpha_t}\Big)\Big) \\
+&\propto \exp\Big(-\frac{1}{2}\Big(\frac{(x_t - \sqrt{\alpha_t}\, x_{t-1})^2}{\beta_t} + \frac{(x_{t-1} - \sqrt{\bar\alpha_{t-1}}\, x_0)^2}{1 - \bar\alpha_{t-1}}\Big)\Big) \\
+&= \exp\Big(-\frac{1}{2}\Big(\frac{x_t^2 - 2\sqrt{\alpha_t}\, x_t {\color{blue}{x_{t-1}}} + \alpha_t {\color{red}{x_{t-1}^2}}}{\beta_t} + \frac{ {\color{red}{x_{t-1}^2}} - 2\sqrt{\bar\alpha_{t-1}}\, x_0 {\color{blue}{x_{t-1}}} + \bar\alpha_{t-1} x_0^2}{1 - \bar\alpha_{t-1}}\Big)\Big) \\
 &= \exp\Big(-\frac{1}{2}\Big({\color{red}{\Big(\frac{\alpha_t}{\beta_t} + \frac{1}{1 - \bar\alpha_{t-1}}\Big)}}\, x_{t-1}^2 - {\color{blue}{\Big(\frac{2\sqrt{\alpha_t}}{\beta_t}\, x_t + \frac{2\sqrt{\bar\alpha_{t-1}}}{1 - \bar\alpha_{t-1}}\, x_0\Big)}}\, x_{t-1} + C(x_t, x_0)\Big)\Big)
 \end{aligned}
 $$
 
-其中 $$C(x_t, x_0)$$ 收集了所有与 $$x_{t-1}$$ 无关的项。指数部分是 $$x_{t-1}$$ 的二次函数，因此后验仍是高斯分布，记为 $$\mathcal{N}(x_{t-1};\ \tilde\mu_t,\ \tilde\beta_t I)$$。将它与标准高斯的指数展开式 $$\exp\big(-\frac{1}{2}\big(\frac{1}{\tilde\beta_t} x_{t-1}^2 - \frac{2\tilde\mu_t}{\tilde\beta_t} x_{t-1} + \frac{\tilde\mu_t^2}{\tilde\beta_t}\big)\big)$$ 逐项对比系数，先由二次项系数解出方差 $$\tilde\beta_t$$（中间用到 $$\alpha_t \bar\alpha_{t-1} = \bar\alpha_t$$ 和 $$\alpha_t + \beta_t = 1$$）：
+其中 $$C(x_t, x_0)$$ 收集了所有与 $$x_{t-1}$$ 无关的项。指数部分是 $$x_{t-1}$$ 的二次函数，因此后验仍是高斯分布（见[数学基础第 5.5 节配方](/deep-learning/math-foundation/#55-两个高斯相乘配方)），记为 $$\mathcal{N}(x_{t-1};\ \tilde\mu_t,\ \tilde\beta_t I)$$。将它与标准高斯的指数展开式 $$\exp\big(-\frac{1}{2}\big(\frac{1}{\tilde\beta_t} x_{t-1}^2 - \frac{2\tilde\mu_t}{\tilde\beta_t} x_{t-1} + \frac{\tilde\mu_t^2}{\tilde\beta_t}\big)\big)$$ 逐项对比系数，先由二次项系数解出方差 $$\tilde\beta_t$$（中间用到 $$\alpha_t \bar\alpha_{t-1} = \bar\alpha_t$$ 和 $$\alpha_t + \beta_t = 1$$）：
 
 $$
 \begin{aligned}
@@ -639,7 +662,13 @@ $$
 \tilde\beta_t = \color{blue}{\frac{1 - \bar\alpha_{t-1}}{1 - \bar\alpha_t}\, \beta_t} .
 $$
 
-再对比一次项系数 $$\frac{2\tilde\mu_t}{\tilde\beta_t}$$，将刚算出的 $$\tilde\beta_t$$ 代入并消去公因式，得到后验均值：
+再对比一次项系数，有
+
+$$
+\frac{2\tilde\mu_t}{\tilde\beta_t} = \frac{2\sqrt{\alpha_t}}{\beta_t}\, x_t + \frac{2\sqrt{\bar\alpha_{t-1}}}{1 - \bar\alpha_{t-1}}\, x_0.
+$$
+
+两边约去 2、同乘刚算出的 $$\tilde\beta_t$$ 并消去公因式，得到后验均值：
 
 $$
 \begin{aligned}
@@ -732,7 +761,7 @@ $$
 = \mathbb{E}_{x_0 \sim q(x_0),\ \epsilon \sim \mathcal{N}(0, I)}\Big[\frac{\beta_t^2}{2\sigma_t^2\, \alpha_t\, (1 - \bar\alpha_t)}\big\Vert \epsilon - \epsilon_\theta\big(\sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon,\ t\big)\big\Vert^2\Big] + C .
 $$
 
-DDPM 进一步发现，**去掉前面随 $$t$$ 变化的权重、并对 $$t \in \{1, \dots, T\}$$ 均匀采样**（同时把 $$t = 1$$ 的重建项合并进来），训练更简单，生成质量反而更好 [[1]](#ref-1)。这就是最终的训练目标：
+DDPM 进一步发现，**去掉前面随 $$t$$ 变化的权重**（并把 $$t = 1$$ 的重建项合并进来），训练更简单，生成质量反而更好 [[1]](#ref-1)。同时，总损失是对所有时间步求和 $$\sum_{t=1}^{T} (\cdots)$$，而对 $$t \in \{1, \dots, T\}$$ 求和正好等于 $$T$$ 倍的均匀分布期望 $$T\cdot\mathbb{E}_{t \sim \mathcal{U}\{1, T\}}[\cdots]$$；常数因子 $$T$$ 不改变最优点，因此训练每一步只需随机抽一个 $$t$$ 做蒙特卡洛估计，不必把全部 $$T$$ 步都算一遍。这就是最终的训练目标：
 
 $$
 \boxed{\ L_\text{simple} = \mathbb{E}_{t \sim \mathcal{U}\{1, T\},\ x_0 \sim q(x_0),\ \epsilon \sim \mathcal{N}(0, I)}\Big[\big\Vert \epsilon - \epsilon_\theta\big(\sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon,\ t\big)\big\Vert^2\Big]\ }
