@@ -316,13 +316,15 @@ $$\bar\alpha_t$$ 是累计乘积，从 $$\bar\alpha_1 \approx 1$$ 单调减小�
 
 ### 3.2 任意时刻的闭式解
 
-前向过程有一个重要性质：**不需要一步步迭代，可以从 $$x_0$$ 直接算出任意 $$x_t$$** [[1]](#ref-1)[[3]](#ref-3)。推导只需要高斯分布的一个性质：**独立高斯相加仍是高斯，方差相加。** 若 $$\epsilon_1, \epsilon_2 \sim \mathcal{N}(0, I)$$ 独立，则
+前向过程有一个重要性质：**不需要一步步迭代，可以从 $$x_0$$ 直接算出任意 $$x_t$$** [[1]](#ref-1)[[3]](#ref-3)。我们的目标是把 $$x_t$$ 写成只含 $$x_0$$ 和一份标准高斯噪声的表达式。
+
+推导只需要高斯分布的一个性质：**独立高斯相加仍是高斯，方差相加。** 若 $$\epsilon_1, \epsilon_2 \sim \mathcal{N}(0, I)$$ 相互独立，则
 
 $$
-a\,\epsilon_1 + b\,\epsilon_2 \sim \mathcal{N}\big(0, (a^2 + b^2) I\big),
+a\,\epsilon_1 + b\,\epsilon_2 \sim \mathcal{N}\big(0,\ (a^2 + b^2) I\big),
 $$
 
-也就是说它等价于一个噪声 $$\sqrt{a^2 + b^2}\,\epsilon$$。把单步公式反复代入：
+也就是说，它可以等价地写成一个标准高斯噪声乘以总标准差 $$\sqrt{a^2 + b^2}\,\bar\epsilon$$（其中 $$\bar\epsilon \sim \mathcal{N}(0, I)$$）。从单步公式出发，将 $$x_{t-1}$$ 的定义代入 $$x_t$$：
 
 $$
 \begin{aligned}
@@ -335,7 +337,15 @@ x_t &= \sqrt{\alpha_t}\, x_{t-1} + \sqrt{1 - \alpha_t}\, \epsilon_{t} \\
 \end{aligned}
 $$
 
-第 3 到 4 行用的就是这个性质：两个噪声项的方差之和是 $$\alpha_t(1 - \alpha_{t-1}) + (1 - \alpha_t) = 1 - \alpha_t \alpha_{t-1}$$，合并成一个噪声 $$\bar\epsilon$$。继续展开到 $$x_0$$，系数的规律不变。于是
+第 3 到第 4 行把两个独立噪声合并成一个：它们的方差之和为
+
+$$
+\alpha_t(1 - \alpha_{t-1}) + (1 - \alpha_t)
+= \alpha_t - \alpha_t \alpha_{t-1} + 1 - \alpha_t
+= 1 - \alpha_t \alpha_{t-1},
+$$
+
+因此令 $$\bar\epsilon = \dfrac{\sqrt{\alpha_t(1-\alpha_{t-1})}\,\epsilon_{t-1} + \sqrt{1-\alpha_t}\,\epsilon_t}{\sqrt{1-\alpha_t\alpha_{t-1}}} \sim \mathcal{N}(0, I)$$，即可合并为单项。按同样规律继续展开到 $$x_0$$，合并后的总噪声记为 $$\epsilon \sim \mathcal{N}(0, I)$$（它是 $$\epsilon_1, \dots, \epsilon_t$$ 的归一化线性组合，与单步噪声 $$\epsilon_t$$ 不同）。于是得到任意时刻的闭式分布：
 
 $$
 \boxed{\ q(x_t \mid x_0) = \mathcal{N}\big(x_t;\ \sqrt{\bar\alpha_t}\, x_0,\ (1 - \bar\alpha_t) I\big), \qquad x_t = \sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon\ }
@@ -413,13 +423,13 @@ print(f"闭式解：均值 {math.sqrt(abar) * x0:.3f}，方差 {1 - abar:.3f}") 
 
 **为什么 $$x_{t-1}$$ 前面要乘一个小于 1 的系数？** 我们希望 $$T$$ 步之后 $$x_T$$ 和原图无关，并且服从标准高斯 $$\mathcal{N}(0, I)$$，这样生成时才能从标准高斯出发。只有每一步都把上一步缩小一点，原图的成分 $$\sqrt{\bar\alpha_t}\, x_0$$ 才会随 $$t$$ 增大逐渐趋于 0。
 
-**为什么系数是 $$\sqrt{1 - \beta_t}$$，而不是 $$1 - \beta_t$$？** 为了让方差保持不变（variance preserving）。假设 $$x_{t-1}$$ 的方差是 1（数据归一化后近似成立），则
+**为什么系数是 $$\sqrt{1 - \beta_t}$$，而不是 $$1 - \beta_t$$？** 为了让方差保持不变（variance preserving）。因为 $$\epsilon_t$$ 与 $$x_{t-1}$$ 独立，若 $$x_{t-1}$$ 各维度的方差为 1（数据归一化后近似成立），则每一步加噪后的方差仍为
 
 $$
 \mathrm{Var}(x_t) = (1 - \beta_t)\,\mathrm{Var}(x_{t-1}) + \beta_t = 1 - \beta_t + \beta_t = 1 .
 $$
 
-每一步方差都是 1，最后 $$x_T$$ 正好是方差为 1 的标准高斯。如果去掉根号，写成 $$x_t = (1 - \beta_t)\, x_{t-1} + \sqrt{\beta_t}\, \epsilon_t$$，方差就变成 $$(1 - \beta_t)^2 + \beta_t < 1$$，每一步都在缩小。用 DDPM 的线性 schedule 实际算一下，1000 步后方差只剩约 0.50，$$x_T$$ 不再是标准高斯，和采样起点 $$\mathcal{N}(0, I)$$ 对不上。同时信号系数从 $$\sqrt{\bar\alpha_t}$$ 变成了 $$\bar\alpha_t$$：例如 $$\bar\alpha_t = 0.01$$ 时，带根号的信号系数是 0.1，不带根号只有 0.01，原图的信息消失得过快，后面大部分时间步都只剩噪声，可学习的信号很少。
+每一步方差都维持在 1，最后 $$x_T$$ 正好是方差为 1 的标准高斯（即使初始数据的方差不严格等于 1，由闭式解 $$\mathrm{Var}(x_t) = \bar\alpha_t\,\mathrm{Var}(x_0) + (1 - \bar\alpha_t)$$ 可见，随着 $$\bar\alpha_t \to 0$$，方差同样会收敛到 1）。如果去掉根号，写成 $$x_t = (1 - \beta_t)\, x_{t-1} + \sqrt{\beta_t}\, \epsilon_t$$，方差递推就变成 $$\mathrm{Var}(x_t) = (1 - \beta_t)^2\,\mathrm{Var}(x_{t-1}) + \beta_t$$：当 $$\mathrm{Var}(x_{t-1}) = 1$$ 时，第一步就降为 $$1 - \beta_1 + \beta_1^2 < 1$$，随后持续向约 $$\frac{1}{2 - \beta_t} \approx 0.5$$ 衰减。用 DDPM 的线性 schedule 实际算一下，1000 步后方差只剩约 0.505，$$x_T$$ 不再是标准高斯，和采样起点 $$\mathcal{N}(0, I)$$ 对不上。同时信号系数从 $$\sqrt{\bar\alpha_t}$$ 变成了 $$\bar\alpha_t$$：例如 $$\bar\alpha_t = 0.01$$ 时，带根号的信号系数是 0.1，不带根号只有 0.01，原图的信息消失得过快，后面大部分时间步都只剩噪声，可学习的信号很少。
 
 ### 3.5 noise schedule 的选择
 
@@ -493,29 +503,26 @@ $$
 \end{aligned}
 $$
 
-第 3 行用了 Jensen 不等式：$$\log$$ 是凹函数，所以 $$\log \mathbb{E}[X] \ge \mathbb{E}[\log X]$$。最大化 ELBO 就间接地最大化了似然。接下来把 ELBO 展开成若干项，有两种分解方式。
+第 3 行用了 Jensen 不等式：$$\log$$ 是凹函数，所以 $$\log \mathbb{E}[X] \ge \mathbb{E}[\log X]$$。这里先对单个样本 $$x_0$$ 推导下界；在整个数据集上训练时，再对 $$x_0 \sim q(x_0)$$ 取期望，最大化 $$\mathbb{E}_{q(x_0)}[\text{ELBO}]$$ 就间接地最大化了真实数据的对数似然。接下来把 ELBO 展开成若干项，先看一种最直接的拆法为什么走不通，再引出 DDPM 实际采用的第二种分解。
 
 #### 第一种分解：按前向的相邻两步
 
-把两个联合分布按马尔可夫链展开：
+最自然的想法是直接把分子和分母的联合分布按马尔可夫链展开，再把相邻时间步配对：
 
 $$
 \begin{aligned}
 \text{ELBO}
-&= \mathbb{E}_{q}\Big[\log \frac{p(x_T) \prod_{t=1}^{T} p_\theta(x_{t-1} \mid x_t)}{\prod_{t=1}^{T} q(x_t \mid x_{t-1})}\Big] \\
-&= \mathbb{E}_{q}\Big[\log \frac{p(x_T)\, p_\theta(x_0 \mid x_1) \prod_{t=1}^{T-1} p_\theta(x_t \mid x_{t+1})}{q(x_T \mid x_{T-1}) \prod_{t=1}^{T-1} q(x_t \mid x_{t-1})}\Big] \\
-&= \mathbb{E}_{q}\big[\log p_\theta(x_0 \mid x_1)\big]
- + \mathbb{E}_{q}\Big[\log \frac{p(x_T)}{q(x_T \mid x_{T-1})}\Big]
- + \sum_{t=1}^{T-1} \mathbb{E}_{q}\Big[\log \frac{p_\theta(x_t \mid x_{t+1})}{q(x_t \mid x_{t-1})}\Big] \\
-&= \underbrace{\mathbb{E}_{q(x_1 \mid x_0)}\big[\log p_\theta(x_0 \mid x_1)\big]}_{\text{重建项}}
- - \underbrace{\mathbb{E}_{q(x_{T-1} \mid x_0)}\big[\mathrm{KL}\big(q(x_T \mid x_{T-1}) \,\Vert\, p(x_T)\big)\big]}_{\text{先验匹配项}} \\
-&\quad - \sum_{t=1}^{T-1} \underbrace{\mathbb{E}_{q(x_{t-1}, x_{t+1} \mid x_0)}\big[\mathrm{KL}\big(q(x_t \mid x_{t-1}) \,\Vert\, p_\theta(x_t \mid x_{t+1})\big)\big]}_{\text{一致性项}} .
+&= \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p(x_T) \prod_{t=1}^{T} p_\theta(x_{t-1} \mid x_t)}{\prod_{t=1}^{T} q(x_t \mid x_{t-1})}\Big] \\
+&= \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p(x_T)\, p_\theta(x_0 \mid x_1) \prod_{t=1}^{T-1} p_\theta(x_t \mid x_{t+1})}{q(x_T \mid x_{T-1}) \prod_{t=1}^{T-1} q(x_t \mid x_{t-1})}\Big] \\
+&= \mathbb{E}_{q(x_{1:T} \mid x_0)}\big[\log p_\theta(x_0 \mid x_1)\big]
+ + \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p(x_T)}{q(x_T \mid x_{T-1})}\Big]
+ + \sum_{t=1}^{T-1} \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p_\theta(x_t \mid x_{t+1})}{q(x_t \mid x_{t-1})}\Big] .
 \end{aligned}
 $$
 
-第 2 行把分子分母的连乘各拆出一项，并把分子的下标从 $$t-1$$ 换成 $$t$$，使两个连乘的项一一对应。第 3 行把 $$\log$$ 的乘积拆成求和，并交换求和与期望。
+第 2 行把分子中 $$t = 1$$ 的 $$p_\theta(x_0 \mid x_1)$$ 和分母中 $$t = T$$ 的 $$q(x_T \mid x_{T-1})$$ 各拆出来，再把分子剩余连乘的下标从 $$t - 1$$ 平移成 $$t$$；第 3 行把 $$\log$$ 内的乘积拆成求和，并交换求和与期望。
 
-第 4 行把每个期望的范围从 $$q(x_{1:T} \mid x_0)$$ 缩小到真正用到的变量上。以第一项为例，$$\log p_\theta(x_0 \mid x_1)$$ 只依赖 $$x_1$$，对其他变量积分时它们的概率之和为 1，可以直接积掉（边缘化）：
+随后把每一项的期望缩小到真正用到的变量上（对其余变量边缘化积掉）。以第一项为例，$$\log p_\theta(x_0 \mid x_1)$$ 只依赖 $$x_1$$，对 $$x_{2:T}$$ 积分恒为 1：
 
 $$
 \mathbb{E}_{q(x_{1:T} \mid x_0)}\big[\log p_\theta(x_0 \mid x_1)\big]
@@ -523,35 +530,40 @@ $$
 = \mathbb{E}_{q(x_1 \mid x_0)}\big[\log p_\theta(x_0 \mid x_1)\big].
 $$
 
-其余两项同理，并把 $$\mathbb{E}\big[\log \frac{p}{q}\big]$$ 写成 $$-\mathrm{KL}(q \,\Vert\, p)$$。
+第二项只依赖 $$(x_{T-1}, x_T)$$，按 $$q(x_{T-1}, x_T \mid x_0) = q(x_{T-1} \mid x_0)\,q(x_T \mid x_{T-1})$$ 先对 $$x_T$$ 求期望，正好化成一个负 KL 散度。于是前两项可以写成
 
-这个分解很直观，但有一个实际问题：一致性项要对 $$x_{t-1}$$ 和 $$x_{t+1}$$ **两个**随机变量求期望，用蒙特卡洛估计（见[数学基础第 4.4 节](/deep-learning/math-foundation/#44-蒙特卡洛估计)）时方差很大，训练不稳定 [[4]](#ref-4)。DDPM 实际用的是下面第二种分解。
+$$
+\begin{aligned}
+\text{ELBO}
+&= \underbrace{\mathbb{E}_{q(x_1 \mid x_0)}\big[\log p_\theta(x_0 \mid x_1)\big]}_{\text{重建项}}
+ - \underbrace{\mathbb{E}_{q(x_{T-1} \mid x_0)}\big[\mathrm{KL}\big(q(x_T \mid x_{T-1}) \,\Vert\, p(x_T)\big)\big]}_{\text{先验匹配项}} \\
+&\quad + \sum_{t=1}^{T-1} \mathbb{E}_{q(x_{t-1}, x_t, x_{t+1} \mid x_0)}\Big[\log \frac{p_\theta(x_t \mid x_{t+1})}{q(x_t \mid x_{t-1})}\Big]
+\end{aligned}
+$$
+
+（其中 $$t = 1$$ 时 $$x_{t-1} = x_0$$ 已给定，该项只需对 $$q(x_1, x_2 \mid x_0)$$ 求期望）。
+
+注意最后这个求和项**不能**直接写成 $$-\mathbb{E}_{q(x_{t-1}, x_{t+1} \mid x_0)}\big[\mathrm{KL}(q(x_t \mid x_{t-1}) \,\Vert\, p_\theta(x_t \mid x_{t+1}))\big]$$：在马尔可夫链 $$x_{t-1} \to x_t \to x_{t+1}$$ 中，$$x_{t+1}$$ 由 $$x_t$$ 生成，两者在给定 $$x_{t-1}$$ 时并不条件独立，因此 $$q(x_{t-1}, x_t, x_{t+1} \mid x_0) = q(x_{t-1} \mid x_0)\,q(x_t \mid x_{t-1})\,q(x_{t+1} \mid x_t) \neq q(x_{t-1}, x_{t+1} \mid x_0)\,q(x_t \mid x_{t-1})$$。也就是说，由于分子 $$p_\theta(x_t \mid x_{t+1})$$ 和分母 $$q(x_t \mid x_{t-1})$$ 的条件方向相反，这一项既无法解析化简为两个高斯之间的 KL 散度，直接用蒙特卡洛估计（见[数学基础第 4.4 节](/deep-learning/math-foundation/#44-蒙特卡洛估计)）时又要同时采样相邻的多个随机变量，方差很大、训练不稳定 [[4]](#ref-4)。
 
 #### 第二种分解：以 $$x_0$$ 为条件
 
-关键一步是利用马尔可夫性加上 $$x_0$$ 作为条件，再用贝叶斯公式把前向的单步“翻转”过来：
+为了把求和项真正化成解析的 KL 散度，需要让分母里前向过程的单步和分子 $$p_\theta(x_{t-1} \mid x_t)$$ 保持**相同的条件方向**（由 $$x_t$$ 指向 $$x_{t-1}$$）。利用前向过程的马尔可夫性给 $$q(x_t \mid x_{t-1})$$ 补上条件 $$x_0$$，再用贝叶斯公式把它“翻转”过来：
 
 $$
 q(x_t \mid x_{t-1}) = q(x_t \mid x_{t-1}, x_0) = \frac{q(x_{t-1} \mid x_t, x_0)\; q(x_t \mid x_0)}{q(x_{t-1} \mid x_0)} .
 $$
 
-代入 ELBO 分三步 [[1]](#ref-1)[[4]](#ref-4)。
-
-**第 1 步：把 $$t = 1$$ 的项单独拆出来。** $$t = 1$$ 时上式右边的分母是 $$q(x_0 \mid x_0)$$，没有意义，所以只对 $$t \ge 2$$ 代入。先把分子分母里 $$t = 1$$ 的那一项拿出连乘：
+当 $$t = 1$$ 时右边的分母是 $$q(x_0 \mid x_0)$$，没有意义，所以我们只对 $$t \ge 2$$ 使用这个翻转公式。先把 ELBO 分子分母中 $$t = 1$$ 的项单独提出来，再对其余 $$t \ge 2$$ 的分母项代入上式：
 
 $$
+\begin{aligned}
 \text{ELBO}
-= \mathbb{E}_{q}\Big[\log \frac{p(x_T)\, p_\theta(x_0 \mid x_1) \prod_{t=2}^{T} p_\theta(x_{t-1} \mid x_t)}{q(x_1 \mid x_0) \prod_{t=2}^{T} q(x_t \mid x_{t-1})}\Big] .
+&= \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p(x_T)\, p_\theta(x_0 \mid x_1) \prod_{t=2}^{T} p_\theta(x_{t-1} \mid x_t)}{q(x_1 \mid x_0) \prod_{t=2}^{T} q(x_t \mid x_{t-1})}\Big] \\
+&= \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p(x_T)\, p_\theta(x_0 \mid x_1) \prod_{t=2}^{T} p_\theta(x_{t-1} \mid x_t)}{q(x_1 \mid x_0) \prod_{t=2}^{T} q(x_{t-1} \mid x_t, x_0) \cdot \prod_{t=2}^{T} \frac{q(x_t \mid x_0)}{q(x_{t-1} \mid x_0)}}\Big] .
+\end{aligned}
 $$
 
-**第 2 步：$$t \ge 2$$ 的项代入贝叶斯式。** 分母的连乘变成两个连乘的积：
-
-$$
-\prod_{t=2}^{T} q(x_t \mid x_{t-1})
-= \prod_{t=2}^{T} q(x_{t-1} \mid x_t, x_0) \cdot \prod_{t=2}^{T} \frac{q(x_t \mid x_0)}{q(x_{t-1} \mid x_0)} .
-$$
-
-**第 3 步：连乘相消。** 第二个连乘里，每一项的分子和下一项的分母相同，逐项抵消，只剩首尾：
+分母末尾的连乘正好是一个望远镜乘积，前一项的分子与后一项的分母逐项抵消，只剩首尾两项：
 
 $$
 \prod_{t=2}^{T} \frac{q(x_t \mid x_0)}{q(x_{t-1} \mid x_0)}
@@ -559,25 +571,24 @@ $$
 = \frac{q(x_T \mid x_0)}{q(x_1 \mid x_0)} .
 $$
 
-剩下的 $$1/q(x_1 \mid x_0)$$ 又和第 1 步拆出来的 $$q(x_1 \mid x_0)$$ 相消，于是分母只剩 $$q(x_T \mid x_0) \prod_{t=2}^{T} q(x_{t-1} \mid x_t, x_0)$$。把 $$\log$$ 的乘积拆成求和：
+剩下的 $$1 / q(x_1 \mid x_0)$$ 又恰好和前面提出来的 $$q(x_1 \mid x_0)$$ 相消，分母干净地化为 $$q(x_T \mid x_0) \prod_{t=2}^{T} q(x_{t-1} \mid x_t, x_0)$$。将 $$\log$$ 内的乘积拆成求和，再像刚才那样把各项的期望边缘化到真正涉及的变量上 [[1]](#ref-1)[[4]](#ref-4)：
 
 $$
+\begin{aligned}
 \text{ELBO}
-= \mathbb{E}_{q}\big[\log p_\theta(x_0 \mid x_1)\big]
-+ \mathbb{E}_{q}\Big[\log \frac{p(x_T)}{q(x_T \mid x_0)}\Big]
-+ \sum_{t=2}^{T} \mathbb{E}_{q}\Big[\log \frac{p_\theta(x_{t-1} \mid x_t)}{q(x_{t-1} \mid x_t, x_0)}\Big] .
-$$
-
-最后和第一种分解一样，把每个期望缩小到用到的变量上，并写成 KL。第三项用到 $$x_t$$ 和 $$x_{t-1}$$，按 $$q(x_t, x_{t-1} \mid x_0) = q(x_t \mid x_0)\, q(x_{t-1} \mid x_t, x_0)$$ 先对 $$x_{t-1}$$ 求期望，里面正好是一个 KL。得到
-
-$$
-\text{ELBO}
-= \underbrace{\mathbb{E}_{q(x_1 \mid x_0)}\big[\log p_\theta(x_0 \mid x_1)\big]}_{-L_0\text{：重建项}}
+&= \mathbb{E}_{q(x_{1:T} \mid x_0)}\big[\log p_\theta(x_0 \mid x_1)\big]
++ \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p(x_T)}{q(x_T \mid x_0)}\Big]
++ \sum_{t=2}^{T} \mathbb{E}_{q(x_{1:T} \mid x_0)}\Big[\log \frac{p_\theta(x_{t-1} \mid x_t)}{q(x_{t-1} \mid x_t, x_0)}\Big] \\
+&= \mathbb{E}_{q(x_1 \mid x_0)}\big[\log p_\theta(x_0 \mid x_1)\big]
++ \mathbb{E}_{q(x_T \mid x_0)}\Big[\log \frac{p(x_T)}{q(x_T \mid x_0)}\Big]
++ \sum_{t=2}^{T} \mathbb{E}_{q(x_t \mid x_0)}\Big[\mathbb{E}_{q(x_{t-1} \mid x_t, x_0)}\Big[\log \frac{p_\theta(x_{t-1} \mid x_t)}{q(x_{t-1} \mid x_t, x_0)}\Big]\Big] \\
+&= \underbrace{\mathbb{E}_{q(x_1 \mid x_0)}\big[\log p_\theta(x_0 \mid x_1)\big]}_{-L_0\text{：重建项}}
 - \underbrace{\mathrm{KL}\big(q(x_T \mid x_0) \,\Vert\, p(x_T)\big)}_{L_T\text{：先验匹配项}}
 - \sum_{t=2}^{T} \underbrace{\mathbb{E}_{q(x_t \mid x_0)}\Big[\mathrm{KL}\big(q(x_{t-1} \mid x_t, x_0) \,\Vert\, p_\theta(x_{t-1} \mid x_t)\big)\Big]}_{L_{t-1}\text{：去噪匹配项}} .
+\end{aligned}
 $$
 
-三项的含义：
+第 2 行中，求和项只依赖 $$(x_{t-1}, x_t)$$，按 $$q(x_{t-1}, x_t \mid x_0) = q(x_t \mid x_0)\, q(x_{t-1} \mid x_t, x_0)$$ 分解后，内层对 $$x_{t-1}$$ 的期望严格等于一个负 KL 散度。因为最大化 $$\text{ELBO}$$ 等价于最小化 $$-\text{ELBO} = L_T + \sum_{t=2}^{T} L_{t-1} + L_0$$，这就是 DDPM 论文 [[1]](#ref-1) 中的变分损失分解。三项的含义分别是：
 
 - **$$L_T$$** 比较前向过程的终点和标准高斯，两者都没有可训练参数，是常数，训练时忽略。
 - **$$L_{t-1}$$** 要求网络的反向一步 $$p_\theta(x_{t-1} \mid x_t)$$ 去逼近“已知 $$x_0$$ 时的真实反向一步” $$q(x_{t-1} \mid x_t, x_0)$$。现在每一项只对**一个**随机变量 $$x_t$$ 求期望，而 $$x_t$$ 可以用 [3.2 节](#32-任意时刻的闭式解)的闭式解一步采样。这是训练的主体。
@@ -587,7 +598,7 @@ $$q(x_{t-1} \mid x_t)$$ 无法计算，但加上条件 $$x_0$$ 后的 $$q(x_{t-1
 
 ### 4.3 后验 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差
 
-由上面的贝叶斯公式，右边三个分布都已知而且都是高斯：
+由上面的贝叶斯公式，当 $$t \ge 2$$ 时，右边三个分布都已知而且都是各向同性的高斯分布：
 
 $$
 q(x_{t-1} \mid x_t, x_0) = q(x_t \mid x_{t-1})\, \frac{q(x_{t-1} \mid x_0)}{q(x_t \mid x_0)} ,
@@ -599,7 +610,7 @@ q(x_{t-1} \mid x_0) = \mathcal{N}(\sqrt{\bar\alpha_{t-1}}\, x_0,\ (1 - \bar\alph
 q(x_t \mid x_0) = \mathcal{N}(\sqrt{\bar\alpha_t}\, x_0,\ (1 - \bar\alpha_t) I).
 $$
 
-高斯密度 $$\propto \exp\big(-\frac{(x - \mu)^2}{2\sigma^2}\big)$$，三者相乘除就是指数相加减（$$e^a e^b = e^{a+b}$$）。只保留和 $$x_{t-1}$$ 有关的项 [[3]](#ref-3)：
+因为三个分布的协方差矩阵都是标量乘单位矩阵 $$I$$，各维坐标彼此独立，下面只需对单个坐标做配方（对向量则是把平方理解为 $$\Vert \cdot \Vert^2$$、乘积理解为内积）。高斯密度 $$\propto \exp\big(-\frac{(x - \mu)^2}{2\sigma^2}\big)$$，三者相乘除对应指数相加减，展开后按 $$x_{t-1}^2$$ 和 $$x_{t-1}$$ 合并同类项 [[3]](#ref-3)：
 
 $$
 \begin{aligned}
@@ -610,39 +621,61 @@ q(x_{t-1} \mid x_t, x_0)
 \end{aligned}
 $$
 
-其中 $$C(x_t, x_0)$$ 和 $$x_{t-1}$$ 无关。这是 $$x_{t-1}$$ 的二次式，所以后验仍是高斯，记为 $$\mathcal{N}(x_{t-1};\ \tilde\mu_t,\ \tilde\beta_t I)$$。把标准形式 $$\exp\big(-\frac{1}{2}\big(\frac{1}{\tilde\beta_t} x_{t-1}^2 - \frac{2\tilde\mu_t}{\tilde\beta_t} x_{t-1} + \dots\big)\big)$$ 和上式对比系数：
-
-**方差**（对比 $$x_{t-1}^2$$ 的系数，并用 $$\alpha_t + \beta_t = 1$$）：
+其中 $$C(x_t, x_0)$$ 收集了所有与 $$x_{t-1}$$ 无关的项。指数部分是 $$x_{t-1}$$ 的二次函数，因此后验仍是高斯分布，记为 $$\mathcal{N}(x_{t-1};\ \tilde\mu_t,\ \tilde\beta_t I)$$。将它与标准高斯的指数展开式 $$\exp\big(-\frac{1}{2}\big(\frac{1}{\tilde\beta_t} x_{t-1}^2 - \frac{2\tilde\mu_t}{\tilde\beta_t} x_{t-1} + \frac{\tilde\mu_t^2}{\tilde\beta_t}\big)\big)$$ 逐项对比系数，先由二次项系数解出方差 $$\tilde\beta_t$$（中间用到 $$\alpha_t \bar\alpha_{t-1} = \bar\alpha_t$$ 和 $$\alpha_t + \beta_t = 1$$）：
 
 $$
-\tilde\beta_t = 1 \Big/ \Big(\frac{\alpha_t}{\beta_t} + \frac{1}{1 - \bar\alpha_{t-1}}\Big)
-= \frac{\beta_t (1 - \bar\alpha_{t-1})}{\alpha_t - \bar\alpha_t + \beta_t}
-= \color{blue}{\frac{1 - \bar\alpha_{t-1}}{1 - \bar\alpha_t}\, \beta_t} .
+\begin{aligned}
+\frac{1}{\tilde\beta_t}
+&= \frac{\alpha_t}{\beta_t} + \frac{1}{1 - \bar\alpha_{t-1}} \\
+&= \frac{\alpha_t(1 - \bar\alpha_{t-1}) + \beta_t}{\beta_t(1 - \bar\alpha_{t-1})} \\
+&= \frac{\alpha_t - \bar\alpha_t + \beta_t}{\beta_t(1 - \bar\alpha_{t-1})}
+= \frac{1 - \bar\alpha_t}{\beta_t(1 - \bar\alpha_{t-1})},
+\end{aligned}
 $$
 
-**均值**（对比 $$x_{t-1}$$ 的系数）：
+取倒数即得后验方差：
+
+$$
+\tilde\beta_t = \color{blue}{\frac{1 - \bar\alpha_{t-1}}{1 - \bar\alpha_t}\, \beta_t} .
+$$
+
+再对比一次项系数 $$\frac{2\tilde\mu_t}{\tilde\beta_t}$$，将刚算出的 $$\tilde\beta_t$$ 代入并消去公因式，得到后验均值：
 
 $$
 \begin{aligned}
 \tilde\mu_t(x_t, x_0)
 &= \Big(\frac{\sqrt{\alpha_t}}{\beta_t}\, x_t + \frac{\sqrt{\bar\alpha_{t-1}}}{1 - \bar\alpha_{t-1}}\, x_0\Big)\, \tilde\beta_t \\
+&= \frac{\sqrt{\alpha_t}}{\beta_t}\cdot\frac{1 - \bar\alpha_{t-1}}{1 - \bar\alpha_t}\,\beta_t\, x_t
+ + \frac{\sqrt{\bar\alpha_{t-1}}}{1 - \bar\alpha_{t-1}}\cdot\frac{1 - \bar\alpha_{t-1}}{1 - \bar\alpha_t}\,\beta_t\, x_0 \\
 &= \frac{\sqrt{\alpha_t}\,(1 - \bar\alpha_{t-1})}{1 - \bar\alpha_t}\, x_t + \frac{\sqrt{\bar\alpha_{t-1}}\, \beta_t}{1 - \bar\alpha_t}\, x_0 .
 \end{aligned}
 $$
 
-均值是 $$x_t$$ 和 $$x_0$$ 的加权组合。再用 [3.2 节](#32-任意时刻的闭式解)的闭式解把 $$x_0$$ 用 $$x_t$$ 和噪声表示：
+均值是 $$x_t$$ 和 $$x_0$$ 的线性组合。但采样时我们并不知道 $$x_0$$，为了把 $$\tilde\mu_t$$ 改写成只依赖 $$x_t$$ 和加噪所用噪声 $$\epsilon$$ 的形式，利用 [3.2 节](#32-任意时刻的闭式解)的闭式解反解出 $$x_0$$：
 
 $$
 x_0 = \frac{1}{\sqrt{\bar\alpha_t}}\big(x_t - \sqrt{1 - \bar\alpha_t}\, \epsilon\big),
 $$
 
-代入后化简得到
+将其代入上式，并利用 $$\frac{\sqrt{\bar\alpha_{t-1}}}{\sqrt{\bar\alpha_t}} = \frac{1}{\sqrt{\alpha_t}}$$ 与 $$\alpha_t(1 - \bar\alpha_{t-1}) + \beta_t = 1 - \bar\alpha_t$$ 合并 $$x_t$$ 的系数：
 
 $$
-\tilde\mu_t = \color{red}{\frac{1}{\sqrt{\alpha_t}}\Big(x_t - \frac{\beta_t}{\sqrt{1 - \bar\alpha_t}}\, \epsilon\Big)} .
+\begin{aligned}
+\tilde\mu_t
+&= \frac{\sqrt{\alpha_t}\,(1 - \bar\alpha_{t-1})}{1 - \bar\alpha_t}\, x_t
+ + \frac{\sqrt{\bar\alpha_{t-1}}\, \beta_t}{1 - \bar\alpha_t}\cdot \frac{1}{\sqrt{\bar\alpha_t}}\big(x_t - \sqrt{1 - \bar\alpha_t}\, \epsilon\big) \\
+&= \frac{\sqrt{\alpha_t}\,(1 - \bar\alpha_{t-1})}{1 - \bar\alpha_t}\, x_t
+ + \frac{\beta_t}{\sqrt{\alpha_t}\,(1 - \bar\alpha_t)}\, x_t
+ - \frac{\beta_t}{\sqrt{\alpha_t}\sqrt{1 - \bar\alpha_t}}\, \epsilon \\
+&= \frac{\alpha_t(1 - \bar\alpha_{t-1}) + \beta_t}{\sqrt{\alpha_t}\,(1 - \bar\alpha_t)}\, x_t
+ - \frac{\beta_t}{\sqrt{\alpha_t}\sqrt{1 - \bar\alpha_t}}\, \epsilon \\
+&= \frac{1 - \bar\alpha_t}{\sqrt{\alpha_t}\,(1 - \bar\alpha_t)}\, x_t
+ - \frac{\beta_t}{\sqrt{\alpha_t}\sqrt{1 - \bar\alpha_t}}\, \epsilon \\
+&= \color{red}{\frac{1}{\sqrt{\alpha_t}}\Big(x_t - \frac{\beta_t}{\sqrt{1 - \bar\alpha_t}}\, \epsilon\Big)} .
+\end{aligned}
 $$
 
-这里的 $$\epsilon$$ 就是从 $$x_0$$ 加噪得到 $$x_t$$ 时用的那个噪声。
+这里的 $$\epsilon$$ 就是从 $$x_0$$ 加噪得到 $$x_t$$ 时用的那个合并噪声。
 
 <div class="note-callout" markdown="1">
 **后验小结**
@@ -660,39 +693,79 @@ $$
 
 ### 4.4 从 KL 到“预测噪声”
 
-$$L_{t-1}$$ 是两个高斯之间的 KL。DDPM 把反向过程的方差固定为常数 $$\Sigma_\theta = \sigma_t^2 I$$（不学习）。后验的方差 $$\tilde\beta_t$$ 也是常数，两边方差都固定。两个高斯之间的 KL 有闭式解；当两边的方差相同时，它和两个均值之差的平方成正比：
+$$L_{t-1}$$ 是两个各向同性高斯分布之间的 KL 散度。DDPM 把反向过程的方差固定为与时间步相关的常数 $$\Sigma_\theta(x_t, t) = \sigma_t^2 I$$（不参与学习），而后验的方差 $$\tilde\beta_t$$ 也是已知常数。两个 $$d$$ 维各向同性高斯之间的 KL 散度有闭式解：
 
 $$
-\mathrm{KL}\big(\mathcal{N}(\mu_1, \sigma^2 I) \,\Vert\, \mathcal{N}(\mu_2, \sigma^2 I)\big) = \frac{\Vert \mu_1 - \mu_2 \Vert^2}{2\sigma^2} .
+\mathrm{KL}\big(\mathcal{N}(\mu_1, \sigma_1^2 I) \,\Vert\, \mathcal{N}(\mu_2, \sigma_2^2 I)\big)
+= \frac{1}{2\sigma_2^2}\Vert \mu_1 - \mu_2 \Vert^2
++ \frac{d}{2}\Big(\frac{\sigma_1^2}{\sigma_2^2} - 1 + \log\frac{\sigma_2^2}{\sigma_1^2}\Big).
 $$
 
-两边方差不同但都固定时，KL 是均值差的平方乘一个系数、再加一个常数。所以 KL 中和参数有关的只剩均值之差 [[1]](#ref-1)：
+注意均值差前面的系数只取决于第二个分布的方差 $$\sigma_2^2$$，而后面与方差比值有关的项不含可训练参数 $$\theta$$（当 $$\sigma_1 = \sigma_2$$ 时该项为 0）。将其代入 $$L_{t-1}$$，并在整个数据分布 $$x_0 \sim q(x_0)$$ 上取期望，与 $$\theta$$ 无关的项合并进常数 $$C$$ [[1]](#ref-1)：
 
 $$
-L_{t-1} = \mathbb{E}_{q}\Big[\frac{1}{2\sigma_t^2}\big\Vert \tilde\mu_t(x_t, x_0) - \mu_\theta(x_t, t)\big\Vert^2\Big] + C .
+\mathbb{E}_{q(x_0)}[L_{t-1}]
+= \mathbb{E}_{q(x_0),\, q(x_t \mid x_0)}\Big[\frac{1}{2\sigma_t^2}\big\Vert \tilde\mu_t(x_t, x_0) - \mu_\theta(x_t, t)\big\Vert^2\Big] + C .
 $$
 
-网络可以直接输出 $$\mu_\theta$$，但 [4.3 节](#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差)已经说明真实均值的形式是 $$\frac{1}{\sqrt{\alpha_t}}\big(x_t - \frac{\beta_t}{\sqrt{1 - \bar\alpha_t}}\, \epsilon\big)$$，其中 $$x_t$$ 是网络的输入、已知，唯一未知的是噪声 $$\epsilon$$。所以让网络 $$\epsilon_\theta(x_t, t)$$ 预测噪声，再按同样的形式组装均值：
+网络可以直接输出 $$\mu_\theta$$，但 [4.3 节](#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差)已经表明真实后验均值可以写成 $$\frac{1}{\sqrt{\alpha_t}}\big(x_t - \frac{\beta_t}{\sqrt{1 - \bar\alpha_t}}\, \epsilon\big)$$，其中 $$x_t$$ 是网络的已知输入，唯一未知的量只有噪声 $$\epsilon$$。因此让网络 $$\epsilon_\theta(x_t, t)$$ 直接预测噪声，再按完全相同的形式构造均值：
 
 $$
 \mu_\theta(x_t, t) = \frac{1}{\sqrt{\alpha_t}}\Big(x_t - \frac{\beta_t}{\sqrt{1 - \bar\alpha_t}}\, \epsilon_\theta(x_t, t)\Big).
 $$
 
-代入后 $$x_t$$ 相消，均值之差只剩噪声之差：
+将 $$\tilde\mu_t$$ 与 $$\mu_\theta$$ 相减，其中的 $$x_t$$ 项正好抵消：
 
 $$
-L_{t-1} = \mathbb{E}_{x_0, \epsilon}\Big[\frac{\beta_t^2}{2\sigma_t^2\, \alpha_t\, (1 - \bar\alpha_t)}\big\Vert \epsilon - \epsilon_\theta\big(\sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon,\ t\big)\big\Vert^2\Big] + C .
+\begin{aligned}
+\tilde\mu_t(x_t, x_0) - \mu_\theta(x_t, t)
+&= \frac{1}{\sqrt{\alpha_t}}\Big(x_t - \frac{\beta_t}{\sqrt{1 - \bar\alpha_t}}\, \epsilon\Big)
+ - \frac{1}{\sqrt{\alpha_t}}\Big(x_t - \frac{\beta_t}{\sqrt{1 - \bar\alpha_t}}\, \epsilon_\theta(x_t, t)\Big) \\
+&= -\frac{\beta_t}{\sqrt{\alpha_t}\sqrt{1 - \bar\alpha_t}}\big(\epsilon - \epsilon_\theta(x_t, t)\big).
+\end{aligned}
 $$
 
-DDPM 进一步发现，**去掉前面随 $$t$$ 变化的权重、并对 $$t$$ 均匀采样**，训练更简单，生成质量反而更好 [[1]](#ref-1)。这就是最终的训练目标：
+取平方范数并除以 $$2\sigma_t^2$$，同时利用重参数化 $$x_t = \sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon$$（$$\epsilon \sim \mathcal{N}(0, I)$$）把对 $$q(x_t \mid x_0)$$ 的期望改写为对 $$\epsilon$$ 的期望：
 
 $$
-\boxed{\ L_\text{simple} = \mathbb{E}_{t \sim \mathcal{U}\{1, T\},\ x_0,\ \epsilon \sim \mathcal{N}(0, I)}\Big[\big\Vert \epsilon - \epsilon_\theta\big(\sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon,\ t\big)\big\Vert^2\Big]\ }
+\mathbb{E}_{q(x_0)}[L_{t-1}]
+= \mathbb{E}_{x_0 \sim q(x_0),\ \epsilon \sim \mathcal{N}(0, I)}\Big[\frac{\beta_t^2}{2\sigma_t^2\, \alpha_t\, (1 - \bar\alpha_t)}\big\Vert \epsilon - \epsilon_\theta\big(\sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon,\ t\big)\big\Vert^2\Big] + C .
 $$
 
-也就是**加噪时用的真实噪声和网络预测的噪声之间的均方误差**。注意它是差的平方（MSE），不是差本身。去掉权重相当于给噪声较大的时间步更多权重，让网络把精力放在更难的去噪任务上。
+DDPM 进一步发现，**去掉前面随 $$t$$ 变化的权重、并对 $$t \in \{1, \dots, T\}$$ 均匀采样**（同时把 $$t = 1$$ 的重建项合并进来），训练更简单，生成质量反而更好 [[1]](#ref-1)。这就是最终的训练目标：
+
+$$
+\boxed{\ L_\text{simple} = \mathbb{E}_{t \sim \mathcal{U}\{1, T\},\ x_0 \sim q(x_0),\ \epsilon \sim \mathcal{N}(0, I)}\Big[\big\Vert \epsilon - \epsilon_\theta\big(\sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon,\ t\big)\big\Vert^2\Big]\ }
+$$
+
+也就是**加噪时用的真实噪声和网络预测的噪声之间的均方误差**。注意它是差的平方（MSE），不是差本身。去掉随 $$t$$ 变化的权重相当于降低极小 $$t$$（几乎没有噪声、任务简单）的比重，相对加大噪声较大、更难的时间步的比重，让网络把容量集中在决定图像全局结构的去噪任务上。
+
+<details class="callout" markdown="1">
+<summary markdown="span">补充：ELBO 里的权重 $$w_t = \frac{\beta_t^2}{2\sigma_t^2\alpha_t(1-\bar\alpha_t)}$$ 在不同时间步相差多大？</summary>
+
+取 $$\sigma_t^2 = \beta_t$$，权重化简为 $$w_t = \dfrac{\beta_t}{2\alpha_t(1 - \bar\alpha_t)}$$。在 DDPM 的线性 schedule（$$\beta_t: 10^{-4} \to 0.02,\ T = 1000$$）下：
+
+- $$t = 1$$ 时，$$1 - \bar\alpha_1 = \beta_1$$，$$w_1 = \dfrac{1}{2\alpha_1} \approx 0.500$$；
+- $$t = 10$$ 时，$$w_{10} \approx 0.074$$；
+- $$t = 100$$ 时，$$w_{100} \approx 0.010$$；
+- $$t = 500$$ 时，$$w_{500} \approx 0.0055$$；
+- $$t = 1000$$ 时，$$w_{1000} \approx 0.010$$。
+
+原始 ELBO 给 $$t = 1$$ 的权重几乎是 $$t = 500$$ 的 **90 倍**。极小 $$t$$ 对应肉眼几乎不可察觉的微弱噪声，模型花大量梯度去拟合这些像素级微调反而会牺牲中后期的结构生成质量，因此去掉 $$w_t$$ 后样本视觉质量明显更好。
+
+</details>
 
 关于方差 $$\sigma_t^2$$ 的取值，DDPM 试了 $$\sigma_t^2 = \beta_t$$ 和 $$\sigma_t^2 = \tilde\beta_t$$ 两种，结果相近 [[1]](#ref-1)。论文 3.2 节指出，前者在 $$x_0 \sim \mathcal{N}(0, I)$$ 时最优，后者在 $$x_0$$ 固定为一个点时最优，真实数据介于两者之间。Improved DDPM [[7]](#ref-7) 后来让网络学习在两者之间插值。
+
+<details class="callout" markdown="1">
+<summary markdown="span">补充：为什么 $$\sigma_t^2 = \beta_t$$ 和 $$\sigma_t^2 = \tilde\beta_t$$ 恰好是反向方差的两个极端？</summary>
+
+- **下界 $$\tilde\beta_t$$（数据退化为单个确定点）**：如果整个数据分布集中在某一个固定样本 $$x_0$$ 上，那么知道 $$x_0$$ 并不提供额外信息，真实的反向分布就等于条件后验 $$q(x_{t-1} \mid x_t) = q(x_{t-1} \mid x_t, x_0)$$，其方差严格为 $$\tilde\beta_t = \frac{1 - \bar\alpha_{t-1}}{1 - \bar\alpha_t}\,\beta_t$$（特别地，$$t = 1$$ 时 $$\bar\alpha_0 = 1$$，$$\tilde\beta_1 = 0$$，与采样最后一步不加噪声吻合）。
+- **上界 $$\beta_t$$（数据本身是标准高斯）**：如果 $$x_0 \sim \mathcal{N}(0, I)$$，由方差保持性质，每一步都有 $$x_{t-1} \sim \mathcal{N}(0, I)$$ 且 $$x_t = \sqrt{\alpha_t}\,x_{t-1} + \sqrt{\beta_t}\,\epsilon_t \sim \mathcal{N}(0, I)$$，两者联合高斯且协方差为 $$\sqrt{\alpha_t}\,I$$。由联合高斯的条件分布公式，$$q(x_{t-1} \mid x_t) = \mathcal{N}(\sqrt{\alpha_t}\,x_t,\ (1 - \alpha_t)I) = \mathcal{N}(\sqrt{\alpha_t}\,x_t,\ \beta_t I)$$，方差严格为 $$\beta_t$$。
+
+由于 $$\tilde\beta_t < \beta_t$$（对所有 $$t \ge 1$$），真实图像分布的反向单步方差通常落在这两者之间。
+
+</details>
 
 除了预测噪声 $$\epsilon$$，网络也可以预测 $$x_0$$ 或速度 $$v = \sqrt{\bar\alpha_t}\, \epsilon - \sqrt{1 - \bar\alpha_t}\, x_0$$，三者可以互相换算，见 [DDPM 从零实现第 11 节](/deep-learning/ddpm-from-scratch/#11-网络到底该预测什么εx-还是-v)。
 
@@ -800,6 +873,17 @@ radius = samples.norm(dim=1)
 print(f"final loss {loss.item():.3f}, "
       f"sample radius mean {radius.mean():.3f}, std {radius.std():.3f}")
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- `betas` / `alphas` / `alpha_bars`：预计算整条前向 schedule，数组下标 `i`（`0..T-1`）对应公式中的时间步 $$t = i + 1$$。
+- `ab = alpha_bars[t].unsqueeze(1)` 与 `x_t = ab.sqrt() * x0 + (1 - ab).sqrt() * eps`：直接实现 [3.2 节](#32-任意时刻的闭式解)的前向闭式解 $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1 - \bar\alpha_t}\,\epsilon$$，`unsqueeze(1)` 把形状从 `(B,)` 扩成 `(B, 1)` 以便与 `(B, 2)` 的坐标按 batch 广播。
+- `loss = ((eps - model(x_t, t)) ** 2).mean()`：对应简化损失 $$L_\text{simple}$$，对 batch 和坐标维度取均方误差。
+- `mean = (x - betas[i] / (1 - alpha_bars[i]).sqrt() * eps_hat) / alphas[i].sqrt()`：对应 [4.4 节](#44-从-kl-到预测噪声)的反向均值 $$\mu_\theta(x_t, t) = \frac{1}{\sqrt{\alpha_t}}\big(x_t - \frac{\beta_t}{\sqrt{1 - \bar\alpha_t}}\,\epsilon_\theta(x_t, t)\big)$$。
+- `z = torch.randn_like(x) if i > 0 else torch.zeros_like(x)` 与 `x = mean + betas[i].sqrt() * z`：对应采样步骤 $$x_{t-1} = \mu_\theta + \sigma_t z$$（这里取 $$\sigma_t^2 = \beta_t$$，需开根号得到标准差 $$\sqrt{\beta_t}$$；`i == 0` 即公式的 $$t = 1$$，不再叠加随机噪声）。
+
+</details>
 
 真实数据的半径恒为 1。训练后采样点的平均半径接近 1（一次运行的结果：平均半径 0.999，标准差 0.031），说明模型从纯噪声中还原出了圆环分布。
 

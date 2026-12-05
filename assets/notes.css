@@ -296,6 +296,181 @@ a {
   word-break: normal;
 }
 
+.note-article pre.has-linenos {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+}
+
+.note-article pre.has-linenos > .note-code-linenos {
+  flex: 0 0 auto;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 2.6em;
+  padding: 0 12px 0 14px;
+  margin-right: 14px;
+  border-right: 1px solid color-mix(in srgb, var(--note-code-block-text) 16%, transparent);
+  background: var(--note-code-block-bg);
+  color: color-mix(in srgb, var(--note-code-block-text) 42%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 14px;
+  line-height: 1.55;
+  text-align: right;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.note-article pre.has-linenos > code {
+  flex: 1 0 auto;
+}
+
+.note-article details.code-explain {
+  margin: -10px 0 18px;
+  border: 1px solid var(--note-border);
+  border-radius: 8px;
+  background: var(--note-soft);
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.note-article details.code-explain > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  color: var(--note-muted);
+  font-size: 13.5px;
+  font-weight: 550;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: color 140ms ease;
+}
+
+.note-article details.code-explain > summary::-webkit-details-marker {
+  display: none;
+}
+
+.note-article details.code-explain > summary::before {
+  content: "▸";
+  display: inline-block;
+  font-size: 12px;
+  transition: transform 140ms ease;
+}
+
+.note-article details.code-explain[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.note-article details.code-explain > summary:hover {
+  color: var(--note-accent);
+}
+
+.note-article details.code-explain[open] > summary {
+  border-bottom: 1px solid var(--note-border);
+}
+
+.note-article details.code-explain > :not(summary) {
+  margin-left: 14px;
+  margin-right: 14px;
+}
+
+.note-article details.code-explain > ul,
+.note-article details.code-explain > ol {
+  margin-top: 10px;
+  margin-bottom: 12px;
+  padding-left: 20px;
+}
+
+.note-article details.code-explain > p {
+  margin-top: 10px;
+  margin-bottom: 10px;
+}
+
+.note-article details.code-explain li {
+  margin-bottom: 6px;
+}
+
+.note-article details.code-explain li:last-child {
+  margin-bottom: 0;
+}
+
+/* Foldable Callout (Notion / Obsidian style, collapsed by default) */
+.note-article details.callout {
+  margin: 14px 0 18px;
+  border: 1px solid color-mix(in srgb, var(--note-accent) 22%, var(--note-border));
+  border-left: 4px solid var(--note-accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--note-accent) 6%, var(--note-paper));
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.note-article details.callout > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  color: var(--note-text);
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.note-article details.callout > summary::-webkit-details-marker {
+  display: none;
+}
+
+.note-article details.callout > summary::before {
+  content: "▸";
+  flex: 0 0 auto;
+  color: var(--note-accent);
+  font-size: 13px;
+  transition: transform 140ms ease;
+}
+
+.note-article details.callout[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.note-article details.callout > summary:hover {
+  color: var(--note-accent);
+}
+
+.note-article details.callout[open] > summary {
+  border-bottom: 1px solid color-mix(in srgb, var(--note-accent) 18%, var(--note-border));
+}
+
+.note-article details.callout > :not(summary) {
+  margin-left: 16px;
+  margin-right: 16px;
+}
+
+.note-article details.callout > p:first-of-type {
+  margin-top: 12px;
+}
+
+.note-article details.callout > p:last-child,
+.note-article details.callout > ul:last-child,
+.note-article details.callout > ol:last-child {
+  margin-bottom: 14px;
+}
+
+.note-article details.callout > ul,
+.note-article details.callout > ol {
+  padding-left: 20px;
+}
+
+.note-article details.callout li {
+  margin-bottom: 6px;
+}
+
 .note-article .highlighter-rouge,
 .note-article .highlight {
   max-width: 100%;

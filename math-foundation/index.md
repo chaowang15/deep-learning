@@ -244,6 +244,48 @@ $$
 \mathbb{E}[f(X)] = \int f(x)\,p(x)\,dx.
 $$
 
+<details class="callout" markdown="1">
+<summary markdown="span">深入一问：为什么 $$\mathbb{E}[f(X)]$$ 里用的是 $$X$$ 的分布 $$p(x)$$，而不是 $$f(X)$$ 的分布？（LOTUS）</summary>
+
+按期望的严格定义，令新随机变量 $$Y = f(X)$$，把 $$X$$ 和 $$Y$$ 的分布分别记作 $$p_X(x)$$ 与 $$p_Y(y)$$，本应先求出 $$Y$$ 自己的分布 $$p_Y(y)$$，再计算 $$\mathbb{E}[Y] = \int y\,p_Y(y)\,dy$$。可以直接改写为 $$\int f(x)\,p_X(x)\,dx$$，其实不是定义，而是一条定理——**无意识统计学家法则（LOTUS, Law of the Unconscious Statistician）**。它成立的原因分两种情况看非常直白：
+
+- **离散情况（乘法分配律）**：设 $$X \in \{-1, 0, 1\}$$，概率分别为 $$0.3, 0.2, 0.5$$，令 $$Y = f(X) = X^2$$。注意 $$Y$$ 和 $$X$$ 的分布并不相同（$$P(Y=1) = P(X=-1) + P(X=1) = 0.8$$），但把括号拆开两者严格相等：
+
+  $$
+  \mathbb{E}[Y] = 0 \cdot 0.2 + 1 \cdot (0.3 + 0.5) = 0^2 \cdot 0.2 + (-1)^2 \cdot 0.3 + 1^2 \cdot 0.5 = \sum_x f(x)\,P(X = x).
+  $$
+
+  用 $$p_Y(y)$$ 是先把产出相同 $$y$$ 的 $$x$$ 合并同类项，用 $$p_X(x)$$ 是逐个 $$x$$ 分别加权再求和。
+
+- **连续情况（概率质量守恒）**：设 $$y = f(x)$$ 单调可微。变量变换后密度会因区间伸缩而改变，$$p_Y(y) = p_X(x)\left\lvert\frac{dx}{dy}\right\rvert \neq p_X(x)$$，但微元上的概率质量守恒（$$p_Y(y)\,dy = p_X(x)\,dx$$）。代入定义并换元 $$dy = \left\lvert\frac{dy}{dx}\right\rvert dx$$，伸缩因子恰好抵消：
+
+  $$
+  \mathbb{E}[Y] = \int y\,\underbrace{p_X(x)\left\lvert\frac{dx}{dy}\right\rvert}_{p_Y(y)}\,\underbrace{\left\lvert\frac{dy}{dx}\right\rvert dx}_{dy} = \int f(x)\,p_X(x)\,dx.
+  $$
+
+  （若 $$f$$ 非单调，切成若干单调区间分别抵消再相加，结论同样成立。）
+
+**在深度学习里的意义**：当 $$f$$ 是神经网络时，输出 $$Y = f(X)$$ 的解析分布 $$p_Y(y)$$ 根本无法写出；借助 LOTUS，只需从已知的简单输入分布 $$p_X(x)$$ 采样，用样本平均 $$\frac{1}{N}\sum f(x_i)$$ 即可无偏估计 $$\mathbb{E}[f(X)]$$。
+
+</details>
+
+**多变量的联合期望。** 当表达式同时依赖一对随机变量 $$(X, Y)$$（服从[第 3.2 节](#32-联合边缘和条件分布)的联合分布 $$p(x, y)$$）时，在期望符号右下角标出两个变量，表示按联合分布做二重积分：
+
+$$
+\mathbb{E}_{X, Y}[h(X, Y)] = \iint h(x, y)\,p(x, y)\,dx\,dy.
+$$
+
+一个常用推论是：**如果括号里的函数其实只依赖其中一个变量**（例如只含 $$Y$$、不含 $$X$$ 的 $$f(Y)$$），把不含 $$x$$ 的部分提到外层，内层由边缘化公式（[式 (2)](#eq-2)）把 $$x$$ 积掉，联合期望就会自动退化为单变量期望：
+
+$$
+\begin{aligned}
+\mathbb{E}_{X, Y}[f(Y)]
+&= \iint f(y)\,p(x, y)\,dx\,dy \\
+&= \int f(y)\,\underbrace{\left[\int p(x, y)\,dx\right]}_{p(y)}\,dy \\
+&= \int f(y)\,p(y)\,dy = \mathbb{E}_Y[f(Y)].
+\end{aligned}
+$$
+
 **期望是线性的**，对任意的 $$X, Y$$ 都成立，不需要独立：
 
 <span id="eq-5"></span>
@@ -318,6 +360,19 @@ $$
 \mathbb{E}[Ax + b] = A\mu + b, \qquad \operatorname{Cov}(Ax + b) = A\,\operatorname{Cov}(x)\,A^\top. \tag{8}
 $$
 
+推导只需把 $$y = Ax + b$$ 代入协方差定义（平移项 $$b$$ 在减去均值 $$A\mu + b$$ 时抵消），再利用期望线性性把常数矩阵 $$A, A^\top$$ 提到期望外面：
+
+$$
+\begin{aligned}
+\operatorname{Cov}(Ax + b)
+&= \mathbb{E}\big[(Ax - A\mu)(Ax - A\mu)^\top\big] \\
+&= \mathbb{E}\big[A(x - \mu)(x - \mu)^\top A^\top\big]
+= A\,\operatorname{Cov}(x)\,A^\top.
+\end{aligned}
+$$
+
+#### 代码验证：相关变量的方差与协方差
+
 ```python
 import torch
 x = torch.randn(2_000_000)
@@ -327,41 +382,218 @@ print((x + y).var(), x.var() + y.var() + 2 * cov)   # 两者相等，约 2.89
 print(x.var() + y.var())                            # 约 1.89，漏掉协方差项就错了
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2–3 行**：`2_000_000` 是 Python 的数字千分位写法，等价于整数 `2000000`（大样本用于压低随机波动）。这里 $$x \sim \mathcal{N}(0, 1)$$，$$y = 0.5x + 0.8\epsilon$$（$$\epsilon \sim \mathcal{N}(0, 1)$$ 独立于 $$x$$），理论值为 $$\operatorname{Var}(x) = 1$$、$$\operatorname{Var}(y) = 0.5^2 + 0.8^2 = 0.89$$、$$\operatorname{Cov}(x, y) = 0.5\,\operatorname{Var}(x) = 0.5$$。
+- **第 4 行**：`torch.stack([x, y])` 拼成 $$2 \times N$$ 矩阵（`torch.cov` 约定**每行一个变量、每列一个样本**；若输入为 $$N \times d$$ 需先转置为 `.T`），`torch.cov(...)` 返回 $$2 \times 2$$ 样本协方差矩阵（默认无偏估计，分母 $$N-1$$）：
+
+  $$
+  \begin{pmatrix}
+  \operatorname{Var}(x) & \operatorname{Cov}(x, y) \\
+  \operatorname{Cov}(y, x) & \operatorname{Var}(y)
+  \end{pmatrix}
+  \approx
+  \begin{pmatrix}
+  1.00 & 0.50 \\
+  0.50 & 0.89
+  \end{pmatrix}
+  $$
+
+  再通过 `[0, 1]` 取出右上角的 $$\operatorname{Cov}(x, y) \approx 0.50$$。
+- **第 5–6 行**：验证 $$\operatorname{Var}(x + y) = \operatorname{Var}(x) + \operatorname{Var}(y) + 2\operatorname{Cov}(x, y) = 1 + 0.89 + 2 \times 0.5 = 2.89$$；若漏掉协方差项只剩 $$1.89$$。
+
+</details>
+
 ### 4.3 条件期望
 
-条件期望是“已知 $$Y = y$$ 时 $$X$$ 的平均值”。它的结果随 $$y$$ 而变，所以是 $$y$$ 的函数：
+条件期望是“已知 $$Y = y$$ 时 $$X$$ 的平均值”。当 $$y$$ 取某个具体数值时，它是一个确定的数；结果随 $$y$$ 而变，所以是 $$y$$ 的函数：
 
 $$
 \mathbb{E}[X \mid Y = y] = \int x\,p(x \mid y)\,dx.
 $$
 
+如果不把 $$Y$$ 固定为某个具体值，而是保留为随机变量，记作 $$\mathbb{E}[X \mid Y]$$，它本身就成了一个**随 $$Y$$ 变化的随机变量**（等价于按 $$Y$$ 分组后，每组各自的组内均值）。
+
 两条性质在后文反复使用。
 
-**（1）全期望公式**（tower property）：先在条件下求平均，再对条件求平均，等于直接求平均：
+**（1）全期望公式**（tower property）：先在条件下求平均，再对条件求平均，等于直接求总体平均（当多个期望嵌套时，在 $$\mathbb{E}$$ 的右下角标出所针对的变量以区分内外层）：
 
 $$
-\mathbb{E}\big[\mathbb{E}[X \mid Y]\big] = \mathbb{E}[X].
+\mathbb{E}_Y\big[\mathbb{E}_{X \mid Y}[X \mid Y]\big] = \mathbb{E}_X[X].
 $$
 
-**（2）条件期望是 MSE 意义下的最优预测。** 用 $$Y$$ 的任意函数 $$g(Y)$$ 去预测 $$X$$，均方误差可以分解为两项：
+在深度学习论文中，也常把所依据的分布直接写在下标里，语义完全等价：
+
+$$
+\mathbb{E}_{y \sim p(y)}\big[\mathbb{E}_{x \sim p(x \mid y)}[x]\big] = \mathbb{E}_{x \sim p(x)}[x].
+$$
+
+直觉上就是“按条件分组求均值，再按各组概率加权汇总等于总体均值”。用积分展开，内层按 $$p(x \mid y)$$ 对 $$x$$ 积分、外层按 $$p(y)$$ 对 $$y$$ 积分，两者相乘拼回联合分布 $$p(x, y)$$ 后把 $$y$$ 边缘化消掉即可：
+
+$$
+\begin{aligned}
+\mathbb{E}_Y\big[\mathbb{E}_{X \mid Y}[X \mid Y]\big]
+&= \int \mathbb{E}[X \mid Y = y]\,p(y)\,dy \\
+&= \iint x\,p(x \mid y)\,p(y)\,dx\,dy \\
+&= \iint x\,p(x, y)\,dx\,dy \\
+&= \int x\,p(x)\,dx
+= \mathbb{E}_X[X].
+\end{aligned}
+$$
+
+<details class="callout" markdown="1">
+<summary markdown="span">直觉例子：用“全校身高”理解条件期望与全期望公式</summary>
+
+设 $$X$$ 是从一所高中随机抽一名学生的身高，$$Y \in \{\text{高一}, \text{高二}, \text{高三}\}$$ 是该生所在年级。假设三个年级人数占比分别为 $$0.4, 0.3, 0.3$$，各年级平均身高分别为 $$170\,\text{cm}, 173\,\text{cm}, 175\,\text{cm}$$。
+
+- **条件期望 $$\mathbb{E}[X \mid Y]$$ 为什么是一个随机变量**：固定具体年级时，$$\mathbb{E}[X \mid Y = \text{高一}] = 170$$ 是一个确定的数；但抽人前年级 $$Y$$ 本身是随机的，因此 $$\mathbb{E}[X \mid Y]$$ 是一个随 $$Y$$ 取值的随机变量——抽到高一就取 $$170$$，高二取 $$173$$，高三取 $$175$$。
+- **全期望公式 $$\mathbb{E}_Y\big[\mathbb{E}_{X \mid Y}[X \mid Y]\big] = \mathbb{E}_X[X]$$**：内层 $$\mathbb{E}_{X \mid Y}[X \mid Y]$$ 先按年级分组算出三个组内均值（$$170, 173, 175$$），外层 $$\mathbb{E}_Y[\cdots]$$ 再按各年级人数占比加权平均：
+
+  $$
+  0.4 \times 170 + 0.3 \times 173 + 0.3 \times 175 = 172.4\,\text{cm},
+  $$
+
+  结果与把全校所有学生直接求平均 $$\mathbb{E}_X[X]$$ 完全相等。
+
+</details>
+
+**（2）条件期望是 MSE 意义下的最优预测。** 考虑一个预测问题：每次抽样得到一对关联的量 $$(X, Y)$$，真实目标 $$X$$ 不可直接观测，只能看到线索 $$Y$$。用基于 $$Y$$ 的任意预测函数 $$g(Y)$$ 去估计 $$X$$，衡量预测好坏的**均方误差（MSE, Mean Squared Error）**定义为预测误差平方在联合分布 $$p(x, y)$$ 下的期望（若没有任何线索 $$Y$$、只能用固定常数 $$\mathbb{E}[X]$$ 去猜，它就退化为方差 $$\operatorname{Var}(X)$$）：
+
+$$
+\mathbb{E}_{X, Y}\big[(X - g(Y))^2\big] = \iint \big(x - g(y)\big)^2\,p(x, y)\,dx\,dy.
+$$
+
+为避免混淆，下文中记 $$m(y) = \mathbb{E}[X \mid Y = y]$$（注意积分后 $$x$$ 已消去，$$m(y)$$ **只是 $$y$$ 的函数，不含 $$x$$**），随机变量形式记作 $$m(Y) = \mathbb{E}[X \mid Y]$$。对任意 $$g$$，均方误差都可以分解为两项：
 
 <span id="eq-9"></span>
 
 $$
-\mathbb{E}\big[(X - g(Y))^2\big] = \mathbb{E}\big[(X - \mathbb{E}[X \mid Y])^2\big] + \mathbb{E}\big[(\mathbb{E}[X \mid Y] - g(Y))^2\big]. \tag{9}
+\mathbb{E}_{X, Y}\big[(X - g(Y))^2\big] = \mathbb{E}_{X, Y}\big[(X - m(Y))^2\big] + \mathbb{E}_Y\big[(m(Y) - g(Y))^2\big]. \tag{9}
 $$
 
-推导方法是把 $$X - g$$ 写成 $$(X - \mathbb{E}[X \mid Y]) + (\mathbb{E}[X \mid Y] - g)$$ 再展开平方，交叉项在给定 $$Y$$ 时期望为 0。第一项和 $$g$$ 无关，第二项在 $$g = \mathbb{E}[X \mid Y]$$ 时为 0，所以最优预测是
+推导过程只需在括号内加减 $$m(Y)$$ 并展开平方（第二项 $$(m(Y) - g(Y))^2$$ 不含 $$X$$，由[第 4.1 节](#41-期望)的边缘化推论，其联合期望 $$\mathbb{E}_{X, Y}$$ 自动退化为 $$\mathbb{E}_Y$$）：
 
 $$
-g^*(Y) = \mathbb{E}[X \mid Y].
+\begin{aligned}
+\mathbb{E}_{X, Y}\big[(X - g(Y))^2\big]
+&= \mathbb{E}_{X, Y}\Big[\big((X - m(Y)) + (m(Y) - g(Y))\big)^2\Big] \\
+&= \mathbb{E}_{X, Y}\big[(X - m(Y))^2\big] + \mathbb{E}_Y\big[(m(Y) - g(Y))^2\big] \\
+&\quad + 2\,\mathbb{E}_{X, Y}\Big[\big(X - m(Y)\big)\big(m(Y) - g(Y)\big)\Big] \\
+&= \mathbb{E}_{X, Y}\big[(X - m(Y))^2\big] + \mathbb{E}_Y\big[(m(Y) - g(Y))^2\big].
+\end{aligned}
 $$
+
+最后一步交叉项为 0，直接写成二重积分一目了然：把联合分布拆成 $$p(x, y) = p(x \mid y)\,p(y)$$，由于 $$m(y) - g(y)$$ 不含 $$x$$，可以直接提出对 $$x$$ 的内层积分：
+
+$$
+\begin{aligned}
+\mathbb{E}_{X, Y}\Big[\big(X - m(Y)\big)\big(m(Y) - g(Y)\big)\Big]
+&= \iint \big(x - m(y)\big)\big(m(y) - g(y)\big)\,p(x, y)\,dx\,dy \\
+&= \int \big(m(y) - g(y)\big)\,\left[\int \big(x - m(y)\big)\,p(x \mid y)\,dx\right] p(y)\,dy \\
+&= \int \big(m(y) - g(y)\big)\,\big(m(y) - m(y)\cdot 1\big)\,p(y)\,dy = 0.
+\end{aligned}
+$$
+
+回到[式 (9)](#eq-9)：第一项 $$\mathbb{E}_{X, Y}\big[(X - m(Y))^2\big]$$ 反映的是给定 $$Y$$ 后 $$X$$ 自身的固有随机性，与预测函数 $$g$$ 无关；第二项 $$\mathbb{E}_Y\big[(m(Y) - g(Y))^2\big]$$ 非负，且只在 $$g(Y) = m(Y)$$ 时取到最小值 0，所以最优预测是
+
+$$
+g^*(Y) = m(Y) = \mathbb{E}[X \mid Y].
+$$
+
+<details class="callout" markdown="1">
+<summary markdown="span">直觉例子：沿用“全校身高”理解 MSE 最优预测</summary>
+
+继续用上面同一所高中的例子：只告诉你某位同学的年级 $$Y$$，让你写一个预测规则 $$g(Y)$$ 去猜他的身高 $$X$$，目标是让全校范围内的均方误差 $$\mathbb{E}_{X, Y}\big[(X - g(Y))^2\big]$$ 最小。按[式 (9)](#eq-9)：
+
+- **第一项 $$\mathbb{E}_{X, Y}\big[(X - m(Y))^2\big]$$**：同年级内部同学身高参差不齐带来的固有涨落，只看年级信息不可能消除；
+- **第二项 $$\mathbb{E}_Y\big[(m(Y) - g(Y))^2\big]$$**：你的预测偏离各年级均高所付出的额外惩罚——例如对高一学生不报 $$170\,\text{cm}$$ 而改报 $$172\,\text{cm}$$，该年级每人都会凭空多出 $$(170 - 172)^2 = 4$$ 的平方误差；
+- **结论**：想把均方误差压到最低，最优策略就是“看到哪个年级，就报该年级的平均身高”，即 $$g^*(Y) = \mathbb{E}[X \mid Y]$$。
+
+</details>
 
 这条性质解释了扩散模型为什么用 MSE 训练。网络 $$\epsilon_\theta(x_t, t)$$ 用 MSE 去拟合噪声 $$\epsilon$$，最优解就是 $$\mathbb{E}[\epsilon \mid x_t]$$，即“看到 $$x_t$$ 后对噪声的最佳猜测”。所以模型学到的是一个**平均值**，在不确定的地方会输出模糊的结果。[第 10.4 节](#104-tweedie-公式预测噪声等价于估计-score) 会把它和 score 联系起来。
 
+#### 手算一遍：从带噪的观测猜原值
+
+下面用一个手算的小例子把贝叶斯公式和条件期望串起来：$$x_0$$ 等概率取 $$-1$$ 或 $$1$$（先验 $$P(x_0 = 1) = P(x_0 = -1) = \tfrac12$$），能观测到的是加了噪声的 $$x_t = x_0 + 0.5\,\epsilon$$，$$\epsilon \sim \mathcal{N}(0, 1)$$。现在观测到 $$x_t = 0.5$$，在 MSE 意义下对 $$x_0$$ 的最优预测是多少？
+
+由上一节的结论，MSE 意义下的最优预测是条件期望 $$\mathbb{E}[x_0 \mid x_t = 0.5]$$：
+
+$$
+\mathbb{E}[x_0 \mid x_t = 0.5] = 1\cdot P(x_0 = 1 \mid x_t = 0.5) + (-1)\cdot P(x_0 = -1 \mid x_t = 0.5).
+$$
+
+其中的后验概率可以套用贝叶斯公式（[式 (4)](#eq-4)），并把分母 $$p(x_t)$$ 按 $$x_0 \in \{1, -1\}$$ 两种可能展开（离散版边缘化，[式 (2)](#eq-2)）：
+
+$$
+\begin{aligned}
+P(x_0 = 1 \mid x_t)
+&= \frac{p(x_t \mid x_0 = 1)\,P(x_0 = 1)}{p(x_t)} \\
+&= \frac{p(x_t \mid x_0 = 1)\,P(x_0 = 1)}{p(x_t \mid x_0 = 1)\,P(x_0 = 1) + p(x_t \mid x_0 = -1)\,P(x_0 = -1)}.
+\end{aligned}
+$$
+
+为此需要先算出公式中的似然 $$p(x_t \mid x_0)$$。给定 $$x_0$$ 时，$$x_t = x_0 + 0.5\,\epsilon$$ 服从均值为 $$x_0$$、方差 $$\sigma^2 = 0.5^2 = 0.25$$ 的高斯分布 $$\mathcal{N}(x_0, 0.25)$$，因此似然就是高斯概率密度函数（[式 (11)](#eq-11)）。记公共归一化常数为 $$C = \frac{1}{\sqrt{2\pi\sigma^2}}$$，有
+
+$$
+p(x_t \mid x_0) = C \exp\!\left(-\frac{(x_t - x_0)^2}{2\sigma^2}\right), \qquad \sigma^2 = 0.25.
+$$
+
+代入 $$x_t = 0.5$$（$$2\sigma^2 = 0.5$$），得到两种情况各自的似然：
+
+- $$p(x_t = 0.5 \mid x_0 = 1) = C\cdot\exp(-0.5^2 / 0.5) = C\cdot e^{-0.5} \approx 0.6065\,C$$；
+- $$p(x_t = 0.5 \mid x_0 = -1) = C\cdot\exp(-1.5^2 / 0.5) = C\cdot e^{-4.5} \approx 0.0111\,C$$。
+
+将它们代回贝叶斯公式，分子分母同时约掉公共因子 $$\tfrac12 C$$：
+
+$$
+\begin{aligned}
+P(x_0 = 1 \mid x_t = 0.5)
+&= \frac{\tfrac12 C \cdot e^{-0.5}}{\tfrac12 C \cdot e^{-0.5} + \tfrac12 C \cdot e^{-4.5}} \\
+&= \frac{e^{-0.5}}{e^{-0.5} + e^{-4.5}}
+\approx \frac{0.6065}{0.6065 + 0.0111} \approx 0.982.
+\end{aligned}
+$$
+
+于是 $$P(x_0 = -1 \mid x_t = 0.5) \approx 0.018$$，代回最开始的期望式即得
+
+$$
+\mathbb{E}[x_0 \mid x_t = 0.5] \approx 1 \times 0.982 + (-1) \times 0.018 = 0.964.
+$$
+
+更一般地，对任意观测值 $$x_t$$，把上面两种似然的指数展开平方：
+
+$$
+-\frac{(x_t - 1)^2}{2\sigma^2} = -\frac{x_t^2 + 1}{2\sigma^2} + \frac{x_t}{\sigma^2}, \qquad
+-\frac{(x_t + 1)^2}{2\sigma^2} = -\frac{x_t^2 + 1}{2\sigma^2} - \frac{x_t}{\sigma^2}.
+$$
+
+代入贝叶斯公式后，公共因子 $$\tfrac12 C \exp\!\big(-(x_t^2 + 1)/(2\sigma^2)\big)$$ 分子分母一并约掉。记 $$z = x_t / \sigma^2 = x_t / 0.25$$，则
+
+$$
+P(x_0 = 1 \mid x_t) = \frac{e^z}{e^z + e^{-z}}, \qquad
+P(x_0 = -1 \mid x_t) = \frac{e^{-z}}{e^z + e^{-z}},
+$$
+
+于是条件期望正好化简为双曲正切函数 $$\tanh$$：
+
+$$
+\begin{aligned}
+\mathbb{E}[x_0 \mid x_t]
+&= 1\cdot P(x_0 = 1 \mid x_t) + (-1)\cdot P(x_0 = -1 \mid x_t) \\
+&= \frac{e^z - e^{-z}}{e^z + e^{-z}}
+= \tanh(z) = \tanh\!\left(\frac{x_t}{0.25}\right).
+\end{aligned}
+$$
+
+代入 $$x_t = 0.5$$ 即得 $$\tanh 2 \approx 0.964$$。这个后验均值就是上面说的 MSE 意义下对 $$x_0$$ 的最佳预测，也就是扩散模型的去噪网络要学的量；[第 10.4 节](#104-tweedie-公式预测噪声等价于估计-score)的 Tweedie 公式说明它可以由加噪后分布的 score 算出来。
+
+#### 代码验证
+
+**（1）验证条件期望确实使 MSE 最小**：在上面的 $$x_0 \in \{-1, +1\}$$、$$x_t = x_0 + 0.5\,\epsilon$$ 设定下，对比条件期望 $$\tanh(x_t / 0.25)$$ 与另一个直觉预测（把 $$x_t$$ 直接截断到 $$[-1, 1]$$）的均方误差：
+
 ```python
-# 下面“手算一遍”的例子：x0 等概率取 ±1，观测 xt = x0 + 0.5·噪声。
-# E[x0 | xt] = tanh(xt / 0.25)
 N = 2_000_000
 x0 = torch.randint(0, 2, (N,)).float() * 2 - 1
 xt = x0 + 0.5 * torch.randn(N)
@@ -369,26 +601,16 @@ print(((x0 - torch.tanh(xt / 0.25)) ** 2).mean())   # 0.068：条件期望
 print(((x0 - xt.clamp(-1, 1)) ** 2).mean())         # 0.125：另一个看起来合理的预测
 ```
 
-#### 手算一遍：从带噪的观测猜原值
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
 
-下面用一个手算的小例子把贝叶斯公式和条件期望串起来：$$x_0$$ 等概率取 $$-1$$ 或 $$+1$$，能观测到的是加了噪声的 $$x_t = x_0 + 0.5\,\epsilon$$，$$\epsilon \sim \mathcal{N}(0, 1)$$。现在观测到 $$x_t = 0.5$$，$$x_0$$ 应该是多少？
+- **第 1–2 行**：`torch.randint(0, 2, (N,))` 等概率生成 `0` 或 `1`，乘 `2` 减 `1` 映射到 $$x_0 \in \{-1, +1\}$$。
+- **第 3 行**：加标准差 $$0.5$$ 的高斯噪声得到观测 $$x_t = x_0 + 0.5\epsilon$$。
+- **第 4–5 行**：分别计算两个预测函数的经验 MSE；条件期望 $$\tanh(x_t/0.25)$$ 的误差 $$0.068$$ 远低于截断预测 `xt.clamp(-1, 1)` 的 $$0.125$$。
 
-用贝叶斯公式（[式 (4)](#eq-4)）。两种取值的先验都是 $$1/2$$；似然是高斯密度 $$\propto \exp\big(-(x_t - x_0)^2 / (2 \times 0.25)\big)$$，两种情况的归一化常数相同，相除时会消掉：
+</details>
 
-- $$x_0 = +1$$：$$\exp(-0.5^2 / 0.5) = e^{-0.5} \approx 0.6065$$；
-- $$x_0 = -1$$：$$\exp(-1.5^2 / 0.5) = e^{-4.5} \approx 0.0111$$。
-
-所以
-
-$$
-P(x_0 = +1 \mid x_t = 0.5) = \frac{0.6065}{0.6065 + 0.0111} \approx 0.982, \qquad \mathbb{E}[x_0 \mid x_t = 0.5] = 0.982 - 0.018 = 0.964.
-$$
-
-一般地，$$\mathbb{E}[x_0 \mid x_t] = \tanh(x_t / 0.25)$$，代入 $$x_t = 0.5$$ 得 $$\tanh 2 \approx 0.964$$。这个后验均值就是上面说的 MSE 意义下对 $$x_0$$ 的最佳预测，也就是扩散模型的去噪网络要学的量；[第 10.4 节](#104-tweedie-公式预测噪声等价于估计-score)的 Tweedie 公式说明它可以由加噪后分布的 score 算出来。
-
-#### 一个可以运行的最小例子
-
-用采样验证上面的结果：生成大量 $$(x_0, x_t)$$ 对，只保留 $$x_t$$ 落在 0.5 附近的样本，它们的 $$x_0$$ 平均值就是条件期望 $$\mathbb{E}[x_0 \mid x_t = 0.5]$$。
+**（2）用采样直接验证条件期望数值**：生成大量 $$(x_0, x_t)$$ 对，只保留 $$x_t$$ 落在 $$0.5$$ 附近的样本，它们的 $$x_0$$ 平均值就是条件期望 $$\mathbb{E}[x_0 \mid x_t = 0.5]$$：
 
 ```python
 import math
@@ -401,6 +623,14 @@ near = (xt - 0.5).abs() < 0.02                      # 只保留 xt ≈ 0.5 的�
 print(x0[near].mean(), math.tanh(2.0))              # 都约为 0.964
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 7 行**：连续分布下精确等于 $$0.5$$ 的样本概率为 0，因此用极窄窗口 $$\lvert x_t - 0.5\rvert < 0.02$$ 构造布尔掩码 `near` 近似条件 $$x_t = 0.5$$。
+- **第 8 行**：`x0[near].mean()` 对满足条件的样本求平均，即经验条件期望，与解析值 $$\tanh(0.5/0.25) = \tanh 2 \approx 0.964$$ 吻合。
+
+</details>
+
 ### 4.4 蒙特卡洛估计
 
 期望是积分，高维时算不出来。蒙特卡洛方法的思路是从分布中采样若干个点，用样本平均代替积分：
@@ -411,9 +641,19 @@ $$
 \mathbb{E}_{x \sim p}[f(x)] \approx \frac{1}{n}\sum_{i=1}^{n} f(x_i), \qquad x_i \sim p. \tag{10}
 $$
 
-这个估计是无偏的，误差的标准差按 $$1/\sqrt{n}$$ 缩小，和维度无关。
+这个估计是无偏的（$$\mathbb{E}[\bar f_n] = \mathbb{E}[f(x)]$$），且误差的标准差按 $$1/\sqrt{n}$$ 缩小、与维度 $$d$$ 无关。原因直接来自[式 (7)](#eq-7)：记样本均值为 $$\bar f_n = \frac{1}{n}\sum_{i=1}^n f(x_i)$$，由于各样本 $$x_i$$ 独立同分布，
+
+$$
+\operatorname{Var}(\bar f_n)
+= \frac{1}{n^2}\sum_{i=1}^{n}\operatorname{Var}\big(f(x_i)\big)
+= \frac{\operatorname{Var}\big(f(x)\big)}{n},
+$$
+
+开方即得标准差 $$\sqrt{\operatorname{Var}(f(x))}/\sqrt{n}$$——式子中不出现维度 $$d$$，采样数翻 4 倍，估计误差减半。
 
 训练时每个 mini-batch 的平均损失，就是对“整个数据集上的期望损失”的蒙特卡洛估计；扩散模型每个样本只随机抽一个时间步 $$t$$ 和一份噪声 $$\epsilon$$，也是同样的道理。
+
+#### 代码验证：样本量增大时蒙特卡洛估计收敛
 
 ```python
 for n in [100, 10_000, 1_000_000]:
@@ -482,10 +722,15 @@ $$
 \mathbb{E}[x] = \frac{1}{\sqrt{2\pi}}\Big[-e^{-x^2/2}\Big]_{-\infty}^{\infty} = 0.
 $$
 
-**方差为 1。** 用分部积分，取 $$u = x$$，$$dv = x\,e^{-x^2/2}dx$$，则 $$v = -e^{-x^2/2}$$：
+**方差为 1。** 用分部积分，把被积函数拆成 $$u = x$$ 与 $$dv = x\,e^{-x^2/2}dx$$（对应的原函数 $$v = -e^{-x^2/2}$$）：
 
 $$
-\int_{-\infty}^{\infty} x^2 e^{-x^2/2}\,dx = \Big[-x\,e^{-x^2/2}\Big]_{-\infty}^{\infty} + \int_{-\infty}^{\infty} e^{-x^2/2}\,dx = 0 + \sqrt{2\pi}.
+\begin{aligned}
+\int_{-\infty}^{\infty} x^2 e^{-x^2/2}\,dx
+&= \int_{-\infty}^{\infty} x \cdot \big(x\,e^{-x^2/2}\,dx\big) \\
+&= \Big[-x\,e^{-x^2/2}\Big]_{-\infty}^{\infty} + \int_{-\infty}^{\infty} e^{-x^2/2}\,dx \\
+&= 0 + \sqrt{2\pi}.
+\end{aligned}
 $$
 
 边界项为 0，是因为 $$e^{-x^2/2}$$ 趋于 0 的速度远快于 $$x$$ 增长的速度。于是
@@ -520,12 +765,23 @@ $$
 
 它的意义在于：“从一个依赖参数的分布中采样”这一步本身不可导，改写后变成了“对一个固定的噪声做可导的变换”，梯度可以穿过 $$\mu$$ 和 $$\sigma$$ 传回网络。VAE 的编码器（[VAE 第 4.5 节](/deep-learning/generative-models-1-vae/#45-重参数化)）和扩散模型的加噪（`mu + sigma * torch.randn_like(x)`）都写成这个形式。
 
+#### 代码验证：用 Cholesky 分解对多维高斯重参数化采样
+
 ```python
 Sigma = torch.tensor([[2.0, 0.6], [0.6, 1.0]]); mu = torch.tensor([1.0, -2.0])
 L = torch.linalg.cholesky(Sigma)                  # L @ L.T == Sigma
 x = mu + torch.randn(2_000_000, 2) @ L.T
 print(x.mean(0), torch.cov(x.T))                  # ≈ mu, ≈ Sigma
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2 行**：对正定协方差矩阵 $$\Sigma$$ 做 Cholesky 分解，得到下三角矩阵 $$L$$ 满足 $$LL^\top = \Sigma$$。
+- **第 3 行**：单样本列向量写作 $$x = \mu + L\epsilon$$；批量数据按行排列为 `(2_000_000, 2)` 时，右乘 $$L^\top$$ 即对每一行做同样的线性变换。
+- **第 4 行**：`x.mean(0)` 沿样本维求均值；因为 `x` 形状是 `(N, 2)`（每行一个样本），传给 `torch.cov` 前必须先转置为 `x.T`（形状 `(2, N)`）。
+
+</details>
 
 ### 5.4 独立高斯相加
 
@@ -557,19 +813,30 @@ $$
 
 贝叶斯推断中经常出现“高斯先验 × 高斯似然”，结果仍是高斯，均值和方差可以用**配方**（completing the square）直接读出来。
 
-设先验 $$x \sim \mathcal{N}(m_0, v_0)$$，观测 $$y \mid x \sim \mathcal{N}(x, v_1)$$。由贝叶斯公式（[式 (4)](#eq-4)），后验正比于两个高斯密度的乘积，指数部分是 $$x$$ 的二次函数：
+设先验 $$x \sim \mathcal{N}(m_0, v_0)$$，观测 $$y \mid x \sim \mathcal{N}(x, v_1)$$。目标是求后验 $$p(x \mid y)$$。由贝叶斯公式（[式 (4)](#eq-4)），分母 $$p(y)$$ 不含 $$x$$，因此后验正比于先验与似然之积：
 
 $$
--\frac{(x - m_0)^2}{2v_0} - \frac{(y - x)^2}{2v_1} = -\frac12\Big(\frac{1}{v_0} + \frac{1}{v_1}\Big)x^2 + \Big(\frac{m_0}{v_0} + \frac{y}{v_1}\Big)x + \text{const}.
+p(x \mid y) \propto p(x)\,p(y \mid x).
 $$
 
-而任何指数部分形如
+两边取对数，把所有不含 $$x$$ 的项统一归入常数 $$\text{const}$$，再把两个平方展开并按 $$x^2$$ 与 $$x$$ 合并同类项：
 
 $$
--\frac{1}{2v}x^2 + \frac{m}{v}x + \text{const}
+\begin{aligned}
+\log p(x \mid y)
+&= -\frac{(x - m_0)^2}{2v_0} - \frac{(y - x)^2}{2v_1} + \text{const} \\
+&= -\frac{x^2 - 2m_0 x}{2v_0} - \frac{x^2 - 2yx}{2v_1} + \text{const} \\
+&= -\frac12\Big(\frac{1}{v_0} + \frac{1}{v_1}\Big)x^2 + \Big(\frac{m_0}{v_0} + \frac{y}{v_1}\Big)x + \text{const}.
+\end{aligned}
 $$
 
-的密度都是 $$\mathcal{N}(m, v)$$。对照两式的系数，得到后验的方差和均值：
+另一方面，把标准形式 $$\mathcal{N}(m, v)$$ 的指数展开，有
+
+$$
+-\frac{(x - m)^2}{2v} = -\frac{1}{2v}x^2 + \frac{m}{v}x + \text{const}.
+$$
+
+因此任何指数部分形如 $$-\frac{1}{2v}x^2 + \frac{m}{v}x + \text{const}$$ 的密度都必然是 $$\mathcal{N}(m, v)$$。对照两式的 $$x^2$$ 和 $$x$$ 系数，立即得到后验的方差和均值：
 
 <span id="eq-16"></span>
 
@@ -577,7 +844,25 @@ $$
 \frac{1}{v_{\text{post}}} = \frac{1}{v_0} + \frac{1}{v_1}, \qquad m_{\text{post}} = v_{\text{post}}\Big(\frac{m_0}{v_0} + \frac{y}{v_1}\Big). \tag{16}
 $$
 
-即**精度**（方差的倒数）相加，均值是按精度加权的平均。[扩散原理第 4.3 节](/deep-learning/diffusion-study/#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差) 求 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差，用的就是同样的配方步骤，只是系数更多。
+即**精度**（方差的倒数 $$1/v$$）相加，均值是按精度加权的平均。[扩散原理第 4.3 节](/deep-learning/diffusion-study/#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差) 求 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差，用的就是同样的配方步骤，只是系数更多。
+
+<details class="callout" markdown="1">
+<summary markdown="span">直觉例子：用“两个温度计融合读数”理解精度加权</summary>
+
+假设你事先估计房间温度 $$x$$ 大约是 $$m_0 = 20^\circ\text{C}$$（不确定性较大，方差 $$v_0 = 4$$，精度 $$1/4 = 0.25$$）；接着用一支较准的温度计测得 $$y = 24^\circ\text{C}$$（测量噪声方差 $$v_1 = 1$$，精度 $$1/1 = 1$$）。套用[式 (16)](#eq-16)：
+
+- **后验精度相加**：$$1/v_{\text{post}} = 0.25 + 1 = 1.25$$，于是 $$v_{\text{post}} = 0.8$$——融合后的不确定性比**两者单独任何一个都小**（$$0.8 < 1 < 4$$）；
+- **后验均值按精度加权**：温度计的精度是先验的 4 倍，权重占 $$1 / 1.25 = 80\%$$，因此
+
+  $$
+  m_{\text{post}} = 0.2 \times 20 + 0.8 \times 24 = 23.2^\circ\text{C},
+  $$
+
+  自然更信任更准的那一方。若温度计噪声极大（$$v_1 \to \infty$$，精度趋于 0），后验就退回先验 $$20^\circ\text{C}$$。
+
+</details>
+
+#### 代码验证：配方闭式解与网格数值积分对比
 
 ```python
 m0, v0, y, v1 = 0.0, 1.0, 2.0, 0.5
@@ -588,6 +873,15 @@ w = torch.softmax(-(grid - m0)**2 / (2*v0) - (y - grid)**2 / (2*v1), 0)
 print((w * grid).sum(), (w * (grid - m_post)**2).sum())   # 1.3333, 0.3333
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2–3 行**：直接套用[式 (16)](#eq-16) 算出闭式后验方差 $$v_{\text{post}} = 1/3$$ 与均值 $$m_{\text{post}} = 4/3$$。
+- **第 4–5 行**：在 $$[-6, 8]$$ 上取 20 万个等距网格点，把“先验对数密度 + 似然对数密度”送入 `softmax`，等价于对密度乘积做离散归一化，得到各格点的后验概率权重 $$w_i$$。
+- **第 6 行**：用 $$\sum w_i x_i$$ 和 $$\sum w_i (x_i - m_{\text{post}})^2$$ 数值算出后验均值与方差，与闭式解完全一致。
+
+</details>
+
 ### 5.6 高维高斯集中在一个“球壳”上
 
 直觉上，高斯样本应该集中在密度最大的原点附近，但在高维时恰恰相反。$$\epsilon \sim \mathcal{N}(0, I_d)$$ 的模长平方是 $$d$$ 个独立的 $$\epsilon_i^2$$ 之和，每个的期望都是 1，所以
@@ -596,7 +890,13 @@ $$
 \mathbb{E}\big[\lVert\epsilon\rVert^2\big] = d, \qquad \lVert\epsilon\rVert \approx \sqrt{d}.
 $$
 
-而且模长的标准差约为 $$1/\sqrt{2} \approx 0.71$$，不随 $$d$$ 增长。也就是说，高维标准高斯样本几乎都落在半径为 $$\sqrt{d}$$ 的薄球壳上，原点附近反而几乎没有样本：
+而且模长的标准差约为 $$1/\sqrt{2} \approx 0.71$$，不随 $$d$$ 增长。原因可以直观算出：对标准正态变量 $$\epsilon_i$$ 有 $$\mathbb{E}[\epsilon_i^4] = 3$$，故 $$\operatorname{Var}(\epsilon_i^2) = \mathbb{E}[\epsilon_i^4] - (\mathbb{E}[\epsilon_i^2])^2 = 2$$；$$d$$ 个独立项相加得 $$\operatorname{Var}(\lVert\epsilon\rVert^2) = 2d$$（标准差 $$\sqrt{2d}$$）。记 $$\lVert\epsilon\rVert^2 = d + \Delta$$，高维时 $$\Delta$$ 相对 $$d$$ 很小，一阶泰勒展开得
+
+$$
+\lVert\epsilon\rVert = \sqrt{d + \Delta} \approx \sqrt{d} + \frac{\Delta}{2\sqrt{d}},
+$$
+
+因此 $$\lVert\epsilon\rVert$$ 的标准差约为 $$\frac{\sqrt{2d}}{2\sqrt{d}} = \frac{1}{\sqrt{2}} \approx 0.71$$。也就是说，高维标准高斯样本几乎都落在半径为 $$\sqrt{d}$$ 的薄球壳上，原点附近反而几乎没有样本：
 
 | 维度 $$d$$ | $$\lVert\epsilon\rVert$$ 的均值 | 标准差 | $$\sqrt d$$ |
 |---|---|---|---|
@@ -636,12 +936,22 @@ $$
 
 即对数正态分布。
 
+#### 代码验证：变量替换公式与 PyTorch 对数正态密度对比
+
 ```python
 x = torch.tensor(1.7)
 p_formula = torch.distributions.Normal(0., 1.).log_prob(torch.log(x)).exp() / x
 p_true = torch.distributions.LogNormal(0., 1.).log_prob(x).exp()
 print(p_formula, p_true)                           # 都是 0.2039
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2 行**：按变量替换公式 $$p_x(x) = \varphi(\log x) / x$$ 计算密度——先用标准正态的 `log_prob(log(x)).exp()` 得到 $$\varphi(\log x)$$，再除以 Jacobian 因子 $$f'(z) = x$$。
+- **第 3 行**：直接调用 PyTorch 内置的 `LogNormal(0., 1.)` 计算精确密度，两者一致。
+
+</details>
 
 这个公式是 Normalizing Flow 的全部基础：用一串可逆网络 $$f$$ 把高斯变成数据，用 [式 (17)](#eq-17) 精确计算 $$\log p_x(x)$$ 并做最大似然。它的连续时间版本就是 [Flow Matching 第 3.2 节的连续性方程](/deep-learning/flow-matching/#32-连续性方程)。
 
@@ -669,6 +979,27 @@ $$
 H(p, q) = -\mathbb{E}_{x \sim p}[\log q(x)]. \tag{19}
 $$
 
+<details class="callout" markdown="1">
+<summary markdown="span">直觉例子：用“二进制编码长度”一次串通熵、交叉熵与 KL 散度</summary>
+
+以 2 为底取对数时，$$-\log_2 p(x)$$ 正好是传递事件 $$x$$ 所需的最优二进制编码比特数。假设天气有 4 种情况，真实概率分布为 $$p = (\tfrac12, \tfrac14, \tfrac18, \tfrac18)$$：
+
+- **熵 $$H(p)$$**：按真实概率 $$p$$ 设计最优编码（分别用 1、2、3、3 bit），平均每次传达天气需要
+
+  $$
+  H(p) = \tfrac12 \times 1 + \tfrac14 \times 2 + \tfrac18 \times 3 + \tfrac18 \times 3 = 1.75\text{ bit}.
+  $$
+
+- **交叉熵 $$H(p, q)$$**：如果你误以为四种天气等概率，即用 $$q = (\tfrac14, \tfrac14, \tfrac14, \tfrac14)$$ 来设计编码（全都用 $$-\log_2(1/4) = 2\text{ bit}$$），在真实天气 $$p$$ 下平均每次要花
+
+  $$
+  H(p, q) = (\tfrac12 + \tfrac14 + \tfrac18 + \tfrac18) \times 2 = 2.00\text{ bit}.
+  $$
+
+- **KL 散度 $$\mathrm{KL}(p \,\Vert\, q) = H(p, q) - H(p)$$**：用错分布 $$q$$ 导致每次平均多浪费的比特数，即 $$2.00 - 1.75 = 0.25\text{ bit}$$。这也能直观说明为什么 KL 散度永远 $$\ge 0$$——用任何错误的编码方案都不可能比真实分布的最优编码更省。
+
+</details>
+
 分类任务的交叉熵损失就是这个量：$$p$$ 是 one-hot 的真实标签，$$q$$ 是模型输出的 softmax 概率（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）。此时求和中只有正确类别 $$y$$ 一项不为 0：
 
 $$
@@ -693,6 +1024,8 @@ $$
 2. **不对称**：一般 $$\mathrm{KL}(p \,\Vert\, q) \ne \mathrm{KL}(q \,\Vert\, p)$$，所以它不是距离。
 3. **与交叉熵只差一个常数**：$$H(p)$$ 由数据决定，和模型无关。所以最小化交叉熵 $$H(p, q)$$ 和最小化 $$\mathrm{KL}(p \,\Vert\, q)$$ 是一回事。
 
+#### 代码验证：熵、交叉熵与 KL 散度的关系及不对称性
+
 ```python
 p = torch.tensor([0.5, 0.25, 0.25]); q = torch.tensor([0.4, 0.4, 0.2])
 H  = -(p * p.log()).sum()
@@ -701,6 +1034,14 @@ KL = (p * (p / q).log()).sum()
 print(CE, H + KL)                                  # 都是 1.0896
 print(KL, (q * (q / p).log()).sum())               # 0.0499 vs 0.0541，不对称
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2–4 行**：按定义分别计算离散分布 $$p, q$$ 的熵 $$H(p)$$、交叉熵 $$H(p, q)$$ 与前向 KL 散度 $$\mathrm{KL}(p \,\Vert\, q)$$（这里 `log` 是自然对数）。
+- **第 5–6 行**：验证恒等式 $$H(p, q) = H(p) + \mathrm{KL}(p \,\Vert\, q)$$，以及 $$\mathrm{KL}(p \,\Vert\, q) \ne \mathrm{KL}(q \,\Vert\, p)$$ 的不对称性。
+
+</details>
 
 ### 7.3 前向 KL 与反向 KL
 
@@ -724,13 +1065,18 @@ $$
 \log\frac{p(x)}{q(x)} = \log\frac{\sigma_2}{\sigma_1} - \frac{(x - \mu_1)^2}{2\sigma_1^2} + \frac{(x - \mu_2)^2}{2\sigma_2^2}.
 $$
 
-对 $$x \sim p$$ 求期望，逐项计算。第二项中 $$\mathbb{E}_p[(x - \mu_1)^2] = \sigma_1^2$$，所以该项为 $$-\frac12$$。第三项把 $$x - \mu_2$$ 写成 $$(x - \mu_1) + (\mu_1 - \mu_2)$$ 展开：
+对 $$x \sim p$$ 求期望，逐项计算。第二项中 $$\mathbb{E}_p[(x - \mu_1)^2] = \sigma_1^2$$，所以该项为 $$-\frac12$$。第三项在括号内加减 $$\mu_1$$ 后展开平方：
 
 $$
-\mathbb{E}_p[(x - \mu_2)^2] = \underbrace{\mathbb{E}_p[(x - \mu_1)^2]}_{\sigma_1^2} + 2(\mu_1 - \mu_2)\underbrace{\mathbb{E}_p[x - \mu_1]}_{0} + (\mu_1 - \mu_2)^2.
+\begin{aligned}
+\mathbb{E}_p\big[(x - \mu_2)^2\big]
+&= \mathbb{E}_p\Big[\big((x - \mu_1) + (\mu_1 - \mu_2)\big)^2\Big] \\
+&= \underbrace{\mathbb{E}_p\big[(x - \mu_1)^2\big]}_{\sigma_1^2} + 2(\mu_1 - \mu_2)\underbrace{\mathbb{E}_p[x - \mu_1]}_{0} + (\mu_1 - \mu_2)^2 \\
+&= \sigma_1^2 + (\mu_1 - \mu_2)^2.
+\end{aligned}
 $$
 
-三项合起来：
+把三项代回 $$\mathrm{KL}(p \,\Vert\, q) = \mathbb{E}_p\big[\log\frac{p(x)}{q(x)}\big]$$ 合并即得：
 
 <span id="eq-21"></span>
 
@@ -741,7 +1087,11 @@ $$
 **多维情形**，$$p = \mathcal{N}(\mu_1, \Sigma_1)$$，$$q = \mathcal{N}(\mu_2, \Sigma_2)$$。把 [式 (12)](#eq-12) 代入对数比：
 
 $$
-\log\frac{p(x)}{q(x)} = \frac12\log\frac{\lvert\Sigma_2\rvert}{\lvert\Sigma_1\rvert} - \frac12 (x - \mu_1)^\top\Sigma_1^{-1}(x - \mu_1) + \frac12 (x - \mu_2)^\top\Sigma_2^{-1}(x - \mu_2).
+\begin{aligned}
+\log\frac{p(x)}{q(x)}
+&= \frac12\log\frac{\lvert\Sigma_2\rvert}{\lvert\Sigma_1\rvert} - \frac12 (x - \mu_1)^\top\Sigma_1^{-1}(x - \mu_1) \\
+&\quad + \frac12 (x - \mu_2)^\top\Sigma_2^{-1}(x - \mu_2).
+\end{aligned}
 $$
 
 后两项的期望需要二次型期望公式 [式 (40)](#eq-40)（证明见 [第 12.3 节](#123-二次型的期望)）：若 $$x$$ 的均值为 $$m$$、协方差为 $$\Sigma$$，则
@@ -765,13 +1115,15 @@ $$
 
 $$d = 1$$ 时它退化为 [式 (21)](#eq-21)。
 
-**VAE 用到的特例**：$$q = \mathcal{N}(0, I)$$，$$p = \mathcal{N}(\mu, \operatorname{diag}(\sigma^2))$$。此时 $$\Sigma_2 = I$$，$$\Sigma_1$$ 是对角阵，[式 (22)](#eq-22) 化简为各维度之和：
+**VAE 用到的特例**：$$q = \mathcal{N}(0, I)$$，$$p = \mathcal{N}(\mu, \operatorname{diag}(\sigma^2))$$。此时 $$\mu_2 = 0, \Sigma_2 = I$$，而对角阵 $$\Sigma_1 = \operatorname{diag}(\sigma_1^2, \dots, \sigma_d^2)$$ 满足 $$\log\lvert\Sigma_1\rvert = \sum_j \log\sigma_j^2$$、$$\operatorname{tr}(\Sigma_1) = \sum_j \sigma_j^2$$、$$\mu^\top\mu = \sum_j \mu_j^2$$，代入[式 (22)](#eq-22) 即化简为各维度之和：
 
 <span id="eq-23"></span>
 
 $$
 \mathrm{KL} = \frac12\sum_{j=1}^{d}\big(\mu_j^2 + \sigma_j^2 - 1 - \log\sigma_j^2\big). \tag{23}
 $$
+
+#### 代码验证：高斯 KL 闭式解与 PyTorch 内置计算对比
 
 ```python
 D = torch.distributions
@@ -784,6 +1136,14 @@ kl_vae = 0.5 * (mu**2 + logvar.exp() - 1 - logvar).sum()
 kl_torch = D.kl_divergence(D.Normal(mu, (0.5 * logvar).exp()), D.Normal(0., 1.)).sum()
 print(kl_vae, kl_torch)   # 都是 0.7113
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2–4 行**：验证一维高斯 KL 闭式解[式 (21)](#eq-21)；注意 `D.Normal(m, s)` 的第二个参数是**标准差** $$\sigma$$ 而不是方差 $$\sigma^2$$。
+- **第 6–8 行**：VAE 编码器通常输出对数方差 `logvar` $$= \log\sigma^2$$（数值更稳定且无须限制正负），因此方差是 `logvar.exp()`，标准差则是 `(0.5 * logvar).exp()`，代入[式 (23)](#eq-23) 与 PyTorch 结果一致。
+
+</details>
 
 ### 7.5 JS 散度
 
@@ -801,7 +1161,7 @@ $$
 
 有了数据和一个带参数的模型，如何选择参数？最常用的原则是**最大似然估计**（MLE）：选让观测数据出现概率最大的参数。本节说明它和 KL 散度的关系，以及常见的损失函数都是它的特例。
 
-给定独立同分布的数据 $$x_1, \dots, x_n$$ 和模型 $$p_\theta(x)$$，所有数据的联合概率是各自概率的连乘，取对数后变成求和：
+给定独立同分布的数据 $$x_1, \dots, x_n$$ 和模型 $$p_\theta(x)$$，所有数据的联合概率是各自概率的连乘 $$\prod_{i=1}^n p_\theta(x_i)$$。由于 $$\log$$ 严格单调递增，最大化连乘等价于最大化它的对数（同时把连乘化为连加，避免大量小于 1 的概率相乘导致数值下溢）：
 
 <span id="eq-25"></span>
 
@@ -820,7 +1180,11 @@ $$
 <span id="eq-26"></span>
 
 $$
-\arg\max_\theta \mathbb{E}_{p_{\text{data}}}[\log p_\theta(x)] = \arg\min_\theta H(p_{\text{data}}, p_\theta) = \arg\min_\theta \mathrm{KL}(p_{\text{data}} \,\Vert\, p_\theta). \tag{26}
+\begin{aligned}
+\arg\max_\theta \mathbb{E}_{p_{\text{data}}}[\log p_\theta(x)]
+&= \arg\min_\theta H(p_{\text{data}}, p_\theta) \\
+&= \arg\min_\theta \mathrm{KL}(p_{\text{data}} \,\Vert\, p_\theta). \tag{26}
+\end{aligned}
 $$
 
 常用损失都是某个分布假设下的负对数似然：
@@ -833,12 +1197,22 @@ $$
 
 例如高斯模型的 MLE 就是样本均值和样本标准差。VAE 解码器用 MSE 还是 BCE 作为重建损失，取决于假设像素服从高斯还是伯努利分布（[VAE 第 4.3 节](/deep-learning/generative-models-1-vae/#43-vae-损失的最终形式)）。
 
+#### 代码验证：手写伯努利负对数似然与 PyTorch BCE 等价
+
 ```python
 logits, y = torch.randn(10), torch.randint(0, 2, (10,)).float()
 p = torch.sigmoid(logits)
 bce = -(y * p.log() + (1 - y) * (1 - p).log()).mean()
 print(bce, torch.nn.functional.binary_cross_entropy_with_logits(logits, y))   # 相等
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2–3 行**：`sigmoid(logits)` 把任意实数压成伯努利概率 $$\hat p \in (0, 1)$$，再按上表公式手算负对数似然。
+- **第 4 行**：实际训练时应优先用 `binary_cross_entropy_with_logits`，它在内部直接由 `logits` 数值稳定地算对数，避免 `p` 接近 0 或 1 时 `log(0)` 溢出。
+
+</details>
 
 ## 9. Jensen 不等式与 ELBO
 
@@ -859,18 +1233,39 @@ $$
 **用它证明 KL 非负：**
 
 $$
--\mathrm{KL}(p \,\Vert\, q) = \mathbb{E}_p\Big[\log\frac{q(x)}{p(x)}\Big] \le \log\mathbb{E}_p\Big[\frac{q(x)}{p(x)}\Big] = \log\int q(x)\,dx = \log 1 = 0.
+\begin{aligned}
+-\mathrm{KL}(p \,\Vert\, q)
+&= \mathbb{E}_p\Big[\log\frac{q(x)}{p(x)}\Big] \\
+&\le \log\mathbb{E}_p\Big[\frac{q(x)}{p(x)}\Big] \\
+&= \log\int q(x)\,dx = \log 1 = 0.
+\end{aligned}
 $$
 
 ### 9.2 证据下界 ELBO
 
-为了绕开积分 $$\log p_\theta(x) = \log\int p_\theta(x, z)\,dz$$，引入任意一个关于 $$z$$ 的分布 $$q(z)$$（VAE 里就是编码器 $$q_\phi(z \mid x)$$），在积分里乘一下再除一下，然后用 [式 (27)](#eq-27)：
+为了绕开积分 $$\log p_\theta(x) = \log\int p_\theta(x, z)\,dz$$，引入任意一个关于 $$z$$ 的分布 $$q(z)$$（VAE 里就是编码器 $$q_\phi(z \mid x)$$），在积分里同乘同除 $$q(z)$$，再套用 [式 (27)](#eq-27)：
 
 $$
-\log p_\theta(x) = \log\mathbb{E}_{z \sim q}\Big[\frac{p_\theta(x, z)}{q(z)}\Big] \ge \mathbb{E}_{z \sim q}\Big[\log\frac{p_\theta(x, z)}{q(z)}\Big] =: \mathrm{ELBO}.
+\begin{aligned}
+\log p_\theta(x)
+&= \log\int q(z)\,\frac{p_\theta(x, z)}{q(z)}\,dz \\
+&= \log\mathbb{E}_{z \sim q}\Big[\frac{p_\theta(x, z)}{q(z)}\Big] \\
+&\ge \mathbb{E}_{z \sim q}\Big[\log\frac{p_\theta(x, z)}{q(z)}\Big] =: \mathrm{ELBO}.
+\end{aligned}
 $$
 
-右边是一个对 $$q$$ 的期望，可以用采样估计（[式 (10)](#eq-10)）。不等式差了多少？直接计算可以得到一个等式：
+右边是一个对 $$q$$ 的期望，可以用采样估计（[式 (10)](#eq-10)）。不等式差了多少？把联合分布按条件概率拆成 $$p_\theta(x, z) = p_\theta(z \mid x)\,p_\theta(x)$$ 代入 ELBO 定义，立刻就能算出精确差值：
+
+$$
+\begin{aligned}
+\mathrm{ELBO}
+&= \mathbb{E}_{z \sim q}\Big[\log\frac{p_\theta(z \mid x)\,p_\theta(x)}{q(z)}\Big] \\
+&= \mathbb{E}_{z \sim q}[\log p_\theta(x)] - \mathbb{E}_{z \sim q}\Big[\log\frac{q(z)}{p_\theta(z \mid x)}\Big] \\
+&= \log p_\theta(x) - \mathrm{KL}\big(q(z) \,\Vert\, p_\theta(z \mid x)\big).
+\end{aligned}
+$$
+
+移项即得：
 
 <span id="eq-28"></span>
 
@@ -894,13 +1289,15 @@ $$
 
 扩散模型把 $$z$$ 换成 $$x_{1:T}$$、把 $$q$$ 换成固定的加噪过程，推导完全一样，见 [扩散原理第 4.2 节](/deep-learning/diffusion-study/#42-证据下界-elbo)。
 
+#### 代码验证：验证 ELBO 与精确对数似然的差值
+
 下面在一个能算出精确答案的小例子上验证 [式 (28)](#eq-28)。设
 
 $$
-z \sim \mathcal{N}(0, 1), \qquad x \mid z \sim \mathcal{N}(z, 0.5^2),
+z \sim \mathcal{N}(0, 1), \qquad x \mid z \sim \mathcal{N}(z, 0.5^2).
 $$
 
-则 $$p(x) = \mathcal{N}(0, 1.25)$$，真实后验是 $$\mathcal{N}(0.8x, 0.2)$$。
+由独立高斯相加（[式 (15)](#eq-15)），$$x = z + 0.5\,\epsilon$$ 的边缘分布为 $$p(x) = \mathcal{N}(0, 1 + 0.25) = \mathcal{N}(0, 1.25)$$；由配方公式（[式 (16)](#eq-16)），真实后验方差满足 $$1/v_{\text{post}} = 1/1 + 1/0.25 = 5$$（即 $$v_{\text{post}} = 0.2$$），均值为 $$m_{\text{post}} = 0.2(0/1 + x/0.25) = 0.8x$$，即 $$p(z \mid x) = \mathcal{N}(0.8x, 0.2)$$。
 
 ```python
 D = torch.distributions
@@ -916,6 +1313,15 @@ print(elbo(0.0, 1.0))           # -4.22：q 取先验，下界很松
 print(elbo(0.8, 0.2 ** 0.5))    # -1.4305：q 取真实后验，下界等于 log p(x)
 print(D.kl_divergence(D.Normal(0., 1.), D.Normal(0.8, 0.2 ** 0.5)))  # 2.79 = 两者之差
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3 行**：算出真实对数边缘似然 $$\log p(x=1) = -1.4305$$ 作为对照基准。
+- **第 5–8 行**：从近似分布 $$q = \mathcal{N}(q_m, q_s^2)$$ 重参数化采 40 万个 $$z$$，按定义计算 $$\log p(x, z) - \log q(z) = \log p(z) + \log p(x \mid z) - \log q(z)$$ 并取平均，即蒙特卡洛估计 ELBO。
+- **第 10–12 行**：当 $$q$$ 取先验时 ELBO $$= -4.22$$，与真实 $$\log p(x)$$ 正好差出 $$\mathrm{KL}(q \,\Vert\, p(z \mid x)) = 2.79$$；当 $$q$$ 取真实后验 $$\mathcal{N}(0.8, 0.2)$$ 时 KL 为 0，ELBO 精准贴合 $$-1.4305$$。
+
+</details>
 
 ## 10. Score 函数
 
@@ -951,6 +1357,8 @@ $$
 
 它从 $$x$$ 指回均值，离得越远越大。
 
+#### 代码验证：自动求导验证高斯的线性 score
+
 ```python
 x = torch.tensor(0.4, requires_grad=True)
 torch.distributions.Normal(1.5, 0.7).log_prob(x).backward()
@@ -974,6 +1382,8 @@ $$
 <figcaption>两个等权高斯混合的 score 场（灰色箭头，已归一化长度）和 Langevin 采样 1000 步后的 2000 个点（橙色）。落在右侧峰的比例为 0.498，右峰样本均值 (1.99, 1.00)，与真实值 0.5 和 (2, 1) 吻合。</figcaption>
 </figure>
 
+#### 代码验证：二维混合高斯上的 Langevin 采样
+
 ```python
 means = torch.tensor([[-2.0, 0.0], [2.0, 1.0]])
 def log_p(x):                                          # 两个等权高斯的混合
@@ -989,6 +1399,15 @@ for _ in range(1000):
     x = x + eta * score(x) + (2 * eta) ** 0.5 * torch.randn_like(x)
 print((x[:, 0] > 0).float().mean())                    # ≈ 0.5
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2–4 行**：`x[:, None, :]` 把形状从 `(N, 2)` 扩成 `(N, 1, 2)`，与两个中心 `(2, 2)` 广播算出每个样本在两个高斯分量下的对数密度，再用 `logsumexp` 数值稳定地计算混合分布 $$\log\big(\tfrac12 p_1(x) + \tfrac12 p_2(x)\big)$$。
+- **第 6–8 行**：对 `log_p(x).sum()` 求关于 `x` 的梯度；因为各样本独立，求和再求导等价于逐样本算出 $$\nabla_{x_i}\log p(x_i)$$。
+- **第 10–13 行**：从较宽的初始分布出发迭代 1000 步[式 (31)](#eq-31)，最后统计横坐标 $$> 0$$ 的比例（落在右峰的占比 $$\approx 0.5$$）。
+
+</details>
 
 真实数据的 score 未知，需要用网络 $$s_\theta(x)$$ 去学。直接在数据上学有一个问题：低密度区域几乎没有样本，score 学不准，而 Langevin 恰恰从这些地方出发。解决办法是先给数据加不同强度的噪声，在每个噪声强度上学 score，这就是 score-based 扩散模型的出发点。
 
@@ -1024,24 +1443,27 @@ $$
 \mathbb{E}[x_0 \mid x_t] = \frac{x_t + \sigma_t^2\,\nabla_{x_t}\log p_t(x_t)}{a_t}. \tag{32}
 $$
 
-推导：对 $$p_t(x_t)$$ 求梯度，梯度可以穿进积分，并且
+推导直接从边缘分布的 score 定义出发，依次利用梯度穿进积分、对数求导恒等式 $$\nabla p = p\,\nabla\log p$$、贝叶斯公式 $$p(x_t \mid x_0)\,p(x_0)/p_t(x_t) = p(x_0 \mid x_t)$$ 以及上一节的条件高斯 score：
 
 $$
-\nabla_{x_t} p(x_t \mid x_0) = p(x_t \mid x_0)\cdot\Big(-\frac{x_t - a_t x_0}{\sigma_t^2}\Big).
+\begin{aligned}
+\nabla_{x_t}\log p_t(x_t)
+&= \frac{\nabla_{x_t} p_t(x_t)}{p_t(x_t)} \\
+&= \frac{1}{p_t(x_t)} \int \nabla_{x_t} p(x_t \mid x_0)\,p(x_0)\,dx_0 \\
+&= \int \frac{p(x_t \mid x_0)\,p(x_0)}{p_t(x_t)}\,\nabla_{x_t}\log p(x_t \mid x_0)\,dx_0 \\
+&= \int p(x_0 \mid x_t)\left(-\frac{x_t - a_t x_0}{\sigma_t^2}\right)dx_0 \\
+&= -\frac{x_t - a_t\,\mathbb{E}[x_0 \mid x_t]}{\sigma_t^2}.
+\end{aligned}
 $$
 
-两边除以 $$p_t(x_t)$$，再用贝叶斯公式 $$p(x_t \mid x_0)\,p(x_0)/p_t(x_t) = p(x_0 \mid x_t)$$：
-
-$$
-\nabla\log p_t(x_t) = \int p(x_0 \mid x_t)\Big(-\frac{x_t - a_t x_0}{\sigma_t^2}\Big)dx_0 = -\frac{x_t - a_t\,\mathbb{E}[x_0 \mid x_t]}{\sigma_t^2}.
-$$
-
-整理即得 [式 (32)](#eq-32)。再把 $$x_0 = (x_t - \sigma_t\epsilon)/a_t$$ 代入，得到噪声的条件期望：
+整理即得 [式 (32)](#eq-32)。再把前向关系写成 $$\epsilon = (x_t - a_t x_0)/\sigma_t$$，两边取给定 $$x_t$$ 的条件期望并代入[式 (32)](#eq-32)，就得到噪声的条件期望：
 
 <span id="eq-33"></span>
 
 $$
-\mathbb{E}[\epsilon \mid x_t] = -\sigma_t\,\nabla_{x_t}\log p_t(x_t). \tag{33}
+\mathbb{E}[\epsilon \mid x_t]
+= \frac{x_t - a_t\,\mathbb{E}[x_0 \mid x_t]}{\sigma_t}
+= -\sigma_t\,\nabla_{x_t}\log p_t(x_t). \tag{33}
 $$
 
 结合 [式 (9)](#eq-9)（MSE 的最优解是条件期望）：用 MSE 训练的噪声预测网络 $$\epsilon_\theta(x_t, t)$$ 的最优解就是 $$\mathbb{E}[\epsilon \mid x_t]$$，所以
@@ -1054,6 +1476,8 @@ $$
 
 **DDPM 学到的噪声预测网络，乘以 $$-1/\sigma_t$$ 就是 score 网络。** 这是把 DDPM、score-based 模型和 SDE 统一起来的关键一步。[实时视频扩散](/deep-learning/fast-video-diffusion/) 中 DMD 的“两个 score 之差”，就是两个扩散模型的噪声预测之差乘上这个系数。
 
+#### 代码验证：用 Tweedie 公式由 score 反推后验均值
+
 ```python
 # x0 等概率取 ±1，xt = a·x0 + s·ε。真实后验均值 E[x0|xt] = tanh(a·xt / s²)
 a, s = 0.8, 0.6
@@ -1064,6 +1488,14 @@ score = torch.autograd.grad(log_pt.sum(), xt)[0]
 print((xt + s**2 * score) / a)                   # Tweedie
 print(torch.tanh(a * xt / s**2))                 # 精确值，两者相同
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 4–5 行**：加噪后的边缘分布 $$p_t(x_t)$$ 是均值在 $$\pm a$$、标准差为 $$s$$ 的两个等权高斯混合，`logsumexp` 算出 $$\log p_t(x_t)$$（差一个常数 $$\log 0.5$$，求导后自动消失）。
+- **第 6–8 行**：用自动求导得到 $$\nabla_{x_t}\log p_t(x_t)$$，代入[式 (32)](#eq-32) `(xt + s**2 * score) / a`，输出与精确后验均值 $$\tanh(a x_t / s^2)$$ 完全一致。
+
+</details>
 
 ## 11. ODE 与数值解法
 
@@ -1103,6 +1535,8 @@ $$
 
 $$p$$ 阶方法的总误差按 $$h^p$$ 缩小：步数翻倍时，Euler 的误差减半，Heun 的误差变为四分之一。代价是 Heun 每步要算两次 $$f$$，在扩散模型里就是两次网络前向。
 
+#### 代码验证：对比 Euler 与 Heun 在不同步数下的收敛阶数
+
 ```python
 def solve(n, method):                    # dx/dt = -x, x(0)=1, 精确解 x(1)=e^{-1}
     h, x = 1.0 / n, 1.0
@@ -1117,6 +1551,14 @@ def solve(n, method):                    # dx/dt = -x, x(0)=1, 精确解 x(1)=e^
 for n in [2, 4, 8, 16, 32]:
     print(n, abs(solve(n, "euler") - math.exp(-1)), abs(solve(n, "heun") - math.exp(-1)))
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 1–9 行**：在测试方程 $$dx/dt = -x$$（解析解 $$x(t) = e^{-t}$$）上从 $$t=0$$ 走到 $$t=1$$，步长 $$h = 1/n$$。Euler 用当前斜率 `f = -x` 直接走一步；Heun 先试走到 `x_try`，再取起点斜率 `-x` 与试走终点斜率 `-x_try` 的平均。
+- **第 11–12 行**：步数 `n` 每次翻倍，打印与精确解 $$e^{-1}$$ 的误差，可观察到 Euler 误差每次约减半、Heun 误差每次约降为 $$1/4$$。
+
+</details>
 
 <figure>
 <img src="/deep-learning/assets/math-foundation/euler-heun.png" alt="Euler 和 Heun 在 dx/dt=-x 上的误差随步数的变化" style="max-width:520px">
@@ -1215,6 +1657,8 @@ $$
 \operatorname{tr}(A) = \sum_i\lambda_i, \qquad \lvert A\rvert = \prod_i\lambda_i.
 $$
 
+#### 代码验证：迹的循环置换性质与特征值之和
+
 ```python
 A, B = torch.randn(3, 4), torch.randn(4, 3)
 print(torch.trace(A @ B), torch.trace(B @ A))                  # 相等，即使 A、B 不是方阵
@@ -1231,15 +1675,25 @@ print(torch.trace(C), torch.linalg.eigvals(C).real.sum())      # 迹 = 特征值
 设 $$x$$ 的均值为 $$\mu$$、协方差为 $$\Sigma$$（不要求高斯），$$A$$ 是常数矩阵。记 $$z = x - \mu$$，用[第 12.2 节](#122-迹)的性质 (4) 和性质 (5)：
 
 $$
-\mathbb{E}[z^\top A z] = \mathbb{E}[\operatorname{tr}(A\,z z^\top)] = \operatorname{tr}\big(A\,\mathbb{E}[z z^\top]\big) = \operatorname{tr}(A\Sigma).
+\begin{aligned}
+\mathbb{E}[z^\top A z]
+&= \mathbb{E}[\operatorname{tr}(A\,z z^\top)] \\
+&= \operatorname{tr}\big(A\,\mathbb{E}[z z^\top]\big) \\
+&= \operatorname{tr}(A\Sigma).
+\end{aligned}
 $$
 
-若中心不是均值而是任意常数 $$c$$，把 $$x - c$$ 写成 $$z + (\mu - c)$$ 展开，交叉项期望为 0：
+若中心不是均值而是任意常数 $$c$$，令 $$d = \mu - c$$（确定向量），则 $$x - c = z + d$$，展开后因为 $$\mathbb{E}[z] = \mathbb{E}[x - \mu] = 0$$，两个交叉项的期望均为 0：
 
 <span id="eq-40"></span>
 
 $$
-\mathbb{E}\big[(x - c)^\top A (x - c)\big] = \operatorname{tr}(A\Sigma) + (\mu - c)^\top A (\mu - c). \tag{40}
+\begin{aligned}
+\mathbb{E}\big[(x - c)^\top A (x - c)\big]
+&= \mathbb{E}\big[(z + d)^\top A (z + d)\big] \\
+&= \mathbb{E}[z^\top A z] + \mathbb{E}[z]^\top A d + d^\top A\,\mathbb{E}[z] + d^\top A d \\
+&= \operatorname{tr}(A\Sigma) + (\mu - c)^\top A (\mu - c). \tag{40}
+\end{aligned}
 $$
 
 [第 7.4 节](#74-两个高斯之间的-kl) 多维高斯 KL 的推导用的就是这个公式。
@@ -1262,7 +1716,9 @@ $$
 W_r = BA, \qquad B \in \mathbb{R}^{m \times r},\ A \in \mathbb{R}^{r \times n},
 $$
 
-参数量从 $$mn$$ 降到 $$r(m + n)$$。[LoRA 第 3.3 节](/deep-learning/lora/#33-低秩假设) 的假设是：微调时权重的**变化量** $$\Delta W$$ 近似低秩，因此只训练 $$\Delta W = BA$$。下面的例子中，$$W$$ 本身是一个秩 8 的矩阵加上很小的噪声，保留前 8 个奇异值就几乎完全恢复：
+参数量从 $$mn$$ 降到 $$r(m + n)$$。[LoRA 第 3.3 节](/deep-learning/lora/#33-低秩假设) 的假设是：微调时权重的**变化量** $$\Delta W$$ 近似低秩，因此只训练 $$\Delta W = BA$$。#### 代码验证：用 SVD 做低秩近似恢复矩阵
+
+下面的例子中，$$W$$ 本身是一个秩 8 的矩阵加上很小的噪声，保留前 8 个奇异值就几乎完全恢复：
 
 ```python
 W = torch.randn(64, 8) @ torch.randn(8, 64) + 0.01 * torch.randn(64, 64)   # 近似秩 8
@@ -1271,6 +1727,15 @@ for r in [1, 4, 8, 16]:
     Wr = U[:, :r] @ torch.diag(S[:r]) @ Vh[:r]
     print(r, ((W - Wr).norm() / W.norm()).item())   # 0.88, 0.52, 0.003, 0.002
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 1 行**：两个瘦矩阵 `(64, 8)` 和 `(8, 64)` 相乘构造精确秩 8 的矩阵，再叠一点微小噪声模拟真实权重更新。
+- **第 2 行**：`torch.linalg.svd` 返回 $$U$$、奇异值向量 $$S$$（从大到小排列）以及 $$V^\top$$（`Vh`）。
+- **第 3–5 行**：截取前 $$r$$ 个奇异值重构 $$W_r$$，计算相对 Frobenius 误差 $$\lVert W - W_r\rVert_F / \lVert W\rVert_F$$；到达真实秩 $$r = 8$$ 时误差骤降至 $$0.003$$。
+
+</details>
 
 ### 12.5 代码检查
 

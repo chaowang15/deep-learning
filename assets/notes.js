@@ -246,8 +246,24 @@
     toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 1600);
   }
 
-  // Copy buttons on code blocks
+  // Line numbers & copy buttons on code blocks
   article.querySelectorAll("pre").forEach((pre) => {
+    const code = pre.querySelector("code");
+    if (code && !pre.classList.contains("has-linenos")) {
+      const lineCount = code.textContent.replace(/\n$/, "").split("\n").length;
+      if (lineCount >= 2) {
+        const gutter = document.createElement("span");
+        gutter.className = "note-code-linenos";
+        gutter.setAttribute("aria-hidden", "true");
+        let nums = "";
+        for (let i = 1; i <= lineCount; i++) {
+          nums += (i > 1 ? "\n" : "") + i;
+        }
+        gutter.textContent = nums;
+        pre.classList.add("has-linenos");
+        pre.insertBefore(gutter, code);
+      }
+    }
     const host = pre.closest(".highlight") || pre;
     if (host.querySelector(":scope > .note-copy-btn")) {
       return;
@@ -259,8 +275,8 @@
     button.textContent = S.copy;
     button.setAttribute("aria-label", S.copyLabel);
     button.addEventListener("click", () => {
-      const code = pre.querySelector("code") || pre;
-      copyText(code.innerText.replace(/\n$/, "")).then(
+      const target = pre.querySelector("code") || pre;
+      copyText(target.innerText.replace(/\n$/, "")).then(
         () => {
           button.textContent = S.copied;
           button.classList.add("is-done");

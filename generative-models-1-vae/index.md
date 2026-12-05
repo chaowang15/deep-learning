@@ -196,6 +196,7 @@ VAE 全称是 Variational AutoEncoder（变分自编码器），是针对普通 
 | $$\mu,\ \log\sigma^2$$ | Encoder 输出的均值和对数方差 | `mu`, `logvar` | `[B, 20]` |
 | $$p_\theta(x \mid z)$$ | Decoder，参数 $$\theta$$，似然 | `decode` | 输出 `[B, 784]` |
 | $$\hat x$$ | Decoder 输出的均值（伯努利时是每个像素为 1 的概率） | `recon_x` | `[B, 784]` |
+| $$\sigma_x^2$$ | 高斯似然假设下 Decoder 的固定观测方差（区别于 Encoder 输出的 $$\sigma^2$$） | `sigma2` | 标量超参数 |
 | $$\epsilon \sim \mathcal{N}(0, I)$$ | 重参数化用的标准噪声 | `eps` | `[B, 20]` |
 | $$\mathrm{ELBO}$$ | 证据下界，训练时要最大化 | — | 标量 |
 | $$\mathcal{L} = -\mathrm{ELBO}$$ | 损失，训练时要最小化 | `loss_function`、`vae_loss` 的返回值 | 标量 |
@@ -266,30 +267,30 @@ Decoder 的参数是 $$\theta$$，Encoder 的参数是 $$\phi$$，全文一致�
 <figcaption>VAE 对数据生成过程的假设：先从简单的先验（例如高斯）中采样 z，再由 Decoder 网络表示的条件分布 p(x | z) 生成图像 x。右侧说明：先验选简单的高斯，条件分布很复杂，所以用神经网络表示。参考 CS231n 课件 <a href="#ref-3">[3]</a> 重绘。</figcaption>
 </figure>
 
-最终目标是**让模型生成的 $$X$$ 尽可能像真实数据**。用数学语言表示，目标和 FVBN 一致：最大化似然 $$P(X)$$，只是此时它由 Decoder 的参数 $$\theta$$ 决定：
+最终目标是**让模型生成的 $$X$$ 尽可能像真实数据**。用数学语言表示，目标和 FVBN 一致：最大化似然 $$P_\theta(X)$$，它由 Decoder 的参数 $$\theta$$ 决定：
 
 $$
-P(X)=\int P(X,z)\,dz = \int P(z)\,P(X \mid z; \theta)\,dz
+P_\theta(X) = \int P_\theta(X, z)\,dz = \int P(z)\,P(X \mid z; \theta)\,dz
 $$
 
-这里要积分，是因为只观测到了 $$X$$ 而不知道 $$Z$$，只能对所有可能的 $$z$$ 求积分（边缘化）。第二个等号是概率的乘法公式 $$P(X, z) = P(z)\,P(X \mid z)$$。
+这里要积分，是因为只观测到了 $$X$$ 而不知道 $$Z$$，只能对所有可能的 $$z$$ 求积分（边缘化）。第二个等号是概率的乘法公式 $$P_\theta(X, z) = P(z)\,P(X \mid z; \theta)$$，其中先验 $$P(z)$$ 不依赖参数 $$\theta$$。
 
-问题在于：虽然已经假定 $$P(Z)$$ 是高斯分布，也可以用 Decoder 计算 $$P(X \mid z;\theta)$$，**但这个积分无法计算**：$$z$$ 是连续的高维变量，不可能遍历所有取值。即便用蒙特卡洛（见[数学基础第 4.4 节](/deep-learning/math-foundation/#44-蒙特卡洛估计)）方法从 $$P(Z)$$ 中采很多个 $$z$$ 来近似，对绝大多数 $$z$$ 来说 $$P(X \mid z)$$ 几乎为 0（随便采一个 $$z$$ 解码出来的图和给定的 $$X$$ 几乎无关），需要的样本数大得不可接受。
+问题在于：虽然已经假定 $$P(Z)$$ 是高斯分布，也可以用 Decoder 计算 $$P(X \mid z;\theta)$$，**但这个积分无法计算**：$$z$$ 是连续的高维变量，不可能遍历所有取值。即便用蒙特卡洛（见[数学基础第 4.4 节](/deep-learning/math-foundation/#44-蒙特卡洛估计)）方法从 $$P(Z)$$ 中采很多个 $$z$$ 来近似，对绝大多数 $$z$$ 来说 $$P(X \mid z; \theta)$$ 几乎为 0（随便采一个 $$z$$ 解码出来的图和给定的 $$X$$ 几乎无关），需要的样本数大得不可接受。
 
-换一种思路，用贝叶斯公式：
+换一种思路，由贝叶斯公式 $$P_\theta(Z \mid X) = \frac{P(X \mid Z; \theta)\,P(Z)}{P_\theta(X)}$$ 移项可得：
 
 $$
-P(X)=\frac{P(X \mid Z)\,P(Z)}{P(Z \mid X)}
+P_\theta(X) = \frac{P(X \mid Z; \theta)\,P(Z)}{P_\theta(Z \mid X)}
 $$
 
 其中各个量的含义：
 
-- $$P(X)$$：数据的概率分布，又称为**证据（evidence）**。我们想最大化它。
-- $$P(X \mid Z)$$：似然（likelihood），即给定 $$Z$$ 时生成 $$X$$ 的概率，由 Decoder 计算。
+- $$P_\theta(X)$$：数据的边缘概率分布，又称为**证据（evidence）**。我们想最大化它。
+- $$P(X \mid Z; \theta)$$：似然（likelihood），即给定 $$Z$$ 时生成 $$X$$ 的概率，由 Decoder 计算。
 - $$P(Z)$$：先验分布，VAE 中直接假设为 $$\mathcal{N}(0, I)$$。
-- $$P(Z \mid X)$$：后验分布（posterior），即给定 $$X$$ 时 $$Z$$ 的分布。它同样算不出来，因为分母里正好需要 $$P(X)$$。如何近似它是 VAE 的重点。
+- $$P_\theta(Z \mid X)$$：后验分布（posterior），即给定 $$X$$ 时 $$Z$$ 的分布。它同样算不出来，因为分母里正好需要 $$P_\theta(X)$$。如何近似它是 VAE 的重点。
 
-做法是**再设计一个 Encoder**，参数为 $$\phi$$，从 $$X$$ 预测 $$Z$$ 的分布，记为 $$Q(Z \mid X;\phi)$$。VAE 用 $$Q(Z \mid X)$$ 来近似真实的后验 $$P(Z \mid X)$$。
+做法是**再设计一个 Encoder**，参数为 $$\phi$$，从 $$X$$ 预测 $$Z$$ 的分布，记为 $$Q_\phi(Z \mid X)$$。VAE 用 $$Q_\phi(Z \mid X)$$ 来近似真实的后验 $$P_\theta(Z \mid X)$$。
 
 有了这个 Encoder，就能写出 $$\log P(X)$$ 的一个可以计算的**下界**，VAE 实际最大化的就是这个下界。下一节给出推导；从下一节起，随机变量和它的取值都用小写表示，分布记为 $$p$$、$$q$$。
 
@@ -310,7 +311,7 @@ $$
 - Decoder 的参数是 $$\theta$$。Decoder 从 $$z$$ 解码到 $$x$$，对应似然 $$p_\theta(x \mid z)$$；
 - Encoder 的参数是 $$\phi$$。Encoder 从 $$x$$ 编码到 $$z$$，对应近似后验 $$q_\phi(z \mid x)$$。
 
-根据最大似然（见[数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)），求解模型参数可以通过**极大化观测样本的出现概率**实现。如果 $$x$$、$$z$$ 都能观测到，即数据集是 $$\mathcal{D}=\{(z^{(1)},x^{(1)}),\cdots,(z^{(N)},x^{(N)})\}$$，那么要极大化的目标函数是
+根据最大似然（见[数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)），求解模型参数可以通过**极大化观测样本的出现概率**实现。在样本独立同分布（i.i.d.）的假设下，如果 $$x$$、$$z$$ 都能观测到，即数据集是 $$\mathcal{D}=\{(z^{(1)},x^{(1)}),\cdots,(z^{(N)},x^{(N)})\}$$，那么联合对数似然（把连乘化为求和）为
 
 $$
 \ell(\theta;\mathcal{D}) = \sum_{i=1}^{N} \log p_{\theta}(x^{(i)},z^{(i)})
@@ -327,65 +328,72 @@ $$
 = \sum_{i=1}^{N} \log  \int_z p_{\theta}(x^{(i)},z)\, dz \tag{1}
 $$
 
-这个式子中有积分，直接最大化很难。一个思路是找一个可以计算的替代函数，使它始终小于等于上式，然后最大化这个替代函数。因为 $$p(x)$$ 被称为证据（evidence），这个下界就被称为**证据下界（Evidence Lower Bound，ELBO）**。
+这个式子中有积分，直接最大化很难。一个思路是找一个可以计算的替代函数，使它始终小于等于上式，然后最大化这个替代函数。因为 $$p_\theta(x)$$ 被称为证据（evidence），这个下界就被称为**证据下界（Evidence Lower Bound，ELBO）**。
 
-下面推导这个下界。为了公式简洁，**只看[式 (1)](#eq-vae-1) 中的单个样本** $$x$$（对所有样本求和不影响过程和结论）。要最大化的是 $$x$$ 的对数概率 $$\ell(\theta;x) = \log p_\theta(x)$$：
+下面推导这个下界。为了公式简洁，**只看[式 (1)](#eq-vae-1) 中的单个样本** $$x$$（对所有样本求和不影响过程和结论）。目标是为对数似然 $$\ell(\theta;x) = \log p_\theta(x)$$ 构造一个不依赖难算积分的可计算下界。引入任意辅助分布 $$q_\phi(z \mid x)$$（要求在 $$p_\theta(x, z) > 0$$ 处满足 $$q_\phi(z \mid x) > 0$$，高斯分布自然满足这一点），在积分内同时乘以并除以 $$q_\phi(z \mid x)$$，再改写成期望并套用 Jensen 不等式：
 
 $$
 \begin{aligned}
-\ell(\theta;x) &=  \log  p_{\theta}(x)\\ &=  \log \int_{z} p_{\theta}(x,z)\,dz\\&=  \log \int_{z} q_{\phi}(z \mid x) \frac{p_{\theta}(x,z)}{q_{\phi}(z \mid x)}\,dz  \ \ \ ;\text{同时乘除 } q_{\phi}(z \mid x)\text{，值不变}\\&=  \log \mathbb{E}_{q_{\phi}(z \mid x) } \left [ \frac{p_{\theta}(x,z)}{q_{\phi}(z \mid x)} \right ] \ \ \ ;\text{期望的定义}\\
-& \ge  \mathbb{E}_{q_{\phi}(z \mid x) } \log \left [ \frac{p_{\theta}(x,z)}{q_{\phi}(z \mid x)} \right ]
-\ \ \ ;\text{Jensen 不等式}\\
-&=  \int_{z} q_{\phi}(z \mid x) \log  p_{\theta}(x,z)\,dz
--   \int_{z} q_{\phi}(z \mid x) \log q_{\phi}(z \mid x)\,dz \\&\triangleq \mathrm{ELBO}
+\ell(\theta;x) &= \log p_{\theta}(x) \\
+&= \log \int_{z} p_{\theta}(x,z)\,dz \\
+&= \log \int_{z} q_{\phi}(z \mid x) \frac{p_{\theta}(x,z)}{q_{\phi}(z \mid x)}\,dz \\
+&= \log \mathbb{E}_{z \sim q_{\phi}(z \mid x)} \!\left[ \frac{p_{\theta}(x,z)}{q_{\phi}(z \mid x)} \right] \\
+&\ge \mathbb{E}_{z \sim q_{\phi}(z \mid x)} \!\left[ \log \frac{p_{\theta}(x,z)}{q_{\phi}(z \mid x)} \right] \\
+&= \mathbb{E}_{z \sim q_{\phi}(z \mid x)} \big[ \log p_{\theta}(x,z) - \log q_{\phi}(z \mid x) \big] \\
+&= \int_{z} q_{\phi}(z \mid x) \log p_{\theta}(x,z)\,dz - \int_{z} q_{\phi}(z \mid x) \log q_{\phi}(z \mid x)\,dz \\
+&\triangleq \mathrm{ELBO}
 \end{aligned}
 $$
 
-第 5 行用的是 Jensen 不等式（[数学基础第 9.1 节](/deep-learning/math-foundation/#91-jensen-不等式)式 (27)）：$$\log$$ 是凹函数，所以对任意正的随机变量 $$Y$$ 有 $$\log \mathbb{E}[Y] \ge \mathbb{E}[\log Y]$$，这里 $$Y = p_\theta(x, z) / q_\phi(z \mid x)$$。把结果写成期望的形式：
+第 5 行用的是 Jensen 不等式（[数学基础第 9.1 节](/deep-learning/math-foundation/#91-jensen-不等式)式 (27)）：$$\log$$ 是凹函数，所以对任意正的随机变量 $$Y$$ 有 $$\log \mathbb{E}[Y] \ge \mathbb{E}[\log Y]$$，这里取 $$Y = p_\theta(x, z) / q_\phi(z \mid x)$$。把结果写成期望之差的形式（$$\mathrm{ELBO}$$ 同时是 $$\theta$$ 和 $$\phi$$ 的函数）：
 
 <span id="eq-vae-2"></span>
 
 $$
-\mathrm{ELBO} = \mathbb{E}_{z \sim q_{\phi}} [ \log  p_{\theta}(x,z) ]- \mathbb{E}_{z \sim q_{\phi}}[ \log q_{\phi}(z \mid x) ] \tag{2}
+\mathrm{ELBO} = \mathbb{E}_{z \sim q_{\phi}(z \mid x)} \big[ \log p_{\theta}(x,z) \big] - \mathbb{E}_{z \sim q_{\phi}(z \mid x)} \big[ \log q_{\phi}(z \mid x) \big] \tag{2}
 $$
 
-这里把期望的下标 $$z \sim q_{\phi}(z \mid x)$$ 简写为 $$z \sim q_{\phi}$$。
-
-根据乘法公式，联合概率 $$p(x,z)$$ 有两种分解方式
+根据概率的乘法公式，联合概率 $$p_\theta(x,z)$$ 有两种分解方式（其中先验 $$p(z)$$ 不依赖参数 $$\theta$$）：
 
 $$
-p(x,z) = p(z)\, p(x \mid z)=p(x)\,p(z \mid x)
+p_\theta(x,z) = p(z)\, p_\theta(x \mid z) = p_\theta(x)\, p_\theta(z \mid x)
 $$
 
-下面分别用这两种分解来展开[式 (2)](#eq-vae-2)。
+下面分别用这两种分解来展开[式 (2)](#eq-vae-2)，它们各自揭示了 ELBO 的一个关键性质。
 
-**（1）第一种形式：使用 $$p(x,z) = p(x)\, p(z \mid x)$$**
+**（1）第一种形式：代入 $$p_\theta(x,z) = p_\theta(x)\, p_\theta(z \mid x)$$**
+
+将联合概率展开后，把与 $$z$$ 无关的 $$\log p_\theta(x)$$ 提到期望外，再把剩余两项合并为对数比值：
 
 $$
 \begin{aligned}
-\mathrm{ELBO} &= \mathbb{E}_{z \sim q_{\phi}} \left [ \log  p_{\theta}(x) + \log  p_{\theta}(z \mid x) \right ] - \mathbb{E}_{z \sim q_{\phi}}[ \log q_{\phi}(z \mid x)]\\
-&= \underbrace{\log  p_{\theta}(x)}_{\text{与 } z \text{ 无关，期望可以去掉}} + \underbrace{\mathbb{E}_{z \sim q_{\phi}} [ \log  p_{\theta}(z \mid x) ] - \mathbb{E}_{z \sim q_{\phi}}[ \log q_{\phi}(z \mid x)] }_{=\,-\mathrm{KL}(q_\phi(z \mid x)\,\Vert\, p_\theta(z \mid x))}\\
+\mathrm{ELBO} &= \mathbb{E}_{z \sim q_{\phi}(z \mid x)} \big[ \log p_{\theta}(x,z) \big] - \mathbb{E}_{z \sim q_{\phi}(z \mid x)} \big[ \log q_{\phi}(z \mid x) \big] \\
+&= \mathbb{E}_{z \sim q_{\phi}(z \mid x)} \big[ \log p_{\theta}(x) + \log p_{\theta}(z \mid x) \big] - \mathbb{E}_{z \sim q_{\phi}(z \mid x)} \big[ \log q_{\phi}(z \mid x) \big] \\
+&= \underbrace{\log p_{\theta}(x)}_{\text{与 } z \text{ 无关，期望可去掉}} - \underbrace{\mathbb{E}_{z \sim q_{\phi}(z \mid x)} \!\left[ \log \frac{q_{\phi}(z \mid x)}{p_{\theta}(z \mid x)} \right]}_{=\,\mathrm{KL}(q_\phi(z \mid x)\,\Vert\, p_\theta(z \mid x))} \\
 &= \ell(\theta;x) - \mathrm{KL}\big( q_{\phi}(z \mid x) \,\Vert\, p_{\theta}(z \mid x)\big)
 \end{aligned}
 $$
 
-第二行的第二项套用了 KL 散度的定义 $$\mathrm{KL}(q \Vert p) = \mathbb{E}_{q}[\log q - \log p]$$（[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)式 (20)）；括号里是 $$\mathbb{E}_q[\log p - \log q]$$，正好差一个负号。移项整理后：
+这里套用了 KL 散度的定义 $$\mathrm{KL}(q \Vert p) = \mathbb{E}_{z \sim q}[\log(q(z)/p(z))]$$（[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)式 (20)）。移项整理后得到：
 
 $$
-\underbrace{ \ell(\theta;x)  }_{\text{对数似然（证据）}}= \underbrace{ \mathrm{ELBO} }_{\text{证据下界}}+  \underbrace{  \mathrm{KL}\big(q_{\phi}(z \mid x)\,\Vert\, p_{\theta}( z \mid x )\big)}_{\ge\ 0}
+\underbrace{ \ell(\theta;x) }_{\text{对数似然（证据）}} = \underbrace{ \mathrm{ELBO} }_{\text{证据下界}} + \underbrace{ \mathrm{KL}\big(q_{\phi}(z \mid x)\,\Vert\, p_{\theta}(z \mid x)\big) }_{\ge\ 0}
 $$
 
-这就是数学基础的式 (28)。KL 散度始终非负，所以 ELBO 是下界；而且**下界和真实值之间差的正好是近似后验 $$q_\phi(z \mid x)$$ 和真实后验 $$p_\theta(z \mid x)$$ 之间的 KL 散度**。Encoder 越准，下界越紧。
+这就是数学基础的式 (28)。KL 散度始终非负，所以 ELBO 是下界；而且**下界和真实值之间差的正好是近似后验 $$q_\phi(z \mid x)$$ 和真实后验 $$p_\theta(z \mid x)$$ 之间的 KL 散度**。Encoder 越准，下界越紧；当且仅当 $$q_\phi(z \mid x) = p_\theta(z \mid x)$$ 时，KL 散度为 0，下界取到等号。
 
-**（2）第二种形式：使用 $$p(x,z) = p(z)\,p(x \mid z)$$**
+**（2）第二种形式：代入 $$p_\theta(x,z) = p(z)\,p_\theta(x \mid z)$$**
+
+换另一种分解展开[式 (2)](#eq-vae-2)，同样把与先验 $$p(z)$$ 相关的两项合并为 KL 散度：
 
 <span id="eq-vae-3"></span>
 
 $$
 \begin{aligned}
-\mathrm{ELBO} &= \mathbb{E}_{z \sim q_{\phi}} [ \log  p_{\theta}(x \mid z) + \log p(z)] - \mathbb{E}_{z \sim q_{\phi}}[ \log q_{\phi}(z \mid x)]\\
-&= \mathbb{E}_{z \sim q_{\phi}} [\log  p_{\theta}(x \mid z) ] + \underbrace{\mathbb{E}_{z \sim q_{\phi}} [ \log  p(z) ] - \mathbb{E}_{z \sim q_{\phi}}[ \log q_{\phi}(z \mid x)] }_{=\,-\mathrm{KL}(q_\phi(z \mid x)\,\Vert\, p(z))}\\
-&= \underbrace{\mathbb{E}_{z \sim q_{\phi}} [\log  p_{\theta}(x \mid z) ]}_{\text{重建项}} - \underbrace{\mathrm{KL}\big(q_{\phi}(z \mid x)\,\Vert\, p(z)\big)}_{\text{正则项}}
+\mathrm{ELBO} &= \mathbb{E}_{z \sim q_{\phi}(z \mid x)} \big[ \log p_{\theta}(x,z) \big] - \mathbb{E}_{z \sim q_{\phi}(z \mid x)} \big[ \log q_{\phi}(z \mid x) \big] \\
+&= \mathbb{E}_{z \sim q_{\phi}(z \mid x)} \big[ \log p_{\theta}(x \mid z) + \log p(z) \big] - \mathbb{E}_{z \sim q_{\phi}(z \mid x)} \big[ \log q_{\phi}(z \mid x) \big] \\
+&= \mathbb{E}_{z \sim q_{\phi}(z \mid x)} \big[ \log p_{\theta}(x \mid z) \big] - \underbrace{\mathbb{E}_{z \sim q_{\phi}(z \mid x)} \!\left[ \log \frac{q_{\phi}(z \mid x)}{p(z)} \right]}_{=\,\mathrm{KL}(q_\phi(z \mid x)\,\Vert\, p(z))} \\
+&= \underbrace{\mathbb{E}_{z \sim q_{\phi}(z \mid x)} \big[ \log p_{\theta}(x \mid z) \big]}_{\text{重建项}} - \underbrace{\mathrm{KL}\big(q_{\phi}(z \mid x)\,\Vert\, p(z)\big)}_{\text{正则项}}
 \end{aligned}\tag{3}
 $$
 
@@ -400,50 +408,53 @@ $$
 第一项是
 
 $$
-\mathbb{E}_{z \sim q_{\phi}} [\log p_{\theta}(x \mid z)]
+\mathbb{E}_{z \sim q_{\phi}(z \mid x)} \big[\log p_{\theta}(x \mid z)\big]
 $$
 
-给定 $$z$$ 时，$$x$$ 仍然是一个随机变量，$$p_\theta(x \mid z)$$ 是它的分布。Decoder 的作用是根据 $$z$$ 输出这个分布的参数。通常 Decoder 只预测分布的**均值** $$\mu_x$$，不预测方差 $$\Sigma_x$$，而是把方差设为常数（例如单位方差 $$I$$），这样模型更简单；大部分回归模型也是这样假设的。即
+给定 $$z$$ 时，$$x$$ 仍然是一个随机变量，$$p_\theta(x \mid z)$$ 是它的分布。Decoder 的作用是根据 $$z$$ 输出这个分布的参数。通常 Decoder 只预测分布的**均值** $$\hat{x} = \mu_x$$，不预测方差 $$\Sigma_x$$，而是把方差设为常数（例如各向同性方差 $$\sigma_x^2 I$$），这样模型更简单；大部分回归模型也是这样假设的。即
 
 $$
-\mu_x = \mu_{\theta}(z) = \operatorname{decoder}_{\theta}(z)
+\hat{x} = \mu_x = \mu_{\theta}(z) = \operatorname{decoder}_{\theta}(z)
 $$
 
-这里 $$\mu_x$$ 是 $$x$$ 的均值参数，$$\mu_\theta(z)$$ 是 $$z$$ 到 $$\mu_x$$ 的映射。（[4.5 节](#45-重参数化)第一张 CS231n 的图里，Decoder 同时输出了 $$\mu_{x \mid z}$$ 和 $$\Sigma_{x \mid z}$$，是更一般的写法；实践中几乎都只输出均值。）因此，最大化 $$\log p_\theta(x \mid z)$$ 就相当于让 Decoder 的输出，即均值 $$\hat{x}$$，接近实际观测值 $$x$$，也就是最小化一个重建损失（reconstruction loss）。
+这里 $$\mu_x$$ 是 $$x$$ 的均值参数，$$\mu_\theta(z)$$ 是 $$z$$ 到 $$\mu_x$$ 的映射。（[4.5 节](#45-重参数化)第一张 CS231n 的图里，Decoder 同时输出了 $$\mu_{x \mid z}$$ 和 $$\Sigma_{x \mid z}$$，是更一般的写法；实践中几乎都只输出均值。）因此，最大化 $$\log p_\theta(x \mid z)$$ 就相当于让 Decoder 的输出 $$\hat{x}$$ 接近实际观测值 $$x$$，也就是最小化一个重建损失（reconstruction loss）。
 
-重建损失的具体形式取决于假设的似然分布。记 $$\hat{x}$$ 是 Decoder 的输出，$$x$$ 是观测值，$$x_i$$ 表示第 $$i$$ 个像素。VAE 论文 [[1]](#ref-1) 给出了两种常见形式（和[数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)末尾的表格一致）：
+重建损失的具体形式取决于假设的似然分布。记 $$\hat{x}$$ 是 Decoder 的输出，$$x$$ 是观测值，$$x_i$$ 表示第 $$i$$ 个像素（共 $$k$$ 个像素）。VAE 论文 [[1]](#ref-1) 给出了两种常见形式（和[数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)末尾的表格一致）：
 
-(1) 如果 $$x$$ 是二值数据（例如二值图像），Decoder 通常设计成 MLP + Sigmoid。Sigmoid 把每个输出值 $$\hat{x}_i$$ 限制在 $$[0,1]$$ 之间，表示“第 $$i$$ 个像素为 1 的概率”。于是可以认为 $$p_\theta(x \mid z)$$ 是**多元伯努利分布**（multivariate Bernoulli distribution）[[14]](#ref-14)，各像素相互独立：
+(1) 如果 $$x$$ 是二值数据（例如二值图像，$$x_i \in \{0, 1\}$$），Decoder 通常设计成 MLP + Sigmoid。Sigmoid 把每个输出值 $$\hat{x}_i$$ 限制在 $$(0, 1)$$ 之间，表示“第 $$i$$ 个像素为 1 的概率”。于是可以认为 $$p_\theta(x \mid z)$$ 是**多元伯努利分布**（multivariate Bernoulli distribution）[[14]](#ref-14)，各像素条件独立：
 
 $$
-p_\theta(x \mid z)=\prod_i \hat{x}_i^{x_i}(1-\hat{x}_i)^{1-x_i}
+p_\theta(x \mid z) = \prod_{i=1}^{k} \hat{x}_i^{x_i}(1-\hat{x}_i)^{1-x_i}
 $$
 
 取对数后，连乘变成求和：
 
 $$
-\log p_\theta(x \mid z)=\sum_i \Big[ x_i \log \hat{x}_i + (1-x_i) \log (1-\hat{x}_i) \Big]
+\log p_\theta(x \mid z) = \sum_{i=1}^{k} \Big[ x_i \log \hat{x}_i + (1-x_i) \log (1-\hat{x}_i) \Big]
 $$
 
 这正是**二值交叉熵（BCE，见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）对所有像素求和后的相反数**。因此，最大化这一项就相当于最小化 BCE。BCE 的定义见 PyTorch 文档 [BCELoss](https://pytorch.org/docs/stable/generated/torch.nn.BCELoss.html)。
 
 MNIST、FashionMNIST 的像素其实是 $$[0,1]$$ 之间的灰度值，不是严格的 0/1。实践中照样用 BCE，把灰度值当作“软标签”，效果很好；但严格来说这时它不再是一个归一化的概率分布，严格的处理见 continuous Bernoulli [[14]](#ref-14)。
 
-(2) 如果 $$x$$ 是普通的连续数据（如一般的信号、自然图像），通常假设给定 $$z$$ 时 $$x$$ 服从高斯分布，Decoder 预测这个高斯分布的**均值**，方差取一个固定的超参数 $$\sigma^2$$（不预测方差是为了模型简单）。即 $$p_\theta(x \mid z) = \mathcal{N}(\hat{x}, \sigma^2 I)$$。这里的高斯分布是一个**建模假设**：Decoder 是非线性网络，输入 $$z$$ 服从高斯分布并不意味着输出也服从高斯分布，高斯只是对“给定 $$z$$ 时，真实数据在 $$\hat x$$ 附近的波动”的假设。根据 $$k$$ 维高斯分布的公式（$$\Sigma = \sigma^2 I$$，$$k$$ 是像素个数）：
+(2) 如果 $$x$$ 是普通的连续数据（如一般的信号、自然图像），通常假设给定 $$z$$ 时 $$x$$ 服从各向同性高斯分布，Decoder 预测这个高斯分布的**均值** $$\hat{x}$$，方差取一个固定的超参数 $$\sigma_x^2$$（这里加下标 $$x$$ 以区别于下文 Encoder 输出的潜变量方差 $$\sigma_{z,j}^2$$），即 $$p_\theta(x \mid z) = \mathcal{N}(\hat{x}, \sigma_x^2 I)$$。这里的高斯分布是一个**建模假设**：Decoder 是非线性网络，输入 $$z$$ 服从高斯分布并不意味着输出也服从高斯分布，高斯只是对“给定 $$z$$ 时，真实数据在 $$\hat x$$ 附近的波动”的假设。将 $$\Sigma_x = \sigma_x^2 I$$ 代入 $$k$$ 维高斯密度公式（其中 $$\lvert \Sigma_x \rvert = (\sigma_x^2)^k$$，$$\Sigma_x^{-1} = \sigma_x^{-2} I$$）：
 
 $$
-p_\theta(x \mid z) = \frac{1}{\big((2\pi)^k \lvert\Sigma\rvert\big)^{1/2}} \exp\Big(-\frac{1}{2 \sigma^2}(x-\hat{x})^\top(x-\hat{x})\Big)
+p_\theta(x \mid z) = \frac{1}{\big((2\pi)^k \lvert\Sigma_x\rvert\big)^{1/2}} \exp\!\left(-\frac{1}{2 \sigma_x^2}(x-\hat{x})^\top(x-\hat{x})\right)
 $$
 
-取 log 后：
+对其取对数并展开二次型：
 
 $$
-\log p_\theta(x \mid z) = -\frac{1}{2\sigma^2}(x-\hat{x})^\top(x-\hat{x}) + C, \qquad C = -\frac{k}{2}\log(2\pi\sigma^2)
+\begin{aligned}
+\log p_\theta(x \mid z) &= -\frac{1}{2}\log\big((2\pi)^k (\sigma_x^2)^k\big) - \frac{1}{2\sigma_x^2}(x-\hat{x})^\top(x-\hat{x}) \\
+&= -\frac{1}{2\sigma_x^2}\sum_{i=1}^{k}(x_i - \hat{x}_i)^2 + C, \qquad C = -\frac{k}{2}\log(2\pi\sigma_x^2)
+\end{aligned}
 $$
 
-其中 $$C$$ 是与参数无关的常数项。$$(x-\hat{x})^\top(x-\hat{x}) = \sum_i (x_i - \hat x_i)^2$$ 已经包含了对所有像素的求和，它就是 $$x$$ 和 $$\hat{x}$$ 之间的平方误差（MSE 的求和形式）。注意该项前面的负号。
+其中 $$C$$ 是与参数无关的常数项。$$\sum_{i=1}^{k} (x_i - \hat x_i)^2$$ 已经包含了对所有像素的求和，它就是 $$x$$ 和 $$\hat{x}$$ 之间的平方误差（MSE 的求和形式）。注意该项前面的负号。
 
-于是，最大化这一项相当于最小化平方误差。注意前面还有一个系数 $$\frac{1}{2\sigma^2}$$，它在 [4.3 节](#43-vae-损失的最终形式)非常重要。
+于是，最大化这一项相当于最小化平方误差。注意前面还有一个系数 $$\frac{1}{2\sigma_x^2}$$，它在 [4.3 节](#43-vae-损失的最终形式)非常重要。
 
 **（2）KL 项**
 
@@ -460,10 +471,46 @@ $$
 其中 $$d$$ 是 $$z$$ 的维度。如果 $$z$$ 是一维的，即 $$q_\phi(z \mid x) = \mathcal{N} (\mu_z,\sigma_z^2)$$、$$p(z) = \mathcal{N} (0,1)$$，由一维公式（式 (21)）：
 
 $$
-\mathrm{KL}\big(q_{\phi}(z \mid x)\,\Vert\, p(z)\big) =-\log \sigma_z+\frac{1}{2}(\sigma_z^2+\mu_z^2 - 1) =-\frac{1}{2}(1 + \log \sigma_z^2 - \sigma_z^2 - \mu_z^2)
+\begin{aligned}
+\mathrm{KL}\big(q_{\phi}(z \mid x)\,\Vert\, p(z)\big) &= -\log \sigma_z + \frac{1}{2}(\sigma_z^2 + \mu_z^2 - 1) \\
+&= -\frac{1}{2}\big(1 + \log \sigma_z^2 - \sigma_z^2 - \mu_z^2\big)
+\end{aligned}
 $$
 
-**对角协方差的情形。** VAE 中 $$\Sigma_z$$ 是对角矩阵（各维独立），此时 $$\log\lvert\Sigma_z\rvert = \sum_j \log\sigma_{z,j}^2$$，$$\operatorname{tr}(\Sigma_z) = \sum_j \sigma_{z,j}^2$$，多维公式正好化简为 $$d$$ 个一维结果之和（数学基础式 (23)）：$$\mathrm{KL} = -\frac12\sum_{j=1}^{d}\left(1 + \log\sigma_{z,j}^2 - \sigma_{z,j}^2 - \mu_{z,j}^2\right)$$。代码里就是对每一维套用一维公式，再对 $$d$$ 维求和。
+**对角协方差的情形。** VAE 中 $$\Sigma_z = \operatorname{diag}(\sigma_{z,1}^2, \dots, \sigma_{z,d}^2)$$ 是对角矩阵（各维独立），因此 $$\log\lvert\Sigma_z\rvert = \sum_{j=1}^{d} \log\sigma_{z,j}^2$$，$$\operatorname{tr}(\Sigma_z) = \sum_{j=1}^{d} \sigma_{z,j}^2$$，$$\mu_z^\top\mu_z = \sum_{j=1}^{d} \mu_{z,j}^2$$。代入多维公式，恰好化简为 $$d$$ 个一维结果之和（数学基础式 (23)）：
+
+$$
+\begin{aligned}
+\mathrm{KL}\big(q_{\phi}(z \mid x)\,\Vert\, p(z)\big) &= \frac{1}{2}\left(-\sum_{j=1}^{d}\log\sigma_{z,j}^2 - d + \sum_{j=1}^{d}\sigma_{z,j}^2 + \sum_{j=1}^{d}\mu_{z,j}^2\right) \\
+&= -\frac{1}{2}\sum_{j=1}^{d}\Big(1 + \log\sigma_{z,j}^2 - \sigma_{z,j}^2 - \mu_{z,j}^2\Big)
+\end{aligned}
+$$
+
+代码里就是对每一维套用一维公式，再对 $$d$$ 维求和。
+
+<details class="callout" markdown="1">
+<summary markdown="span">延伸推导：从定义直接推出一维高斯 $$\mathrm{KL}\big(\mathcal{N}(\mu, \sigma^2)\,\Vert\,\mathcal{N}(0, 1)\big)$$ 的闭式解</summary>
+
+记 $$q(z) = \mathcal{N}(\mu, \sigma^2)$$，$$p(z) = \mathcal{N}(0, 1)$$，由高斯密度函数可得对数密度：
+
+$$
+\log q(z) = -\frac{1}{2}\log(2\pi\sigma^2) - \frac{(z - \mu)^2}{2\sigma^2}, \qquad \log p(z) = -\frac{1}{2}\log(2\pi) - \frac{z^2}{2}
+$$
+
+代入 KL 散度的定义，并利用 $$\mathbb{E}_{z \sim q}[(z - \mu)^2] = \sigma^2$$ 与 $$\mathbb{E}_{z \sim q}[z^2] = \operatorname{Var}_{q}(z) + (\mathbb{E}_{q}[z])^2 = \sigma^2 + \mu^2$$：
+
+$$
+\begin{aligned}
+\mathrm{KL}\big(q\,\Vert\,p\big) &= \mathbb{E}_{z \sim q}\big[\log q(z) - \log p(z)\big] \\
+&= \mathbb{E}_{z \sim q}\!\left[-\frac{1}{2}\log\sigma^2 - \frac{(z - \mu)^2}{2\sigma^2} + \frac{z^2}{2}\right] \\
+&= -\frac{1}{2}\log\sigma^2 - \frac{\sigma^2}{2\sigma^2} + \frac{\sigma^2 + \mu^2}{2} \\
+&= -\frac{1}{2}\big(1 + \log\sigma^2 - \sigma^2 - \mu^2\big)
+\end{aligned}
+$$
+
+当 $$q$$ 与 $$p$$ 各维相互独立时，联合分布的对数比拆成各维之和，总 KL 即为 $$d$$ 个一维结果相加。
+
+</details>
 
 ### 4.3 VAE 损失的最终形式
 
@@ -490,33 +537,51 @@ $$
 | 似然 $$p_\theta(x \mid z)$$ | 重建 loss $$-\log p_\theta(x \mid z)$$ | 代码 |
 |---|---|---|
 | 伯努利（每个像素为 1 的概率是 $$\hat x_i$$） | $$\sum_i \operatorname{BCE}(\hat x_i, x_i)$$，没有多余的系数 | `F.binary_cross_entropy(recon_x, x, reduction='sum')` |
-| 高斯 $$\mathcal{N}(\hat x, \sigma^2 I)$$ | $$\frac{1}{2\sigma^2}\sum_i (x_i - \hat x_i)^2 + \text{常数}$$ | `((recon_x - x) ** 2).sum() / (2 * sigma2)` |
+| 高斯 $$\mathcal{N}(\hat x, \sigma_x^2 I)$$ | $$\frac{1}{2\sigma_x^2}\sum_i (x_i - \hat x_i)^2 + \text{常数}$$ | `((recon_x - x) ** 2).sum() / (2 * sigma2)` |
 
-高斯情形下，常数可以丢掉，但**系数 $$\frac{1}{2\sigma^2}$$ 不能随便丢**：它决定了重建 loss 和 KL loss 的相对权重。把 loss 乘以 $$2\sigma^2$$（不改变最优解），得到
+高斯情形下，常数可以丢掉，但**系数 $$\frac{1}{2\sigma_x^2}$$ 不能随便丢**：它决定了重建 loss 和 KL loss 的相对权重。把 loss 乘以 $$2\sigma_x^2$$（不改变最优解），得到
 
 $$
-\sum_i (x_i - \hat x_i)^2 + 2\sigma^2 \cdot \mathrm{KL}\big(q_\phi(z \mid x)\,\Vert\, p(z)\big)
+\sum_i (x_i - \hat x_i)^2 + 2\sigma_x^2 \cdot \mathrm{KL}\big(q_\phi(z \mid x)\,\Vert\, p(z)\big)
 $$
 
-也就是说，“平方误差 + KL”只是 $$\sigma^2 = \frac12$$ 时的特例。$$\sigma^2$$ 越大，相当于认为数据噪声越大，KL 的权重越大，模型越不愿意把信息写进 $$z$$。这正是 β-VAE [[21]](#ref-21) 的形式 $$\text{重建} + \beta \cdot \mathrm{KL}$$，其中 $$\beta = 2\sigma^2$$。
+也就是说，“平方误差 + KL”只是 $$\sigma_x^2 = \frac12$$ 时的特例。$$\sigma_x^2$$ 越大，相当于认为数据噪声越大，KL 的权重越大，模型越不愿意把信息写进 $$z$$。这正是 β-VAE [[21]](#ref-21) 的形式 $$\text{重建} + \beta \cdot \mathrm{KL}$$，其中 $$\beta = 2\sigma_x^2$$。
 
-**（3）对像素和 latent 维度求和，而不是求平均。** ELBO 是**一个样本**的对数似然的下界：重建项要对 $$x$$ 的全部像素（这里 784 个）求和，KL 项要对 $$z$$ 的全部 $$d$$ 维求和。对 batch 求和还是求平均都可以（只差一个常数倍，相当于调学习率），但重建项和 KL 项必须用同样的方式。PyTorch 的 `F.mse_loss`、`F.binary_cross_entropy` 默认 `reduction='mean'`，会对像素也求平均。如果 KL 仍按每张图对 $$d$$ 维求和，重建项就相对缩小了 784 倍，等价于 $$\sigma^2 = 784 / 2 = 392$$：模型认为图像噪声的方差是 392（而像素值只在 $$[0, 1]$$ 之间），于是完全放弃重建，只去满足 KL。[5.4 节](#54-实验正确的-loss-和尺度写错的-loss)的实验会看到，这时 KL 降到 0，所有 latent 维度都不再携带信息，Decoder 对任何输入都输出同一张“平均图”。这种现象叫**后验坍缩（posterior collapse）**。
+**（3）对像素和 latent 维度求和，而不是求平均。** ELBO 是**一个样本**的对数似然的下界：重建项要对 $$x$$ 的全部像素（这里 784 个）求和，KL 项要对 $$z$$ 的全部 $$d$$ 维求和。对 batch 求和还是求平均都可以（只差一个常数倍，相当于调学习率），但重建项和 KL 项必须用同样的方式。PyTorch 的 `F.mse_loss`、`F.binary_cross_entropy` 默认 `reduction='mean'`，会对像素也求平均。如果 KL 仍按每张图对 $$d$$ 维求和，重建项就相对缩小了 784 倍，等价于 $$\sigma_x^2 = 784 / 2 = 392$$：模型认为图像噪声的方差是 392（而像素值只在 $$[0, 1]$$ 之间），于是完全放弃重建，只去满足 KL。[5.4 节](#54-实验正确的-loss-和尺度写错的-loss)的实验会看到，这时 KL 降到 0，所有 latent 维度都不再携带信息，Decoder 对任何输入都输出同一张“平均图”。这种现象叫**后验坍缩（posterior collapse）**。
 
 **两种分解并不矛盾。** 除了上面三处细节，还有一个常见的疑问：[4.1 节](#41-vae-的推导以及证据下界-elbo)的第一种形式说，最大化 ELBO 会让 $$q_\phi(z \mid x)$$ 接近**真实后验** $$p_\theta(z \mid x)$$；第二种形式里却有一项要让 $$q_\phi(z \mid x)$$ 接近**先验** $$p(z)$$。两者看似冲突，其实第二种形式中的 KL 项从来不是单独最小化的：
 
 - 如果只最小化 $$\mathrm{KL}(q_\phi(z \mid x)\Vert p(z))$$，最优解是对所有 $$x$$ 都有 $$q_\phi(z \mid x) = p(z)$$，$$z$$ 和 $$x$$ 无关，重建项会变得很差。这正是上面的后验坍缩；
 - 如果只最大化重建项，Encoder 会把方差压到接近 0，退化成普通的 AutoEncoder，latent 空间出现[第 1 节](#1-背景latent-空间的空白)说的空白，从先验里采的 $$z$$ 解码出来会很奇怪；
-- 两项的和才等于第一种形式中的 $$\log p_\theta(x) - \mathrm{KL}(q_\phi(z \mid x)\Vert p_\theta(z \mid x))$$。最优的 $$q_\phi(z \mid x)$$ 是真实后验：对每个 $$x$$ 来说比先验“窄”、带着 $$x$$ 的信息；但对所有数据平均后，$$\int q_\phi(z \mid x)\,p_{\text{data}}(x)\,dx$$ 接近先验 $$\mathcal{N}(0, I)$$，所以才能从先验采样生成。
+- 两项的和才等于第一种形式中的 $$\log p_\theta(x) - \mathrm{KL}(q_\phi(z \mid x)\Vert p_\theta(z \mid x))$$。最优的 $$q_\phi(z \mid x)$$ 是真实后验：对每个 $$x$$ 来说比先验“窄”、带着 $$x$$ 的信息；但对所有数据平均后，聚合后验 $$q_\phi(z) = \int q_\phi(z \mid x)\,p_{\text{data}}(x)\,dx$$ 接近先验 $$\mathcal{N}(0, I)$$，所以才能从先验采样生成。
+
+<details class="callout" markdown="1">
+<summary markdown="span">延伸理解：对数据求期望后，KL 项如何分解为互信息与聚合后验匹配？</summary>
+
+记整个数据集编码后的**聚合后验（aggregated posterior）**为 $$q_\phi(z) = \int q_\phi(z \mid x)\,p_{\text{data}}(x)\,dx$$。把 KL 项对真实数据分布 $$p_{\text{data}}(x)$$ 取期望，在 $$\log$$ 内同时乘除 $$q_\phi(z)$$：
+
+$$
+\begin{aligned}
+\mathbb{E}_{x \sim p_{\text{data}}(x)}\Big[\mathrm{KL}\big(q_\phi(z \mid x)\,\Vert\,p(z)\big)\Big]
+&= \mathbb{E}_{x \sim p_{\text{data}}(x)}\,\mathbb{E}_{z \sim q_\phi(z \mid x)}\!\left[\log\frac{q_\phi(z \mid x)}{q_\phi(z)} + \log\frac{q_\phi(z)}{p(z)}\right] \\
+&= \underbrace{\mathbb{E}_{x \sim p_{\text{data}}(x)}\,\mathbb{E}_{z \sim q_\phi(z \mid x)}\!\left[\log\frac{q_\phi(z \mid x)}{q_\phi(z)}\right]}_{=\,I_q(x;\,z)\ \ge\ 0}
++ \underbrace{\mathbb{E}_{z \sim q_\phi(z)}\!\left[\log\frac{q_\phi(z)}{p(z)}\right]}_{=\,\mathrm{KL}(q_\phi(z)\,\Vert\,p(z))\ \ge\ 0}
+\end{aligned}
+$$
+
+这个分解一眼说清了两件事：第二项 $$\mathrm{KL}(q_\phi(z)\,\Vert\,p(z))$$ 把**所有样本合起来的编码分布**推向先验 $$p(z)$$，这正是从先验采样能生成合理图像的数学原因；第一项是 $$x$$ 与 $$z$$ 在编码联合分布下的**互信息** $$I_q(x; z)$$，它衡量 $$z$$ 携带了多少关于 $$x$$ 的信息——如果 KL 项权重 $$\beta$$ 过大，第一项被强行压到 0，$$z$$ 与 $$x$$ 独立，就会发生后验坍缩。
+
+</details>
 
 **最终形式。** 对伯努利 Decoder（本文代码用的就是这一种），一个 batch 的 loss 是
 
 <span id="eq-vae-5"></span>
 
 $$
-\mathcal{L} = \frac{1}{B}\sum_{b=1}^{B}\left[\ \sum_{i=1}^{784}\operatorname{BCE}\big(\hat x_i^{(b)}, x_i^{(b)}\big)\ \underbrace{-\ \frac{1}{2}\sum_{j=1}^{d}\Big(1 + \log\sigma_{j}^{(b)2} - \mu_{j}^{(b)2} - \sigma_{j}^{(b)2}\Big)}_{\mathrm{KL}}\ \right],\qquad \hat x^{(b)} = \operatorname{decoder}_\theta(\mu^{(b)} + \sigma^{(b)} \odot \epsilon^{(b)}) \tag{5}
+\mathcal{L} = \frac{1}{B}\sum_{b=1}^{B}\left[\ \sum_{i=1}^{784}\operatorname{BCE}\big(\hat x_i^{(b)}, x_i^{(b)}\big)\ \underbrace{-\ \frac{1}{2}\sum_{j=1}^{d}\Big(1 + \log\big(\sigma_{j}^{(b)}\big)^2 - \big(\mu_{j}^{(b)}\big)^2 - \big(\sigma_{j}^{(b)}\big)^2\Big)}_{\mathrm{KL}}\ \right],\qquad \hat x^{(b)} = \operatorname{decoder}_\theta(\mu^{(b)} + \sigma^{(b)} \odot \epsilon^{(b)}) \tag{5}
 $$
 
-PyTorch 官方示例 [[15]](#ref-15) 对 batch 也求和（不除以 $$B$$），两者只差一个常数倍。这个 loss 的数值本身也有意义：它是 $$-\log p_\theta(x)$$ 的一个上界，单位是 nats（自然对数）。
+其中 $$\epsilon^{(b)} \sim \mathcal{N}(0, I)$$。PyTorch 官方示例 [[15]](#ref-15) 对 batch 也求和（不除以 $$B$$），两者只差一个常数倍。这个 loss 的数值本身也有意义：它是 $$-\log p_\theta(x)$$ 的一个上界，单位是 nats（自然对数）。
 
 ### 4.4 手算一遍：一张图的 KL 项
 
@@ -613,7 +678,17 @@ VAE 用重参数化技巧（reparameterization trick）解决这个问题，利�
 - 先用 Encoder 网络预测参数 $$\mu, \sigma^2$$；
 - 再令 $$z=\mu + \sigma \odot\epsilon$$，其中 $$\epsilon \sim \mathcal{N} (0,I)$$ 是从标准正态分布中采样的一个随机变量，它和 Encoder 的参数无关。
 
-$$\epsilon$$ 和 $$\phi$$ 无关，所以 $$z = \mu_\phi + \sigma_\phi \odot \epsilon$$ 对 $$\phi$$ 可导：随机性全部来自一个“外部输入” $$\epsilon$$，$$\mu$$ 和 $$\sigma$$ 只参与普通的乘法和加法。这样既保证了 $$z$$ 服从 $$\mathcal{N} (\mu, \sigma^2)$$，又使这一步可导，问题就解决了。
+$$\epsilon$$ 和 $$\phi$$ 无关，所以 $$z = \mu_\phi(x) + \sigma_\phi(x) \odot \epsilon$$ 对 $$\phi$$ 可导：随机性全部来自一个“外部输入” $$\epsilon$$，$$\mu$$ 和 $$\sigma$$ 只参与普通的乘法和加法。从期望求导的角度看，记重建项的被积函数为 $$f(z) = \log p_\theta(x \mid z)$$，原本期望的分布 $$q_\phi(z \mid x)$$ 依赖 $$\phi$$，梯度无法直接移入期望内部；重参数化把期望转移到与 $$\phi$$ 无关的标准正态分布上，梯度与期望就能直接交换：
+
+$$
+\begin{aligned}
+\nabla_\phi \mathbb{E}_{z \sim q_\phi(z \mid x)}\big[f(z)\big]
+&= \nabla_\phi \mathbb{E}_{\epsilon \sim \mathcal{N}(0, I)}\Big[f\big(\mu_\phi(x) + \sigma_\phi(x) \odot \epsilon\big)\Big] \\
+&= \mathbb{E}_{\epsilon \sim \mathcal{N}(0, I)}\Big[\nabla_\phi f\big(\mu_\phi(x) + \sigma_\phi(x) \odot \epsilon\big)\Big]
+\end{aligned}
+$$
+
+这样既保证了 $$z$$ 服从 $$\mathcal{N}(\mu, \operatorname{diag}(\sigma^2))$$，又让单样本蒙特卡洛估计的梯度可以直接按链式法则（$$\frac{\partial z}{\partial \mu} = 1$$、$$\frac{\partial z}{\partial \sigma} = \epsilon$$）反向传播回 Encoder，问题就解决了。
 
 实际上，从任意高斯分布 $$\mathcal{N} (\mu,\sigma^2)$$ 采样，标准做法本来就是先采 $$\epsilon \sim \mathcal{N} (0,1)$$ 再计算 $$z=\mu + \sigma\epsilon$$。重参数化只是把这一步显式地写进计算图里。
 
@@ -706,7 +781,7 @@ $$\epsilon$$ 和 $$\phi$$ 无关，所以 $$z = \mu_\phi + \sigma_\phi \odot \ep
 | 1 | Encoder 输出 $$\mu,\ \log\sigma^2 = \operatorname{encoder}_\phi(x)$$ | 从先验采样 $$z \sim \mathcal{N}(0, I)$$ |
 | 2 | 采 $$\epsilon \sim \mathcal{N}(0, I)$$，$$z = \mu + \sigma \odot \epsilon$$（重参数化，$$L = 1$$） | Decoder 输出 $$\hat x = \operatorname{decoder}_\theta(z)$$ |
 | 3 | Decoder 输出 $$\hat x = \operatorname{decoder}_\theta(z)$$ | 把 $$\hat x$$（每个像素的概率或均值）直接当作生成的图 |
-| 4 | 重建 loss：像素求和的 BCE（或 $$\frac{1}{2\sigma^2}$$ 倍的平方误差） | |
+| 4 | 重建 loss：像素求和的 BCE（或 $$\frac{1}{2\sigma_x^2}$$ 倍的平方误差） | |
 | 5 | KL loss：$$-\frac12\sum_j(1 + \log\sigma_j^2 - \mu_j^2 - \sigma_j^2)$$ | |
 | 6 | 两项相加取 batch 平均，反向传播，同时更新 $$\phi$$ 和 $$\theta$$ | |
 
@@ -844,7 +919,7 @@ with torch.no_grad():
 在 FashionMNIST 上训练 [5.3 节](#53-完整的训练和生成)的模型（$$d = 20$$，batch 128，Adam 学习率 $$10^{-3}$$，15 个 epoch，CPU 上不到 1 分钟），对比两种 loss：
 
 - **BCE(sum) + KL**：[式 (5)](#eq-vae-5)，即正确的 $$-\mathrm{ELBO}$$；
-- **MSE(mean) + KL**：很多实现里的写法。重建项用 `F.mse_loss(recon_x, x)` 的默认 `reduction='mean'`，对 batch 和 784 个像素一起取平均；KL 先对每张图的 $$d$$ 维求和，再对 batch 取平均。于是每张图的 loss 相当于 $$\frac{1}{784}\sum_i (x_i - \hat x_i)^2 + \mathrm{KL}$$，即 [4.3 节](#43-vae-损失的最终形式)中 $$\sigma^2 = 392$$ 的高斯似然。
+- **MSE(mean) + KL**：很多实现里的写法。重建项用 `F.mse_loss(recon_x, x)` 的默认 `reduction='mean'`，对 batch 和 784 个像素一起取平均；KL 先对每张图的 $$d$$ 维求和，再对 batch 取平均。于是每张图的 loss 相当于 $$\frac{1}{784}\sum_i (x_i - \hat x_i)^2 + \mathrm{KL}$$，即 [4.3 节](#43-vae-损失的最终形式)中 $$\sigma_x^2 = 392$$ 的高斯似然。
 
 在测试集上统一用[式 (5)](#eq-vae-5) 的两项来评估（单位：nats / 图像）：
 
@@ -860,9 +935,9 @@ with torch.no_grad():
 <figcaption>第 1 行：测试图像。第 2、3 行：正确的 BCE(sum) + KL，重建保留了每件衣服的类别和轮廓，从 N(0, I) 采样能生成各种类别。第 4、5 行：MSE(mean) + KL，重建和采样都是同一张模糊的“平均图”，Decoder 完全忽略了 z。</figcaption>
 </figure>
 
-为了说明系数 $$\frac{1}{2\sigma^2}$$（等价地，$$\beta = 2\sigma^2$$）的作用，把 Decoder 换成固定方差的高斯似然，loss 为 $$\frac{1}{2\sigma^2}\lVert x - \hat x\rVert^2 + \mathrm{KL}$$（对像素和维度求和，再对 batch 取平均），扫描 $$\sigma^2$$（每个 10 个 epoch）：
+为了说明系数 $$\frac{1}{2\sigma_x^2}$$（等价地，$$\beta = 2\sigma_x^2$$）的作用，把 Decoder 换成固定方差的高斯似然，loss 为 $$\frac{1}{2\sigma_x^2}\lVert x - \hat x\rVert^2 + \mathrm{KL}$$（对像素和维度求和，再对 batch 取平均），扫描 $$\sigma_x^2$$（每个 10 个 epoch）：
 
-| $$\sigma^2$$ | 等价的 $$\beta = 2\sigma^2$$ | 重建平方误差（每张图） | KL（nats） | 携带信息的维度 |
+| $$\sigma_x^2$$ | 等价的 $$\beta = 2\sigma_x^2$$ | 重建平方误差（每张图） | KL（nats） | 携带信息的维度 |
 |---|---|---|---|---|
 | 0.01 | 0.02 | 8.2 | 54.5 | 20 / 20 |
 | 0.1 | 0.2 | 9.6 | 21.9 | 19 / 20 |
@@ -870,7 +945,7 @@ with torch.no_grad():
 | 2 | 4 | 20.3 | 3.6 | 4 / 20 |
 | 392 | 784 | 68.0 | 0.0 | 0 / 20 |
 
-$$\sigma^2$$ 越小，重建越准、KL 越大、用到的维度越多；$$\sigma^2$$ 越大，模型越倾向于让 $$q_\phi(z \mid x)$$ 贴近先验。$$\sigma^2 = 392$$ 正好对应“MSE 取平均”的写法，结果和上表一样完全坍缩。实践中 $$\sigma^2$$（或 $$\beta$$）是一个需要调的超参数：太小，latent 空间不连续，采样质量差；太大，重建模糊甚至坍缩。
+$$\sigma_x^2$$ 越小，重建越准、KL 越大、用到的维度越多；$$\sigma_x^2$$ 越大，模型越倾向于让 $$q_\phi(z \mid x)$$ 贴近先验。$$\sigma_x^2 = 392$$ 正好对应“MSE 取平均”的写法，结果和上表一样完全坍缩。实践中 $$\sigma_x^2$$（或 $$\beta$$）是一个需要调的超参数：太小，latent 空间不连续，采样质量差；太大，重建模糊甚至坍缩。
 
 最后把 latent 维度设为 $$d = 2$$，可以直接画出 latent 空间：
 
@@ -1006,21 +1081,25 @@ VQ-VAE（Vector Quantised-VAE）[[17]](#ref-17) 把 VAE 的连续高斯 latent �
 | $$\operatorname{sg}[\cdot]$$ | stop-gradient，前向不变、梯度为 0 | `.detach()` | — |
 | $$\beta$$ | commitment loss 的权重 | `beta` | 0.25 |
 
-**量化。** 对 $$z_e(x)$$ 的每个空间位置，找码本里欧氏距离最近的码字：
+**量化。** 对 $$z_e(x)$$ 的每个空间位置（下式将单个空间位置的 $$D$$ 维特征向量简记为 $$z_e(x)$$），找码本里欧氏距离最近的码字：
 
 $$
 k = \arg\min_{j \in \{1,\dots,K\}} \lVert z_e(x) - e_j \rVert_2, \qquad z_q(x) = e_k
 $$
 
-用 VAE 的语言说，近似后验是一个 one-hot 分布：$$q(z = k \mid x) = 1$$，其余为 0。这是确定性的，没有采样，也就不需要重参数化。
+用 VAE 的语言说，单个空间位置上的近似后验是一个 one-hot 分布：$$q(z = k \mid x) = 1$$，对 $$j \neq k$$ 有 $$q(z = j \mid x) = 0$$。这是确定性的，没有采样，也就不需要重参数化。
 
-**为什么没有 KL 项。** 训练时取均匀先验 $$p(z = k) = 1/K$$。对一个 one-hot 的 $$q$$：
+**为什么没有 KL 项。** 训练时对每个位置取均匀先验 $$p(z = j) = 1/K$$。按惯例 $$0\log 0 = 0$$，对一个 one-hot 的 $$q$$，求和里只剩下 $$j = k$$ 这一项：
 
 $$
-\mathrm{KL}(q(z \mid x)\,\Vert\, p(z)) = \sum_k q(k \mid x)\log\frac{q(k \mid x)}{p(k)} = 1 \cdot \log\frac{1}{1/K} = \log K
+\begin{aligned}
+\mathrm{KL}\big(q(z \mid x)\,\Vert\, p(z)\big) &= \sum_{j=1}^{K} q(z = j \mid x)\log\frac{q(z = j \mid x)}{p(z = j)} \\
+&= 1 \cdot \log\frac{1}{1/K} \\
+&= \log K
+\end{aligned}
 $$
 
-它是与参数无关的常数，对优化没有作用，所以从 loss 中去掉了。也就是说，VQ-VAE 的 ELBO 只剩下重建项。
+对于 $$M$$ 个空间位置（例如 $$7 \times 7 = 49$$ 个位置），总 KL 是 $$M \log K$$，同样是与参数无关的常数，对优化没有作用，所以从 loss 中去掉了。也就是说，VQ-VAE 的 ELBO 只剩下重建项。
 
 **三项 loss。** [[17]](#ref-17) 的训练目标为
 
@@ -1110,6 +1189,17 @@ logits, vq_loss, _ = model(x)  # x: [B, 1, 28, 28]，范围 [0, 1]
 rec = F.binary_cross_entropy_with_logits(logits, x, reduction="sum") / len(x)
 loss = rec + 784 * vq_loss       # vq_loss 是逐元素平均，乘回到"每张图"的尺度，与 rec 对齐
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **`z = z_e.permute(0, 2, 3, 1).reshape(-1, D)`**：把通道维 $$D$$ 移到最后再展平，确保每一行对应一个空间位置的完整 $$D$$ 维特征向量，共 $$B \times H \times W$$ 个向量。
+- **`dist = z.pow(2).sum(1, keepdim=True) - 2 * z @ e.T + e.pow(2).sum(1)`**：利用平方欧氏距离展开式 $$\lVert z - e_j \rVert_2^2 = \lVert z \rVert_2^2 - 2 z^\top e_j + \lVert e_j \rVert_2^2$$，一次矩阵乘法算出所有位置到所有 $$K$$ 个码字的平方距离（单调等价于欧氏距离，省去开方）。
+- **`codebook_loss` 与 `commit_loss`**：两项的数值完全一样，唯一区别是 `.detach()` 截断了谁的梯度——前者只更新码本 `e`，后者只更新 Encoder 输出 `z_e`。
+- **`z_q_st = z_e + (z_q - z_e).detach()`**：前向数值严格等于 `z_q`，反向求导时后一项梯度为 0，从而实现 $$\frac{\partial z_q^{\text{st}}}{\partial z_e} = I$$，把重建 loss 的梯度直接复制给 Encoder，同时不让重建 loss 直接改动码本。
+- **`loss = rec + 784 * vq_loss`**：`rec` 是对 $$28 \times 28 = 784$$ 个像素求和后的 batch 平均，而 `vq_loss` 内部用了 `F.mse_loss`（对所有 $$B \times D \times H \times W$$ 个元素求平均）；这里 $$D \times H \times W = 16 \times 7 \times 7 = 784$$，乘以 784 后正好把 `vq_loss` 还原为每张图所有 latent 元素的总平方误差，与 `rec` 的尺度一致。
+
+</details>
 
 结构和论文一致：两层步长为 2 的卷积、两个残差块（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)），Decoder 对称；码本大小 $$K$$、码字维度 $$D$$ 都远小于论文中 ImageNet 的设置（$$K = 512$$），因为 FashionMNIST 简单得多。
 
@@ -1254,7 +1344,7 @@ MAGVIT-v2 [[20]](#ref-20) 用 VQ-VAE 的框架概括了视觉 tokenizer，可以
 
 | 方法 | 改动 | 要点 |
 |---|---|---|
-| β-VAE [[21]](#ref-21) | loss 改为 $$\text{重建} + \beta \cdot \mathrm{KL}$$，$$\beta > 1$$ | 更强地把各维推向独立的先验，学到更“解耦”的 latent（每一维对应一个属性），代价是重建变模糊；[4.3 节](#43-vae-损失的最终形式)说明了 $$\beta$$ 和高斯似然中 $$\sigma^2$$ 的等价关系 |
+| β-VAE [[21]](#ref-21) | loss 改为 $$\text{重建} + \beta \cdot \mathrm{KL}$$，$$\beta > 1$$ | 更强地把各维推向独立的先验，学到更“解耦”的 latent（每一维对应一个属性），代价是重建变模糊；[4.3 节](#43-vae-损失的最终形式)说明了 $$\beta$$ 和高斯似然中 $$\sigma_x^2$$ 的等价关系 |
 | Conditional VAE (CVAE) | Encoder 和 Decoder 都额外输入条件 $$c$$（如类别）：$$q_\phi(z \mid x, c)$$、$$p_\theta(x \mid z, c)$$ | 生成时指定 $$c$$ 就能生成指定类别 |
 | SD 中的 KL-VAE | latent 保留为 $$4 \times 64 \times 64$$ 的特征图，KL 权重很小（约 $$10^{-6}$$），重建 loss 加上感知损失和 GAN 损失 | 目的不是从先验采样，而是做一个几乎无损的压缩器，生成交给扩散模型；见 [Latent Diffusion 篇](/deep-learning/latent-diffusion/) |
 
@@ -1277,7 +1367,7 @@ MAGVIT-v2 [[20]](#ref-20) 用 VQ-VAE 的框架概括了视觉 tokenizer，可以
 3. 写出 $$\log p_\theta(x)$$ 和 ELBO 之差。什么时候下界是紧的？
 4. [第 4.4 节](#44-手算一遍一张图的-kl-项)里 $$\mu = 1$$、$$\sigma = 0.5$$ 的 KL 是多少？$$\mu = 0$$、$$\sigma = 1$$ 时呢？后者有什么问题？
 5. 重参数化为什么能让梯度传回 Encoder？
-6. 为什么 `F.mse_loss(recon_x, x)`（默认取平均）加上求和的 KL 会导致所有 latent 维度都不携带信息？对应的 $$\sigma^2$$ 是多少？
+6. 为什么 `F.mse_loss(recon_x, x)`（默认取平均）加上求和的 KL 会导致所有 latent 维度都不携带信息？对应的 $$\sigma_x^2$$ 是多少？
 7. β-VAE 的 $$\beta > 1$$ 会带来什么好处和代价？
 8. VQ-VAE 里为什么没有 KL 项？argmin 不可导时梯度怎么传？
 9. VQ-VAE 为什么需要第二阶段学先验？VAE 为什么不需要？
@@ -1290,7 +1380,7 @@ MAGVIT-v2 [[20]](#ref-20) 用 VQ-VAE 的框架概括了视觉 tokenizer，可以
 3. $$\log p_\theta(x) - \mathrm{ELBO} = \mathrm{KL}\big(q_\phi(z \mid x)\,\Vert\,p_\theta(z \mid x)\big) \ge 0$$。Encoder 恰好等于真实后验时，下界是紧的。
 4. 0.818 nats；0。后者编码和输入无关，$$z$$ 不携带信息，Decoder 只能输出平均图（后验坍缩）。
 5. 采样 $$z \sim \mathcal N(\mu, \sigma^2)$$ 本身不可导；写成 $$z = \mu + \sigma\epsilon$$、$$\epsilon \sim \mathcal N(0, 1)$$ 后，$$z$$ 是 $$\mu$$、$$\sigma$$ 的确定函数，随机性来自不依赖参数的 $$\epsilon$$，链式法则可以直接用。
-6. 高斯似然的重建项是 $$\frac{1}{2\sigma^2}\lVert x - \hat x\rVert^2$$。对 784 个像素取平均，相当于系数变成 $$\frac{1}{784}$$，即 $$\sigma^2 = 392$$：重建项的权重太小，模型发现让 KL 为 0（所有维度贴近先验）最划算。
+6. 高斯似然的重建项是 $$\frac{1}{2\sigma_x^2}\lVert x - \hat x\rVert^2$$。对 784 个像素取平均，相当于系数变成 $$\frac{1}{784}$$，即 $$\sigma_x^2 = 392$$：重建项的权重太小，模型发现让 KL 为 0（所有维度贴近先验）最划算。
 7. 好处是 latent 各维更独立、更“解耦”；代价是重建更模糊，携带信息的维度变少。
 8. VQ-VAE 的后验是确定的 one-hot，先验取均匀分布时 KL 是常数 $$\log K$$，对训练没有作用，所以去掉。argmin 的梯度用直通估计：前向用量化后的 $$z_q$$，反向把 $$z_q$$ 的梯度直接复制给 $$z_e$$。
 9. VQ-VAE 训练时先验是均匀分布，但实际的码字使用分布远不均匀、而且位置之间有依赖，直接均匀采样得到的是噪声；所以训练完再用自回归模型学码字序列的分布。VAE 的 KL 项在训练中就把编码分布拉向了 $$\mathcal N(0, I)$$，可以直接从它采样。
@@ -1301,7 +1391,7 @@ MAGVIT-v2 [[20]](#ref-20) 用 VQ-VAE 的框架概括了视觉 tokenizer，可以
 
 - **VAE 在最大化什么？** 对数似然 $$\log p_\theta(x)$$ 的下界 ELBO $$= \mathbb{E}_{q_\phi(z \mid x)}[\log p_\theta(x \mid z)] - \mathrm{KL}(q_\phi(z \mid x)\Vert p(z))$$。下界和真实值之间差 $$\mathrm{KL}(q_\phi(z \mid x)\Vert p_\theta(z \mid x))$$。
 - **loss 怎么写？** $$-\mathrm{ELBO}$$ = 对像素求和的重建 loss + 对 latent 维度求和的 KL。重建期望用一个样本近似；KL 有闭式解 $$-\frac12\sum_j(1 + \log\sigma_j^2 - \mu_j^2 - \sigma_j^2)$$。
-- **为什么 MSE 的写法容易出问题？** 高斯似然的重建项是 $$\frac{1}{2\sigma^2}\lVert x - \hat x\rVert^2$$，系数决定了和 KL 的权衡（$$\beta = 2\sigma^2$$）；对像素取平均相当于 $$\sigma^2 = 392$$，会导致后验坍缩。
+- **为什么 MSE 的写法容易出问题？** 高斯似然的重建项是 $$\frac{1}{2\sigma_x^2}\lVert x - \hat x\rVert^2$$，系数决定了和 KL 的权衡（$$\beta = 2\sigma_x^2$$）；对像素取平均相当于 $$\sigma_x^2 = 392$$，会导致后验坍缩。
 - **重参数化解决什么？** 采样不可导；写成 $$z = \mu + \sigma\odot\epsilon$$ 后，随机性来自外部输入 $$\epsilon$$，梯度可以传回 Encoder。
 - **VQ-VAE 和 VAE 的区别？** latent 是码本中的离散索引；后验是确定的 one-hot，KL 是常数 $$\log K$$ 而被去掉；loss 是重建 + 码本 + commitment 三项；argmin 不可导，用梯度直通；先验在第二阶段用自回归模型单独学。
 - **易错点：** 重建项用默认的 `reduction='mean'` 而 KL 按每张图求和，会导致后验坍缩；`logvar` 是 $$\log\sigma^2$$ 而不是 $$\log\sigma$$；VQ-VAE 里 `detach` 的位置决定了码本 loss 和 commitment loss 各更新谁。
