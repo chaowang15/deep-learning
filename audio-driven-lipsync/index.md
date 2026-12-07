@@ -1,5 +1,6 @@
 ---
 date: 2026-12-02 14:40:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [DiT, Multimodal, Evaluation, Distillation, "Video & Avatar"]
 keywords: >-
   audio-driven avatar, lip sync, Wav2Vec 2.0, HuBERT, Whisper, Mimi, RVQ, speech VQ tokens, semantic codebook, acoustic codebook, audio cross-attention, adaLN, multi-condition CFG, audio guidance scale, co-articulation, look-ahead, causal 3D VAE, temporal alignment, SyncNet, LSE-C, LSE-D, ArcFace CSIM, FVD, dynamic collapse, DynaForcing, AvatarForcing, AURA, personalized avatar.
@@ -612,7 +613,7 @@ $$
 <text class="xs" x="382" y="178" text-anchor="middle">嘴型峰值提前约 120 ms</text>
 <line x1="129" y1="232" x2="405" y2="232" stroke="#c0392b" stroke-width="6" stroke-linecap="round"/><text class="lbl" x="421" y="236">① 仅看过去</text><text class="xs" x="421" y="251">0 ms look-ahead：开口时机偏晚</text>
 <line x1="129" y1="272" x2="589" y2="272" stroke="#2f5d8a" stroke-width="6" stroke-linecap="round"/><text class="lbl" x="605" y="276">② 局部窗口</text><text class="xs" x="605" y="291">+160 ms look-ahead：覆盖约 120 ms 的提前量</text>
-<line x1="-285" y1="312" x2="1095" y2="312" stroke="#3f7a4f" stroke-width="6" stroke-linecap="round"/><text class="lbl" x="1111" y="316">③ 过长平滑</text><text class="xs" x="1111" y="331">±600 ms：延迟高，嘴型被抹平</text>
+<line x1="20" y1="312" x2="770" y2="312" stroke="#3f7a4f" stroke-width="6" stroke-linecap="round"/><text class="lbl" x="786" y="316">③ 过长平滑</text><text class="xs" x="786" y="331">±600 ms：延迟高，嘴型被抹平</text>
 </svg>
 <figcaption><b>图 5　三种因果窗口与协同发音（示意）。</b> 嘴型峰值比声音峰值早约 120 ms。窗口①到当前帧时刻为止，看不到即将到来的元音；窗口②向未来多看 160 ms，刚好覆盖提前量；窗口③过长，延迟高，而且把快速的开合平均掉。</figcaption>
 </figure>

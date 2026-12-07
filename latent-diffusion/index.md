@@ -1,5 +1,6 @@
 ---
 date: 2026-11-27 03:18:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [Diffusion, VAE, LDM, Stable Diffusion]
 keywords: >-
   Latent Diffusion Model, LDM, perceptual compression, semantic compression, autoencoder, KL-reg, VQ-reg, LPIPS, PatchGAN, downsampling factor, scale factor, cross-attention, concatenation conditioning, Stable Diffusion, PyTorch.
@@ -655,7 +656,7 @@ $$
 
 多头时把 $$d$$ 维拆成 $$h$$ 个头，每个头 $$d_h = d/h$$ 维，各自做上式再拼接、投影回 $$d_\epsilon^{(i)}$$ 维；单头时 $$d_h = d$$。注意力矩阵是 $$hw \times M$$。论文把投影写成左乘 $$W_Q^{(i)} \cdot \varphi_i(z_t)$$，这里按全站习惯写成右乘，两者只差一个转置。
 
-**Query 来自图像特征，Key 和 Value 来自条件**：每个空间位置去条件的 $$M$$ 个 token 里“查”自己需要的信息。输出和 $$\varphi_i(z_t)$$ 同形状，以残差（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)）形式加回去。实际实现里它是 Transformer block 的一部分（self-attention → cross-attention → 前馈），完整代码见 [SD 篇第 6.5 节](/deep-learning/stable-diffusion/#65-spatial-cross-attention把文本注入特征图)和[第 7.2～6.4 节](/deep-learning/stable-diffusion/#72-多头注意力self-和-cross-是同一个类)。
+**Query 来自图像特征，Key 和 Value 来自条件**：每个空间位置去条件的 $$M$$ 个 token 里“查”自己需要的信息。输出和 $$\varphi_i(z_t)$$ 同形状，以残差（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)）形式加回去。实际实现里它是 Transformer block 的一部分（self-attention → cross-attention → 前馈），完整代码见 [SD 篇第 6.5 节](/deep-learning/stable-diffusion/#65-spatial-cross-attention把文本注入特征图)和[第 7.2～7.4 节](/deep-learning/stable-diffusion/#72-多头注意力self-和-cross-是同一个类)。
 
 $$\tau_\theta$$ 随任务变化：
 

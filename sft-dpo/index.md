@@ -1,5 +1,6 @@
 ---
 date: 2026-11-29 03:14:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [DPO, Fine-tuning, LLM]
 keywords: >-
   post-training, supervised fine-tuning, SFT, instruction tuning, chat template, special tokens, loss masking, ignore_index, padding, EOS, preference data, chosen, rejected, Bradley-Terry, RLHF, KL regularization, direct preference optimization, DPO, implicit reward, reference model, beta, rejection sampling fine-tuning, RFT, on-policy, iterative DPO, IPO, KTO, SimPO, ORPO, length bias, likelihood displacement, TRL, PyTorch.
@@ -124,7 +125,7 @@ DPO 的巧妙在于发现：带 KL 约束的目标，最优策略可以直接写
 
 - SFT 在训练什么、为什么只在回答上算损失、为什么必须学会结束符（[第 4、5 节](#4-对话格式)）。
 - 偏好数据长什么样，怎样用模型自己的采样和自动检查来构造（[第 6 节](#6-偏好数据)）。
-- DPO 的损失怎样从 RLHF 的目标推出来，隐式奖励、参考模型和 $$eta$$ 各自是什么（[第 7 节](#7-dpo-的推导)），怎样实现并监控（[第 8 节](#8-dpo-的实现)）。
+- DPO 的损失怎样从 RLHF 的目标推出来，隐式奖励、参考模型和 $$\beta$$ 各自是什么（[第 7 节](#7-dpo-的推导)），怎样实现并监控（[第 8 节](#8-dpo-的实现)）。
 - 实验里 DPO 能做什么、不能做什么：能纠正 SFT 从示范里学来的错误，教不会模型本来不会的东西，训练稍久还会变差（[第 9 节](#9-实验)）；以及常见的变体和真实模型上的写法（[第 10、11 节](#10-常见问题和变体)）。
 
 符号约定在[第 2 节](#2-符号约定)，下一节先介绍实验用的小世界。
@@ -507,7 +508,7 @@ $$
 \tag{2}
 $$
 
-第一项让回答的奖励高，第二项让策略不要离参考模型（SFT 模型）太远。RLHF 用 PPO 这类策略梯度方法直接优化这个目标，KL 项在实现里怎样逐 token 地估计和加进损失，见 [GRPO 篇第 4、4 节](/deep-learning/grpo/#4-ppo)；本文只用它的形式推出 DPO。没有第二项，策略会找到奖励模型的漏洞，生成奖励很高但实际很差的文本（reward hacking），也会失去多样性，只输出一个回答。$$\beta$$ 越大，约束越强。
+第一项让回答的奖励高，第二项让策略不要离参考模型（SFT 模型）太远。RLHF 用 PPO 这类策略梯度方法直接优化这个目标，KL 项在实现里怎样逐 token 地估计和加进损失，见 [GRPO 篇第 4、5 节](/deep-learning/grpo/#4-ppo)；本文只用它的形式推出 DPO。没有第二项，策略会找到奖励模型的漏洞，生成奖励很高但实际很差的文本（reward hacking），也会失去多样性，只输出一个回答。$$\beta$$ 越大，约束越强。
 
 奖励模型用 **Bradley–Terry 模型**训练：假设“$$y_w$$ 比 $$y_l$$ 好”的概率是两者奖励之差的 sigmoid，
 

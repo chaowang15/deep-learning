@@ -1,5 +1,6 @@
 ---
 date: 2026-11-28 20:31:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [Transformer, GPT, Sampling, LLM]
 keywords: >-
   large language model, language modeling, next-token prediction, chain rule, cross-entropy, perplexity, bits per character, tokenization, BPE, byte-level BPE, UTF-8, GPT-2 regex, cl100k_base, special tokens, SentencePiece, SolidGoldMagikarp, minbpe, decoder-only Transformer, causal mask, pre-LN, weight tying, parameter count, FLOPs, 6ND, greedy decoding, beam search, temperature, top-k, top-p, nucleus sampling, scaling laws, Chinchilla, in-context learning, SFT, RLHF, reward model, PPO, DPO, n-gram.
@@ -293,7 +294,7 @@ def merge(ids, pair, new_id):
     return tuple(out)
 
 def train_bpe(chunks, vocab_size):
-    """chunks: 预切分后的文本片段列表（见 3.3 节）。返回合并规则和词表。"""
+    """chunks: 预切分后的文本片段列表（见 4.3 节）。返回合并规则和词表。"""
     words = Counter(tuple(c.encode("utf-8")) for c in chunks)   # 片段 -> 字节元组，带出现次数
     merges, vocab = {}, {i: bytes([i]) for i in range(256)}
     for new_id in range(256, vocab_size):

@@ -1,5 +1,6 @@
 ---
 date: 2026-11-27 00:05:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [Diffusion, ControlNet, Control, Stable Diffusion]
 keywords: >-
   ControlNet, spatial conditioning, zero convolution, trainable copy, frozen U-Net, Canny edge, depth, pose, segmentation, control scale, classifier-free guidance, guess mode, Multi-ControlNet, Stable Diffusion 1.5, diffusers, PyTorch.
@@ -674,7 +675,7 @@ class SD15ControlNet(nn.Module):
 ```python
 def unet_forward_with_control(unet, sample, timesteps, encoder_hidden_states,
                               down_residuals=None, mid_residual=None):
-    """SD 篇 6.8 节的 SD15UNet.forward，只多了两处加法"""
+    """SD 篇 7.8 节的 SD15UNet.forward，只多了两处加法"""
     timesteps = torch.as_tensor(timesteps, device=sample.device)
     timesteps = timesteps.reshape(-1).expand(sample.shape[0])
     temb = unet.time_mlp(sinusoidal_timestep_embedding(timesteps, 320).to(sample.dtype))

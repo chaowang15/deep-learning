@@ -1,5 +1,6 @@
 ---
 date: 2026-12-02 15:40:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [Diffusion, Flow Matching, VAE, Control, Fine-tuning, "Video & Avatar"]
 keywords: >-
   half-body avatar, co-speech gesture generation, audio-driven hand gesture, one-to-many mapping, mean gesture collapse, EchoMimicV2, EchoMimicV3, EchoMimicV3-Flash, OmniHuman-1, CyberHost, FantasyTalking, HunyuanVideo-Avatar, Wan2.2-S2V, Wan-S2V, EMO2, GestureLSM, latent shortcut, MeanFlow, EMAGE, BEAT2, HoloGest, DIDiffGes, Democratizing Co-Speech Gesture, CSG-405, DWPose, HaMeR, MANO, SMPL-X, pose-conditioned video generation, hand region weighted loss, 8x VAE compression, hand self-occlusion, personal gesture style, speaker-specific fine-tuning, consumer 16GB GPU
@@ -214,21 +215,21 @@ description: "From talking heads to half-body avatars with hands: why hands are 
 
 **手在画面里有多大？** 估算：半身取景覆盖大约 1 米高的内容，输入 $$512\times 512$$，则约 5 像素/厘米；成年人手宽约 9 cm、长约 18 cm，对应约 $$45\times 90$$ 像素。面积占比为
 
-$$
-\frac{45\times 90}{512\times 512}\approx 1.5\%\quad\text{（单手）}
-$$
-
 <span id="eq-1"></span>
+
+$$
+\frac{45\times 90}{512\times 512}\approx 1.5\%\quad\text{（单手）} \tag{1}
+$$
 
 这是量级估算（取景、体型不同会差一倍）。换成 latent：手宽约 $$45/8\approx 5.6$$ 格，长约 11 格，总共 60 个格子左右；经过 $$2\times 2$$ patchify，只有约 15 个 token。作为对比，一个占画面一半以上的头像脸在同样分辨率下有上千个格子。
 
 **手指能不能分辨？** 把五根手指的宽度和指缝都取成手宽的 $$1/9$$（5 根手指加 4 条缝，共 9 份），则“手指到手指”的空间周期是 $$2s/9$$（$$s$$ 为手宽像素）。采样定理要求一个周期至少占 2 个格子：
 
-$$
-\frac{2s}{9}\ \ge\ 2f=16\quad\Longrightarrow\quad s\ \ge\ 72\ \text{px}
-$$
-
 <span id="eq-2"></span>
+
+$$
+\frac{2s}{9}\ \ge\ 2f=16\quad\Longrightarrow\quad s\ \ge\ 72\ \text{px} \tag{2}
+$$
 
 代入式 (1) 里估算的 45 像素：周期 $$2\times45/9=10$$ 像素，只有 1.25 个格子，**低于奈奎斯特极限**，手指在 latent 里已经混成一团。要让五根手指稳定可分，手宽至少 72 像素，实际上考虑格子与手的相位关系，第 10 节的实验里要到约 96 像素才稳定（见图 3(f)）。
 
@@ -244,19 +245,19 @@ $$
 
 设给定条件 $$c$$ 时，手势 $$x$$ 的真实分布是 $$K$$ 种模式的混合：以概率 $$\pi_k$$ 取形状 $$m_k$$。训练一个确定性网络 $$f(c)$$，最小化 $$\mathbb E\|x-f(c)\|^2$$。对每个固定的 $$c$$，把期望对 $$x$$ 展开：
 
-$$
-\mathbb E\|x-f\|^2=\mathbb E\|x-\mu\|^2+\|\mu-f\|^2,\qquad \mu=\mathbb E[x\mid c]=\sum_k\pi_k m_k
-$$
-
 <span id="eq-3"></span>
+
+$$
+\mathbb E\|x-f\|^2=\mathbb E\|x-\mu\|^2+\|\mu-f\|^2,\qquad \mu=\mathbb E[x\mid c]=\sum_k\pi_k m_k \tag{3}
+$$
 
 交叉项为零是因为 $$\mathbb E[x-\mu]=0$$。第一项与 $$f$$ 无关，所以最优解是
 
-$$
-f^*(c)=\mu(c)=\sum_k\pi_k m_k
-$$
-
 <span id="eq-4"></span>
+
+$$
+f^*(c)=\mu(c)=\sum_k\pi_k m_k \tag{4}
+$$
 
 而不可约的剩余误差是模式之间的方差 $$\sum_k\pi_k\|m_k-\mu\|^2$$。这个剩余误差越大，说明“正确答案”越分散，平均手势越离谱。
 
@@ -280,11 +281,11 @@ $$
 
 - **扩散 / 流匹配**：从噪声 $$x_0\sim\mathcal N(0,I)$$ 出发，沿学到的速度场积分到手势。条件流匹配的训练目标（见 [Flow Matching 篇第 4 节](/deep-learning/flow-matching/#4-flow-matching)）是：
 
-$$
-\mathcal L=\mathbb E_{x_0,x_1,t}\big\|v_\theta\big((1-t)x_0+t x_1,\ t,\ c\big)-(x_1-x_0)\big\|^2
-$$
-
 <span id="eq-5"></span>
+
+$$
+\mathcal L=\mathbb E_{x_0,x_1,t}\big\|v_\theta\big((1-t)x_0+t x_1,\ t,\ c\big)-(x_1-x_0)\big\|^2 \tag{5}
+$$
 
   GestureLSM [[6]](#ref-6) 就是流匹配加 latent shortcut，EMO2 的第一阶段也是 DiT 扩散 [[8]](#ref-8)，Democratizing-CSG 是音频到 2D 骨架的扩散模型 [[9]](#ref-9)。
 - **VQ / 离散 token**：把手势离散化成 token，用自回归或掩码模型采样。EMAGE 用四个 VQ-VAE（见[VAE 篇第 7 节](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent)） [[7]](#ref-7)，GestureLSM 先用 RVQ-VAE 把手、上身、下身分别离散化，再在 latent 里做流匹配 [[6]](#ref-6)。
@@ -296,11 +297,11 @@ $$
 
 一个常见的误区是“流匹配加上少步就能实时”。看式 (5) 最优速度场在 $$t=0$$ 的值。此时 $$x_t=x_0$$ 与数据 $$x_1$$ 独立，所以
 
-$$
-v^*(x_0,0,c)=\mathbb E[x_1-x_0\mid x_0,c]=\mathbb E[x_1\mid c]-x_0=\mu(c)-x_0
-$$
-
 <span id="eq-6"></span>
+
+$$
+v^*(x_0,0,c)=\mathbb E[x_1-x_0\mid x_0,c]=\mathbb E[x_1\mid c]-x_0=\mu(c)-x_0 \tag{6}
+$$
 
 单步 Euler 的输出是 $$x_0+v^*(x_0,0,c)=\mu(c)$$——**恰好等于 MSE 回归的结果**，丢掉了所有噪声起点带来的随机性。所以普通流匹配不能直接塌缩到 1 步；要 1 步还保留多模态，需要像 shortcut / MeanFlow 那样把“大步长的平均速度”显式地训练出来 [[16]](#ref-16)。GestureLSM 的仓库因此同时提供了 20 步扩散、2–4 步 shortcut-reflow 和 1 步 MeanFlow 三种配置，并报告 1 步 MeanFlow 的 FGD 与 20 步扩散相当（仓库表格：0.4031 对 0.4100，单位以仓库为准）[[6]](#ref-6)。第 10 节的实验会直接给出“1 步 Euler = 均值”的数字。
 
@@ -419,11 +420,11 @@ EMO2 [[8]](#ref-8) 的论点很直接：音频与**全身**手势的对应弱，
 
 两阶段的端到端延迟是
 
-$$
-L_{\text{total}}=L_{\text{audio}}+L_{\text{gesture}}+L_{\text{render}}
-$$
-
 <span id="eq-7"></span>
+
+$$
+L_{\text{total}}=L_{\text{audio}}+L_{\text{gesture}}+L_{\text{render}} \tag{7}
+$$
 
 其中 $$L_{\text{gesture}}$$ 是第一阶段（GestureLSM 这类小模型，1–4 步），$$L_{\text{render}}$$ 是第二阶段的视频生成，与路线 1 同级。关键是：**$$L_{\text{gesture}}$$ 与视频生成可以流水线重叠**。手势模型可以对下一段音频先出骨架（它不依赖视频），视频模型再消费，所以总延迟约为 $$\max$$ 而不是求和（稳态吞吐上），首帧延迟则要多一个手势 look-ahead 窗口。我没有核实到两阶段系统的公开端到端延迟数字，上面是结构性的分析。
 
@@ -458,11 +459,11 @@ $$
 
 **（1）手部区域加权损失（hand-region weighted loss）**。对去噪（或速度预测）损失逐位置加权：
 
-$$
-\mathcal L_{\text{hand}}=\frac{\sum_{u}W(u)\,\|\hat\epsilon(u)-\epsilon(u)\|^2}{\sum_u W(u)},\qquad W(u)=1+\lambda_h M_h(u)
-$$
-
 <span id="eq-8"></span>
+
+$$
+\mathcal L_{\text{hand}}=\frac{\sum_{u}W(u)\,\|\hat\epsilon(u)-\epsilon(u)\|^2}{\sum_u W(u)},\qquad W(u)=1+\lambda_h M_h(u) \tag{8}
+$$
 
 $$u$$ 是 latent 位置，$$\lambda_h$$ 常取 3–5 之间（经验值，没有来源，需要在目标数据上调）。有两个实现细节：
 
@@ -488,19 +489,19 @@ CyberHost 对这个问题的做法更激进：用 Region Attention Module 在网
 
 **训练时的平滑损失**：对位置的二阶差分（加速度）加惩罚，EMAGE 的 VQ-VAE 里已经用了速度和加速度重建项 [[7]](#ref-7)：
 
-$$
-\mathcal L_{\text{smooth}}=\frac1{T-2}\sum_{t=2}^{T-1}\big\|p_{t+1}-2p_t+p_{t-1}\big\|^2
-$$
-
 <span id="eq-9"></span>
+
+$$
+\mathcal L_{\text{smooth}}=\frac1{T-2}\sum_{t=2}^{T-1}\big\|p_{t+1}-2p_t+p_{t-1}\big\|^2 \tag{9}
+$$
 
 **推理时的防瞬移检测**：设帧率 25 帧/秒、5 像素/厘米（第 3.3 节的取景），快速手势的手腕速度约 2–3 m/s（估算），换算为每帧 $$\frac{2\text{–}3\ \text{m/s}}{25}\times 500\ \text{px/m}=40\text{–}60\ \text{px/帧}$$。把阈值设成 80 像素/帧，超过的帧被标为瞬移：
 
-$$
-\big\|p_{t+1}-p_t\big\|>v_{\max}\ \Rightarrow\ \text{flag}
-$$
-
 <span id="eq-10"></span>
+
+$$
+\big\|p_{t+1}-p_t\big\|>v_{\max}\ \Rightarrow\ \text{flag} \tag{10}
+$$
 
 被标记的帧用相邻帧插值，或对该窗口重新采样（换一个噪声种子）。第一阶段的采样很便宜，重新采样几次的成本远低于视频模型重画。
 

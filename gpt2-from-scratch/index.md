@@ -1,5 +1,6 @@
 ---
 date: 2026-11-28 21:05:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [Transformer, GPT, LLM]
 keywords: >-
   GPT-2, nanoGPT, build-nanogpt, llm.c, decoder-only Transformer, causal self-attention, scaled_dot_product_attention, multi-head attention, MLP, GELU tanh, pre-LN, LayerNorm, residual stream, weight tying, token embedding, position embedding, initialization, residual scaling, AdamW, weight decay groups, cosine learning rate, warmup, gradient clipping, dropout, Tiny Shakespeare, FineWeb-Edu, tiktoken, data loader, gradient accumulation, bf16, checkpoint, BPE, top-p, Hugging Face, Conv1D transpose, PyTorch, backpropagation, manual backward pass, LayerNorm backward, softmax Jacobian, vector-Jacobian product, gradient check, NumPy.
@@ -107,7 +108,7 @@ GPT-2 是 OpenAI 2019 年发布的一组 decoder-only 语言模型，在 WebText
 - 解释因果掩码为什么能让一次前向同时训练所有位置，pre-LN、残差缩放初始化和权重共享各自解决什么问题；
 - 说明从原始文本到训练 batch 的数据流水线，以及一个完整训练脚本由哪几部分组成；
 - 把官方权重加载进自己的实现，并知道哪些矩阵需要转置；
-- 手写每一层的反向传播，并用 autograd 检查。
+- 如需进一步手写每一层的反向传播并用 autograd 检查，可继续阅读[下一篇](/deep-learning/gpt2-backprop/)。
 
 ## 2. 符号约定
 

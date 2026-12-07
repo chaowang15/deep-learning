@@ -1,5 +1,6 @@
 ---
 date: 2026-12-02 17:20:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [Diffusion, DiT, KV Cache, Self-Forcing, Distillation, "Video & Avatar"]
 keywords: >-
   streaming avatar from scratch, block-causal DiT, rolling KV cache, attention sink, reference anchor, Pre-RoPE cache, Post-RoPE cache, Rolling RoPE, 3D RoPE, RoPE remapping, temporal-local audio cross-attention, audio look-ahead, flow matching sampler, few-step sampling, History Corrupt, clean KV cache, Self-Forcing, DMD, fake score, real score, CFG, exit step, truncated backprop, PyTorch, CPU unit test, Wan2.1 1.3B, AURA, LiveTalk, LiveAvatar, CausVid, DMD2.
@@ -375,14 +376,14 @@ class RollingRoPE3D:
         self.dims = (hd // 2, hd // 4, hd // 4)                                   # (8, 4, 4) for hd=16
         self.inv = [1.0 / base ** (torch.arange(0, dm, 2).float() / dm) for dm in self.dims]
 
-    def __call__(self, x, pos):                                                   # x [B,H,N,hd], pos [N,3] long
+    def __call__(self, x, pos):                                                   # x [Bt,H,N,hd], pos [N,3] long
         out = []
         for ax, (xs, inv) in enumerate(zip(x.split(self.dims, -1), self.inv)):
             ang = pos[:, ax, None].float() * inv                                  # [N, dm/2]
             cos, sin = ang.cos(), ang.sin()
-            x1, x2 = xs.chunk(2, -1)                                              # [B,H,N,dm/2] each
-            out.append(torch.cat([x1 * cos - x2 * sin, x1 * sin + x2 * cos], -1)) # [B,H,N,dm]
-        return torch.cat(out, -1)                                                 # [B,H,N,hd]
+            x1, x2 = xs.chunk(2, -1)                                              # [Bt,H,N,dm/2] each
+            out.append(torch.cat([x1 * cos - x2 * sin, x1 * sin + x2 * cos], -1)) # [Bt,H,N,dm]
+        return torch.cat(out, -1)                                                 # [Bt,H,N,hd]
 ```
 
 ### 5.3 块因果自注意力：Pre-RoPE 缓存 + 窗口相对位置重映射
@@ -554,12 +555,12 @@ class TemporalLocalAudioCrossAttention(nn.Module):
 
 ```python
 def attend(q, k, v, mask=None):
-    """q [B,H,Nq,hd], k/v [B,H,Nk,hd], mask [Nq,Nk] bool. Rows with no allowed key output 0."""
-    s = q @ k.transpose(-1, -2) / math.sqrt(q.shape[-1])                          # [B,H,Nq,Nk]
+    """q [Bt,H,Nq,hd], k/v [Bt,H,Nk,hd], mask [Nq,Nk] bool. Rows with no allowed key output 0."""
+    s = q @ k.transpose(-1, -2) / math.sqrt(q.shape[-1])                          # [Bt,H,Nq,Nk]
     if mask is None:
         return s.softmax(-1) @ v
     p = s.masked_fill(~mask, -1e30).softmax(-1) * mask.any(-1, keepdim=True)
-    return p @ v                                                                  # [B,H,Nq,hd]
+    return p @ v                                                                  # [Bt,H,Nq,hd]
 ```
 
 真实系统里常见的实现是把 token 按帧拆开：把 `[b, (t n), c]` 重排成 `[(b t), n, c]`，让每个 latent 帧的 token 与该帧对齐好的音频 token 做一次小的交叉注意力（AURA 的 `inject_audio` 就是这样），**数学上和掩码版等价**，只是不构造 $$[T,N_k]$$ 的大掩码。迷你版用掩码，是因为掩码可以直接画出来、直接和切片版对拍。
@@ -921,7 +922,7 @@ def test_dmd(c):
 运行：
 
 ```bash
-/Users/chaowang/Develop/venv_aas/bin/python code/avatar/mini_streaming_avatar.py
+python code/avatar/mini_streaming_avatar.py
 ```
 
 完整输出（总耗时约 1–2 秒，CPU）：

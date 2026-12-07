@@ -1,5 +1,6 @@
 ---
 date: 2026-11-29 01:08:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [Transformer, GPT, Llama, KV Cache, LLM]
 keywords: >-
   Llama, Llama 2, Llama 3, GPT-2, modern LLM architecture, RMSNorm, LayerNorm, RoPE, rotary position embedding, relative position, rope theta, SwiGLU, GLU, SiLU, gated MLP, grouped-query attention, GQA, multi-query attention, MQA, KV cache, prefill, decode, no bias, SmolLM2, Hugging Face LlamaForCausalLM, length extrapolation, PyTorch.
@@ -63,7 +64,7 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 
 - **GPT-2 的完整实现**：因果自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）、MLP、pre-LN block、残差流、权重共享、训练和生成。见 [GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)，本文的代码直接在它上面修改。
 - **LLM 的基本概念**：下一个 token 预测、解码、参数量和计算量的估算。见 [LLM 基础](/deep-learning/llm-basics/)。
-- **LayerNorm、GELU 等激活函数**：见 [神经网络基础](/deep-learning/nn-basics/)第 [10](/deep-learning/nn-basics/#11-归一化) 节；那里也简单提到了 RMSNorm 和 GEGLU。
+- **LayerNorm、GELU 等激活函数**：见 [神经网络基础](/deep-learning/nn-basics/)第 [11](/deep-learning/nn-basics/#11-归一化) 节；那里也简单提到了 RMSNorm 和 GEGLU。
 - **二维旋转矩阵**：把平面上的向量逆时针转 $$\theta$$ 角，是乘以 $$\begin{pmatrix}\cos\theta & -\sin\theta\\ \sin\theta & \cos\theta\end{pmatrix}$$。旋转不改变向量长度，两个向量各转一个角度后，内积只取决于转角之差。RoPE 就建立在这一点上。
 
 ## 1. 背景

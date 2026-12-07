@@ -1,5 +1,6 @@
 ---
 date: 2026-11-27 22:49:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [Diffusion, Flow Matching, Rectified Flow, Sampling]
 keywords: >-
   Flow Matching, Rectified Flow, Reflow, conditional flow matching, velocity field, probability path, continuity equation, ODE, Euler, Heun, DDIM, v-prediction, logit-normal, timestep shift, Stable Diffusion 3, FLUX, PyTorch.
@@ -293,7 +294,7 @@ $$
 \arg\min_f\ \mathbb{E}\,\lVert f(x) - y \rVert^2 = \mathbb{E}[\,y \mid x\,]
 $$
 
-同一个输入 $$x$$ 对应多个可能的目标时，网络学到的是它们的平均。[DDIM 篇 5.1 节](/deep-learning/ddim/#41-如果噪声预测是完美的一步就够)“一步得到的是一张模糊的平均图”就是这个原因，[第 5.2 节](#52-条件路径是直线生成轨迹却是弯的)会再用到它。
+同一个输入 $$x$$ 对应多个可能的目标时，网络学到的是它们的平均。[DDIM 篇 4.1 节](/deep-learning/ddim/#41-如果噪声预测是完美的一步就够)“一步得到的是一张模糊的平均图”就是这个原因，[第 5.2 节](#52-条件路径是直线生成轨迹却是弯的)会再用到它。
 
 这正是证明里的情形：用同一个输入 $$x_t$$ 去回归许多个不同的条件速度，网络学到的就是它们的平均，也就是式 (4) 的边缘速度场。
 
@@ -531,7 +532,7 @@ import torch.nn.functional as F
 TIME_SCALE = 1000.0      # 正弦时间编码是为整数步 0..T-1 设计的，t ∈ [0,1] 先放大到同一量级
 
 
-class FlowUNet(ClassConditionedTinyUNet):              # DDPM 篇第 9 节的类别条件 U-Net
+class FlowUNet(ClassConditionedTinyUNet):              # DDPM 篇第 10 节的类别条件 U-Net
     """v_θ(x_t, t, y)：t 是 [0,1] 里的连续时间，输出和 x_t 同形状的速度。"""
     def forward(self, x_t, t, labels=None):
         return super().forward(x_t, t * TIME_SCALE, labels)
@@ -612,11 +613,11 @@ def sample(model, eps, labels, num_steps, w=3.0, solver="euler"):
 
 | 步骤 | 训练（每个 batch） | 采样 |
 |---|---|---|
-| 2 | 取数据 $$x_0$$，抽 $$\epsilon \sim \mathcal{N}(0, I)$$、$$t \sim U(0,1)$$ | 抽 $$x \sim \mathcal{N}(0, I)$$，$$t = 1$$ |
-| 3 | $$x_t = (1-t)x_0 + t\epsilon$$ | 选时间点 $$1 = t_0 > \dots > t_N = 0$$ |
-| 4 | 以概率 0.1 把类别换成空类别 | 每步算有条件、无条件两路速度，做 CFG |
-| 5 | 损失 $$\lVert v_\theta(x_t, t, y) - (\epsilon - x_0)\rVert^2$$ | Euler：$$x \leftarrow x + (t_{i+1} - t_i)\,\tilde v$$ |
-| 6 | 反向传播，更新 $$\theta$$，更新 EMA | 走到 $$t = 0$$，输出 $$x$$ |
+| 1 | 取数据 $$x_0$$，抽 $$\epsilon \sim \mathcal{N}(0, I)$$、$$t \sim U(0,1)$$ | 抽 $$x \sim \mathcal{N}(0, I)$$，$$t = 1$$ |
+| 2 | $$x_t = (1-t)x_0 + t\epsilon$$ | 选时间点 $$1 = t_0 > \dots > t_N = 0$$ |
+| 3 | 以概率 0.1 把类别换成空类别 | 每步算有条件、无条件两路速度，做 CFG |
+| 4 | 损失 $$\lVert v_\theta(x_t, t, y) - (\epsilon - x_0)\rVert^2$$ | Euler：$$x \leftarrow x + (t_{i+1} - t_i)\,\tilde v$$ |
+| 5 | 反向传播，更新 $$\theta$$，更新 EMA | 走到 $$t = 0$$，输出 $$x$$ |
 
 > **易错点**
 >

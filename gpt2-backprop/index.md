@@ -1,5 +1,6 @@
 ---
 date: 2026-12-02 13:30:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [Transformer, GPT, LLM]
 keywords: >-
   GPT-2, llm.c, backpropagation, manual backward pass, vector-Jacobian product, VJP, softmax Jacobian, cross-entropy backward, GELU backward, LayerNorm backward, causal self-attention backward, residual stream gradient, embedding scatter-add, weight tying gradient, gradient check, NumPy.
@@ -105,7 +106,7 @@ $$
 \bar x = \bar y\,W,\qquad
 \bar W = \bar y^\top x,\qquad
 \bar b = \sum_{n=1}^{N}\bar y_n
-\tag{4}
+\tag{1}
 $$
 
 这里 $$\bar y^\top x$$ 是 $$[d_{\text{out}}, N] \times [N, d_{\text{in}}]$$，对所有位置求和：同一个 $$W$$ 作用在每个位置上，每个位置都贡献一份梯度。
@@ -191,7 +192,7 @@ $$
 $$
 \bar z_j = \sum_i \bar p_i\,\frac{\partial p_i}{\partial z_j}
 = p_j\Big(\bar p_j - \sum_i \bar p_i\,p_i\Big)
-\tag{5}
+\tag{2}
 $$
 
 即“每个元素的梯度减去它们按 $$p$$ 加权的平均，再乘以 $$p$$”。[第 7 节](#7-因果自注意力)的注意力会直接用到这个公式。
@@ -202,7 +203,7 @@ $$
 
 $$
 \bar z = \frac{1}{N}\big(p - \operatorname{onehot}(y)\big)
-\tag{6}
+\tag{3}
 $$
 
 这和[神经网络基础第 5.1 节](/deep-learning/nn-basics/#51-计算图和链式法则)分类问题的结论相同，只是这里的“样本”是 $$B \times T$$ 个位置。实现时把 softmax 和交叉熵合在一起算，直接用式 (3)，既省去 $$1/p_y$$ 这个在 $$p_y$$ 很小时数值不稳定的中间量，也不用存 $$V$$ 维的 $$\bar p$$。
@@ -227,7 +228,7 @@ def cross_entropy_backward(cache):
     return (dlogits / (B * T)).reshape(B, T, V)                # 除以位置数 N = BT
 ```
 
-**式 (6) 的力学直觉。** 把 $$p - \operatorname{onehot}(y)$$ 看成作用在 logits 上的一组“力”：正确类别那一项是 $$p_y - 1 \le 0$$，梯度下降会**拉高**它的 logit；其余每一项是 $$p_j \ge 0$$，会**压低**对应的 logit。两个性质一眼就能看出来：
+**式 (3) 的力学直觉。** 把 $$p - \operatorname{onehot}(y)$$ 看成作用在 logits 上的一组“力”：正确类别那一项是 $$p_y - 1 \le 0$$，梯度下降会**拉高**它的 logit；其余每一项是 $$p_j \ge 0$$，会**压低**对应的 logit。两个性质一眼就能看出来：
 
 1. **每一行梯度的和恒为 0。** $$\sum_j (p_j - \mathbb{1}[j=y]) = 1 - 1 = 0$$，所以对正确答案的拉力恰好等于对所有错误答案的推力之和，logits 整体的平移不会改变损失（和 softmax 对平移不变一致）。例如 $$p = (0.7, 0.2, 0.1)$$、正确类是第 0 类时梯度是 $$(-0.3,\ +0.2,\ +0.1)$$，拉 0.3，推 0.2 + 0.1。
 2. **力的大小就是“错得多离谱”。** 正确类的拉力大小是 $$1 - p_y$$。模型极其自信地猜错（$$p_y \to 0$$，如正确类是第 2 类，$$p = (0.7, 0.2, 0.1)$$ 的梯度是 $$(+0.7,\ +0.2,\ -0.9)$$），拉力和推力都接近最大，纠正得最用力；当 $$p_y \to 1$$ 时，整行梯度几乎为 0，已经学会的位置不再浪费更新。这也是交叉熵比均方误差更适合分类的原因之一：均方误差的梯度还要乘以 softmax 的导数 $$p(1-p)$$，在“自信地猜错”时反而趋近于 0，推不动。这个直觉在 Karpathy 的 *Becoming a Backprop Ninja* 里同样是手推 `dlogits` 的核心 [[4]](#ref-4)。
@@ -244,7 +245,7 @@ def cross_entropy_backward(cache):
 
 $$
 \mathrm{GELU}'(u) = \tfrac12(1+t) + \tfrac12\,u\,(1-t^2)\,c\,(1 + 3\times0.044715\,u^2)
-\tag{7}
+\tag{4}
 $$
 
 第一项是“把 $$t$$ 当常数”时的导数，第二项来自 $$t$$ 本身随 $$u$$ 的变化。和 ReLU 不同，GELU 在负半轴也有一点梯度，且处处光滑。
@@ -306,7 +307,7 @@ $$
 
 $$
 \bar x = r\Big(g - \operatorname{mean}(g) - \hat x\odot\operatorname{mean}(g\odot\hat x)\Big),\qquad g = \bar y\odot\gamma
-\tag{8}
+\tag{5}
 $$
 
 其中 $$\operatorname{mean}$$ 是对这个位置的 $$d$$ 维求平均，得到一个标量。式 (5) 有直观的含义：归一化后的向量均值为 0、方差为 1，这两个约束把梯度里“整体平移”（减 $$\operatorname{mean}(g)$$）和“沿 $$\hat x$$ 方向缩放”（减最后一项）的分量去掉了，因为这两种改动会被归一化抵消，对输出没有影响。
@@ -352,7 +353,7 @@ $$
 \bar S = P\odot\big(\bar Y V^\top - \operatorname{rowsum}(\bar Y V^\top \odot P)\big),\qquad
 \bar Q = s\,\bar S K,\qquad
 \bar K = s\,\bar S^\top Q
-\tag{9}
+\tag{6}
 $$
 
 **掩码不用单独处理。** 被掩码的位置 $$P_{ij} = 0$$，式 (6) 里 $$\bar S_{ij}$$ 前面乘了 $$P_{ij}$$，自动为 0：梯度不会流向未来的位置。$$\bar K$$ 的第 $$j$$ 行也只收到来自 $$i \ge j$$ 的查询的梯度，正好对应“位置 $$j$$ 只被它之后的位置看到”。

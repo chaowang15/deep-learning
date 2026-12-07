@@ -1,5 +1,6 @@
 ---
 date: 2026-11-28 10:46:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [Distributed Training, LLM, Systems]
 keywords: >-
   distributed training, data parallel, DDP, all-reduce, NCCL, ZeRO, FSDP, tensor parallel, Megatron-LM, pipeline parallel, 1F1B, mixed precision, activation checkpointing, MFU, PyTorch.
@@ -21,7 +22,7 @@ description: "How large models are trained on hundreds or thousands of GPUs, sta
 
 # 大规模训练：从单卡到多机多卡
 
-前面各篇的实验都在一张卡（甚至 CPU）上完成：一个模型、一个优化器、一个训练循环。可是 GPT-3、Llama、Stable Diffusion（见[SD 篇](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）3（见 [Flow Matching 篇第 9 节](/deep-learning/flow-matching/#9-sd3-和-flux-里的-flow-matching)）这样的模型，参数量从几十亿到几千亿，训练数据有上万亿个 token，它们是在成百上千张 GPU 上同时训练出来的。
+前面各篇的实验都在一张卡（甚至 CPU）上完成：一个模型、一个优化器、一个训练循环。可是 GPT-3、Llama、Stable Diffusion（见[SD 篇](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）和 Stable Diffusion 3（见 [Flow Matching 篇第 9 节](/deep-learning/flow-matching/#9-sd3-和-flux-里的-flow-matching)）这样的模型，参数量从几十亿到几千亿，训练数据有上万亿个 token，它们是在成百上千张 GPU 上同时训练出来的。
 
 这篇文章假设读者只会单卡训练，从零讲清楚“多卡训练”到底在做什么：
 
@@ -137,7 +138,7 @@ description: "How large models are trained on hundreds or thousands of GPUs, sta
     <text x="93" y="188" text-anchor="middle" class="sm">传激活值和梯度</text>
     <text x="93" y="216" text-anchor="middle" class="sm" style="fill:#2f855a">问题：等待造成“气泡”</text>
   </g>
-  <text x="380" y="292" text-anchor="middle" class="sm">大模型训练通常三者同时用：节点内张量并行，节点间流水线并行，最外层数据并行（3D 并行，[第 9 节](#9-组合起来3d-并行)）</text>
+  <text x="380" y="292" text-anchor="middle" class="sm">大模型训练通常三者同时用：节点内张量并行，节点间流水线并行，最外层数据并行（3D 并行，见第 9 节）</text>
 </svg>
 <figcaption>三种基本的并行方式。ZeRO / FSDP 是数据并行的省显存版本：每张卡仍然算不同的数据，但模型状态切开存放。</figcaption>
 </figure>

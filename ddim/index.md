@@ -1,5 +1,6 @@
 ---
 date: 2026-11-26 19:12:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [Diffusion, DDIM, Sampling]
 keywords: >-
   DDIM, denoising diffusion implicit models, fast sampling, non-Markovian, deterministic sampling, eta, probability flow ODE, Euler, DDIM inversion, timestep spacing, PyTorch.
@@ -164,7 +165,7 @@ $$
 \hat x_0 = \frac{x_t - \sqrt{1-\bar\alpha_t}\,\epsilon_\theta(x_t, t)}{\sqrt{\bar\alpha_t}}
 $$
 
-代入 4.1，就得到 DDIM 的更新公式：
+代入 3.1 节，就得到 DDIM 的更新公式：
 
 $$
 \boxed{\;x_s = \underbrace{\sqrt{\bar\alpha_s}\,\hat x_0}_{\text{干净图像部分}} \;+\; \underbrace{\sqrt{1-\bar\alpha_s-\sigma_{t\to s}^2}\;\epsilon_\theta(x_t, t)}_{\text{指向 } x_t \text{ 的噪声方向}} \;+\; \underbrace{\sigma_{t\to s}\,z}_{\text{随机部分}}\;}
@@ -396,7 +397,7 @@ def sample_ddim(model, shape, sched, device, num_steps=50, eta=0.0, x_T=None, cl
 > 3. **第一步必须从 $$T-1$$ 开始。** 采样的起点 $$x_T \sim \mathcal{N}(0, I)$$ 只在 $$t = T$$ 时成立。有的实现（例如 `arange(0, T, T // N)` 再反转）第一步是 $$T - T/N$$，等于把纯噪声当成噪声较少的 $$x_t$$，图像会偏灰、对比度不足。
 > 4. **根号里的 `1 - abar_s - sigma2` 要先 `clamp`。** $$\eta \le 1$$ 时它理论上非负，但跳到 $$\bar\alpha_s = 1$$ 时恰好是 0，浮点误差可能让它变成极小的负数；有的实现还允许 $$\eta > 1$$，那时它真的会变负。`sqrt` 一旦得到 `nan`，会一路传到最后。`clamp(min=0)` 再开根号。
 > 5. **裁剪 $$\hat x_0$$ 后要重新计算 $$\epsilon$$。** 只裁 $$\hat x_0$$、仍然用原来的 $$\epsilon_\theta$$ 算方向项，两项就对不上同一个 $$x_t$$ 了。`clip_x0` 默认关闭；像素空间、步数很少时打开会更稳，latent diffusion（见[LDM 篇第 4 节](/deep-learning/latent-diffusion/#4-论文的整体结构)）一般不裁。
-> 6. **步数太少时，最后一个选中的时间步是浪费的。** 等间隔选法总会选中下标 0，而从 0 跳到干净图像几乎什么都不做。例如 $$N = 2$$ 时选中的是 `[299, 0]`，实际只有第一步有用，效果和 $$N = 1$$ 一样（见 8.2）。改用“末端对齐”的选法（例如 $$N=2$$ 取 `[299, 149]`）可以缓解，$$N \ge 20$$ 时两种选法几乎没有区别。
+> 6. **步数太少时，最后一个选中的时间步是浪费的。** 等间隔选法总会选中下标 0，而从 0 跳到干净图像几乎什么都不做。例如 $$N = 2$$ 时选中的是 `[299, 0]`，实际只有第一步有用，效果和 $$N = 1$$ 一样（见 7.2 节）。改用“末端对齐”的选法（例如 $$N=2$$ 取 `[299, 149]`）可以缓解，$$N \ge 20$$ 时两种选法几乎没有区别。
 
 ### 5.4 总结：DDIM 采样的完整流程
 
@@ -454,7 +455,7 @@ def ddim_invert(model, x0, sched, num_steps=50):
 >
 > 1. **只有 $$\eta = 0$$ 才能反演。** $$\eta > 0$$ 时每步都有新的随机噪声，同一个 $$x_T$$ 每次生成的图都不同，反演就没有意义了。
 > 2. **反演和生成要用同一组时间步、同一个条件。** 反演时用 50 步、生成时用 20 步，或者反演用类别 A、生成用类别 B，都不会还原原图（后者正是“编辑”想要的效果）。
-> 3. **CFG 会破坏反演。** $$w > 1$$ 时 $$\epsilon_{\text{cfg}}$$ 不再是一个“一致”的噪声估计，误差在每一步被放大，重建会走样（8.5 的最后一行）。反演时用 $$w = 1$$（或者不加条件）更准；实际的编辑方法（如 null-text inversion）会专门处理这个问题。
+> 3. **CFG 会破坏反演。** $$w > 1$$ 时 $$\epsilon_{\text{cfg}}$$ 不再是一个“一致”的噪声估计，误差在每一步被放大，重建会走样（7.5 节的最后一行）。反演时用 $$w = 1$$（或者不加条件）更准；实际的编辑方法（如 null-text inversion）会专门处理这个问题。
 > 4. **反演得到的 $$x_T$$ 不像标准高斯噪声。** 它常常还看得出原图的轮廓，统计量也不完全是 $$\mathcal{N}(0, I)$$。在它上面做插值、编辑时要记住它是“非典型”的噪声。
 
 ### 6.3 代码检查

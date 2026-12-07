@@ -1,5 +1,6 @@
 ---
 date: 2026-11-29 17:38:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [MoE, Transformer, LLM]
 keywords: >-
   mixture of experts, MoE, sparse MoE, sparsely-gated MoE, conditional computation, router, gating network, top-k routing, top-1, top-2, Switch Transformer, GShard, ST-MoE, Mixtral 8x7B, DeepSeekMoE, DeepSeek-V3, fine-grained experts, shared experts, load balancing, auxiliary loss, router collapse, capacity factor, token dropping, router z-loss, auxiliary-loss-free load balancing, expert bias, total parameters, active parameters, expert parallelism, all-to-all, SwiGLU, Llama, Tiny Shakespeare, PyTorch.
@@ -529,9 +530,9 @@ def forward(self, x):
     if self.balance == "aux":
         P = F.softmax(logits, dim=-1).mean(0)  # P_i，在全部 E 个专家上 softmax
         aux = self.aux_alpha * self.E * (frac.detach() * P).sum()    # 式 (3)
-    if self.z_beta:                            # router z-loss（3.4 节）
+    if self.z_beta:                            # router z-loss（4.4 节）
         aux = aux + self.z_beta * torch.logsumexp(logits, -1).pow(2).mean()
-    if self.balance == "bias" and self.training:  # 3.5 节：b_i += γ sign(c̄ - c_i)
+    if self.balance == "bias" and self.training:  # 4.5 节：b_i += γ sign(c̄ - c_i)
         with torch.no_grad():
             self.bias += self.gamma * torch.sign(counts.float().mean() - counts.float())
     return y.reshape(shape), aux
@@ -657,7 +658,7 @@ MoE 15×128 top-3 + 1 共享和 MoE 8×256 top-2 的总参数、激活参数都�
 
 ### 8.1 专家并行和 all-to-all
 
-一个 MoE 模型的专家通常放不进一张卡。**专家并行**（expert parallelism）把不同的专家放在不同的卡上：每张卡先算自己那份 token 的路由，按第 5.2 节的方法排好序，然后用一次 all-to-all 把每段 token 发到对应专家所在的卡上（all-to-all 是一种集合通信：$$n$$ 张卡中，每张卡都给其余每张卡发一段不同的数据，同时也从每张卡收一段，好比 $$n$$ 个人互相交换信件）；专家算完，再用一次 all-to-all 发回原来的卡，合并成输出（见[大规模训练第 8.4 节](/deep-learning/large-scale-training/#84-序列并行和上下文并行)）。
+一个 MoE 模型的专家通常放不进一张卡。**专家并行**（expert parallelism）把不同的专家放在不同的卡上：每张卡先算自己那份 token 的路由，按第 6.2 节的方法排好序，然后用一次 all-to-all 把每段 token 发到对应专家所在的卡上（all-to-all 是一种集合通信：$$n$$ 张卡中，每张卡都给其余每张卡发一段不同的数据，同时也从每张卡收一段，好比 $$n$$ 个人互相交换信件）；专家算完，再用一次 all-to-all 发回原来的卡，合并成输出（见[大规模训练第 8.4 节](/deep-learning/large-scale-training/#84-序列并行和上下文并行)）。
 
 每个 MoE 层前后各一次 all-to-all，通信量和 token 数成正比，往往是 MoE 训练的主要开销。这也是负载均衡在多卡上格外重要的原因：一个专家过载，它所在的卡最晚算完，所有卡都要等它。DeepSeek-V3 还限制每个 token 最多发往 4 个节点，减少跨节点的通信 [[7]](#ref-7)。
 

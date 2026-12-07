@@ -1,5 +1,6 @@
 ---
 date: 2026-12-02 11:00:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, mesh extraction, isosurface extraction, training data, watertight mesh, manifold, signed distance function, SDF, truncated SDF, TSDF, unsigned distance function, UDF, occupancy, point cloud, sparse voxel, generalized winding number, flood fill, ray parity, double-layer surface, surface sampling, near-surface sampling, sharp edge sampling, Dora, voxelization, separating axis theorem, Marching Squares, Marching Cubes, Lewiner, Marching Cubes 33, Dual Contouring, Hermite data, quadratic error function, QEF, Surface Nets, Dual Marching Cubes, Marching Tetrahedra, DMTet, FlexiCubes, differentiable isosurface, MeshUDF, open surface, Sparc3D, Sparcubes, SparseFlex, TRELLIS, TRELLIS.2, O-Voxel, Flexible Dual Grid, Faithful Contouring, FaithC, Hunyuan3D, TripoSG, CLAY, 3DShape2VecSet, Direct3D-S2, hierarchical volume decoding.
@@ -208,7 +209,7 @@ $$o(x) = \begin{cases} 1, & x \in \Omega \\ 0, & x \notin \Omega \end{cases}$$
 
 <span id="eq-1"></span>
 
-$$f(x) = \begin{cases} -\,d(x, \partial\Omega), & x \in \Omega \\ +\,d(x, \partial\Omega), & x \notin \Omega \end{cases}, \qquad d(x, \partial\Omega) = \min_{y \in \partial\Omega} \lVert x - y \rVert$$
+$$f(x) = \begin{cases} -\,d(x, \partial\Omega), & x \in \Omega \\ +\,d(x, \partial\Omega), & x \notin \Omega \end{cases}, \qquad d(x, \partial\Omega) = \min_{y \in \partial\Omega} \lVert x - y \rVert \tag{1}$$
 
 表面就是零等值面 $$\{x : f(x) = 0\}$$。SDF 有几个很有用的性质：
 
@@ -220,7 +221,7 @@ SDF 在**离表面很远**的地方意义不大，数值又大，会主导回归
 
 <span id="eq-2"></span>
 
-$$f_{\text{T}}(x) = \operatorname{clamp}\big(f(x), -\delta_{\text{T}}, \delta_{\text{T}}\big)$$
+$$f_{\text{T}}(x) = \operatorname{clamp}\big(f(x), -\delta_{\text{T}}, \delta_{\text{T}}\big) \tag{2}$$
 
 截断距离 $$\delta_{\text{T}}$$ 一般取几个格子的宽度。TripoSG、Step1X-3D、Direct3D-S2 都输出 TSDF。截断以后，表面附近仍然是精确的距离，远处只剩下“里面 / 外面”的信息，相当于 SDF 和 occupancy 的折中。
 
@@ -232,7 +233,7 @@ $$f_{\text{T}}(x) = \operatorname{clamp}\big(f(x), -\delta_{\text{T}}, \delta_{\
 
 <span id="eq-3"></span>
 
-$$f_{\text{U}}(x) = d(x, \mathcal M) = \min_{y \in \mathcal M} \lVert x - y \rVert$$
+$$f_{\text{U}}(x) = d(x, \mathcal M) = \min_{y \in \mathcal M} \lVert x - y \rVert \tag{3}$$
 
 它的好处是**对任何 mesh 都有定义**：不需要封闭，开放的面、非流形、自相交都没有关系，只要会算“点到三角形的距离”。这使它成为处理网上脏数据的第一步：几乎所有封闭化流程（第 4.3 节）都从 UDF 开始。
 
@@ -270,7 +271,7 @@ $$f_{\text{U}}(x) = d(x, \mathcal M) = \min_{y \in \mathcal M} \lVert x - y \rVe
 
 <span id="eq-4"></span>
 
-$$f(x) = \big\lVert \max(q, 0) \big\rVert + \min\big(\max(q_1, q_2, q_3), 0\big)$$
+$$f(x) = \big\lVert \max(q, 0) \big\rVert + \min\big(\max(q_1, q_2, q_3), 0\big) \tag{4}$$
 
 第一项是外面的点到立方体的距离（只在超出立方体的那几个方向上计数），第二项是里面的点到最近一个面的距离（取负）。验证几个点：
 
@@ -308,7 +309,7 @@ $$f(x) = \big\lVert \max(q, 0) \big\rVert + \min\big(\max(q_1, q_2, q_3), 0\big)
 2. **广义环绕数**（generalized winding number，[Jacobson et al. 2013](https://users.cs.utah.edu/~ladislav/jacobson13robust/jacobson13robust.pdf)）：把每个三角形对点 $$x$$ 张开的立体角 $$\Omega_t(x)$$ 加起来，
    <span id="eq-5"></span>
 
-   $$w(x) = \frac{1}{4\pi}\sum_{t \in \mathcal M} \Omega_t(x)$$
+   $$w(x) = \frac{1}{4\pi}\sum_{t \in \mathcal M} \Omega_t(x) \tag{5}$$
 
    封闭表面里面的点 $$w = 1$$，外面 $$w = 0$$。表面有洞时，$$w$$ 在洞附近平滑地从 0 过渡到 1，取 $$w > 0.5$$ 当作里面，对小洞和少量自相交很鲁棒。代价是每个点要对所有三角形求和（可以用层次结构加速）。
 3. **泛洪填充**（flood fill）：在一个体素网格上，先标出表面经过的体素，然后从网格边界（一定在外面）开始做广度优先搜索，所有不穿过表面体素就能到达的格子都是外面，剩下的就是里面。它只要一次线性时间的遍历，但任何比体素大的洞都会让“外面”漏进去，把整个物体判成外面；体素太粗时又会把细缝填死。
@@ -353,7 +354,7 @@ VAE 的编码器要看到形状，最常见的输入是表面上的点云（带�
 2. 在选中的三角形 $$(v_0, v_1, v_2)$$ 内均匀取一点：取 $$r_1, r_2 \sim U(0, 1)$$，
    <span id="eq-6"></span>
 
-   $$p = (1 - \sqrt{r_1})\, v_0 + \sqrt{r_1}(1 - r_2)\, v_1 + \sqrt{r_1}\, r_2\, v_2$$
+   $$p = (1 - \sqrt{r_1})\, v_0 + \sqrt{r_1}(1 - r_2)\, v_1 + \sqrt{r_1}\, r_2\, v_2 \tag{6}$$
 
    开根号是为了让点在三角形里均匀：如果直接用 $$r_1$$，点会集中在 $$v_0$$ 附近。这个点的法线就是面法线（或者用顶点法线插值）。
 
@@ -383,7 +384,7 @@ Dora [[5]](#ref-5) 提出**棱边采样**（sharp edge sampling，SES）：
 2. **在尖锐边上采样**：沿这些边（以及它们的端点）额外采一批点，和均匀采样的点放在一起。
 3. **分开做 FPS**：均匀点和棱边点分别用 FPS 选出查询，各走一路交叉注意力，再合并。这样棱边点不会因为数量少而在 FPS 中被淹没。
 
-Dora 报告，加了这些改动的 VAE 用 1,280 个 latent 就达到了 XCube 用一万多个 latent 的重建精度 [[5]](#ref-5)；它还按尖锐边的多少把测试物体分档，建了一个专门评测棱边重建的基准 Dora-bench。Hunyuan3D 2.0 的 ShapeVAE 用了类似的思路：均匀采样的点加上在棱角处做重要性采样（见[GRPO 篇第 4.1 节](/deep-learning/grpo/#41-重要性比率和裁剪)）的点，两组点分别做 FPS 后拼接 [[11]](#ref-11)；Step1X-3D 直接沿用了 Dora 的 SES。
+Dora 报告，加了这些改动的 VAE 用 1,280 个 latent 就达到了 XCube 用一万多个 latent 的重建精度 [[5]](#ref-5)；它还按尖锐边的多少把测试物体分档，建了一个专门评测棱边重建的基准 Dora-bench。Hunyuan3D 2.0 的 ShapeVAE 用了类似的思路：均匀采样的点加上在棱角处做重要性采样的点，两组点分别做 FPS 后拼接 [[11]](#ref-11)；Step1X-3D 直接沿用了 Dora 的 SES。
 
 要强调的是，棱边采样**改善的是输入**（编码器能看到棱）和监督的分布（棱附近的查询点更多），并不改变表面提取。如果最后用 Marching Cubes 取 mesh，场里的棱再尖，取出来的 mesh 在不对齐网格的棱上仍然会被磨掉一部分（第 5.3 节）。数据端和提取端都要照顾到棱角，结果才是尖的。
 
@@ -421,7 +422,7 @@ Dora 报告，加了这些改动的 VAE 用 1,280 个 latent 就达到了 XCube 
 1. **找交点**：格子有 4 条边。一条边的两个端点 $$x_a, x_b$$ 如果符号不同（一个在里面、一个在外面），曲线一定从这条边上穿过。交点的位置用线性插值估计：
    <span id="eq-7"></span>
 
-   $$u_e = x_a + t\,(x_b - x_a), \qquad t = \frac{\tau - s_a}{s_b - s_a}$$
+   $$u_e = x_a + t\,(x_b - x_a), \qquad t = \frac{\tau - s_a}{s_b - s_a} \tag{7}$$
 
    （$$\tau$$ 是等值面的值，SDF 取 0。）如果场在这条边上是线性的，这个位置就是精确的。
 2. **连线段**：4 个角点的符号有 $$2^4 = 16$$ 种组合。除了全在里面或全在外面，其余情况下有 2 个或 4 个交点；2 个交点时把它们连起来，就是曲线在这个格子里的一段。
@@ -470,13 +471,13 @@ Dual Contouring [[2]](#ref-2) 的思路是：**每个和表面相交的格子放
 
 <span id="eq-8"></span>
 
-$$E(v) = \sum_{k=1}^{K} \big(\mathbf n_k^\top (v - u_k)\big)^2$$
+$$E(v) = \sum_{k=1}^{K} \big(\mathbf n_k^\top (v - u_k)\big)^2 \tag{8}$$
 
 把 $$\mathbf n_k^\top$$ 排成矩阵 $$A \in \mathbb R^{K \times 3}$$，$$b_k = \mathbf n_k^\top u_k$$ 排成向量 $$b$$，就是一个线性最小二乘问题 $$\min_v \lVert Av - b \rVert^2$$，正规方程是
 
 <span id="eq-9"></span>
 
-$$A^\top A\, v = A^\top b, \qquad A^\top A = \sum_k \mathbf n_k \mathbf n_k^\top, \quad A^\top b = \sum_k \mathbf n_k (\mathbf n_k^\top u_k)$$
+$$A^\top A\, v = A^\top b, \qquad A^\top A = \sum_k \mathbf n_k \mathbf n_k^\top, \quad A^\top b = \sum_k \mathbf n_k (\mathbf n_k^\top u_k) \tag{9}$$
 
 $$A^\top A$$ 只是一个 $$3 \times 3$$ 的矩阵，求和就能累加，所以每个格子只需要存一个 $$3 \times 3$$ 矩阵和一个 3 维向量（代码里的 `ATA`、`ATb`），不需要存所有交点。
 
@@ -490,7 +491,7 @@ $$A^\top A$$ 只是一个 $$3 \times 3$$ 的矩阵，求和就能累加，所以
 
 <span id="eq-10"></span>
 
-$$\min_v\; \sum_k \big(\mathbf n_k^\top(v - u_k)\big)^2 + \lambda\, \lVert v - \bar u \rVert^2 \;\;\Longrightarrow\;\; (A^\top A + \lambda I)\, v = A^\top b + \lambda\, \bar u$$
+$$\min_v\; \sum_k \big(\mathbf n_k^\top(v - u_k)\big)^2 + \lambda\, \lVert v - \bar u \rVert^2 \;\;\Longrightarrow\;\; (A^\top A + \lambda I)\, v = A^\top b + \lambda\, \bar u \tag{10}$$
 
 $$\lambda$$ 取一个小的正数（第 9 节用 0.02，法线是单位向量，$$A^\top A$$ 的特征值大约是交点个数的量级）。它在秩亏的方向上把 $$v$$ 拉向 $$\bar u$$，在满秩的方向上几乎不影响解。TRELLIS.2 的 O-Voxel 用的也是这一项（第 7.5 节）。
 
@@ -527,7 +528,7 @@ Dual Contouring 有两个常被提到的“近亲”：
 
 <span id="eq-11"></span>
 
-$$t = \frac{s_a}{s_a - s_b}, \qquad \frac{\partial t}{\partial s_a} = \frac{-s_b}{(s_a - s_b)^2}, \qquad \frac{\partial t}{\partial s_b} = \frac{s_a}{(s_a - s_b)^2}$$
+$$t = \frac{s_a}{s_a - s_b}, \qquad \frac{\partial t}{\partial s_a} = \frac{-s_b}{(s_a - s_b)^2}, \qquad \frac{\partial t}{\partial s_b} = \frac{s_a}{(s_a - s_b)^2} \tag{11}$$
 
 只要两端符号不变，顶点的位置对 SDF 值是可微的，梯度可以从 mesh 的顶点传回格点上的 SDF，再传回网络。不可微的是**拓扑**：哪些边有交点、连成什么样的面，是符号的离散函数；一个格点的值从负变正时，mesh 的结构会突然改变，这一步没有梯度。实践中这不是致命问题：梯度会把格点值推向“让顶点移到正确位置”的方向，当某个值越过 0 时拓扑随之改变，优化继续进行。另外注意分母：两端的值都接近 0 时，梯度会很大，需要小心数值稳定。
 
@@ -545,13 +546,13 @@ FlexiCubes [[4]](#ref-4) 的目标是：既可微、又能表达尖锐特征、�
 - **8 个插值权重 $$\alpha \in \mathbb R^8_{>0}$$**（每个角点一个）：改变边上交点的位置。原来的线性插值式 (7) 变成
   <span id="eq-12"></span>
 
-  $$u_e = \frac{s_i\,\alpha_i\, x_j - s_j\,\alpha_j\, x_i}{s_i\,\alpha_i - s_j\,\alpha_j}$$
+  $$u_e = \frac{s_i\,\alpha_i\, x_j - s_j\,\alpha_j\, x_i}{s_i\,\alpha_i - s_j\,\alpha_j} \tag{12}$$
 
   $$\alpha \equiv 1$$ 时就是普通的线性插值。它让交点可以沿边滑动，不再被“场是线性的”这个假设束缚。
 - **12 个权重 $$\beta \in \mathbb R^{12}_{>0}$$**（每条边一个）：改变格子里对偶顶点的位置。Dual Marching Cubes 原来取交点的平均，FlexiCubes 改成加权平均
   <span id="eq-13"></span>
 
-  $$v = \frac{\sum_{e} \beta_e\, u_e}{\sum_e \beta_e}$$
+  $$v = \frac{\sum_{e} \beta_e\, u_e}{\sum_e \beta_e} \tag{13}$$
 
   它和 Dual Contouring 的 QEF 起的作用相同（把顶点移到更合适的位置，包括棱角上），但它是一个凸组合，顶点一定在交点围成的凸包里，不会像 QEF 的解那样跑出格子，梯度也稳定。
 - **1 个权重 $$\gamma > 0$$**：决定四边形沿哪条对角线切成两个三角形。训练时把四边形切成 4 个三角形（中点由 $$\gamma$$ 加权得到），提取最终 mesh 时选 $$\gamma$$ 乘积较大的那条对角线。
@@ -676,7 +677,7 @@ TRELLIS.2 [[9]](#ref-9) 的 O-Voxel 是本文第 5.4 节 Dual Contouring 的一�
 
 <span id="eq-14"></span>
 
-$$\min_{v}\; \sum_k \big(\mathbf n_k^\top (v - q_k)\big)^2 + \lambda_{\text{bound}} \sum_j d_{L_j}(v)^2 + \lambda_{\text{reg}}\, \lVert v - \bar q \rVert^2$$
+$$\min_{v}\; \sum_k \big(\mathbf n_k^\top (v - q_k)\big)^2 + \lambda_{\text{bound}} \sum_j d_{L_j}(v)^2 + \lambda_{\text{reg}}\, \lVert v - \bar q \rVert^2 \tag{14}$$
 
 第一项是式 (8) 的切平面距离；第三项是式 (10) 的正则，拉向交点的平均 $$\bar q$$，让 QEF 在秩亏时稳定。第二项是新加的：$$d_{L_j}(v)$$ 是 $$v$$ 到体素里第 $$j$$ 条 **mesh 边界边**（只属于一个三角形的边，即开放曲面的边缘）的距离，$$d_{L_j}(v)^2 = \lVert (v - o_j) - ((v - o_j)^\top d_j)\, d_j \rVert^2$$，其中 $$o_j, d_j$$ 是这条边上的一点和单位方向。这一项把顶点拉到开放曲面的边缘上，让边缘处的形状准确 [[9]](#ref-9)。
 

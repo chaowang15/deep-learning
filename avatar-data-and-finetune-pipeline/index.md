@@ -1,5 +1,6 @@
 ---
 date: 2026-12-02 19:20:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [Diffusion, DMD, LoRA, Fine-tuning, Self-Forcing, Distillation, "Video & Avatar"]
 keywords: >-
   speaker-specific 2D video avatar pipeline, video diffusion data cleaning, VFR to CFR, ffmpeg loudnorm, crop box EMA smoothing, Silero VAD, speech silence ratio sampling, 1+4k clip slicing, SyncNet offset filter, offline latent caching, causal 3D VAE, Wav2Vec2, Mimi, safetensors shards, hierarchical LoRA, PEFT rank_pattern, audio cross-attention LoRA, temporal attention LoRA, cross-time reference frame sampling, audio condition dropout, merge LoRA, Self-Forcing, DMD, ground-truth anchoring, Dynamic Collapse, distillation-compatible student fine-tuning, held-out evaluation, LSE-D, LSE-C, ArcFace CSIM, motion variance, head pose angular velocity, Wan2.1, DiffSynth-Studio, AURA, LiveTalk, InsightFace, FFmpeg.
@@ -519,7 +520,7 @@ def train_teacher(dit, ds, steps=6000, bs=2, grad_accum=4):
             t = torch.sigmoid(torch.randn(x0.shape[0]))          # logit-normal 时间步（经验选择）
             xt = (1 - t.view(-1, 1, 1, 1, 1)) * x0 + t.view(-1, 1, 1, 1, 1) * eps   # t=0 数据，t=1 噪声
             v_pred = peft_dit(xt, t, audio=a, ref=ref)           # 具体签名随底座变化
-            loss = ((v_pred - (eps - x0)) ** 2).mean() / grad_accum   # 式 (5)：标准 FM 损失
+            loss = ((v_pred - (eps - x0)) ** 2).mean() / grad_accum   # 标准 Flow Matching 损失
             loss.backward()
         torch.nn.utils.clip_grad_norm_(peft_dit.parameters(), 1.0)
         opt.step(); opt.zero_grad(set_to_none=True)

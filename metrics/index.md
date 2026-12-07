@@ -1,5 +1,6 @@
 ---
 date: 2026-11-29 15:54:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [GAN, Diffusion, Evaluation]
 keywords: >-
   evaluation of generative models, Inception Score, IS, Frechet Inception Distance, FID, Kernel Inception Distance, KID, MMD, maximum mean discrepancy, polynomial kernel, precision and recall, improved precision and recall, k-nearest neighbours, density and coverage, CLIP score, CLIPScore, Inception-v3, pool3 features, 2-Wasserstein distance, sample-size bias, FID-50k, clean-fid, mode collapse, memorization, truncation trick, classifier-free guidance, FVD, LPIPS, DINOv2, FashionMNIST, PyTorch.
@@ -369,7 +370,7 @@ $$
 \tag{1}
 $$
 
-KL 的期望等于 $$H(y) - \mathbb{E}_x H(y\mid x)$$（类别的熵减去条件熵，也就是图像和类别之间的互信息），所以 IS 在“$$p(y)$$ 均匀、每个 $$p(y\mid x)$$ 是 one-hot”时最大，等于类别数 $$C$$。背景里的例子就是这三种情况。
+KL 的期望等于 $$H(y) - \mathbb{E}_x H(y\mid x)$$（类别的熵减去条件熵，也就是图像和类别之间的互信息），所以 IS 在“$$p(y)$$ 均匀、每个 $$p(y\mid x)$$ 是 one-hot”时最大，等于类别数 $$C$$。[第 5.6 节](#56-一个可以运行的最小例子)的例子就是这三种情况。
 
 ### 4.2 实现
 
@@ -407,7 +408,7 @@ $$
 \tag{2}
 $$
 
-两个高斯之间的 Fréchet 距离就是它们的 2-Wasserstein 距离，FID 是它的平方：把一个高斯“搬”成另一个的最小均方代价。第一项是均值之差（整体偏了多少），第二项比较协方差（变化的方向和幅度对不对）。一维时第二项是 $$\sigma_g^2 + \sigma_r^2 - 2\sigma_g\sigma_r = (\sigma_g - \sigma_r)^2$$，就是背景里的公式。两个分布完全相同时 FID = 0。
+两个高斯之间的 Fréchet 距离就是它们的 2-Wasserstein 距离，FID 是它的平方：把一个高斯“搬”成另一个的最小均方代价。第一项是均值之差（整体偏了多少），第二项比较协方差（变化的方向和幅度对不对）。一维时第二项是 $$\sigma_g^2 + \sigma_r^2 - 2\sigma_g\sigma_r = (\sigma_g - \sigma_r)^2$$，就是[第 5.5 节](#55-手算一遍一维的-fid)里的公式。两个分布完全相同时 FID = 0。
 
 FID 同时受质量和多样性影响：样本质量差，均值和协方差都会偏；多样性不够，$$\Sigma_g$$ 会变“小”。代价是它只给一个数，分不出是哪种问题。
 
@@ -678,7 +679,7 @@ metric = CLIPScore(model_name_or_path="openai/clip-vit-base-patch16")
 score = metric(images, prompts)        # 返回 100 * cos 的平均
 ```
 
-文生图论文常画 “FID 对 CLIP score” 的曲线：CFG 引导越强，图文越一致（CLIP score 上升），但多样性下降、FID 先降后升，和 6.3 节是同一个权衡。CLIP score 的局限：CLIP 本身数不清物体个数、分不清空间关系（“左边的猫，右边的狗”），这些错误它看不出来。
+文生图论文常画 “FID 对 CLIP score” 的曲线：CFG 引导越强，图文越一致（CLIP score 上升），但多样性下降、FID 先降后升，和 7.3 节是同一个权衡。CLIP score 的局限：CLIP 本身数不清物体个数、分不清空间关系（“左边的猫，右边的狗”），这些错误它看不出来。
 
 ## 9. 实验：FashionMNIST
 
@@ -721,7 +722,7 @@ score = metric(images, prompts)        # 返回 100 * cos 的平均
 几点观察：
 
 1. **“完美生成器”的精确率和召回率也不是 1**，而是 0.88。训练图和测试图是不同的样本，有些落在 k 近邻球之外，这是估计方法本身的误差。比较时应该看相对值。
-2. **噪声和模糊：所有指标都在变差，单调性大致一致。** FID 对很小的退化也敏感：σ = 0.05 的噪声人眼几乎看不出，FID 已经从 0.28 升到 3.84。召回率比精确率掉得快：退化后的图整体移到真实数据流形的边上，有一部分还在真实球里（精确率尚可），但它们自己的球覆盖不到真实数据的大部分。精确率不是严格单调的（noise 0.4 的 0.586 略高于 noise 0.2 的 0.558），这是 k 近邻球的离群点问题（6.2 节）。
+2. **噪声和模糊：所有指标都在变差，单调性大致一致。** FID 对很小的退化也敏感：σ = 0.05 的噪声人眼几乎看不出，FID 已经从 0.28 升到 3.84。召回率比精确率掉得快：退化后的图整体移到真实数据流形的边上，有一部分还在真实球里（精确率尚可），但它们自己的球覆盖不到真实数据的大部分。精确率不是严格单调的（noise 0.4 的 0.586 略高于 noise 0.2 的 0.558），这是 k 近邻球的离群点问题（7.2 节）。
 3. **5 of 10 classes：FID 很差（261，和 blur 1.5 差不多），但精确率很高（0.889），召回率约一半（0.555）。** 只看 FID，会以为图像质量很差；精确率和召回率说明图像本身没问题，问题是缺了一半类别。IS 也下降到 3.92（上限变成 5）。
 4. **50 distinct images：IS 几乎和真实数据一样（7.12），FID 只是中等（22.1），召回率是 0。** 每类都有、每张都清楚，所以 IS 看不出问题；FID 和 blur 0.5 差不多，同样分不出是哪种问题；召回率直接指出：多样性没了。
 5. **没有一个指标能发现“复制训练集”。** 第一行就是直接输出训练图：FID、KID、IS 和召回率都是表中最好的，精确率（0.879）也只比最高的 0.899 低一点。
@@ -737,7 +738,7 @@ score = metric(images, prompts)        # 返回 100 * cos 的平均
 | FID | 7.01 | 2.68 | 1.22 | 0.84 | 0.38 | 0.18 | 0.14 |
 | KID（原始值） | −0.43 | −0.64 | −0.31 | −0.02 | −0.05 | −0.05 | −0.08 |
 
-- FID 随 $$N$$ 大约按 $$1/N$$ 下降，和 4.3 节一致：$$N \le 10000$$ 时 $$N \cdot \text{FID}$$ 大致在 1200–1900 之间。$$N = 20000$$ 时 $$N \cdot \text{FID}$$ 升到 2800，FID 只从 0.18 降到 0.14：参考集固定为 1 万张测试图，它自己的估计误差给 FID 留了一个不随 $$N$$ 下降的下限，$$N$$ 大到和参考集相当之后，这个下限开始占主导。$$N = 250$$ 时完美生成器的 FID（7.01）比 $$N = 5000$$ 时 noise 0.05 的 FID（3.84）还高：样本数不同时，FID 不能比较。
+- FID 随 $$N$$ 大约按 $$1/N$$ 下降，和 5.3 节一致：$$N \le 10000$$ 时 $$N \cdot \text{FID}$$ 大致在 1200–1900 之间。$$N = 20000$$ 时 $$N \cdot \text{FID}$$ 升到 2800，FID 只从 0.18 降到 0.14：参考集固定为 1 万张测试图，它自己的估计误差给 FID 留了一个不随 $$N$$ 下降的下限，$$N$$ 大到和参考集相当之后，这个下限开始占主导。$$N = 250$$ 时完美生成器的 FID（7.01）比 $$N = 5000$$ 时 noise 0.05 的 FID（3.84）还高：样本数不同时，FID 不能比较。
 - KID 在所有 $$N$$ 下都在 0 附近，误差棒（20 个子集的标准差，$$N \ge 500$$ 时约 0.5，$$N = 250$$ 时约 1.4）都包含 0。$$N \ge 1000$$ 时子集大小固定为 1000，所以误差棒不再缩小。这里的特征维数只有 128；Inception 的 2048 维特征需要更多样本才能估准协方差，这也是 FID-50k 的由来。
 
 ## 10. 实际报告指标时

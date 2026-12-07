@@ -1,5 +1,6 @@
 ---
 date: 2026-12-01 06:22:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [3DGS, 3D]
 keywords: >-
   3D Gaussian Splatting, 3DGS, Gaussian splatting, point-based rendering, splatting, EWA splatting, EWA volume splatting, surface splatting, anisotropic Gaussian, covariance matrix, positive semi-definite, rotation and scaling, quaternion, log scale, opacity, sigmoid, spherical harmonics, view-dependent color, projection, Jacobian, local affine approximation, 2D covariance, low-pass filter, conic, alpha blending, front-to-back compositing, early termination, tile-based rasterization, radix sort, CUDA, backward pass, transmittance, structure from motion, COLMAP, SfM initialization, random initialization, L1 loss, D-SSIM, SSIM, adaptive density control, densification, clone, split, pruning, opacity reset, view-space positional gradient, learning rate schedule, diff-gaussian-rasterization, gsplat, Mip-Splatting, 2D Gaussian Splatting, Compact 3DGS, LightGaussian, vector quantization, dynamic 3D Gaussians, 4D Gaussian Splatting, Gaussian avatars, GaussianAvatars, FLAME, SMPL, linear blend skinning, HUGS, DreamGaussian, LGM, NeRF, PyTorch.
@@ -70,7 +71,7 @@ description: "3D Gaussian Splatting from scratch: anisotropic 3D Gaussians with 
 ### 前置知识
 
 - **体渲染和 alpha 合成**：沿射线把一串半透明的“层”从前往后叠加，像素颜色 $$\sum_i T_i\alpha_i c_i$$，透射率 $$T_i = \prod_{j<i}(1-\alpha_j)$$。推导见 [NeRF 篇第 4 节](/deep-learning/nerf/#4-体渲染)，特别是[第 4.4 节](/deep-learning/nerf/#44-权重和-alpha-合成)的权重和 alpha 合成、[第 4.6 节](/deep-learning/nerf/#46-梯度)的梯度。本文直接使用这些结论，不再重讲。
-- **旋转、四元数和相机**：旋转矩阵、单位四元数 $$q = (w, x, y, z)$$ 和它到旋转矩阵的公式见[三维基础篇第 4.3 节](/deep-learning/3d-basics/#43-四元数)；相机内参 $$K$$、世界到相机的外参 $$T_{\text{w2c}}$$ 和投影公式见[第 5.1–5.3 节](/deep-learning/3d-basics/#63-完整的投影)。本文沿用那里的 OpenCV 相机约定（x 向右、y 向下、z 向前）和像素中心在 $$i + 0.5$$ 的约定。
+- **旋转、四元数和相机**：旋转矩阵、单位四元数 $$q = (w, x, y, z)$$ 和它到旋转矩阵的公式见[三维基础篇第 4.3 节](/deep-learning/3d-basics/#43-四元数)；相机内参 $$K$$、世界到相机的外参 $$T_{\text{w2c}}$$ 和投影公式见[第 6.1–6.3 节](/deep-learning/3d-basics/#63-完整的投影)。本文沿用那里的 OpenCV 相机约定（x 向右、y 向下、z 向前）和像素中心在 $$i + 0.5$$ 的约定。
 - **多元高斯分布和协方差**：均值、协方差矩阵的含义见[数学基础第 4.2 节](/deep-learning/math-foundation/#42-方差和协方差)和[第 5.1 节](/deep-learning/math-foundation/#51-定义)。本文用到一条性质：随机向量 $$X$$ 的协方差是 $$\Sigma$$ 时，$$AX + b$$ 的协方差是 $$A\Sigma A^\top$$。
 - **Jacobian**：多元函数的一阶偏导矩阵，见[数学基础第 6 节](/deep-learning/math-foundation/#6-变量替换与-jacobian)。透视投影是非线性的，3DGS 用它在每个高斯中心处的 Jacobian 做局部线性近似（[第 4.2 节](#42-透视投影的局部线性化)）。
 
@@ -81,7 +82,7 @@ description: "3D Gaussian Splatting from scratch: anisotropic 3D Gaussians with 
 NeRF 渲染一个像素要沿射线取点、每个点查询一次 MLP。原论文每条射线在粗、细两个网络上共查询 256 次，每次都要过一个 8 层、256 宽的 MLP；一张 800×800 的图要查询网络约 1.6 亿次，渲染约 30 秒（[NeRF 篇第 7.2 节](/deep-learning/nerf/#72-随机射线-batch-和损失)）。这里有两个结构上的浪费：
 
 1. **大部分采样点落在空气里。** 一条射线上真正决定颜色的只是表面附近很短的一段，但空的地方也要采样、也要过网络。粗到细的逆 CDF 采样（见[NeRF 篇第 6.2 节](/deep-learning/nerf/#62-粗到细逆-cdf-采样)）能把点集中到表面附近，却要先用一个粗网络找到表面，本身又是一轮查询。
-2. **场景存在网络的权重里。** 每次查询都要做几层矩阵乘法，“这里有什么”不能直接读出来。Plenoxels、Instant-NGP 把大部分信息挪到显式的体素或哈希网格里（见[Triplane 篇第 3、3 节](/deep-learning/triplane/#3-稠密体素与稀疏体素)），查表比 MLP 便宜得多，但仍然是沿射线逐点采样，速度在高分辨率下离实时还有距离：3DGS 论文的测量里，Instant-NGP 在 Mip-NeRF 360 数据集上约 9–12 FPS，Plenoxels 约 7 FPS [[1]](#ref-1)。
+2. **场景存在网络的权重里。** 每次查询都要做几层矩阵乘法，“这里有什么”不能直接读出来。Plenoxels、Instant-NGP 把大部分信息挪到显式的体素或哈希网格里（见[Triplane 篇第 3、4 节](/deep-learning/triplane/#3-稠密体素与稀疏体素)），查表比 MLP 便宜得多，但仍然是沿射线逐点采样，速度在高分辨率下离实时还有距离：3DGS 论文的测量里，Instant-NGP 在 Mip-NeRF 360 数据集上约 9–12 FPS，Plenoxels 约 7 FPS [[1]](#ref-1)。
 
 ### 1.2 点云和 splatting
 
@@ -1066,7 +1067,7 @@ all checks passed
 
 1. 3DGS 的一个高斯有哪些参数，各用什么激活函数或处理？合计多少个数？
 2. 为什么不直接优化协方差矩阵的 6 个元素？证明 $$RSS^\top R^\top$$ 一定半正定，并说明 $$s_i$$ 和 $$R$$ 的几何含义。
-3. 四元数不适合做神经网络的输出（三维基础篇第 7 节），为什么 3DGS 用四元数表示旋转没有问题？
+3. 四元数不适合做神经网络的输出（三维基础篇第 8 节），为什么 3DGS 用四元数表示旋转没有问题？
 4. 球谐函数第 0 阶代表什么？给定一个点的颜色 $$c$$，第 0 阶系数应该初始化成多少？3 阶球谐每个高斯要多少个系数？
 5. 推导透视投影 $$(f_x x/z + c_x, f_y y/z + c_y)$$ 的 Jacobian，写出二维协方差的公式。这个近似在什么情况下误差大？
 6. EWA 原文算出 $$3\times3$$ 的矩阵后去掉第三行第三列，为什么这样做是对的？

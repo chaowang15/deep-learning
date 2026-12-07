@@ -1,5 +1,6 @@
 ---
 date: 2026-12-02 11:15:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, vecset, vector set, 3DShape2VecSet, 3DILG, radial basis function, kernel regression, cross-attention, Perceiver, farthest point sampling, FPS, point query, learnable query, KL bottleneck, VAE, occupancy, SDF, TSDF, eikonal loss, Michelangelo, CLAY, Dora, sharp edge sampling, dual cross-attention, Hunyuan3D 2.0, Hunyuan3D 2.1, ShapeVAE, importance sampling, TripoSG, Step1X-3D, Seed3D, LATTICE, VoxSet, DiT, MMDiT, double-stream, single-stream, U-ViT long skip, mixture of experts, MoE, rectified flow, flow matching, EDM, v-prediction, logit-normal, resolution shift, DINOv2, CLIP, classifier-free guidance, Marching Cubes, hierarchical decoding, token count.
@@ -368,7 +369,7 @@ $$
 - **随形状自适应。** 点查询的位置跟着形状走：茶壶的查询铺在茶壶表面上，椅子的查询铺在椅子表面上。可学习查询是固定的，不论形状如何都在同样的“位置”提问。
 - **$$M$$ 可以随时改。** 可学习查询的个数是网络结构的一部分，训练时定了就不能改；点查询只要 FPS 多选或少选几个点即可。第 4.7 节的可变 token 训练依赖这一点。
 
-TripoSG 的写法几乎和式 (8) 一样：把输入点云的一个子集当作初始的 latent 查询（论文式 (21)）[[6]](#ref-6)。Hunyuan3D 2.0 分别对均匀点和重要性采样（见[GRPO 篇第 4.1 节](/deep-learning/grpo/#41-重要性比率和裁剪)）点做 FPS，再把两组查询拼起来 [[4]](#ref-4)。
+TripoSG 的写法几乎和式 (8) 一样：把输入点云的一个子集当作初始的 latent 查询（论文式 (21)）[[6]](#ref-6)。Hunyuan3D 2.0 分别对均匀采样点和曲率/棱边重要性采样点做 FPS，再把两组查询拼起来 [[4]](#ref-4)。
 
 FPS 本身是一个简单的贪心算法：从任意一个点开始，每次选离“已选点集”最远的点，直到选够 $$M$$ 个。它的结果依赖起点，所以同一个形状的 latent 顺序（甚至内容）会随起点略有不同，这也是第 3.5 节说“顺序本来就是随意的”的原因。
 
@@ -945,7 +946,7 @@ class VecSetVAE(nn.Module):
 | 位置编码 $$\gamma(\cdot)$$（式 (6)） | `self.embed` |
 | FPS 点查询（式 (8)） | `fps(X, self.m)` 然后 `gather` |
 | latent 集合 $$Z \in \mathbb R^{M \times C_0}$$ | `z`，形状 `(B, M, C0)` |
-| KL 项（式 (9)） | `0.5 * (mu**2 + logvar.exp() - 1 - logvar).sum(-1).mean()`（在 `forward` 里） |
+| KL 项（式 (10)） | `0.5 * (mu**2 + logvar.exp() - 1 - logvar).sum(-1).mean()`（在 `forward` 里） |
 | 解码的交叉注意力（式 (3)） | `self.dec(self.embed(Q), x)` |
 
 完整代码在 `code/3dgen/vecset2d.py`：`python vecset2d.py check` 检查形状、FPS 和置换不变性（打乱 latent 的顺序，解码结果不变，误差小于 $$10^{-5}$$），`run` 训练全部 5 个设置（约 30 分钟），`vecset2d_figs.py` 画图。第 3.4 节“高斯核回归等于注意力”的数值验证也可以用几行代码做：按式 (5) 构造 $$\tilde q$$ 和 $$\tilde k_i$$，算出的 softmax 权重和直接算高斯核再归一化的结果最大相差 $$5.6 \times 10^{-15}$$，第 3.6 节手算例子的权重 0.119 / 0.881 和输出 0.762 也由此得到。

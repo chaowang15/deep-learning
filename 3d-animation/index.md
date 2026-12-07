@@ -1,5 +1,6 @@
 ---
 date: 2026-12-01 01:05:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [Skinning, Animation, 3D]
 keywords: >-
   3D character animation, skeletal animation, skeleton, rig, joint, bone, joint hierarchy, local transform, global transform, forward kinematics, rest pose, bind pose, T-pose, A-pose, inverse bind matrix, skinning, linear blend skinning, LBS, skin weights, partition of unity, four influences per vertex, weight painting, heat diffusion, Pinocchio, bounded biharmonic weights, skinning decomposition, SSDR, candy-wrapper artifact, volume loss, dual quaternion skinning, DQS, dual quaternion, bulging, center of rotation skinning, normal transformation, inverse transpose, blend shapes, morph targets, pose space deformation, corrective shapes, SMPL, pose blend shapes, shape blend shapes, joint regressor, keyframe animation, animation curves, Hermite, Bezier, ease in ease out, slerp, animation blending, additive animation, root motion, inverse kinematics, two-bone IK, pole vector, law of cosines, CCD, FABRIK, Jacobian transpose, pseudoinverse, damped least squares, joint limits, motion retargeting, bone mapping, foot sliding, foot IK, BVH, motion capture, glTF skin, inverseBindMatrices, JOINTS_0, WEIGHTS_0, FBX, GPU skinning, vertex shader, secondary motion, neural avatar, NumPy.
@@ -81,9 +82,9 @@ description: "3D character animation basics: skeletons, joint hierarchies and fo
 
 ### 前置知识
 
-- **旋转矩阵、刚体变换和齐次坐标**：$$x' = Rx + t$$ 写成 $$4\times4$$ 矩阵 $$T = \begin{pmatrix}R & t\\ 0 & 1\end{pmatrix}$$，复合就是矩阵相乘，见[三维基础篇第 3.2 节](/deep-learning/3d-basics/#32-旋转矩阵)和[第 4.3 节](/deep-learning/3d-basics/#33-刚体变换和齐次坐标)。本文的骨骼、蒙皮全部建立在这上面。
+- **旋转矩阵、刚体变换和齐次坐标**：$$x' = Rx + t$$ 写成 $$4\times4$$ 矩阵 $$T = \begin{pmatrix}R & t\\ 0 & 1\end{pmatrix}$$，复合就是矩阵相乘，见[三维基础篇第 3.2 节](/deep-learning/3d-basics/#32-旋转矩阵)和[第 3.3 节](/deep-learning/3d-basics/#33-刚体变换和齐次坐标)。本文的骨骼、蒙皮全部建立在这上面。
 - **“谁到谁”的命名**：$$T_{\text{a2b}}$$ 把一个点在坐标系 a 里的坐标换算成在 b 里的坐标，复合时下标像分数一样约分，见[三维基础篇第 3.4 节](/deep-learning/3d-basics/#34-谁到谁变换的命名)。
-- **四元数和 slerp**：四元数 $$q = (w, x, y, z)$$（实部在前），$$q$$ 和 $$-q$$ 是同一个旋转；旋转插值用 slerp。见[三维基础篇第 4.3 节](/deep-learning/3d-basics/#43-四元数)和[第 6 节](/deep-learning/3d-basics/#5-旋转的插值)。第 6 节的对偶四元数和第 9 节的关键帧插值用到它们。
+- **四元数和 slerp**：四元数 $$q = (w, x, y, z)$$（实部在前），$$q$$ 和 $$-q$$ 是同一个旋转；旋转插值用 slerp。见[三维基础篇第 4.3 节](/deep-learning/3d-basics/#43-四元数)和[第 5 节](/deep-learning/3d-basics/#5-旋转的插值)。第 6 节的对偶四元数和第 9 节的关键帧插值用到它们。
 - **雅可比矩阵和最小二乘**：多元函数的一阶偏导组成的矩阵，见[数学基础第 6 节](/deep-learning/math-foundation/#6-变量替换与-jacobian)；第 10.5 节的 IK 用到伪逆，它和 [SVD](/deep-learning/math-foundation/#124-svd-与低秩近似) 的关系在那里讲过。
 
 ## 1. 背景

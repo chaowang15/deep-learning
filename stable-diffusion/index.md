@@ -1,5 +1,6 @@
 ---
 date: 2026-11-26 19:47:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [Diffusion, LDM, CLIP, Transformer, Stable Diffusion]
 keywords: >-
   Stable Diffusion 1.x, latent diffusion, CLIP tokenizer, CLIP text encoder, VAE, scaling factor, U-Net, cross-attention, TimeResBlock, DownBlock, UpBlock, scheduler, classifier-free guidance, training, inference, PyTorch.
@@ -317,7 +318,7 @@ def decode_latents(latents, vae):
 
 > **易错点**
 >
-> 1. **编码后要乘、解码前要除 scaling factor。** 忘了乘，训练数据的方差是 30 倍左右，和噪声尺度完全不匹配（背景的数值示例里，$$t = 999$$ 时残留的信号从 0.05 变成 0.27）；忘了除，解码出来是一片过曝、发灰或者全是色块的图。这两个错误都不会报错。
+> 1. **编码后要乘、解码前要除 scaling factor。** 忘了乘，训练数据的方差是 30 倍左右，和噪声尺度完全不匹配（[第 9.4 节](#94-数值示例一个-latent-元素的训练和一步-cfg)的数值示例里，$$t = 999$$ 时残留的信号从 0.05 变成 0.27）；忘了除，解码出来是一片过曝、发灰或者全是色块的图。这两个错误都不会报错。
 > 2. **`sample()` 还是 `mode()`？** 训练时一般 `sample()`；做重建检查、图像编辑时用 `mode()`（均值），结果是确定的。KL 的权重只有 $$10^{-6}$$ 量级，训练好的 VAE 的 $$\sigma$$ 很小，两者的差别也很小。
 > 3. **图像尺寸必须是 8 的倍数**，VAE 才能整除。U-Net 还要再下采样 3 次：Diffusers 的 `UNet2DConditionModel` 上采样时按 skip 的尺寸对齐（`upsample_size`），所以官方 pipeline 只要求 8 的倍数；[第 6 节](#6-u-net带时间和文本条件的去噪网络)的教学版直接放大 2 倍，要求 latent 能被 8 整除，也就是图像是 64 的倍数（[6.7 节](#67-拼成完整的-u-net)）。
 > 4. **4 个 latent 通道不是 RGBA。** 它们是 VAE 学出来的抽象特征，直接当图片显示会大致看出轮廓，但颜色没有意义。
@@ -637,7 +638,7 @@ class SpatialCrossAttention(nn.Module):
 > **易错点**
 >
 > 1. **Q 来自图像，K、V 来自文本。** 反过来写 shape 也能对上（只要维度凑巧），但意思完全变了。`to_k`、`to_v` 的输入维度是文本的 768，不是图像的通道数。
-> 2. **展平后要先 `transpose` 再 `reshape`。** `[B, C, H, W]` 直接 `reshape(B, HW, C)` 会把通道和空间位置混在一起，shape 对、结果错（[DDPM 篇 5.5 节](/deep-learning/ddpm-from-scratch/#65-可选在-bottleneck-加自注意力)同样的坑）。换回来时同理。
+> 2. **展平后要先 `transpose` 再 `reshape`。** `[B, C, H, W]` 直接 `reshape(B, HW, C)` 会把通道和空间位置混在一起，shape 对、结果错（[DDPM 篇 6.5 节](/deep-learning/ddpm-from-scratch/#65-可选在-bottleneck-加自注意力)同样的坑）。换回来时同理。
 > 3. **softmax**（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）**在最后一维（77 个词）上做。** 每个空间位置在所有词上的权重和为 1，而不是每个词在所有位置上和为 1。
 > 4. **cross-attention 比 self-attention 便宜得多。** 注意力矩阵是 $$HW \times 77$$；同分辨率的 self-attention 是 $$HW \times HW$$，在 $$64 \times 64$$ 上是 $$4096^2 \approx 1700$$ 万个元素，每个头一份。这也是 SD 1.5 的最高分辨率 attention 最吃显存的原因。
 > 5. **真实的 SD 用的是 Spatial Transformer。** 每个 attention 位置其实是：GroupNorm → 1×1 投影 → [LayerNorm**（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）**→ **self-attention** → LayerNorm → **cross-attention** → LayerNorm → 前馈网络（GEGLU）] → 1×1 投影 → 残差（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)）。这里只保留了最关键的 cross-attention。
@@ -827,15 +828,15 @@ predicted_noise = unet(
 
 ```text
 SD15UNet
-├── 时间编码：正弦 [B,320] → MLP → temb [B,1280]（5.2 节）
+├── 时间编码：正弦 [B,320] → MLP → temb [B,1280]（6.2 节）
 ├── conv_in：[B,4,64,64] → [B,320,64,64]
-├── 4 × SD15DownBlock ─┬─ ResnetBlock2D（6.1）
-├── SD15MidBlock       ├─ SpatialTransformer（6.4）
-├── 4 × SD15UpBlock    │    └─ BasicTransformerBlock（6.3）
-│                      │         ├─ Attention：self（6.2）
-│                      │         ├─ Attention：cross（6.2）
-│                      │         └─ FeedForward（GEGLU，6.3）
-│                      └─ Downsample / Upsample（5.4）
+├── 4 × SD15DownBlock ─┬─ ResnetBlock2D（7.1）
+├── SD15MidBlock       ├─ SpatialTransformer（7.4）
+├── 4 × SD15UpBlock    │    └─ BasicTransformerBlock（7.3）
+│                      │         ├─ Attention：self（7.2）
+│                      │         ├─ Attention：cross（7.2）
+│                      │         └─ FeedForward（GEGLU，7.3）
+│                      └─ Downsample / Upsample（6.4）
 └── GroupNorm → SiLU → conv_out：[B,320,64,64] → [B,4,64,64]
 ```
 
@@ -1401,7 +1402,7 @@ pipe = StableDiffusionPipeline.from_pretrained(
 
 image = pipe(
     prompt="a photo of a corgi wearing sunglasses, high detail",
-    negative_prompt="blurry, low quality, distorted",   # 推离这些描述，见 8.1 节
+    negative_prompt="blurry, low quality, distorted",   # 推离这些描述，见 9.1 节
     height=512, width=512,
     num_inference_steps=30,
     guidance_scale=7.5,

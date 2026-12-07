@@ -1,5 +1,6 @@
 ---
 date: 2026-12-02 19:40:00 -0800
+updated: 2026-12-07 14:00:00 -0800
 tags: [Diffusion, DMD, Self-Forcing, Distillation, Quantization, "Video & Avatar"]
 keywords: >-
   video distillation, few-step distillation, bidirectional teacher, block-causal student, DMD, DMD2, TTUR, two time-scale update rule, fake score, real score, multi-condition CFG, three-way CFG, proxy loss, GAN discriminator head, CausVid, ODE trajectory regression, ODE initialization, Self-Forcing, random exit step, truncated backprop, KV cache detach, gradient replay, FSDP, gradient checkpointing, Dynamic Collapse, DynaForcing, Hybrid Forcing, History Corrupt, LiveAvatar, LiveTalk, AURA, 4-bit QAT, fake quantization, straight-through estimator, STE, W4A4, PTQ, NVFP4, PyTorch, CPU toy experiment.
@@ -804,7 +805,7 @@ loss_g = 0.5 * F.mse_loss(x, (x - grad).detach())        # 代理损失
 
 ### 9.2 结果
 
-运行 `/Users/chaowang/Develop/venv_aas/bin/python code/avatar/distill_dmd_toy.py` 的输出（种子固定，可复现）：
+运行 `python code/avatar/distill_dmd_toy.py` 的输出（种子固定，可复现）：
 
 ```text
 model                         blank%  SW1->data  mode occupancy
@@ -818,13 +819,15 @@ output MSE vs FP DMD student (same z, same noise): PTQ=0.8779  QAT=0.0655
 
 其中 `blank%` 是离所有真实峰都超过 $$4\sigma$$ 的样本比例（“落到空白区”），`SW1` 是到真实分布的切片 Wasserstein-1 距离，`mode occupancy` 是四个峰各自占的样本比例（理想值约 0.25）。
 
-![四联对比：教师、MSE 回归 2 步学生、DMD 2 步学生、4-bit 量化的输出误差](/deep-learning/assets/video-distillation-from-scratch/dmd_vs_regression_2step.png)
+<figure class="vds">
+<img src="/deep-learning/assets/video-distillation-from-scratch/dmd_vs_regression_2step.png" alt="四联对比：教师、MSE 回归 2 步学生、DMD 2 步学生、4-bit 量化的输出误差"/>
+<figcaption><b>图 5　(a) 教师；(b) MSE 回归 2 步学生；(c) DMD 2 步学生；(d) 同一个 DMD 学生上 PTQ 与 QAT 的输出误差。</b> 灰点是真实数据，叉是 4 个真实峰。</figcaption>
+</figure>
 
-**图 5　(a) 教师；(b) MSE 回归 2 步学生；(c) DMD 2 步学生；(d) 同一个 DMD 学生上 PTQ 与 QAT 的输出误差。** 灰点是真实数据，叉是 4 个真实峰。
-
-![同一个 DMD 学生的 FP、W4A4 PTQ 与 W4A4 QAT 输出](/deep-learning/assets/video-distillation-from-scratch/ptq_vs_qat_scatter.png)
-
-**图 6　量化前后的 2 步输出。** PTQ 把样本打散到峰之间和峰外，QAT 之后回到四个峰。
+<figure class="vds">
+<img src="/deep-learning/assets/video-distillation-from-scratch/ptq_vs_qat_scatter.png" alt="同一个 DMD 学生的 FP、W4A4 PTQ 与 W4A4 QAT 输出"/>
+<figcaption><b>图 6　量化前后的 2 步输出。</b> PTQ 把样本打散到峰之间和峰外，QAT 之后回到四个峰。</figcaption>
+</figure>
 
 ### 9.3 分析
 
