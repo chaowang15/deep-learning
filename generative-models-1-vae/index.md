@@ -1,5 +1,6 @@
 ---
 date: 2026-11-04 21:52:00 -0800
+updated: 2026-12-05 00:30:00 -0800
 tags: [VAE, VQ-VAE]
 keywords: >-
   VAE, ELBO derivation, reparameterization trick, VAE loss scaling, posterior collapse, Conv-VAE, VQ-VAE, vector quantization, straight-through estimator, codebook, autoregressive prior, VQGAN, FSQ.

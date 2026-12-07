@@ -16,8 +16,9 @@
 </div>
 
 <div class="tag-bar">
-  {% include recent-posts.html compact=true limit=4 %}
   {% include category-nav.html row=true %}
+  {% include recent-posts.html compact=true limit=4 %}
+  {% include recent-updated.html compact=true limit=4 %}
   {% include tag-filters.html %}
 </div>
 

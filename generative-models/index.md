@@ -1,5 +1,6 @@
 ---
 date: 2026-11-04 21:51:00 -0800
+updated: 2026-12-06 20:45:00 -0800
 tags: [VAE, GAN, Diffusion]
 keywords: >-
   generative models, density estimation, maximum likelihood, KL divergence, taxonomy of generative models, explicit density, implicit density, autoregressive model, FVBN, PixelRNN, PixelCNN, masked convolution, blind spot, normalizing flow, AutoEncoder, reconstruction loss, binary cross-entropy, PCA, VAE, GAN, diffusion.
@@ -506,7 +507,7 @@ $$
 
 ### 5.3 和 PCA 的关系
 
-**PCA**（主成分分析）把数据投影到方差最大的 $$k$$ 个方向上，是最经典的线性降维方法。可以证明：如果 AutoEncoder 的编码器和解码器**都是线性的**、损失用 MSE，那么它的最优解张成的子空间就是 PCA 的前 $$k$$ 个主成分 [[6]](#ref-6)（数值验证见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）。加入非线性激活之后，AutoEncoder 可以学到弯曲的低维结构，在同样的维度下重建得更好：
+**PCA**（主成分分析，完整推导与代码实现见[数学基础第 12.5 节](/deep-learning/math-foundation/#125-主成分分析pca)）把数据投影到方差最大的 $$k$$ 个方向上，是最经典的线性降维方法。可以证明：如果 AutoEncoder 的编码器和解码器**都是线性的**、损失用 MSE，那么它的最优解张成的子空间就是 PCA 的前 $$k$$ 个主成分 [[6]](#ref-6)（数值验证见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）。加入非线性激活之后，AutoEncoder 可以学到弯曲的低维结构，在同样的维度下重建得更好：
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/autoencoder-vs-pca-mnist.png" alt="MNIST 上 30 维深度 AutoEncoder、logistic PCA 和 PCA 的重建对比">

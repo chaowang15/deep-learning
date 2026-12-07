@@ -6,7 +6,13 @@
   <a class="note-meta-roadmap" href="{{ lp | append: '/' | relative_url }}#stage-{{ rm_stage_i }}">{% if L == "en" %}{{ rm_stage.name_en | default: rm_stage.name }}{% else %}{{ rm_stage.name }}{% endif %}</a>
   <span class="note-meta-sep">·</span>
   {%- endif %}
+  {%- if page.updated %}
+  <span>{{ T.created_label }}<time datetime="{{ page.date | date: '%Y-%m-%d' }}">{{ page.date | date: '%Y.%m.%d' }}</time></span>
+  <span class="note-meta-sep">·</span>
+  <span>{{ T.updated_label }}<time datetime="{{ page.updated | date: '%Y-%m-%dT%H:%M' }}">{{ page.updated | date: '%Y.%m.%d %H:%M' }}</time></span>
+  {%- else %}
   <time datetime="{{ page.date | date: '%Y-%m-%d' }}">{{ page.date | date: '%Y.%m.%d' }}</time>
+  {%- endif %}
   <span class="note-meta-sep">·</span>
   <span>{{ T.minutes_before }}{% include reading-time.html content=content lang=L %}{{ T.minutes_after }}</span>
   {%- if content contains 'data-viz=' %}

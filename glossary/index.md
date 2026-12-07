@@ -1,5 +1,6 @@
 ---
 date: 2026-11-29 01:38:00 -0800
+updated: 2026-12-06 20:45:00 -0800
 tags: [Math, Neural Networks]
 keywords: >-
   glossary, terminology, index, definitions, KL divergence, ELBO, LayerNorm, RMSNorm, RoPE, SwiGLU, GQA, KV Cache, DDPM, DDIM, classifier-free guidance, Flow Matching, LoRA, ControlNet, FlashAttention, quantization, FSDP.
@@ -34,6 +35,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **Euler 法** | Euler method | 解 ODE 最简单的一阶方法：沿当前导数走一小步。 | [深度学习中的数学基础 · 11.2 Euler 法和 Heun 法](/deep-learning/math-foundation/#112-euler-法和-heun-法) |
 | **SDE** | stochastic differential equation | 带随机噪声项的微分方程，扩散模型的连续时间写法。 | [Score-based 生成模型与 SDE · 5. 连续时间：SDE](/deep-learning/score-sde/#5-连续时间sde)<br>另见 [Score-based 生成模型与 SDE · 1.3 随机微分方程入门](/deep-learning/score-sde/#13-随机微分方程入门) |
 | **SVD** | singular value decomposition | 把矩阵分解成旋转、缩放、旋转；截断它得到最佳低秩近似。 | [深度学习中的数学基础 · 12.4 SVD 与低秩近似](/deep-learning/math-foundation/#124-svd-与低秩近似) |
+| **PCA** | principal component analysis | 经典线性降维方法：找方差最大的正交主成分，等价于最小重建误差，可用 SVD 求解。 | [深度学习中的数学基础 · 12.5 主成分分析（PCA）](/deep-learning/math-foundation/#125-主成分分析pca)<br>另见 [生成模型概览 · 5.3 和 PCA 的关系](/deep-learning/generative-models/#53-和-pca-的关系) |
 
 ## 神经网络基础
 

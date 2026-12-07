@@ -105,9 +105,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
         <span>{{ T.search_placeholder }}</span><kbd>/</kbd>
       </button>
-      {% include recent-posts.html %}
       <div class="note-toc-title">{{ T.categories }}</div>
       {% include category-nav.html %}
+      {% include recent-posts.html %}
+      {% include recent-updated.html %}
       <div class="note-toc-title note-topics-title">Topics</div>
       <p class="note-tag-panel-hint">{{ T.topics_hint }}</p>
       {% include tag-filters.html grouped=true %}

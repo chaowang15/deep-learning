@@ -1,13 +1,14 @@
 ---
 date: 2026-11-04 21:50:00 -0800
+updated: 2026-12-06 20:45:00 -0800
 tags: [Math]
 keywords: >-
-  probability, Bayes rule, conditional expectation, Monte Carlo, Gaussian distribution, reparameterization, change of variables, Jacobian, entropy, cross entropy, KL divergence, maximum likelihood, Jensen inequality, ELBO, score function, Langevin dynamics, Tweedie formula, ODE, Euler method, trace, SVD, low rank.
+  probability, Bayes rule, conditional expectation, Monte Carlo, Gaussian distribution, reparameterization, change of variables, Jacobian, entropy, cross entropy, KL divergence, maximum likelihood, Jensen inequality, ELBO, score function, Langevin dynamics, Tweedie formula, ODE, Euler method, trace, SVD, low rank, PCA, principal component analysis.
 summary: >-
-  后续 VAE、GAN、扩散模型、Flow Matching、Transformer 各篇用到的数学，集中在这一篇：概率与贝叶斯、期望方差与条件期望、蒙特卡洛估计、高斯分布的各种性质、变量替换、熵与 KL 散度、最大似然、Jensen 不等式与 ELBO、score 函数与 Tweedie 公式、ODE 与 Euler 法、迹和低秩分解。每条结论都附有可以运行的数值验证，并标出它在哪一篇里用到。
+  后续 VAE、GAN、扩散模型、Flow Matching、Transformer 各篇用到的数学，集中在这一篇：概率与贝叶斯、期望方差与条件期望、蒙特卡洛估计、高斯分布的各种性质、变量替换、熵与 KL 散度、最大似然、Jensen 不等式与 ELBO、score 函数与 Tweedie 公式、ODE 与 Euler 法、迹、低秩分解与 PCA。每条结论都附有可以运行的数值验证，并标出它在哪一篇里用到。
 layout: note
 title: "深度学习中的数学基础"
-description: "The math behind the generative-model posts: probability, expectation, Gaussians, change of variables, KL divergence, maximum likelihood, ELBO, score functions, Tweedie's formula, ODE solvers and linear algebra, each with a numerical check."
+description: "The math behind the generative-model posts: probability, expectation, Gaussians, change of variables, KL divergence, maximum likelihood, ELBO, score functions, Tweedie's formula, ODE solvers, linear algebra and PCA, each with a numerical check."
 ---
 
 # 深度学习中的数学基础
@@ -41,7 +42,7 @@ description: "The math behind the generative-model posts: probability, expectati
 | [9. Jensen 与 ELBO](#9-jensen-不等式与-elbo) | latent 变量模型的下界 | 对数似然 = ELBO + KL | [VAE 第 4.1 节](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo)、[扩散原理第 4.2 节](/deep-learning/diffusion-study/#42-证据下界-elbo) |
 | [10. Score 函数](#10-score-函数) | score、Langevin 采样、Tweedie 公式 | 预测噪声等价于估计 score | 扩散模型的 score 视角、DMD |
 | [11. ODE 数值解](#11-ode-与数值解法) | Euler、Heun、SDE | 1 阶和 2 阶方法的误差差别 | [DDIM 第 4.2 节](/deep-learning/ddim/#42-确定性-ddim-是一个-ode-的-euler-法)、[Flow Matching 第 7.3 节](/deep-learning/flow-matching/#73-采样eulerheun-和-cfg) 的采样器 |
-| [12. 线性代数](#12-线性代数) | 点积与余弦、迹、二次型期望、SVD 与低秩，最后是全文的代码检查 | 迹的循环置换；最优低秩近似 | [Transformer](/deep-learning/transformer-study/) 注意力、[CLIP 第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)、[LoRA 第 3.3 节](/deep-learning/lora/#33-低秩假设) |
+| [12. 线性代数](#12-线性代数) | 点积与余弦、迹、二次型期望、SVD 与低秩、主成分分析（PCA），最后是全文的代码检查 | 迹的循环置换；最优低秩近似；线性降维与最大方差 | [Transformer](/deep-learning/transformer-study/) 注意力、[CLIP 第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)、[LoRA 第 3.3 节](/deep-learning/lora/#33-低秩假设)、[AutoEncoder 与 PCA](/deep-learning/generative-models/#53-和-pca-的关系) |
 | [13](#13-总结)–[15](#15-要点回顾) | 总结、自检、要点回顾 | | |
 
 ### 前置知识
@@ -600,9 +601,9 @@ $$
 
 </details>
 
-#### 代码验证
+**代码验证**
 
-**（1）验证条件期望确实使 MSE 最小**：在上面的 $$x_0 \in \{-1, +1\}$$、$$x_t = x_0 + 0.5\,\epsilon$$ 设定下，对比条件期望 $$\tanh(x_t / 0.25)$$ 与另一个直觉预测（把 $$x_t$$ 直接截断到 $$[-1, 1]$$）的均方误差：
+**（1）验证条件期望确实使 MSE 最小**：在上面的 $$x_0 \in \{-1, 1\}$$、$$x_t = x_0 + 0.5\,\epsilon$$ 设定下，对比条件期望 $$\tanh(x_t / 0.25)$$ 与另一个直觉预测（把 $$x_t$$ 直接截断到 $$[-1, 1]$$）的均方误差：
 
 ```python
 N = 2_000_000
@@ -1598,7 +1599,7 @@ Langevin 采样（[式 (31)](#eq-31)）就是一个 SDE 的 Euler–Maruyama 离
 
 ## 12. 线性代数
 
-神经网络的计算几乎都是矩阵运算，而很多推导（高斯 KL、LoRA 的低秩假设）也依赖线性代数中的几个结论。本节介绍代码中最常遇到的形状与相似度（12.1）、迹的性质（12.2）、二次型的期望（12.3），以及低秩分解（12.4）。
+神经网络的计算几乎都是矩阵运算，而很多推导（高斯 KL、LoRA 的低秩假设、AutoEncoder 与线性降维的联系）也依赖线性代数中的几个结论。本节介绍代码中最常遇到的形状与相似度（12.1）、迹的性质（12.2）、二次型的期望（12.3）、低秩分解（12.4），以及经典的主成分分析 PCA（12.5）。
 
 ### 12.1 形状、点积与余弦相似度
 
@@ -1727,7 +1728,9 @@ $$
 W_r = BA, \qquad B \in \mathbb{R}^{m \times r},\ A \in \mathbb{R}^{r \times n},
 $$
 
-参数量从 $$mn$$ 降到 $$r(m + n)$$。[LoRA 第 3.3 节](/deep-learning/lora/#33-低秩假设) 的假设是：微调时权重的**变化量** $$\Delta W$$ 近似低秩，因此只训练 $$\Delta W = BA$$。#### 代码验证：用 SVD 做低秩近似恢复矩阵
+参数量从 $$mn$$ 降到 $$r(m + n)$$。[LoRA 第 3.3 节](/deep-learning/lora/#33-低秩假设) 的假设是：微调时权重的**变化量** $$\Delta W$$ 近似低秩，因此只训练 $$\Delta W = BA$$。
+
+#### 代码验证：用 SVD 做低秩近似恢复矩阵
 
 下面的例子中，$$W$$ 本身是一个秩 8 的矩阵加上很小的噪声，保留前 8 个奇异值就几乎完全恢复：
 
@@ -1748,7 +1751,174 @@ for r in [1, 4, 8, 16]:
 
 </details>
 
-### 12.5 代码检查
+### 12.5 主成分分析（PCA）
+
+真实世界的高维数据——图像像素、3D 人体扫描网格、手势关节坐标、神经网络中间层特征——各个维度之间往往高度相关，真正有信息量的变化只集中在少数几个方向上。**主成分分析（Principal Component Analysis，PCA）** 是最经典的**线性降维**方法：它找出一组两两正交的单位方向（称为**主成分**），把 $$d$$ 维数据投影到最重要的前 $$k$$ 个方向上（$$k < d$$），在尽量少丢失信息的前提下压缩维度。
+
+在深度学习里，PCA 是理解自编码器的直接参照系：**编码器和解码器都是线性层、损失是 MSE 的 AutoEncoder，其最优解张成的子空间正好就是 PCA 的前 $$k$$ 个主成分**（见[生成模型概览第 5.3 节](/deep-learning/generative-models/#53-和-pca-的关系)和[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）。此外，3D 参数化人体模型 SMPL 的形状基底也直接对数千个人体扫描做 PCA 得到（见[3D 动画基础](/deep-learning/3d-animation/)）。
+
+<figure>
+<img src="/deep-learning/assets/math-foundation/pca-geometry.png" alt="PCA 的二维几何直观与 20 维数据的方差解释率">
+<figcaption>左：二维中心化样本的几何直观。沿第一主成分 PC1 投影时样本展开最宽（方差最大），同时各样本到 PC1 的垂直残差（棕色虚线）平方和最小。右：20 维数据（内在维度 3 叠加噪声）的各主成分方差解释率与累计曲线，前 3 个主成分已解释 95.5% 的总方差，之后进入噪声平台。</figcaption>
+</figure>
+
+#### 数学推导：最大方差与最小重建误差的等价性
+
+设有 $$N$$ 个 $$d$$ 维样本，按行排成数据矩阵 $$X \in \mathbb{R}^{N \times d}$$（第 $$i$$ 行为 $$x_i^\top$$）。第一步是**中心化**：减去样本均值 $$\mu = \frac{1}{N}\sum_{i=1}^N x_i$$，得到中心化矩阵 $$\tilde X \in \mathbb{R}^{N \times d}$$（第 $$i$$ 行为 $$\tilde x_i = x_i - \mu$$）。中心化之后，数据的样本协方差矩阵（回顾[第 4.2 节](#42-方差和协方差)）可简写为
+
+$$
+S = \frac{1}{N}\sum_{i=1}^N \tilde x_i \tilde x_i^\top = \frac{1}{N}\tilde X^\top \tilde X \in \mathbb{R}^{d \times d}.
+$$
+
+> 分母用 $$N$$ 还是 $$N - 1$$ 只差一个正标量系数，所有特征向量的方向完全不变，特征值按同比例缩放。如果不先中心化，第一主成分会被拉向数据的均值方向，而不是数据变化最大的方向。
+
+**视角一：最大化投影方差。** 先找第一主成分——一个单位向量 $$u \in \mathbb{R}^d$$（$$\lVert u\rVert^2 = u^\top u = 1$$），使得样本在 $$u$$ 上的标量投影 $$z_i = \tilde x_i^\top u$$ 的方差最大。因为 $$\tilde X$$ 已经中心化，投影均值为 $$\frac{1}{N}\sum_i \tilde x_i^\top u = 0$$，所以投影方差为
+
+$$
+\begin{aligned}
+\operatorname{Var}(z)
+&= \frac{1}{N}\sum_{i=1}^N (\tilde x_i^\top u)^2 \\
+&= \frac{1}{N}\sum_{i=1}^N u^\top \tilde x_i \tilde x_i^\top u \\
+&= u^\top \left(\frac{1}{N}\sum_{i=1}^N \tilde x_i \tilde x_i^\top\right) u \\
+&= u^\top S u.
+\end{aligned}
+$$
+
+这是一个带单位长度约束的优化问题：$$\max_u u^\top S u$$，约束为 $$u^\top u = 1$$。引入拉格朗日乘子 $$\lambda$$，写出拉格朗日函数：
+
+$$
+\mathcal{L}(u, \lambda) = u^\top S u - \lambda (u^\top u - 1).
+$$
+
+因为协方差矩阵 $$S$$ 是对称矩阵，有 $$\nabla_u (u^\top S u) = 2Su$$。令梯度为 0：
+
+$$
+\nabla_u \mathcal{L}(u, \lambda) = 2Su - 2\lambda u = 0 \implies Su = \lambda u.
+$$
+
+这正是特征值方程。把 $$Su = \lambda u$$ 代回投影方差：
+
+$$
+u^\top S u = u^\top (\lambda u) = \lambda (u^\top u) = \lambda.
+$$
+
+因此，使投影方差最大的单位方向 $$u_1$$，就是**协方差矩阵 $$S$$ 最大特征值 $$\lambda_1$$ 对应的单位特征向量**，而最大投影方差恰好就是 $$\lambda_1$$。
+
+接下来寻找与 $$u_1$$ 正交（$$u_2^\top u_1 = 0$$）且投影方差最大的第二个单位方向 $$u_2$$。在拉格朗日函数中加入正交约束 $$-\alpha (u_2^\top u_1)$$ 后求导并左乘 $$u_1^\top$$，利用 $$S u_1 = \lambda_1 u_1$$ 可立即推得 $$\alpha = 0$$，于是仍满足 $$S u_2 = \lambda_2 u_2$$。依次归纳，前 $$k$$ 个主成分就是 $$S$$ 按特征值从大到小排列的前 $$k$$ 个单位特征向量 $$u_1, \dots, u_k$$，按列拼成矩阵 $$U_k = [u_1, \dots, u_k] \in \mathbb{R}^{d \times k}$$（满足 $$U_k^\top U_k = I_k$$）。
+
+**视角二：最小化重建误差。** 用 $$U_k$$ 把每个中心化样本压缩成 $$k$$ 维坐标 $$z_i = U_k^\top \tilde x_i \in \mathbb{R}^k$$，再映射回原空间得到线性重建 $$\hat{\tilde x}_i = U_k z_i = U_k U_k^\top \tilde x_i$$。利用 $$U_k^\top U_k = I_k$$ 展开平均平方重建误差：
+
+$$
+\begin{aligned}
+\frac{1}{N}\sum_{i=1}^N \lVert \tilde x_i - U_k U_k^\top \tilde x_i\rVert^2
+&= \frac{1}{N}\sum_{i=1}^N \Big(\tilde x_i^\top \tilde x_i - 2\,\tilde x_i^\top U_k U_k^\top \tilde x_i + \tilde x_i^\top U_k \underbrace{U_k^\top U_k}_{I_k} U_k^\top \tilde x_i\Big) \\
+&= \frac{1}{N}\sum_{i=1}^N \lVert \tilde x_i\rVert^2 - \frac{1}{N}\sum_{i=1}^N \lVert U_k^\top \tilde x_i\rVert^2 \\
+&= \underbrace{\operatorname{tr}(S)}_{\text{数据总方差（常数）}} - \operatorname{tr}(U_k^\top S U_k).
+\end{aligned}
+$$
+
+这是一个高维勾股定理：**数据总方差 = 投影保留的方差 + 重建损失的误差**。因为 $$\operatorname{tr}(S) = \sum_{j=1}^d \lambda_j$$ 只由数据本身决定，所以**最小化重建 MSE 与最大化投影总方差完全等价**。取前 $$k$$ 个主成分时，保留的方差为 $$\sum_{j=1}^k \lambda_j$$，丢弃的重建误差恰好是被舍弃的特征值之和 $$\sum_{j=k+1}^d \lambda_j$$。工程上常用前 $$k$$ 个主成分的**方差解释率（explained variance ratio，EVR）**来决定降到多少维：
+
+<span id="eq-42"></span>
+
+$$
+\text{EVR}_k = \frac{\sum_{j=1}^k \lambda_j}{\sum_{j=1}^d \lambda_j}. \tag{42}
+$$
+
+**与 SVD 的关系：工程上如何直接求解。** 结合[第 12.4 节](#124-svd-与低秩近似)的 SVD，对中心化数据矩阵做奇异值分解 $$\tilde X = U \Sigma V^\top$$（其中 $$U^\top U = I$$，奇异值 $$\sigma_1 \ge \sigma_2 \ge \dots \ge 0$$），代入协方差矩阵：
+
+$$
+S = \frac{1}{N}\tilde X^\top \tilde X = \frac{1}{N} V \Sigma^\top \underbrace{U^\top U}_{I} \Sigma V^\top = V \left(\frac{\Sigma^\top \Sigma}{N}\right) V^\top.
+$$
+
+无需显式构造 $$d \times d$$ 的协方差矩阵 $$S$$，SVD 直接给出了 PCA 的全部结果：
+- **主成分方向**：右奇异矩阵 $$V$$ 的前 $$k$$ 列（即 `Vh[:k].T`）；
+- **各主成分方差（特征值）**：$$\lambda_j = \sigma_j^2 / N$$；
+- **数值优势**：当特征维度 $$d$$ 很大时省去构造 $$d \times d$$ 矩阵的显存/内存开销，同时也避免计算 $$\tilde X^\top \tilde X$$ 导致矩阵条件数平方、损失浮点精度。
+
+#### 优缺点与适用边界
+
+- **优点**：
+  - **闭式全局最优**：没有局部极小值，也不需要调学习率或迭代训练，只需确定保留维度 $$k$$（或累计方差解释率阈值，如 95%）；
+  - **去相关与降噪**：投影后的新坐标协方差矩阵为对角阵 $$\operatorname{diag}(\lambda_1, \dots, \lambda_k)$$，各维两两不相关，丢弃尾部小特征值往往能顺带滤掉随机噪声；
+  - **可解释、可量化**：每个主成分贡献了多少比例的方差一目了然（[式 (42)](#eq-42)）。
+- **缺点**：
+  - **只能捕捉线性结构**：PCA 找的是平坦的线性子空间；如果数据分布在弯曲的非线性流形上（如自然图像、瑞士卷），PCA 的重建误差会显著高于非线性 AutoEncoder 或 VAE；
+  - **对特征尺度和离群点敏感**：不同特征量纲相差悬殊时，数值大的维度会主导方差（通常需要先做标准化）；平方距离也容易被少数异常值拉偏主方向；
+  - **无监督**：方差最大的方向未必是对下游分类/回归最有区分度的方向。
+
+#### 代码实现与数值验证
+
+下面给出一个通用的 PyTorch `PCA` 实现（基于 SVD），并在 20 维（内在 3 维叠加噪声）的示例数据上验证三件事：SVD 解与协方差特征分解一致、勾股恒等式（总方差 = 投影方差 + 重建误差）成立、前 3 维解释了绝大多数方差：
+
+```python
+import torch
+
+class PCA:
+    def __init__(self, n_components: int):
+        self.k = n_components
+
+    def fit(self, X: torch.Tensor):
+        # X: (N, D)
+        self.mean_ = X.mean(dim=0, keepdim=True)
+        Xc = X - self.mean_
+        _, S, Vh = torch.linalg.svd(Xc, full_matrices=False)
+        self.components_ = Vh[:self.k].T              # (D, k)，列为前 k 个主成分
+        eigvals = (S ** 2) / X.shape[0]
+        self.explained_variance_ = eigvals[:self.k]
+        self.explained_variance_ratio_ = eigvals[:self.k] / eigvals.sum()
+        return self
+
+    def transform(self, X: torch.Tensor) -> torch.Tensor:
+        return (X - self.mean_) @ self.components_    # (N, k)
+
+    def inverse_transform(self, Z: torch.Tensor) -> torch.Tensor:
+        return Z @ self.components_.T + self.mean_    # (N, D)
+
+# 示例：1000 个 20 维样本，由 3 维潜在信号线性映射 + 高斯噪声生成
+torch.manual_seed(0)
+N, D = 1000, 20
+Z_true = torch.randn(N, 3) * torch.tensor([3.0, 2.0, 1.2])
+W_true, _ = torch.linalg.qr(torch.randn(D, 3))        # (D, 3) 正交基底
+X = Z_true @ W_true.T + 0.2 * torch.randn(N, D)
+
+# 1) 对比 SVD 与显式协方差矩阵特征分解（eigh）
+Xc = X - X.mean(dim=0, keepdim=True)
+evals_eigh, evecs_eigh = torch.linalg.eigh((Xc.T @ Xc) / N)
+evals_eigh, evecs_eigh = evals_eigh.flip(0), evecs_eigh.flip(1)
+
+pca = PCA(n_components=3).fit(X)
+print("特征值最大差值:", (pca.explained_variance_ - evals_eigh[:3]).abs().max().item())
+print("方向对齐最小余弦:", (pca.components_ * evecs_eigh[:, :3]).sum(dim=0).abs().min().item())
+
+# 2) 验证不同 k 下的方差解释率与“总方差 = 投影方差 + 重建误差”
+total_var = (Xc ** 2).sum(dim=1).mean().item()
+for k in [1, 2, 3, 5]:
+    p = PCA(n_components=k).fit(X)
+    Z = p.transform(X)
+    X_hat = p.inverse_transform(Z)
+    proj_var = (Z ** 2).sum(dim=1).mean().item()
+    recon_err = ((X - X_hat) ** 2).sum(dim=1).mean().item()
+    evr = p.explained_variance_ratio_.sum().item()
+    print(f"k={k}: cum EVR={evr:.4f}, proj_var={proj_var:.4f}, recon_err={recon_err:.4f}, sum={proj_var+recon_err:.4f} (total={total_var:.4f})")
+# k=1: cum EVR=0.5912, proj_var=9.0044, recon_err=6.2254, sum=15.2298 (total=15.2298)
+# k=2: cum EVR=0.8569, proj_var=13.0497, recon_err=2.1800, sum=15.2298 (total=15.2298)
+# k=3: cum EVR=0.9551, proj_var=14.5466, recon_err=0.6831, sum=15.2298 (total=15.2298)
+# k=5: cum EVR=0.9616, proj_var=14.6448, recon_err=0.5850, sum=15.2298 (total=15.2298)
+```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 7–16 行（`fit`）**：先保存样本均值 `mean_` 并做中心化 `Xc`，再用 `torch.linalg.svd(..., full_matrices=False)` 直接求经济型 SVD；右奇异矩阵的前 $$k$$ 行转置后即主成分矩阵 `components_`（形状 `(D, k)`），奇异值平方除以样本数 `N` 即各主成分对应的特征值（方差）。
+- **第 18–22 行（`transform` / `inverse_transform`）**：压缩就是减去均值后右乘 $$U_k$$；重建就是乘回 $$U_k^\top$$ 再加回均值 $$\mu$$。
+- **第 25–29 行**：构造一个已知内在维度为 3 的 20 维数据集（三个真实方向标准差分别为 3.0、2.0、1.2，再叠标准差 0.2 的各向同性噪声），方便对照理论预期。
+- **第 32–38 行**：`torch.linalg.eigh` 专用于实对称矩阵的特征分解（默认升序排列，所以用 `.flip` 翻成降序）；对比发现 SVD 与 `eigh` 的特征值误差在 $$10^{-6}$$ 量级，特征向量绝对余弦相似度为 `1.0000`（特征向量允许差一个整体正负号，因此取绝对值）。
+- **第 41–53 行**：每个 $$k$$ 都精确满足 `proj_var + recon_err == total_var`（15.2298）；当 $$k$$ 增至真实内在维度 3 时，累计方差解释率跳到 95.5%，继续增到 $$k = 5$$ 只多解释 0.65%，说明第 4 维以后基本都是随机噪声。
+
+</details>
+
+### 12.6 代码检查
 
 下面几条 `assert` 汇总了前文的几个关键数值结论，可以一起运行（CPU 上几秒）。全文所有的数值结果都可以用仓库里的 `code/foundations/math_checks.py` 复现。
 
@@ -1789,6 +1959,7 @@ print("ok")
 | Euler、Heun | 1 阶、2 阶 ODE 解法 | [式 (36)](#eq-36)、[式 (37)](#eq-37) | DDIM、Flow Matching 采样器 |
 | 二次型期望 | 中心化二次型的期望等于 tr(AΣ) | [式 (40)](#eq-40) | 高斯 KL 推导 |
 | SVD | 最优低秩近似 | [式 (41)](#eq-41) | LoRA |
+| PCA | 线性降维：最大投影方差 = 最小重建误差，可用 SVD 直接求解 | [式 (42)](#eq-42) | 线性 AutoEncoder 对照、SMPL 形状基底 |
 
 ## 14. 自检
 
@@ -1835,4 +2006,5 @@ print("ok")
 - Score 与归一化常数无关；由 Tweedie 公式，噪声预测网络乘以 $$-1/\sigma_t$$ 就是 score（[式 (34)](#eq-34)）。
 - Euler 是 1 阶、Heun 是 2 阶，步数翻倍时误差分别减半和降为四分之一。
 - $$\operatorname{tr}(AB) = \operatorname{tr}(BA)$$ 总成立；三个矩阵只能循环置换。
+- PCA 先中心化，再用协方差特征分解或 SVD 找前 $$k$$ 个正交主成分；最大化投影方差与最小化重建误差等价，且线性 AutoEncoder + MSE 的最优子空间与 PCA 一致（[式 (42)](#eq-42)）。
 - 易错点：`torch.distributions.Normal(mu, sigma)` 的第二个参数是标准差，而 $$\mathcal{N}(\mu, \sigma^2)$$ 的第二个参数是方差；score 是对数据 $$x$$ 求梯度，不是对参数求梯度。
