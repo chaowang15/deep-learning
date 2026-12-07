@@ -1,5 +1,6 @@
 ---
 date: 2026-11-26 13:47:00 -0800
+updated: 2026-12-07 15:00:00 -0800
 tags: [Diffusion, DMD, Self-Forcing, Distillation, Sampling, "Video & Avatar"]
 keywords: >-
   real-time video diffusion, multi-condition CFG, guidance distillation, Distribution Matching Distillation, DMD, DMD2, TTUR, SDS, VSD, Diff-Instruct, SiD, Diffusion Forcing, CausVid, Self-Forcing, Self-Forcing++, exposure bias, KV cache, 4-bit QAT, NVFP4, SVDQuant, CUDA Graph, fused kernels.
@@ -231,6 +232,14 @@ def guidance_distill_loss(student, teacher, x_t, t, ref_img, audio, s_ref=2.0, s
     return F.mse_loss(v_student, v_target)
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 8–13 行（`multi_cond_cfg`）**：在 `torch.no_grad()` 下把参考图和音频分别置零构造空条件，按式 (2) 的嵌套顺序做 3 次教师前向：先算无条件 `v_00`，再加参考图带来的增量 `s_ref * (v_r0 - v_00)`，最后加“在已有参考图前提下”音频带来的增量 `s_aud * (v_ra - v_r0)`。
+- **第 15–19 行（`guidance_distill_loss`）**：把三路 CFG 合成后的速度场 `v_target` 当作监督信号，让学生仅凭 `(ref_img, audio)` 做 **1 次**前向直接拟合它，推理阶段由此省去 2/3 的网络调用。
+
+</details>
+
 ## 4. DMD：分布匹配蒸馏
 
 DMD（Distribution Matching Distillation）[[1]](#ref-1) 训练一个一步或少步的学生生成器，要求它的**输出分布**和教师一致，而不要求每个样本和教师逐点对应。Muse 的学生就是用它（加上[第 7 节](#7-self-forcing训练时就像推理一样)的 Self-Forcing）训练的。本节讲它的核心推导和训练流程。
@@ -262,14 +271,37 @@ $$
 \tag{4}
 $$
 
-**推导要点。** $$\mathrm{KL}(p_\theta\Vert p) = \mathbb{E}_{x\sim p_\theta}[\log p_\theta(x) - \log p(x)]$$。把 $$x$$ 写成 $$x = g_\theta(\text{噪声})$$ 再对 $$\theta$$ 求导（重参数化），得到两项：一项是 $$\nabla_x(\log p_\theta - \log p)\cdot\partial x/\partial\theta$$，就是上式；另一项是 $$\mathbb{E}_{x\sim p_\theta}[\nabla_\theta\log p_\theta(x)]$$，它等于 $$\nabla_\theta\int p_\theta = 0$$。$$\lambda_t$$ 是各噪声水平的权重。DMD 论文写成对 $$\partial G_\theta/\partial\theta$$ 求导，因为 $$\partial x_t/\partial\theta = \alpha_t\,\partial G_\theta/\partial\theta$$，两种写法只差一个并入 $$\lambda_t$$ 的系数 $$\alpha_t$$。
+**推导要点。** $$\mathrm{KL}(p_\theta\Vert p) = \mathbb{E}_{x\sim p_\theta}[\log p_\theta(x) - \log p(x)]$$。把 $$x_t$$ 写成噪声的函数 $$x_t = \alpha_t G_\theta(z) + \sigma_t\epsilon$$（重参数化），再对 $$\theta$$ 求导即可得到式 (4)。DMD 论文写成对 $$\partial G_\theta/\partial\theta$$ 求导，因为 $$\partial x_t/\partial\theta = \alpha_t\,\partial G_\theta/\partial\theta$$，两种写法只差一个并入 $$\lambda_t$$ 的系数 $$\alpha_t$$。
 
-扩散模型本身就是 score 估计器。若去噪网络 $$\mu(x_t, t)$$ 预测干净样本，由 Tweedie 公式 $$s(x_t) = -\big(x_t - \alpha_t\,\mu(x_t, t)\big)/\sigma_t^2$$，所以
+<details class="callout" markdown="1">
+<summary>完整推导：为什么反向 KL 的梯度只剩两个 score 之差？</summary>
+
+对固定噪声水平 $$t$$，令 $$p_\theta = p_{\text{fake},t}$$、$$p = p_{\text{real},t}$$，用重参数化把对 $$p_\theta$$ 的期望写成对独立噪声 $$(z, \epsilon)$$ 的期望再求导：
+
+$$
+\begin{aligned}
+\nabla_\theta\,\mathrm{KL}(p_\theta\Vert p)
+&= \nabla_\theta\,\mathbb{E}_{z,\epsilon}\big[\log p_\theta(x_t) - \log p(x_t)\big] \\
+&= \mathbb{E}_{z,\epsilon}\Big[\big(\nabla_{x_t}\log p_\theta(x_t) - \nabla_{x_t}\log p(x_t)\big)^\top \frac{\partial x_t}{\partial\theta}\Big]
+ + \underbrace{\mathbb{E}_{x_t\sim p_\theta}\big[\nabla_\theta\log p_\theta(x_t)\big]}_{0} \\
+&= \mathbb{E}_{z,\epsilon}\Big[\big(s_{\text{fake}}(x_t, t) - s_{\text{real}}(x_t, t)\big)^\top \frac{\partial x_t}{\partial\theta}\Big].
+\end{aligned}
+$$
+
+其中第二项恒为 0，因为 $$\mathbb{E}_{x\sim p_\theta}[\nabla_\theta\log p_\theta(x)] = \int p_\theta(x)\frac{\nabla_\theta p_\theta(x)}{p_\theta(x)}\,\mathrm{d}x = \nabla_\theta\int p_\theta(x)\,\mathrm{d}x = \nabla_\theta 1 = 0$$。
+
+</details>
+
+扩散模型本身就是 score 估计器。若去噪网络 $$\mu(x_t, t)$$ 预测干净样本，由 Tweedie 公式 $$s(x_t) = -\big(x_t - \alpha_t\,\mu(x_t, t)\big)/\sigma_t^2$$，两式相减时 $$x_t$$ 恰好消掉：
 
 <span id="eq-5"></span>
 
 $$
-s_{\text{fake}} - s_{\text{real}} = \frac{\alpha_t}{\sigma_t^2}\,\big(\mu_{\text{fake}}(x_t, t) - \mu_{\text{real}}(x_t, t)\big)
+\begin{aligned}
+s_{\text{fake}}(x_t, t) - s_{\text{real}}(x_t, t)
+&= -\frac{x_t - \alpha_t\,\mu_{\text{fake}}(x_t, t)}{\sigma_t^2} + \frac{x_t - \alpha_t\,\mu_{\text{real}}(x_t, t)}{\sigma_t^2} \\
+&= \frac{\alpha_t}{\sigma_t^2}\,\big(\mu_{\text{fake}}(x_t, t) - \mu_{\text{real}}(x_t, t)\big).
+\end{aligned}
 \tag{5}
 $$
 
@@ -375,6 +407,16 @@ def fake_score_loss(x_student, fake_net, cond, t_min=0.02, t_max=0.98):
     x_t = (1.0 - t_view) * x_det + t_view * torch.randn_like(x_det)
     return F.mse_loss(fake_net(x_t, t, cond), x_det)
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 6–10 行（随机加噪）**：在 `[t_min, t_max]` 内为每个样本采独立噪声水平 `t`，按直线路径 `(1 - t) * x + t * eps` 加噪；避开 0 和 1 防止极端信噪比下数值不稳定。
+- **第 12–18 行（计算分布匹配梯度）**：`mu_real` 和 `mu_fake` 都在 `no_grad()` 下计算，防止梯度穿过两个 score 网络；用 `|x_student - mu_real|` 的逐样本均值作分母，让不同噪声水平下的梯度量级保持均衡。
+- **第 20–22 行（伪目标注入梯度）**：令 `target = (x_student - grad).detach()`，则 `0.5 * ||x_student - target||²` 对 `x_student` 的导数严格等于 `grad`，反向传播时自动通过 `x_student = G(z)` 传回学生参数 $$\theta$$。
+- **第 24–31 行（`fake_score_loss`）**：先 `x_student.detach()` 切断通向学生的计算图，再用标准去噪 MSE 更新 `fake_net`，使其持续追踪学生当前的输出分布。
+
+</details>
 
 > **易错点**
 >
@@ -512,6 +554,15 @@ class RollingKVCache:
         v_ctx = torch.cat([kv[1] for kv in items], dim=2)
         return k_ctx, v_ctx
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3–8 行（`build_block_causal_mask`）**：把每个 token 映射到所属块编号 `chunk_ids`，用广播比较 `chunk_ids[:, None] >= chunk_ids[None, :]` 一次性生成块因果掩码：同一块内任意两个 token 互相可见（双向），不同块之间只能看历史块（因果）。
+- **第 10–25 行（`RollingKVCache.append_chunk`）**：前 `sink_chunks` 个块（通常包含参考图与首帧锚点）写入 `sink_kv` 永不驱逐；之后的块写入 `window_kv`，超过窗口上限时弹出最早的旧块，把推理显存与注意力耗时锁死为常数。
+- **第 27–33 行（`get_context`）**：在序列维（`dim=2`）把永驻锚点与滚动窗口拼成当前步可见的 `(K_ctx, V_ctx)` 供注意力复用。
+
+</details>
 
 ## 7. Self-Forcing：训练时就像推理一样
 

@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 15:40:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-07 15:00:00 -0800
 tags: [Diffusion, Flow Matching, VAE, Control, Fine-tuning, "Video & Avatar"]
 keywords: >-
   half-body avatar, co-speech gesture generation, audio-driven hand gesture, one-to-many mapping, mean gesture collapse, EchoMimicV2, EchoMimicV3, EchoMimicV3-Flash, OmniHuman-1, CyberHost, FantasyTalking, HunyuanVideo-Avatar, Wan2.2-S2V, Wan-S2V, EMO2, GestureLSM, latent shortcut, MeanFlow, EMAGE, BEAT2, HoloGest, DIDiffGes, Democratizing Co-Speech Gesture, CSG-405, DWPose, HaMeR, MANO, SMPL-X, pose-conditioned video generation, hand region weighted loss, 8x VAE compression, hand self-occlusion, personal gesture style, speaker-specific fine-tuning, consumer 16GB GPU
@@ -223,7 +223,7 @@ $$
 
 这是量级估算（取景、体型不同会差一倍）。换成 latent：手宽约 $$45/8\approx 5.6$$ 格，长约 11 格，总共 60 个格子左右；经过 $$2\times 2$$ patchify，只有约 15 个 token。作为对比，一个占画面一半以上的头像脸在同样分辨率下有上千个格子。
 
-**手指能不能分辨？** 把五根手指的宽度和指缝都取成手宽的 $$1/9$$（5 根手指加 4 条缝，共 9 份），则“手指到手指”的空间周期是 $$2s/9$$（$$s$$ 为手宽像素）。采样定理要求一个周期至少占 2 个格子：
+**手指能不能分辨？** 把五根手指的宽度和指缝都取成手宽的 $$1/9$$（5 根手指加 4 条缝，共 9 份），则“手指到手指”的空间周期是 $$P = 2s/9$$（$$s$$ 为手宽像素）。由**奈奎斯特–香农采样定理**（要无混叠地分辨周期为 $$P$$ 的空间条纹，离散网格的步长 $$f$$ 必须满足 $$f \le P/2$$，即一个周期至少占 2 个格子）：
 
 <span id="eq-2"></span>
 
@@ -243,12 +243,18 @@ $$
 
 ### 4.1 MSE 的最优解是条件均值
 
-设给定条件 $$c$$ 时，手势 $$x$$ 的真实分布是 $$K$$ 种模式的混合：以概率 $$\pi_k$$ 取形状 $$m_k$$。训练一个确定性网络 $$f(c)$$，最小化 $$\mathbb E\|x-f(c)\|^2$$。对每个固定的 $$c$$，把期望对 $$x$$ 展开：
+设给定条件 $$c$$ 时，手势 $$x$$ 的真实分布是 $$K$$ 种模式的混合：以概率 $$\pi_k$$ 取形状 $$m_k$$。训练一个确定性网络 $$f(c)$$，最小化 $$\mathbb E\|x-f(c)\|^2$$。对每个固定的 $$c$$，令 $$\mu = \mathbb E[x \mid c] = \sum_k \pi_k m_k$$，在范数里加减 $$\mu$$ 展开：
 
 <span id="eq-3"></span>
 
 $$
-\mathbb E\|x-f\|^2=\mathbb E\|x-\mu\|^2+\|\mu-f\|^2,\qquad \mu=\mathbb E[x\mid c]=\sum_k\pi_k m_k \tag{3}
+\begin{aligned}
+\mathbb E\|x-f\|^2
+&= \mathbb E\big\|(x-\mu) + (\mu-f)\big\|^2 \\
+&= \mathbb E\|x-\mu\|^2 + 2\,\underbrace{\mathbb E[x-\mu]^\top}_{0}(\mu-f) + \|\mu-f\|^2 \\
+&= \mathbb E\|x-\mu\|^2 + \|\mu-f\|^2.
+\end{aligned}
+\tag{3}
 $$
 
 交叉项为零是因为 $$\mathbb E[x-\mu]=0$$。第一项与 $$f$$ 无关，所以最优解是
@@ -295,15 +301,19 @@ $$
 
 ### 4.3 单步 Euler 的流模型就是均值
 
-一个常见的误区是“流匹配加上少步就能实时”。看式 (5) 最优速度场在 $$t=0$$ 的值。此时 $$x_t=x_0$$ 与数据 $$x_1$$ 独立，所以
+一个常见的误区是“流匹配加上少步就能实时”。看式 (5) 最优速度场在 $$t=0$$ 的值。此时插值点 $$x_0$$ 是独立采样的纯噪声，与数据 $$x_1$$ 完全独立，因此 $$\mathbb E[x_1 \mid x_0, c] = \mathbb E[x_1 \mid c] = \mu(c)$$，代入得
 
 <span id="eq-6"></span>
 
 $$
-v^*(x_0,0,c)=\mathbb E[x_1-x_0\mid x_0,c]=\mathbb E[x_1\mid c]-x_0=\mu(c)-x_0 \tag{6}
+\begin{aligned}
+v^*(x_0,0,c) &= \mathbb E[x_1-x_0\mid x_0,c] = \mathbb E[x_1\mid c]-x_0 = \mu(c)-x_0, \\
+\hat x_1^{\text{1-step}} &= x_0 + 1 \cdot v^*(x_0, 0, c) = \mu(c).
+\end{aligned}
+\tag{6}
 $$
 
-单步 Euler 的输出是 $$x_0+v^*(x_0,0,c)=\mu(c)$$——**恰好等于 MSE 回归的结果**，丢掉了所有噪声起点带来的随机性。所以普通流匹配不能直接塌缩到 1 步；要 1 步还保留多模态，需要像 shortcut / MeanFlow 那样把“大步长的平均速度”显式地训练出来 [[16]](#ref-16)。GestureLSM 的仓库因此同时提供了 20 步扩散、2–4 步 shortcut-reflow 和 1 步 MeanFlow 三种配置，并报告 1 步 MeanFlow 的 FGD 与 20 步扩散相当（仓库表格：0.4031 对 0.4100，单位以仓库为准）[[6]](#ref-6)。第 10 节的实验会直接给出“1 步 Euler = 均值”的数字。
+单步 Euler 的输出恰好等于 MSE 回归的结果，丢掉了所有噪声起点带来的随机性。所以普通流匹配不能直接塌缩到 1 步；要 1 步还保留多模态，需要像 **Shortcut / MeanFlow** 那样把步长 $$\Delta t$$ 也作为条件输入网络，显式学习整段区间 $$[t, t+\Delta t]$$ 上的**平均速度**（而非 $$t$$ 处的瞬时速度）[[16]](#ref-16)。GestureLSM 的仓库因此同时提供了 20 步扩散、2–4 步 shortcut-reflow 和 1 步 MeanFlow 三种配置，并报告 1 步 MeanFlow 的 FGD 与 20 步扩散相当（仓库表格：0.4031 对 0.4100，单位以仓库为准）[[6]](#ref-6)。第 10 节的实验会直接给出“1 步 Euler = 均值”的数字。
 
 ## 5. 路线 1：端到端音频驱动半身视频扩散
 
@@ -481,7 +491,7 @@ CyberHost 对这个问题的做法更激进：用 Region Attention Module 在网
 - **2D 先验：DWPose** [[10]](#ref-10)：133 点（含手）。优点是快；缺点是低分辨率手的置信度低。
 - **3D 先验：HaMeR** [[11]](#ref-11)：MANO 参数。在手指自遮挡时比 2D 点更稳，但会在极端手指姿态、严重遮挡时失败。
 - **置信度过滤**：对每个关键点有 $$\kappa_t^{(j)}$$。训练时把低置信度的帧丢掉，或在损失里按 $$\kappa$$ 加权；Democratizing-CSG 的数据集保留了每个关键点的置信度 [[9]](#ref-9)。一个常用的经验阈值是 0.3–0.5（没有来源）。
-- **手部清晰度分数**：CyberHost 的做法是为每帧估计手是否模糊，并作为条件 [[4]](#ref-4)。特定说话人定制里可以更简单：对手部裁剪块算拉普拉斯方差（Laplacian variance），低于阈值的帧不用于手部损失。
+- **手部清晰度分数**：CyberHost 的做法是为每帧估计手是否模糊，并作为条件 [[4]](#ref-4)。特定说话人定制里可以更简单：对手部裁剪块算**拉普拉斯方差（Laplacian variance）**——用二阶微分核 $$\nabla^2 I$$ 提取灰度图的高频边缘响应再求方差，清晰的手指边缘响应强、方差高，运动模糊时边缘被抹平、方差骤降，低于阈值的帧不用于手部损失。
 
 ### 8.3 速度平滑与防瞬移
 
@@ -505,7 +515,7 @@ $$
 
 被标记的帧用相邻帧插值，或对该窗口重新采样（换一个噪声种子）。第一阶段的采样很便宜，重新采样几次的成本远低于视频模型重画。
 
-**喂给视频模型之前的滤波**：对姿态序列做低通（One-Euro 滤波或 Savitzky–Golay），保留重音处的快速峰值，同时抑制抖动。滤波的截止频率要随速度自适应，否则会把有意义的快速手势抹平。
+**喂给视频模型之前的滤波**：对姿态序列做低通（**One-Euro 滤波**或 Savitzky–Golay），保留重音处的快速峰值，同时抑制抖动。其中 One-Euro 滤波是一种速度自适应一阶低通滤波器：手部慢动或静止时自动降低截止频率以滤除高频抖动，快速挥手时自动提高截止频率以减少相位滞后，避免把有意义的快速手势抹平。
 
 ### 8.4 手算：一个防瞬移的例子
 

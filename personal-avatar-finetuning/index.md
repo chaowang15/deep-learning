@@ -1,5 +1,6 @@
 ---
 date: 2026-12-02 15:30:00 -0800
+updated: 2026-12-07 15:00:00 -0800
 tags: [Diffusion, DMD, LoRA, Fine-tuning, 3DGS, "Video & Avatar"]
 keywords: >-
   speaker-specific avatar, target speaker, personalized talking head, person-specific avatar, dynamic identity, speaking style, head pose style, one-to-many mapping, video diffusion LoRA, DreamBooth, DMD student fine-tuning, teacher fine-tuning then distillation, Uni-DAD, PSO pairwise sample optimization, Wan2.1 1.3B, TalkingGaussian, GaussianTalker, InsTaG, FlashAvatar, SyncTalk, GeneFace++, MimicTalk, Imitator, DiffPoseTalk, StyleTalk, LivePortrait, Ditto, Audio2Photoreal, target-speaker video data collection, constant frame rate, SyncNet, held-out evaluation, catastrophic forgetting, consumer 16GB GPU, 48–80GB training GPU.
@@ -140,19 +141,21 @@ description: "Speaker-specific (personalized) real-time avatar: why one-shot sin
 
 把一段说话视频 $$x$$ 的生成拆成“静态”和“动态”两部分。一个人说同一句话，在画面上由静态身份 $$s$$（长相）和动态身份 $$d$$（怎么动）共同决定：
 
-$$
-p(x \mid a, p) \;=\; \int p(x \mid a, s_p, d)\, p(d \mid p)\, \mathrm{d}d \qquad(1)
-$$
-
 <span id="eq-1"></span>
+
+$$
+p(x \mid a, p) \;=\; \int p(x \mid a, s_p, d)\, p(d \mid p)\, \mathrm{d}d
+\tag{1}
+$$
 
 零样本方案里，条件只有音频 $$a$$ 和参考图 $$I_{\text{ref}}$$。一张图能很好地确定 $$s$$，即 $$p(s\mid I_{\text{ref}})$$ 很尖锐；但它几乎不包含关于 $$d$$ 的信息：从一张静止的脸，无从读出这个人说“波”的时候嘴唇有多用力。所以 $$p(d \mid I_{\text{ref}})\approx p(d)$$，即训练集里所有说话人的**先验**：
 
-$$
-p(x \mid a, I_{\text{ref}}) \;\approx\; \int p(x \mid a, s(I_{\text{ref}}), d)\, \underbrace{p(d)}_{\text{群体先验}}\, \mathrm{d}d \qquad(2)
-$$
-
 <span id="eq-2"></span>
+
+$$
+p(x \mid a, I_{\text{ref}}) \;\approx\; \int p(x \mid a, s(I_{\text{ref}}), d)\, \underbrace{p(d)}_{\text{群体先验}}\, \mathrm{d}d
+\tag{2}
+$$
 
 式 (2) 就是“又像又不像”的数学形式：静态部分被参考图钉住，动态部分被**对群体先验做了积分**。
 
@@ -201,21 +204,25 @@ $$
 
 设 $$m^\ast_p(a)$$ 是第 $$p$$ 个人听到音频 $$a$$ 时的真实运动，零样本模型给出所有人的条件均值 $$\bar m(a)=\mathbb E_p[m^\ast_p(a)]$$。对某个新的目标说话人 $$p$$，它的期望平方误差是
 
+<span id="eq-3"></span>
+
 $$
-\mathbb E_a\big\|m^\ast_p(a)-\bar m(a)\big\|^2 \;=\; \underbrace{\|\Delta_p\|^2}_{\text{此人偏离群体的习惯}} \qquad(3)
+\mathbb E_a\big\|m^\ast_p(a)-\bar m(a)\big\|^2 \;=\; \underbrace{\|\Delta_p\|^2}_{\text{此人偏离群体的习惯}}
+\tag{3}
 $$
 
 其中 $$\Delta_p(a)=m^\ast_p(a)-\bar m(a)$$。这一项**与模型多大、训练多久无关**，因为它不是“学得不够”，而是条件里缺信息。只有拿到这个人的数据才能把它降下来。
 
 有了说话人数据以后，如果用一个自由度为 $$k$$ 的参数化族去拟合，期望误差大致分成三项（这是经典的偏差-方差/参数估计的标准形式，不是某篇论文的结论）：
 
-$$
-\mathcal E(k, N)\;\approx\; \underbrace{b_k}_{\text{容量不足造成的偏差}} \;+\; \underbrace{\frac{\sigma^2 k}{N}}_{\text{估计方差：自由度越多、数据越少越大}} \;+\; \underbrace{\epsilon_{\text{unseen}}}_{\text{训练分布没覆盖的音素或动作}} \qquad(4)
-$$
-
 <span id="eq-4"></span>
 
-对 LoRA，$$k=r(C+D)$$。如果把真实的习惯增量 $$\Delta W_\star$$ 做 SVD（见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)），那么秩 $$r$$ 的最好近似的偏差 $$b_r$$ 就是被丢掉的奇异值能量 $$\sum_{i>r}s_i^2$$（Eckart–Young 定理）。式 (4) 说明了三件事：数据少时要用小的秩（第一项小一点没关系，第二项会爆）；数据多时可以放大秩；而第三项 $$\epsilon_{\text{unseen}}$$ 只能靠**数据覆盖和结构先验**（让习惯在音素之间共享）来压。第 10 节的实验把这三项都画出来了。
+$$
+\mathcal E(k, N)\;\approx\; \underbrace{b_k}_{\text{容量不足造成的偏差}} \;+\; \underbrace{\frac{\sigma^2 k}{N}}_{\text{估计方差：自由度越多、数据越少越大}} \;+\; \underbrace{\epsilon_{\text{unseen}}}_{\text{训练分布没覆盖的音素或动作}}
+\tag{4}
+$$
+
+对 LoRA，$$k=r(C+D)$$。如果把真实的习惯增量 $$\Delta W_\star$$ 做 SVD（见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)），由 **Eckart–Young 定理**（矩阵在 Frobenius 范数下的最佳秩-$$r$$ 近似就是只保留前 $$r$$ 个最大奇异值），秩 $$r$$ 所能达到的最小截断偏差 $$b_r$$ 正好是被丢掉的尾部奇异值能量 $$\sum_{i>r}s_i^2$$。式 (4) 说明了三件事：数据少时（$$N$$ 小）要用小的秩（否则第二项 $$\sigma^2 k / N$$ 会因过度拟合噪声而爆炸）；数据多时可以放大秩；而第三项 $$\epsilon_{\text{unseen}}$$ 只能靠**数据覆盖和结构先验**（让习惯在音素之间共享）来压。第 10 节的实验把这三项都画出来了。
 
 ## 4. 路线 A：视频扩散底座 + 目标说话人视频微调
 
@@ -238,13 +245,36 @@ $$
 
 **(a) 训练目标变了。** DMD 训练出来的学生不是在做回归，而是被训练成“它采出的样本分布要匹配教师分布”：每个推理时间步 $$t_k$$（例如 4 步的 1.0、0.75、0.5、0.25）上，网络输出的是一个**尖锐的样本**。而 Flow Matching 的损失（见 [Flow Matching 篇第 4 节](/deep-learning/flow-matching/#4-flow-matching)）
 
-$$
-\mathcal L_{\text{FM}}=\mathbb E_{t,\,x_0,\,\epsilon}\big\|v_\theta(x_t,t)-(\epsilon-x_0)\big\|^2,\quad x_t=(1-t)x_0+t\epsilon \qquad(5)
-$$
-
 <span id="eq-5"></span>
 
+$$
+\mathcal L_{\text{FM}}=\mathbb E_{t,\,x_0,\,\epsilon}\big\|v_\theta(x_t,t)-(\epsilon-x_0)\big\|^2,\quad x_t=(1-t)x_0+t\epsilon
+\tag{5}
+$$
+
 的最优解是条件期望：$$\hat x_0(x_t,t)=\mathbb E[x_0\mid x_t]$$。在 $$t$$ 接近 1（噪声很大）时，它是一张被平均掉的脸。多步采样可以靠后面的步骤把细节补回来；**只有 2–4 步的学生没有这个机会**。PSO 论文 [[12]](#ref-12) 的结论直接对应这一点：用朴素扩散目标微调时间步蒸馏模型，会得到模糊、退化的输出。
+
+<details class="callout" markdown="1">
+<summary>推导：为什么 Flow Matching 损失的最优解会退化成条件均值？</summary>
+
+给定带噪输入 $$x_t$$ 与时刻 $$t$$，令随机目标为 $$u = \epsilon - x_0$$。均方误差对任意确定性预测 $$v$$ 恒满足：
+
+$$
+\mathbb E\big[\|v - u\|^2 \mid x_t\big]
+= \big\|v - \mathbb E[u \mid x_t]\big\|^2 + \mathrm{Var}(u \mid x_t),
+$$
+
+因此全局最优速度场是条件期望 $$v^*(x_t, t) = \mathbb E[\epsilon - x_0 \mid x_t]$$。由 $$x_t = (1-t)x_0 + t\epsilon$$ 消去 $$\epsilon = \frac{x_t - (1-t)x_0}{t}$$，得
+
+$$
+v^*(x_t, t) = \frac{x_t - \mathbb E[x_0 \mid x_t]}{t}
+\quad\Longrightarrow\quad
+\hat x_0 = x_t - t\,v^*(x_t, t) = \mathbb E[x_0 \mid x_t].
+$$
+
+当 $$t \to 1$$ 时，$$x_t \approx \epsilon$$ 几乎不含原图信息，$$\mathbb E[x_0 \mid x_t] \approx \mathbb E[x_0]$$ 就是所有训练帧的像素平均（一张模糊、静止的脸）。
+
+</details>
 
 **(b) 学生是在“它自己的采样轨迹”上被校准的。** 少步学生的每一步输入分布是前一步输出重新加噪的分布，与教师多步轨迹的中间状态不同。普通微调通常在**随机时间步**上加噪训练，学生既没见过这些输入，又会让原本校准好的那几个时间步的输出偏掉。
 
@@ -296,11 +326,12 @@ $$
 
 策略 ② 的合成配方是：
 
-$$
-\mathcal L_{\text{student-LoRA}}=\underbrace{\mathcal L_{\text{DMD}}\big(\text{real}=\text{专属教师}\big)}_{\text{分布匹配到个人}}+\lambda_{\text{GAN}}\mathcal L_{\text{GAN}}+\lambda_{\text{reg}}\underbrace{\mathcal L_{\text{reg}}(x,a)}_{\text{目标说话人视频真值锚定}}+\lambda_{\text{kl}}\underbrace{\mathcal L_{\text{keep}}}_{\text{通用样本上与冻结学生一致}} \qquad(6)
-$$
-
 <span id="eq-6"></span>
+
+$$
+\mathcal L_{\text{student-LoRA}}=\underbrace{\mathcal L_{\text{DMD}}\big(\text{real}=\text{专属教师}\big)}_{\text{分布匹配到个人}}+\lambda_{\text{GAN}}\mathcal L_{\text{GAN}}+\lambda_{\text{reg}}\underbrace{\mathcal L_{\text{reg}}(x,a)}_{\text{目标说话人视频真值锚定}}+\lambda_{\text{kl}}\underbrace{\mathcal L_{\text{keep}}}_{\text{通用样本上与冻结学生一致}}
+\tag{6}
+$$
 
 式 (6) 是作者对上述积木的**组合设计**，各项系数没有公开经验值，需要在留出集上调。
 
@@ -337,11 +368,12 @@ $$
 
 ### 6.1 结构
 
-$$
-a\;\xrightarrow{\;\text{Audio2Motion}(\theta_p)\;}\;m_{1:T}=(\text{表情},\text{头姿},\text{眨眼})\;\xrightarrow{\;\text{渲染器 }R\;}\;x_{1:T} \qquad(7)
-$$
-
 <span id="eq-7"></span>
+
+$$
+a\;\xrightarrow{\;\text{Audio2Motion}(\theta_p)\;}\;m_{1:T}=(\text{表情},\text{头姿},\text{眨眼})\;\xrightarrow{\;\text{渲染器 }R\;}\;x_{1:T}
+\tag{7}
+$$
 
 把“**怎么动**”从“**长什么样**”里拆出来。左半部分学动态身份，右半部分学静态身份与画质。说话人数据可以只用于左半部分（学风格）、只用于右半部分（学外观），或两者都用。
 
@@ -358,11 +390,12 @@ $$
 
 在这条路线里，要学的东西少：嘴型开合幅度、眨眼间隔分布、头部点头的幅度与频率。可以采用 Imitator 的两阶段思路 [[9]](#ref-9)：一个跨人训练的先验 $$f_{\theta_0}$$，加上一个个人适配器：
 
-$$
-m_t = f_{\theta_0}(a_{t-p:t+f}) + g_{\phi_p}(a_{t-p:t+f},\ z_t^{\text{head}}) \qquad(8)
-$$
-
 <span id="eq-8"></span>
+
+$$
+m_t = f_{\theta_0}(a_{t-p:t+f}) + g_{\phi_p}(a_{t-p:t+f},\ z_t^{\text{head}})
+\tag{8}
+$$
 
 其中 $$g_{\phi_p}$$ 是低秩适配或小 MLP，$$z_t^{\text{head}}$$ 可以是重音与句子边界信号。实时系统里 $$p,f$$ 的取法见[音频驱动篇第 7 节](/deep-learning/audio-driven-lipsync/#7-协同发音look-ahead-与延迟-口型权衡)；说话人风格会改变协同发音的提前量，适配器在训练时要用同样的 look-ahead 窗口。
 
@@ -465,11 +498,12 @@ ffmpeg -i clean_25fps.mp4 -vn -ac 1 -ar 16000 clean_16k.wav
 
    对每个统计量计算归一化距离，例如把通用模型的距离定为 1：
 
-$$
-\mathcal E=\frac{\mathrm{dist}(\text{个人模型},\ \text{真实})}{\mathrm{dist}(\text{通用模型},\ \text{真实})} \qquad(9)
-$$
-
 <span id="eq-9"></span>
+
+$$
+\mathcal E=\frac{\mathrm{dist}(\text{个人模型},\ \text{真实})}{\mathrm{dist}(\text{通用模型},\ \text{真实})}
+\tag{9}
+$$
 
    这正是第 10 节实验里用的定义。$$\mathcal E<1$$ 说明比通用模型更像本人，$$\mathcal E\approx1$$ 说明什么也没学到。
 5. **盲测**：把真实片段和生成片段随机混在一起，请熟悉目标说话人的评审者判断，是最贴近目标的评测。

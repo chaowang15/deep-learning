@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 14:40:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-07 15:00:00 -0800
 tags: [DiT, Multimodal, Evaluation, Distillation, "Video & Avatar"]
 keywords: >-
   audio-driven avatar, lip sync, Wav2Vec 2.0, HuBERT, Whisper, Mimi, RVQ, speech VQ tokens, semantic codebook, acoustic codebook, audio cross-attention, adaLN, multi-condition CFG, audio guidance scale, co-articulation, look-ahead, causal 3D VAE, temporal alignment, SyncNet, LSE-C, LSE-D, ArcFace CSIM, FVD, dynamic collapse, DynaForcing, AvatarForcing, AURA, personalized avatar.
@@ -175,11 +175,27 @@ $$
 
 也就是 400 个采样点（25 ms）。所以 $$N$$ 个采样点会得到
 
+<span id="eq-1"></span>
+
 $$
 T_a=\left\lfloor\frac{N-400}{320}\right\rfloor+1
+\tag{1}
 $$
 
 个特征。2 秒音频（$$N=32000$$）是 $$\lfloor 31600/320\rfloor+1=99$$ 个，不是整 100 个：这是后面“对齐”时要小心的一个小偏差。这个计算在第 7.3 节的脚本里用 `assert` 检查过。
+
+<details class="callout" markdown="1">
+<summary>递推验证：7 层 1D 卷积的 400 点感受野怎么算出来的？</summary>
+
+设第 $$i$$ 层的卷积核宽为 $$k_i$$、步长为 $$s_i$$，前 $$i-1$$ 层的累积步长为 $$S_{i-1} = \prod_{m=1}^{i-1} s_m$$（$$S_0 = 1$$）。每经过一层，感受野按 $$r_i = r_{i-1} + (k_i - 1)\,S_{i-1}$$ 递增（$$r_0 = 1$$）：
+- 第 1 层（$$k=10, s=5$$）：$$r_1 = 1 + 9\times 1 = 10$$，$$S_1 = 5$$；
+- 第 2 层（$$k=3, s=2$$）：$$r_2 = 10 + 2\times 5 = 20$$，$$S_2 = 10$$；
+- 第 3–5 层（均为 $$k=3, s=2$$）：依次得 $$r_3 = 40,\ r_4 = 80,\ r_5 = 160$$，$$S_5 = 80$$；
+- 第 6–7 层（均为 $$k=2, s=2$$）：$$r_6 = 160 + 1\times 80 = 240$$，$$r_7 = 240 + 1\times 160 = 400$$，总步长 $$S_7 = 320$$。
+
+等价地，整段 7 层 CNN 相当于一个核宽 400、步长 320 的单层卷积，因此长度为 $$N$$ 的波形输出点数就是式 (1) 的 $$\lfloor(N-400)/320\rfloor + 1$$。
+
+</details>
 
 之后是 12 层（Base）或 24 层（Large）Transformer，每个特征向量 768 维（Base）或 1024 维（Large）。Transformer 是**双向**的，用的是自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）：每个 50 Hz 的特征能看到整段输入。这一点决定了第 3.4 节的流式问题。HuBERT [[2]](#ref-2) 沿用同一套 CNN，所以也是 50 Hz；Whisper [[3]](#ref-3) 的输入是 100 Hz 的 80 维 log-mel，编码器里的步长为 2 的卷积把它降到 50 Hz，但它**固定吃 30 秒**的输入（不足补零），30 秒得到 1500 个特征，做流式要自己处理这个固定窗口。
 
@@ -192,8 +208,11 @@ $$
 
 对数字人来说，这个结论有两个直接后果。第一，**不要只取最后一层**：最后一层并不是最适合口型的层，而且在没有遮盖的输入上表现异常。第二，**浅层和中间层各有价值**：浅层保留音量、节奏、谱包络这类声学细节，对应嘴张多大、说话快慢、情绪强弱；中间层的音素信息对应嘴型是圆唇还是展唇、开口大小。最稳妥的做法是对各层做可学习的加权求和（SUPERB [[13]](#ref-13) 评测冻结语音模型时就这样用）：
 
+<span id="eq-2"></span>
+
 $$
 a_t=\sum_{l=0}^{L}\lambda_l\,h_t^{(l)},\qquad \lambda=\mathrm{softmax}(\gamma),\ \gamma\in\mathbb{R}^{L+1}.
+\tag{2}
 $$
 
 Wan-S2V [[7]](#ref-7) 的描述是：这样“把浅层的节奏、情绪线索和深层的词汇内容特征结合起来”，对唱歌或带情绪的语音同步更好；它的代码里，输入的音频张量形状就是 `[B, num_wav2vec_layer, C_a, T_a]`，也就是**把所有层都留着，由网络里的权重去混合**。另一种写法是把若干层直接拼接（通道维变大，由后面的线性层去学）。两者的差别是：加权求和的参数少、通道数不变；拼接保留每层的独立信息，但投影层更大。
@@ -229,13 +248,16 @@ Wan-S2V [[7]](#ref-7) 的描述是：这样“把浅层的节奏、情绪线索�
 Mimi [[5]](#ref-5) 是 Kyutai 为 Moshi 设计的流式神经编解码器：
 
 - 输入 24 kHz 波形，编码器是**全因果**的卷积网络（步长 $$4\cdot5\cdot6\cdot8\cdot2=1920$$），输出 **12.5 Hz**（每帧 80 ms）、512 维的连续 latent；
-- 再用 **RVQ**（多级向量码本，是 VQ-VAE 的多级版本，见 [VAE 篇第 7 节](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent)）离散成 $$Q=8$$ 个码本，每个 2048 项，约 1.1 kbps；
+- 再用 **RVQ（残差向量量化，Residual Vector Quantization）** 离散成 $$Q=8$$ 个码本，每个 2048 项，约 1.1 kbps：第 1 级码本量化原始连续向量，第 2 级码本量化第 1 级的量化残差，依次逐级逼近（是 [VAE 篇第 7 节](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent) VQ-VAE 的多级扩展）；
 - 它是**分裂的（split）RVQ**：第 1 个码本是**语义码本**，训练时用余弦损失把它蒸馏成非因果的 WavLM-Large 特征（16 kHz 下 50 Hz 的特征先池化到 12.5 Hz）；后面 7 个码本是**声学码本**，负责把波形还原得更好。
 
-解码时把各码本的嵌入求和：
+解码时把各码本的嵌入求和还原连续表示：
+
+<span id="eq-3"></span>
 
 $$
 \hat z_t=\sum_{q=1}^{Q}E_q\big[c^{(q)}_t\big],\qquad E_q\in\mathbb{R}^{2048\times512},\quad \hat z\in\mathbb{R}^{B\times T_m\times512}.
+\tag{3}
 $$
 
 给视频模型用时，同样可以对这 8 个码本做嵌入求和，得到每个 80 ms 一个 512 维向量，再接小网络做对齐。
@@ -386,19 +408,25 @@ AURA [[6]](#ref-6) 的选择很有意思：它**只保留 Mimi 的第一个（�
 
 如果不加限制，第 $$j$$ 个 latent 帧的 query 可以关注整段音频里的任意 token，结果往往是**串帧**：同一个元音在片段里出现了很多次，query 只看“长得像”，就可能把别处的音频信息拉过来，导致嘴型在错误的时刻张开。加一个时间掩码，把允许关注的音频限制在 latent 帧 $$j$$ 附近的窗口里：
 
+<span id="eq-4"></span>
+
 $$
 \alpha_{i,n}=\mathrm{softmax}_n\!\Big(\tfrac{q_i^\top k_n}{\sqrt d}+M_{j(i),n}\Big),\qquad
 M_{j,n}=\begin{cases}0,& n\in[\,s_j-p,\ e_j+f\,]\\ -\infty,&\text{否则}\end{cases}
+\tag{4}
 $$
 
-其中 $$j(i)$$ 是 token $$i$$ 所属的 latent 帧，$$[s_j,e_j]$$ 是第 $$j$$ 个 latent 帧对应的音频 token 下标范围（第 5 节），$$p,f$$ 是向过去 / 未来多看多少个。$$p=f=0$$ 就是 Wan-S2V 那种“只看自己那一段”；$$f>0$$ 就是把 look-ahead 做进了注意力窗口，这也是 [Muse 篇第 4.3 节](/deep-learning/muse-realtime-avatar/#43-语音条件分支)说“交叉注意力对 look-ahead 更灵活”的含义。掩码还有一个好处：计算量从 $$O(f\cdot hw\cdot T_a)$$ 降到 $$O(f\cdot hw\cdot(s+p+f))$$，不随音频长度增长。
+窗口外加上 $$-\infty$$ 后，经 $$\operatorname{softmax}$$ 里的指数映射 $$\exp(-\infty)=0$$，对应音频 token 的注意力权重严格归零，不会分走窗口内的概率质量。其中 $$j(i)$$ 是 token $$i$$ 所属的 latent 帧，$$[s_j,e_j]$$ 是第 $$j$$ 个 latent 帧对应的音频 token 下标范围（第 5 节），$$p,f$$ 是向过去 / 未来多看多少个。$$p=f=0$$ 就是 Wan-S2V 那种“只看自己那一段”；$$f>0$$ 就是把 look-ahead 做进了注意力窗口，这也是 [Muse 篇第 4.3 节](/deep-learning/muse-realtime-avatar/#43-语音条件分支)说“交叉注意力对 look-ahead 更灵活”的含义。掩码还有一个好处：计算量从 $$O(f\cdot hw\cdot T_a)$$ 降到 $$O(f\cdot hw\cdot(s+p+f))$$，不随音频长度增长。
 
 ### 6.2 adaLN 调制
 
 另一种写法是把音频变成**每帧一个向量**，通过 MLP 得到 $$(\gamma,\beta,g)$$，像 DiT 注入扩散时间那样调制归一化层（见 [DiT 篇第 5.3 节](/deep-learning/dit/#53-adaln让条件控制每一层的归一化)）：
 
+<span id="eq-5"></span>
+
 $$
 \mathrm{LN}(x)\ \to\ (1+\gamma_j)\odot\mathrm{LN}(x)+\beta_j,\qquad (\gamma_j,\beta_j,g_j)=\mathrm{MLP}(a_j)
+\tag{5}
 $$
 
 同一帧内 $$h\cdot w$$ 个 token 共用这组参数。它便宜，参数量小，天然“每帧只拿自己那段音频”，但**没有空间选择性**：嘴部区域和背景拿到的是同一个调制，要靠后面层自己学“只有嘴周围才响应”。适合表达整体的“说话强度、语气”，对精细口型不如交叉注意力。
