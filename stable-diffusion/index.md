@@ -1,6 +1,6 @@
 ---
 date: 2026-11-26 19:47:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-07 14:45:00 -0800
 tags: [Diffusion, LDM, CLIP, Transformer, Stable Diffusion]
 keywords: >-
   Stable Diffusion 1.x, latent diffusion, CLIP tokenizer, CLIP text encoder, VAE, scaling factor, U-Net, cross-attention, TimeResBlock, DownBlock, UpBlock, scheduler, classifier-free guidance, training, inference, PyTorch.
@@ -285,8 +285,11 @@ $$
 
 VAE 编码出来的 latent 标准差大约是 5.5，而扩散的前向过程假设数据大致是单位方差，所以在 VAE latent 和扩散 latent 之间乘一个常数（原理见 [LDM 篇第 7.2 节](/deep-learning/latent-diffusion/#72-latent-缩放因子)）：
 
+<span id="eq-1"></span>
+
 $$
 z_0 = 0.18215 \cdot E(x),\qquad \hat x = D\big(z_0 / 0.18215\big)
+\tag{1}
 $$
 
 $$0.18215 \approx 1/5.49$$，是在训练数据上估计出来的 latent 标准差的倒数。代码里应该读 `vae.config.scaling_factor`，不要写死（SDXL 的是 0.13025）。
@@ -329,8 +332,11 @@ def decode_latents(latents, vae):
 
 在 latent 空间里，前向过程和 DDPM 完全相同（[DDPM 篇第 5 节](/deep-learning/ddpm-from-scratch/#5-前向加噪forward-process)）：
 
+<span id="eq-2"></span>
+
 $$
 z_t = \sqrt{\bar\alpha_t}\,z_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,\qquad \epsilon \sim \mathcal{N}(0, I)
+\tag{2}
 $$
 
 Diffusers 里这一步叫 `scheduler.add_noise(z0, noise, t)`，就是 DDPM 篇里的 `q_sample`。不同的是 SD 1.x 的噪声表：$$T = 1000$$，用的是 **scaled linear** 调度，在 $$\sqrt\beta$$ 上线性插值：
@@ -379,6 +385,13 @@ U-Net 决定“预测什么”，scheduler 决定“怎么走到下一步”。�
 > 3. **SD 1.x 的终点不是纯噪声。** 训练时最大噪声水平下仍残留约 7% 的信号，但推理却从纯高斯噪声开始。这会让模型很难生成特别亮或特别暗的图（平均亮度被“锁”在中间）。后来的工作提出把调度改成终点信噪比为 0（zero terminal SNR），并配合 $$v$$-prediction 重新训练。
 > 4. **预测类型要和模型一致。** SD 1.x 和 SD 2 base 是 $$\epsilon$$-prediction，SD 2 的 768 版本是 $$v$$-prediction（[DDPM 篇第 11 节](/deep-learning/ddpm-from-scratch/#11-网络到底该预测什么εx-还是-v)）。scheduler 的 `prediction_type` 配错不会报错，只会生成乱码一样的图。
 
+<details class="callout" markdown="1">
+<summary>为什么“终点残留 7% 信号”会锁死整张图的亮度？</summary>
+
+训练时在 $$t = 999$$，输入是 $$z_{999} = 0.068\,z_0 + 0.998\,\epsilon$$。尽管 0.068 很小，但对整张 $$64 \times 64$$ 特征图取**空间均值**时，独立噪声 $$\epsilon$$ 的均值会被 $$\sqrt{4096} = 64$$ 缩到约 $$0.015$$，而 $$0.068\,\bar z_0$$ 不会抵消——也就是说，网络在 $$t=999$$ 仍然能从输入的全局均值里“偷看”出原图偏亮还是偏暗！推理时我们却总是喂给它均值接近 0 的纯高斯噪声，模型就误以为“目标图的平均亮度应该是中等亮度”，从而很难画出纯黑夜景或纯白雪景。**Zero Terminal SNR** 强制把最后一步的 $$\bar\alpha_T$$ 归零彻底堵住这个泄密通道；而 $$\bar\alpha_T = 0$$ 时 $$\epsilon$$-prediction 在 $$t=T$$ 会变成平凡的恒等映射（输入就是噪声本身），因此需要配合 $$v$$-prediction（此时 $$v = -z_0$$，仍然预测图像内容）。
+
+</details>
+
 ### 5.3 不用 Diffusers：预测目标和手写的一步反向更新
 
 scheduler 没有可学习参数，自己写也就几行。训练时的监督目标有三种选法，网络结构不变，只是目标不同：
@@ -403,10 +416,15 @@ def training_target(z0, noise, t, alpha_bars, prediction_type="epsilon"):
 
 推理时最简单的 scheduler 就是 DDPM 的相邻一步（推导见 [DDPM 篇第 8 节](/deep-learning/ddpm-from-scratch/#8-采样反向过程)）：先由 $$\hat\epsilon$$ 估计 $$\hat z_0$$，再代入后验均值和方差：
 
+<span id="eq-3"></span>
+
 $$
-\hat z_0 = \frac{z_t - \sqrt{1-\bar\alpha_t}\,\hat\epsilon}{\sqrt{\bar\alpha_t}},\qquad
-\mu = \frac{\sqrt{\bar\alpha_{t-1}}\,\beta_t}{1-\bar\alpha_t}\,\hat z_0 + \frac{\sqrt{\alpha_t}\,(1-\bar\alpha_{t-1})}{1-\bar\alpha_t}\,z_t,\qquad
-z_{t-1} = \mu + \sqrt{\tilde\beta_t}\,\xi
+\begin{aligned}
+\hat z_0 &= \frac{z_t - \sqrt{1-\bar\alpha_t}\,\hat\epsilon}{\sqrt{\bar\alpha_t}}, \\
+\mu &= \frac{\sqrt{\bar\alpha_{t-1}}\,\beta_t}{1-\bar\alpha_t}\,\hat z_0 + \frac{\sqrt{\alpha_t}\,(1-\bar\alpha_{t-1})}{1-\bar\alpha_t}\,z_t, \\
+z_{t-1} &= \mu + \sqrt{\tilde\beta_t}\,\xi.
+\end{aligned}
+\tag{3}
 $$
 
 其中 $$\tilde\beta_t = \frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\beta_t$$。代入 $$\hat z_0$$ 化简，$$\mu$$ 就是 DDPM 篇里更常见的 $$\frac{1}{\sqrt{\alpha_t}}\big(z_t - \frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\hat\epsilon\big)$$。
@@ -596,8 +614,11 @@ $$
 Q = X W_Q\ \ [B, HW, C],\qquad K = c\,W_K,\ \ V = c\,W_V\ \ [B, 77, C]
 $$
 
+<span id="eq-4"></span>
+
 $$
 \operatorname{Attention}(Q, K, V) = \operatorname{softmax}\Big(\frac{Q K^\top}{\sqrt{d_h}}\Big) V
+\tag{4}
 $$
 
 注意力矩阵是 `[B, heads, HW, 77]`：**每个空间位置在 77 个词上的一个概率分布**，决定这个位置从哪些词里取信息。多头时把 $$C$$ 拆成 $$h$$ 个头，每个头 $$d_h = C/h$$ 维（代码里的 `heads × head_dim`），上式对每个头分别计算。
@@ -634,6 +655,16 @@ class SpatialCrossAttention(nn.Module):
         out = out.transpose(1, 2).reshape(B, C, H, W)  # 先换回 [B, C, HW] 再 reshape
         return x + out                                 # 残差，[B, C, H, W]
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 7–9 行（投影维度分离）**：`to_q` 把图像通道 $$C$$ 映射到 $$C$$，`to_k` / `to_v` 把文本维度 `context_dim`（768）映射到 $$C$$，使图像 query 与文本 key 落在同一个注意力子空间。
+- **第 14 行（特征图展平）**：`flatten(2)` 把 `(H, W)` 合成 `HW`，再 `transpose(1, 2)` 变成 `[B, HW, C]`，确保每个空间位置是一个完整的 $$C$$ 维 token。
+- **第 17–24 行（多头缩放点积）**：`scores` 的形状是 `[B, heads, HW, L]`，`softmax(dim=-1)` 在文本长度 $$L = 77$$ 上归一化，再右乘 `v` 得到每个空间位置的加权文本表示。
+- **第 26–29 行（还原与残差）**：合并多头后先 `transpose(1, 2)` 回 `[B, C, HW]` 再 `reshape(B, C, H, W)`，最后加上原始输入 `x` 构成残差连接。
+
+</details>
 
 > **易错点**
 >
@@ -771,6 +802,15 @@ class ConditionalUNet(nn.Module):
             x = block(x, skip, t_emb, text_embeddings)
         return self.output_conv(F.silu(self.output_norm(x)))       # [B, 4, H, W]
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 12–23 行（对称层级构造）**：`down_blocks` 从浅到深构建，只有前 $$n-1$$ 个做 2 倍下采样；`up_blocks` 按 `reversed(range(n))` 从深到浅构建，只有分辨率高于最低层的 $$n-1$$ 个做 2 倍上采样，且每个 `UpBlock` 的输入通道是“上一层输出通道 + 同层 skip 通道”。
+- **第 29–30 行（尺寸整除校验）**：因为总共做 $$n-1$$ 次 2 倍下采样，输入的高宽必须能被 $$2^{n-1}$$ 整除，提前 `assert` 比在上采样 `torch.cat` 时才报错更易排查。
+- **第 34–40 行（skip 栈配对）**：下行把每个 `DownBlock` 下采样前的特征依次压入 `skips`，经过 `mid_block` 后用 `reversed(skips)` 倒序弹出，保证每个 `UpBlock` 拼接到的都是同分辨率特征。
+
+</details>
 
 以 `base_channels=64`、`channel_multipliers=(1, 2, 4, 4)`、输入 `[B, 4, 64, 64]` 为例，shape 的变化是：
 
@@ -1244,8 +1284,11 @@ print(out.shape)                                            # torch.Size([1, 4, 
 
 训练只更新 U-Net，目标和 DDPM 完全相同，只是换成了 latent 和带文本条件的网络：
 
+<span id="eq-5"></span>
+
 $$
 \mathcal{L} = \mathbb{E}_{x,\,y,\,t,\,\epsilon}\Big[\big\lVert \epsilon - \epsilon_\theta\big(\sqrt{\bar\alpha_t}\,z_0 + \sqrt{1-\bar\alpha_t}\,\epsilon,\ t,\ c(y)\big)\big\rVert^2\Big],\qquad z_0 = 0.18215 \cdot E(x)
+\tag{5}
 $$
 
 其中 $$y$$ 是图像配的文字描述。为了推理时能用 CFG，训练时以 10% 的概率把描述换成空字符串，让同一个 U-Net 同时学会有条件和无条件的预测（[DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#10-条件生成与-classifier-free-guidance)）。
@@ -1279,6 +1322,16 @@ def stable_diffusion_training_step(images, prompts, tokenizer, text_encoder, vae
     return loss.item()
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 5 行（冻结 VAE 编码）**：在 `no_grad` 下把图像压成缩放后的 `z0`，默认从后验分布采样（`sample_posterior=True`）以增加微小的正则扰动。
+- **第 8–11 行（一步加噪）**：为 batch 里每张图独立采样一个时间步 `t` 和一份标准高斯噪声 `noise`，按式 (2) 一次性算出 `noisy_latents`。
+- **第 14–17 行（CFG 条件置空）**：按 `condition_dropout_prob`（默认 10%）把文本替换成空串 `""` 再送入冻结 CLIP，使同一个 U-Net 同时学会无条件与有条件预测。
+- **第 20–25 行（单步 MSE 更新）**：U-Net 预测噪声，转为 `float32` 算 MSE，反向传播并裁剪梯度范数到 1.0 后仅更新 U-Net 参数。
+
+</details>
+
 | 组件 | 训练时的状态 |
 |---|---|
 | VAE 编码器 / 解码器 | 预训练，冻结（解码器不参与） |
@@ -1303,9 +1356,14 @@ def stable_diffusion_training_step(images, prompts, tokenizer, text_encoder, vae
 
 推理和 [DDPM 篇第 10 节](/deep-learning/ddpm-from-scratch/#10-条件生成与-classifier-free-guidance)的 CFG 完全一样，只是“无条件”换成了**负向 prompt**（默认是空串）[[6]](#ref-6)：
 
+<span id="eq-6"></span>
+
 $$
 \hat\epsilon_{\text{cfg}} = \epsilon_\theta(z_t, t, c_{\text{neg}}) + w\,\big(\epsilon_\theta(z_t, t, c) - \epsilon_\theta(z_t, t, c_{\text{neg}})\big),\qquad w = 7.5
+\tag{6}
 $$
+
+从得分函数的角度看，$$\epsilon_\theta(z_t, t, c) - \epsilon_\theta(z_t, t, c_{\text{neg}})$$ 近似正比于条件与负向（或无条件）对数密度梯度之差 $$-\nabla_{z_t}\log\frac{p(z_t \mid c)}{p(z_t \mid c_{\text{neg}})}$$，因此放大 $$w$$ 倍等价于从更尖锐的隐式分布 $$p(z_t \mid c)^w\, p(z_t \mid c_{\text{neg}})^{1-w}$$ 采样（详见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）。
 
 实现时把两份条件拼成一个 `2B` 的 batch，一次前向算完：
 
@@ -1358,6 +1416,16 @@ def generate_images(prompts, tokenizer, text_encoder, vae, unet, scheduler, devi
     # 4. VAE 只解码一次：[B, 3, height, width]，范围 [0, 1]
     return decode_latents(latents, vae)
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 9–10 行（文本只编码一次）**：把负向与正向 prompt 拼成 `[2B, 77, 768]`，整个采样循环复用同一份 `cfg_embeddings`。
+- **第 13–17 行（初始噪声与调度初始化）**：按 `height // 8, width // 8` 采样初始 latent 噪声，调用 `set_timesteps` 生成时间步序列，并乘上 `init_noise_sigma` 兼容 Euler 等 sigma 参数化采样器。
+- **第 20–23 行（去噪循环）**：每一步将 `latents` 复制两份与 `cfg_embeddings` 一起过 U-Net，按式 (6) 合并 CFG 噪声预测，再由 `scheduler.step` 更新到下一时间步。
+- **第 26 行（单次解码）**：循环结束后才除以 `scaling_factor` 并调用一次 VAE 解码器还原为 RGB 图像。
+
+</details>
 
 一次生成里各模块的调用次数（$$N$$ 为采样步数）：
 

@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 11:00:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-07 14:45:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, mesh extraction, isosurface extraction, training data, watertight mesh, manifold, signed distance function, SDF, truncated SDF, TSDF, unsigned distance function, UDF, occupancy, point cloud, sparse voxel, generalized winding number, flood fill, ray parity, double-layer surface, surface sampling, near-surface sampling, sharp edge sampling, Dora, voxelization, separating axis theorem, Marching Squares, Marching Cubes, Lewiner, Marching Cubes 33, Dual Contouring, Hermite data, quadratic error function, QEF, Surface Nets, Dual Marching Cubes, Marching Tetrahedra, DMTet, FlexiCubes, differentiable isosurface, MeshUDF, open surface, Sparc3D, Sparcubes, SparseFlex, TRELLIS, TRELLIS.2, O-Voxel, Flexible Dual Grid, Faithful Contouring, FaithC, Hunyuan3D, TripoSG, CLAY, 3DShape2VecSet, Direct3D-S2, hierarchical volume decoding.
@@ -181,7 +181,7 @@ description: "Post 2 of the 3D generation series: how raw meshes become training
 
 ### 3.1 Mesh
 
-一个三角形 mesh 由两部分组成：顶点 $$V \in \mathbb R^{N_v \times 3}$$ 和面 $$F \in \{0, \dots, N_v - 1\}^{N_f \times 3}$$，每一行是一个三角形的三个顶点编号。面的三个顶点按逆时针排列（从外面看），这个顺序决定了面的法线方向：
+一个三角形 mesh 由两部分组成：顶点 $$V \in \mathbb R^{N_v \times 3}$$ 和面 $$F \in \{0, \dots, N_v - 1\}^{N_f \times 3}$$，每一行是一个三角形的三个顶点编号。面的三个顶点按逆时针排列（从外面看），两条边向量 $$v_1 - v_0$$ 和 $$v_2 - v_0$$ 的叉积垂直于三角形所在平面，方向由右手定则指向外面（模长等于三角形面积的两倍），归一化后就是单位面法线：
 
 $$\mathbf n_F = \frac{(v_1 - v_0) \times (v_2 - v_0)}{\lVert (v_1 - v_0) \times (v_2 - v_0) \rVert}$$
 
@@ -358,6 +358,13 @@ VAE 的编码器要看到形状，最常见的输入是表面上的点云（带�
 
    开根号是为了让点在三角形里均匀：如果直接用 $$r_1$$，点会集中在 $$v_0$$ 附近。这个点的法线就是面法线（或者用顶点法线插值）。
 
+<details class="callout" markdown="1">
+<summary>推导：为什么三角形内均匀采样要对 r₁ 开根号？</summary>
+
+把 $$p$$ 写成 $$v_0 + s\big((1-r_2)(v_1-v_0) + r_2(v_2-v_0)\big)$$，其中 $$s \in [0, 1]$$ 表示从顶点 $$v_0$$ 走向对边 $$v_1 v_2$$ 的比例。比例不超过 $$u$$ 的区域是一个与原三角形相似的小三角形，边长为原来的 $$u$$ 倍，面积为原来的 $$u^2$$ 倍。若点按面积均匀分布，则累积分布函数必为 $$P(s \le u) = u^2$$。由逆变换采样，令 $$u^2 = r_1 \sim U(0, 1)$$，得 $$s = \sqrt{r_1}$$；而给定 $$s$$ 后，平行于对边的那条线段上点密度处处相同，所以 $$r_2 \sim U(0, 1)$$ 即可。
+
+</details>
+
 点数因模型而异：3DShape2VecSet 用 2048 个点 [[12]](#ref-12)；CLAY 随机用 2048、4096 或 8192 个点，相当于多分辨率训练；TripoSG 每个样本 20,480 个带法线的点 [[6]](#ref-6)。编码器再用**最远点采样**（farthest point sampling，FPS：每次选离已选点集最远的点，选出的点在表面上分布均匀）从中挑出 $$M$$ 个点当作 latent 的查询，通过交叉注意力把整个点云的信息汇总到这 $$M$$ 个 latent 上。vecset 的编码器是 [Vecset 篇第 4 节](/deep-learning/3dgen-vecset/#4-vecset-vae)的内容，这里只关心输入点从哪里来。
 
 一个要注意的细节：**输入点应该从哪个 mesh 上采？** 一般从封闭化以后的 mesh 上采，这样输入和监督（第 4.5 节的 SDF 标签）是同一个形状；从原始 mesh 上采，内部结构、穿插的部分也会进入输入，而监督里没有它们。
@@ -487,7 +494,14 @@ $$A^\top A$$ 只是一个 $$3 \times 3$$ 的矩阵，求和就能累加，所以
 - **棱**：法线分成两组（棱两侧的两个面），秩是 2。解是两个平面的交线，也就是那条棱，同样要选线上的一个点。
 - **角**：三组法线，秩是 3。解唯一，就是三个平面的交点，也就是角点本身。
 
-对于前两种情况，常用的规则是“在所有解里，选离交点平均值（mass point）$$\bar u = \frac1K\sum_k u_k$$ 最近的那个”。原始论文用截断 SVD（把很小的奇异值当成 0，见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)）来实现；更简单的写法是加一个岭回归式的正则：
+对于前两种情况，常用的规则是“在所有解里，选离交点平均值（mass point）$$\bar u = \frac1K\sum_k u_k$$ 最近的那个”。原始论文用截断 SVD（把很小的奇异值当成 0，见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)）来实现；更简单的写法是加一个岭回归式的正则项 $$E_\lambda(v) = \lVert Av - b \rVert^2 + \lambda \lVert v - \bar u \rVert^2$$，对 $$v$$ 求梯度并置零：
+
+$$
+\begin{aligned}
+\nabla_v E_\lambda(v) &= 2A^\top(Av - b) + 2\lambda(v - \bar u) = 0 \\
+\Longleftrightarrow\quad (A^\top A + \lambda I)\, v &= A^\top b + \lambda\,\bar u.
+\end{aligned}
+$$
 
 <span id="eq-10"></span>
 
@@ -524,11 +538,18 @@ Dual Contouring 有两个常被提到的“近亲”：
 
 到这里，表面提取都是推理时的后处理。如果想**在训练时就用 mesh**，比如把 mesh 光栅化成图像、深度图、法线图，和真值比较，再把梯度传回场的参数，提取过程就需要可微。为什么要这样做？光栅化渲染比体渲染便宜得多，可以用全分辨率的图像监督；而且用渲染图监督不需要 SDF 的真值，也就不需要封闭化的数据（InstantMesh、TRELLIS 都这样训练）。
 
-**哪些部分是可微的？** 看式 (7)：交点位置是格点值 $$s_a, s_b$$ 的函数（$$\tau = 0$$）：
+**哪些部分是可微的？** 沿边 $$(x_a, x_b)$$ 做线性插值 $$s(t) = (1-t)s_a + t s_b$$，令 $$s(t) = 0$$ 解得 $$t = \frac{s_a}{s_a - s_b}$$（即式 (7) 取 $$\tau = 0$$）。对端点场值 $$s_a, s_b$$ 用商法则求偏导：
 
 <span id="eq-11"></span>
 
-$$t = \frac{s_a}{s_a - s_b}, \qquad \frac{\partial t}{\partial s_a} = \frac{-s_b}{(s_a - s_b)^2}, \qquad \frac{\partial t}{\partial s_b} = \frac{s_a}{(s_a - s_b)^2} \tag{11}$$
+$$
+\begin{aligned}
+t &= \frac{s_a}{s_a - s_b}, \\
+\frac{\partial t}{\partial s_a} &= \frac{1\cdot(s_a - s_b) - s_a \cdot 1}{(s_a - s_b)^2} = \frac{-s_b}{(s_a - s_b)^2}, \\
+\frac{\partial t}{\partial s_b} &= \frac{0 - s_a \cdot (-1)}{(s_a - s_b)^2} = \frac{s_a}{(s_a - s_b)^2}.
+\end{aligned}
+\tag{11}
+$$
 
 只要两端符号不变，顶点的位置对 SDF 值是可微的，梯度可以从 mesh 的顶点传回格点上的 SDF，再传回网络。不可微的是**拓扑**：哪些边有交点、连成什么样的面，是符号的离散函数；一个格点的值从负变正时，mesh 的结构会突然改变，这一步没有梯度。实践中这不是致命问题：梯度会把格点值推向“让顶点移到正确位置”的方向，当某个值越过 0 时拓扑随之改变，优化继续进行。另外注意分母：两端的值都接近 0 时，梯度会很大，需要小心数值稳定。
 
@@ -900,6 +921,16 @@ def dual_contour(f, n, lam=0.02, clamp=True):
     Q[flip] = Q[flip][:, ::-1]
     return v, np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]])  # 四边形切成两个三角形
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 6–14 行（沿三轴找符号翻转边）**：`s0`/`s1` 沿 `axis` 错开一位切片，得到所有平行于该轴的网格边两端场值 `a, b`；`(a < 0) != (b < 0)` 挑出穿过零等值面的边，按式 (7) 线性插值出交点 `u` 并用中心差分求单位法线 `nrm`。
+- **第 15–27 行（邻接四格累加 QEF）**：每条三维网格边被周围 `ring` 指定的 4 个格子按环顺序共享；用 `np.add.at`（而非 `+=`，避免重复索引覆盖）把每条边的 $$\mathbf n\mathbf n^\top$$、$$\mathbf n(\mathbf n^\top u)$$ 与交点坐标累加到对应格子的 `ATA`、`ATb`、`msum` 中。
+- **第 28–33 行（批量求解与截断）**：只对有交点的活跃格子 `act` 批量解 $$3 \times 3$$ 线性方程组式 (10)；`clamp=True` 时将跑出格子边界的顶点截断回所在体素 `[lo, lo + h]` 内。
+- **第 34–40 行（朝向校正与三角化）**：给活跃格子分配顶点编号 `vid`，查出每条相交边对应四边形的 4 个顶点 `Q`，用前三条边叉积得到的面法线 `qn` 与交点梯度 `qnorm` 做点积——若反向则倒序翻转 `Q[flip]`，最后沿对角线把每个四边形拆成两个三角形。
+
+</details>
 
 `sample_grid` 在 $$(n+1)^3$$ 个格点上求场值。对比用的 Marching Cubes 是一行：`skimage.measure.marching_cubes(F, level=0, spacing=(h, h, h))`，返回的顶点再平移 $$-1$$。
 

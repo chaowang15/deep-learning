@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 11:45:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-07 14:45:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, texture generation, texturing, UV mapping, UV unwrapping, texture atlas, texel, seam, xatlas, back-projection, baking, visibility, z-buffer, view weighting, cosine weighting, UV inpainting, LaMa, vertex propagation, TEXTure, Text2Tex, trimap, next best view, SyncMVD, synchronized multi-view diffusion, latent texture, self-attention reuse, Paint3D, TEXGen, UV-space diffusion, MV-Adapter, decoupled attention, raymap, position map, normal map, canonical coordinate map, CCM, Hunyuan3D-Paint, reference attention, multi-task attention, view dropout, view selection, super-resolution, delighting, RomanTex, multi-view consistency, ControlNet, depth-to-image.
@@ -139,14 +139,14 @@ UV 本身的原理（失真怎样衡量、为什么必须切开、LSCM、打包�
 
 ### 3.2 光栅化：每个像素对应哪个 texel
 
-给定 mesh、UV 和相机，**光栅化**（rasterization）对图像的每个像素，找出最近的那个三角形，以及像素在三角形里的重心坐标。用重心坐标插值顶点的属性，就得到这个像素对应的三维位置、法线和 UV。这一步通常用可微的光栅化库完成（nvdiffrast、PyTorch3D），一次可以输出很多张“属性图”：
+给定 mesh、UV 和相机，**光栅化**（rasterization）把三角形投影到屏幕像素网格上，对每个像素找出离相机最近的那个三角形，以及像素落在该三角形里的**重心坐标**（barycentric coordinates）：即三个非负权重 $$(\lambda_0, \lambda_1, \lambda_2)$$，满足 $$\lambda_0 + \lambda_1 + \lambda_2 = 1$$ 且像素对应的表面点为 $$p = \lambda_0 v_0 + \lambda_1 v_1 + \lambda_2 v_2$$。用同一组权重对顶点的属性做线性插值，就得到这个像素对应的三维位置、法线和 UV。这一步通常用可微的光栅化库完成（nvdiffrast、PyTorch3D），一次可以输出很多张“属性图”：
 
 - **深度图**：每个像素到相机的距离，第 1 代方法用它做 ControlNet 的条件；
 - **法线图**：每个像素的表面法线；
 - **位置图**：每个像素对应的三维坐标（归一化到 $$[0, 1]^3$$ 当作 RGB），也叫规范坐标图（canonical coordinate map，CCM）；
 - **UV 图**：每个像素对应的 $$(u, v)$$，用来把图像的颜色写回贴图。
 
-光栅化同时也做了**可见性**判断：每个像素只保留最近的三角形（z-buffer），被挡住的表面不会出现在图像里。
+光栅化同时也做了**可见性**判断：渲染时维护一张与屏幕同尺寸的**深度缓冲（z-buffer）**，记录每个像素当前看到的最小深度，只有更近的三角形才会覆盖已有像素，因此被挡住的背面或内部表面不会出现在图像里。
 
 ### 3.3 反投影：从图像写回贴图
 
@@ -168,6 +168,13 @@ T(t) = \frac{\sum_{k} w_k(t)\, I_k(\pi_k(p_t))}{\sum_k w_k(t)}, \qquad w_k(t) = 
 $$
 
 $$\mathbf n_t^\top \mathbf d_k$$ 是表面法线和视线方向夹角的余弦。为什么按它加权？表面正对相机时，一个像素覆盖的表面面积最小，图像对这块表面的“采样”最密、最清晰；表面越倾斜，一个像素覆盖的面积越大（和余弦成反比），在掠射角下，一个像素可能横跨好几个 texel，颜色被平均得很模糊。所以越正对的视角越可信。
+
+<details class="callout" markdown="1">
+<summary>几何直觉：为什么采样清晰度和余弦成正比？</summary>
+
+设表面上一小块面积为 $$dA_{\text{surf}}$$，其法线 $$\mathbf n_t$$ 与视线 $$\mathbf d_k$$ 的夹角为 $$\theta$$（$$\cos\theta = \mathbf n_t^\top \mathbf d_k$$）。在正交投影下，这块表面在像平面上的投影面积是 $$dA_{\text{img}} = dA_{\text{surf}} \cos\theta$$。反过来看，像平面上 **1 个像素** 对应的真实表面面积为 $$dA_{\text{surf}} / dA_{\text{img}} = 1 / \cos\theta$$：当 $$\theta = 60^\circ$$（$$\cos\theta = 0.5$$）时，1 个像素已经摊到 2 倍大的表面；当 $$\theta = 84^\circ$$（$$\cos\theta \approx 0.1$$）时，1 个像素横跨 10 倍的表面面积，高频纹理会被像素盒式滤波彻底抹平。因此按 $$(\cos\theta)^\alpha$$ 加权，本质上是按该视角在此处的有效空间采样密度加权。
+
+</details>
 
 指数 $$\alpha$$ 控制“偏向正对视角”的程度：
 
@@ -318,7 +325,7 @@ latent 贴图解码出的图像质量不好（SD 的 VAE 是为正常图像训�
 1. **多视角注意力**：让各视角的 token 互相注意，保证一致。它和第 2 代 SyncMVD 的自注意力复用是同一个思路，但这里的参数是训练出来的。
 2. **参考图注意力**：把参考图的特征注入到每个视角，让生成的颜色和参考图一致（图生贴图）。做法类似 IP-Adapter 和“reference-net”：参考图过一遍 U-Net（时间步设为 0，即不加噪），在每个自注意力之前把特征存下来，生成分支的注意力额外看这些特征。
 3. **几何条件**：不依赖视角的法线图和位置图（第 3.6 节），经过一个编码器后加到 U-Net 里，或者过 VAE 后和噪声 latent 在通道上拼接。
-4. **相机信息**：告诉模型每张图是从哪个方向看的，用可学习的视角 embedding，或者每个像素一条射线的 raymap。
+4. **相机信息**：告诉模型每张图是从哪个方向看的，用可学习的视角 embedding，或者每个像素一条射线的 **raymap**（为每个像素记录相机光心 $$\mathbf o$$ 与单位射线方向 $$\mathbf d$$，常见写法是 6 通道的 Plücker 坐标 $$(\mathbf d,\ \mathbf o \times \mathbf d)$$，直接把相机内、外参编码成和图像同尺寸的特征图）。
 
 ### 7.2 MV-Adapter
 
@@ -368,9 +375,9 @@ $$
 
 Hunyuan3D 2.0 的贴图模块 [[7]](#ref-7) 是一个完整的工程管线，分三段：预处理、多视角生成、烘焙。
 
-**预处理：去光照（见[PBR 篇第 4.1 节](/deep-learning/3dgen-pbr/#41-分解是病态的)）。** 用户给的参考图带着光照（阴影、高光）。Hunyuan3D-Paint 先用一个图像到图像的“去光照”模型把它转成均匀白光下的样子。这个模型的训练数据是成对渲染的：同一个三维资产，一次在随机的 HDRI 环境光下渲染，一次在均匀白光下渲染。多视角生成模型也只用白光下的渲染图训练 [[7]](#ref-7)。这样整个管线生成的贴图接近物体本身的颜色。
+**预处理：去光照（见[PBR 篇第 4.1 节](/deep-learning/3dgen-pbr/#41-分解是病态的)）。** 用户给的参考图带着光照（阴影、高光）。Hunyuan3D-Paint 先用一个图像到图像的“去光照”模型把它转成均匀白光下的样子。这个模型的训练数据是成对渲染的：同一个三维资产，一次在随机的 **HDRI 环境光**（高动态范围全景环境贴图，用来模拟真实世界来自四面八方的复杂光照）下渲染，一次在均匀白光下渲染。多视角生成模型也只用白光下的渲染图训练 [[7]](#ref-7)。这样整个管线生成的贴图接近物体本身的颜色。
 
-**多视角生成：多任务注意力。** 基础模型是 SD2.1（从 zero terminal SNR 的 v-prediction 版本初始化）。参考图走一个单独的分支：用**冻结的原始 SD2.1 权重**，时间步为 0，在每个自注意力之前缓存特征。生成分支的注意力是三项之和：
+**多视角生成：多任务注意力。** 基础模型是 SD2.1（从 zero terminal SNR 的 $$v$$-prediction 版本初始化，两者原理分别见 [SD 篇第 5.2 节](/deep-learning/stable-diffusion/#52-推理scheduler-决定怎么走下一步)和 [DDPM 篇第 11 节](/deep-learning/ddpm-from-scratch/#11-网络到底该预测什么εx-还是-v)）。参考图走一个单独的分支：用**冻结的原始 SD2.1 权重**，时间步为 0，在每个自注意力之前缓存特征。生成分支的注意力是三项之和：
 
 <span id="eq-3"></span>
 
@@ -410,7 +417,7 @@ $$Z_{\text{SA}}$$ 是原来的自注意力，第二项看参考图的特征，�
 | TexPainter | 2.483 | 28.83 | 0.8789 | 0.0062 |
 | Hunyuan3D-Paint | 2.318 | 26.44 | 0.8893 | 0.0059 |
 
-CMMD 是用 CLIP 特征算的分布距离（和 FID 类似，但对样本数更稳健）。各项指标都是 Hunyuan3D-Paint 最好，但差距不大；不同论文的评测设置不同（数据、视角、是否带光照），表间的数字不能直接比较。
+CMMD 是用 CLIP 特征算的分布距离（和 [评测指标篇第 6 节](/deep-learning/metrics/#6-kid)的 KID 同属 MMD 距离，对样本数比 FID 更稳健）。各项指标都是 Hunyuan3D-Paint 最好，但差距不大；不同论文的评测设置不同（数据、视角、是否带光照），表间的数字不能直接比较。
 
 ### 7.4 RomanTex（简要）
 
@@ -472,6 +479,16 @@ def bake(views, P, N, alpha):
         wsum += w
     return acc / np.maximum(wsum, 1e-12)[..., None], wsum > 0           # 贴图，覆盖掩码
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 4–6 行（反投影与余弦）**：把每个 texel 对应的三维表面点 `P` 投影到当前视角的像素坐标 `(px, py)` 与深度 `z`，并计算表面法线 `N` 与视线方向 `d` 的点积 `cos`。
+- **第 7 行（三重可见性判定）**：`cos > 0.05` 剔除背面和极度掠射的表面；`z >= zbuf[ix, iy] - 0.03` 检查该点没有被更靠前的表面挡住（留 `0.03` 深度容差，避免离散采样误差导致表面把自己误判为被遮挡）；`mask[ix, iy]` 确保落在物体前景内。
+- **第 8–10 行（加权累积）**：可见 texel 按式 (1) 计算权重 `cos ** alpha`，把该视角对应像素颜色加权累加到 `acc`，同时累加权重和 `wsum`。
+- **第 11 行（归一化与掩码）**：用 `np.maximum(wsum, 1e-12)` 防止全不可见 texel 除以 0，并返回布尔覆盖掩码 `wsum > 0` 供后续补洞步骤使用。
+
+</details>
 
 完整代码在 `code/3dgen/texture_bake.py`（`check` 做一致性检查，`run` 生成结果，`texture_bake_figs.py` 画图）。
 
