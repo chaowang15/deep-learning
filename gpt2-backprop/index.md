@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 13:30:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-07 14:35:00 -0800
 tags: [Transformer, GPT, LLM]
 keywords: >-
   GPT-2, llm.c, backpropagation, manual backward pass, vector-Jacobian product, VJP, softmax Jacobian, cross-entropy backward, GELU backward, LayerNorm backward, causal self-attention backward, residual stream gradient, embedding scatter-add, weight tying gradient, gradient check, NumPy.
@@ -180,19 +180,26 @@ $$
 **先推 softmax 的雅可比。** softmax 的每个输出都依赖所有输入（分母里有所有 $$z_j$$），所以它不是逐元素运算。对 $$p_i = e^{z_i}/S$$（$$S = \sum_k e^{z_k}$$）用商的求导法则：
 
 $$
+\begin{aligned}
 \frac{\partial p_i}{\partial z_j}
-= \frac{\mathbb{1}[i=j]\,e^{z_i}S - e^{z_i}e^{z_j}}{S^2}
-= p_i\big(\mathbb{1}[i=j] - p_j\big)
+&= \frac{\mathbb{1}[i=j]\,e^{z_i}S - e^{z_i}e^{z_j}}{S^2} \\
+&= p_i\big(\mathbb{1}[i=j] - p_j\big).
+\end{aligned}
 $$
 
-因此给定上游梯度 $$\bar p$$，
+因此给定上游梯度 $$\bar p$$，按链式法则对所有输出 $$i$$ 求和：
 
 <span id="eq-2"></span>
 
 $$
-\bar z_j = \sum_i \bar p_i\,\frac{\partial p_i}{\partial z_j}
-= p_j\Big(\bar p_j - \sum_i \bar p_i\,p_i\Big)
+\begin{aligned}
+\bar z_j
+&= \sum_i \bar p_i\,\frac{\partial p_i}{\partial z_j}
+= \sum_i \bar p_i\,p_i\big(\mathbb{1}[i=j] - p_j\big) \\
+&= \bar p_j\,p_j - p_j\sum_i \bar p_i\,p_i
+= p_j\Big(\bar p_j - \sum_i \bar p_i\,p_i\Big).
 \tag{2}
+\end{aligned}
 $$
 
 即“每个元素的梯度减去它们按 $$p$$ 加权的平均，再乘以 $$p$$”。[第 7 节](#7-因果自注意力)的注意力会直接用到这个公式。
@@ -296,12 +303,24 @@ $$
 于是，对 $$\hat x_i = (x_i - \mu)\,r$$ 用乘积法则：
 
 $$
+\begin{aligned}
 \frac{\partial\hat x_i}{\partial x_j}
-= r\Big(\mathbb{1}[i=j] - \frac1d\Big) - (x_i-\mu)\frac{r^3(x_j-\mu)}{d}
-= r\Big(\mathbb{1}[i=j] - \frac1d - \frac{\hat x_i\hat x_j}{d}\Big)
+&= r\Big(\mathbb{1}[i=j] - \frac1d\Big) - (x_i-\mu)\frac{r^3(x_j-\mu)}{d} \\
+&= r\Big(\mathbb{1}[i=j] - \frac1d - \frac{\hat x_i\hat x_j}{d}\Big).
+\end{aligned}
 $$
 
-三项分别对应直接路径、均值路径和方差路径。最后 $$\bar x_j = \sum_i g_i\,\partial\hat x_i/\partial x_j$$，把求和写成平均值：
+三项分别对应直接路径、均值路径和方差路径。最后按 $$\bar x_j = \sum_i g_i\,\partial\hat x_i/\partial x_j$$ 逐项求和并把 $$\frac{1}{d}\sum_i$$ 写成平均值：
+
+$$
+\begin{aligned}
+\bar x_j
+&= \sum_i g_i\,r\Big(\mathbb{1}[i=j] - \frac1d - \frac{\hat x_i\hat x_j}{d}\Big) \\
+&= r\Big(g_j - \frac1d\sum_i g_i - \hat x_j\cdot\frac1d\sum_i g_i\hat x_i\Big).
+\end{aligned}
+$$
+
+写成向量形式即：
 
 <span id="eq-5"></span>
 
@@ -388,7 +407,16 @@ def attention_backward(dy, cache):
     return np.concatenate([merge(dq), merge(dk), merge(dv)], axis=-1)   # split 的反向
 ```
 
-**缓存的大小。** 反向需要整个概率矩阵 $$P$$，形状 $$[B, h, T, T]$$，随序列长度平方增长。GPT-2 124M 在 $$B = 8$$、$$T = 1024$$ 时，每层的 $$P$$ 有 $$8 \times 12 \times 1024^2 \approx 10^8$$ 个数，fp32 是 400 MB，12 层就是 4.8 GB。FlashAttention 不存 $$P$$，只存每一行 softmax 的归一化常数，反向时分块重新算出 $$P$$，用多一点计算换掉了这块显存。
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 4–7 行（前向拆头）**：`np.split(qkv, 3, axis=-1)` 拆出 $$Q, K, V$$，再 `reshape + transpose` 到 `[B, h, T, hd]`，以便对所有头批量做矩阵乘法。
+- **第 9–12 行（因果掩码与缓存）**：上三角位置填 `-np.inf` 让未来位置概率严格为 0；返回缓存 `(q, k, v, p, scale)`，其中 `p` 占 $$O(BhT^2)$$ 显存，是训练激活值的大头。
+- **第 17–25 行（反向顺序）**：严格按前向逆序展开：先拆头还原 `dy`，由 `Y = PV` 算 `dp`、`dv`，再按式 (2) 逐行过 softmax 反向得 `ds`，乘回 `scale` 后由 `QK^T` 算 `dq`、`dk`，最后合并各头并 `concatenate` 还原为 `dqkv`。
+
+</details>
+
+**缓存的大小。** 反向需要整个概率矩阵 $$P$$，形状 $$[B, h, T, T]$$，随序列长度平方增长。GPT-2 124M 在 $$B = 8$$、$$T = 1024$$ 时，每层的 $$P$$ 有 $$8 \times 12 \times 1024^2 \approx 10^8$$ 个数，fp32 是 400 MB，12 层就是 4.8 GB。FlashAttention（见[高效推理第 4 节](/deep-learning/efficient-inference/#4-flashattention)）不存 $$P$$，只存每一行 softmax 的归一化常数，反向时分块重新算出 $$P$$，用多一点计算换掉了这块显存。
 
 ## 8. 残差和 embedding：梯度的分叉与汇合
 
@@ -478,6 +506,15 @@ def gpt_forward_backward(P, idx, targets, n_layer, n_head):
     G["transformer.wpe.weight"][:T] += dx.sum(0)
     return loss, G
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 20–36 行（前向与缓存栈）**：每个 Transformer block 依次保存 8 份中间缓存 `(c1..c8)` 压入 `caches`，最终 LayerNorm 输出 `xf` 乘以权重共享的 `W_E.T` 得到 logits。
+- **第 41–45 行（输出层梯度）**：先由 `cross_entropy_backward` 得 `dlogits`，把来自输出层的**第一份** `W_E` 梯度累加到 `G["transformer.wte.weight"]`，并把梯度传回 `ln_f`。
+- **第 46–61 行（倒序反向与残差汇合）**：倒序弹出每层缓存，两个残差分支都写成 `dx = dx + ...` 保证直连梯度不丢失；离开第 0 层后，用 `np.add.at` 把来自 embedding 查表的**第二份** `W_E` 梯度累加进同一个张量，完成权重共享的梯度汇合。
+
+</details>
 
 **检查方法。** 用 float64，在同一组输入和随机的上游梯度下，比较手写梯度和 autograd 的结果，报告最大相对误差 $$\max\lvert a-b\rvert \,/\, \max\lvert b\rvert$$。float64 的舍入误差约为 $$10^{-16}$$，两边的运算顺序不同，误差在 $$10^{-15}$$ 以内就说明公式完全正确；公式错了，误差会在 $$10^{-2}$$ 以上。另外对 LayerNorm 和注意力再做一次有限差分（[神经网络基础第 5.1 节](/deep-learning/nn-basics/#51-计算图和链式法则)），它不依赖 PyTorch，误差约 $$10^{-10}$$ 是有限差分本身的精度。PyTorch 的初始化把偏置和 LayerNorm 的 $$\beta$$ 设成 0、$$\gamma$$ 设成 1，为了让检查也覆盖这些参数，先给它们加上随机扰动。
 

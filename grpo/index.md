@@ -1,5 +1,6 @@
 ---
 date: 2026-11-29 12:40:00 -0800
+updated: 2026-12-07 14:35:00 -0800
 tags: [GRPO, Reinforcement Learning, LLM]
 keywords: >-
   reinforcement learning, policy gradient, REINFORCE, log-derivative trick, baseline, advantage, PPO, clipped surrogate objective, importance ratio, value model, critic, GAE, GRPO, group relative policy optimization, DeepSeekMath, DeepSeek-R1, R1-Zero, reasoning model, chain of thought, long CoT, RLVR, verifiable reward, rule-based reward, outcome reward, process reward, KL penalty, k3 estimator, Dr. GRPO, DAPO, clip-higher, dynamic sampling, token-level loss, length bias, entropy collapse, reward hacking, distillation, TRL GRPOTrainer, PyTorch.
@@ -161,7 +162,12 @@ $$
 对固定的 $$x$$，期望是对所有可能回答的加权和，$$\theta$$ 只出现在权重 $$\pi_\theta(y)$$ 里：
 
 $$
-\nabla_\theta J = \nabla_\theta \sum_y \pi_\theta(y)\, r(y) = \sum_y r(y)\,\nabla_\theta \pi_\theta(y) = \sum_y \pi_\theta(y)\, r(y)\,\nabla_\theta \log\pi_\theta(y)
+\begin{aligned}
+\nabla_\theta J
+&= \nabla_\theta \sum_y \pi_\theta(y)\, r(y) \\
+&= \sum_y r(y)\,\nabla_\theta \pi_\theta(y) \\
+&= \sum_y \pi_\theta(y)\, r(y)\,\nabla_\theta \log\pi_\theta(y).
+\end{aligned}
 $$
 
 最后一步用了 $$\nabla \pi = \pi\,\nabla\log\pi$$，它就是对数求导的链式法则 $$\nabla\log\pi = \nabla\pi / \pi$$ 两边乘以 $$\pi$$。这样改写的目的，是把“对概率求导”变回“按概率加权求和”的形式，也就是一个期望。右边又是一个对 $$\pi_\theta$$ 的期望，可以用采样估计：
@@ -182,7 +188,13 @@ $$
 减去一个不依赖于 $$y$$ 的**基线** $$b(x)$$，梯度的期望不变：
 
 $$
-\mathbb{E}_{y\sim\pi_\theta}\big[b\,\nabla_\theta\log\pi_\theta(y)\big] = b\sum_y \nabla_\theta\pi_\theta(y) = b\,\nabla_\theta \sum_y \pi_\theta(y) = b\,\nabla_\theta 1 = 0
+\begin{aligned}
+\mathbb{E}_{y\sim\pi_\theta}\big[b\,\nabla_\theta\log\pi_\theta(y)\big]
+&= b\sum_y \pi_\theta(y)\,\nabla_\theta\log\pi_\theta(y) \\
+&= b\sum_y \nabla_\theta\pi_\theta(y)
+= b\,\nabla_\theta \sum_y \pi_\theta(y)
+= b\,\nabla_\theta 1 = 0.
+\end{aligned}
 $$
 
 于是
@@ -223,7 +235,15 @@ $$
 \mathbb{E}_{y \sim \pi_{\theta_{\text{old}}}}\big[\rho\,A\big], \qquad \rho = \frac{\pi_\theta(y)}{\pi_{\theta_{\text{old}}}(y)}
 $$
 
-在 $$\theta = \theta_{\text{old}}$$ 处，它的梯度正好是[式 (3)](#eq-3)。但 $$\rho$$ 离 1 太远时，估计的方差会很大，策略可能一步走太远。PPO 把比率限制在 $$[1-\varepsilon, 1+\varepsilon]$$ 里：
+对 $$\theta$$ 求导并在 $$\theta = \theta_{\text{old}}$$ 处取值（注意分母 $$\pi_{\theta_{\text{old}}}$$ 是常数）：
+
+$$
+\left.\nabla_\theta\left(\frac{\pi_\theta(y)}{\pi_{\theta_{\text{old}}}(y)}\,A\right)\right|_{\theta = \theta_{\text{old}}}
+= \frac{\nabla_\theta \pi_\theta(y)}{\pi_\theta(y)}\,A
+= A\,\nabla_\theta\log\pi_\theta(y),
+$$
+
+所以它在 $$\theta = \theta_{\text{old}}$$ 处的梯度正好回到[式 (3)](#eq-3)。但 $$\rho$$ 离 1 太远时，估计的方差会很大，策略可能一步走太远。PPO 把比率限制在 $$[1-\varepsilon, 1+\varepsilon]$$ 里：
 
 <span id="eq-4"></span>
 
@@ -238,6 +258,21 @@ $$
 |---|---|---|
 | $$A > 0$$（好的回答） | 增大 | $$\rho > 1+\varepsilon$$ 后目标不再增加，梯度为 0 |
 | $$A < 0$$（差的回答） | 减小 | $$\rho < 1-\varepsilon$$ 后目标不再增加，梯度为 0 |
+
+<details class="callout" markdown="1">
+<summary>数值直觉：为什么必须同时取 min 和 clip？</summary>
+
+取 $$\varepsilon = 0.2$$（裁剪区间 $$[0.8, 1.2]$$）：
+- **好回答 $$A = 1$$**：
+  - 往好方向冲过头（$$\rho = 1.5$$）：$$\min(1.5, 1.2) = 1.2$$，落到常数平台上，梯度为 0（不再继续猛推）；
+  - 往坏方向退步（$$\rho = 0.5$$）：$$\min(0.5, 0.8) = 0.5$$，**不裁剪**，梯度照常把它拉回来。
+- **差回答 $$A = -1$$**：
+  - 往好方向（压低概率）压过头（$$\rho = 0.5$$）：$$\min(-0.5, -0.8) = -0.8$$，落到常数平台上，梯度为 0；
+  - 往坏方向（差回答概率反而涨了，$$\rho = 1.5$$）：$$\min(-1.5, -1.2) = -1.5$$，**不裁剪**，梯度照常把它压下去。
+
+也就是说，`min` 永远只截断“已经占够便宜”的那一侧，对“走反了”的那一侧永远保留真实惩罚梯度。
+
+</details>
 
 取 min 保证裁剪只在“已经往好的方向走够了”时起作用；往坏的方向走（比如好回答的概率反而下降）时不裁剪，梯度照常把它拉回来。在 LLM 里，比率按 **token** 计算：$$\rho_t = \pi_\theta(y_t\mid\cdot)/\pi_{\theta_{\text{old}}}(y_t\mid\cdot)$$。
 
@@ -309,7 +344,7 @@ $$
 
 ### 5.3 KL 的估计
 
-$$\mathrm{KL}(\pi_\theta \Vert \pi_{\text{ref}})$$ 要对所有可能的回答求和，没法精确计算，只能用采样到的 token 估计。GRPO 用的是一个总是非负、在一定条件下无偏的估计量（常被称为 k3）：
+$$\mathrm{KL}(\pi_\theta \Vert \pi_{\text{ref}})$$（定义见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）要对所有可能的回答求和，没法精确计算，只能用采样到的 token 估计。GRPO 用的是一个总是非负、在一定条件下无偏的估计量（常被称为 k3）：
 
 <span id="eq-7"></span>
 
@@ -323,7 +358,19 @@ $$
 “无偏”有两个前提，GRPO 的实际用法都不完全满足：
 
 1. **样本要来自 $$\pi_\theta$$。** 上面的推导用了 $$y_t \sim \pi_\theta$$。GRPO 的样本来自 $$\pi_{\theta_{\text{old}}}$$，严格说要乘重要性比率 $$\rho$$ 才无偏；第一次更新时 $$\theta = \theta_{\text{old}}$$，之后两者很接近，所以实践中直接忽略。
-2. **无偏的是 KL 的值，不是 KL 的梯度。** 把 k3 直接当作损失项求导时，只对式里显式出现的 $$\pi_\theta$$ 求导，没有考虑“样本的分布也随 $$\theta$$ 变化”这一部分，所以它的梯度期望一般不等于 $$\nabla_\theta\mathrm{KL}(\pi_\theta\Vert\pi_{\text{ref}})$$（对单个 token 算一下：$$\nabla_\theta(u - \log u - 1) = (1-u)\nabla_\theta\log\pi_\theta$$，在 $$\pi_\theta$$ 下取期望得 $$-\mathbb{E}_{\pi_{\text{ref}}}[\nabla_\theta\log\pi_\theta]$$，这是反方向的 $$\mathrm{KL}(\pi_{\text{ref}}\Vert\pi_\theta)$$ 的梯度）。在 $$\pi_\theta$$ 接近 $$\pi_{\text{ref}}$$ 时两者近似相等，它仍然起到“把策略拉回参考模型”的作用。
+2. **无偏的是 KL 的值，不是 KL 的梯度。** 把 k3 直接当作损失项求导时，只对式里显式出现的 $$\pi_\theta$$ 求导，没有考虑“样本的分布也随 $$\theta$$ 变化”这一部分。利用 $$\nabla_\theta u = \nabla_\theta(\pi_{\text{ref}}/\pi_\theta) = -u\,\nabla_\theta\log\pi_\theta$$，对单个 token 求导再在 $$\pi_\theta$$ 下取期望：
+
+$$
+\begin{aligned}
+\nabla_\theta(u - \log u - 1)
+&= (-u + 1)\,\nabla_\theta\log\pi_\theta = (1 - u)\,\nabla_\theta\log\pi_\theta, \\
+\mathbb{E}_{y_t \sim \pi_\theta}\big[(1 - u)\,\nabla_\theta\log\pi_\theta\big]
+&= \underbrace{\mathbb{E}_{\pi_\theta}[\nabla_\theta\log\pi_\theta]}_{0} - \sum_{y_t}\pi_\theta \frac{\pi_{\text{ref}}}{\pi_\theta}\nabla_\theta\log\pi_\theta \\
+&= -\mathbb{E}_{y_t \sim \pi_{\text{ref}}}\big[\nabla_\theta\log\pi_\theta\big].
+\end{aligned}
+$$
+
+这恰好是**反方向**的 $$\mathrm{KL}(\pi_{\text{ref}} \Vert \pi_\theta)$$ 的梯度（而不是 $$\nabla_\theta\mathrm{KL}(\pi_\theta \Vert \pi_{\text{ref}})$$）。在 $$\pi_\theta$$ 接近 $$\pi_{\text{ref}}$$ 时两者近似相等，它仍然起到“把策略拉回参考模型”的作用。
 
 所以更准确的说法是：k3 是一个非负、低方差的 KL 惩罚项，在策略变化不大时近似 KL 散度。
 
@@ -479,6 +526,15 @@ def grpo_loss(logp, old_logp, ref_logp, adv, mask, clip=0.2, beta=0.04, agg="seq
     return loss, stats
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 5–7 行**：对数概率相减再取 `exp` 得到逐 token 重要性比率 $$\rho_{i,t} = \pi_\theta / \pi_{\theta_{\text{old}}}$$（比直接做概率除法数值稳定得多）；`adv.unsqueeze(1)` 把整条回答的优势广播到该回答的每个 token，再按式 (4) 计算裁剪代理目标 `surr`。
+- **第 8–10 行**：用 `d = ref_logp - logp` 计算 `exp(d) - d - 1` 即式 (7) 的 k3 非负 KL 估计量；总目标最大化 `surr - beta * kl`，因此损失取负号并乘以 `mask` 屏蔽 prompt 与 padding。
+- **第 11–14 行**：`agg == "seq"` 先对每条回答内求平均（`mask.sum(1)`），再对所有回答求平均（GRPO 原论文写法）；`agg == "token"` 直接对全批所有有效回答 token 求平均（DAPO / Dr. GRPO 用来消除长度偏差）。
+
+</details>
+
 | 公式 | 代码 |
 |---|---|
 | $$\rho_{i,t}$$ | `ratio = exp(logp - old_logp)` |
@@ -524,6 +580,15 @@ def train_grpo(model, ref, sample_tasks, steps=100, P=32, G=8, lr=1e-5, beta=0.0
             opt.step()
         ...   # 记录：平均奖励、全对 / 全错的组所占比例、KL、裁剪比例、回答长度、测试答对率
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 12–16 行（在线采样与组内优势）**：每个外层 `step` 抽取 `P` 道题，用当前策略各采样 `G` 个回答并打分，按组算出相对优势 `adv`。
+- **第 18–21 行（冻结旧策略与参考对数概率）**：在 `no_grad()` + `eval()` 下算一次采样时的对数概率 `old`（$$\pi_{\theta_{\text{old}}}$$）和参考模型 `refl`（$$\pi_{\text{ref}}$$），防止 dropout 引入随机噪声。
+- **第 23–30 行（多小批更新）**：把这批采样打乱后切成 `n_minibatch` 份依次更新：第 1 份更新时 $$\theta = \theta_{\text{old}}$$（$$\rho \equiv 1$$），从第 2 份开始参数已发生变化，重要性比率与 PPO 裁剪真正开始工作。
+
+</details>
 
 训练时要看的指标：
 

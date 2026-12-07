@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 03:14:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-07 14:35:00 -0800
 tags: [DPO, Fine-tuning, LLM]
 keywords: >-
   post-training, supervised fine-tuning, SFT, instruction tuning, chat template, special tokens, loss masking, ignore_index, padding, EOS, preference data, chosen, rejected, Bradley-Terry, RLHF, KL regularization, direct preference optimization, DPO, implicit reward, reference model, beta, rejection sampling fine-tuning, RFT, on-policy, iterative DPO, IPO, KTO, SimPO, ORPO, length bias, likelihood displacement, TRL, PyTorch.
@@ -510,7 +510,7 @@ $$
 
 第一项让回答的奖励高，第二项让策略不要离参考模型（SFT 模型）太远。RLHF 用 PPO 这类策略梯度方法直接优化这个目标，KL 项在实现里怎样逐 token 地估计和加进损失，见 [GRPO 篇第 4、5 节](/deep-learning/grpo/#4-ppo)；本文只用它的形式推出 DPO。没有第二项，策略会找到奖励模型的漏洞，生成奖励很高但实际很差的文本（reward hacking），也会失去多样性，只输出一个回答。$$\beta$$ 越大，约束越强。
 
-奖励模型用 **Bradley–Terry 模型**训练：假设“$$y_w$$ 比 $$y_l$$ 好”的概率是两者奖励之差的 sigmoid，
+奖励模型用 **Bradley–Terry 模型**训练：它用两个回答的奖励分差经 sigmoid 映射来建模“$$y_w$$ 比 $$y_l$$ 更好”的胜率——分差为 0 时胜率恰好是 0.5，分差越大胜率越接近 1；并且它只依赖**差值**，给所有奖励同时加上一个与回答无关的常数 $$C(x)$$ 完全不改变偏好概率（后面推导 DPO 时，难以计算的归一化常数 $$\beta\log Z(x)$$ 正是靠这个平移不变性被消掉的）：
 
 <span id="eq-3"></span>
 
@@ -547,7 +547,18 @@ $$
 \tag{4}
 $$
 
-分母写成 $$Z\,\pi^*(y)$$，对数拆成两项，$$\log Z$$ 那一项乘以 $$\sum_y \pi(y) = 1$$，上式等于 $$-\beta\,\mathrm{KL}(\pi\,\Vert\,\pi^*) + \beta\log Z$$。$$Z$$ 和 $$\pi$$ 无关，KL 散度非负、当且仅当两个分布相同时为 0，所以**目标在 $$\pi = \pi^*$$ 时取最大值**。
+把分母改写成 $$Z\,\pi^*(y)$$ 并把 $$\log Z$$ 拆出来（利用 $$\sum_y \pi(y) = 1$$）：
+
+$$
+\begin{aligned}
+-\beta\sum_y \pi(y)\log\frac{\pi(y)}{Z\,\pi^*(y)}
+&= -\beta\sum_y \pi(y)\Big[\log\frac{\pi(y)}{\pi^*(y)} - \log Z\Big] \\
+&= -\beta\sum_y \pi(y)\log\frac{\pi(y)}{\pi^*(y)} + \beta\log Z\sum_y \pi(y) \\
+&= -\beta\,\mathrm{KL}(\pi\,\Vert\,\pi^*) + \beta\log Z.
+\end{aligned}
+$$
+
+$$Z$$ 和 $$\pi$$ 无关，而 KL 散度非负、当且仅当两个分布相同时为 0（见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)），所以**目标在 $$\pi = \pi^*$$ 时取最大值**。
 
 [式 (4)](#eq-4) 很直观：最优策略就是参考模型按奖励重新加权，奖励高的回答概率乘以 $$e^{r/\beta}$$。$$\beta$$ 越小，加权越极端；$$\beta \to \infty$$ 时 $$\pi^* = \pi_{\text{ref}}$$。
 
@@ -597,13 +608,17 @@ DPO 训练时，对每个提示 $$x$$ 有一个好回答 $$y_w$$（chosen）和�
 
 ### 7.4 梯度在做什么
 
-对[式 (6)](#eq-6) 求梯度。要用到一个 sigmoid 的性质：$$\frac{d}{dz}\log\sigma(z) = \frac{\sigma(z)(1-\sigma(z))}{\sigma(z)} = 1 - \sigma(z) = \sigma(-z)$$。于是：
+对[式 (6)](#eq-6) 求梯度。要用到 sigmoid 的导数性质 $$\frac{d}{dz}\log\sigma(z) = \frac{\sigma(z)(1-\sigma(z))}{\sigma(z)} = 1 - \sigma(z) = \sigma(-z)$$，以及参考模型 $$\pi_{\text{ref}}$$ 冻结（梯度为 0），因此 $$\nabla_\theta \hat r_\theta(x, y) = \beta\,\nabla_\theta\log\pi_\theta(y \mid x)$$。由链式法则：
 
 <span id="eq-7"></span>
 
 $$
-\nabla_\theta\mathcal{L}_{\text{DPO}} = -\beta\,\mathbb{E}\Big[\underbrace{\sigma\big(\hat r_\theta(x, y_l) - \hat r_\theta(x, y_w)\big)}_{\text{排错时权重大}}\big(\underbrace{\nabla_\theta\log\pi_\theta(y_w \mid x)}_{\text{提高 }y_w} - \underbrace{\nabla_\theta\log\pi_\theta(y_l \mid x)}_{\text{降低 }y_l}\big)\Big]
+\begin{aligned}
+\nabla_\theta\mathcal{L}_{\text{DPO}}
+&= -\,\mathbb{E}\Big[\sigma\big(-(\hat r_\theta(x, y_w) - \hat r_\theta(x, y_l))\big)\,\nabla_\theta\big(\hat r_\theta(x, y_w) - \hat r_\theta(x, y_l)\big)\Big] \\
+&= -\beta\,\mathbb{E}\Big[\underbrace{\sigma\big(\hat r_\theta(x, y_l) - \hat r_\theta(x, y_w)\big)}_{\text{排错时权重大}}\big(\underbrace{\nabla_\theta\log\pi_\theta(y_w \mid x)}_{\text{提高 }y_w} - \underbrace{\nabla_\theta\log\pi_\theta(y_l \mid x)}_{\text{降低 }y_l}\big)\Big].
 \tag{7}
+\end{aligned}
 $$
 
 每个偏好对做两件事：提高 chosen 的对数概率，降低 rejected 的对数概率，两者幅度相同。前面的权重 $$\sigma(\hat r_l - \hat r_w)$$ 在模型已经把这一对排对（$$\hat r_w \gg \hat r_l$$）时接近 0，排错时接近 1。所以 DPO 自动把力气花在模型还没学会的偏好对上；排对之后这一对的梯度逐渐消失，但不会完全为零，这就是[第 8.1 节的最小例子](#81-最小例子三选一的-dpo)里策略一直走向极端的原因。
@@ -750,6 +765,15 @@ def train_dpo(model, enc, ref_w, ref_l, beta=0.1, steps=120, B=32, lr=5e-5, seed
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2–10 行（`ref_logprobs`）**：参考模型冻结且处于 `eval()` 模式，训练开始前一次性算完所有 chosen / rejected 的序列对数概率并缓存，训练循环里不再重复跑参考模型前向。
+- **第 25–28 行（拼批前向）**：把一个 batch 的 `B` 条 chosen 和 `B` 条 rejected 拼成长为 `2B` 的批次一次送进 `seq_logprob`，再切片 `lp[:B]`、`lp[B:]` 传给 `dpo_loss`。
+- **第 29–31 行（可选 SFT 正则）**：`alpha > 0` 时对 chosen 分支额外加上逐 token 平均负对数似然 `-(lp[:B] / n_w).mean()`，防止 chosen 的对数概率随训练一起下滑。
+
+</details>
 
 > **易错点**
 >
