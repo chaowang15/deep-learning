@@ -1,5 +1,6 @@
 ---
 date: 2026-11-28 11:50:00 -0800
+updated: 2026-12-07 14:25:00 -0800
 tags: [Diffusion, Score SDE, Sampling]
 keywords: >-
   score function, score matching, denoising score matching, Tweedie, Langevin dynamics, NCSN, annealed Langevin, SDE, VP SDE, VE SDE, reverse-time SDE, probability flow ODE, Fokker-Planck, predictor-corrector, likelihood, Hutchinson, EDM, DDPM, DDIM, Flow Matching, PyTorch.
@@ -236,9 +237,13 @@ $$
 而这个条件期望恰好就是 $$\nabla_{\tilde x}\log p_\sigma(\tilde x)$$：
 
 $$
-\nabla \log p_\sigma(\tilde x) = \frac{\nabla p_\sigma(\tilde x)}{p_\sigma(\tilde x)}
-= \frac{\int p(x)\,\mathcal{N}(\tilde x; x, \sigma^2 I)\,\nabla_{\tilde x}\log\mathcal{N}(\tilde x; x, \sigma^2 I)\,dx}{p_\sigma(\tilde x)}
-= \mathbb{E}\big[\nabla_{\tilde x}\log\mathcal{N}(\tilde x; x, \sigma^2 I)\ \big|\ \tilde x\big]
+\begin{aligned}
+\nabla_{\tilde x} \log p_\sigma(\tilde x)
+&= \frac{\nabla_{\tilde x} p_\sigma(\tilde x)}{p_\sigma(\tilde x)} \\
+&= \frac{\int p(x)\,\nabla_{\tilde x}\mathcal{N}(\tilde x; x, \sigma^2 I)\,dx}{p_\sigma(\tilde x)} \\
+&= \frac{\int p(x)\,\mathcal{N}(\tilde x; x, \sigma^2 I)\,\nabla_{\tilde x}\log\mathcal{N}(\tilde x; x, \sigma^2 I)\,dx}{p_\sigma(\tilde x)} \\
+&= \mathbb{E}\big[\nabla_{\tilde x}\log\mathcal{N}(\tilde x; x, \sigma^2 I)\ \big|\ \tilde x\big].
+\end{aligned}
 $$
 
 中间一步用了 $$\nabla \mathcal{N} = \mathcal{N}\,\nabla \log \mathcal{N}$$，最后一步是贝叶斯公式：$$p(x)\mathcal{N}(\tilde x; x, \sigma^2 I)/p_\sigma(\tilde x) = p(x \mid \tilde x)$$。所以[式 (2)](#eq-2) 和“直接回归边缘 score”的梯度相同，只差一个与 $$\theta$$ 无关的常数。
@@ -261,7 +266,7 @@ $$
 \tag{3}
 $$
 
-第二式称为 **Tweedie 公式**，[第 3.4 节](#34-手算一遍一个像素)手算例子的第 3 步用的就是它。它说明 score 指向“最可能的干净数据”的方向，步长是 $$\sigma_t^2$$。
+第二式称为 **Tweedie 公式**（完整推导见[数学基础第 10.4 节](/deep-learning/math-foundation/#104-tweedie-公式预测噪声等价于估计-score)），[第 3.4 节](#34-手算一遍一个像素)手算例子的第 3 步用的就是它。它说明 score 指向“最可能的干净数据”的方向，步长是 $$\sigma_t^2$$。
 
 > **易错点**
 > - DSM 学到的是**带噪分布 $$p_\sigma$$ 的 score**，不是 $$p_{\text{data}}$$ 的 score。$$\sigma$$ 越小两者越接近，但 $$\sigma$$ 太小时目标 $$-\epsilon/\sigma$$ 的方差 $$1/\sigma^2$$ 会爆炸，训练很难。这是[第 4 节](#4-ncsn多个噪声级别)要用多个噪声级别的原因之一。
@@ -366,7 +371,28 @@ x_t \mid x_0 \sim \mathcal{N}(\alpha_t x_0,\ \sigma_t^2 I),\qquad
 \tag{5}
 $$
 
-也就是说，**训练时不需要真的模拟 SDE**，和 DDPM 一样直接一步加噪 $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$。反过来，给定任意一组 $$(\alpha_t, \sigma_t)$$，也能求出对应的 SDE：
+也就是说，**训练时不需要真的模拟 SDE**，和 DDPM 一样直接一步加噪 $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$。
+
+<details class="callout" markdown="1">
+<summary>推导：为什么线性 SDE 的解恰好是式 (5) 和式 (6)？</summary>
+
+把线性 SDE $$dx_t = f(t)x_t\,dt + g(t)\,dw_t$$ 两边同乘积分因子 $$\alpha_t^{-1} = \exp\big(-\int_0^t f(\tau)\,d\tau\big)$$（满足 $$\frac{d}{dt}\alpha_t^{-1} = -f(t)\alpha_t^{-1}$$），左边正好合并成全微分：
+
+$$
+d\big(\alpha_t^{-1} x_t\big) = \alpha_t^{-1} g(t)\,dw_t.
+$$
+
+从 $$0$$ 积分到 $$t$$ 并乘回 $$\alpha_t$$：
+
+$$
+x_t = \alpha_t x_0 + \alpha_t \int_0^t \frac{g(\tau)}{\alpha_\tau}\,dw_\tau.
+$$
+
+布朗运动增量互相独立，方差直接累加（Itô 等距），于是均值是 $$\alpha_t x_0$$，方差是 $$\sigma_t^2 = \alpha_t^2 \int_0^t \frac{g(\tau)^2}{\alpha_\tau^2}\,d\tau$$，即式 (5)。把 $$\sigma_t^2 / \alpha_t^2 = \int_0^t g(\tau)^2/\alpha_\tau^2\,d\tau$$ 两边对 $$t$$ 求导，立即反解出式 (6) 中的 $$g(t)^2$$。
+
+</details>
+
+反过来，给定任意一组 $$(\alpha_t, \sigma_t)$$，也能求出对应的 SDE：
 
 <span id="eq-6"></span>
 
@@ -405,7 +431,7 @@ x_{t-h} = x_t - \big[f(x_t, t) - g(t)^2\, s_\theta(x_t, t)\big]\,h + g(t)\sqrt{h
 \tag{8}
 $$
 
-和前向相比只多了一项 $$-g^2\nabla\log p_t$$：前向的扩散把分布推散，反向时 score 项把它收拢回来，而且收拢的力度正好是扩散强度 $$g^2$$ 乘以 score。**反向 SDE 里唯一不知道的量就是 score**，用网络 $$s_\theta(x, t)$$ 代替，就得到了一个生成模型。
+和前向相比只多了一项 $$-g^2\nabla\log p_t$$：直觉上，前向随机噪声不断把粒子从高密度区推向低密度区（抹平分布）；时间倒放时，除了抵消原来的漂移 $$f$$，还必须有一股额外的“收拢力”把粒子拉回高密度区，而指向密度上升最快的方向正是 score $$\nabla\log p_t$$，力度与扩散强度 $$g^2$$ 成正比。**反向 SDE 里唯一不知道的量就是 score**，用网络 $$s_\theta(x, t)$$ 代替，就得到了一个生成模型。
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 300" role="img" aria-label="前向 SDE、反向 SDE 和概率流 ODE 的轨迹">
@@ -490,16 +516,20 @@ $$
 
 ### 6.1 同样的边缘分布，确定的轨迹
 
-[Flow Matching 篇第 3.2 节](/deep-learning/flow-matching/#32-连续性方程)说过：粒子沿速度场 $$u_t$$ 运动时，分布的变化满足连续性方程 $$\partial_t p_t = -\nabla\cdot(u_t\,p_t)$$。对 SDE，相应的方程叫 **Fokker–Planck 方程**，扩散项多出一个二阶导数：
+[Flow Matching 篇第 3.2 节](/deep-learning/flow-matching/#32-连续性方程)说过：粒子沿速度场 $$u_t$$ 运动时，分布的变化满足连续性方程 $$\partial_t p_t = -\nabla\cdot(u_t\,p_t)$$。对 SDE，相应的方程叫 **Fokker–Planck 方程**，扩散项多出一个二阶导数（其中 $$\Delta p_t = \nabla\cdot(\nabla p_t) = \sum_{j=1}^d \frac{\partial^2 p_t}{\partial x_j^2}$$ 是**拉普拉斯算子**，衡量密度在该处的局部弯曲/扩散趋势）：
 
 $$
 \frac{\partial p_t}{\partial t} = -\nabla\cdot\big(f\,p_t\big) + \frac{g^2}{2}\,\Delta p_t
 $$
 
-关键的一步是把扩散项也写成“某个速度场乘以 $$p_t$$”的散度。用 $$\nabla p_t = p_t\,\nabla \log p_t$$：
+关键的一步是把扩散项也写成“某个速度场乘以 $$p_t$$”的散度。用 $$\Delta p_t = \nabla\cdot(\nabla p_t)$$ 以及 $$\nabla p_t = p_t\,\nabla \log p_t$$：
 
 $$
-\frac{g^2}{2}\,\Delta p_t = \nabla\cdot\Big(\frac{g^2}{2}\,\nabla p_t\Big) = \nabla\cdot\Big(\frac{g^2}{2}\,p_t\,\nabla\log p_t\Big)
+\begin{aligned}
+\frac{g^2}{2}\,\Delta p_t
+&= \nabla\cdot\Big(\frac{g^2}{2}\,\nabla p_t\Big) \\
+&= \nabla\cdot\Big(\frac{g^2}{2}\,p_t\,\nabla\log p_t\Big).
+\end{aligned}
 $$
 
 代回去：
@@ -599,7 +629,7 @@ $$
 
 ### 6.4 精确的似然
 
-ODE 定义的是一个可逆映射：$$x_0 \leftrightarrow x_1$$ 一一对应。这和归一化流一样，可以用换元公式计算密度。对 ODE $$dx/dt = u(x, t)$$，沿着轨迹有（瞬时换元公式）：
+ODE 定义的是一个可逆映射：$$x_0 \leftrightarrow x_1$$ 一一对应。这和归一化流一样，可以用[变量替换公式](/deep-learning/math-foundation/#6-变量替换与-jacobian)计算密度。对 ODE $$dx/dt = u(x, t)$$，沿着轨迹有（瞬时换元公式）：
 
 <span id="eq-13"></span>
 
@@ -610,9 +640,27 @@ $$
 \tag{13}
 $$
 
+<details class="callout" markdown="1">
+<summary>推导：从连续性方程一行推出瞬时换元公式</summary>
+
+沿轨迹 $$x_t$$ 对 $$\log p_t(x_t)$$ 求全导数，再代入连续性方程 $$\partial_t p_t = -\nabla\cdot(p_t u) = -u\cdot\nabla p_t - p_t(\nabla\cdot u)$$：
+
+$$
+\begin{aligned}
+\frac{d\log p_t(x_t)}{dt}
+&= \frac{1}{p_t}\left(\frac{\partial p_t}{\partial t} + \nabla p_t \cdot \frac{dx_t}{dt}\right) \\
+&= \frac{1}{p_t}\big(-u\cdot\nabla p_t - p_t(\nabla\cdot u) + \nabla p_t \cdot u\big) \\
+&= -\nabla\cdot u(x_t, t).
+\end{aligned}
+$$
+
+从 $$t = 0$$ 积分到 $$t = 1$$ 即得 $$\log p_1(x_1) - \log p_0(x_0) = -\int_0^1 \nabla\cdot u(x_t, t)\,dt$$，移项即式 (13)。
+
+</details>
+
 计算方法：从数据 $$x_0$$ 出发，把[式 (10)](#eq-10) 从 $$t = 0$$ **正向**积分到 $$t = 1$$，同时累加速度场的散度 $$\nabla\cdot u = \sum_i \partial u_i/\partial x_i$$，最后加上先验的对数密度 $$\log p_1(x_1)$$。
 
-- **散度。** $$D$$ 维时精确计算需要 $$D$$ 次反向传播**（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）**。高维数据用 **Hutchinson 估计**：$$\nabla\cdot u = \mathbb{E}_z\big[z^\top (\partial u/\partial x)\,z\big]$$，$$z$$ 取标准高斯或 Rademacher 向量，每次只需要一次向量-雅可比积（见[GPT-2 手写反向传播篇第 3 节](/deep-learning/gpt2-backprop/#3-每一层的接口前向存缓存反向收梯度)）。
+- **散度。** $$D$$ 维时精确计算需要 $$D$$ 次反向传播**（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）**。高维数据用 **Hutchinson 估计**：$$\nabla\cdot u = \mathbb{E}_z\big[z^\top (\partial u/\partial x)\,z\big]$$，其中 $$z$$ 取标准高斯或 **Rademacher 向量**（每个分量独立以各 1/2 概率取 $$\pm 1$$，满足 $$\mathbb{E}[z z^\top] = I$$），每次只需要一次向量-雅可比积（见[GPT-2 手写反向传播篇第 3 节](/deep-learning/gpt2-backprop/#3-每一层的接口前向存缓存反向收梯度)）。
 - **意义。** 扩散模型原本只能算似然的下界（DDPM 的 ELBO），概率流 ODE 让它可以算精确似然（相对于这个 ODE 定义的模型），原论文在 CIFAR-10 上得到了 2.99 bits/dim [[1]](#ref-1)。[第 9.3 节](#93-似然)在二维数据上验证了[式 (13)](#eq-13)。
 
 > **易错点**
@@ -787,6 +835,16 @@ def sample(sde, score, n, steps, method, snr=0.16):
     return x
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 5–8 行**：从先验 `sde.prior(n)` 出发，按递减网格 `1.0 -> t_eps` 遍历；`h > 0` 为正步长，因此所有向后漂移都写成 `x - drift * h`。
+- **第 9–13 行（`sde` 与 `ode`）**：反向 SDE 与概率流 ODE 的唯一代码区别就在 `g2` 前的系数（`1.0` vs `0.5`）以及是否加随机项 `sqrt(g2 * h) * z`。
+- **第 14–20 行（`heun`）**：先用起点斜率 `d1` 走到试探点 `xe`，再在终点时刻 `t2` 算一次斜率 `d2`，最后取 `(d1 + d2) / 2` 更新。
+- **第 21–31 行（`pc`）**：先走一步反向 SDE 预测器，再在 `t2` 处按信噪比 `snr` 自动缩放步长 `step` 跑一步 Langevin 校正（用 batch 平均范数避免个别极小 score 导致步长爆炸）。
+
+</details>
+
 ### 8.5 似然
 
 ```python
@@ -815,6 +873,14 @@ def ode_logp(sde, score, x, steps=400):
         acc = acc + h / 6 * (d1 + 2 * d2 + 2 * d3 + d4)
     return sde.prior_logp(x) + acc
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 5–13 行（`u_and_div`）**：在 `enable_grad()` 下对输入 `x` 打开梯度，算出概率流 ODE 速度 `u`；对二维输出的每个分量 `u[:, i]` 分别求和并求对 `x` 的梯度，取第 `i` 列即为精确对角偏导 $$\partial u_i / \partial x_i$$，累加得精确散度。
+- **第 14–25 行**：沿正向时间 `t_eps -> 1.0` 用经典的四阶 Runge–Kutta（RK4）同步积分轨迹位置 `x` 和散度累加值 `acc`，最后按式 (13) 加上先验对数密度 `prior_logp(x)`。
+
+</details>
 
 > **易错点**
 > - `sample` 和 `ode_logp` 的时间方向相反：采样从 1 走到 $$t_\epsilon$$（`x - 漂移 * h`），算似然从 $$t_\epsilon$$ 走到 1（`x + h * u`）。

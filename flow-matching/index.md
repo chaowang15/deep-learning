@@ -1,6 +1,6 @@
 ---
 date: 2026-11-27 22:49:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-07 14:15:00 -0800
 tags: [Diffusion, Flow Matching, Rectified Flow, Sampling]
 keywords: >-
   Flow Matching, Rectified Flow, Reflow, conditional flow matching, velocity field, probability path, continuity equation, ODE, Euler, Heun, DDIM, v-prediction, logit-normal, timestep shift, Stable Diffusion 3, FLUX, PyTorch.
@@ -194,7 +194,7 @@ $$
 \tag{1}
 $$
 
-它表达的是“概率质量守恒”：某处的密度变化，等于流入和流出这一点的概率之差。$$p_t u_t$$ 是概率的流量，$$\nabla\cdot$$（散度）衡量净流出。只要 $$u_t$$ 和 $$p_t$$ 满足式 (1)，就说 **$$u_t$$ 产生 $$p_t$$**。[第 4.2 节](#42-边缘速度场条件速度的条件期望)靠这个方程证明边缘速度场是正确的。
+它表达的是“概率质量守恒”：某处的密度变化，等于流入和流出这一点的概率之差。$$p_t u_t$$ 是概率通量（向量场），$$\nabla\cdot$$ 是**散度**（divergence），对向量场 $$F(x) = (F_1, \dots, F_d)$$ 定义为各分量沿各自坐标的偏导之和 $$\nabla \cdot F = \sum_{j=1}^d \frac{\partial F_j}{\partial x_j}$$，衡量该点的净流出率。只要 $$u_t$$ 和 $$p_t$$ 满足式 (1)，就说 **$$u_t$$ 产生 $$p_t$$**。[第 4.2 节](#42-边缘速度场条件速度的条件期望)靠这个方程证明边缘速度场是正确的。
 
 ### 3.3 难点在哪里
 
@@ -233,26 +233,34 @@ $$
 产生边缘路径 $$p_t$$ 的速度场是
 
 $$
-u_t(x) = \mathbb{E}\big[\, u_t(x_t \mid x_0, \epsilon) \;\big|\; x_t = x \,\big]
-= \mathbb{E}\big[\, \dot a_t x_0 + \dot s_t \epsilon \;\big|\; x_t = x \,\big]
+\begin{aligned}
+u_t(x)
+&= \mathbb{E}\big[\, u_t(x_t \mid x_0, \epsilon) \;\big|\; x_t = x \,\big] \\
+&= \mathbb{E}\big[\, \dot a_t x_0 + \dot s_t \epsilon \;\big|\; x_t = x \,\big]
 \tag{4}
+\end{aligned}
 $$
 
 即：所有恰好在时刻 $$t$$ 经过位置 $$x$$ 的条件路径，把它们的速度取平均。
 
-**证明。** 每条条件路径的速度产生它自己的条件分布，满足连续性方程：
+**证明。** 记条件变量 $$z = (x_0, \epsilon)$$。对固定的 $$z$$，确定性条件路径 $$x_t = a_t x_0 + s_t \epsilon$$ 对应的条件分布是集中在该点上的 Dirac 分布 $$p_t(x \mid z) = \delta\big(x - (a_t x_0 + s_t\epsilon)\big)$$（也可看作方差趋于 0 的高斯路径极限），它与条件速度 $$u_t(x \mid z)$$ 满足连续性方程：
 
 $$
-\frac{\partial p_t(x \mid z)}{\partial t} + \nabla\cdot\big(p_t(x \mid z)\, u_t(x \mid z)\big) = 0,\qquad z = (x_0, \epsilon)
+\frac{\partial p_t(x \mid z)}{\partial t} + \nabla\cdot\big(p_t(x \mid z)\, u_t(x \mid z)\big) = 0.
 $$
 
-对 $$z$$ 取期望，左边第一项变成 $$\partial p_t(x)/\partial t$$；第二项里，由贝叶斯公式 $$p_t(x \mid z)\,q(z) = p_t(x)\,q(z \mid x_t = x)$$：
+两边对 $$z \sim q(z)$$ 取期望，第一项变成 $$\partial_t \mathbb{E}_z[p_t(x \mid z)] = \partial_t p_t(x)$$；第二项中，由贝叶斯公式 $$p_t(x \mid z)\,q(z) = p_t(x)\,q(z \mid x_t = x)$$：
 
 $$
-\mathbb{E}_z\big[p_t(x \mid z)\, u_t(x \mid z)\big] = p_t(x)\,\mathbb{E}\big[u_t(x \mid z) \mid x_t = x\big] = p_t(x)\, u_t(x)
+\begin{aligned}
+\mathbb{E}_z\big[p_t(x \mid z)\, u_t(x \mid z)\big]
+&= \int p_t(x \mid z)\,q(z)\,u_t(x \mid z)\,dz \\
+&= p_t(x)\int q(z \mid x_t = x)\,u_t(x \mid z)\,dz \\
+&= p_t(x)\,\mathbb{E}\big[u_t(x \mid z) \mid x_t = x\big] = p_t(x)\, u_t(x).
+\end{aligned}
 $$
 
-所以 $$\partial_t p_t + \nabla\cdot(p_t u_t) = 0$$，$$u_t$$ 产生 $$p_t$$。$$\square$$
+代回即得 $$\partial_t p_t + \nabla\cdot(p_t u_t) = 0$$，所以 $$u_t$$ 产生 $$p_t$$。$$\square$$
 
 [第 7.1 节](#71-最小版本一维高斯)里的一维高斯例子用的就是式 (4)：$$x_t$$ 和 $$\epsilon - x_0$$ 是联合高斯，条件期望有闭式解。一般的数据分布没有闭式解，因为要对所有可能经过 $$x$$ 的 $$x_0$$ 求平均，而 $$x_0$$ 的分布正是我们不知道的东西。
 
@@ -279,16 +287,19 @@ $$
 \lVert v - u_c\rVert^2 = \lVert v\rVert^2 - 2\langle v, u_c\rangle + \lVert u_c\rVert^2
 $$
 
-先固定 $$x_t$$、对 $$(x_0, \epsilon)$$ 取条件期望。$$v$$ 只依赖 $$x_t$$，所以 $$\mathbb{E}[\langle v, u_c\rangle \mid x_t] = \langle v, \mathbb{E}[u_c \mid x_t]\rangle = \langle v, u\rangle$$（式 4）。于是
+先固定 $$x_t$$、对 $$(x_0, \epsilon)$$ 取条件期望。$$v$$ 只依赖 $$x_t$$，所以 $$\mathbb{E}[\langle v, u_c\rangle \mid x_t] = \langle v, \mathbb{E}[u_c \mid x_t]\rangle = \langle v, u\rangle$$（式 4）。再用全期望公式（见[数学基础第 4.3 节](/deep-learning/math-foundation/#43-条件期望)）对 $$x_t$$ 和 $$t$$ 取期望，配凑出 $$\lVert v - u\rVert^2$$：
 
 $$
-\mathcal{L}_{\text{CFM}} = \mathbb{E}\big[\lVert v\rVert^2 - 2\langle v, u\rangle\big] + \mathbb{E}\lVert u_c\rVert^2
-= \mathcal{L}_{\text{FM}} + \underbrace{\mathbb{E}\lVert u_c\rVert^2 - \mathbb{E}\lVert u\rVert^2}_{\text{与 }\theta\text{ 无关}}
+\begin{aligned}
+\mathcal{L}_{\text{CFM}}
+&= \mathbb{E}\big[\lVert v\rVert^2 - 2\langle v, u\rangle\big] + \mathbb{E}\lVert u_c\rVert^2 \\
+&= \mathbb{E}\big[\lVert v\rVert^2 - 2\langle v, u\rangle + \lVert u\rVert^2\big] + \mathbb{E}\lVert u_c\rVert^2 - \mathbb{E}\lVert u\rVert^2 \\
+&= \mathcal{L}_{\text{FM}} + \underbrace{\mathbb{E}\lVert u_c\rVert^2 - \mathbb{E}\lVert u\rVert^2}_{\text{与 }\theta\text{ 无关}}.
 \qquad\square
+\end{aligned}
 $$
 
-
-这里用到一个事实：用 MSE 训练一个网络 $$f(x)$$ 去拟合随机目标 $$y$$，最优解是**条件期望**：
+这里用到一个事实：用 MSE 训练一个网络 $$f(x)$$ 去拟合随机目标 $$y$$，最优解是**条件期望**（完整推导见[数学基础第 4.3 节](/deep-learning/math-foundation/#43-条件期望)）：
 
 $$
 \arg\min_f\ \mathbb{E}\,\lVert f(x) - y \rVert^2 = \mathbb{E}[\,y \mid x\,]
@@ -433,10 +444,14 @@ $$
 \frac{x^{\text{VP}}}{a+s} = \frac{a}{a+s}\,x_0 + \frac{s}{a+s}\,\epsilon = x_t,\qquad t = \frac{s}{a+s} = \frac{\sin\phi}{\cos\phi + \sin\phi}
 $$
 
-也就是说，同一对 $$(x_0, \epsilon)$$ 在 VP 路径角度 $$\phi$$ 处的点，缩小 $$a + s$$ 倍后正好是直线路径在时刻 $$t$$ 的点；反过来，给定直线路径的 $$t$$，$$a = (1-t)\,c$$、$$s = t\,c$$，$$c = 1/\sqrt{(1-t)^2 + t^2}$$。速度之间的换算由 $$\epsilon = a\,v^{\text{VP}} + s\,x^{\text{VP}}$$、$$x_0 = a\,x^{\text{VP}} - s\,v^{\text{VP}}$$ 得到：
+也就是说，同一对 $$(x_0, \epsilon)$$ 在 VP 路径角度 $$\phi$$ 处的点，缩小 $$a + s$$ 倍后正好是直线路径在时刻 $$t$$ 的点；反过来，给定直线路径的 $$t$$，$$a = (1-t)\,c$$、$$s = t\,c$$，$$c = 1/\sqrt{(1-t)^2 + t^2}$$。速度之间的换算由 $$\epsilon = a\,v^{\text{VP}} + s\,x^{\text{VP}}$$、$$x_0 = a\,x^{\text{VP}} - s\,v^{\text{VP}}$$ 两式相减得到：
 
 $$
-u = \epsilon - x_0 = (a + s)\,v^{\text{VP}} + (s - a)\,x^{\text{VP}}
+\begin{aligned}
+u = \epsilon - x_0
+&= \big(a\,v^{\text{VP}} + s\,x^{\text{VP}}\big) - \big(a\,x^{\text{VP}} - s\,v^{\text{VP}}\big) \\
+&= (a + s)\,v^{\text{VP}} + (s - a)\,x^{\text{VP}}.
+\end{aligned}
 $$
 
 多出的 $$(s-a)\,x^{\text{VP}}$$ 项和当前位置有关，只在 $$a = s$$（$$\phi = \pi/4$$，$$t = 1/2$$）时为 0，所以两种“速度”一般方向不同。要用一个 v-prediction 网络当直线路径的速度网络：在直线路径的 $$(x_t, t)$$ 处算出 $$a, s$$，把 $$x^{\text{VP}} = (a+s)\,x_t$$ 和对应的时间输入网络得到 $$v^{\text{VP}}$$，再代入上式。
@@ -469,9 +484,12 @@ $$
 在直线路径上 $$a_{t'} = 1 - t'$$、$$s_{t'} = t'$$；Euler 法的一步是 $$x_{t'} = x_t + (t' - t)\,\hat v$$。代入式 (8)：
 
 $$
+\begin{aligned}
 (1-t')\,\hat x_0 + t'\,\hat\epsilon
-= (1-t')(x_t - t\hat v) + t'(x_t + (1-t)\hat v)
-= x_t + (t' - t)\,\hat v
+&= (1-t')(x_t - t\hat v) + t'(x_t + (1-t)\hat v) \\
+&= \big((1-t') + t'\big)x_t + \big(-t(1-t') + t'(1-t)\big)\hat v \\
+&= x_t + (t' - t)\,\hat v.
+\end{aligned}
 $$
 
 **两者完全相同。** 原因很直接：DDIM 的一步是“沿着由当前 $$\hat x_0$$、$$\hat\epsilon$$ 确定的那条条件路径走到 $$t'$$”；直线路径上的条件路径就是一条直线，沿直线走等于用当前速度乘以步长。[第 8 节](#8-实验fashionmnist)的代码在训练好的网络上数值验证了这一点（最大误差 $$10^{-7}$$ 量级，即浮点误差）。
@@ -517,6 +535,14 @@ for i in range(N):                       # Euler 法，从 t = 1 走到 t = 0
     x = x + (-1 / N) * u(x, t)           # x_{t−Δt} = x_t − Δt · u_t(x_t)
 print(x.mean(), x.std())                 # 约 2.00、0.48：噪声被搬成了数据分布
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 5–9 行**：当 $$x_0 \sim \mathcal{N}(\mu, \sigma^2)$$、$$\epsilon \sim \mathcal{N}(0, 1)$$ 独立时，$$x_t = (1-t)x_0 + t\epsilon$$ 与 $$u = \epsilon - x_0$$ 是二元联合高斯（见[数学基础第 4.2、5.1 节](/deep-learning/math-foundation/#42-方差和协方差)），因此条件期望有精确闭式 $$\mathbb{E}[u \mid x_t = x] = \mathbb{E}[u] + \frac{\operatorname{Cov}(u, x_t)}{\operatorname{Var}(x_t)}(x - \mathbb{E}[x_t])$$，其中 $$\mathbb{E}[u] = -\mu$$、$$\mathbb{E}[x_t] = (1-t)\mu$$。
+- **第 11–16 行**：从 $$t=1$$ 的标准高斯出发，用步长 $$\Delta t = -1/N$$ 倒推回 $$t=0$$，10 万个样本的均值和标准差精准收敛到目标分布 $$\mathcal{N}(2, 0.5^2)$$。
+
+</details>
 
 标准差是 0.48 而不是 0.5，差的部分是 Euler 法的离散误差：$$N = 200$$ 时变成 0.496。真实问题里 $$u_t$$ 写不出来，要用神经网络 $$v_\theta$$ 去拟合，这就是 Flow Matching。
 
@@ -608,6 +634,15 @@ def sample(model, eps, labels, num_steps, w=3.0, solver="euler"):
             x = x + dt * 0.5 * (v + v_next)            # 再用两端速度的平均
     return x                                           # 约在 [-1, 1]，显示前 (x+1)/2
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2–10 行（`velocity`）**：把有条件分支 `labels` 与空类别分支 `null` 在 batch 维拼成 `2B` 一次前向，再 `chunk(2)` 拆分并按 CFG 权重 $$w$$ 外推。
+- **第 16–20 行**：`torch.linspace(1.0, 0.0, num_steps + 1)` 生成递减的时间网格，每步步长 `dt = t_next - t < 0`，因此 Euler 更新 `x + dt * v` 自动沿速度反方向从噪声走向数据。
+- **第 21–26 行**：Heun 先用 Euler 走一步试探到 `x_pred`，在该点再算一次速度 `v_next` 并取两端平均；最后一步 `t_next == 0` 处直接退回 Euler，避免在 $$t=0$$ 边界处调用网络。
+
+</details>
 
 ### 7.4 训练和采样的完整流程
 
@@ -721,7 +756,7 @@ t = \operatorname{sigmoid}(n),\quad n \sim \mathcal{N}(m, s^2),\qquad
 \pi(t) = \frac{1}{s\sqrt{2\pi}}\,\frac{1}{t(1-t)}\exp\!\Big(-\frac{(\operatorname{logit}(t) - m)^2}{2s^2}\Big)
 $$
 
-$$m = 0, s = 1$$ 时密度在 $$t = 0.5$$ 附近最高，两端趋于 0。论文的消融实验中，这个设置（记作 rf/lognorm(0.00, 1.00)）在不同采样步数下综合表现最好。代码就是[第 7.2 节](#72-训练) `sample_t` 的 `logit_normal` 分支。
+其中 $$\operatorname{logit}(t) = \log\frac{t}{1-t}$$ 是 $$\operatorname{sigmoid}$$ 的反函数；密度前面多出的因子 $$\frac{1}{t(1-t)} = \frac{d}{dt}\operatorname{logit}(t)$$ 正来自概率密度的[变量替换公式](/deep-learning/math-foundation/#6-变量替换与-jacobian)（Jacobian）。$$m = 0, s = 1$$ 时密度在 $$t = 0.5$$ 附近最高，两端趋于 0。论文的消融实验中，这个设置（记作 rf/lognorm(0.00, 1.00)）在不同采样步数下综合表现最好。代码就是[第 7.2 节](#72-训练) `sample_t` 的 `logit_normal` 分支。
 
 由式 (9)，对 $$t$$ 做非均匀采样等价于给损失乘一个随 $$t$$ 变化的权重，所以它和[第 6.3 节](#63-损失权重可以互相换算)“不同预测目标对应不同权重”是同一类调整。
 

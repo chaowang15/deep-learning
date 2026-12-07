@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 15:54:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-07 14:25:00 -0800
 tags: [GAN, Diffusion, Evaluation]
 keywords: >-
   evaluation of generative models, Inception Score, IS, Frechet Inception Distance, FID, Kernel Inception Distance, KID, MMD, maximum mean discrepancy, polynomial kernel, precision and recall, improved precision and recall, k-nearest neighbours, density and coverage, CLIP score, CLIPScore, Inception-v3, pool3 features, 2-Wasserstein distance, sample-size bias, FID-50k, clean-fid, mode collapse, memorization, truncation trick, classifier-free guidance, FVD, LPIPS, DINOv2, FashionMNIST, PyTorch.
@@ -361,7 +361,7 @@ IS [[1]](#ref-1) 只看生成样本，不看真实数据。它的想法是：好
 1. **每张图类别明确**：分类器对单张图的预测 $$p(y\mid x)$$ 很尖（熵低）；
 2. **整体类别多样**：所有图的平均预测 $$p(y) = \mathbb{E}_x[p(y\mid x)]$$ 很平（熵高）。
 
-两者的差距用 KL 散度衡量，再取指数：
+两者的差距用 KL 散度（见[数学基础第 7.1–7.2 节](/deep-learning/math-foundation/#71-熵和交叉熵)）衡量，再取指数：
 
 <span id="eq-1"></span>
 
@@ -370,7 +370,18 @@ $$
 \tag{1}
 $$
 
-KL 的期望等于 $$H(y) - \mathbb{E}_x H(y\mid x)$$（类别的熵减去条件熵，也就是图像和类别之间的互信息），所以 IS 在“$$p(y)$$ 均匀、每个 $$p(y\mid x)$$ 是 one-hot”时最大，等于类别数 $$C$$。[第 5.6 节](#56-一个可以运行的最小例子)的例子就是这三种情况。
+把指数里的期望按 KL 和熵的定义展开，正好等于类别边缘熵减去条件熵（即图像 $$x$$ 与类别 $$y$$ 之间的**互信息**）：
+
+$$
+\begin{aligned}
+\mathbb{E}_x\big[\mathrm{KL}\big(p(y\mid x)\,\Vert\, p(y)\big)\big]
+&= \mathbb{E}_x\left[\sum_y p(y\mid x)\log p(y\mid x) - \sum_y p(y\mid x)\log p(y)\right] \\
+&= -\mathbb{E}_x\big[H(y\mid x)\big] - \sum_y \underbrace{\mathbb{E}_x[p(y\mid x)]}_{p(y)}\log p(y) \\
+&= H(y) - \mathbb{E}_x\big[H(y\mid x)\big].
+\end{aligned}
+$$
+
+所以 IS 在“$$p(y)$$ 均匀（$$H(y) = \log C$$）、每个 $$p(y\mid x)$$ 是 one-hot（$$H(y\mid x) = 0$$）”时取到最大值 $$e^{\log C} = C$$。[第 5.6 节](#56-一个可以运行的最小例子)的例子就是这三种情况。
 
 ### 4.2 实现
 
@@ -408,7 +419,7 @@ $$
 \tag{2}
 $$
 
-两个高斯之间的 Fréchet 距离就是它们的 2-Wasserstein 距离，FID 是它的平方：把一个高斯“搬”成另一个的最小均方代价。第一项是均值之差（整体偏了多少），第二项比较协方差（变化的方向和幅度对不对）。一维时第二项是 $$\sigma_g^2 + \sigma_r^2 - 2\sigma_g\sigma_r = (\sigma_g - \sigma_r)^2$$，就是[第 5.5 节](#55-手算一遍一维的-fid)里的公式。两个分布完全相同时 FID = 0。
+两个高斯之间的 Fréchet 距离就是它们的 2-Wasserstein 距离，FID 是它的平方：把一个高斯“搬”成另一个的最小均方代价。第一项是均值之差（整体偏了多少），第二项比较协方差（变化的方向和幅度对不对），其中 $$(\Sigma_g\Sigma_r)^{1/2}$$ 是矩阵平方根（满足 $$M^2 = \Sigma_g\Sigma_r$$ 的矩阵；因为 $$\Sigma_g, \Sigma_r$$ 均半正定，$$\Sigma_g\Sigma_r$$ 与对称半正定矩阵 $$\Sigma_r^{1/2}\Sigma_g\Sigma_r^{1/2}$$ 相似，其特征值全部是非负实数，因此理论上不存在虚部，代码里 `sqrtm` 后取 `.real` 只是滤掉极小的浮点虚部）。一维时第二项是 $$\sigma_g^2 + \sigma_r^2 - 2\sigma_g\sigma_r = (\sigma_g - \sigma_r)^2$$，就是[第 5.5 节](#55-手算一遍一维的-fid)里的公式。两个分布完全相同时 FID = 0。
 
 FID 同时受质量和多样性影响：样本质量差，均值和协方差都会偏；多样性不够，$$\Sigma_g$$ 会变“小”。代价是它只给一个数，分不出是哪种问题。
 
@@ -502,13 +513,19 @@ IS 的最大值是类别数（这里是 3），只有“每张图类别明确”
 
 ## 6. KID
 
-KID [[3]](#ref-3) 不拟合高斯，而是用最大均值差异（maximum mean discrepancy，MMD）比较两堆特征：选一个核函数 $$k$$，比较“同一堆内部两点的平均相似度”和“两堆之间两点的平均相似度”。KID 用三次多项式核：
+KID [[3]](#ref-3) 不拟合高斯，而是用**最大均值差异（maximum mean discrepancy，MMD）**比较两堆特征。直觉上，先通过特征映射 $$\phi$$ 把样本投到高维空间，再比较两个分布均值嵌入的平方距离 $$\text{MMD}^2(P, Q) = \lVert \mathbb{E}_P[\phi(x)] - \mathbb{E}_Q[\phi(y)]\rVert^2$$；用核函数 $$k(x, y) = \langle \phi(x), \phi(y)\rangle$$ 展开平方，就能完全避开显式构造 $$\phi$$，直接写成三项独立样本之间的期望：
+
+$$
+\text{MMD}^2(P, Q) = \mathbb{E}_{x, x' \sim P}\big[k(x, x')\big] + \mathbb{E}_{y, y' \sim Q}\big[k(y, y')\big] - 2\,\mathbb{E}_{x \sim P,\, y \sim Q}\big[k(x, y)\big].
+$$
+
+通俗地说，就是在比较“同一堆内部两点的平均相似度”和“两堆之间两点的平均相似度”。KID 选用三次多项式核（隐式同时比较均值、协方差与三阶矩/偏度，不再局限于高斯假设）：
 
 $$
 k(x, y) = \Big(\frac{x^\top y}{d} + 1\Big)^3
 $$
 
-MMD² 的无偏估计（$$N$$ 个生成特征 $$x_i$$，$$M$$ 个真实特征 $$y_j$$）：
+因为上式前两项要求 $$x, x'$$ 是从同一分布抽出的两个**独立**样本，所以在有限样本（$$N$$ 个生成特征 $$x_i$$，$$M$$ 个真实特征 $$y_j$$）上必须去掉 $$i = i'$$ 与 $$j = j'$$ 的对角线项，才能得到 MMD² 的无偏估计：
 
 <span id="eq-3"></span>
 
@@ -653,13 +670,21 @@ def precision_recall(real, fake, k=3):
     return precision, recall
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 1–3 行（`_knn_radius`）**：计算同一堆样本内部的两两欧氏距离矩阵，取第 `k + 1` 小的值作为每个点的 $$k$$ 近邻半径（第 1 小的一定是点到自身的距离 0）。
+- **第 9–11 行**：`d` 形状为 `(N_fake, N_real)`；`d <= r_real.unsqueeze(0)` 广播判断每个生成样本是否落在各个真实样本的球内，`.any(1)` 表示只要落进**任意一个**真实球就算命中，对所有生成样本取平均即精确率；转置 `d.T` 对称地算召回率。
+
+</details>
+
 `torch.cdist` 要存一个 $$N\times M$$ 的距离矩阵，5 万对 5 万时要分块算。原论文用 VGG-16 的特征，各用 5 万张样本。
 
 > **易错点**：k 近邻的球对离群点很敏感。一个离群的真实样本附近点少，球很大，很多不好的生成样本会落进去，精确率偏高；生成样本里的离群点同样会让召回率偏高（图 2 右）。density 和 coverage [[10]](#ref-10) 就是针对这一点的修正。
 
 ### 7.3 质量和多样性的权衡
 
-很多生成模型有一个旋钮，可以用多样性换质量：GAN 的截断技巧（只从 latent 分布的中心附近采样），扩散模型的 CFG（见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）的引导强度，语言模型的采样温度（见[LLM 基础第 6.3 节](/deep-learning/llm-basics/#63-温度)）。往一个方向拧，精确率上升、召回率下降。FID 在中间某处最低，单看 FID 只能找到这一点；画出精确率-召回率曲线，才能看到整个权衡。
+很多生成模型有一个旋钮，可以用多样性换质量：GAN 的截断技巧（只从 latent 分布的中心附近采样，见 [GAN 篇第 5.5 节](/deep-learning/generative-models-2-gan/#55-stylegan)），扩散模型的 CFG（见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）的引导强度，语言模型的采样温度（见[LLM 基础第 6.3 节](/deep-learning/llm-basics/#63-温度)）。往一个方向拧，精确率上升、召回率下降。FID 在中间某处最低，单看 FID 只能找到这一点；画出精确率-召回率曲线，才能看到整个权衡。
 
 ## 8. 条件生成：CLIP score
 

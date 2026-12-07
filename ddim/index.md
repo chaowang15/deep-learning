@@ -1,6 +1,6 @@
 ---
 date: 2026-11-26 19:12:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-07 14:15:00 -0800
 tags: [Diffusion, DDIM, Sampling]
 keywords: >-
   DDIM, denoising diffusion implicit models, fast sampling, non-Markovian, deterministic sampling, eta, probability flow ODE, Euler, DDIM inversion, timestep spacing, PyTorch.
@@ -131,7 +131,7 @@ DDIM 完全复用 DDPM 训练好的网络 $$\epsilon_\theta(x_t, t)$$ 和同一�
 
 第一行是理解 DDIM 的关键：$$x_t$$ 只由“一张干净图”和“一份噪声”按比例混合而成，比例只取决于 $$t$$。
 
-对任意 $$s < t$$，DDIM 定义“已知 $$x_t$$ 和 $$x_0$$ 时 $$x_s$$ 的分布”为 [[1]](#ref-1)：
+现在我们要直接从 $$x_t$$ 跳到任意更早的时刻 $$s < t$$，同时保证 $$x_s$$ 的边缘分布仍然和 DDPM 一致——也就是均值为 $$\sqrt{\bar\alpha_s}\,x_0$$、总方差为 $$1 - \bar\alpha_s$$。既然总方差固定为 $$1 - \bar\alpha_s$$，一个最自然的构造思路是：**把噪声方差拆成两份**——其中 $$\sigma_{t\to s}^2$$ 分给这一步新注入的独立随机噪声 $$z \sim \mathcal{N}(0, I)$$，剩下的 $$1 - \bar\alpha_s - \sigma_{t\to s}^2$$ 继续沿用 $$x_t$$ 里已有的那份噪声 $$\epsilon = \frac{x_t - \sqrt{\bar\alpha_t}\,x_0}{\sqrt{1-\bar\alpha_t}}$$。写成条件分布，就是 DDIM 定义的非马尔可夫反向过程 [[1]](#ref-1)：
 
 $$
 q_\sigma(x_s \mid x_t, x_0) = \mathcal{N}\Big(
@@ -220,7 +220,7 @@ $$
 
 一步就精确还原。[第 6.3 节](#63-代码检查)的代码检查会用一个“知道答案”的假网络验证：步数取 1、5 还是 50，结果都和 $$x_0$$ 一致。
 
-真实网络做不到这一点：在噪声很大的 $$x_T$$ 上，它最好也只能预测**所有可能的干净图的平均**（MSE 训练出来的就是条件期望），所以一步得到的 $$\hat x_0$$ 是一张模糊的平均图（[第 7.1 节](#71-步数从-1-步到-300-步)实验的第一列）。走到噪声小一些的时间步后，网络看到了更多信息，$$\hat x_0$$ 会越来越清楚。**多走几步，就是为了让网络在越来越清楚的输入上反复修正 $$\hat x_0$$。** 只要 $$\epsilon_\theta$$ 沿着轨迹变化得平滑，就不需要每个时间步都修正一次。
+真实网络做不到这一点：在噪声很大的 $$x_T$$ 上，它最好也只能预测**所有可能的干净图的平均**（MSE 训练出来的就是条件期望，见[数学基础第 4.3 节](/deep-learning/math-foundation/#43-条件期望)），所以一步得到的 $$\hat x_0$$ 是一张模糊的平均图（[第 7.1 节](#71-步数从-1-步到-300-步)实验的第一列）。走到噪声小一些的时间步后，网络看到了更多信息，$$\hat x_0$$ 会越来越清楚。**多走几步，就是为了让网络在越来越清楚的输入上反复修正 $$\hat x_0$$。** 只要 $$\epsilon_\theta$$ 沿着轨迹变化得平滑，就不需要每个时间步都修正一次。
 
 ### 4.2 确定性 DDIM 是一个 ODE 的 Euler 法
 
@@ -250,11 +250,15 @@ print(euler(1), euler(10), euler(100))   # 0.0  0.3487  0.3660，步数越多越
 
 下面把 DDIM 的更新公式写成这个形式。
 
-把 $$\eta = 0$$ 的更新公式两边都除以 $$\sqrt{\bar\alpha_s}$$，并代入 $$\hat x_0$$：
+把 $$\eta = 0$$ 的更新公式 $$x_s = \sqrt{\bar\alpha_s}\,\hat x_0 + \sqrt{1-\bar\alpha_s}\,\epsilon_\theta$$ 两边同除以 $$\sqrt{\bar\alpha_s}$$，再代入 $$\hat x_0 = \frac{x_t - \sqrt{1-\bar\alpha_t}\,\epsilon_\theta}{\sqrt{\bar\alpha_t}}$$ 并合并 $$\epsilon_\theta$$ 的系数：
 
 $$
+\begin{aligned}
 \frac{x_s}{\sqrt{\bar\alpha_s}}
-= \frac{x_t}{\sqrt{\bar\alpha_t}} - \sqrt{\frac{1-\bar\alpha_t}{\bar\alpha_t}}\,\epsilon_\theta + \sqrt{\frac{1-\bar\alpha_s}{\bar\alpha_s}}\,\epsilon_\theta
+&= \hat x_0 + \sqrt{\frac{1-\bar\alpha_s}{\bar\alpha_s}}\,\epsilon_\theta \\
+&= \frac{x_t}{\sqrt{\bar\alpha_t}} - \sqrt{\frac{1-\bar\alpha_t}{\bar\alpha_t}}\,\epsilon_\theta + \sqrt{\frac{1-\bar\alpha_s}{\bar\alpha_s}}\,\epsilon_\theta \\
+&= \frac{x_t}{\sqrt{\bar\alpha_t}} + \left(\sqrt{\frac{1-\bar\alpha_s}{\bar\alpha_s}} - \sqrt{\frac{1-\bar\alpha_t}{\bar\alpha_t}}\right)\epsilon_\theta.
+\end{aligned}
 $$
 
 记 $$\bar x = x / \sqrt{\bar\alpha}$$（把信号缩放回原尺度），$$\lambda = \sqrt{(1-\bar\alpha)/\bar\alpha}$$（噪声和信号的比例，从 $$t=0$$ 的 0 增大到 $$t=T$$ 的最大值），就变成
@@ -362,6 +366,15 @@ def ddim_step(model, x_t, t_index, prev_index, sched, eta=0.0, clip_x0=False):
             + torch.sqrt(sigma2) * torch.randn_like(x_t))
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3–8 行**：把标量整数下标 `t_index` 广播成 `[B]` 送进网络预测 $$\epsilon_\theta$$；当 `prev_index == -1`（最后一步跳到干净图像）时，手动把 $$\bar\alpha_s$$ 置为 `1.0`。
+- **第 10–15 行**：按公式反解 $$\hat x_0$$；如果开启 `clip_x0`，必须用裁剪后的 $$\hat x_0$$ 反推一致的 `pred_noise`，否则 $$\hat x_0$$ 和噪声方向不再对应同一个 $$x_t$$。
+- **第 17–22 行**：按 3.4 节计算 $$\sigma_{t\to s}^2$$ 与方向项系数 $$\sqrt{1-\bar\alpha_s-\sigma^2}$$（先 `clamp(min=0.0)` 防止最后一步浮点误差导致根号内出现 `-1e-7` 产生 `NaN`），最后线性组合三项。
+
+</details>
+
 | 公式 | 代码 | shape |
 |---|---|---|
 | $$\epsilon_\theta(x_t, t)$$ | `pred_noise` | `[B, C, H, W]` |
@@ -450,6 +463,15 @@ def ddim_invert(model, x0, sched, num_steps=50):
 # 重建：x_T = ddim_invert(model, x0, sched, 50)
 #       x0_rec = sample_ddim(model, x0.shape, sched, device, num_steps=50, x_T=x_T)
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 4–6 行**：把采样时间步反序成从小到大，并在最前面拼上 `-1` 代表干净图像 $$x_0$$（$$\bar\alpha = 1$$），用 `zip(seq[:-1], seq[1:])` 依次配对每一步的起点 `s_index` 与终点 `t_index`。
+- **第 8–10 行**：在起点 `s_index` 处调用网络得到 $$\epsilon_\theta(x_s, s)$$；当起点为 `-1`（干净图像）时没有对应的离散时间步，用 `max(s_index, 0)` 借用最小噪声步 `0`。
+- **第 12–15 行**：先用 $$\bar\alpha_s$$ 反解 $$\hat x_0$$，再按更大噪声步的 $$\bar\alpha_t$$ 把 $$\hat x_0$$ 与同一份预测噪声重新组合，实现 ODE 反向积分。
+
+</details>
 
 > **易错点**
 >
@@ -558,7 +580,7 @@ $$
 \operatorname{slerp}(a, b; u) = \frac{\sin((1-u)\theta)}{\sin\theta}\,a + \frac{\sin(u\theta)}{\sin\theta}\,b,\qquad \cos\theta = \frac{\langle a, b\rangle}{\lVert a\rVert\,\lVert b\rVert}
 $$
 
-高维标准高斯向量的长度几乎都在 $$\sqrt{d}$$ 附近（这里 $$d = 784$$，约 28）。两个独立噪声几乎正交，线性插值的中点 $$\tfrac12(a+b)$$ 长度只有约 $$\sqrt{d/2}$$，已经不像 $$\mathcal{N}(0, I)$$ 的样本了，生成的图会变灰、变糊。slerp 沿球面走，长度保持不变。
+其中 $$\theta \in [0, \pi]$$ 是两个噪声向量 $$a, b$$ 之间的夹角（由点积与余弦相似度定义，见[数学基础第 12.1 节](/deep-learning/math-foundation/#121-形状点积与余弦相似度)），$$u \in [0, 1]$$ 是插值比例。高维标准高斯向量的长度几乎都集中在半径 $$\sqrt{d}$$ 的球壳附近（见[数学基础第 5.6 节](/deep-learning/math-foundation/#56-高维高斯集中在一个球壳上)，这里 $$d = 784$$，长度约 28）。两个独立噪声几乎正交（$$\theta \approx \pi/2$$），线性插值的中点 $$\tfrac12(a+b)$$ 长度只有约 $$\sqrt{d/2}$$，偏离了高维高斯球壳，生成的图会变灰、变糊。而当 $$\lVert a\rVert = \lVert b\rVert = r$$ 时，展开平方并利用和角公式易见 $$\lVert\operatorname{slerp}(a, b; u)\rVert = r$$——slerp 始终沿着球面大圆弧移动，长度保持不变。
 
 ### 7.5 反演与重建
 
