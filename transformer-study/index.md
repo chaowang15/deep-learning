@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:55:00 -0800
-updated: 2026-12-07 16:15:00 -0800
+updated: 2026-12-08 13:00:00 -0800
 tags: [Transformer]
 keywords: >-
   Transformer, attention, self-attention, cross-attention, multi-head attention, positional encoding, mask, label smoothing, seq2seq, RNN.
@@ -22,7 +22,7 @@ description: "Transformer from RNN seq2seq to attention, multi-head attention, e
 
 # Transformer：从 Seq2Seq、注意力到完整架构
 
-Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的 LLM（GPT、LLaMA）、视觉模型（ViT）以及扩散模型的主干网络（[DiT](/deep-learning/dit/)、Stable Diffusion 中 U-Net 的注意力层）都由它的基本模块搭成。它的核心是**注意力机制（Attention）**：序列中每个位置直接与所有其他位置计算相关度，再按相关度加权汇总信息，因此不需要像 RNN 那样逐步传递状态，可以整句并行计算。
+Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的大语言模型（large language model，LLM，如 GPT 和 LLaMA）、视觉模型（如 vision Transformer，ViT）以及扩散模型的主干网络（如 diffusion Transformer，[DiT](/deep-learning/dit/)，以及 Stable Diffusion 中 U-Net 的注意力层）都由它的基本模块搭成。它的核心是**注意力机制（Attention）**：序列中每个位置直接与所有其他位置计算相关度，再按相关度加权汇总信息，因此不需要像循环神经网络（recurrent neural network，RNN）那样逐步传递状态，可以整句并行计算。
 
 本文按照“为什么需要注意力 → 注意力怎么计算 → 整个 Transformer 怎么搭 → 怎么训练和推理”的顺序展开，各节的内容见[第 0 节](#0-全文路线)。
 
@@ -45,7 +45,7 @@ Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的
 |---|---|---|
 | 1. 背景：从 RNN Seq2Seq 到注意力 | 1.1–1.4 seq2seq、Encoder–Decoder、Embedding、单层和多层 RNN 的计算；1.5–1.6 RNN Decoder 上的注意力：打分、softmax、加权求和；1.7 Transformer 的核心想法和大致流程 | RNN 的隐状态必须逐步计算，无法并行，整个输入被压进最后一个隐状态（context vector）；注意力让 Decoder 每一步都对 Encoder 的全部隐状态重新加权；Transformer 去掉 RNN，只用注意力，整句并行 |
 | 2. 符号约定 | 本文的记号，以及和原论文记号的对应 | 原论文的 $$d_{model}$$、$$d_k$$ 在本文写作 $$d$$、$$d_h$$ |
-| 3. Transformer 框架和流程 | 3.1 整体结构；3.2 Embedding 与位置编码；3.3–3.7 Encoder（缩放点积注意力和手算例子、多头注意力、残差与 LayerNorm、FFN）；3.8 Decoder（look-ahead mask、交叉注意力）；3.9 组装；3.10 Label Smoothing 损失；3.11 推理 | 注意力就是把相关度 softmax 成权重，再对 value 加权平均；每个模块的公式和参考实现的代码 |
+| 3. Transformer 框架和流程 | 3.1 整体结构；3.2 Embedding 与位置编码；3.3–3.7 Encoder（缩放点积注意力和手算例子、多头注意力、残差与 LayerNorm、FFN（feed-forward network，前馈网络））；3.8 Decoder（look-ahead mask、交叉注意力）；3.9 组装；3.10 Label Smoothing 损失；3.11 推理 | 注意力就是把相关度 softmax 成权重，再对 value 加权平均；每个模块的公式和参考实现的代码 |
 | 4–6. 总结、自检、要点回顾 | 按数据流动顺序的总结表、问答题、要点和易错点 | |
 
 ### 前置知识
@@ -62,7 +62,7 @@ Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的
 
 Transformer 最初是为机器翻译设计的：输入一个英文句子，输出一个中文句子。要理解它为什么设计成现在这样，先要看它之前的主流做法：用循环神经网络（RNN）做 seq2seq，以及后来加在 RNN 上的注意力机制。
 
-RNN 和 LSTM 的共同点是每一个隐状态 $$\mathbf{h}_t$$ 的计算都依赖上一步的 $$\mathbf{h}_{t-1}$$，因此一个句子内的计算**无法并行**，训练很慢。LSTM 通过门控（gates）可以记住更长的距离，但仍然有梯度消失（见[神经网络基础第 2.3.3 节](/deep-learning/nn-basics/#233-梯度消失与爆炸)）问题，能有效利用的上下文长度有限；而且它每一步的计算比 RNN 多，训练有时更慢。
+RNN 和 LSTM（long short-term memory，长短期记忆网络）的共同点是每一个隐状态 $$\mathbf{h}_t$$ 的计算都依赖上一步的 $$\mathbf{h}_{t-1}$$，因此一个句子内的计算**无法并行**，训练很慢。LSTM 通过门控（gates）可以记住更长的距离，但仍然有梯度消失（见[神经网络基础第 2.3.3 节](/deep-learning/nn-basics/#233-梯度消失与爆炸)）问题，能有效利用的上下文长度有限；而且它每一步的计算比 RNN 多，训练有时更慢。
 
 Transformer 原论文 [[1]](#ref-1) 对循环网络的评价：
 
@@ -259,14 +259,14 @@ Transformer 的想法是：既然注意力能让 Decoder 直接从源句子的�
   <defs><marker id="tfa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#667085"/></marker></defs>
   <text x="20" y="40">输入序列</text>
   <g>
-    <rect x="110" y="18" width="110" height="36" rx="8" fill="#e8f0fe" stroke="#4c6ef5"/><text x="165" y="41" text-anchor="middle">x₁ 小猫</text>
-    <rect x="240" y="18" width="110" height="36" rx="8" fill="#e8f0fe" stroke="#4c6ef5"/><text x="295" y="41" text-anchor="middle">x₂ 坐在</text>
-    <rect x="370" y="18" width="110" height="36" rx="8" fill="#fff4e5" stroke="#f08c00" stroke-width="2"/><text x="425" y="41" text-anchor="middle">x₃ 它（query）</text>
-    <rect x="500" y="18" width="110" height="36" rx="8" fill="#e8f0fe" stroke="#4c6ef5"/><text x="555" y="41" text-anchor="middle">x₄ 上面</text>
+    <rect x="110" y="18" width="110" height="36" rx="8" fill="#e6eef6" stroke="#2f5d8a"/><text x="165" y="41" text-anchor="middle">x₁ 小猫</text>
+    <rect x="240" y="18" width="110" height="36" rx="8" fill="#e6eef6" stroke="#2f5d8a"/><text x="295" y="41" text-anchor="middle">x₂ 很累</text>
+    <rect x="370" y="18" width="110" height="36" rx="8" fill="#f8ece0" stroke="#b5651d" stroke-width="2"/><text x="425" y="41" text-anchor="middle">x₃ 它（query）</text>
+    <rect x="500" y="18" width="110" height="36" rx="8" fill="#e6eef6" stroke="#2f5d8a"/><text x="555" y="41" text-anchor="middle">x₄ 睡了</text>
   </g>
   <text x="20" y="110">相关度</text>
   <text x="20" y="128" class="sm">softmax 后</text>
-  <g fill="#4c6ef5" opacity="0.85">
+  <g fill="#2f5d8a" opacity="0.85">
     <rect x="145" y="78" width="40" height="54"/>
     <rect x="275" y="120" width="40" height="12"/>
     <rect x="405" y="102" width="40" height="30"/>
@@ -282,13 +282,13 @@ Transformer 的想法是：既然注意力能让 Decoder 直接从源句子的�
     <path d="M425,158 C425,185 390,195 375,203"/>
     <path d="M555,158 C555,190 420,192 385,205"/>
   </g>
-  <rect x="190" y="206" width="340" height="34" rx="8" fill="#ebfbee" stroke="#2f9e44"/>
+  <rect x="190" y="206" width="340" height="34" rx="8" fill="#e5f1e7" stroke="#3f7a4f"/>
   <text x="360" y="228" text-anchor="middle">输出 = 0.60·x₁ + 0.12·x₂ + 0.23·x₃ + 0.05·x₄</text>
 </svg>
-<figcaption>注意力的直观含义：代词“它”与“小猫”最相关，输出向量中“小猫”的信息占比最大。权重为示意数值。</figcaption>
+<figcaption>注意力的直观含义：句子“小猫很累，它睡了”中，代词“它”指的是“小猫”，所以和“小猫”最相关，输出向量中“小猫”的信息占比最大。权重为示意数值。</figcaption>
 </figure>
 
-这样做有两个直接的好处。第一，每个 token 的计算只依赖上一层的全部向量，不依赖同一层其他 token 的结果，整个句子可以写成几次矩阵乘法一起算，训练时可以完全并行。第二，任意两个位置之间都只隔一步，距离不再是障碍。[[4]](#ref-4) 把这一点概括为注意力有“无限的参考窗口”（infinite reference window）：RNN 能有效利用的上下文最短，LSTM、GRU 长一些，而注意力理论上可以利用任意长度的上下文，所有相关的历史信息都可以直接用到；代价是计算量随序列长度平方增长，因为每两个 token 之间都要算一个分数。
+这样做有两个直接的好处。第一，每个 token 的计算只依赖上一层的全部向量，不依赖同一层其他 token 的结果，整个句子可以写成几次矩阵乘法一起算，训练时可以完全并行。第二，任意两个位置之间都只隔一步，距离不再是障碍。[[4]](#ref-4) 把这一点概括为注意力有“无限的参考窗口”（infinite reference window）：RNN 能有效利用的上下文最短，LSTM、GRU（gated recurrent unit，门控循环单元）长一些，而注意力理论上可以利用任意长度的上下文，所有相关的历史信息都可以直接用到；代价是计算量随序列长度平方增长，因为每两个 token 之间都要算一个分数。
 
 去掉 RNN 之后还要补上两样东西：自注意力本身不知道词的先后顺序，所以要在输入上加上表示位置的位置编码（[3.2.2 节](#322-位置编码)）；Decoder 生成第 $$t$$ 个词时不能看到后面的词，所以要用 mask 把未来的位置挡住（[3.8.2 节](#382-第一个多头注意力带-mask-的自注意力)）。
 
@@ -519,7 +519,7 @@ PE_{(pos+k,\,2i+1)} &= \cos(\omega_i\,pos + \omega_i k) = -\sin(\omega_i k)\,\si
 \end{aligned}
 $$
 
-写成矩阵形式，就是一个只依赖偏移量 $$k$$、与绝对位置 $$pos$$ 无关的 $$2\times 2$$ 旋转矩阵：
+写成矩阵形式，就是一个只依赖偏移量 $$k$$、与绝对位置 $$pos$$ 无关的 $$2\times 2$$ [旋转矩阵](/deep-learning/3d-basics/#32-旋转矩阵)：
 
 $$
 \begin{pmatrix} PE_{(pos+k,\,2i)} \\ PE_{(pos+k,\,2i+1)} \end{pmatrix}
@@ -530,6 +530,10 @@ $$
 把全部 $$d/2$$ 对维度拼在一起，整个向量 $$PE_{pos+k}$$ 等于 $$PE_{pos}$$ 乘以一个只取决于 $$k$$ 的分块对角正交矩阵；而且两者的点积 $$PE_{pos}^\top PE_{pos+k} = \sum_{i=0}^{d/2-1}\cos(\omega_i k)$$ 也只与相对距离 $$k$$ 有关。因此注意力层的线性投影很容易学到相对位置关系，并泛化到比训练更长的序列。
 
 </details>
+
+下图左边把前 100 个位置、$$d = 128$$ 的位置编码画成热图，每一行是一个位置的编码向量。靠左的维度（$$i$$ 小）频率高，颜色沿位置方向很快地正负交替；越往右频率越低，最右边几十维在 100 个位置内几乎不变，只能区分“大概在前面还是后面”。右边是上面推导里的点积 $$PE_{pos}^\top PE_{pos+k}$$：起点取 80 和 200 的两条曲线完全重合，说明它只取决于距离 $$k$$；在 $$k = 0$$ 时最大，等于 $$d/2 = 64$$，距离越远总体越小。曲线关于 $$k = 0$$ 对称，所以单看点积分不出“前面”还是“后面”，方向信息要靠注意力层的投影矩阵去利用。
+
+<figure><img src="/deep-learning/assets/transformer-study/positional-encoding.png" alt="正弦位置编码热图与点积随距离的变化"><figcaption>左：前 100 个位置的正弦位置编码，d = 128，红为正、蓝为负；右：两个位置编码的点积随偏移 k 的变化，起点不同的两条曲线重合。由 <code>code/llm/transformer_figs.py</code> 画出。</figcaption></figure>
 
 **参考实现**
 
@@ -852,23 +856,16 @@ def attention(query, key, value, mask=None, dropout=None):
     # matmul 只对最后两维做矩阵乘，前面的 B、h 当作 batch：(..., T, d_h) @ (..., d_h, S) -> (..., T, S)
     scores = torch.matmul(query, key.transpose(-2, -1)) / math.sqrt(d_k)
     if mask is not None:
-        # mask 为 0 的位置填一个很大的负数，softmax 后权重约为 0；masked_fill 支持广播
+        # mask 为 0 的位置填一个很大的负数，softmax 后权重约为 0；masked_fill 支持广播。
+        # 用 -1e9 而不是 -inf：一整行都被屏蔽时，-inf 的 softmax 会得到 NaN
         scores = scores.masked_fill(mask == 0, -1e9)
     p_attn = scores.softmax(dim=-1)                 # 在 key 所在的最后一维上归一化
     if dropout is not None:
+        # dropout 直接作用在注意力权重上；推理时 model.eval() 会把它关掉
         p_attn = dropout(p_attn)
+    # 同时返回权重 p_attn，方便可视化和检查
     return torch.matmul(p_attn, value), p_attn      # (..., T, d_h), (..., T, S)
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 8–10 行**：`d_k = query.size(-1)` 取每个头的维度 $$d_h$$；`key.transpose(-2, -1)` 转置最后两维，用批量矩阵乘法 `matmul` 一次性算出 $$(..., T, S)$$ 的原始分数并除以 $$\sqrt{d_h}$$（对应[式 (4)](#eq-4)）。
-- **第 11–13 行**：在 softmax 前用 `masked_fill(mask == 0, -1e9)` 屏蔽无效位置（pad 或未来 token），靠广播同时适配单头与多头；填 `-1e9` 而非 `-inf` 是为了防止整行都被屏蔽时出现 `NaN`。
-- **第 14–16 行**：在最后一维（key 维）做 softmax 得到每行和为 1 的注意力权重 `p_attn`，训练时再对权重做 dropout（推理时由 `eval()` 自动关闭）。
-- **第 17 行**：将注意力权重 `p_attn` 与 `value` 相乘得到加权平均输出 `(..., T, d_h)`（对应[式 (5)](#eq-5)），同时返回 `p_attn` 供可视化或检查。
-
-</details>
 
 下面用这个函数复现上面的手算例子，再加上 Decoder 用的因果 mask（每个位置只能看到自己和之前的位置，见 [3.8.2 节](#382-第一个多头注意力带-mask-的自注意力)），并与 PyTorch 自带的 `F.scaled_dot_product_attention` 对比：
 
@@ -926,6 +923,7 @@ $$
 ```python
 def clones(module, N):
     "把 module 深拷贝 N 份，放进一个 ModuleList"
+    # 深拷贝得到 N 份互相独立的参数（不是共享同一份）；放进 ModuleList 才会被注册成模型参数
     return nn.ModuleList([copy.deepcopy(module) for _ in range(N)])
 
 class MultiHeadedAttention(nn.Module):
@@ -937,7 +935,7 @@ class MultiHeadedAttention(nn.Module):
         self.h = h
         # 4 个 d×d 的 Linear：前 3 个是 Q、K、V 的投影（所有头拼在一起），最后一个是输出投影 W^O
         self.linears = clones(nn.Linear(d_model, d_model), 4)
-        self.attn = None
+        self.attn = None          # 保存最近一次的注意力权重，供可视化
         self.dropout = nn.Dropout(p=dropout)
 
     def forward(self, query, key, value, mask=None):
@@ -965,17 +963,6 @@ class MultiHeadedAttention(nn.Module):
         return self.linears[-1](x)   # 输出投影 W^O，(B, T, d)
 ```
 
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 1–3 行**：`clones` 用 `copy.deepcopy` 创建 $$N$$ 份参数彼此独立的模块副本，并放进 `nn.ModuleList` 让 PyTorch 自动注册参数。
-- **第 9–15 行**：检查模型宽度 $$d$$ 能被头数 $$h$$ 整除并算出每头维度 $$d_h = d/h$$；用 4 个 $$d\times d$$ 的线性层分别实现合并后的 $$W^Q, W^K, W^V$$ 与输出投影 $$W^O$$（共 $$4d^2$$ 个权重）。
-- **第 20–23 行**：`mask.unsqueeze(1)` 在第 1 维插入长度为 1 的 head 维，通过广播把同一份 mask 施加到全部 $$h$$ 个头。
-- **第 27–30 行**：`zip(self.linears, (query, key, value))` 只取前 3 个线性层；投影后用 `view` 把最后一维 $$d$$ 拆成 `(h, d_h)`，再 `transpose(1, 2)` 交换序列维与头维，得到 `(B, h, T, d_h)`（或 `(B, h, S, d_h)`），使 $$h$$ 个头可以直接并行送进 `attention`。
-- **第 33–39 行**：调用 `attention` 得到多头输出并缓存权重 `self.attn`；随后 `transpose(1, 2)` 换回头维、`contiguous()` 重排内存并用 `view` 拼回 `(B, T, d)`，最后由 `self.linears[-1]`（即 $$W^O$$）融合各头信息（对应[式 (6)](#eq-6)）。
-
-</details>
-
 ### 3.6 Encoder 中注意力之后的操作
 
 多头注意力之后还有几个操作：两个 Add & Norm，中间夹一个前馈网络（Feed Forward），对应 [3.1 节](#31-transformer-流程图)结构图左边灰框中多头注意力上面的部分。下面分别说明。
@@ -990,7 +977,17 @@ $$
 
 #### 2) LayerNorm
 
-对残差（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-残差连接)）相加的结果做 LayerNorm（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）。参考实现中 LayerNorm 只作用在最后一维（$$d$$）上，即对每个 token 的向量单独归一化。LayerNorm 的定义见 PyTorch 文档 [nn.LayerNorm](https://docs.pytorch.org/docs/stable/generated/torch.nn.LayerNorm.html#torch.nn.LayerNorm)；参考实现自己写了一个 `LayerNorm` 类，作用相同。
+对残差（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-残差连接)）相加的结果做 LayerNorm（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）。参考实现中 LayerNorm 只作用在最后一维（$$d$$）上，即对每个 token 的向量单独归一化。对一个 token 的向量 $$x \in \mathbb R^d$$：
+
+$$
+\mu = \frac1d\sum_{k=1}^d x_k,\qquad
+\sigma^2 = \frac1d\sum_{k=1}^d (x_k-\mu)^2,\qquad
+\text{LayerNorm}(x) = \gamma \odot \frac{x-\mu}{\sqrt{\sigma^2+\varepsilon}} + \beta
+$$
+
+其中 $$\gamma, \beta \in \mathbb R^d$$ 是可学习的缩放和平移，初始化为全 1 和全 0；$$\varepsilon$$ 是防止除以 0 的小常数。例如 $$x = (1, 2, 3, 6)$$：$$\mu = 3$$，$$\sigma^2 = (4+1+0+9)/4 = 3.5$$，归一化后约为 $$(-1.07,\ -0.53,\ 0,\ 1.60)$$，均值为 0、方差为 1。每个 token 各自归一化，和 batch 里的其他样本、句子里的其他 token 都无关，所以训练和推理的行为一样，也不受 batch 大小影响。
+
+定义也可以参考 PyTorch 文档 [nn.LayerNorm](https://docs.pytorch.org/docs/stable/generated/torch.nn.LayerNorm.html#torch.nn.LayerNorm)。参考实现自己写了一个 `LayerNorm` 类，算的是 `a_2 * (x - mean) / (std + eps) + b_2`，和上式有两处小差别：`std` 是无偏估计（除以 $$d-1$$），$$\varepsilon$$ 加在标准差上而不是方差上。$$d = 512$$ 时这两处差别可以忽略。
 
 #### 3) 逐位置前馈网络
 
@@ -1005,7 +1002,7 @@ $$
 \tag{7}
 $$
 
-两个 Linear 层中间的维度会升高：论文中第一个 Linear 是 $$d \times d_{ff}$$，第二个是 $$d_{ff} \times d$$，$$d = 512$$、$$d_{ff} = 2048$$，即中间层是输入的 4 倍。注意力层只负责在 token 之间混合信息，本身是线性加权；FFN 对每个 token 独立地做非线性变换，升维让这一步有更大的容量。所谓 position-wise，指的是同一个 FFN 的参数作用在每个位置上，位置之间不交互。
+两个 Linear 层中间的维度会升高：论文中第一个 Linear 是 $$d \times d_{ff}$$，第二个是 $$d_{ff} \times d$$，$$d = 512$$、$$d_{ff} = 2048$$，即中间层是输入的 4 倍。注意力层只负责在 token 之间混合信息，给定注意力权重之后，输出只是 V 的线性加权；FFN 对每个 token 独立地做非线性变换，升维让这一步有更大的容量。所谓 position-wise，指的是同一个 FFN 的参数作用在每个位置上，位置之间不交互。
 
 #### 流程总结
 
@@ -1237,7 +1234,10 @@ class DecoderLayer(nn.Module):
 
     def forward(self, x, memory, src_mask, tgt_mask):
         # x: (B, T, d)，memory: (B, S, d)，src_mask: (B, 1, S)，tgt_mask: (B, T, T)，返回 (B, T, d)
+        # SublayerConnection 只接受单参数的 sublayer(x)，所以用 lambda 把多参数的注意力包一层；
+        # lambda 收到的 x 已经过 LayerNorm（Pre-LN）
         x = self.sublayer[0](x, lambda x: self.self_attn(x, x, x, tgt_mask))
+        # 交叉注意力：Q 来自 Decoder，K、V 都是 Encoder 的输出 memory
         x = self.sublayer[1](x, lambda x: self.src_attn(x, memory, memory, src_mask))
         return self.sublayer[2](x, self.feed_forward)
 
@@ -1251,20 +1251,11 @@ class Decoder(nn.Module):
 
     def forward(self, x, memory, src_mask, tgt_mask):
         # x: (B, T, d)，memory: (B, S, d)，src_mask: (B, 1, S)，tgt_mask: (B, T, T)
+        # 同一份 memory 送给每一层，Encoder 只需要前向一次
         for layer in self.layers:
             x = layer(x, memory, src_mask, tgt_mask)
         return self.norm(x)   # 与 Encoder 相同，Pre-LN 需要在最后补一层 LayerNorm
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 9–16 行**：`DecoderLayer` 接收三个独立子模块（自注意力 `self_attn`、交叉注意力 `src_attn`、前馈网络 `feed_forward`），并克隆 3 个 `SublayerConnection` 各自管理自己的 LayerNorm、dropout 与残差相加。
-- **第 20–22 行**：用 `lambda` 把多参数的注意力调用包装成单参数函数 `sublayer(x)`，确保 `SublayerConnection` 在 Pre-LN 时先对 `x` 做 `LayerNorm` 再送入子层；第 20 行 Q/K/V 均来自目标序列 `x` 并用 `tgt_mask` 屏蔽 pad 和未来位置，第 21 行 Q 来自 `x`、K/V 来自 Encoder 输出 `memory` 并用 `src_mask` 屏蔽源句 pad，第 22 行经过逐位置 FFN（对应[式 (7)](#eq-7)）。
-- **第 27–30 行**：`Decoder` 深拷贝 $$L$$ 层 `DecoderLayer`，并额外准备一层顶部的 `LayerNorm`。
-- **第 34–36 行**：同一份 Encoder 输出 `memory` 重复喂给全部 $$L$$ 层（Encoder 只需前向一次）；循环结束后再补一层 `self.norm(x)`，弥补 Pre-LN 最后一次残差相加未经归一化的问题。
-
-</details>
 
 ### 3.9 完整的 Transformer 实现
 
@@ -1364,7 +1355,16 @@ $$
 
 还是上面的例子，设 pad 的 id 是 0，平滑后的分布是 $$y'=[0,\ 0.0167,\ 0.0167,\ 0.9,\ 0.0167,\ 0.0167,\ 0.0167,\ 0.0167]$$。
 
-平滑后的目标不再要求正确位置的概率为 1，相当于一种正则化（见[神经网络基础第 3.3.2 节](/deep-learning/nn-basics/#332-正则化l2-与-l1)）。原论文 [[1]](#ref-1) 的观察是：label smoothing 会让模型的 perplexity（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-训练目标交叉熵和困惑度)）变差（模型对预测更“不确定”），但翻译的准确率和 BLEU 分数更高。
+用 KL 散度还是交叉熵，训练效果完全一样。把 KL 散度展开：
+
+$$
+\mathrm{KL}(y' \,\Vert\, \hat y) = \sum_k y'_k \log\frac{y'_k}{\hat y_k}
+= \underbrace{-\sum_k y'_k \log \hat y_k}_{\text{交叉熵 } H(y',\,\hat y)} - \underbrace{\Big(-\sum_k y'_k \log y'_k\Big)}_{\text{目标的熵 } H(y')}
+$$
+
+（$$y'_k = 0$$ 的项按 $$0 \log 0 = 0$$ 计。）$$H(y')$$ 只取决于目标分布，和模型参数无关，所以两种损失只差一个常数，梯度相同。one-hot 目标的熵为 0，这时两者的数值也完全相等。下面的代码用的是 `KLDivLoss`。
+
+平滑后的目标不再要求正确位置的概率为 1，相当于一种正则化（见[神经网络基础第 3.3.2 节](/deep-learning/nn-basics/#332-正则化l2-与-l1)）。原论文 [[1]](#ref-1) 的观察是：label smoothing 会让模型的 perplexity（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-训练目标交叉熵和困惑度)）变差（模型对预测更“不确定”），但翻译的准确率和 BLEU（bilingual evaluation understudy，衡量机器译文与参考译文 n-gram 重合度的指标）分数更高。
 
 ```python
 class LabelSmoothing(nn.Module):
@@ -1432,22 +1432,12 @@ class SimpleLossCompute:
         # 只有训练时传入了 opt，才做反向传播和参数更新
         if self.opt is not None:
             loss.backward()
-            self.opt.step()
+            self.opt.step()                  # opt 是包了学习率调度的 NoamOpt，step() 里会先更新学习率
             self.opt.optimizer.zero_grad()
-        # 返回总损失（乘回 norm_factor），便于统计所有 batch 的损失之和
+        # 返回总损失（乘回 norm_factor），便于统计所有 batch 的损失之和；
+        # .item() 得到 Python 数，不再引用计算图
         return loss.item() * norm_factor
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 8–12 行**：把输出投影 `generator`、损失函数 `criterion`（如按[式 (9)](#eq-9) 构造目标分布的 `LabelSmoothing`）与可选优化器 `opt` 封装在一起；验证阶段传 `opt=None` 即可直接复用同一份计算逻辑。
-- **第 17 行**：将 Decoder 输出 `(B, T, d)` 经 `Generator` 投影到词表维并做 `log_softmax`，得到 `(B, T, |V|)` 的对数概率。
-- **第 20–23 行**：把 batch 与序列两维展平为 `(B*T, |V|)` 和 `(B*T,)` 送入 `KLDivLoss(reduction="sum")`，再除以有效 token 数 `norm_factor` 得到逐 token 平均损失，避免不同 batch 长度引起梯度幅度抖动。
-- **第 25–28 行**：训练分支依次执行反向传播 `loss.backward()`、参数更新（含学习率调度封装 `self.opt.step()`）与梯度清零。
-- **第 30 行**：通过 `.item()` 脱离计算图释放显存，再乘回 `norm_factor` 返回本批总损失，便于外层 `run_epoch` 按全 epoch 总有效 token 数精确加权平均。
-
-</details>
 
 损失的输入 `x` 是 Transformer 的输出，`y` 是目标。具体来说，训练时对一个 batch 已知：
 

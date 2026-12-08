@@ -1,6 +1,6 @@
 ---
 date: 2026-11-26 17:35:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-08 13:00:00 -0800
 tags: [Diffusion, DDPM]
 keywords: >-
   DDPM from scratch, PyTorch, noise schedule, forward process, sinusoidal timestep embedding, U-Net, training, sampling, DDIM, classifier-free guidance, v-prediction, SNR.
@@ -14,7 +14,7 @@ description: "A complete DDPM implementation from scratch in PyTorch, formula by
 <style>
 .ddpm-fig{margin:1.2em 0}
 .ddpm-fig svg{width:100%;height:auto;display:block;max-width:760px;margin:0 auto}
-.ddpm-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:13px;fill:#202124}
+.ddpm-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:13px;fill:#202124;stroke:none}
 .ddpm-fig svg .sm{font-size:11.5px;fill:#667085}
 .ddpm-fig svg .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;fill:#475467}
 .ddpm-fig figcaption{text-align:center;color:#667085;font-size:.9em;margin-top:.4em}
@@ -22,7 +22,7 @@ description: "A complete DDPM implementation from scratch in PyTorch, formula by
 
 # DDPM 从零实现：从公式到代码
 
-本文从公式出发，逐步实现一个可以训练、可以生成图像的 DDPM。每一部分按同样的顺序展开：
+本文从公式出发，逐步实现一个可以训练、可以生成图像的 DDPM（denoising diffusion probabilistic model，去噪扩散概率模型）。每一部分按同样的顺序展开：
 
 1. 它是什么、为什么需要它，以及公式；
 2. 代码实现，变量名和公式符号一一对应；
@@ -52,8 +52,8 @@ description: "A complete DDPM implementation from scratch in PyTorch, formula by
 | 6 | 噪声预测网络 | 正弦时间步编码、带时间条件的残差块、Tiny U-Net、可选的自注意力 |
 | 7 | 训练 | 每张图随机抽 $$t$$，预测噪声的 MSE |
 | 8 | 采样 | 反向一步的均值和方差；训练和采样的完整流程；一个像素的手算例子 |
-| 9 | DDIM 少步采样 | 不重新训练，50 步得到和 300 步 DDPM 相近的结果 |
-| 10 | 条件生成与 CFG | 类别 embedding、训练时丢标签、采样时两路预测外推 |
+| 9 | DDIM（denoising diffusion implicit model）少步采样 | 不重新训练，50 步得到和 300 步 DDPM 相近的结果 |
+| 10 | 条件生成与 CFG（classifier-free guidance，无分类器引导） | 类别 embedding、训练时丢标签、采样时两路预测外推 |
 | 11 | 预测目标 | $$\epsilon$$、$$x_0$$、$$v$$ 的换算和误差放大；全文的代码检查 |
 | 12–14 | 总结、自检、要点回顾 | |
 
@@ -68,7 +68,7 @@ DDPM 分成训练和采样两条线，共用同一张噪声调度表和同一个
 
 ### 前置知识
 
-本文假设读者能用 PyTorch 写简单的网络和训练循环，卷积、残差连接等见[神经网络基础](/deep-learning/nn-basics/)。[第 1 节](#1-背景)会提到 [VAE](/deep-learning/generative-models-1-vae/) 和 [GAN](/deep-learning/generative-models-2-gan/)，但只用到它们的结论，没读过也不影响。除此之外，全文反复用到下面两个基础知识：
+本文假设读者能用 PyTorch 写简单的网络和训练循环，卷积、残差连接等见[神经网络基础](/deep-learning/nn-basics/)。[第 1 节](#1-背景)会提到 [VAE](/deep-learning/generative-models-1-vae/)（variational autoencoder，变分自编码器）和 [GAN](/deep-learning/generative-models-2-gan/)（generative adversarial network，生成对抗网络），但只用到它们的结论，没读过也不影响。除此之外，全文反复用到下面两个基础知识：
 
 **① 高斯分布和“均值 + 标准差 × 标准噪声”。** $$\mathcal{N}(\mu, \sigma^2)$$ 表示均值 $$\mu$$、方差 $$\sigma^2$$ 的高斯分布。把随机性从分布参数 $$(\mu, \sigma)$$ 中剥离出来的写法叫做**重参数化技巧**（reparameterization trick，见[数学基础第 5.3 节](/deep-learning/math-foundation/#53-重参数化)）：
 
@@ -81,7 +81,7 @@ $$
 
 也就是先抽一个标准高斯噪声 $$\epsilon$$，再缩放、平移（在 VAE 中它让梯度能穿过采样节点，在 DDPM 中它让多步加噪可以做代数合并）。本文所有“加噪”的公式都写成这种形式，代码里就是 `mu + sigma * torch.randn_like(x)`。对图像来说，每个像素独立地这样做，记作 $$\mathcal{N}(\mu, \sigma^2 I)$$，$$I$$ 是单位矩阵，表示各像素互相独立、方差相同。
 
-**② 均方误差（MSE）。** $$\lVert y - \hat y \rVert^2$$，预测值和目标逐元素相减、平方、求平均，即 `F.mse_loss(pred, target)`（见[神经网络基础第 2.2.3 节](/deep-learning/nn-basics/#223-bce-和回归损失)）。DDPM 的训练目标就是一个 MSE：网络预测的噪声和真实加进去的噪声之间的 MSE（[第 7 节](#7-训练)）。
+**② 均方误差（mean squared error，MSE）。** $$\lVert y - \hat y \rVert^2$$，预测值和目标逐元素相减、平方、求平均，即 `F.mse_loss(pred, target)`（见[神经网络基础第 2.2.3 节](/deep-learning/nn-basics/#223-bce-和回归损失)）。DDPM 的训练目标就是一个 MSE：网络预测的噪声和真实加进去的噪声之间的 MSE（[第 7 节](#7-训练)）。
 
 ## 1. 背景
 
@@ -120,33 +120,33 @@ VAE 和 GAN 的困难都和“一步”有关：网络要在一次前向里把�
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 200" role="img" aria-label="前向加噪和反向去噪的马尔可夫链">
-  <defs><marker id="bgb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2a6fdb"/></marker>
-  <marker id="bgr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d92d20"/></marker></defs>
-  <text x="380" y="38" text-anchor="middle" style="fill:#2a6fdb">前向过程 q：每步加一点高斯噪声（固定公式，不需要学习）</text>
+  <defs><marker id="bgb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f5d8a"/></marker>
+  <marker id="bgr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b5651d"/></marker></defs>
+  <text x="380" y="38" text-anchor="middle" style="fill:#2f5d8a">前向过程 q：每步加一点高斯噪声（固定公式，不需要学习）</text>
   <rect x="30" y="60" width="80" height="70" rx="8" fill="#ffffff" stroke="#475467"/><text x="70" y="90" text-anchor="middle">x<tspan baseline-shift="sub" font-size="10">0</tspan></text><text x="70" y="112" text-anchor="middle" class="sm">干净图像</text>
   <rect x="150" y="60" width="80" height="70" rx="8" fill="#eef0f3" stroke="#475467"/><text x="190" y="90" text-anchor="middle">x<tspan baseline-shift="sub" font-size="10">1</tspan></text><text x="190" y="112" text-anchor="middle" class="sm">一点点噪声</text>
   <rect x="270" y="60" width="80" height="70" rx="8" fill="#dde1e7" stroke="#475467"/><text x="310" y="90" text-anchor="middle">x<tspan baseline-shift="sub" font-size="10">2</tspan></text><text x="310" y="112" text-anchor="middle" class="sm">再多一点</text>
   <text x="410" y="100" text-anchor="middle" style="font-size:20px">…</text>
   <rect x="470" y="60" width="80" height="70" rx="8" fill="#b9c0ca" stroke="#475467"/><text x="510" y="90" text-anchor="middle">x<tspan baseline-shift="sub" font-size="10">T−1</tspan></text><text x="510" y="112" text-anchor="middle" class="sm">几乎全是噪声</text>
   <rect x="620" y="60" width="80" height="70" rx="8" fill="#98a2b3" stroke="#475467"/><text x="660" y="90" text-anchor="middle">x<tspan baseline-shift="sub" font-size="10">T</tspan></text><text x="660" y="112" text-anchor="middle" class="sm" style="fill:#202124">纯噪声</text>
-  <line x1="110" y1="76" x2="148" y2="76" stroke="#2a6fdb" marker-end="url(#bgb)"/>
-  <line x1="230" y1="76" x2="268" y2="76" stroke="#2a6fdb" marker-end="url(#bgb)"/>
-  <line x1="350" y1="76" x2="386" y2="76" stroke="#2a6fdb" marker-end="url(#bgb)"/>
-  <line x1="434" y1="76" x2="468" y2="76" stroke="#2a6fdb" marker-end="url(#bgb)"/>
-  <line x1="550" y1="76" x2="618" y2="76" stroke="#2a6fdb" marker-end="url(#bgb)"/>
-  <line x1="148" y1="116" x2="112" y2="116" stroke="#d92d20" marker-end="url(#bgr)"/>
-  <line x1="268" y1="116" x2="232" y2="116" stroke="#d92d20" marker-end="url(#bgr)"/>
-  <line x1="386" y1="116" x2="352" y2="116" stroke="#d92d20" marker-end="url(#bgr)"/>
-  <line x1="468" y1="116" x2="434" y2="116" stroke="#d92d20" marker-end="url(#bgr)"/>
-  <line x1="618" y1="116" x2="552" y2="116" stroke="#d92d20" marker-end="url(#bgr)"/>
-  <text x="380" y="165" text-anchor="middle" style="fill:#d92d20">反向过程 p<tspan baseline-shift="sub" font-size="10">θ</tspan>：每步去掉一点噪声（由神经网络学习）</text>
+  <line x1="110" y1="76" x2="148" y2="76" stroke="#2f5d8a" marker-end="url(#bgb)"/>
+  <line x1="230" y1="76" x2="268" y2="76" stroke="#2f5d8a" marker-end="url(#bgb)"/>
+  <line x1="350" y1="76" x2="386" y2="76" stroke="#2f5d8a" marker-end="url(#bgb)"/>
+  <line x1="434" y1="76" x2="468" y2="76" stroke="#2f5d8a" marker-end="url(#bgb)"/>
+  <line x1="550" y1="76" x2="618" y2="76" stroke="#2f5d8a" marker-end="url(#bgb)"/>
+  <line x1="148" y1="116" x2="112" y2="116" stroke="#b5651d" marker-end="url(#bgr)"/>
+  <line x1="268" y1="116" x2="232" y2="116" stroke="#b5651d" marker-end="url(#bgr)"/>
+  <line x1="386" y1="116" x2="352" y2="116" stroke="#b5651d" marker-end="url(#bgr)"/>
+  <line x1="468" y1="116" x2="434" y2="116" stroke="#b5651d" marker-end="url(#bgr)"/>
+  <line x1="618" y1="116" x2="552" y2="116" stroke="#b5651d" marker-end="url(#bgr)"/>
+  <text x="380" y="165" text-anchor="middle" style="fill:#b5651d">反向过程 p<tspan baseline-shift="sub" font-size="10">θ</tspan>：每步去掉一点噪声（由神经网络学习）</text>
   <text x="380" y="187" text-anchor="middle" class="sm">训练：从 x₀ 出发造出各种带噪的 x<tspan baseline-shift="sub" font-size="9">t</tspan>，教网络认出里面的噪声；生成：从一张随机噪声 x<tspan baseline-shift="sub" font-size="9">T</tspan> 出发，一步步往左走</text>
 </svg>
-<figcaption>扩散模型的两条方向。上面一行（蓝）是人为设计的加噪过程，下面一行（红）是要学的去噪过程。</figcaption>
+<figcaption>扩散模型的两条方向。上面一行（蓝）是人为设计的加噪过程，下面一行（橙）是要学的去噪过程。</figcaption>
 </figure>
 
 - **前向过程**（蓝）：拿一张真实图像，一步步加一点高斯噪声，$$T$$ 步之后变成纯噪声。这一步完全由公式决定，**没有任何要学的参数**。
-- **反向过程**（红）：从纯噪声出发，一步步去掉一点噪声，最后得到一张图。每一步“去掉多少、去掉什么”由一个神经网络决定，这就是要训练的部分。
+- **反向过程**（橙）：从纯噪声出发，一步步去掉一点噪声，最后得到一张图。每一步“去掉多少、去掉什么”由一个神经网络决定，这就是要训练的部分。
 
 训练完成后，生成新图像只需要：随机采样一张高斯噪声 $$x_T$$，再由网络逐步去除其中的噪声。由于起点是随机的，每次得到的都是一张不同的新图像。
 
@@ -162,7 +162,7 @@ VAE 和 GAN 的困难都和“一步”有关：网络要在一次前向里把�
 
 - **一个反复使用的去噪器。** 训练出来的网络本质上是一个能在任意噪声强度下工作的去噪器。生成就是把它用在一张纯噪声图上：去掉一点噪声，把结果当作一张稍微干净一些的带噪图，再去掉一点……直到图像变干净。
 - **从轮廓到细节的逐步细化。** 就像画画时先打草稿再慢慢细化：反向过程的大部分步骤只是在噪声里确定大致轮廓，细节集中在最后几十步才出现（[第 8.3 节](#83-结果)有一个样本在反向过程中的实际变化）。
-- **一个编码器固定、不用学的多层 VAE。** 如果把加噪看成“编码”、去噪看成“解码”，扩散模型就像一个有 $$T$$ 层 latent 的 VAE，只是编码器换成了固定的加噪公式，而且每一层 latent 都和图像一样大。它的训练目标也确实是从和 VAE 一样的证据下界（ELBO，见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-证据下界-elbo)）化简来的，参考资料 [[5]](#ref-5) 就是沿着这条路线从 VAE 讲到扩散模型的。
+- **一个编码器固定、不用学的多层 VAE。** 如果把加噪看成“编码”、去噪看成“解码”，扩散模型就像一个有 $$T$$ 层 latent 的 VAE，只是编码器换成了固定的加噪公式，而且每一层 latent 都和图像一样大。它的训练目标也确实是从和 VAE 一样的证据下界（evidence lower bound，ELBO，见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-证据下界-elbo)）化简来的，参考资料 [[5]](#ref-5) 就是沿着这条路线从 VAE 讲到扩散模型的。
 
 ### 1.5 读完本章应该知道什么
 
@@ -201,18 +201,18 @@ VAE 和 GAN 的困难都和“一步”有关：网络要在一次前向里把�
   <defs>
     <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475467"/></marker>
   </defs>
-  <rect x="20" y="30" width="190" height="78" rx="10" fill="#eef4ff" stroke="#2a6fdb"/>
+  <rect x="20" y="30" width="190" height="78" rx="10" fill="#e6eef6" stroke="#2f5d8a"/>
   <text x="115" y="56" text-anchor="middle">数据归一化</text>
   <text x="115" y="76" text-anchor="middle" class="sm">像素 [0,1] → [-1,1]</text>
   <text x="115" y="95" text-anchor="middle" class="sm">灰度图也保留通道维</text>
-  <rect x="20" y="200" width="190" height="78" rx="10" fill="#eef4ff" stroke="#2a6fdb"/>
+  <rect x="20" y="200" width="190" height="78" rx="10" fill="#e6eef6" stroke="#2f5d8a"/>
   <text x="115" y="226" text-anchor="middle">噪声调度</text>
   <text x="115" y="246" text-anchor="middle" class="mono">make_beta_schedule(T)</text>
   <text x="115" y="265" text-anchor="middle" class="sm">每个时间步的系数表</text>
   <rect x="250" y="125" width="130" height="50" rx="10" fill="#f8f9fa" stroke="#98a2b3"/>
   <text x="315" y="148" text-anchor="middle">随机时间步 t</text>
   <text x="315" y="166" text-anchor="middle" class="sm">每张图各抽一个</text>
-  <rect x="420" y="105" width="170" height="90" rx="10" fill="#fff4ec" stroke="#e0662b"/>
+  <rect x="420" y="105" width="170" height="90" rx="10" fill="#f8ece0" stroke="#b5651d"/>
   <text x="505" y="133" text-anchor="middle">前向加噪</text>
   <text x="505" y="153" text-anchor="middle" class="mono">q_sample(x0, t, …)</text>
   <text x="505" y="176" text-anchor="middle" class="sm">按图下公式混合 x0 和噪声</text>
@@ -468,11 +468,13 @@ def q_sample(x0, t, sqrt_alpha_bars, sqrt_one_minus_alpha_bars, noise=None):
     #
     # x_t = √ᾱ_t · x0 + √(1-ᾱ_t) · ε
 
-    # ε ~ N(0, I)，和 x0 同 shape、同 device、同 dtype
+    # ε ~ N(0, I)，和 x0 同 shape、同 device、同 dtype；
+    # 也可以从外面传入固定的 noise，方便把结果和公式逐元素对比（11.3 节）
     if noise is None:
         noise = torch.randn_like(x0)
 
-    # 下标和查表都放到 x0 所在的 device 上，系数转成 x0 的 dtype
+    # 下标和查表都放到 x0 所在的 device 上，系数转成 x0 的 dtype：
+    # CPU 上建的调度表和 GPU 上的图像混用会报错，半精度训练时也不会发生类型提升
     t = t.to(device=x0.device, dtype=torch.long)
     sqrt_alpha_bars = sqrt_alpha_bars.to(device=x0.device, dtype=x0.dtype)
     sqrt_one_minus_alpha_bars = sqrt_one_minus_alpha_bars.to(device=x0.device,
@@ -486,16 +488,6 @@ def q_sample(x0, t, sqrt_alpha_bars, sqrt_one_minus_alpha_bars, noise=None):
     xt = sqrt_alpha_bar_t * x0 + sqrt_one_minus_alpha_bar_t * noise
     return xt, noise   # noise 就是训练目标 ε
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 9–10 行（采样标准噪声）**：未显式传入 `noise` 时，用 `torch.randn_like(x0)` 采样与 `x0` 同 shape、同 device、同 dtype 的 $$\epsilon \sim \mathcal{N}(0, I)$$；留出可选参数便于单元测试固定噪声逐元素校验。
-- **第 13–16 行（对齐设备与精度）**：把 0-based 整数下标 `t` 转成 `torch.long` 并移到 `x0.device`，同时把两张一维系数表同步到 `x0.device` 和 `x0.dtype`，避免 CPU 调度表与 GPU 图像混用报错或混合精度隐式升维。
-- **第 19–20 行（按图查表并重塑广播维）**：用长度为 $$B$$ 的向量 `t` 索引长度为 $$T$$ 的系数表得到 `[B]`，再 `.view(-1, 1, 1, 1)` 扩成 `[B, 1, 1, 1]`，保证每张图的所有通道与像素共享同一个 $$\sqrt{\bar\alpha_t}$$ 和 $$\sqrt{1-\bar\alpha_t}$$。
-- **第 23–24 行（闭式混合并返回真值噪声）**：严格按 [式 (6)](#eq-6) 计算 `xt`，并把生成 `xt` 时所用的同一份 `noise` 返回作为后续 MSE 损失的监督目标。
-
-</details>
 
 训练时的用法（[第 7 节](#7-训练)会完整写出来）：
 
@@ -566,7 +558,7 @@ $$
 
 ### 6.2 时间步编码（sinusoidal timestep embedding）
 
-整数 $$t$$ 不适合直接喂给网络（数值范围大，相邻步之间也没有“相似”的结构）。常用做法和 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）的位置编码一样：用一组不同频率的 sin / cos 把 $$t$$ 映射成连续、有界且富含相对步长信息的 $$d$$ 维向量（代码里叫 `time_dim`）。令 $$D = d/2$$：
+整数 $$t$$ 不适合直接喂给网络（数值范围大，相邻步之间也没有“相似”的结构）。常用做法和 Transformer 的位置编码（见[Transformer 篇第 3.2.2 节](/deep-learning/transformer-study/#322-位置编码)）一样：用一组不同频率的 sin / cos 把 $$t$$ 映射成连续、有界且富含相对步长信息的 $$d$$ 维向量（代码里叫 `time_dim`）。令 $$D = d/2$$：
 
 <span id="eq-8"></span>
 
@@ -578,7 +570,7 @@ $$
 \tag{8}
 $$
 
-$$\omega_0 = 1$$ 是最高频，$$\omega_{D-1} = 10^{-4}$$ 是最低频。低频维度区分“大概在前段还是后段”，高频维度区分相邻的步。
+$$\omega_0 = 1$$ 是最高频，$$\omega_{D-1} = 10^{-4}$$ 是最低频。低频维度区分“大概在前段还是后段”，高频维度区分相邻的步。和 Transformer 原论文的写法相比只有排列上的差别：这里前一半维度全是 sin、后一半全是 cos，原论文是奇偶维交错；频率的指数用 $$i/(D-1)$$ 而不是 $$2i/d$$，最低频略有不同。这些都不影响效果。
 
 ```python
 import math
@@ -663,27 +655,27 @@ class TimeResBlock(nn.Module):
 
 ### 6.4 Tiny U-Net
 
-只下采样一次、上采样一次的最小 U-Net。时间编码在最前面算一次，经过一个小 MLP，然后**同一个** `time_emb` 送进所有残差块。
+只下采样一次、上采样一次的最小 U-Net。时间编码在最前面算一次，经过一个小 MLP（multilayer perceptron，多层感知机），然后**同一个** `time_emb` 送进所有残差块。
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 300" role="img" aria-label="Tiny U-Net 结构">
   <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475467"/></marker></defs>
   <rect x="10" y="40" width="90" height="44" rx="8" fill="#fff" stroke="#475467"/><text x="55" y="60" text-anchor="middle">输入 x_t</text><text x="55" y="76" text-anchor="middle" class="mono">[B,C,H,W]</text>
-  <rect x="130" y="40" width="110" height="44" rx="8" fill="#eef4ff" stroke="#2a6fdb"/><text x="185" y="60" text-anchor="middle">encoder</text><text x="185" y="76" text-anchor="middle" class="mono">[B,c,H,W]</text>
+  <rect x="130" y="40" width="110" height="44" rx="8" fill="#e6eef6" stroke="#2f5d8a"/><text x="185" y="60" text-anchor="middle">encoder</text><text x="185" y="76" text-anchor="middle" class="mono">[B,c,H,W]</text>
   <rect x="200" y="150" width="110" height="44" rx="8" fill="#f8f9fa" stroke="#98a2b3"/><text x="255" y="170" text-anchor="middle">down 卷积 /2</text><text x="255" y="186" text-anchor="middle" class="mono">[B,2c,H/2,W/2]</text>
-  <rect x="330" y="220" width="120" height="44" rx="8" fill="#eef4ff" stroke="#2a6fdb"/><text x="390" y="240" text-anchor="middle">bottleneck</text><text x="390" y="256" text-anchor="middle" class="sm">（可选：自注意力）</text>
+  <rect x="330" y="220" width="120" height="44" rx="8" fill="#e6eef6" stroke="#2f5d8a"/><text x="390" y="240" text-anchor="middle">bottleneck</text><text x="390" y="256" text-anchor="middle" class="sm">（可选：自注意力）</text>
   <rect x="470" y="150" width="110" height="44" rx="8" fill="#f8f9fa" stroke="#98a2b3"/><text x="525" y="170" text-anchor="middle">up 转置卷积 ×2</text><text x="525" y="186" text-anchor="middle" class="mono">[B,c,H,W]</text>
-  <rect x="530" y="40" width="110" height="44" rx="8" fill="#eef4ff" stroke="#2a6fdb"/><text x="585" y="60" text-anchor="middle">decoder</text><text x="585" y="76" text-anchor="middle" class="mono">in 2c → out c</text>
-  <rect x="660" y="40" width="90" height="44" rx="8" fill="#fff4ec" stroke="#e0662b"/><text x="705" y="60" text-anchor="middle">pred_noise</text><text x="705" y="76" text-anchor="middle" class="mono">[B,C,H,W]</text>
+  <rect x="530" y="40" width="110" height="44" rx="8" fill="#e6eef6" stroke="#2f5d8a"/><text x="585" y="60" text-anchor="middle">decoder</text><text x="585" y="76" text-anchor="middle" class="mono">in 2c → out c</text>
+  <rect x="660" y="40" width="90" height="44" rx="8" fill="#f8ece0" stroke="#b5651d"/><text x="705" y="60" text-anchor="middle">pred_noise</text><text x="705" y="76" text-anchor="middle" class="mono">[B,C,H,W]</text>
   <path d="M100,62 L128,62" stroke="#475467" fill="none" marker-end="url(#ar3)"/>
   <path d="M200,84 L240,148" stroke="#475467" fill="none" marker-end="url(#ar3)"/>
   <path d="M290,194 L345,218" stroke="#475467" fill="none" marker-end="url(#ar3)"/>
   <path d="M435,218 L490,194" stroke="#475467" fill="none" marker-end="url(#ar3)"/>
   <path d="M545,148 L575,86" stroke="#475467" fill="none" marker-end="url(#ar3)"/>
   <path d="M640,62 L658,62" stroke="#475467" fill="none" marker-end="url(#ar3)"/>
-  <path d="M240,52 L528,52" stroke="#2a6fdb" stroke-dasharray="5 4" fill="none" marker-end="url(#ar3)"/>
+  <path d="M240,52 L528,52" stroke="#2f5d8a" stroke-dasharray="5 4" fill="none" marker-end="url(#ar3)"/>
   <text x="384" y="44" text-anchor="middle" class="sm">skip：按通道拼接（concat）</text>
-  <rect x="300" y="100" width="170" height="34" rx="8" fill="#fff" stroke="#e0662b" stroke-dasharray="4 3"/>
+  <rect x="300" y="100" width="170" height="34" rx="8" fill="#fff" stroke="#b5651d" stroke-dasharray="4 3"/>
   <text x="385" y="122" text-anchor="middle" class="sm">time_emb → 每个残差块</text>
 </svg>
 <figcaption>Tiny U-Net。c 为 base_channels。蓝色框是带时间条件的残差块。</figcaption>
@@ -699,18 +691,20 @@ class TinyUNet(nn.Module):
         self.time_mlp = nn.Sequential(nn.Linear(time_dim, time_dim), nn.SiLU(),
                                       nn.Linear(time_dim, time_dim))
         self.encoder = TimeResBlock(in_channels, c, time_dim)
-        self.down = nn.Conv2d(c, 2 * c, kernel_size=4, stride=2, padding=1)  # H → H/2
+        # stride 2 的卷积：尺寸减半、通道翻倍，H → H/2
+        self.down = nn.Conv2d(c, 2 * c, kernel_size=4, stride=2, padding=1)
+        # bottleneck 和可选的注意力（见 6.5）都在低分辨率 H/2 × W/2 上做，计算量小
         self.bottleneck = TimeResBlock(2 * c, 2 * c, time_dim)
-        # 见 6.5
         self.attention = SpatialSelfAttention(2 * c) if use_attention else nn.Identity()
         self.up = nn.ConvTranspose2d(2 * c, c, kernel_size=4, stride=2, padding=1)  # H/2 → H
         self.decoder = TimeResBlock(2 * c, c, time_dim)       # 输入是 [up, skip] 拼接，2c 通道
+        # 普通卷积，不加激活：要预测的噪声是无界的高斯
         self.output = nn.Conv2d(c, in_channels, kernel_size=3, padding=1)
 
     def forward(self, x_t, t):
-        # [B, time_dim]
+        # [B, time_dim]，算一次，送进所有残差块
         time_emb = self.time_mlp(sinusoidal_timestep_embedding(t, self.time_dim))
-        skip = self.encoder(x_t, time_emb)            # [B, c, H, W]
+        skip = self.encoder(x_t, time_emb)            # [B, c, H, W]，高分辨率特征留给 decoder
         h = self.down(skip)                           # [B, 2c, H/2, W/2]
         h = self.bottleneck(h, time_emb)              # [B, 2c, H/2, W/2]
         h = self.attention(h)                         # [B, 2c, H/2, W/2]
@@ -719,16 +713,6 @@ class TinyUNet(nn.Module):
         h = self.decoder(h, time_emb)                 # [B, c, H, W]
         return self.output(h)                         # [B, C, H, W] = ε_θ(x_t, t)
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 6–8 行（时间步 MLP）**：正弦编码是固定的无参函数，再接两层线性层与 SiLU 激活（`time_mlp`），把固定频率特征变换成网络易于使用的 `time_emb`，整张网络共享这一个向量。
-- **第 9–16 行（编码器、瓶颈与解码器定义）**：`down` 用 `stride=2` 卷积把空间尺寸减半、通道翻倍至 `2c`；`bottleneck` 与可选的 `attention` 在低分辨率 `H/2 × W/2` 上聚合全局语义；`up` 用转置卷积恢复原分辨率，且 `decoder` 接收 `2c` 通道以容纳拼接后的 skip 特征。
-- **第 20–24 行（前向编码路径）**：先算 `time_emb`，再经 `encoder` 提取高分辨率特征并暂存为 `skip`，随后下采样送入 `bottleneck` 与 `attention`，把每一步的 `time_emb` 传入各 `TimeResBlock`。
-- **第 25–28 行（跳跃连接与无激活输出）**：上采样结果 `h` 与 `skip` 沿通道维（`dim=1`）拼接成 `[B, 2c, H, W]`，经 `decoder` 融合细节后，由普通 3×3 卷积 `self.output` 直接映射回 `[B, C, H, W]`，不加有界激活以匹配无界高斯噪声。
-
-</details>
 
 > **易错点**
 >
@@ -789,7 +773,7 @@ t \sim \operatorname{Uniform}\{1,\dots,T\},\qquad \epsilon \sim \mathcal{N}(0, I
 \tag{11}
 $$
 
-这就是 DDPM 的全部训练目标：一个普通的 MSE。它是从变分下界（ELBO）里的 **KL 散度**（衡量两个概率分布差异的非对称度量，见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）一步步化简来的，完整推导见[扩散模型原理第 4.2 节](/deep-learning/diffusion-study/#42-证据下界-elbo)和[第 4.4 节](/deep-learning/diffusion-study/#44-从-kl-到预测噪声)；写代码只需要这一行。
+这就是 DDPM 的全部训练目标：一个普通的 MSE。它是从变分下界（ELBO）里的 **KL 散度**（Kullback-Leibler divergence，衡量两个概率分布差异的非对称度量，见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）一步步化简来的，完整推导见[扩散模型原理第 4.2 节](/deep-learning/diffusion-study/#42-证据下界-elbo)和[第 4.4 节](/deep-learning/diffusion-study/#44-从-kl-到预测噪声)；写代码只需要这一行。
 
 <details class="callout" markdown="1">
 <summary>推导：ELBO 是怎么化简成预测噪声的 MSE 损失的？</summary>
@@ -826,7 +810,7 @@ $$
 def ddpm_training_step(model, optimizer, x0, sched):
     model.train()
     T = sched["betas"].shape[0]
-    # t ~ Uniform：每张图一个，0-based 下标，[B]
+    # t ~ Uniform：每张图独立抽一个，一个 batch 同时覆盖多种噪声强度；0-based 下标，[B]
     t = torch.randint(0, T, (x0.shape[0],), device=x0.device)
     # ε ~ N(0, I) 和 x_t = √ᾱ_t · x0 + √(1-ᾱ_t) · ε（第 5 节的 q_sample）
     xt, noise = q_sample(x0, t, sched["sqrt_alpha_bars"], sched["sqrt_one_minus_alpha_bars"])
@@ -837,18 +821,9 @@ def ddpm_training_step(model, optimizer, x0, sched):
     optimizer.zero_grad()
     loss.backward()
     optimizer.step()
+    # detach 切断计算图：外面记录 loss 时不会把整张图留在显存里
     return loss.detach()
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 2–5 行（随机时间步采样）**：切到训练模式 `model.train()`，从调度表长度读出 `T`，再用 `torch.randint(0, T, (B,))` 为 batch 中每张图独立抽取一个 0-based 时间步，确保单次更新同时覆盖多种噪声强度。
-- **第 7 行（一步闭式加噪）**：调用 `q_sample` 按 [式 (6)](#eq-6) 一步生成带噪图 `xt`，并拿到生成它所用的真实噪声 `noise`。
-- **第 9–11 行（噪声预测与 MSE 损失）**：把 `(xt, t)` 送入网络得到预测噪声 `pred_noise`，直接与同一份 `noise` 计算 `F.mse_loss` 对应 [式 (11)](#eq-11)。
-- **第 12–15 行（反向传播与释放计算图）**：标准的清梯度、反向传播、参数更新三步；最后返回 `loss.detach()` 切断计算图，防止外层记录日志时把整张图留在显存里。
-
-</details>
 
 外层循环只负责遍历 epoch 和 batch：
 
@@ -877,7 +852,7 @@ def train_ddpm(model, optimizer, dataloader, sched, num_epochs, device):
 > 2. **`torch.randint(0, T, ...)` 的上界不包含 `T`。** 得到的是 `0 … T-1`，正好是所有合法下标；写成 `randint(1, T+1)` 就会越界。
 > 3. **记录 loss 用 `.item()` 或 `.detach()`。** 直接把带计算图的 `loss` 存进列表，计算图不会释放，显存（内存）会一直涨。
 > 4. **loss 下降得快、之后很平是正常的。** 预测噪声的 MSE 在大 $$t$$ 时很容易（$$x_t$$ 几乎就是噪声），在小 $$t$$ 时很难（噪声很弱，难分辨），平均下来会很快降下来，然后几乎持平（本文的运行在 1000 步时约 0.09，4000 步时约 0.077）。loss 不能直接反映生成质量，要看采样结果。
-> 5. **实际训练通常还会用 EMA**（见[神经网络基础第 3.2.3 节](/deep-learning/nn-basics/#323-ema参数的滑动平均)）**。** 采样时用模型参数的指数滑动平均（EMA）而不是最新参数，生成质量更稳定。教学版为了简单没有加。
+> 5. **实际训练通常还会用 EMA**（exponential moving average，指数滑动平均，见[神经网络基础第 3.2.3 节](/deep-learning/nn-basics/#323-ema参数的滑动平均)）**。** 采样时用模型参数的滑动平均而不是最新参数，生成质量更稳定。教学版为了简单没有加。
 
 ### 7.3 结果
 
@@ -946,7 +921,7 @@ $$
 \tag{13}
 $$
 
-把 $$\hat x_0$$ 代进 $$\tilde\mu_t$$，化简后得到只含 $$x_t$$ 和 $$\epsilon_\theta$$ 的形式，也就是 DDPM 的反向一步：
+把 $$\hat x_0$$ 代进 $$\tilde\mu_t$$，化简后得到只含 $$x_t$$ 和 $$\epsilon_\theta$$ 的形式（逐行化简见[扩散模型原理第 4.3 节](/deep-learning/diffusion-study/#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差)），也就是 DDPM 的反向一步：
 
 <span id="eq-14"></span>
 
@@ -980,10 +955,11 @@ def p_sample(model, x_t, t_index, sched):
     if t_index == 0:                                         # 最后一步：不加噪声
         return mean
     z = torch.randn_like(x_t)                                # z ~ N(0, I)
-    # x_{t-1} = μ_θ + √(β̃_t) · z
+    # x_{t-1} = μ_θ + √(β̃_t) · z；表里存的是方差 β̃_t，乘之前要开根号
     return mean + torch.sqrt(sched["posterior_variance"][t_index]) * z
 
 
+# no_grad：采样要跑 T 次前向，不关梯度会保存整条链的计算图
 @torch.no_grad()
 def sample_ddpm(model, shape, sched, device):
     model.eval()
@@ -993,17 +969,6 @@ def sample_ddpm(model, shape, sched, device):
         x_t = p_sample(model, x_t, t_index, sched)
     return x_t                                               # x_0，大致在 [-1, 1]
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 1 & 22 行（关闭梯度）**：`@torch.no_grad()` 禁用整条 $$T$$ 步反向链的自动求导，避免缓存 300 步中间激活导致显存爆炸。
-- **第 5–6 行（构造批次时间步并预测噪声）**：采样时整个 batch 同步处于同一时间步 `t_index`，用 `torch.full` 填成 `[B]` 的 `long` 张量送入网络得到 `pred_noise`。
-- **第 9–14 行（查标量系数算后验均值）**：直接用 Python int `t_index` 取出 $$\beta_t$$、$$1/\sqrt{\alpha_t}$$、$$\sqrt{1-\bar\alpha_t}$$ 三个标量，自动广播到 `[B, C, H, W]`，按 [式 (14)](#eq-14) 算出均值 `mean`。
-- **第 15–19 行（末步去噪与加随机项）**：`t_index == 0` 对应论文 $$t = 1$$（回到 $$x_0$$），直接返回均值；其余步新采样标准高斯 `z`，乘以**开根号后**的标准差 `torch.sqrt(posterior_variance[t_index])` 加回均值。
-- **第 24–29 行（完整反向循环）**：切到 `model.eval()` 并把调度表搬到目标设备，从纯高斯噪声 `x_T` 起按 `T-1 → 0` 倒序迭代调用 `p_sample`，循环结束即得到生成图像 `x_0`。
-
-</details>
 
 | 公式 | 代码 |
 |---|---|
@@ -1070,7 +1035,7 @@ def sample_ddpm(model, shape, sched, device):
 
 DDIM 的出发点：训练目标只用到了边缘分布 $$q(x_t \mid x_0)$$（[第 5 节](#5-前向加噪forward-process)的闭式公式），从来没用过“相邻两步”的转移。所以可以**不改训练、不重训模型**，换一种反向过程，从 $$t$$ 直接跳到更早的任意一步 $$s < t$$。
 
-这一节只给出公式、调用方式和在本文模型上的结果。为什么能跳步、为什么跳了步还准（ODE 解释）、完整实现及其易错点、DDIM 反演以及更多实验，见单独的一篇 [DDIM：为什么能跳步采样，以及怎么实现](/deep-learning/ddim/)。这一节的 $$s$$ 表示跳到的目标时间步，和[第 11 节](#11-网络到底该预测什么εx-还是-v)的噪声系数 $$s_t$$ 无关。
+这一节只给出公式、调用方式和在本文模型上的结果。为什么能跳步、为什么跳了步还准（可以看成在解一个常微分方程，ordinary differential equation，ODE）、完整实现及其易错点、DDIM 反演以及更多实验，见单独的一篇 [DDIM：为什么能跳步采样，以及怎么实现](/deep-learning/ddim/)。这一节的 $$s$$ 表示跳到的目标时间步，和[第 11 节](#11-网络到底该预测什么εx-还是-v)的噪声系数 $$s_t$$ 无关。
 
 先用网络的噪声估计算出 $$\hat x_0$$（和 8.1 一样），再把它“重新加噪”到第 $$s$$ 步。加噪时用的噪声方向就是网络预测的 $$\epsilon_\theta$$：
 
@@ -1265,7 +1230,7 @@ def output_to_x0(x_t, out, t, sched, prediction_type):
 
 ### 11.2 信噪比（SNR）和误差放大
 
-衡量一个时间步“有多吵”的量是信噪比：
+衡量一个时间步“有多吵”的量是信噪比（signal-to-noise ratio，SNR）：
 
 <span id="eq-20"></span>
 
@@ -1286,9 +1251,13 @@ $$
 \tag{21}
 $$
 
-- **预测 $$\epsilon$$**：高噪声端 $$a_t \to 0$$，$$\hat x_0$$ 的误差被放大 $$1/a_t$$ 倍。本例 $$T=300$$ 时 $$a_T \approx 0.22$$，放大约 4.5 倍；$$T=1000$$ 时 $$a_T \approx 0.006$$，放大约 160 倍。
+- **预测 $$\epsilon$$**：高噪声端 $$a_t \to 0$$，$$\hat x_0$$ 的误差被放大 $$s_t/a_t \approx 1/a_t$$ 倍。本例 $$T=300$$ 时 $$a_T \approx 0.22$$，放大约 4.5 倍；$$T=1000$$ 时 $$a_T \approx 0.006$$，放大约 160 倍。
 - **预测 $$x_0$$**：没有放大，但高噪声端输入里几乎没有 $$x_0$$ 的信息，这个任务本身很难。
 - **预测 $$v$$**：系数 $$s_t \le 1$$，误差永远不会被放大。低噪声端 $$v \approx \epsilon$$，高噪声端 $$v \approx -x_0$$，在两者之间平滑过渡。
+
+下图把三条放大倍数随 $$t$$ 的变化画在一起。低噪声端三者差不多；在 $$t \approx 144$$（$$\bar\alpha_t = 0.5$$，信号和噪声的方差相等）之后，预测 $$\epsilon$$ 的放大倍数超过 1，并一直增长到最后一步的 4.5 倍。
+
+<figure><img src="/deep-learning/assets/ddpm-from-scratch/error-amplification.png" alt="三种预测目标的误差放大倍数随时间步的变化"><figcaption>T = 300 时，网络输出的误差 δ 传到 x̂<sub>0</sub> 上被放大的倍数（纵轴为对数刻度）。橙：预测 ε，放大 s<sub>t</sub>/a<sub>t</sub> 倍；蓝：预测 v，放大 s<sub>t</sub> ≤ 1 倍；绿：预测 x<sub>0</sub>，不放大。由 <code>code/diffusion/scripts/theory_figs.py</code> 画出。</figcaption></figure>
 
 > **易错点**
 >
