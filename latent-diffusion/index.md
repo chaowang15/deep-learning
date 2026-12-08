@@ -1,6 +1,6 @@
 ---
 date: 2026-11-27 03:18:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-07 16:15:00 -0800
 tags: [Diffusion, VAE, LDM, Stable Diffusion]
 keywords: >-
   Latent Diffusion Model, LDM, perceptual compression, semantic compression, autoencoder, KL-reg, VQ-reg, LPIPS, PatchGAN, downsampling factor, scale factor, cross-attention, concatenation conditioning, Stable Diffusion, PyTorch.
@@ -65,7 +65,7 @@ description: "Why latent diffusion runs DDPM inside an autoencoder's latent spac
 - **DDPM**：前向加噪、训练网络预测噪声、反向逐步去噪，见 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/)；DDIM 采样见 [DDIM 篇](/deep-learning/ddim/)。
 - **VAE 和 VQ-VAE**：编码器、解码器、KL 正则、码本，见 [VAE 与 VQ-VAE](/deep-learning/generative-models-1-vae/)。
 - **PatchGAN 和 VQGAN**：对抗损失让重建更清晰，见 [GAN 篇第 5.4 节](/deep-learning/generative-models-2-gan/#54-图像翻译pix2pixpatchgan-和-cyclegan)、[第 5.6 节](/deep-learning/generative-models-2-gan/#56-vqgan)。
-- **cross-attention**：query 来自一个序列，key / value 来自另一个序列，见 [Transformer 篇](/deep-learning/transformer-study/)。
+- **cross-attention**：query 来自一个序列，key / value 来自另一个序列，见 [Transformer 篇第 3.8.3 节](/deep-learning/transformer-study/#383-交叉注意力)。
 - **CFG**：同时算有条件和无条件预测，沿两者之差外推，见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)。
 
 ## 1. 背景
@@ -327,25 +327,39 @@ LDM 的 latent 是**保留空间结构的二维特征图**，生成器是卷积 
 
 论文的自编码器沿用了 VQGAN 的训练方式。只用 L1 或 L2 这种逐像素损失时，模型会对不确定的高频细节“取平均”，重建结果发糊；所以要再加两项让重建在**感知上**锐利 [[3]](#ref-3)[[4]](#ref-4)：
 
+<span id="eq-1"></span>
 $$
 \mathcal{L}_{\text{AE}} =
 \underbrace{\| x - \tilde x \|_1}_{\text{重建}}
 + \underbrace{\mathcal{L}_{\text{LPIPS}}(x, \tilde x)}_{\text{感知}}
 + \lambda_{\text{adv}} \underbrace{\mathcal{L}_{\text{GAN}}(\tilde x)}_{\text{对抗}}
 + \underbrace{\mathcal{L}_{\text{reg}}}_{\text{正则}},
-\qquad \tilde x = \mathcal{D}(\mathcal{E}(x))
+\qquad \tilde x = \mathcal{D}(\mathcal{E}(x)) \tag{1}
 $$
 
 - **LPIPS 感知损失**：把 $$x$$ 和 $$\tilde x$$ 都送进一个预训练的 VGG，比较多层特征的距离。它在乎轮廓、纹理这些人眼敏感的结构，不要求每个像素都一样。
-- **PatchGAN**（见[GAN 篇第 5.4 节](/deep-learning/generative-models-2-gan/#54-图像翻译pix2pixpatchgan-和-cyclegan)）**对抗损失**：判别器不对整张图打一个分，而是对每个局部 patch 打分（输出一张“真假图”）。它逼着解码器生成真实的局部纹理，而不是模糊的平均值。判别器用 hinge 损失，并且训练开始一段时间后才打开（先让重建稳定下来）。
+- **PatchGAN**（见[GAN 篇第 5.4 节](/deep-learning/generative-models-2-gan/#54-图像翻译pix2pixpatchgan-和-cyclegan)）**对抗损失**：判别器不对整张图打一个分，而是对每个局部 patch 打分（输出一张“真假图”）。它逼着解码器生成真实的局部纹理，而不是模糊的平均值。判别器用 hinge 损失（见[GAN 篇第 5.3 节](/deep-learning/generative-models-2-gan/#53-其他-loss-和谱归一化)），并且训练开始一段时间后才打开（先让重建稳定下来）。
 - **正则项**：防止 latent 空间的尺度任意漂移，有两种选择，见 [5.2 节](#52-两种正则kl-reg-和-vq-reg)。
 
 对抗项的权重 $$\lambda_{\text{adv}}$$ 不是常数，而是**自适应**地按解码器最后一层上两种梯度的大小比例算出来，让对抗梯度和重建梯度保持同一量级：
 
+<span id="eq-2"></span>
 $$
 \lambda_{\text{adv}} = \frac{\big\| \nabla_{G_L} \mathcal{L}_{\text{rec}} \big\|}{\big\| \nabla_{G_L} \mathcal{L}_{\text{GAN}} \big\| + \delta},
-\qquad G_L = \text{解码器最后一层的权重},\ \delta = 10^{-4}
+\qquad G_L = \text{解码器最后一层的权重},\ \delta = 10^{-4} \tag{2}
 $$
+
+<details class="callout" markdown="1">
+<summary>直觉：为什么纯 L1/L2 重建会发糊，而 LPIPS + PatchGAN 能变清晰？</summary>
+
+把图像压缩 $$f = 8$$ 倍后，给定 latent $$z$$，原图里的细小纹理（发丝、布纹、草叶的精确像素相位）存在条件不确定性，即条件分布 $$p(x \mid z)$$ 是**多峰**的——许多组细节略有不同的高清纹理都对应几乎相同的 $$z$$。
+
+- **纯 L2 / L1 的最优解是“求平均”**：最小化 $$\mathbb{E}[\|x - \tilde x\|_2^2 \mid z]$$ 的理论最优解是条件均值 $$\mathbb{E}[x \mid z]$$（L1 对应条件中位数）。把多个相位略微错开的锐利纹理做平均，高频亮暗互相抵消，结果就是一片灰蒙蒙的模糊块。
+- **LPIPS 惩罚的是“结构失真”而不是逐像素对齐**：预训练卷积网络（VGG）的中间层提取的是边缘、方向、局部纹理统计等特征；即使重建纹理和原图错开一两个像素，只要局部结构真实，LPIPS 依然很小，但模糊的平均值在高层特征上会和真实图差得很远。
+- **PatchGAN 逼解码器从流形上“选一个真实样本”**：判别器独立检查每个局部 patch 像不像真实照片。糊掉的平均值很容易被判别器一眼识破，于是解码器被迫在多个合理高频细节里挑一个清晰的画出来。
+- **自适应权重 [(2)](#eq-2) 的作用**：对抗梯度在训练中波动很大，直接乘常数容易压过重建项导致伪影或崩溃；在解码器最后一层按梯度范数动态缩放 $$\lambda_{\text{adv}}$$，保证重建项与对抗项始终在同一量级上拔河。
+
+</details>
 
 ```python
 def adaptive_gan_weight(rec_loss, gan_loss, last_layer_weight, max_weight=1e4):
@@ -368,19 +382,36 @@ def generator_gan_loss(logits_fake):
 
 论文同时实验了两种正则，对应两类模型（名字里的 KL / VQ 就是指这个）[[1]](#ref-1)：
 
-**KL-reg**：编码器输出一个对角高斯 $$q(z \mid x) = \mathcal{N}(\mu, \operatorname{diag}\sigma^2)$$，用重参数化（见[数学基础第 5.3 节](/deep-learning/math-foundation/#53-重参数化)）采样，加一个对 $$\mathcal{N}(0, I)$$ 的 KL 惩罚：
+**KL-reg**：编码器输出一个对角高斯 $$q(z \mid x) = \mathcal{N}(\mu, \operatorname{diag}\sigma^2)$$，用重参数化（见[VAE 篇第 4.5 节](/deep-learning/generative-models-1-vae/#45-重参数化)与[数学基础第 5.3 节](/deep-learning/math-foundation/#53-重参数化)）采样，加一个对 $$\mathcal{N}(0, I)$$ 的 KL 惩罚：
 
+<span id="eq-3"></span>
 $$
-z = \mu + \sigma \odot \xi,\ \ \xi \sim \mathcal{N}(0, I),\qquad
-\mathcal{L}_{\text{reg}} = \lambda_{\text{KL}} \cdot \tfrac12 \sum \big( \mu^2 + \sigma^2 - 1 - \log \sigma^2 \big)
+\begin{aligned}
+z &= \mu + \sigma \odot \xi, \qquad \xi \sim \mathcal{N}(0, I), \\
+\mathcal{L}_{\text{reg}} &= \lambda_{\text{KL}} \cdot \tfrac{1}{2} \sum \big( \mu^2 + \sigma^2 - 1 - \log \sigma^2 \big)
+\end{aligned} \tag{3}
 $$
 
-和教科书 VAE 不同的是，$$\lambda_{\text{KL}}$$ **非常小**（约 $$10^{-6}$$）。它只起“别让 latent 的尺度跑飞”的作用，并不要求 latent 分布接近标准正态，也不要求解码器能把任意高斯样本解码成好图。所以训练好的 $$\sigma$$ 很小，编码器几乎是确定性的。SD 用的就是这一种（KL-f8，4 通道）。
+和教科书 VAE（见[VAE 篇第 4.1 节](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo)与[第 4.3 节](/deep-learning/generative-models-1-vae/#43-vae-损失的最终形式)）不同的是，$$\lambda_{\text{KL}}$$ **非常小**（约 $$10^{-6}$$）。它只起“别让 latent 的尺度跑飞”的作用，并不要求 latent 分布接近标准正态，也不要求解码器能把任意高斯样本解码成好图。所以训练好的 $$\sigma$$ 很小，编码器几乎是确定性的。SD 用的就是这一种（KL-f8，4 通道）。
+
+<details class="callout" markdown="1">
+<summary>推导与直觉：为什么 LDM 的 KL 权重只有 $$10^{-6}$$（而不是标准 VAE 的 $$\beta = 1$$），以及它如何引出缩放因子 $$s = 1/\operatorname{std}(z)$$？</summary>
+
+在标准 VAE 的 ELBO 目标中，$$\mathcal{L}_{\text{VAE}} = \mathcal{L}_{\text{rec}} + \beta \, D_{\text{KL}}\big(q(z \mid x)\,\|\,\mathcal{N}(0, I)\big)$$ 取 $$\beta = 1$$，因为生成时必须**直接从先验 $$\mathcal{N}(0, I)$$ 采样**再送进解码器。强 KL 约束把每张图的后验都往原点拉、把方差往 1 撑，代价是信息瓶颈过紧，重建必然损失细节。
+
+而在 LDM 里，**学习真实 latent 分布 $$p_\theta(z)$$ 的重任交给了第二阶段的扩散模型**，第一阶段的自编码器不再需要让聚合后验 $$q(z) = \mathbb{E}_x[q(z \mid x)]$$ 贴合 $$\mathcal{N}(0, I)$$：
+
+1. **取 $$\lambda_{\text{KL}} \sim 10^{-6}$$ 的结果**：式 [(3)](#eq-3) 中的 $$\mu^2$$ 和 $$-\log \sigma^2$$ 惩罚极轻，编码器可以几乎无损地把信息塞进 $$\mu$$（且 $$\sigma \ll 1$$，近似确定性编码），同时又阻止 $$\lvert \mu \rvert$$ 无界发散或局部方差塌缩成奇异点。
+2. **直接引出第二阶段的缩放因子 $$s$$**：也正因为 $$\lambda_{\text{KL}}$$ 太弱，它无法把全局 latent 的方差约束到 1——实际训练出的 $$\operatorname{std}(z)$$ 可能远大于或小于 1（例如 SD 1.x 的 VAE 约为 $$5.49$$）。如果直接拿这样的 $$z$$ 去做 DDPM 加噪 $$z_t = \sqrt{\bar\alpha_t}\,z + \sqrt{1-\bar\alpha_t}\,\epsilon$$，在噪声方差固定为 1 的调度下，真实信噪比会被放大 $$\operatorname{Var}(z) \approx 30$$ 倍，导致末尾时间步仍残留大量信号、训练和采样严重失配。
+3. **解决办法**：在第一阶段结束后，用一批训练图估计 $$\hat\sigma = \operatorname{std}(z)$$，在进入扩散前统一乘上 $$s = 1/\hat\sigma$$（见[式 (8)](#eq-8)），使 $$\operatorname{std}(s \cdot z) \approx 1$$，解码前再除回 $$s$$。这样既保留了极弱 KL 带来的高保真重建，又让第二阶段的噪声调度严格工作在单位方差假设下。
+
+</details>
 
 **VQ-reg**：在解码器里放一个向量量化层，把每个位置的特征换成码本里最近的向量：
 
+<span id="eq-4"></span>
 $$
-z_q[i, j] = e_k,\quad k = \arg\min_m \| z[i, j] - e_m \|_2
+z_q[i, j] = e_k,\qquad k = \arg\min_m \| z[i, j] - e_m \|_2 \tag{4}
 $$
 
 它和 VQGAN（见[VAE 篇第 7 节](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent)的 VQ-VAE 和[GAN 篇第 5.6 节](/deep-learning/generative-models-2-gan/#56-vqgan)）的区别在于：**量化层被“吸收”进了解码器**。扩散模型操作的是量化**之前**的连续 latent $$z$$，量化只在解码时发生。这样扩散仍然在连续空间里进行，同时量化层起到了正则的作用。
@@ -473,6 +504,16 @@ def autoencoder_loss(model, x, kl_weight=1e-6):
     return rec + kl_weight * kl, rec, kl
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **`TinyEncoder`（第 11–23 行）**：重复 `num_down` 次 `stride=2` 卷积把空间尺寸缩小 $$f = 2^{\text{num\_down}}$$ 倍；出口卷积输出 `2 * z_ch` 个通道，再用 `.chunk(2, dim=1)` 拆成均值 `mean` 和对数方差 `logvar`，并将 `logvar` 截断到 $$[-30, 20]$$ 防止后续 `exp` 上溢或下溢。
+- **`TinyDecoder`（第 25–37 行）**：与编码器对称，每次先用最近邻 `Upsample(scale_factor=2)` 放大两倍，再接 $$3 \times 3$$ 卷积和 `ResBlock` 平滑特征（比转置卷积更不易产生棋盘格伪影），最后映射回图像通道数 `out_ch`。
+- **`TinyAutoencoderKL.encode`（第 45–50 行）**：训练时 `sample=True`，按重参数化公式 $$z = \mu + \exp(\tfrac{1}{2}\log\sigma^2)\,\xi$$ 采样；若只需确定性表示（如估计缩放因子 $$s$$），可传 `sample=False` 直接取均值 `mean`。
+- **`autoencoder_loss`（第 55–60 行）**：`rec` 对所有像素求平均 L1 误差；`kl` 对每个样本的通道与空间维 `(1, 2, 3)` 求和再对 batch 取均值，最后乘以极小的 `kl_weight=1e-6`，避免 KL 项压制重建质量。
+
+</details>
+
 和 SD 的 VAE 对比：结构是一样的（卷积 + ResBlock + 下采样，出口给 $$2 \times$$ 通道的 $$\mu, \log\sigma^2$$），SD 的版本更深更宽（通道 128/256/512/512，$$f = 8$$，在最低分辨率还有一层自注意力，约 8400 万参数），并且用了完整的 L1 + LPIPS + PatchGAN 损失。在 Diffusers 里怎样调用 SD 的 VAE（`latent_dist`、`scaling_factor`）见 [SD 篇第 4.2 节](/deep-learning/stable-diffusion/#42-scaling-factor)。
 
 > **易错点（自编码器）**
@@ -542,23 +583,28 @@ print(round(s.item(), 2), round((s * z).std().item(), 2))
 
 ### 7.1 公式只换了一个字母
 
-DDPM 的训练目标（[DDPM 篇](/deep-learning/ddpm-from-scratch/)）是
+DDPM 的训练目标（见[DDPM 篇第 7 节](/deep-learning/ddpm-from-scratch/#7-训练)）是
 
+<span id="eq-5"></span>
 $$
-\mathcal{L}_{\text{DM}} = \mathbb{E}_{x, \epsilon \sim \mathcal{N}(0, I), t}\Big[ \big\| \epsilon - \epsilon_\theta(x_t, t) \big\|_2^2 \Big]
+\mathcal{L}_{\text{DM}} = \mathbb{E}_{x, \epsilon \sim \mathcal{N}(0, I), t}\Big[ \big\| \epsilon - \epsilon_\theta(x_t, t) \big\|_2^2 \Big] \tag{5}
 $$
 
 LDM 把 $$x$$ 换成编码后的 $$z$$，其余完全不变：
 
+<span id="eq-6"></span>
 $$
-\mathcal{L}_{\text{LDM}} = \mathbb{E}_{\mathcal{E}(x), \epsilon \sim \mathcal{N}(0, I), t}\Big[ \big\| \epsilon - \epsilon_\theta(z_t, t) \big\|_2^2 \Big],
-\qquad z_t = \sqrt{\bar\alpha_t}\, z_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon
+\begin{aligned}
+z_t &= \sqrt{\bar\alpha_t}\, z_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon, \\
+\mathcal{L}_{\text{LDM}} &= \mathbb{E}_{\mathcal{E}(x), \epsilon \sim \mathcal{N}(0, I), t}\Big[ \big\| \epsilon - \epsilon_\theta(z_t, t) \big\|_2^2 \Big]
+\end{aligned} \tag{6}
 $$
 
 加上条件 $$y$$（[第 8 节](#8-条件机制cross-attention-和拼接)）时，$$\epsilon_\theta$$ 多一个输入 $$\tau_\theta(y)$$，$$\tau_\theta$$ 和 $$\epsilon_\theta$$ 一起优化：
 
+<span id="eq-7"></span>
 $$
-\mathcal{L}_{\text{LDM}} = \mathbb{E}_{\mathcal{E}(x), y, \epsilon, t}\Big[ \big\| \epsilon - \epsilon_\theta\big(z_t, t, \tau_\theta(y)\big) \big\|_2^2 \Big]
+\mathcal{L}_{\text{LDM}} = \mathbb{E}_{\mathcal{E}(x), y, \epsilon, t}\Big[ \big\| \epsilon - \epsilon_\theta\big(z_t, t, \tau_\theta(y)\big) \big\|_2^2 \Big] \tag{7}
 $$
 
 噪声调度（见[DDPM 篇第 4 节](/deep-learning/ddpm-from-scratch/#4-噪声调度noise-schedule)）、时间步采样、CFG（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）、DDPM/DDIM（见[DDIM 篇第 3 节](/deep-learning/ddim/#3-构造能跳步的反向过程)）采样器全部原样照搬。代码层面的变化只有四处：
@@ -574,11 +620,12 @@ $$
 
 论文的做法（附录里针对 KL 模型）是：在第一批训练数据上估计 latent 的标准差 $$\hat\sigma$$，然后
 
+<span id="eq-8"></span>
 $$
-z_0 = s \cdot \mathcal{E}(x),\qquad \tilde x = \mathcal{D}(z_0 / s),\qquad s = 1 / \hat\sigma
+z_0 = s \cdot \mathcal{E}(x),\qquad \tilde x = \mathcal{D}(z_0 / s),\qquad s = 1 / \hat\sigma \tag{8}
 $$
 
-SD 1.x 的 $$s = 0.18215 \approx 1 / 5.49$$ 就是这么来的。VQ 模型的 latent 天然有界，一般不需要这一步。
+SD 1.x 的 $$s = 0.18215 \approx 1 / 5.49$$ 就是这么来的（具体数值与 Diffusers 接口见[SD 篇第 4.2 节](/deep-learning/stable-diffusion/#42-scaling-factor)）。VQ 模型的 latent 天然有界，一般不需要这一步。
 
 ```python
 @torch.no_grad()
@@ -609,7 +656,17 @@ def ldm_training_step(unet, autoencoder, optimizer, x0, labels, sched, scale):
     return loss.item()
 ```
 
-`drop_labels_for_cfg` 和下面的 `predict_noise_cfg` 来自 [DDPM 篇的 CFG 一节](/deep-learning/ddpm-from-scratch/)，U-Net 就是那里的 `ClassConditionedTinyUNet`，只是 `in_channels=4`。大规模训练时通常把整个数据集事先编码成 $$(\mu, \log\sigma^2)$$ 存起来，训练时只做第 4 行之后的部分（[第 9 节](#9-实验fashionmnist-上的-tiny-ldm)的实验就是这样做的）。
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3–5 行（冻结编码与缩放）**：`torch.no_grad()` 确保梯度不会流回第一阶段的自编码器；从后验 $$q(z \mid x)$$ 采样得到 `z` 后立即乘上 `scale`（即式 [(8)](#eq-8) 的 $$s$$），把 latent 调到接近单位方差。
+- **第 6–10 行（一步加噪）**：随机采时间步 `t` 和标准高斯噪声 `noise`，把 $$\sqrt{\bar\alpha_t}$$ 与 $$\sqrt{1-\bar\alpha_t}$$ reshape 成 `[B, 1, 1, 1]` 以便广播，直接按式 [(6)](#eq-6) 合成带噪 latent `z_t`。
+- **第 11–12 行（CFG 丢标签与 MSE 损失）**：按固定概率把部分样本的类别标签替换成空标签 `null_class_id`，使同一个 U-Net 同时学会有条件与无条件去噪；U-Net 预测噪声并与真实 `noise` 算 MSE。
+- **第 13–15 行（参数更新）**：`zero_grad(set_to_none=True)` 清空梯度、反向传播并更新 U-Net（以及若有可训练的 $$\tau_\theta$$）参数。
+
+</details>
+
+`drop_labels_for_cfg` 和下面的 `predict_noise_cfg` 来自 [DDPM 篇的 CFG 一节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)，U-Net 就是那里的 `ClassConditionedTinyUNet`（见[DDPM 篇第 6.4 节](/deep-learning/ddpm-from-scratch/#64-tiny-u-net)），只是 `in_channels=4`。大规模训练时通常把整个数据集事先编码成 $$(\mu, \log\sigma^2)$$ 存起来，训练时只做第 4 行之后的部分（[第 9 节](#9-实验fashionmnist-上的-tiny-ldm)的实验就是这样做的）。
 
 ### 7.4 采样
 
@@ -630,6 +687,16 @@ def ldm_sample(unet, autoencoder, labels, sched, scale, latent_shape, num_steps=
     return autoencoder.decode(z / scale)                               # 解码前除回 s，只解码一次
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 4–5 行（跳步序列与初始噪声）**：`ddim_timesteps` 从 $$T$$ 个训练时间步中均匀抽取 `num_steps=50` 个倒序时间步；初始噪声 `z` 直接在较小的 `latent_shape`（例如 `[4, 8, 8]`）上从 $$\mathcal{N}(0, I)$$ 采样。
+- **第 6–9 行（CFG 噪声预测）**：循环中 `prev` 是下一个目标时间步（最后一步置为 `-1`，对应 $$\bar\alpha = 1$$）；`predict_noise_cfg` 同时跑有条件与无条件两路 U-Net 并按引导强度 `w` 外推得到最终预测噪声 `eps`。
+- **第 10–13 行（DDIM 确定性去噪）**：先由当前 `z` 与 `eps` 反推出干净 latent 估计 `z0_hat`，再按 $$\eta = 0$$ 的 DDIM 公式组合得到下一个时间步的 latent `z`。注意这里**不对 `z0_hat` 做像素空间的 `[-1, 1]` 截断**。
+- **第 14 行（还原尺度并单次解码）**：全部 50 步去噪结束后，先将 `z` 除以 `scale` 恢复自编码器的原始 latent 尺度，再调用 `autoencoder.decode` 一次性生成像素图像。
+
+</details>
+
 > **易错点（latent 扩散）**
 >
 > 1. **编码后乘 $$s$$、解码前除 $$s$$，两处都不能漏。** 都不会报错：漏了乘，训练数据的尺度和噪声对不上；漏了除，解码出来颜色、对比度全错。
@@ -641,17 +708,19 @@ def ldm_sample(unet, autoencoder, labels, sched, scale, latent_shape, num_steps=
 
 ### 8.1 cross-attention：通用的条件接口
 
-为了让同一套结构能接受文本、类别、图像表征等各种条件，LDM 用一个**领域相关的编码器** $$\tau_\theta$$ 把条件 $$y$$ 变成一串 token $$\tau_\theta(y) \in \mathbb{R}^{M \times d_\tau}$$，再在 U-Net 的中间层用 cross-attention 注入。把第 $$i$$ 层的特征图 $$\varphi_i(z_t)$$ 展平成 $$hw$$ 个 token，每个 $$d_\epsilon^{(i)}$$ 维（该层的通道数），按行排成矩阵 $$\varphi_i(z_t) \in \mathbb{R}^{hw \times d_\epsilon^{(i)}}$$ [[1]](#ref-1)：
+为了让同一套结构能接受文本、类别、图像表征等各种条件，LDM 用一个**领域相关的编码器** $$\tau_\theta$$ 把条件 $$y$$ 变成一串 token $$\tau_\theta(y) \in \mathbb{R}^{M \times d_\tau}$$，再在 U-Net 的中间层用 cross-attention（交叉注意力，原理见[Transformer 篇第 3.8.3 节](/deep-learning/transformer-study/#383-交叉注意力)与[多头注意力第 3.5 节](/deep-learning/transformer-study/#35-多头注意力)）注入。把第 $$i$$ 层的特征图 $$\varphi_i(z_t)$$ 展平成 $$hw$$ 个 token，每个 $$d_\epsilon^{(i)}$$ 维（该层的通道数），按行排成矩阵 $$\varphi_i(z_t) \in \mathbb{R}^{hw \times d_\epsilon^{(i)}}$$ [[1]](#ref-1)：
 
+<span id="eq-9"></span>
 $$
-Q = \varphi_i(z_t)\, W_Q^{(i)},\qquad
-K = \tau_\theta(y)\, W_K^{(i)},\qquad
-V = \tau_\theta(y)\, W_V^{(i)},\qquad
-W_Q^{(i)} \in \mathbb{R}^{d_\epsilon^{(i)} \times d},\ W_K^{(i)}, W_V^{(i)} \in \mathbb{R}^{d_\tau \times d}
+\begin{aligned}
+Q &= \varphi_i(z_t)\, W_Q^{(i)}, \qquad W_Q^{(i)} \in \mathbb{R}^{d_\epsilon^{(i)} \times d}, \\
+K &= \tau_\theta(y)\, W_K^{(i)}, \qquad V = \tau_\theta(y)\, W_V^{(i)}, \qquad W_K^{(i)}, W_V^{(i)} \in \mathbb{R}^{d_\tau \times d}
+\end{aligned} \tag{9}
 $$
 
+<span id="eq-10"></span>
 $$
-\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\!\Big( \frac{Q K^\top}{\sqrt{d_h}} \Big) V
+\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\!\Big( \frac{Q K^\top}{\sqrt{d_h}} \Big) V \tag{10}
 $$
 
 多头时把 $$d$$ 维拆成 $$h$$ 个头，每个头 $$d_h = d/h$$ 维，各自做上式再拼接、投影回 $$d_\epsilon^{(i)}$$ 维；单头时 $$d_h = d$$。注意力矩阵是 $$hw \times M$$。论文把投影写成左乘 $$W_Q^{(i)} \cdot \varphi_i(z_t)$$，这里按全站习惯写成右乘，两者只差一个转置。
@@ -670,8 +739,9 @@ $$\tau_\theta$$ 随任务变化：
 
 如果条件本身就是一张和输出**像素对齐**的图（语义分割图、低分辨率图像、带遮挡的图像），更简单有效的做法是把它缩放到 latent 的分辨率，**直接在通道维拼到 $$z_t$$ 上**，U-Net 的输入通道数相应增加：
 
+<span id="eq-11"></span>
 $$
-\hat\epsilon = \epsilon_\theta\big( [\, z_t,\ c\, ],\ t \big),\qquad c \in \mathbb{R}^{c' \times h \times w}
+\hat\epsilon = \epsilon_\theta\big( [\, z_t,\ c\, ],\ t \big),\qquad c \in \mathbb{R}^{c' \times h \times w} \tag{11}
 $$
 
 ```python

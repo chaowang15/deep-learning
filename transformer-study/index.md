@@ -1,5 +1,6 @@
 ---
 date: 2026-11-04 21:55:00 -0800
+updated: 2026-12-07 16:15:00 -0800
 tags: [Transformer]
 keywords: >-
   Transformer, attention, self-attention, cross-attention, multi-head attention, positional encoding, mask, label smoothing, seq2seq, RNN.
@@ -51,7 +52,7 @@ Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的
 
 [第 1 节](#1-背景从-rnn-seq2seq-到注意力)从 seq2seq 和 RNN 讲起，不需要事先了解它们，只用到下面第一项的神经网络基础；其余几项到[第 3 节](#3-transformer-框架和流程)的公式和代码才用到。
 
-- **神经网络基础**：全连接层 `nn.Linear`、ReLU、softmax（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）、交叉熵损失（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）、反向传播（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）和优化器。
+- **神经网络基础**：全连接层 `nn.Linear`（见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-线性层)）、ReLU（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)）、softmax（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）、交叉熵损失（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）、反向传播（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）和优化器（如 AdamW，见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)）。
 - **PyTorch 张量操作**：`matmul` 的批量矩阵乘法（只对最后两维做矩阵乘，前面的维度当作 batch）、`view` / `transpose` 改变形状、广播（broadcasting）。[第 3 节](#3-transformer-框架和流程)的代码大量用到这些操作。
 - 本站的 [VAE](/deep-learning/generative-models-1-vae/) 和 [GAN](/deep-learning/generative-models-2-gan/) 两篇不是本文的前置，但读完本文后可以接着读 [DiT](/deep-learning/dit/)，它把扩散模型的 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)）换成了本文的 Transformer。
 
@@ -129,7 +130,7 @@ embedded_sentence = embed(sentence_int).detach()             # (6, 16)
 
 ### 1.4 RNN 的计算流程
 
-下面以 RNN 为例说明计算流程。LSTM 在 RNN 的基础上增加了几个门控，增强了对较早信息的记忆能力，整体框架不变。先看动图：
+下面以 RNN（简介见[神经网络基础第 13.2 节](/deep-learning/nn-basics/#132-rnn)）为例说明计算流程。LSTM 在 RNN 的基础上增加了几个门控，增强了对较早信息的记忆能力，整体框架不变。先看动图：
 
 <figure><img src="/deep-learning/assets/transformer-study/RNN_1.gif" alt="RNN 逐个时间步更新隐状态"><figcaption>RNN 逐个时间步读入输入，每一步用上一步的隐状态和当前输入计算新的隐状态。图源：[2]</figcaption></figure>
 
@@ -153,8 +154,11 @@ $$
 
 实际的 RNN 还要用到上一步的隐状态，并在最后过一个非线性激活（标准 RNN 用 tanh），所以完整的计算是：
 
+<span id="eq-1"></span>
+
 $$
 h_{t,i}=\tanh\big(\mathbf w_i^\top \mathbf v_t + \mathbf u_i^\top \mathbf h_{t-1} + b_i\big)
+\tag{1}
 $$
 
 其中 $$\mathbf u_i$$ 是第 $$i$$ 个 hidden unit 作用在上一步隐状态上的循环权重（recurrent weight），长度为 $$d$$；$$\mathbf h_0$$ 是初始隐状态，通常取全 0。把全部 hidden units 写成矩阵形式，就是常见的 $$\mathbf h_t = \tanh(W_{xh}\mathbf v_t + W_{hh}\mathbf h_{t-1} + \mathbf b)$$：$$W_{xh}$$ 的第 $$i$$ 行是 $$\mathbf w_i^\top$$，$$W_{hh}$$ 的第 $$i$$ 行是 $$\mathbf u_i^\top$$。
@@ -477,7 +481,7 @@ class Embeddings(nn.Module):
         return self.lut(x) * math.sqrt(self.d_model)
 ```
 
-查表之后，输出还乘了 $$\sqrt d$$。原论文 3.4 节只写了“在 embedding 层把权重乘以 $$\sqrt{d_{model}}$$”，没有给出理由。常见的解释是：embedding 的初始值较小（参考实现用 Xavier 初始化，词表很大时每个元素远小于 1），乘以 $$\sqrt d$$ 之后，它的数值和取值在 $$[-1, 1]$$ 之间的位置编码相当，两者相加时词的信息不至于被位置编码盖过。
+查表之后，输出还乘了 $$\sqrt d$$。原论文 3.4 节只写了“在 embedding 层把权重乘以 $$\sqrt{d_{model}}$$”，没有给出理由。常见的解释是：embedding 的初始值较小（参考实现用 Xavier 初始化，方差保持原理见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-为什么方差很重要)，词表很大时每个元素远小于 1），乘以 $$\sqrt d$$ 之后，它的数值和取值在 $$[-1, 1]$$ 之间的位置编码相当，两者相加时词的信息不至于被位置编码盖过。
 
 #### 3.2.2 位置编码
 
@@ -489,14 +493,43 @@ class Embeddings(nn.Module):
 
 原论文用 sin / cos 函数构造位置编码：
 
+<span id="eq-2"></span>
+
 $$
-PE_{(pos,\,2i)}=\sin\!\Big(\frac{pos}{10000^{2i/d}}\Big),\qquad
-PE_{(pos,\,2i+1)}=\cos\!\Big(\frac{pos}{10000^{2i/d}}\Big)
+\begin{aligned}
+PE_{(pos,\,2i)} &= \sin\!\Big(\frac{pos}{10000^{2i/d}}\Big), \\
+PE_{(pos,\,2i+1)} &= \cos\!\Big(\frac{pos}{10000^{2i/d}}\Big)
+\end{aligned}
+\tag{2}
 $$
 
 其中 $$pos$$ 是 token 在句子中的位置，取值 $$0, 1, \dots, T-1$$；$$2i$$ 和 $$2i+1$$ 是 embedding 维度上的下标，$$i = 0, 1, \dots, d/2-1$$。偶数维用 sin，奇数维用 cos，同一对 $$(2i, 2i+1)$$ 的频率相同，$$i$$ 越大频率越低。
 
 每个位置的编码也是长度为 $$d$$ 的向量，所以可以直接和 embedding 相加：$$X = X + PE$$，结果作为第一个 Encoder 层的输入。位置编码只取决于位置，不取决于输入 $$X$$，也不包含可训练的参数。
+
+<details class="callout" markdown="1">
+<summary>推导：为什么正弦位置编码能把相对位置 $$PE_{pos+k}$$ 表示为 $$PE_{pos}$$ 的线性变换？</summary>
+
+记第 $$i$$ 对维度的角频率为 $$\omega_i = 1 / 10000^{2i/d}$$，由[式 (2)](#eq-2) 可知位置 $$pos$$ 在该对维度上的编码为 $$(\sin(\omega_i\,pos),\,\cos(\omega_i\,pos))^\top$$。对任意固定的相对偏移 $$k$$，利用三角函数的和角公式展开位置 $$pos+k$$ 的编码：
+
+$$
+\begin{aligned}
+PE_{(pos+k,\,2i)} &= \sin(\omega_i\,pos + \omega_i k) = \cos(\omega_i k)\,\sin(\omega_i\,pos) + \sin(\omega_i k)\,\cos(\omega_i\,pos), \\
+PE_{(pos+k,\,2i+1)} &= \cos(\omega_i\,pos + \omega_i k) = -\sin(\omega_i k)\,\sin(\omega_i\,pos) + \cos(\omega_i k)\,\cos(\omega_i\,pos).
+\end{aligned}
+$$
+
+写成矩阵形式，就是一个只依赖偏移量 $$k$$、与绝对位置 $$pos$$ 无关的 $$2\times 2$$ 旋转矩阵：
+
+$$
+\begin{pmatrix} PE_{(pos+k,\,2i)} \\ PE_{(pos+k,\,2i+1)} \end{pmatrix}
+= \begin{pmatrix} \cos(\omega_i k) & \sin(\omega_i k) \\ -\sin(\omega_i k) & \cos(\omega_i k) \end{pmatrix}
+\begin{pmatrix} PE_{(pos,\,2i)} \\ PE_{(pos,\,2i+1)} \end{pmatrix}.
+$$
+
+把全部 $$d/2$$ 对维度拼在一起，整个向量 $$PE_{pos+k}$$ 等于 $$PE_{pos}$$ 乘以一个只取决于 $$k$$ 的分块对角正交矩阵；而且两者的点积 $$PE_{pos}^\top PE_{pos+k} = \sum_{i=0}^{d/2-1}\cos(\omega_i k)$$ 也只与相对距离 $$k$$ 有关。因此注意力层的线性投影很容易学到相对位置关系，并泛化到比训练更长的序列。
+
+</details>
 
 **参考实现**
 
@@ -561,11 +594,14 @@ Encoder 由 $$L$$ 个结构相同的层堆叠而成（原论文 $$L = 6$$），�
 
 X 分别经过三个 Linear 层（query、key、value 层），得到三个矩阵 Q、K、V：
 
+<span id="eq-3"></span>
+
 $$
 Q = XW^Q,\qquad K = XW^K,\qquad V = XW^V
+\tag{3}
 $$
 
-Q 和 K 要做点积，所以它们的维度必须相同（$$d_q = d_k$$）；V 的维度 $$d_v$$ 可以不同。实际实现中三者通常相等，多头注意力中常见的取值是每个头 64 维。自注意力中 Q、K、V 都来自同一个 X，token 数都是 $$T$$；交叉注意力中 K、V 来自另一个序列，token 数可以和 Q 不同。
+Q 和 K 要做点积（见[数学基础第 12.1 节](/deep-learning/math-foundation/#121-形状点积与余弦相似度)），所以它们的维度必须相同（$$d_q = d_k$$）；V 的维度 $$d_v$$ 可以不同。实际实现中三者通常相等，多头注意力中常见的取值是每个头 64 维。自注意力中 Q、K、V 都来自同一个 X，token 数都是 $$T$$；交叉注意力中 K、V 来自另一个序列，token 数可以和 Q 不同。
 
 #### 2) Q 与 K 相乘得到 scores
 
@@ -581,11 +617,40 @@ Scores 是 $$T\times T$$ 的方阵，第 $$i$$ 行第 $$j$$ 列是第 $$i$$ 个 
 
 把 scores 除以 $$\sqrt{d_h}$$：
 
+<span id="eq-4"></span>
+
 $$
 \text{Scores}=\frac{QK^\top}{\sqrt{d_h}}
+\tag{4}
 $$
 
 原因是：如果 q、k 的每一维是均值 0、方差 1 的独立变量，它们点积的方差是 $$d_h$$，$$d_h$$ 越大，点积的数值越大。数值很大时 softmax 会非常“尖”，几乎变成 one-hot，这时 softmax 的梯度非常小，训练很难进行。除以 $$\sqrt{d_h}$$ 正好把方差拉回 1（原论文 3.2.1 节的解释）。
+
+<details class="callout" markdown="1">
+<summary>推导：缩放点积注意力为什么要除以 $$\sqrt{d_h}$$？</summary>
+
+设单个 query 向量 $$q = (q_1,\dots,q_{d_h})^\top$$ 与 key 向量 $$k = (k_1,\dots,k_{d_h})^\top$$ 的各分量相互独立，且均满足 $$\mathbb{E}[q_i]=\mathbb{E}[k_i]=0$$、$$\operatorname{Var}(q_i)=\operatorname{Var}(k_i)=1$$（方差与独立性性质见[数学基础第 4.2 节](/deep-learning/math-foundation/#42-方差和协方差)）。点积 $$q^\top k = \sum_{i=1}^{d_h} q_i k_i$$ 的均值与方差为：
+
+$$
+\begin{aligned}
+\mathbb{E}[q^\top k] &= \sum_{i=1}^{d_h} \mathbb{E}[q_i]\,\mathbb{E}[k_i] = 0, \\
+\operatorname{Var}(q^\top k) &= \sum_{i=1}^{d_h} \operatorname{Var}(q_i k_i)
+= \sum_{i=1}^{d_h} \Big(\mathbb{E}[q_i^2]\,\mathbb{E}[k_i^2] - (\mathbb{E}[q_i]\,\mathbb{E}[k_i])^2\Big)
+= \sum_{i=1}^{d_h} (1\cdot 1 - 0) = d_h.
+\end{aligned}
+$$
+
+因此点积的标准差随 $$\sqrt{d_h}$$ 放大。例如 $$d_h = 64$$ 时标准差为 $$8$$，若直接送入 softmax，最大项与次大项之间很容易差出十几，指数运算后 softmax 输出迅速饱和为近似 one-hot 向量；此时 softmax 雅可比矩阵 $$\operatorname{diag}(a) - aa^\top$$ 的各项都趋近于 $$0$$，反向传播发生梯度消失。
+
+按[式 (4)](#eq-4) 除以 $$\sqrt{d_h}$$ 后：
+
+$$
+\operatorname{Var}\!\Big(\frac{q^\top k}{\sqrt{d_h}}\Big) = \frac{1}{d_h}\operatorname{Var}(q^\top k) = 1.
+$$
+
+这样无论头维度 $$d_h$$ 取 64 还是 128，送入 softmax 的分数方差都稳定在 $$1$$ 左右，避免进入饱和区。
+
+</details>
 
 #### 4) 用 mask 屏蔽无效位置（可选，但很常用）
 
@@ -739,6 +804,8 @@ Query、Key、Value 这三个名字可以类比检索系统（出自 Cross Valid
 
 用公式总结单头注意力的流程：
 
+<span id="eq-5"></span>
+
 $$
 \begin{aligned}
 Q,K,V &= XW^Q,\ XW^K,\ XW^V\\
@@ -747,6 +814,7 @@ Q,K,V &= XW^Q,\ XW^K,\ XW^V\\
 A &= \text{softmax}(\text{Scores})\\
 \text{Output} &= AV
 \end{aligned}
+\tag{5}
 $$
 
 #### 手算一遍
@@ -792,6 +860,16 @@ def attention(query, key, value, mask=None, dropout=None):
     return torch.matmul(p_attn, value), p_attn      # (..., T, d_h), (..., T, S)
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 8–10 行**：`d_k = query.size(-1)` 取每个头的维度 $$d_h$$；`key.transpose(-2, -1)` 转置最后两维，用批量矩阵乘法 `matmul` 一次性算出 $$(..., T, S)$$ 的原始分数并除以 $$\sqrt{d_h}$$（对应[式 (4)](#eq-4)）。
+- **第 11–13 行**：在 softmax 前用 `masked_fill(mask == 0, -1e9)` 屏蔽无效位置（pad 或未来 token），靠广播同时适配单头与多头；填 `-1e9` 而非 `-inf` 是为了防止整行都被屏蔽时出现 `NaN`。
+- **第 14–16 行**：在最后一维（key 维）做 softmax 得到每行和为 1 的注意力权重 `p_attn`，训练时再对权重做 dropout（推理时由 `eval()` 自动关闭）。
+- **第 17 行**：将注意力权重 `p_attn` 与 `value` 相乘得到加权平均输出 `(..., T, d_h)`（对应[式 (5)](#eq-5)），同时返回 `p_attn` 供可视化或检查。
+
+</details>
+
 下面用这个函数复现上面的手算例子，再加上 Decoder 用的因果 mask（每个位置只能看到自己和之前的位置，见 [3.8.2 节](#382-第一个多头注意力带-mask-的自注意力)），并与 PyTorch 自带的 `F.scaled_dot_product_attention` 对比：
 
 ```python
@@ -827,9 +905,14 @@ print(a[0].round(decimals=2))                                   # 上三角全�
 
 写成公式：
 
+<span id="eq-6"></span>
+
 $$
-\text{MultiHead}(Q,K,V)=\text{Concat}(\text{head}_1,\ldots,\text{head}_h)\,W^O,\qquad
-\text{head}_i=\text{Attention}(QW_i^Q,\,KW_i^K,\,VW_i^V)
+\begin{aligned}
+\text{MultiHead}(Q,K,V) &= \text{Concat}(\text{head}_1,\ldots,\text{head}_h)\,W^O, \\
+\text{head}_i &= \text{Attention}(QW_i^Q,\,KW_i^K,\,VW_i^V)
+\end{aligned}
+\tag{6}
 $$
 
 其中 $$W_i^Q, W_i^K, W_i^V$$ 都是 $$d\times d_h$$，$$W^O$$ 是 $$d\times d$$。实现中把 $$h$$ 个 $$W_i^Q$$ 并排拼成一个 $$d\times d$$ 的矩阵，用一个 `nn.Linear(d, d)` 一次算出所有头的 query，K、V 同理，所以四个投影都是 $$d\times d$$，共 $$4d^2$$ 个权重（不计 bias）。
@@ -882,6 +965,17 @@ class MultiHeadedAttention(nn.Module):
         return self.linears[-1](x)   # 输出投影 W^O，(B, T, d)
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 1–3 行**：`clones` 用 `copy.deepcopy` 创建 $$N$$ 份参数彼此独立的模块副本，并放进 `nn.ModuleList` 让 PyTorch 自动注册参数。
+- **第 9–15 行**：检查模型宽度 $$d$$ 能被头数 $$h$$ 整除并算出每头维度 $$d_h = d/h$$；用 4 个 $$d\times d$$ 的线性层分别实现合并后的 $$W^Q, W^K, W^V$$ 与输出投影 $$W^O$$（共 $$4d^2$$ 个权重）。
+- **第 20–23 行**：`mask.unsqueeze(1)` 在第 1 维插入长度为 1 的 head 维，通过广播把同一份 mask 施加到全部 $$h$$ 个头。
+- **第 27–30 行**：`zip(self.linears, (query, key, value))` 只取前 3 个线性层；投影后用 `view` 把最后一维 $$d$$ 拆成 `(h, d_h)`，再 `transpose(1, 2)` 交换序列维与头维，得到 `(B, h, T, d_h)`（或 `(B, h, S, d_h)`），使 $$h$$ 个头可以直接并行送进 `attention`。
+- **第 33–39 行**：调用 `attention` 得到多头输出并缓存权重 `self.attn`；随后 `transpose(1, 2)` 换回头维、`contiguous()` 重排内存并用 `view` 拼回 `(B, T, d)`，最后由 `self.linears[-1]`（即 $$W^O$$）融合各头信息（对应[式 (6)](#eq-6)）。
+
+</details>
+
 ### 3.6 Encoder 中注意力之后的操作
 
 多头注意力之后还有几个操作：两个 Add & Norm，中间夹一个前馈网络（Feed Forward），对应 [3.1 节](#31-transformer-流程图)结构图左边灰框中多头注意力上面的部分。下面分别说明。
@@ -902,11 +996,22 @@ $$
 
 接下来是逐位置前馈网络（position-wise feed-forward network，也称 point-wise）：两个 Linear 层，中间一个 ReLU。它后面**同样有一个残差连接**和 LayerNorm。
 
-写成公式就是 $$\text{FFN}(x)=\max(0,\,xW_1+b_1)W_2+b_2$$。两个 Linear 层中间的维度会升高：论文中第一个 Linear 是 $$d \times d_{ff}$$，第二个是 $$d_{ff} \times d$$，$$d = 512$$、$$d_{ff} = 2048$$，即中间层是输入的 4 倍。注意力层只负责在 token 之间混合信息，本身是线性加权；FFN 对每个 token 独立地做非线性变换，升维让这一步有更大的容量。所谓 position-wise，指的是同一个 FFN 的参数作用在每个位置上，位置之间不交互。
+写成公式：
+
+<span id="eq-7"></span>
+
+$$
+\text{FFN}(x) = \max(0,\,xW_1+b_1)\,W_2 + b_2
+\tag{7}
+$$
+
+两个 Linear 层中间的维度会升高：论文中第一个 Linear 是 $$d \times d_{ff}$$，第二个是 $$d_{ff} \times d$$，$$d = 512$$、$$d_{ff} = 2048$$，即中间层是输入的 4 倍。注意力层只负责在 token 之间混合信息，本身是线性加权；FFN 对每个 token 独立地做非线性变换，升维让这一步有更大的容量。所谓 position-wise，指的是同一个 FFN 的参数作用在每个位置上，位置之间不交互。
 
 #### 流程总结
 
 注意力之后的全部操作如下：
+
+<span id="eq-8"></span>
 
 $$
 \begin{aligned}
@@ -915,11 +1020,21 @@ X &= \text{LayerNorm}(X) \\
 X &= X + \text{FFN}(X)\\
 X &= \text{LayerNorm}(X)
 \end{aligned}
+\tag{8}
 $$
 
 残差连接和 LayerNorm 各用了两次。
 
-**论文和参考实现的 LayerNorm 位置不一样。**上面的公式是原论文的写法，先残差相加再 LayerNorm，即 $$X = \text{LayerNorm}(X + \text{Sublayer}(X))$$，称为 Post-LN。而下面参考实现 [[5]](#ref-5) 里的 `SublayerConnection` 写的是 `x + dropout(sublayer(norm(x)))`，即先对子层的输入做 LayerNorm，再残差相加：$$X = X + \text{Sublayer}(\text{LayerNorm}(X))$$，称为 Pre-LN。Pre-LN 训练更稳定，后来的 GPT 等模型基本都用它；代价是残差相加后的结果没有被归一化，所以 Encoder 和 Decoder 的最后都要再补一层 LayerNorm（[3.7.3 节](#373-encoderlayer-和-encoder)代码里的 `self.norm`）。
+**论文和参考实现的 LayerNorm 位置不一样。**上面的[式 (8)](#eq-8)是原论文的写法，先残差相加再 LayerNorm，即 $$X = \text{LayerNorm}(X + \text{Sublayer}(X))$$，称为 Post-LN。而下面参考实现 [[5]](#ref-5) 里的 `SublayerConnection` 写的是 `x + dropout(sublayer(norm(x)))`，即先对子层的输入做 LayerNorm，再残差相加：$$X = X + \text{Sublayer}(\text{LayerNorm}(X))$$，称为 Pre-LN。Pre-LN 训练更稳定，后来的 GPT 等模型基本都用它；代价是残差相加后的结果没有被归一化，所以 Encoder 和 Decoder 的最后都要再补一层 LayerNorm（[3.7.3 节](#373-encoderlayer-和-encoder)代码里的 `self.norm`）。
+
+<details class="callout" markdown="1">
+<summary>直觉：为什么 Pre-LN 比 Post-LN 更容易稳定训练？</summary>
+
+把第 $$l$$ 层写成一个残差块，比较两种结构的梯度通路：
+- **Pre-LN**：$$X_{l+1} = X_l + \mathcal{F}_l(\text{LN}(X_l))$$。从顶层 $$X_L$$ 展开到底层 $$X_0$$，有一条完全不被任何归一化或非线性截断的恒等直连通路 $$X_L = X_0 + \sum_{l=0}^{L-1}\mathcal{F}_l(\text{LN}(X_l))$$，反向传播时梯度 $$\frac{\partial \mathcal{L}}{\partial X_0}$$ 包含完整的直达项 $$\frac{\partial \mathcal{L}}{\partial X_L}$$，深层网络在训练初期就不容易梯度消失或爆炸。
+- **Post-LN**：$$X_{l+1} = \text{LN}(X_l + \mathcal{F}_l(X_l))$$。主残差通路上每层都夹着一次 LayerNorm（会除以标准差缩放梯度），在随机初始化阶段靠近输出层的梯度往往远大于底层，通常必须配合精调的学习率 warmup（见[神经网络基础第 7.2 节](/deep-learning/nn-basics/#72-学习率调度)）才能收敛。
+
+</details>
 
 #### 参考实现
 
@@ -1141,6 +1256,16 @@ class Decoder(nn.Module):
         return self.norm(x)   # 与 Encoder 相同，Pre-LN 需要在最后补一层 LayerNorm
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 9–16 行**：`DecoderLayer` 接收三个独立子模块（自注意力 `self_attn`、交叉注意力 `src_attn`、前馈网络 `feed_forward`），并克隆 3 个 `SublayerConnection` 各自管理自己的 LayerNorm、dropout 与残差相加。
+- **第 20–22 行**：用 `lambda` 把多参数的注意力调用包装成单参数函数 `sublayer(x)`，确保 `SublayerConnection` 在 Pre-LN 时先对 `x` 做 `LayerNorm` 再送入子层；第 20 行 Q/K/V 均来自目标序列 `x` 并用 `tgt_mask` 屏蔽 pad 和未来位置，第 21 行 Q 来自 `x`、K/V 来自 Encoder 输出 `memory` 并用 `src_mask` 屏蔽源句 pad，第 22 行经过逐位置 FFN（对应[式 (7)](#eq-7)）。
+- **第 27–30 行**：`Decoder` 深拷贝 $$L$$ 层 `DecoderLayer`，并额外准备一层顶部的 `LayerNorm`。
+- **第 34–36 行**：同一份 Encoder 输出 `memory` 重复喂给全部 $$L$$ 层（Encoder 只需前向一次）；循环结束后再补一层 `self.norm(x)`，弥补 Pre-LN 最后一次残差相加未经归一化的问题。
+
+</details>
+
 ### 3.9 完整的 Transformer 实现
 
 除了 Encoder 和 Decoder，Decoder 后面还有一个 Linear 和一个 Softmax（3.1 节结构图最上面的两个模块），参考实现把它们合起来称为 Generator。它把 Decoder 输出的 $$(B, T, d)$$ 变成 $$(B, T, \lvert\mathcal V\rvert)$$，$$\lvert\mathcal V\rvert$$ 是目标语言的词表大小。模型通过预测概率来预测单词：每个位置都输出整个词表上的概率分布，训练希望正确单词的概率最大、其他单词的概率很小。
@@ -1220,11 +1345,22 @@ def make_model(src_vocab, tgt_vocab, N=6, d_model=512, d_ff=2048, h=8, dropout=0
 
 Label Smoothing 出自 Szegedy et al. *Rethinking the Inception Architecture for Computer Vision*（[arXiv:1512.00567](https://arxiv.org/abs/1512.00567)），Transformer 原论文训练时使用了 $$\epsilon_{ls}=0.1$$ [[1]](#ref-1)。
 
-模型在每个位置预测整个词表上的概率分布，希望正确单词的概率最大，其余尽量小。设词表大小为 $$\lvert\mathcal V\rvert$$，正确单词的 id 是 $$j$$，最直接的目标分布 $$y$$ 是一个 one-hot 向量：第 $$j$$ 个位置为 1，其余为 0。用模型的预测 $$\hat y$$ 和这个目标分布计算损失即可，例如用 KL 散度（见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）衡量两个分布之间的差异（见 PyTorch 文档 [KLDivLoss](https://docs.pytorch.org/docs/stable/generated/torch.nn.KLDivLoss.html#kldivloss)）。
+模型在每个位置预测整个词表上的概率分布，希望正确单词的概率最大，其余尽量小。设词表大小为 $$\lvert\mathcal V\rvert$$，正确单词的 id 是 $$j$$，最直接的目标分布 $$y$$ 是一个 one-hot 向量：第 $$j$$ 个位置为 1，其余为 0。用模型的预测 $$\hat y$$ 和这个目标分布计算损失即可，例如用交叉熵（见[数学基础第 7.1 节](/deep-learning/math-foundation/#71-熵和交叉熵)）或 KL 散度（见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）衡量两个分布之间的差异（见 PyTorch 文档 [KLDivLoss](https://docs.pytorch.org/docs/stable/generated/torch.nn.KLDivLoss.html#kldivloss)）。
 
 例如 $$\lvert\mathcal V\rvert=8$$、$$j=3$$ 时，$$y = [0,0,0,1,0,0,0,0]$$。
 
-问题在于，one-hot 目标要求正确位置的概率等于 1，这只有在 logits（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）趋于无穷大时才能达到，模型会被推向过度自信（over-confident），容易过拟合、泛化变差。Label Smoothing 改用一个平滑过的目标分布 $$y'$$：正确位置的值是一个略小于 1 的 confidence，例如 0.9；pad 所在的位置仍为 0；其余位置是一个很小的值 $$\epsilon_{ls}/(\lvert\mathcal V\rvert-2)$$，其中 $$\epsilon_{ls} = 1 - \text{confidence}$$，这里是 0.1。分母减 2 是去掉 pad 和正确单词这两个位置，保证整个分布的总和仍为 1。
+问题在于，one-hot 目标要求正确位置的概率等于 1，这只有在 logits（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）趋于无穷大时才能达到，模型会被推向过度自信（over-confident），容易过拟合、泛化变差。Label Smoothing 改用一个平滑过的目标分布 $$y'$$：正确位置的值是一个略小于 1 的 confidence，例如 0.9；pad 所在的位置仍为 0；其余位置是一个很小的值 $$\epsilon_{ls}/(\lvert\mathcal V\rvert-2)$$，其中 $$\epsilon_{ls} = 1 - \text{confidence}$$，这里是 0.1。分母减 2 是去掉 pad 和正确单词这两个位置，保证整个分布的总和仍为 1：
+
+<span id="eq-9"></span>
+
+$$
+y'_k = \begin{cases}
+1 - \epsilon_{ls}, & k = j \text{（正确词）}, \\
+0, & k = \text{pad}, \\
+\dfrac{\epsilon_{ls}}{\lvert\mathcal V\rvert - 2}, & \text{其余词}
+\end{cases}
+\tag{9}
+$$
 
 还是上面的例子，设 pad 的 id 是 0，平滑后的分布是 $$y'=[0,\ 0.0167,\ 0.0167,\ 0.9,\ 0.0167,\ 0.0167,\ 0.0167,\ 0.0167]$$。
 
@@ -1302,6 +1438,17 @@ class SimpleLossCompute:
         return loss.item() * norm_factor
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 8–12 行**：把输出投影 `generator`、损失函数 `criterion`（如按[式 (9)](#eq-9) 构造目标分布的 `LabelSmoothing`）与可选优化器 `opt` 封装在一起；验证阶段传 `opt=None` 即可直接复用同一份计算逻辑。
+- **第 17 行**：将 Decoder 输出 `(B, T, d)` 经 `Generator` 投影到词表维并做 `log_softmax`，得到 `(B, T, |V|)` 的对数概率。
+- **第 20–23 行**：把 batch 与序列两维展平为 `(B*T, |V|)` 和 `(B*T,)` 送入 `KLDivLoss(reduction="sum")`，再除以有效 token 数 `norm_factor` 得到逐 token 平均损失，避免不同 batch 长度引起梯度幅度抖动。
+- **第 25–28 行**：训练分支依次执行反向传播 `loss.backward()`、参数更新（含学习率调度封装 `self.opt.step()`）与梯度清零。
+- **第 30 行**：通过 `.item()` 脱离计算图释放显存，再乘回 `norm_factor` 返回本批总损失，便于外层 `run_epoch` 按全 epoch 总有效 token 数精确加权平均。
+
+</details>
+
 损失的输入 `x` 是 Transformer 的输出，`y` 是目标。具体来说，训练时对一个 batch 已知：
 
 1. 源句子的全部内容。例如英译中时，源句子就是英文句子，即 `batch.src`。
@@ -1345,7 +1492,7 @@ def run_epoch(self, data, loss_compute):
 
 ### 3.11 推理
 
-推理时没有目标句子，Decoder 只能逐个生成单词（自回归，autoregressive）。下面的实现使用最简单的贪心解码：每一步取概率最大的单词（原论文使用的是 beam search）。需要注意几点：
+推理时没有目标句子，Decoder 只能逐个生成单词（自回归，autoregressive，见[LLM 基础第 6.1 节](/deep-learning/llm-basics/#61-自回归生成)）。下面的实现使用最简单的贪心解码：每一步取概率最大的单词（原论文使用的是 beam search，见[LLM 基础第 6.2 节](/deep-learning/llm-basics/#62-贪心和-beam-search)），并在进入推理前调用 `self.model.eval()` 关闭 dropout（见[神经网络基础第 8.5 节](/deep-learning/nn-basics/#85-train--eval-模式)）。需要注意几点：
 
 - Generator 不在 Transformer 类的 `forward()` 中，`decode()` 返回的只是 Decoder 的输出 `out`，形状 $$(B, T, d)$$，要再显式调用 Generator 得到词表上的预测。推理时只需要最后一个位置（当前要生成的单词）的预测，即 `out[:, -1]`，经过 Generator 后形状是 $$(B, \lvert\mathcal V\rvert)$$，其中概率最大的位置就是这一步生成的单词。
 - 推理是一个循环：每次用已经生成的全部单词预测下一个单词，把它拼接到已生成的序列后面，再预测下一个。循环的次数由 `max_len` 决定（下面的代码中为 50）：从 `<bos>` 开始，最多再生成 `max_len - 1` 个单词，也可以在所有句子都生成了 `<eos>` 后提前结束（下面的代码没有做）。`<eos>` 是建训练数据时加在每个句子末尾的结束符，推理结束后，从左往右找到第一个 `<eos>`，它之前的单词就是最终的输出句子。
@@ -1390,9 +1537,14 @@ def evaluate(self, src, pad=0, bos_id=2, max_len=50):
 
 其中每个注意力模块内部都是同一套计算：
 
+<span id="eq-10"></span>
+
 $$
-\text{MultiHead}(Q,K,V)=\text{Concat}(\text{head}_1,\ldots,\text{head}_h)\,W^O,\qquad
-\text{head}_i=\text{softmax}\!\Big(\frac{QW_i^Q\,(KW_i^K)^\top}{\sqrt{d_h}}+M\Big)\,VW_i^V
+\begin{aligned}
+\text{MultiHead}(Q,K,V) &= \text{Concat}(\text{head}_1,\ldots,\text{head}_h)\,W^O, \\
+\text{head}_i &= \text{softmax}\!\Big(\frac{QW_i^Q\,(KW_i^K)^\top}{\sqrt{d_h}}+M\Big)\,VW_i^V
+\end{aligned}
+\tag{10}
 $$
 
 $$M$$ 是 mask：允许的位置为 0，屏蔽的位置为 $$-\infty$$。

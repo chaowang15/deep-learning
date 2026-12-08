@@ -1,5 +1,6 @@
 ---
 date: 2026-11-30 01:27:00 -0800
+updated: 2026-12-07 16:15:00 -0800
 tags: [3D, Math]
 keywords: >-
   3D geometry, coordinate frame, right-handed, rigid transform, SE(3), SO(3), homogeneous coordinates, rotation matrix, orthogonal matrix, Euler angles, yaw pitch roll, intrinsic, extrinsic, gimbal lock, axis-angle, rotation vector, Rodrigues formula, exponential map, logarithm map, Lie algebra so(3), skew-symmetric matrix, quaternion, Hamilton product, unit quaternion, double cover, slerp, 6D rotation representation, Gram-Schmidt, SVD orthogonalization, continuity of rotation representations, pinhole camera, intrinsics, extrinsics, focal length, field of view, principal point, projection, camera-to-world, world-to-camera, OpenCV, OpenGL, Blender, COLMAP, camera rays, NeRF, 3D Gaussian Splatting, PyTorch.
@@ -61,8 +62,8 @@ description: "3D geometry basics for NeRF and 3D Gaussian Splatting: coordinate 
 
 ### 前置知识
 
-- **向量的点积和叉积**：点积 $$a \cdot b = \lVert a\rVert \lVert b\rVert \cos\theta$$，衡量两个向量的夹角；叉积 $$a \times b$$ 是一个同时垂直于 $$a$$ 和 $$b$$ 的向量，长度 $$\lVert a\rVert \lVert b\rVert \sin\theta$$，方向按右手定则（右手四指从 $$a$$ 弯向 $$b$$，拇指的方向）。
-- **矩阵乘法、转置、行列式、逆**：线性代数课程的基本内容。本文会用到一条：矩阵 $$A$$ 乘向量 $$x$$，结果是 $$A$$ 的各列以 $$x$$ 的分量为系数的线性组合，$$Ax = x_1 a_1 + x_2 a_2 + x_3 a_3$$。
+- **向量的点积和叉积**：点积 $$a \cdot b = \lVert a\rVert \lVert b\rVert \cos\theta$$，衡量两个向量的夹角（见[数学基础第 12.1 节](/deep-learning/math-foundation/#121-形状点积与余弦相似度)）；叉积 $$a \times b$$ 是一个同时垂直于 $$a$$ 和 $$b$$ 的向量，长度 $$\lVert a\rVert \lVert b\rVert \sin\theta$$，方向按右手定则（右手四指从 $$a$$ 弯向 $$b$$，拇指的方向）。
+- **矩阵乘法、转置、行列式、逆、迹与 SVD**：线性代数课程的基本内容，矩阵的迹和奇异值分解见[数学基础第 12.2 节](/deep-learning/math-foundation/#122-迹)和[第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)。本文会反复用到一条：矩阵 $$A$$ 乘向量 $$x$$，结果是 $$A$$ 的各列以 $$x$$ 的分量为系数的线性组合，$$Ax = x_1 a_1 + x_2 a_2 + x_3 a_3$$。
 - **PyTorch 的张量和批量运算**：代码里的函数都接受任意前导批量维度，例如 `(N, 3, 3)` 表示 N 个旋转矩阵。MLP 和训练循环见[神经网络基础第 3 节](/deep-learning/nn-basics/#3-mlp-与激活函数)和[第 14 节](/deep-learning/nn-basics/#14-一个完整的训练循环)。
 
 ## 1. 背景
@@ -128,7 +129,7 @@ description: "3D geometry basics for NeRF and 3D Gaussian Splatting: coordinate 
 
 - **世界坐标系**：整个场景共用的坐标系，原点和方向可以任意选定；
 - **相机坐标系**：原点在相机的光心，z 轴沿相机的视线方向；
-- **物体坐标系**（局部坐标系）：附着在一个物体上，物体移动时跟着一起动。
+- **物体坐标系**（局部坐标系）：附着在一个物体上，物体移动时跟着一起动（角色骨骼动画里每个关节也有自己的局部坐标系，见[三维动画篇第 3.2 节](/deep-learning/3d-animation/#32-局部变换和全局变换)；表面贴图还会用到随顶点法线定义的切线空间，见[UV 和贴图篇第 6.4 节](/deep-learning/uv-texture/#64-切线空间)）。
 
 “坐标变换”就是同一个点在两个坐标系之间换算坐标。
 
@@ -179,6 +180,41 @@ $$
 
 **点和方向的区别。** 齐次坐标的第四个分量为 1 表示**点**，为 0 表示**方向**（向量）。方向 $$(d, 0)^\top$$ 乘以 $$T$$ 得到 $$(Rd, 0)^\top$$：方向只受旋转影响，不受平移影响。这符合直觉：把一支箭平移一下，它指的方向不变。[第 6.4 节](#64-从像素到射线)生成射线时，射线的起点要做完整的变换，射线的方向只做旋转，正是这个原因。
 
+<details class="callout" markdown="1">
+<summary>直觉与推导：为什么齐次坐标能把“旋转 + 平移”和“透视除法”统一写成矩阵乘法？</summary>
+
+在三维欧氏空间 $$\mathbb{R}^3$$ 里，**平移 $$x \mapsto x + t$$ 不是线性变换**（它不把原点映射到原点），因此不存在 $$3\times 3$$ 矩阵 $$A$$ 使得 $$Ax = x + t$$。齐次坐标做了两件事：
+
+1. **升维把平移变成错切（shear）**：把 $$\mathbb{R}^3$$ 嵌进 $$\mathbb{R}^4$$ 中最后一个分量为 1 的超平面 $$\tilde x = (x, 1)^\top$$。在四维空间里，把前三维加上 $$t$$ 乘以第四维是一种**线性**错切，于是旋转加平移就能合成单个 $$4\times 4$$ 矩阵乘法，两次刚体变换的复合也自动变成矩阵连乘：
+
+$$
+\begin{aligned}
+T_2 T_1 \begin{pmatrix} x \\ 1 \end{pmatrix}
+&= \begin{pmatrix} R_2 & t_2 \\ 0^\top & 1 \end{pmatrix}
+   \begin{pmatrix} R_1 & t_1 \\ 0^\top & 1 \end{pmatrix}
+   \begin{pmatrix} x \\ 1 \end{pmatrix} \\
+&= \begin{pmatrix} R_2 R_1 & R_2 t_1 + t_2 \\ 0^\top & 1 \end{pmatrix}
+   \begin{pmatrix} x \\ 1 \end{pmatrix}
+ = \begin{pmatrix} R_2(R_1 x + t_1) + t_2 \\ 1 \end{pmatrix}
+\end{aligned}
+$$
+
+2. **用等价类推迟透视除法**：在射影空间里，齐次向量相差一个非零常数标量 $$\lambda$$ 表示同一个点，即 $$(\lambda x, \lambda y, \lambda z, \lambda)^\top \sim (x, y, z, 1)^\top$$，还原回欧氏坐标时只需除以最后一个分量。因此[第 6.3 节](#63-完整的投影)的针孔相机投影也可以先一路做线性矩阵乘法：
+
+$$
+\begin{aligned}
+\begin{pmatrix} \tilde u \\ \tilde v \\ \tilde w \end{pmatrix}
+&= K\,[\,R_{\text{w2c}} \mid t_{\text{w2c}}\,] \begin{pmatrix} x_w \\ 1 \end{pmatrix}
+ = \begin{pmatrix} f_x x_c + c_x z_c \\ f_y y_c + c_y z_c \\ z_c \end{pmatrix}, \\
+(u, v) &= \Big(\frac{\tilde u}{\tilde w},\ \frac{\tilde v}{\tilde w}\Big)
+        = \Big(f_x\frac{x_c}{z_c} + c_x,\ f_y\frac{y_c}{z_c} + c_y\Big)
+\end{aligned}
+$$
+
+所有旋转、平移、缩放、内参都留在同一个线性矩阵乘法链里，唯一非线性的“除以深度 $$z_c$$”被统一推迟到最后一步的去齐次化（perspective divide）。
+
+</details>
+
 ```python
 def make_transform(R, t):
     """4x4 齐次变换 [[R, t], [0, 1]]"""
@@ -204,6 +240,44 @@ def apply_transform(T, x):
 这样命名之后，复合变换的下标可以像分数约分一样检查：$$T_{\text{a2c}} = T_{\text{b2c}}\,T_{\text{a2b}}$$，中间的 b 抵消。逆变换就是交换两端：$$T_{\text{c2w}} = T_{\text{w2c}}^{-1}$$。
 
 $$T_{\text{c2w}}$$ 有一个很直观的解释。把相机原点 $$(0,0,0)$$ 和三根坐标轴代入，可以看出：$$T_{\text{c2w}}$$ 的平移 $$t$$ 就是**相机中心在世界坐标系里的位置**；旋转 $$R$$ 的三列就是**相机的三根坐标轴在世界坐标系里的方向**（[第 3.2 节](#32-旋转矩阵)“看列”）。所以 NeRF 等数据集通常直接给出 $$T_{\text{c2w}}$$，称为相机位姿（pose）。COLMAP 输出的则是 $$T_{\text{w2c}}$$，读数据时必须先弄清楚是哪一个。
+
+<details class="callout" markdown="1">
+<summary>推导：外参 w2c 与相机位姿 c2w 的互逆关系（为什么相机中心是 −Rᵀt？）</summary>
+
+三维视觉里最容易写反的地方，就是把世界到相机（w2c）的外参 $$x_c = R\,x_w + t$$（即 $$R = R_{\text{w2c}},\ t = t_{\text{w2c}}$$）和相机到世界（c2w）的位姿混为一谈。把外参方程反解出 $$x_w$$：
+
+$$
+\begin{aligned}
+x_c &= R\,x_w + t \\
+R\,x_w &= x_c - t \\
+x_w &= R^\top x_c - R^\top t
+\end{aligned}
+$$
+
+这里利用了旋转矩阵的正交性 $$R^{-1} = R^\top$$（[式 (1)](#eq-1)）。写成 $$4\times 4$$ 齐次矩阵，立刻得到相机位姿 $$T_{\text{c2w}}$$ 与外参 $$T_{\text{w2c}}$$ 的互逆关系：
+
+$$
+\begin{aligned}
+T_{\text{w2c}} &= \begin{pmatrix} R & t \\ 0^\top & 1 \end{pmatrix}, &
+T_{\text{c2w}} &= T_{\text{w2c}}^{-1} = \begin{pmatrix} R^\top & -R^\top t \\ 0^\top & 1 \end{pmatrix}
+\end{aligned}
+$$
+
+验证分块乘法：
+
+$$
+\begin{aligned}
+T_{\text{c2w}}\,T_{\text{w2c}}
+&= \begin{pmatrix} R^\top & -R^\top t \\ 0^\top & 1 \end{pmatrix}
+   \begin{pmatrix} R & t \\ 0^\top & 1 \end{pmatrix}
+ = \begin{pmatrix} R^\top R & R^\top t - R^\top t \\ 0^\top & 1 \end{pmatrix}
+ = \begin{pmatrix} I & 0 \\ 0^\top & 1 \end{pmatrix}
+\end{aligned}
+$$
+
+**为什么相机中心是 $$C = -R^\top t$$？** 相机光心在相机坐标系里的坐标是 $$x_c = 0$$。把它代入 $$x_w = R^\top x_c - R^\top t$$，立得光心的世界坐标 $$C = -R^\top t$$——它正是 $$T_{\text{c2w}}$$ 的平移列 $$t_{\text{c2w}}$$。反过来，若已知相机在世界中的朝向 $$R_{\text{c2w}}$$ 和位置 $$C$$，则外参为 $$R_{\text{w2c}} = R_{\text{c2w}}^\top$$、$$t_{\text{w2c}} = -R_{\text{w2c}}\,C$$（注意：$$t_{\text{w2c}}$$ 不是 $$-C$$，而是**世界原点在相机坐标系里的坐标**）。
+
+</details>
 
 > **易错点**
 >
@@ -252,9 +326,12 @@ $$
 **万向节锁。** 当 pitch $$\vartheta = 90°$$ 时，[式 (5)](#eq-5) 里的 $$R_{11}$$、$$R_{21}$$、$$R_{32}$$、$$R_{33}$$ 全是 0，yaw 和 roll 解不出来。原因可以直接算出来：$$R_y(90°)$$ 把 x 轴转到了 $$-z$$ 方向，所以“先绕 x 轴转 $$\phi$$、再做 $$R_y(90°)$$”等于“先做 $$R_y(90°)$$、再绕 $$-z$$ 轴转 $$\phi$$”：
 
 $$
-R_y(90°)\,R_x(\phi) = R_z(-\phi)\,R_y(90°)
-\quad\Longrightarrow\quad
-R = R_z(\psi)\,R_y(90°)\,R_x(\phi) = R_z(\psi - \phi)\,R_y(90°)
+\begin{aligned}
+R_y(90°)\,R_x(\phi) &= R_z(-\phi)\,R_y(90°), \\
+R = R_z(\psi)\,R_y(90°)\,R_x(\phi)
+  &= R_z(\psi)\,R_z(-\phi)\,R_y(90°)
+   = R_z(\psi - \phi)\,R_y(90°)
+\end{aligned}
 $$
 
 旋转只依赖 $$\psi - \phi$$：yaw 和 roll 变成了绕同一根轴的旋转，三个自由度少了一个。这就是**万向节锁**（gimbal lock）。名字来自机械陀螺仪的万向节：三个环中的两个转到同一平面后，就失去了一个方向的转动能力。`geom3d_checks.py` 的检查：$$(30°, 90°, 10°)$$ 和 $$(40°, 90°, 20°)$$ 得到的矩阵差 $$5.6\times10^{-17}$$，完全相同。
@@ -320,9 +397,40 @@ $$
 
 **指数映射。** [式 (7)](#eq-7) 还有一个更深的含义：它就是矩阵指数 $$\exp(\theta N) = I + \theta N + \frac{(\theta N)^2}{2!} + \cdots$$。因为 $$N^3 = -N$$，级数里的奇数次项合成 $$\sin\theta\,N$$，偶数次项合成 $$(1-\cos\theta)N^2$$。所以
 
+<span id="eq-8"></span>
+
 $$
 R = \exp\big([r]_\times\big),\qquad r = \theta n
+\tag{8}
 $$
+
+<details class="callout" markdown="1">
+<summary>推导：为什么 Rodrigues 公式恰好是矩阵指数 exp(θN)？</summary>
+
+对任意向量 $$v$$，利用单位轴 $$n$$ 的性质 $$n\cdot n = 1$$ 与 $$n \times n = 0$$，先算 $$N^2$$ 和 $$N^3$$：
+
+$$
+\begin{aligned}
+N^2 v &= n \times (n \times v) = (n\cdot v)\,n - (n\cdot n)\,v = (n\cdot v)\,n - v, \\
+N^3 v &= n \times \big((n\cdot v)\,n - v\big) = -n \times v = -Nv
+\end{aligned}
+$$
+
+因此 $$N^3 = -N$$，继而有 $$N^4 = -N^2$$、$$N^5 = N$$、$$N^6 = N^2$$，高次幂按周期 4 循环。代入矩阵指数的泰勒级数并按奇偶次分组：
+
+$$
+\begin{aligned}
+\exp(\theta N)
+&= I + \sum_{k=0}^{\infty} \frac{\theta^{2k+1}}{(2k+1)!} N^{2k+1} + \sum_{k=1}^{\infty} \frac{\theta^{2k}}{(2k)!} N^{2k} \\
+&= I + \Big(\theta - \frac{\theta^3}{3!} + \frac{\theta^5}{5!} - \cdots\Big) N
+     + \Big(\frac{\theta^2}{2!} - \frac{\theta^4}{4!} + \frac{\theta^6}{6!} - \cdots\Big) N^2 \\
+&= I + \sin\theta\, N + (1 - \cos\theta)\, N^2
+\end{aligned}
+$$
+
+这正是 Rodrigues 公式 [式 (7)](#eq-7)。几何上，$$\exp(\theta N)$$ 把绕 $$n$$ 轴做无穷小旋转 $$\frac{\theta}{m} N$$ 连续复合 $$m \to \infty$$ 次的结果直接闭式求和了。
+
+</details>
 
 这个关系把旋转向量（一个普通的三维向量，可以随便加减）和旋转矩阵（必须满足 [式 (1)](#eq-1) 的约束）联系起来。从矩阵回到旋转向量叫**对数映射** $$r = \log(R)$$。在优化里这非常有用：想微调一个旋转 $$R$$ 时，不直接改 $$R$$ 的 9 个数（改完就不再是旋转矩阵），而是优化一个小的旋转向量 $$\delta$$，令 $$R \leftarrow \exp([\delta]_\times)\,R$$，结果永远是合法的旋转。很多需要同时优化相机位姿的 NeRF 变体就是这样做的。这一套背后是李群和李代数的理论，Solà 等人的入门文章 [[6]](#ref-6) 讲得很清楚。$$\delta$$ 很小时 $$\exp([\delta]_\times) \approx I + [\delta]_\times$$，这是“小旋转近似”。
 
@@ -336,7 +444,7 @@ def skew(v):
     return torch.stack([o, -z, y, z, o, -x, -y, x, o], -1).reshape(*v.shape[:-1], 3, 3)
 
 def axis_angle_to_matrix(r):
-    """式 (7)，r = θ n。θ 很小时用泰勒展开，避免 sin(θ)/θ 的 0/0"""
+    """式 (7)–(8)，r = θ n。θ 很小时用泰勒展开，避免 sin(θ)/θ 的 0/0"""
     theta = r.norm(dim=-1, keepdim=True)[..., None]
     S = skew(r)                                        # = θ N，所以下面的系数都除以 θ 的幂
     small = theta < 1e-6
@@ -347,38 +455,48 @@ def axis_angle_to_matrix(r):
     return I + a * S + b * (S @ S)
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 1–5 行（`skew` 构造反对称矩阵）**：沿最后一维拆出 `x, y, z`，按 $$[v]_\times$$ 的 9 个元素顺序堆叠后 `reshape` 成 `(..., 3, 3)`，支持任意前导批量维度。
+- **第 8–9 行（模长与未归一化反对称矩阵）**：`theta` 形状为 `(..., 1, 1)`，便于和 `(..., 3, 3)` 矩阵广播；`S = skew(r) = θ N`，这样就不用先算 $$n = r/\theta$$，避免 $$\theta = 0$$ 时在除法处就产生 `NaN`。
+- **第 10–13 行（小角度泰勒展开与安全分母）**：由于 `S = θ N`，[式 (7)](#eq-7) 改写为 $$I + \frac{\sin\theta}{\theta} S + \frac{1-\cos\theta}{\theta^2} S^2$$。先用 `t = torch.where(small, 1, theta)` 替换掉分母里的 0，保证 `torch.where` 的**另一条分支也不会在反向传播时算出 `0/0` 的 `NaN` 梯度**；$$\theta < 10^{-6}$$ 时分别用 $$\sin\theta/\theta \approx 1 - \theta^2/6$$ 与 $$(1-\cos\theta)/\theta^2 \approx \frac{1}{2} - \theta^2/24$$ 替代。
+- **第 14–15 行（合成旋转矩阵）**：广播单位阵 `I`，按 Rodrigues 公式返回 $$I + a S + b S^2$$。
+
+</details>
+
 检查：对 1000 个随机旋转向量，[式 (7)](#eq-7) 和 `torch.linalg.matrix_exp(skew(r))` 的最大差 $$2.8\times10^{-15}$$。对数映射在 180° 附近最容易出错，代码里先转成四元数再取角度（[第 4.3 节](#43-四元数)），在 $$\theta = \pi - 10^{-7}$$ 时往返误差仍是 $$8.9\times10^{-16}$$。
 
 ### 4.3 四元数
 
 **是什么。** 四元数是复数的推广：一个实部加三个虚部，$$q = w + xi + yj + zk$$，三个虚数单位满足 $$i^2 = j^2 = k^2 = ijk = -1$$。通常写成 $$q = (w, v)$$，$$w$$ 是实部（标量），$$v = (x, y, z)$$ 是虚部（向量）。两个四元数的乘法（Hamilton 乘积）是
 
-<span id="eq-8"></span>
+<span id="eq-9"></span>
 
 $$
 p\,q = \big(p_w q_w - p_v \cdot q_v,\;\; p_w q_v + q_w p_v + p_v \times q_v\big)
-\tag{8}
+\tag{9}
 $$
 
 注意叉积项：四元数乘法不能交换顺序，和旋转一样。四元数 $$q$$ 的共轭是 $$q^* = (w, -v)$$，长度 $$\lVert q\rVert = \sqrt{w^2+x^2+y^2+z^2}$$。
 
 **怎样表示旋转。** 绕单位轴 $$n$$ 转 $$\theta$$ 的旋转对应**单位四元数**
 
-<span id="eq-9"></span>
+<span id="eq-10"></span>
 
 $$
 q = \Big(\cos\frac{\theta}{2},\ \sin\frac{\theta}{2}\, n\Big),\qquad
 (0, v') = q\,(0, v)\,q^*
-\tag{9}
+\tag{10}
 $$
 
-把向量 $$v$$ 看成实部为 0 的四元数，左乘 $$q$$、右乘 $$q^*$$，结果的虚部就是旋转后的向量。用 [式 (8)](#eq-8) 把右边展开，得到的正是 Rodrigues 公式 [式 (6)](#eq-6)。为什么是**半角** $$\theta/2$$：$$q$$ 在式子里出现了两次（左边一次，右边一次），每次贡献一半的旋转。
+把向量 $$v$$ 看成实部为 0 的四元数，左乘 $$q$$、右乘 $$q^*$$，结果的虚部就是旋转后的向量。用 [式 (9)](#eq-9) 把右边展开，得到的正是 Rodrigues 公式 [式 (6)](#eq-6)。为什么是**半角** $$\theta/2$$：$$q$$ 在式子里出现了两次（左边一次，右边一次），每次贡献一半的旋转。
 
-**双重覆盖。** [式 (9)](#eq-9) 里 $$q$$ 出现两次，所以 $$q$$ 和 $$-q$$ 给出同一个旋转：$$(-q)(0,v)(-q)^* = q(0,v)q^*$$。也可以从轴角看：$$-q = (\cos\frac{\theta + 2\pi}{2}, \sin\frac{\theta+2\pi}{2} n)$$，即多转了 360°。单位四元数构成四维空间里的单位球面 $$S^3$$，球面上每一对对径点对应一个旋转，这叫**双重覆盖**（double cover）。实际代码常约定 $$w \ge 0$$ 来选其中一个，但这个选择本身在 $$w = 0$$（旋转 180°）处不连续：`geom3d_checks.py` 里两个只差 $$0.11°$$ 的旋转，取 $$w \ge 0$$ 后的四元数分别是 $$(0.0005, 0, 0, 1)$$ 和 $$(0.0005, 0, 0, -1)$$。
+**双重覆盖。** [式 (10)](#eq-10) 里 $$q$$ 出现两次，所以 $$q$$ 和 $$-q$$ 给出同一个旋转：$$(-q)(0,v)(-q)^* = q(0,v)q^*$$。也可以从轴角看：$$-q = (\cos\frac{\theta + 2\pi}{2}, \sin\frac{\theta+2\pi}{2} n)$$，即多转了 360°。单位四元数构成四维空间里的单位球面 $$S^3$$，球面上每一对对径点对应一个旋转，这叫**双重覆盖**（double cover）。实际代码常约定 $$w \ge 0$$ 来选其中一个，但这个选择本身在 $$w = 0$$（旋转 180°）处不连续：`geom3d_checks.py` 里两个只差 $$0.11°$$ 的旋转，取 $$w \ge 0$$ 后的四元数分别是 $$(0.0005, 0, 0, 1)$$ 和 $$(0.0005, 0, 0, -1)$$。
 
-**和旋转矩阵互相转换。** 展开 [式 (9)](#eq-9) 得到
+**和旋转矩阵互相转换。** 展开 [式 (10)](#eq-10) 得到
 
-<span id="eq-10"></span>
+<span id="eq-11"></span>
 
 $$
 R(q) = \begin{pmatrix}
@@ -386,14 +504,14 @@ R(q) = \begin{pmatrix}
 2(xy + wz) & 1-2(x^2+z^2) & 2(yz - wx)\\
 2(xz - wy) & 2(yz + wx) & 1-2(x^2+y^2)
 \end{pmatrix}
-\tag{10}
+\tag{11}
 $$
 
-反过来从 $$R$$ 求 $$q$$：由 [式 (10)](#eq-10) 的迹 $$R_{11}+R_{22}+R_{33} = 4w^2 - 1$$ 可以求出 $$w$$，再用非对角元素之差求 $$x, y, z$$，例如 $$R_{32} - R_{23} = 4wx$$。但 $$w$$ 接近 0（转角接近 180°）时这样做会除以一个很小的数。稳定的做法（Shepperd 方法）是先算出 $$4w^2, 4x^2, 4y^2, 4z^2$$ 四个值，选最大的那个分量作分母。
+反过来从 $$R$$ 求 $$q$$：由 [式 (11)](#eq-11) 的迹 $$R_{11}+R_{22}+R_{33} = 4w^2 - 1$$ 可以求出 $$w$$，再用非对角元素之差求 $$x, y, z$$，例如 $$R_{32} - R_{23} = 4wx$$。但 $$w$$ 接近 0（转角接近 180°）时这样做会除以一个很小的数。稳定的做法（Shepperd 方法）是先算出 $$4w^2, 4x^2, 4y^2, 4z^2$$ 四个值，选最大的那个分量作分母。
 
 ```python
 def quat_to_matrix(q):
-    """式 (10)。先归一化，所以网络直接输出的任意 4 维向量也能用"""
+    """式 (11)。先归一化，所以网络直接输出的任意 4 维向量也能用"""
     q = F.normalize(q, dim=-1)
     w, x, y, z = q.unbind(-1)
     R = torch.stack([
@@ -405,7 +523,7 @@ def quat_to_matrix(q):
 
 `matrix_to_quat`（Shepperd 方法）和 `quat_mul`、`quat_rotate` 见 `rotations.py`。检查结果：$$q(0,v)q^*$$ 和 $$Rv$$ 相差 $$1.8\times10^{-15}$$；$$R(q_1 q_2)$$ 和 $$R(q_1)R(q_2)$$ 相差 $$1.0\times10^{-15}$$，说明四元数乘法对应旋转的复合；$$R(q)$$ 和 $$R(-q)$$ 完全相同。
 
-**优缺点。** 四元数只用 4 个数、一个约束（单位长度），没有万向节锁，复合旋转只要一次 [式 (8)](#eq-8) 的乘法，归一化也只是除以长度（旋转矩阵要做正交化），插值很方便（[第 5 节](#5-旋转的插值)）。所以图形学、机器人和游戏引擎内部普遍用四元数存储旋转。3D Gaussian Splatting 也是用四元数存每个高斯的旋转：优化时直接对 4 个数做梯度下降，用之前除以长度。缺点是不直观，以及双重覆盖带来的符号问题。
+**优缺点。** 四元数只用 4 个数、一个约束（单位长度），没有万向节锁，复合旋转只要一次 [式 (9)](#eq-9) 的乘法，归一化也只是除以长度（旋转矩阵要做正交化），插值很方便（[第 5 节](#5-旋转的插值)）。所以图形学、机器人和游戏引擎内部普遍用四元数存储旋转（骨骼蒙皮里还会把四元数推广到同时表示旋转和平移的对偶四元数，见[三维动画篇第 6.3 节](/deep-learning/3d-animation/#63-对偶四元数)）。3D Gaussian Splatting 也是用四元数存每个高斯的旋转（见[3DGS 篇第 3.2 节](/deep-learning/3dgs/#32-协方差旋转和缩放)）：优化时直接对 4 个数做梯度下降，用之前除以长度。缺点是不直观，以及双重覆盖带来的符号问题。
 
 > **易错点**
 >
@@ -460,23 +578,25 @@ print(qmul(qmul(q, torch.cat([torch.zeros(1), v])), q_conj)[1:])  # [-2, 1, 3]
 
 反过来，网络输出任意两个三维向量 $$a_1, a_2$$（不一定正交、不一定单位长度），用 **Gram-Schmidt 正交化**变回旋转矩阵：
 
-<span id="eq-11"></span>
+<span id="eq-12"></span>
 
 $$
-b_1 = \frac{a_1}{\lVert a_1\rVert},\qquad
-b_2 = \frac{a_2 - (b_1\cdot a_2)\,b_1}{\lVert a_2 - (b_1\cdot a_2)\,b_1\rVert},\qquad
-b_3 = b_1 \times b_2,\qquad
-R = [\,b_1\ b_2\ b_3\,]
-\tag{11}
+\begin{aligned}
+b_1 &= \frac{a_1}{\lVert a_1\rVert}, &
+b_2 &= \frac{a_2 - (b_1\cdot a_2)\,b_1}{\lVert a_2 - (b_1\cdot a_2)\,b_1\rVert}, \\
+b_3 &= b_1 \times b_2, &
+R   &= [\,b_1\ b_2\ b_3\,]
+\end{aligned}
+\tag{12}
 $$
 
-第一步把 $$a_1$$ 归一化，第二步从 $$a_2$$ 中去掉沿 $$b_1$$ 的分量再归一化，第三步用叉积得到第三根轴（保证右手系，行列式为 1）。从旋转得到 6D 是取两列，显然连续；从 6D 回到旋转的 [式 (11)](#eq-11) 也是连续的（只要 $$a_1$$、$$a_2$$ 不平行）。
+第一步把 $$a_1$$ 归一化，第二步从 $$a_2$$ 中去掉沿 $$b_1$$ 的分量再归一化，第三步用叉积得到第三根轴（保证右手系，行列式为 1）。从旋转得到 6D 是取两列，显然连续；从 6D 回到旋转的 [式 (12)](#eq-12) 也是连续的（只要 $$a_1$$、$$a_2$$ 不平行）。
 
 **9D + SVD。** 另一种连续表示是让网络输出一个任意的 $$3\times3$$ 矩阵 $$M$$，再找离它最近的旋转矩阵：对 $$M$$ 做奇异值分解（见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)） $$M = U\Sigma V^\top$$，取 $$R = U\,\mathrm{diag}(1, 1, \det(UV^\top))\,V^\top$$。Levinson 等人 [[4]](#ref-4) 分析认为它比 Gram-Schmidt 对各个分量更“公平”（Gram-Schmidt 里第一列的地位特殊），效果略好。
 
 ```python
 def rot6d_to_matrix(x):
-    """式 (11)：两个三维向量做 Gram-Schmidt，得到旋转矩阵的三列"""
+    """式 (12)：两个三维向量做 Gram-Schmidt，得到旋转矩阵的三列"""
     a1, a2 = x[..., :3], x[..., 3:]
     b1 = F.normalize(a1, dim=-1)
     b2 = F.normalize(a2 - (b1 * a2).sum(-1, keepdim=True) * b1, dim=-1)
@@ -535,16 +655,16 @@ def random_rotation(n, generator=None, dtype=torch.float64):
 
 ## 5. 旋转的插值
 
-动画里要在两个关键帧的朝向之间平滑过渡，相机路径要在两个位姿之间插值。最直接的想法是对旋转矩阵做线性插值 $$(1-t)R_a + tR_b$$，但结果不是旋转矩阵：$$R_a = I$$、$$R_b$$ 为绕 z 轴转 160° 时，两者的平均值行列式只有 0.03，几乎把物体压扁了。对欧拉角做线性插值也不对，会受约定和周期性影响，走的路径也不是最短的。
+动画里要在两个关键帧的朝向之间平滑过渡，相机路径要在两个位姿之间插值。最直接的想法是对旋转矩阵做线性插值 $$(1-t)R_a + tR_b$$，但结果不是旋转矩阵：$$R_a = I$$、$$R_b$$ 为绕 z 轴转 160° 时，两者的平均值行列式只有 0.03，几乎把物体压扁了（线性混合蒙皮里的“糖纸扭曲”和弯曲塌陷正是这个原因，见[三维动画篇第 6.2 节](/deep-learning/3d-animation/#62-原因旋转矩阵的线性组合不是旋转)）。对欧拉角做线性插值也不对，会受约定和周期性影响，走的路径也不是最短的。
 
 **slerp。** 单位四元数在四维单位球面上，两个旋转之间最自然的插值是沿球面上的大圆弧匀速走过去，这就是**球面线性插值**（spherical linear interpolation，slerp）[[5]](#ref-5)：
 
-<span id="eq-12"></span>
+<span id="eq-13"></span>
 
 $$
 \operatorname{slerp}(q_0, q_1, t) = \frac{\sin\big((1-t)\Omega\big)}{\sin\Omega}\,q_0 + \frac{\sin(t\Omega)}{\sin\Omega}\,q_1,\qquad
 \cos\Omega = q_0 \cdot q_1
-\tag{12}
+\tag{13}
 $$
 
 $$\Omega$$ 是两个四元数在四维空间里的夹角，等于两个旋转之间相对转角的一半。slerp 的结果始终是单位四元数，而且旋转角随 $$t$$ **匀速**变化。检查：从不转插值到转 160°，$$t = 0, 0.25, 0.5, 0.75, 1$$ 时的转角正好是 $$0°, 40°, 80°, 120°, 160°$$。
@@ -565,7 +685,17 @@ def slerp(q0, q1, t):
     return F.normalize(a * q0 + b * q1, dim=-1)
 ```
 
-**刚体变换的插值**一般把旋转和平移分开：旋转用 slerp，平移用线性插值。NeRF 渲染环绕视频时生成的相机路径就是这样做的。
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2–3 行（批量对齐与点积）**：把插值参数 `t` 扩成 `(..., 1)` 以便与 `(..., 4)` 四元数广播；`dot` 计算 $$q_0 \cdot q_1 = \cos\Omega$$。
+- **第 4–5 行（双重覆盖取短弧与数值截断）**：若 `dot < 0`，说明两四元数夹角大于 90°（对应转角大于 180°），把 `q1` 取反改走对径点的短弧；随后取绝对值并用 `clamp(max=1.0)` 防止浮点误差出现 `1.0000001` 导致 `acos` 返回 `NaN`。
+- **第 6–10 行（退化分支与安全除法）**：当 $$\sin\Omega < 10^{-6}$$（两个旋转几乎重合）时，直接切到线性权重 `1 - t` 与 `t`；分母写成 `so.clamp_min(1e-12)` 确保 `torch.where` 未被选中的分支也不会除以 0。
+- **第 11 行（重新归一化）**：对插值结果做 `F.normalize`，消除小角度 nlerp 和浮点舍入带来的单位长度漂移。
+
+</details>
+
+**刚体变换的插值**一般把旋转和平移分开：旋转用 slerp，平移用线性插值。NeRF 渲染环绕视频时生成的相机路径就是这样做的；角色骨骼动画也在每个关节的局部空间里对关键帧旋转做 slerp（见[三维动画篇第 9.3 节](/deep-learning/3d-animation/#93-旋转的插值在局部空间里用-slerp)）。
 
 下面的交互图对比两种插值：左边对三个欧拉角分别做线性插值，右边用 slerp。彩色曲线是机头（x 轴）和机顶（z 轴）的端点在单位球面上走过的轨迹。可以试试“跨过 ±180°”：两个姿态只差 40°，欧拉角插值却绕了一大圈。
 
@@ -590,24 +720,27 @@ $$
 
 **像素坐标和内参矩阵。** 图像用像素计量，原点在左上角，$$u$$ 向右、$$v$$ 向下。把成像平面上的坐标换算成像素：焦距以像素为单位记作 $$f_x, f_y$$（像素是正方形时两者相等），图像中心（**主点**）在 $$(c_x, c_y)$$，于是
 
-<span id="eq-13"></span>
+<span id="eq-14"></span>
 
 $$
 u = f_x\,\frac{x_c}{z_c} + c_x,\qquad v = f_y\,\frac{y_c}{z_c} + c_y,
 \qquad\text{即}\quad
 z_c\begin{pmatrix}u\\ v\\ 1\end{pmatrix} = \underbrace{\begin{pmatrix} f_x & 0 & c_x\\ 0 & f_y & c_y\\ 0 & 0 & 1\end{pmatrix}}_{K}\begin{pmatrix}x_c\\ y_c\\ z_c\end{pmatrix}
-\tag{13}
+\tag{14}
 $$
 
 $$K$$ 称为**内参矩阵**（intrinsics），它只和相机本身有关（焦距、传感器、分辨率），和相机放在哪里无关。
 
 **焦距和视场角。** 视场角（field of view，FOV）是相机能看到的角度范围。图像宽 $$W$$ 个像素、水平视场角为 $$\alpha$$ 时，从光心到图像左右边缘的连线夹角是 $$\alpha$$，所以
 
+<span id="eq-15"></span>
+
 $$
 f_x = \frac{W/2}{\tan(\alpha/2)}
+\tag{15}
 $$
 
-焦距越长，视场角越小，看到的范围越窄（长焦镜头）。NeRF 的 Blender 合成数据集给的就是 `camera_angle_x`（水平视场角），要用这个公式换算成焦距。
+焦距越长，视场角越小，看到的范围越窄（长焦镜头）。NeRF 的 Blender 合成数据集给的就是 `camera_angle_x`（水平视场角），要用 [式 (15)](#eq-15) 换算成焦距。
 
 ```python
 def intrinsics(W, H, fov_x_deg):
@@ -617,12 +750,15 @@ def intrinsics(W, H, fov_x_deg):
 
 ### 6.2 外参
 
-[式 (13)](#eq-13) 需要点的**相机坐标**。场景里的点通常是世界坐标，先用世界到相机的变换换算过来：$$x_c = R_{\text{w2c}}\,x_w + t_{\text{w2c}}$$。这个变换称为**外参**（extrinsics），描述相机在世界里的位置和朝向。按[第 3.4 节](#34-谁到谁变换的命名)，它的逆 $$T_{\text{c2w}}$$ 的平移就是相机中心 $$C$$，所以 $$t_{\text{w2c}} = -R_{\text{w2c}}\,C$$。
+[式 (14)](#eq-14) 需要点的**相机坐标**。场景里的点通常是世界坐标，先用世界到相机的变换换算过来：$$x_c = R_{\text{w2c}}\,x_w + t_{\text{w2c}}$$。这个变换称为**外参**（extrinsics），描述相机在世界里的位置和朝向。按[第 3.4 节](#34-谁到谁变换的命名)，它的逆 $$T_{\text{c2w}}$$ 的平移就是相机中心 $$C$$，所以 $$t_{\text{w2c}} = -R_{\text{w2c}}\,C$$。
 
 **look-at：用“站在哪、看哪里”构造外参。** 实际中常常知道相机的位置 $$C$$、要看的目标点 $$P$$ 和世界的“上”方向 $$u$$，需要算出相机的朝向。按 OpenCV 约定（z 向前、x 向右、y 向下）：
 
+<span id="eq-16"></span>
+
 $$
 z = \frac{P - C}{\lVert P - C\rVert},\qquad x = \frac{z \times u}{\lVert z \times u\rVert},\qquad y = z \times x
+\tag{16}
 $$
 
 三根轴作为三列，就是 $$R_{\text{c2w}}$$（[第 3.4 节](#34-谁到谁变换的命名)：$$R_{\text{c2w}}$$ 的列是相机轴在世界中的方向）。
@@ -640,14 +776,14 @@ def look_at(eye, target, up=(0.0, 0.0, 1.0)):
 
 把外参和内参连起来，世界坐标的点 $$x_w$$ 投影到像素：
 
-<span id="eq-14"></span>
+<span id="eq-17"></span>
 
 $$
 z_c\begin{pmatrix}u\\ v\\ 1\end{pmatrix} = K\,\big(R_{\text{w2c}}\,x_w + t_{\text{w2c}}\big) = \underbrace{K\,[\,R_{\text{w2c}}\mid t_{\text{w2c}}\,]}_{P,\ 3\times4}\begin{pmatrix}x_w\\ 1\end{pmatrix}
-\tag{14}
+\tag{17}
 $$
 
-$$3\times4$$ 的矩阵 $$P$$ 称为**投影矩阵**。等式左边的 $$z_c$$ 是点在相机坐标系里的深度：投影时先算出右边的三维向量，再除以它的第三个分量，得到像素坐标。这一步除法让投影成为非线性变换，“近大远小”就来自这里。$$z_c \le 0$$ 的点在相机后面，要排除。
+$$3\times4$$ 的矩阵 $$P$$ 称为**投影矩阵**。等式左边的 $$z_c$$ 是点在相机坐标系里的深度：投影时先算出右边的三维向量，再除以它的第三个分量，得到像素坐标。这一步除法让投影成为非线性变换，“近大远小”就来自这里；因此 3D Gaussian Splatting 把三维高斯投影到二维图像时，必须先做世界到相机变换再对透视投影做局部一阶线性化（见[3DGS 篇第 4.1 节](/deep-learning/3dgs/#41-世界到相机)和[第 4.2 节](/deep-learning/3dgs/#42-透视投影的局部线性化)），而贴图制作里的平面/柱面 UV 投影同样基于把三维点投影到二维平面（见[UV 和贴图篇第 4.1 节](/deep-learning/uv-texture/#41-投影)）。$$z_c \le 0$$ 的点在相机后面，要排除。
 
 <figure class="g3-fig">
 <svg viewBox="0 0 780 330" role="img" aria-label="针孔相机：世界坐标系、相机坐标系、成像平面和像素射线">
@@ -686,14 +822,14 @@ $$3\times4$$ 的矩阵 $$P$$ 称为**投影矩阵**。等式左边的 $$z_c$$ �
 
 ### 6.4 从像素到射线
 
-[式 (14)](#eq-14) 把一个点投影成一个像素；反过来，一个像素对应的不是一个点，而是一整条射线：光心和这个像素连线上的所有点都投影到同一个像素。NeRF 渲染每个像素时，就是沿这条射线采样三维点。由 [式 (13)](#eq-13) 反解：像素 $$(u, v)$$ 对应的相机坐标方向是
+[式 (17)](#eq-17) 把一个点投影成一个像素；反过来，一个像素对应的不是一个点，而是一整条射线：光心和这个像素连线上的所有点都投影到同一个像素。NeRF 渲染每个像素时，就是沿这条射线采样三维点做体渲染（见[NeRF 篇第 4 节](/deep-learning/nerf/#4-体渲染)）。由 [式 (14)](#eq-14) 反解：像素 $$(u, v)$$ 对应的相机坐标方向是
 
-<span id="eq-15"></span>
+<span id="eq-18"></span>
 
 $$
 d_c = K^{-1}\begin{pmatrix}u\\ v\\ 1\end{pmatrix} = \Big(\frac{u - c_x}{f_x},\ \frac{v - c_y}{f_y},\ 1\Big)^\top,\qquad
 o_w = t_{\text{c2w}},\qquad d_w = R_{\text{c2w}}\,d_c
-\tag{15}
+\tag{18}
 $$
 
 射线是 $$o_w + s\,d_w$$（$$s > 0$$；$$t$$ 已经用来表示平移，所以参数记作 $$s$$，[NeRF 篇](/deep-learning/nerf/#2-符号约定)沿用论文写成 $$o + t\,d$$）。起点是相机中心（点，做完整变换），方向只做旋转（[第 3.3 节](#33-刚体变换和齐次坐标)）。$$d_c$$ 的第三个分量是 1，意思是“沿视线方向每走 1 个单位深度”；很多实现会把 $$d_w$$ 归一化成单位长度，这时 $$s$$ 就是到光心的欧氏距离而不是深度，两种约定在 NeRF 的代码里都出现过，要分清。
@@ -714,7 +850,17 @@ def pixel_rays(K, c2w, W, H):
     return o_world, d_world
 ```
 
-检查：随机取 200 个三维点，用 [式 (14)](#eq-14) 投影到像素，再用 [式 (15)](#eq-15) 从这些像素发出射线，射线经过原来的点，最大误差 $$1.9\times10^{-15}$$。
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3–5 行（像素中心网格与行列顺序）**：`+ 0.5` 把射线对齐到每个像素格子的几何中心；图像第 0 维是行（竖直方向 $$v$$）、第 1 维是列（水平方向 $$u$$），因此 `indexing="ij"` 返回 `(v, u)`，形状均为 `(H, W)`。
+- **第 6–8 行（反投影到相机坐标系）**：按 [式 (18)](#eq-18) 减去主点 `(K[0, 2], K[1, 2])` 并除以焦距 `(K[0, 0], K[1, 1])`，再拼上 `z = 1`（OpenCV 约定相机看向 $$+z$$），得到每个像素在相机坐标系下的射线方向 `d_cam`。
+- **第 9 行（方向只旋转）**：`d_cam` 最后一维是行向量，所以列向量乘法 $$R_{\text{c2w}}\,d_c$$ 写成 `d_cam @ c2w[:3, :3].T`；不加平移列 `c2w[:3, 3]`，并归一化为单位方向向量。
+- **第 10 行（广播射线起点）**：所有像素射线都从同一个相机光心 `c2w[:3, 3]` 出发，用 `expand_as` 零拷贝广播到 `(H, W, 3)`。
+
+</details>
+
+检查：随机取 200 个三维点，用 [式 (17)](#eq-17) 投影到像素，再用 [式 (18)](#eq-18) 从这些像素发出射线，射线经过原来的点，最大误差 $$1.9\times10^{-15}$$。
 
 ### 6.5 坐标约定：OpenCV 和 OpenGL
 
@@ -723,7 +869,7 @@ def pixel_rays(K, c2w, W, H):
 | 约定 | x | y | z | 谁在用 |
 |---|---|---|---|---|
 | OpenCV | 向右 | 向下 | 向前（相机看向 $$+z$$） | OpenCV、COLMAP、3D Gaussian Splatting 的代码 |
-| OpenGL | 向右 | 向上 | 向后（相机看向 $$-z$$） | OpenGL、Blender、NeRF 的合成数据集（`transforms.json`）、nerfstudio |
+| OpenGL | 向右 | 向上 | 向后（相机看向 $$-z$$） | OpenGL、Blender、NeRF 的合成数据集（`transforms.json`，见[NeRF 篇第 7.1 节](/deep-learning/nerf/#71-数据)）、nerfstudio |
 
 两种约定都是右手系，区别是绕 x 轴转了 180°：y 和 z 同时反向。所以在 $$T_{\text{c2w}}$$ 的右边乘上 $$\mathrm{diag}(1, -1, -1, 1)$$ 就能互相转换（作用在相机坐标上，即把相机自己的 y、z 轴翻过来）：
 
@@ -733,7 +879,7 @@ def opengl_to_opencv(c2w_gl):
     return c2w_gl @ flip
 ```
 
-同一个矩阵乘两次就变回原样，所以反方向的转换是同一个函数。PyTorch3D 又是另一种约定（x 向左、y 向上、z 向前）。拿到一个新数据集时，最可靠的检查方法是：取几个已知的三维点（例如 COLMAP 的稀疏点云），用 [式 (14)](#eq-14) 投影到对应照片上，看是否落在正确的位置。
+同一个矩阵乘两次就变回原样，所以反方向的转换是同一个函数。PyTorch3D 又是另一种约定（x 向左、y 向上、z 向前）。拿到一个新数据集时，最可靠的检查方法是：取几个已知的三维点（例如 COLMAP 的稀疏点云），用 [式 (17)](#eq-17) 投影到对应照片上，看是否落在正确的位置。
 
 **COLMAP 的格式。** COLMAP 的 `images.txt` 给出的是 $$T_{\text{w2c}}$$，旋转用四元数 $$(q_w, q_x, q_y, q_z)$$、平移用 $$t$$ 表示；相机中心要用 $$C = -R^\top t$$ 算出来。
 
@@ -749,19 +895,19 @@ def opengl_to_opencv(c2w_gl):
 
 ## 7. 三维场景的几种表示
 
-有了相机模型，剩下的问题是“场景本身怎样表示”。下表大致按出现的先后列出常见的选择。本系列后面的 [NeRF 篇](/deep-learning/nerf/)、[3D Gaussian Splatting 篇](/deep-learning/3dgs/)和 [Triplane 篇](/deep-learning/triplane/)展开其中最重要的几种。
+有了相机模型，剩下的问题是“场景本身怎样表示”。下表大致按出现的先后列出常见的选择。本系列后面的 [NeRF 篇](/deep-learning/nerf/)、[3D Gaussian Splatting 篇](/deep-learning/3dgs/)、[Triplane 篇](/deep-learning/triplane/)和[三维生成 mesh 篇第 3 节](/deep-learning/3dgen-mesh/#3-三维形状的几种表示)展开其中最重要的几种。
 
 | 表示 | 存什么 | 优点 | 缺点 |
 |---|---|---|---|
 | 点云 | 一组三维点（可带颜色、法向） | 简单，激光雷达和 COLMAP 直接给出 | 点之间是空的，不能直接渲染出连续的图像 |
-| 网格（mesh） | 顶点和三角形面片 | 图形学的标准格式，渲染快，易编辑 | 拓扑固定，难以从照片直接优化 |
+| 网格（mesh，见[三维生成 mesh 篇第 3.1 节](/deep-learning/3dgen-mesh/#31-mesh)） | 顶点和三角形面片 | 图形学的标准格式，渲染快，易编辑 | 拓扑固定，难以从照片直接优化 |
 | 体素（voxel） | 三维网格上每个格子的值（见[Triplane 篇](/deep-learning/triplane/#3-稠密体素与稀疏体素)） | 规则，容易用卷积处理 | 内存随分辨率立方增长 |
-| 隐式表示（SDF、占据场） | 一个函数：给定点，输出到表面的有向距离或是否在物体内 | 连续、分辨率无关，适合表示表面 | 渲染要沿射线搜索表面 |
+| 隐式表示（SDF、占据场，见[三维生成 mesh 篇第 3.4 节](/deep-learning/3dgen-mesh/#34-sdf-和-tsdf)） | 一个函数：给定点，输出到表面的有向距离或是否在物体内 | 连续、分辨率无关，适合表示表面 | 渲染要沿射线搜索表面 |
 | 辐射场（[NeRF](/deep-learning/nerf/)） | 一个网络：给定点和方向，输出密度和颜色 | 新视角合成质量高，可微渲染 | 每个像素要查询网络上百次，慢 |
 | Triplane | 三个正交的二维特征平面（见[Triplane 篇](/deep-learning/triplane/#6-triplane)） | 比体素省内存，便于用二维网络生成 | 需要一个小解码网络 |
 | 三维高斯（[3D Gaussian Splatting](/deep-learning/3dgs/)） | 几百万个带颜色、透明度、旋转和大小的三维高斯 | 质量高且能实时渲染 | 存储大，几何不够规整 |
 
-NeRF 用的是[第 6.4 节](#64-从像素到射线)的射线；3D Gaussian Splatting 每个高斯的形状由一个旋转（四元数，[第 4.3 节](#43-四元数)）和三个缩放系数决定，渲染时用[第 6.3 节](#63-完整的投影)的投影把它们画到图像上。
+NeRF 用的是[第 6.4 节](#64-从像素到射线)的射线；3D Gaussian Splatting 每个高斯的形状由一个旋转（四元数，[第 4.3 节](#43-四元数)）和三个缩放系数决定（见[3DGS 篇第 3.2 节](/deep-learning/3dgs/#32-协方差旋转和缩放)），渲染时用[第 6.3 节](#63-完整的投影)的投影把它们画到图像上（见[3DGS 篇第 4 节](/deep-learning/3dgs/#4-投影从三维高斯到二维高斯)）。
 
 ## 8. 实验：神经网络应该输出哪种旋转表示
 
@@ -771,9 +917,9 @@ NeRF 用的是[第 6.4 节](#64-从像素到射线)的射线；3D Gaussian Splat
 
 - **任务**：一个固定的随机点云 $$P$$（32 个点）。每个训练样本随机取一个均匀分布的旋转 $$R$$，输入是旋转后的点云 $$RP$$ 展平成 96 个数，网络要输出 $$R$$。
 - **网络**：MLP，96 → 256 → 256 → 256 → $$d$$，ReLU，最后一层的维数 $$d$$ 由表示决定（欧拉角和轴角 3、四元数 4、6D 6、9D 9）。
-- **损失**：网络的输出先转换成旋转矩阵 $$\hat R$$（四元数先归一化，6D 用 [式 (11)](#eq-11)，9D 用 SVD），再算 $$\lVert \hat R - R\rVert_F^2$$。所有表示用同一个损失，比较的只是“网络输出什么”。
+- **损失**：网络的输出先转换成旋转矩阵 $$\hat R$$（四元数先归一化，6D 用 [式 (12)](#eq-12)，9D 用 SVD），再算 $$\lVert \hat R - R\rVert_F^2$$。所有表示用同一个损失，比较的只是“网络输出什么”。
 - **训练**：Adam，学习率 $$10^{-3}$$ 余弦衰减，batch 256，10000 步；每种表示在 4 个 CPU 线程上 35–50 秒。
-- **测试**：20000 个新的随机旋转，误差是 $$\hat R$$ 和 $$R$$ 之间的转角 $$\arccos\big((\operatorname{tr}(\hat R^\top R) - 1)/2\big)$$（迹的公式来自 [式 (7)](#eq-7)：转 $$\theta$$ 角的旋转矩阵的迹是 $$1 + 2\cos\theta$$）。
+- **测试**：20000 个新的随机旋转，误差是 $$\hat R$$ 和 $$R$$ 之间的转角 $$\arccos\big((\operatorname{tr}(\hat R^\top R) - 1)/2\big)$$（矩阵的迹见[数学基础第 12.2 节](/deep-learning/math-foundation/#122-迹)；由 [式 (7)](#eq-7) 可知转 $$\theta$$ 角的旋转矩阵的迹是 $$1 + 2\cos\theta$$）。
 
 代码在 `code/geom3d/rot_regress.py`：
 
@@ -836,11 +982,11 @@ for step in range(steps):
 | 旋转矩阵 | 正交、行列式 1；列是转后的坐标轴；逆是转置 | [式 (1)](#eq-1) |
 | 刚体变换 | 齐次坐标把旋转和平移合成 $$4\times4$$ 矩阵；方向只旋转 | [式 (3)](#eq-3)，`make_transform` |
 | 欧拉角 | 直观；12 种约定；万向节锁 | [式 (4)](#eq-4)、[式 (5)](#eq-5) |
-| 轴角 | Rodrigues 公式；指数映射；适合做优化增量 | [式 (6)](#eq-6)、[式 (7)](#eq-7) |
-| 四元数 | 半角；双重覆盖；乘法即复合；slerp | [式 (8)](#eq-8)–[式 (10)](#eq-10)、[式 (12)](#eq-12) |
-| 6D / 9D | 连续；网络输出旋转时用 | [式 (11)](#eq-11) |
-| 相机 | 内参 $$K$$、外参 $$T_{\text{w2c}}$$；投影要除以深度 | [式 (13)](#eq-13)、[式 (14)](#eq-14) |
-| 射线 | 起点是相机中心，方向 $$R_{\text{c2w}}K^{-1}(u, v, 1)^\top$$；像素中心加 0.5 | [式 (15)](#eq-15)，`pixel_rays` |
+| 轴角 | Rodrigues 公式；指数映射；适合做优化增量 | [式 (6)](#eq-6)–[式 (8)](#eq-8) |
+| 四元数 | 半角；双重覆盖；乘法即复合；slerp | [式 (9)](#eq-9)–[式 (11)](#eq-11)、[式 (13)](#eq-13) |
+| 6D / 9D | 连续；网络输出旋转时用 | [式 (12)](#eq-12) |
+| 相机 | 内参 $$K$$、外参 $$T_{\text{w2c}}$$、视场角与 look-at；投影要除以深度 | [式 (14)](#eq-14)–[式 (17)](#eq-17) |
+| 射线 | 起点是相机中心，方向 $$R_{\text{c2w}}K^{-1}(u, v, 1)^\top$$；像素中心加 0.5 | [式 (18)](#eq-18)，`pixel_rays` |
 | 约定 | OpenCV（y 下 z 前）和 OpenGL（y 上 z 后）差一个 $$\mathrm{diag}(1,-1,-1)$$ | `opengl_to_opencv` |
 
 ## 10. 自检
