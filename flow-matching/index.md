@@ -237,8 +237,8 @@ $$
 u_t(x)
 &= \mathbb{E}\big[\, u_t(x_t \mid x_0, \epsilon) \;\big|\; x_t = x \,\big] \\
 &= \mathbb{E}\big[\, \dot a_t x_0 + \dot s_t \epsilon \;\big|\; x_t = x \,\big]
-\tag{4}
 \end{aligned}
+\tag{4}
 $$
 
 即：所有恰好在时刻 $$t$$ 经过位置 $$x$$ 的条件路径，把它们的速度取平均。

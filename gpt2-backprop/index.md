@@ -198,8 +198,8 @@ $$
 = \sum_i \bar p_i\,p_i\big(\mathbb{1}[i=j] - p_j\big) \\
 &= \bar p_j\,p_j - p_j\sum_i \bar p_i\,p_i
 = p_j\Big(\bar p_j - \sum_i \bar p_i\,p_i\Big).
-\tag{2}
 \end{aligned}
+\tag{2}
 $$
 
 即“每个元素的梯度减去它们按 $$p$$ 加权的平均，再乘以 $$p$$”。[第 7 节](#7-因果自注意力)的注意力会直接用到这个公式。

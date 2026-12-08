@@ -328,6 +328,7 @@ LDM 的 latent 是**保留空间结构的二维特征图**，生成器是卷积 
 论文的自编码器沿用了 VQGAN 的训练方式。只用 L1 或 L2 这种逐像素损失时，模型会对不确定的高频细节“取平均”，重建结果发糊；所以要再加两项让重建在**感知上**锐利 [[3]](#ref-3)[[4]](#ref-4)：
 
 <span id="eq-1"></span>
+
 $$
 \mathcal{L}_{\text{AE}} =
 \underbrace{\| x - \tilde x \|_1}_{\text{重建}}
@@ -344,6 +345,7 @@ $$
 对抗项的权重 $$\lambda_{\text{adv}}$$ 不是常数，而是**自适应**地按解码器最后一层上两种梯度的大小比例算出来，让对抗梯度和重建梯度保持同一量级：
 
 <span id="eq-2"></span>
+
 $$
 \lambda_{\text{adv}} = \frac{\big\| \nabla_{G_L} \mathcal{L}_{\text{rec}} \big\|}{\big\| \nabla_{G_L} \mathcal{L}_{\text{GAN}} \big\| + \delta},
 \qquad G_L = \text{解码器最后一层的权重},\ \delta = 10^{-4} \tag{2}
@@ -385,6 +387,7 @@ def generator_gan_loss(logits_fake):
 **KL-reg**：编码器输出一个对角高斯 $$q(z \mid x) = \mathcal{N}(\mu, \operatorname{diag}\sigma^2)$$，用重参数化（见[VAE 篇第 4.5 节](/deep-learning/generative-models-1-vae/#45-重参数化)与[数学基础第 5.3 节](/deep-learning/math-foundation/#53-重参数化)）采样，加一个对 $$\mathcal{N}(0, I)$$ 的 KL 惩罚：
 
 <span id="eq-3"></span>
+
 $$
 \begin{aligned}
 z &= \mu + \sigma \odot \xi, \qquad \xi \sim \mathcal{N}(0, I), \\
@@ -410,6 +413,7 @@ $$
 **VQ-reg**：在解码器里放一个向量量化层，把每个位置的特征换成码本里最近的向量：
 
 <span id="eq-4"></span>
+
 $$
 z_q[i, j] = e_k,\qquad k = \arg\min_m \| z[i, j] - e_m \|_2 \tag{4}
 $$
@@ -586,6 +590,7 @@ print(round(s.item(), 2), round((s * z).std().item(), 2))
 DDPM 的训练目标（见[DDPM 篇第 7 节](/deep-learning/ddpm-from-scratch/#7-训练)）是
 
 <span id="eq-5"></span>
+
 $$
 \mathcal{L}_{\text{DM}} = \mathbb{E}_{x, \epsilon \sim \mathcal{N}(0, I), t}\Big[ \big\| \epsilon - \epsilon_\theta(x_t, t) \big\|_2^2 \Big] \tag{5}
 $$
@@ -593,6 +598,7 @@ $$
 LDM 把 $$x$$ 换成编码后的 $$z$$，其余完全不变：
 
 <span id="eq-6"></span>
+
 $$
 \begin{aligned}
 z_t &= \sqrt{\bar\alpha_t}\, z_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon, \\
@@ -603,6 +609,7 @@ $$
 加上条件 $$y$$（[第 8 节](#8-条件机制cross-attention-和拼接)）时，$$\epsilon_\theta$$ 多一个输入 $$\tau_\theta(y)$$，$$\tau_\theta$$ 和 $$\epsilon_\theta$$ 一起优化：
 
 <span id="eq-7"></span>
+
 $$
 \mathcal{L}_{\text{LDM}} = \mathbb{E}_{\mathcal{E}(x), y, \epsilon, t}\Big[ \big\| \epsilon - \epsilon_\theta\big(z_t, t, \tau_\theta(y)\big) \big\|_2^2 \Big] \tag{7}
 $$
@@ -621,6 +628,7 @@ $$
 论文的做法（附录里针对 KL 模型）是：在第一批训练数据上估计 latent 的标准差 $$\hat\sigma$$，然后
 
 <span id="eq-8"></span>
+
 $$
 z_0 = s \cdot \mathcal{E}(x),\qquad \tilde x = \mathcal{D}(z_0 / s),\qquad s = 1 / \hat\sigma \tag{8}
 $$
@@ -711,6 +719,7 @@ def ldm_sample(unet, autoencoder, labels, sched, scale, latent_shape, num_steps=
 为了让同一套结构能接受文本、类别、图像表征等各种条件，LDM 用一个**领域相关的编码器** $$\tau_\theta$$ 把条件 $$y$$ 变成一串 token $$\tau_\theta(y) \in \mathbb{R}^{M \times d_\tau}$$，再在 U-Net 的中间层用 cross-attention（交叉注意力，原理见[Transformer 篇第 3.8.3 节](/deep-learning/transformer-study/#383-交叉注意力)与[多头注意力第 3.5 节](/deep-learning/transformer-study/#35-多头注意力)）注入。把第 $$i$$ 层的特征图 $$\varphi_i(z_t)$$ 展平成 $$hw$$ 个 token，每个 $$d_\epsilon^{(i)}$$ 维（该层的通道数），按行排成矩阵 $$\varphi_i(z_t) \in \mathbb{R}^{hw \times d_\epsilon^{(i)}}$$ [[1]](#ref-1)：
 
 <span id="eq-9"></span>
+
 $$
 \begin{aligned}
 Q &= \varphi_i(z_t)\, W_Q^{(i)}, \qquad W_Q^{(i)} \in \mathbb{R}^{d_\epsilon^{(i)} \times d}, \\
@@ -719,6 +728,7 @@ K &= \tau_\theta(y)\, W_K^{(i)}, \qquad V = \tau_\theta(y)\, W_V^{(i)}, \qquad W
 $$
 
 <span id="eq-10"></span>
+
 $$
 \operatorname{Attention}(Q, K, V) = \operatorname{softmax}\!\Big( \frac{Q K^\top}{\sqrt{d_h}} \Big) V \tag{10}
 $$
@@ -740,6 +750,7 @@ $$\tau_\theta$$ 随任务变化：
 如果条件本身就是一张和输出**像素对齐**的图（语义分割图、低分辨率图像、带遮挡的图像），更简单有效的做法是把它缩放到 latent 的分辨率，**直接在通道维拼到 $$z_t$$ 上**，U-Net 的输入通道数相应增加：
 
 <span id="eq-11"></span>
+
 $$
 \hat\epsilon = \epsilon_\theta\big( [\, z_t,\ c\, ],\ t \big),\qquad c \in \mathbb{R}^{c' \times h \times w} \tag{11}
 $$

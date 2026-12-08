@@ -237,6 +237,7 @@ DiT 的输入部分直接来自 ViT [[3]](#ref-3)：把图像切成 $$p \times p
 把上面的流程图写成公式：
 
 <span id="eq-1"></span>
+
 $$
 \begin{aligned}
 h^{(0)} &= \mathrm{Patchify}(z_t) + E_{\text{pos}} &&\in \mathbb{R}^{N \times D} \\
@@ -322,6 +323,7 @@ patchify 就是一个 kernel 和 stride 都为 $$p$$ 的卷积，输出 $$[B, D,
 Transformer 的注意力对 token 顺序不敏感，必须加位置信息。DiT 用固定（不训练）的二维正弦编码：$$D$$ 维向量的前一半编码 token 所在的列，后一半编码所在的行，每一半都是 $$D/2$$ 维的一维 sin-cos 编码。和代码一致，一维编码把所有 sin 放在前一段、所有 cos 放在后一段：
 
 <span id="eq-2"></span>
+
 $$
 \begin{aligned}
 \mathrm{PE}_{1D}(m) &= \big[\sin(m\,\omega_0), \dots, \sin(m\,\omega_{D/4-1}),\ \cos(m\,\omega_0), \dots, \cos(m\,\omega_{D/4-1})\big] \in \mathbb{R}^{D/2},\quad \omega_i = 10000^{-i/(D/4)} \\
@@ -448,6 +450,7 @@ class LabelEmbedder(nn.Module):
 普通 LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）对每个 token 的 $$D$$ 维向量做标准化，再乘一个可学习的缩放、加一个可学习的平移，这两个参数对所有输入都一样。**adaLN**（adaptive LayerNorm，属于条件归一化，见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-条件归一化)）把它们换成由条件回归出来的值：
 
 <span id="eq-3"></span>
+
 $$
 \mathrm{adaLN}(h, c) = \mathrm{LN}(h)\odot\big(1 + \gamma(c)\big) + \beta(c),\qquad \big[\beta(c), \gamma(c)\big] = W\,\mathrm{SiLU}(c) + b
 \tag{3}
@@ -462,6 +465,7 @@ $$
 adaLN-Zero 在每个残差分支的输出上再乘一个门控 $$\alpha(c)$$，一个 block 的完整计算是：
 
 <span id="eq-4"></span>
+
 $$
 \begin{aligned}
 h &\leftarrow h + \alpha_1(c) \odot \mathrm{Attn}\big(\mathrm{LN}(h)\odot(1 + \gamma_1(c)) + \beta_1(c)\big) \\
@@ -473,6 +477,7 @@ $$
 六个向量 $$\beta_1, \gamma_1, \alpha_1, \beta_2, \gamma_2, \alpha_2$$ 由同一个线性层一次算出（$$D \to 6D$$），**这个线性层的权重和偏置全部初始化为 0**。于是在训练开始时：
 
 <span id="eq-5"></span>
+
 $$
 \alpha_1(c) = \alpha_2(c) = 0 \ \Rightarrow\ h^{(\ell)} = h^{(\ell-1)} + 0 = h^{(\ell-1)},\qquad \text{每个 block 都是恒等映射}
 \tag{5}
@@ -943,6 +948,7 @@ DiT 之后，几乎所有大规模图像和视频生成模型都改用 Transform
 **MM-DiT 的联合注意力**（SD3，双流与单流结构的细节也可见 [Vecset 路线第 5.3 节](/deep-learning/3dgen-vecset/#53-mmdit双流和单流)）可以写成：文本 token $$h_{\text{txt}}$$ 和图像 token $$h_{\text{img}}$$ 各自用自己的权重算 $$Q, K, V$$，再沿序列维拼接后做一次注意力，结果切开后各自经过自己的 MLP：
 
 <span id="eq-6"></span>
+
 $$
 \begin{aligned}
 [Q; K; V] &= \big[\,W^{\text{txt}}_{qkv} h_{\text{txt}}\ \big\|\ W^{\text{img}}_{qkv} h_{\text{img}}\,\big] \\

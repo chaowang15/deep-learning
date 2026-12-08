@@ -617,8 +617,8 @@ $$
 \nabla_\theta\mathcal{L}_{\text{DPO}}
 &= -\,\mathbb{E}\Big[\sigma\big(-(\hat r_\theta(x, y_w) - \hat r_\theta(x, y_l))\big)\,\nabla_\theta\big(\hat r_\theta(x, y_w) - \hat r_\theta(x, y_l)\big)\Big] \\
 &= -\beta\,\mathbb{E}\Big[\underbrace{\sigma\big(\hat r_\theta(x, y_l) - \hat r_\theta(x, y_w)\big)}_{\text{排错时权重大}}\big(\underbrace{\nabla_\theta\log\pi_\theta(y_w \mid x)}_{\text{提高 }y_w} - \underbrace{\nabla_\theta\log\pi_\theta(y_l \mid x)}_{\text{降低 }y_l}\big)\Big].
-\tag{7}
 \end{aligned}
+\tag{7}
 $$
 
 每个偏好对做两件事：提高 chosen 的对数概率，降低 rejected 的对数概率，两者幅度相同。前面的权重 $$\sigma(\hat r_l - \hat r_w)$$ 在模型已经把这一对排对（$$\hat r_w \gg \hat r_l$$）时接近 0，排错时接近 1。所以 DPO 自动把力气花在模型还没学会的偏好对上；排对之后这一对的梯度逐渐消失，但不会完全为零，这就是[第 8.1 节的最小例子](#81-最小例子三选一的-dpo)里策略一直走向极端的原因。

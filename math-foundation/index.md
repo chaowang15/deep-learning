@@ -1211,8 +1211,8 @@ $$
 \begin{aligned}
 \arg\max_\theta \mathbb{E}_{p_{\text{data}}}[\log p_\theta(x)]
 &= \arg\min_\theta H(p_{\text{data}}, p_\theta) \\
-&= \arg\min_\theta \mathrm{KL}(p_{\text{data}} \,\Vert\, p_\theta). \tag{26}
-\end{aligned}
+&= \arg\min_\theta \mathrm{KL}(p_{\text{data}} \,\Vert\, p_\theta).
+\end{aligned} \tag{26}
 $$
 
 这也解释了为什么即使不知道 $$p_{\text{data}}(x)$$ 的解析表达式，只凭训练集采样就能最小化它到 $$p_\theta$$ 的前向 KL 散度：未知项被隔离成了常数。
@@ -1722,8 +1722,8 @@ $$
 \mathbb{E}\big[(x - c)^\top A (x - c)\big]
 &= \mathbb{E}\big[(z + d)^\top A (z + d)\big] \\
 &= \mathbb{E}[z^\top A z] + \mathbb{E}[z]^\top A d + d^\top A\,\mathbb{E}[z] + d^\top A d \\
-&= \operatorname{tr}(A\Sigma) + (\mu - c)^\top A (\mu - c). \tag{40}
-\end{aligned}
+&= \operatorname{tr}(A\Sigma) + (\mu - c)^\top A (\mu - c).
+\end{aligned} \tag{40}
 $$
 
 [第 7.4 节](#74-两个高斯之间的-kl) 多维高斯 KL 的推导用的就是这个公式。
