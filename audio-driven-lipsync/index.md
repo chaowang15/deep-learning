@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 14:40:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-08 14:30:00 -0800
 tags: [DiT, Multimodal, Evaluation, Distillation, "Video & Avatar"]
 keywords: >-
   audio-driven avatar, lip sync, waveform, sampling rate, STFT, spectrogram, mel spectrogram, log-mel, phoneme, viseme, Wav2Vec 2.0, HuBERT, Whisper, Mimi, RVQ, speech VQ tokens, semantic codebook, acoustic codebook, audio cross-attention, adaLN, multi-condition CFG, audio guidance scale, co-articulation, look-ahead, causal 3D VAE, temporal alignment, SyncNet, LSE-C, LSE-D, ArcFace CSIM, FVD, dynamic collapse, DynaForcing, AvatarForcing, AURA, personalized avatar.
@@ -916,9 +916,9 @@ $$
 
 ### 9.3 身份保持与画质
 
-- **ArcFace CSIM**：用 ArcFace [[15]](#ref-15) 提取参考人脸和生成帧人脸的嵌入，算余弦相似度（越大越像）。它度量**身份**，对表情和姿态相对不敏感，是个人定制数字人的第一指标。DynaForcing 用 DINO 系列视觉特征（见[ViT 和 CLIP 篇第 6.3 节](/deep-learning/vit-clip/#63-dino没有标签的自蒸馏)）的余弦相似度做类似的事。
-- **FID / FVD**：图像分布和视频分布的质量与多样性（FID 见[评测指标篇第 5 节](/deep-learning/metrics/#5-fid)；FVD 把特征换成 I3D 视频分类网络，见[评测指标篇第 10 节](/deep-learning/metrics/#10-实际报告指标时)）。它们要大样本才稳定，且不管音画是否同步。
-- **运动类指标**：DynaForcing 还报告表情方差（3DMM 表情系数在时间上的标准差，ExpVar）和 VBench 的动态程度（Dyn-Deg），用来发现“画面很好看但几乎不动”。
+- **ArcFace CSIM**（见[数字人基础篇第 9.2 节](/deep-learning/talking-head-basics/#92-身份csim)）：用 ArcFace [[15]](#ref-15) 提取参考人脸和生成帧人脸的嵌入，算余弦相似度（越大越像）。它度量**身份**，对表情和姿态相对不敏感，是个人定制数字人的第一指标。DynaForcing 用 DINO 系列视觉特征（见[ViT 和 CLIP 篇第 6.3 节](/deep-learning/vit-clip/#63-dino没有标签的自蒸馏)）的余弦相似度做类似的事。
+- **FID / FVD**：图像分布和视频分布的质量与多样性（FID 见[评测指标篇第 5 节](/deep-learning/metrics/#5-fid)；FVD 把特征换成 I3D 视频分类网络，见[评测指标篇第 10 节](/deep-learning/metrics/#10-实际报告指标时)和[视频生成基础篇第 7.1 节](/deep-learning/video-diffusion-basics/#71-fvd)）。它们要大样本才稳定，且不管音画是否同步。
+- **运动类指标**：DynaForcing 还报告表情方差（3DMM 表情系数在时间上的标准差，ExpVar）和 VBench（见[视频生成基础篇第 7.4 节](/deep-learning/video-diffusion-basics/#74-vbench)）的动态程度（Dyn-Deg），用来发现“画面很好看但几乎不动”。
 
 一个好的评测集合是：**LSE-C / LSE-D（同步）+ CSIM（身份）+ FID / FVD（画质）+ ExpVar / Dyn-Deg（运动）+ 人工**。任何单项都会被钻空子。
 

@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 02:10:00 -0800
-updated: 2026-12-07 16:30:00 -0800
+updated: 2026-12-08 14:30:00 -0800
 tags: [Diffusion, DiT, ViT, Transformer]
 keywords: >-
   DiT, Diffusion Transformer, Scalable Diffusion Models with Transformers, ViT, patchify, unpatchify, 2D sin-cos position embedding, adaLN, adaLN-Zero, in-context conditioning, cross-attention, Gflops, scaling, latent diffusion, learned sigma, SiT, PixArt-alpha, MM-DiT, SD3, FLUX, Sora, PyTorch.
@@ -99,7 +99,7 @@ U-Net 并不是一个“差”的结构，它适合图像有明确的原因：
 1. **设计空间大，全靠经验。** 每一级的通道数、每级几个残差块、哪几级加注意力、注意力头数、条件怎样注入，都是需要调的超参数。ADM 论文的大部分篇幅就是在做这些消融；SDXL 又重新调了一遍。模型规模变化后，原来的最优配置不一定还是最优。
 2. **没有清楚的缩放规律。** 想用 10 倍的算力训练一个更好的模型时，U-Net 没有一个“往哪个方向加”的明确答案：加通道、加层数、还是在更高分辨率加注意力，效果都不一样，也很难预测。
 3. **全局交互有限。** 卷积的感受野（见[神经网络基础第 4.1.2 节](/deep-learning/nn-basics/#412-下采样与感受野)）是局部的；自注意力的代价随位置数平方增长，所以 U-Net 只在低分辨率层加注意力，高分辨率层的像素之间不能直接交换信息，全局一致性要靠一次次下采样间接获得。
-4. **难以和其他模态统一。** 文本、音频、视频帧都是序列。U-Net 只能通过 cross-attention 单向地“读”文本；做视频时要在空间卷积之外另加时间卷积和时间注意力层，结构越来越复杂。
+4. **难以和其他模态统一。** 文本、音频、视频帧都是序列。U-Net 只能通过 cross-attention 单向地“读”文本；做视频时要在空间卷积之外另加时间卷积和时间注意力层（见[视频生成基础篇第 4.4 节](/deep-learning/video-diffusion-basics/#44-时空分解注意力与全-3d-注意力)），结构越来越复杂。
 5. **工程生态是分开的。** 2020 年以后，大规模训练的基础设施（FlashAttention、张量并行和序列并行、混合精度、各种推理优化）几乎都是围绕 Transformer 发展的。U-Net 的卷积和多分辨率结构很难直接用上这些工具。
 
 ### 1.3 Transformer 带来了什么

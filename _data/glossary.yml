@@ -30,7 +30,7 @@
     - {term: "Tweedie 公式", en: "Tweedie's formula", aka: ["Tweedie"], gloss: "加噪样本的去噪期望可以用 score 表示，预测噪声因此等价于估计 score。", home: "/math-foundation/#sec-10.4"}
     - {term: "Euler 法", en: "Euler method", aka: ["Euler 方法"], gloss: "解 ODE 最简单的一阶方法：沿当前导数走一小步。", home: "/math-foundation/#sec-11.2"}
     - {term: "SDE", en: "stochastic differential equation", aka: ["随机微分方程"], gloss: "带随机噪声项的微分方程，扩散模型的连续时间写法。", home: "/score-sde/#sec-5", also: ["/score-sde/#sec-1.3"]}
-    - {term: "SVD", en: "singular value decomposition", aka: ["奇异值分解"], gloss: "把矩阵分解成旋转、缩放、旋转；截断它得到最佳低秩近似。", home: "/math-foundation/#sec-12.4"}
+    - {term: "SVD", en: "singular value decomposition", aka: ["奇异值分解"], skip: ["video-diffusion-basics"], gloss: "把矩阵分解成旋转、缩放、旋转；截断它得到最佳低秩近似。", home: "/math-foundation/#sec-12.4"}
 
 - group: "神经网络基础"
   terms:
@@ -56,7 +56,7 @@
     - {term: "dropout", en: "", gloss: "训练时随机把一部分激活置零的正则化方法。", home: "/nn-basics/#sec-3.3.3"}
     - {term: "感受野", en: "receptive field", aka: ["receptive field"], gloss: "输出的一个位置能看到的输入区域大小。", home: "/nn-basics/#sec-4.1.2"}
     - {term: "转置卷积", en: "transposed convolution", gloss: "把特征图放大的可学习上采样层。", home: "/nn-basics/#sec-4.1.3"}
-    - {term: "残差连接", en: "residual connection", aka: ["残差"], skip: ["t2i-adapter", "controlnet", "3dgen-overview", "3dgen-assets"], gloss: "输出等于输入加上一个分支，让深层网络容易训练。", home: "/nn-basics/#sec-4.2"}
+    - {term: "残差连接", en: "residual connection", aka: ["残差"], skip: ["t2i-adapter", "controlnet", "3dgen-overview", "3dgen-assets", "talking-head-basics"], gloss: "输出等于输入加上一个分支，让深层网络容易训练。", home: "/nn-basics/#sec-4.2"}
     - {term: "BatchNorm", en: "batch normalization", gloss: "在 batch 维上做归一化。", home: "/nn-basics/#sec-4.3.1"}
     - {term: "LayerNorm", en: "layer normalization", gloss: "对每个样本的特征维减均值、除以标准差，Transformer 的标准归一化。", home: "/nn-basics/#sec-4.3.1"}
     - {term: "GroupNorm", en: "group normalization", gloss: "把通道分组后在组内归一化，U-Net 常用。", home: "/nn-basics/#sec-4.3.1"}
@@ -187,8 +187,8 @@
     - {term: "线性混合蒙皮", en: "linear blend skinning (LBS)", aka: ["LBS", "linear blend skinning"], gloss: "把各关节的蒙皮矩阵按权重加权求和后作用于顶点；简单快速，但关节处会塌陷、扭转时像糖纸。", home: "/3d-animation/#sec-4.2", also: ["/3d-animation/#sec-6.2"]}
     - {term: "蒙皮权重", en: "skin weights", aka: ["skin weights", "skinning weights"], gloss: "每个顶点对每个关节的影响力；非负、和为 1，通常每个顶点最多 4 个非零。", home: "/3d-animation/#sec-4.3", also: ["/3d-animation/#sec-5"]}
     - {term: "对偶四元数", en: "dual quaternion", aka: ["DQS", "dual quaternion"], gloss: "q_r + ε q_d（ε² = 0）表示旋转加平移；加权求和再归一化仍是刚体变换，用于对偶四元数蒙皮（DQS）。", home: "/3d-animation/#sec-6.3", also: ["/3d-animation/#sec-6.4"]}
-    - {term: "blend shape", en: "blend shape (morph target)", aka: ["morph target", "blendshape"], gloss: "存一组顶点位移，按系数线性叠加到网格上；面部表情的标准做法。", home: "/3d-animation/#sec-8.1"}
-    - {term: "SMPL", en: "Skinned Multi-Person Linear model", gloss: "可微的参数化人体模型：模板加形状和姿态 blend shape，再用 24 个关节的 LBS 摆姿态。", home: "/3d-animation/#sec-8.3"}
+    - {term: "blend shape", en: "blend shape (morph target)", aka: ["morph target", "blendshape"], gloss: "存一组顶点位移，按系数线性叠加到网格上；面部表情的标准做法。", home: "/3d-animation/#sec-8.1", also: ["/talking-head-basics/#sec-6.2"]}
+    - {term: "SMPL", en: "Skinned Multi-Person Linear model", gloss: "可微的参数化人体模型：模板加形状和姿态 blend shape，再用 24 个关节的 LBS 摆姿态。", home: "/3d-animation/#sec-8.3", also: ["/talking-head-basics/#sec-7.1"]}
     - {term: "逆向运动学", en: "inverse kinematics (IK)", aka: ["IK", "inverse kinematics"], gloss: "给定末端（手、脚）的目标位置，求关节角；两骨骼有解析解，一般的链用 CCD、FABRIK 或雅可比方法迭代。", home: "/3d-animation/#sec-10"}
     - {term: "FABRIK", en: "forward and backward reaching inverse kinematics", gloss: "交替从末端和根部沿连线放置关节位置的 IK 方法，快且稳定。", home: "/3d-animation/#sec-10.4"}
     - {term: "retargeting", en: "motion retargeting", aka: ["Retargeting", "重定向"], gloss: "把为一副骨骼做的动作搬到另一副骨长、绑定姿态或关节轴不同的骨骼上。", home: "/3d-animation/#sec-11"}
@@ -274,6 +274,26 @@
     - {term: "mel 谱", en: "mel spectrogram", aka: ["log-mel", "mel spectrogram"], gloss: "用 mel 刻度上等间隔的三角滤波器组汇总功率谱再取对数，低频分得细、高频分得粗，接近人耳的感知。", home: "/audio-driven-lipsync/#sec-3.3"}
     - {term: "音素", en: "phoneme", aka: ["phoneme"], gloss: "能区分意义的最小语音单位。", home: "/audio-driven-lipsync/#sec-3.4"}
     - {term: "视素", en: "viseme", aka: ["viseme"], gloss: "嘴型上能区分的类别；几个音素可以对应同一个视素，如 /p/ /b/ /m/ 都是双唇闭合。", home: "/audio-driven-lipsync/#sec-3.4"}
+
+- group: "视频与数字人"
+  terms:
+    - {term: "光流", en: "optical flow", aka: ["optical flow"], gloss: "相邻两帧之间每个像素的二维位移场；经典方法由亮度恒定假设推出约束方程 I_x u + I_y v + I_t = 0。", home: "/video-diffusion-basics/#sec-3.3"}
+    - {term: "孔径问题", en: "aperture problem", gloss: "单个像素的光流约束只有一个方程，只能确定沿梯度方向的法向光流，需要窗口或平滑假设补足。", home: "/video-diffusion-basics/#sec-3.4"}
+    - {term: "warp 误差", en: "warping error", aka: ["warping error"], gloss: "按光流把下一帧对齐回当前帧后的残差，扣掉运动后度量闪烁。", home: "/video-diffusion-basics/#sec-3.5"}
+    - {term: "(2+1)D 卷积", en: "(2+1)D convolution", aka: ["伪 3D 卷积", "pseudo-3D"], gloss: "把 3D 卷积拆成逐帧 2D 空间卷积加逐位置 1D 时间卷积，空间部分可复用预训练图像权重。", home: "/video-diffusion-basics/#sec-4.2"}
+    - {term: "时间注意力", en: "temporal attention", aka: ["temporal attention"], gloss: "把空间位置并进 batch，只沿时间轴做自注意力，让同一位置的各帧交换信息。", home: "/video-diffusion-basics/#sec-4.4"}
+    - {term: "时空分解注意力", en: "factorized space-time attention", aka: ["divided space-time attention"], gloss: "把一层时空注意力拆成空间注意力和时间注意力，计算量约为全 3D 注意力的 1/T。", home: "/video-diffusion-basics/#sec-4.4"}
+    - {term: "运动模块", en: "motion module", aka: ["motion module"], gloss: "插进冻结图像扩散模型的时间注意力层，只在视频上训练，负责帧与帧之间怎样运动（AnimateDiff）。", home: "/video-diffusion-basics/#sec-5.3", also: ["/lora/#sec-9.1"]}
+    - {term: "FVD", en: "Fréchet video distance", gloss: "用 I3D 视频特征计算的 Fréchet 距离，是 FID 在视频上的推广，偏重单帧画质。", home: "/video-diffusion-basics/#sec-7.1"}
+    - {term: "VBench", en: "", gloss: "把视频生成质量拆成一致性、运动、画质、条件符合度等 16 个维度分别打分的评测集。", home: "/video-diffusion-basics/#sec-7.4"}
+    - {term: "人脸关键点", en: "facial landmarks", aka: ["face landmarks"], gloss: "人脸上固定语义位置的二维点（常用 68 点或 MediaPipe 的 478 点），用于对齐、拟合三维模型和评测。", home: "/talking-head-basics/#sec-3.2"}
+    - {term: "人脸对齐", en: "face alignment", gloss: "用最小二乘相似变换把检测到的关键点贴到标准模板上，二维时有闭式解。", home: "/talking-head-basics/#sec-3.3"}
+    - {term: "3DMM", en: "3D morphable model", aka: ["三维可形变模型"], gloss: "把稠密对应的人脸网格写成平均形状加 PCA 身份基和表情基的线性组合，系数服从按特征值缩放的高斯先验。", home: "/talking-head-basics/#sec-4.3"}
+    - {term: "弱透视投影", en: "weak perspective projection", aka: ["weak perspective"], gloss: "所有点共用一个平均深度，把透视除法换成统一尺度，投影对顶点变成线性。", home: "/talking-head-basics/#sec-4.4"}
+    - {term: "FLAME", en: "Faces Learned with an Articulated Model and Expressions", gloss: "5023 个顶点的头部模型：模板加形状、表情和姿态修正位移，再用颈、下颌、双眼 4 个关节的 LBS 摆姿态。", home: "/talking-head-basics/#sec-5.1"}
+    - {term: "SMPLify", en: "", gloss: "把 SMPL 拟合到二维关节的优化方法：鲁棒重投影项加姿态、关节角、穿插和形状先验。", home: "/talking-head-basics/#sec-7.2"}
+    - {term: "Wav2Lip", en: "", gloss: "遮住下半脸、用冻结的 SyncNet 口型同步专家做损失的 GAN 口型修复方法。", home: "/talking-head-basics/#sec-8.1"}
+    - {term: "CSIM", en: "cosine similarity of identity embeddings", gloss: "参考脸与生成脸的 ArcFace 嵌入的余弦相似度，用来衡量身份保持。", home: "/talking-head-basics/#sec-9.2"}
 
 - group: "训练与推理工程"
   terms:

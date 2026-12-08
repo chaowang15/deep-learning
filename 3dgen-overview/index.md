@@ -1,6 +1,6 @@
 ---
 date: 2026-12-01 16:31:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-08 14:30:00 -0800
 tags: [Diffusion, 3D Generation, 3D]
 keywords: >-
   3D generation, text-to-3D, image-to-3D, 3D asset generation, textured mesh, score distillation sampling, SDS, DreamFusion, probability density distillation, U-Net Jacobian, classifier-free guidance, mode seeking, over-saturation, Janus problem, view-dependent prompt, Magic3D, coarse-to-fine, DMTet, variational score distillation, VSD, ProlificDreamer, particle-based variational inference, Wasserstein gradient flow, LoRA, Score Jacobian Chaining, DMD, Zero-1-to-3, Zero123, Zero123++, MVDream, SyncDreamer, Wonder3D, multi-view diffusion, cross-view attention, Plücker ray, feed-forward reconstruction, LRM, Instant3D, InstantMesh, FlexiCubes, LGM, CRM, canonical coordinate map, native 3D latent, vecset, 3DShape2VecSet, CLAY, Hunyuan3D, TripoSG, sparse voxel, TRELLIS, TRELLIS.2, autoregressive mesh, MeshGPT, PBR texture, Objaverse, Objaverse-XL, Chamfer distance, F-score, ULIP, Uni3D.
@@ -529,7 +529,7 @@ Zero-1-to-3（常写作 Zero123）[[5]](#ref-5) 解决的是单张图的新视�
 
 **MVDream：把二维自注意力“膨胀”成三维** [[7]](#ref-7)。MVDream 做的是文本到多视角：同时生成同一仰角、方位角相隔 90° 的 4 个视角（256 分辨率，从 Stable Diffusion 2.1 微调）。
 
-- **跨视角注意力**：U-Net 里原有的二维自注意力，改成在所有视角的所有 token 上一起做（把 $$V$$ 个视角的 token 拼成一个序列），权重直接沿用原来的二维层。作者比较过视频模型常用的一维时间注意力和新加一个三维注意力层，都不如直接“膨胀”原有的层。
+- **跨视角注意力**：U-Net 里原有的二维自注意力，改成在所有视角的所有 token 上一起做（把 $$V$$ 个视角的 token 拼成一个序列），权重直接沿用原来的二维层。作者比较过视频模型常用的一维时间注意力（见[视频生成基础篇第 4.4 节](/deep-learning/video-diffusion-basics/#44-时空分解注意力与全-3d-注意力)）和新加一个三维注意力层，都不如直接“膨胀”原有的层。
 - **相机 embedding**：每个视角的相机参数经过一个两层 MLP，加到时间步 embedding 上。
 - **联合训练**：以 30% 的概率关掉跨视角注意力和相机 embedding，在 LAION 的子集上当普通文生图模型训练，保持它的泛化能力 [[7]](#ref-7)。
 

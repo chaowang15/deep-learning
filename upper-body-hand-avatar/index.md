@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 15:40:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-08 14:30:00 -0800
 tags: [Diffusion, Flow Matching, VAE, Control, Fine-tuning, "Video & Avatar"]
 keywords: >-
   half-body avatar, co-speech gesture generation, audio-driven hand gesture, one-to-many mapping, mean gesture collapse, EchoMimicV2, EchoMimicV3, EchoMimicV3-Flash, OmniHuman-1, CyberHost, FantasyTalking, HunyuanVideo-Avatar, Wan2.2-S2V, Wan-S2V, EMO2, GestureLSM, latent shortcut, MeanFlow, EMAGE, BEAT2, HoloGest, DIDiffGes, Democratizing Co-Speech Gesture, CSG-405, DWPose, HaMeR, MANO, SMPL-X, pose-conditioned video generation, hand region weighted loss, 8x VAE compression, hand self-occlusion, personal gesture style, speaker-specific fine-tuning, consumer 16GB GPU
@@ -406,7 +406,7 @@ EMO2 [[8]](#ref-8) 的论点很直接：音频与**全身**手势的对应弱，
 
 几个值得记住的事实：
 
-- **GestureLSM 的设计**：把身体分成手、上身、下身三个区域，用 RVQ-VAE 离散化后，在 latent 里做空间注意力（同一帧不同区域之间）和时间注意力（同一区域跨帧），用来保持手和身体的协调；为了少步采样加入 latent shortcut，并用 beta 分布采样时间步，因为论文观察到流匹配的损失在 $$t\to1$$ 附近增大 [[6]](#ref-6)。
+- **GestureLSM 的设计**：把身体分成手、上身、下身三个区域，用 RVQ-VAE 离散化后，在 latent 里做空间注意力（同一帧不同区域之间）和时间注意力（同一区域跨帧；见[视频生成基础篇第 4.4 节](/deep-learning/video-diffusion-basics/#44-时空分解注意力与全-3d-注意力)），用来保持手和身体的协调；为了少步采样加入 latent shortcut，并用 beta 分布采样时间步，因为论文观察到流匹配的损失在 $$t\to1$$ 附近增大 [[6]](#ref-6)。
 - **BEAT2** 是带 SMPL-X 的 3D 动捕风格数据，**25 位说话人、60 小时、1762 段** [[6]](#ref-6)[[7]](#ref-7)；说话人数量少，所以它学到的是“25 个人的平均风格”，不是本人的习惯。
 - **CSG-405** 是目前少有的公开大规模手势**视频**数据集：147,550 个片段、405 小时、71 种演讲类型、512×512、25 帧/秒，每帧有 133 点 DWPose 骨架及置信度 [[9]](#ref-9)。
 

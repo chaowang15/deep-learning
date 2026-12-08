@@ -122,11 +122,13 @@
 
 - name: "视频与数字人"
   name_en: "Video and avatars"
-  desc: "放在最后，因为它综合用到前面几类：扩散与 Flow Matching、DiT、LLM 一类的 RoPE 与 KV Cache、三维视觉和工程专题的推理加速。从因果 3D VAE 与视频 DiT 底座出发，串联实时视频扩散蒸馏、Meta Muse 案例、开源流式架构、从零实现迷你流式数字人与少步蒸馏实战，以及音频口型同步、特定说话人微调与 2D 定制管线、半身手部动作与端到端实时交互系统。"
-  desc_en: "Placed last because it draws on the earlier categories: diffusion and Flow Matching, DiT, RoPE and KV caching from the LLM category, 3D vision and the inference speed-ups of the Engineering category. From causal 3D VAEs and video DiT backbones to real-time video distillation, Meta Muse, open streaming architectures, from-scratch streaming avatar and distillation deep dives, audio lip sync, speaker-specific fine-tuning and 2D customization pipelines, upper-body gestures, and end-to-end interactive systems."
+  desc: "放在最后，因为它综合用到前面几类：扩散与 Flow Matching、DiT、LLM 一类的 RoPE 与 KV Cache、三维视觉和工程专题的推理加速。先讲图像扩散怎样扩展到视频，以及数字人用到的人脸、人体表示和技术脉络；再从因果 3D VAE 与视频 DiT 底座出发，串联实时视频扩散蒸馏、Meta Muse 案例、开源流式架构、从零实现迷你流式数字人与少步蒸馏实战，以及音频口型同步、特定说话人微调与 2D 定制管线、半身手部动作与端到端实时交互系统。"
+  desc_en: "Placed last because it draws on the earlier categories: diffusion and Flow Matching, DiT, RoPE and KV caching from the LLM category, 3D vision and the inference speed-ups of the Engineering category. From how image diffusion extends to video and the face and body representations behind avatars, to causal 3D VAEs and video DiT backbones to real-time video distillation, Meta Muse, open streaming architectures, from-scratch streaming avatar and distillation deep dives, audio lip sync, speaker-specific fine-tuning and 2D customization pipelines, upper-body gestures, and end-to-end interactive systems."
   posts:
+    - /video-diffusion-basics/
     - /video-dit-vae/
     - /fast-video-diffusion/
+    - /talking-head-basics/
     - /muse-realtime-avatar/
     - /realtime-avatar-open-arch/
     - /streaming-avatar-from-scratch/

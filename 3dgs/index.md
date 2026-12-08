@@ -1,6 +1,6 @@
 ---
 date: 2026-12-01 06:22:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-08 14:30:00 -0800
 tags: [3DGS, 3D]
 keywords: >-
   3D Gaussian Splatting, 3DGS, Gaussian splatting, point-based rendering, splatting, EWA splatting, EWA volume splatting, surface splatting, anisotropic Gaussian, covariance matrix, positive semi-definite, rotation and scaling, quaternion, log scale, opacity, sigmoid, spherical harmonics, view-dependent color, projection, Jacobian, local affine approximation, 2D covariance, low-pass filter, conic, alpha blending, front-to-back compositing, early termination, tile-based rasterization, radix sort, CUDA, backward pass, transmittance, structure from motion, COLMAP, SfM initialization, random initialization, L1 loss, D-SSIM, SSIM, adaptive density control, densification, clone, split, pruning, opacity reset, view-space positional gradient, learning rate schedule, diff-gaussian-rasterization, gsplat, Mip-Splatting, 2D Gaussian Splatting, Compact 3DGS, LightGaussian, vector quantization, dynamic 3D Gaussians, 4D Gaussian Splatting, Gaussian avatars, GaussianAvatars, FLAME, SMPL, linear blend skinning, HUGS, DreamGaussian, LGM, NeRF, PyTorch.
@@ -1149,7 +1149,7 @@ all checks passed
 
 ### 9.5 数字人：高斯 avatar
 
-数字人需要的是**可驱动**的高斯：给一个新的表情或姿态，高斯要跟着动。最常见的思路是把高斯绑定到一个参数化的人体或人脸模型上，借用模型的骨骼和蒙皮（见[三维动画篇第 4 节](/deep-learning/3d-animation/#4-线性混合蒙皮)的线性混合蒙皮）。GaussianAvatars [[18]](#ref-18) 把每个高斯“挂”在 FLAME 人脸网格的一个三角形上：高斯的位置、旋转、尺度都定义在这个三角形的局部坐标系里，FLAME 的表情和姿态参数驱动网格变形，三角形带着它上面的高斯一起移动和旋转；增密时新高斯继承父高斯所在的三角形。高斯在三角形局部坐标里的位置、旋转和尺度都是可学习的，所以能表示网格本身表示不了的细节。全身的方法如 HUGS [[19]](#ref-19) 把高斯放在 SMPL（见[三维动画篇第 8.3 节](/deep-learning/3d-animation/#83-smpl把它们串成一个可微的人体模型)）的标准姿态空间里，每个高斯学一组蒙皮权重，用线性混合蒙皮变换到目标姿态，再用 3DGS 的光栅化渲染。这类方法继承了 3DGS 的实时渲染，从一段视频就能训练出一个可以实时驱动的数字人。
+数字人需要的是**可驱动**的高斯：给一个新的表情或姿态，高斯要跟着动。最常见的思路是把高斯绑定到一个参数化的人体或人脸模型上，借用模型的骨骼和蒙皮（见[三维动画篇第 4 节](/deep-learning/3d-animation/#4-线性混合蒙皮)的线性混合蒙皮）。GaussianAvatars [[18]](#ref-18) 把每个高斯“挂”在 FLAME（见[数字人基础篇第 5.1 节](/deep-learning/talking-head-basics/#51-公式与组成)）人脸网格的一个三角形上：高斯的位置、旋转、尺度都定义在这个三角形的局部坐标系里，FLAME 的表情和姿态参数驱动网格变形，三角形带着它上面的高斯一起移动和旋转；增密时新高斯继承父高斯所在的三角形。高斯在三角形局部坐标里的位置、旋转和尺度都是可学习的，所以能表示网格本身表示不了的细节。全身的方法如 HUGS [[19]](#ref-19) 把高斯放在 SMPL（见[三维动画篇第 8.3 节](/deep-learning/3d-animation/#83-smpl把它们串成一个可微的人体模型)）的标准姿态空间里，每个高斯学一组蒙皮权重，用线性混合蒙皮变换到目标姿态，再用 3DGS 的光栅化渲染。这类方法继承了 3DGS 的实时渲染，从一段视频就能训练出一个可以实时驱动的数字人。
 
 ### 9.6 生成
 

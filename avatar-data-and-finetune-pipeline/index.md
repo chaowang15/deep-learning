@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 19:20:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-08 14:30:00 -0800
 tags: [Diffusion, DMD, LoRA, Fine-tuning, Self-Forcing, Distillation, "Video & Avatar"]
 keywords: >-
   speaker-specific 2D video avatar pipeline, video diffusion data cleaning, VFR to CFR, ffmpeg loudnorm, crop box EMA smoothing, Silero VAD, speech silence ratio sampling, 1+4k clip slicing, SyncNet offset filter, offline latent caching, causal 3D VAE, Wav2Vec2, Mimi, safetensors shards, hierarchical LoRA, PEFT rank_pattern, audio cross-attention LoRA, temporal attention LoRA, cross-time reference frame sampling, audio condition dropout, merge LoRA, Self-Forcing, DMD, ground-truth anchoring, Dynamic Collapse, distillation-compatible student fine-tuning, held-out evaluation, LSE-D, LSE-C, ArcFace CSIM, motion variance, head pose angular velocity, Wan2.1, DiffSynth-Studio, AURA, LiveTalk, InsightFace, FFmpeg.
@@ -438,7 +438,7 @@ def build_hier_lora(model):
     return get_peft_model(model, cfg)
 ```
 
-PEFT 的 `rank_pattern` 的键允许是模块名（或正则）；这里把完整模块名逐个列出，最不容易写错。如果底座没有把时间注意力单独成模块（Wan 2.1 的 3D 注意力是时空联合的），`temporal` 组会为空，这时合并为“联合自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）”一组即可。**不同组用不同学习率**：用优化器的参数组实现，音频组 `1e-4`，空间 / 时间组 `5e-5`（经验起点）：
+PEFT 的 `rank_pattern` 的键允许是模块名（或正则）；这里把完整模块名逐个列出，最不容易写错。如果底座没有把时间注意力（见[视频生成基础篇第 4.4 节](/deep-learning/video-diffusion-basics/#44-时空分解注意力与全-3d-注意力)）单独成模块（Wan 2.1 的 3D 注意力是时空联合的），`temporal` 组会为空，这时合并为“联合自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）”一组即可。**不同组用不同学习率**：用优化器的参数组实现，音频组 `1e-4`，空间 / 时间组 `5e-5`（经验起点）：
 
 ```python
 def make_optimizer(peft_model, lr_audio=1e-4, lr_other=5e-5):
@@ -685,7 +685,7 @@ def split_clips(clips, held, guard):
 
 **(1) 口型同步：LSE-D / LSE-C。** 用 SyncNet 在生成视频上滑窗搜索偏移，LSE-D 是最佳偏移处的最小音画特征距离（越低越好），LSE-C 是置信度（越高越好）。直接调用 [syncnet_python](https://github.com/joonson/syncnet_python) 的 `run_pipeline.py` → `run_syncnet.py`（README 示例输出里有 `AV offset`、`Min dist`、`Confidence`），或用 [LatentSync](https://github.com/bytedance/LatentSync) 评测目录的 `eval/eval_sync_conf.py`。同步指标只用来**筛错位**，不能当自然度指标。
 
-**(2) 身份相似度：ArcFace CSIM。**
+**(2) 身份相似度：ArcFace CSIM。** CSIM 的定义见[数字人基础篇第 9.2 节](/deep-learning/talking-head-basics/#92-身份csim)。
 
 ```python
 import numpy as np

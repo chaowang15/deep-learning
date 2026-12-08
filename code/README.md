@@ -29,7 +29,7 @@
 | [`grids/`](grids/) | 体素、多分辨率哈希编码、Triplane、TensoRF 的 VM 分解（纯 PyTorch），接到 NeRF 的体渲染上的对比实验和二维拟合实验 |
 | [`3dgen/`](3dgen/) | 三维生成：二维玩具上的 SDS 和粒子版 VSD（NumPy），Zero123++ + InstantMesh 的多视角不一致实验（GPU） |
 | [`systems/`](systems/) | 大规模训练与高效推理的示例代码 |
-| [`avatar/`](avatar/) | 视频与数字人：视频 DiT 底座、流式数字人、少步蒸馏、音频对齐与 STFT / mel、定制管线和端到端延迟的 CPU 小实验 |
+| [`avatar/`](avatar/) | 视频与数字人：视频生成基础与人脸模型、视频 DiT 底座、流式数字人、少步蒸馏、音频对齐与 STFT / mel、定制管线和端到端延迟的 CPU 小实验 |
 | [`tools/`](tools/) | 站点维护脚本：章节链接、术语表、术语首次出现检查 |
 | [`_template/`](_template/) | 新论文 / 新主题学习项目的骨架，复制后改名即可 |
 

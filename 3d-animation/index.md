@@ -1,6 +1,6 @@
 ---
 date: 2026-12-01 01:05:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-08 14:30:00 -0800
 tags: [Skinning, Animation, 3D]
 keywords: >-
   3D character animation, skeletal animation, skeleton, rig, joint, bone, joint hierarchy, local transform, global transform, forward kinematics, rest pose, bind pose, T-pose, A-pose, inverse bind matrix, skinning, linear blend skinning, LBS, skin weights, partition of unity, four influences per vertex, weight painting, heat diffusion, Pinocchio, bounded biharmonic weights, skinning decomposition, SSDR, candy-wrapper artifact, volume loss, dual quaternion skinning, DQS, dual quaternion, bulging, center of rotation skinning, normal transformation, inverse transpose, blend shapes, morph targets, pose space deformation, corrective shapes, SMPL, pose blend shapes, shape blend shapes, joint regressor, keyframe animation, animation curves, Hermite, Bezier, ease in ease out, slerp, animation blending, additive animation, root motion, inverse kinematics, two-bone IK, pole vector, law of cosines, CCD, FABRIK, Jacobian transpose, pseudoinverse, damped least squares, joint limits, motion retargeting, bone mapping, foot sliding, foot IK, BVH, motion capture, glTF skin, inverseBindMatrices, JOINTS_0, WEIGHTS_0, FBX, GPU skinning, vertex shader, secondary motion, neural avatar, NumPy.
@@ -969,7 +969,7 @@ blend shape 和蒙皮是互补的：前者是任意的、但固定的形状变�
 <details class="callout" markdown="1">
 <summary markdown="span">推导：Blendshape / FLAME 表情解耦的直觉</summary>
 
-为什么人脸参数化模型（如 FLAME）要把“长相”“表情”“下巴/脖子转动”拆成三套独立参数，而不是把所有面部变化都塞进一张大 PCA 表里？
+为什么人脸参数化模型（如 FLAME，见[数字人基础篇第 5.1 节](/deep-learning/talking-head-basics/#51-公式与组成)）要把“长相”“表情”“下巴/脖子转动”拆成三套独立参数，而不是把所有面部变化都塞进一张大 PCA 表里？
 
 1. **直线弦 vs 圆弧旋转**：如果用纯 blend shape $$\alpha\,\Delta_{\text{jaw}}$$ 表示张嘴，下巴上的顶点只会沿闭嘴到张嘴的**直线弦**移动；在 $$\alpha = 0.5$$ 的半张状态，下巴会明显向内缩（与第 6.2 节 LBS 塌陷是同一个几何根源）。因此 FLAME 把颈部、下巴、左右眼球等大角度刚体转动交给 5 关节的骨骼 LBS（姿态参数 $$\theta$$），只让**非刚性的肌肉形变**（挑眉、眯眼、嘴角拉伸）留在表情基 $$B_E(\psi) = \sum_k \psi_k E_k$$ 里。
 2. **在规范空间叠加，实现跨身份迁移**：FLAME 的前向过程写成
@@ -1300,7 +1300,7 @@ def jacobian_step(theta, l, target, method, lam=0.5, max_err=1.0):
     return theta + d
 ```
 
-IK 也可以直接写成一个可微的优化问题，用 autograd（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)）对损失 $$\lVert x(\theta) - x^{\text{target}}\rVert^2$$ 加上姿态先验做梯度下降。SMPLify 这类从图像拟合人体姿态的方法就是这样做的，雅可比转置法是它的一阶特例。
+IK 也可以直接写成一个可微的优化问题，用 autograd（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)）对损失 $$\lVert x(\theta) - x^{\text{target}}\rVert^2$$ 加上姿态先验做梯度下降。SMPLify（见[数字人基础篇第 7.2 节](/deep-learning/talking-head-basics/#72-smplify把-smpl-拟合到二维关键点)）这类从图像拟合人体姿态的方法就是这样做的，雅可比转置法是它的一阶特例。
 
 ### 10.6 关节限制
 

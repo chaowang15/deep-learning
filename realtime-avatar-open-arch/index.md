@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 14:30:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-08 14:30:00 -0800
 tags: [Diffusion, DiT, KV Cache, Self-Forcing, Distillation, "Video & Avatar"]
 keywords: >-
   open-source real-time avatar, streaming audio-driven talking head, SoulX-FlashHead, AURA, Kyutai, LiveTalk, Anchor-Heavy Identity Sinks, LiveAvatar, History Corrupt, timestep-forcing, Timestep-forcing Pipeline Parallelism, SoulX-FlashTalk, Wan2.1 1.3B, Wan2.1 14B, rolling KV cache, attention sink, RoPE re-indexing, Rolling RoPE, causal 3D VAE, first-frame latency, DiT VAE pipeline, 16GB consumer GPU, FP8, NVFP4.
@@ -250,7 +250,7 @@ $$
 - 注意力，式 (1)：$$4\times30\times6144\times18432\times1536\approx20.9$$ TFLOP / 步；
 - 4 步一块：$$4\times(16.0+20.9)\approx147$$ TFLOP。
 
-**注意力的计算量比线性层还大**，所以窗口里到底放几块是个很贵的决定：AURA 的消融里把滚动窗口从 1 块加到 2 块，FVD 只好了一点点，但身份和口型变差，同时吞吐下降 [[1]](#ref-1)。
+**注意力的计算量比线性层还大**，所以窗口里到底放几块是个很贵的决定：AURA 的消融里把滚动窗口从 1 块加到 2 块，FVD（见[视频生成基础篇第 7.1 节](/deep-learning/video-diffusion-basics/#71-fvd)）只好了一点点，但身份和口型变差，同时吞吐下降 [[1]](#ref-1)。
 
 和论文对一下：AURA 在 H100 上 DiT 单独 28.8 fps [[1]](#ref-1)，一块 16 帧（4 个 latent，每个 4 帧）要 $$16/28.8=0.56$$ s，对应有效算力 $$147/0.56\approx265$$ TFLOPS，约是 H100 稠密 BF16（见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)） 峰值（约 990 TFLOPS，NVIDIA 官方规格）的四分之一强，是个合理的利用率。手算和论文对得上。
 

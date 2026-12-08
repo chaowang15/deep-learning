@@ -4,8 +4,10 @@ Code for the “视频与数字人” category. Every script runs on CPU in seco
 
 | File | Post | What it does |
 |---|---|---|
+| `video_basics.py` | [视频生成基础](https://chaowang15.github.io/deep-learning/video-diffusion-basics/) | optical-flow and attention-cost hand checks, zero-initialized `TemporalAttention`, identity-initialized `Conv2Plus1D`, I3D inflation; flicker toy: independent vs screen-space vs flow-aligned correlated noise under flow-warped error |
 | `video_backbone.py` | [视频基础模型底座](https://chaowang15.github.io/deep-learning/video-dit-vae/) | causal 3D conv with a streaming cache, `1+4k` causal VAE, 3D patchify, `RoPE3D`, `VideoDiTBlock`, `MiniVideoDiT` with a Flow Matching loss |
 | `fast_video_exp.py` | [实时视频扩散的关键技术](https://chaowang15.github.io/deep-learning/fast-video-diffusion/) | exposure bias and rolling KV cache, CFG distillation, DMD, 4-bit quantization toys |
+| `face_models.py` | [数字人基础](https://chaowang15.github.io/deep-learning/talking-head-basics/) | 2D Umeyama similarity alignment (SVD vs complex closed form), a synthetic toy 3DMM with PCA, closed-form MAP / ridge landmark fitting (lambda sweep, alternating pose/shape), jaw rotation vs blendshape chord |
 | `streaming_kv_sim.py` | [开源实时数字人架构深挖](https://chaowang15.github.io/deep-learning/realtime-avatar-open-arch/) | RoPE position remapping for the sink frame; clean vs noisy KV cache (History Corrupt) |
 | `mini_streaming_avatar.py` | [从零实现流式音频驱动数字人](https://chaowang15.github.io/deep-learning/streaming-avatar-from-scratch/) | `RollingKVCache`, `RollingRoPE3D`, block-causal attention, temporally local audio cross-attention, 2–4 step streaming generation, a Self-Forcing + DMD training step |
 | `distill_dmd_toy.py` | [视频少步蒸馏实战](https://chaowang15.github.io/deep-learning/video-distillation-from-scratch/) | 2D toy: 20-step teacher → 2-step students (MSE regression vs DMD) → 4-bit PTQ vs QAT |

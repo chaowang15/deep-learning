@@ -20,7 +20,7 @@
   9. 三维视觉（`3d-basics`, `uv-texture`, `3d-animation`, `nerf`, `3dgs`, `triplane`）
   10. 三维生成（`3dgen-overview`, `3dgen-mesh`, `3dgen-vecset`, `3dgen-sparse`, `3dgen-texture-mv`, `3dgen-pbr`, `3dgen-assets`）
   11. 工程专题（`large-scale-training`, `efficient-inference`）
-  12. 视频与数字人（`video-dit-vae`, `fast-video-diffusion`, `muse-realtime-avatar`, `realtime-avatar-open-arch`, `streaming-avatar-from-scratch`, `video-distillation-from-scratch`, `audio-driven-lipsync`, `personal-avatar-finetuning`, `avatar-data-and-finetune-pipeline`, `upper-body-hand-avatar`, `realtime-avatar-system`）；放在最后，因为它依赖 LLM 一类的 RoPE / KV Cache、三维视觉和工程专题
+  12. 视频与数字人（`video-diffusion-basics`, `video-dit-vae`, `fast-video-diffusion`, `talking-head-basics`, `muse-realtime-avatar`, `realtime-avatar-open-arch`, `streaming-avatar-from-scratch`, `video-distillation-from-scratch`, `audio-driven-lipsync`, `personal-avatar-finetuning`, `avatar-data-and-finetune-pipeline`, `upper-body-hand-avatar`, `realtime-avatar-system`）；放在最后，因为它依赖 LLM 一类的 RoPE / KV Cache、三维视觉和工程专题
 - **重要里程碑已完成**：
   - 全部 P0 GPU 实验（NeRF、3DGS 含 `aliasing` 超采样对照、Triplane、IP-Adapter 解耦 vs 拼接）均已跑完、验收并回填进文章（`GPU_RUNNER_HANDOFF.md` 已清零 P0）；
   - `fast-video-diffusion`、`efficient-inference`、`large-scale-training`、`gpt2-backprop` 及 3D 架构 SVG 已完成补强；

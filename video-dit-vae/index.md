@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 17:10:00 -0800
-updated: 2026-12-08 01:25:00 -0800
+updated: 2026-12-08 14:30:00 -0800
 tags: [Video, VAE, DiT, Transformer]
 keywords: >-
   video foundation model, Wan 2.1, Wan-VAE, Movie Gen, TAE, CogVideoX, Open-Sora, causal 3D VAE, CausalConv3d, causal convolution, feature cache, streaming decoding, 1+4k frames, temporal compression, 3D patchify, unpatchify, RoPE3D, 3D RoPE, rotary position embedding, d_t d_h d_w split, 44/42/42, relative position invariance, video DiT, 3D full attention, adaLN-Zero, QK-Norm, RMSNorm, SwiGLU, Flow Matching, Euler sampler, token count, attention FLOPs, PyTorch.
@@ -91,7 +91,7 @@ $$N_{\text{lat}} = 32 \times \frac{56}{2} \times \frac{96}{2} = 32 \times 28 \ti
 
 token 数正好差 $$43{,}008{,}000 / 43{,}008 = 1000$$ 倍。
 
-**注意力 FLOPs：3D 全注意力 vs 时空分解注意力。** 设 patch 后的 latent 网格为 $$(T_g, H_g, W_g)$$，总 token 数 $$N = T_g H_g W_g$$，隐藏宽度为 $$D$$。一层自注意力里，$$QK^\top$$ 和 $$AV$$ 各是一个 $$N \times N \times D$$ 的矩阵乘，共 $$2 \times 2N^2 D = 4N^2 D$$ FLOPs（一次乘加算 2 FLOPs，忽略 softmax）；若改用“先帧内空间注意力、再逐位置时间注意力”的时空分解注意力（Spatial-Temporal Factorized Attention），单层注意力 FLOPs 对比如下：
+**注意力 FLOPs：3D 全注意力 vs 时空分解注意力。** 设 patch 后的 latent 网格为 $$(T_g, H_g, W_g)$$，总 token 数 $$N = T_g H_g W_g$$，隐藏宽度为 $$D$$。一层自注意力里，$$QK^\top$$ 和 $$AV$$ 各是一个 $$N \times N \times D$$ 的矩阵乘，共 $$2 \times 2N^2 D = 4N^2 D$$ FLOPs（一次乘加算 2 FLOPs，忽略 softmax）；若改用“先帧内空间注意力、再逐位置时间注意力”的时空分解注意力（Spatial-Temporal Factorized Attention，原理见[视频生成基础篇第 4.4 节](/deep-learning/video-diffusion-basics/#44-时空分解注意力与全-3d-注意力)），单层注意力 FLOPs 对比如下：
 
 <span id="eq-1"></span>
 

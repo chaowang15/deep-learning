@@ -39,6 +39,8 @@ SHORT = {
     "3dgen-assets": "可用资产篇",
     "uv-texture": "UV 和贴图篇",
     "audio-driven-lipsync": "音频驱动篇",
+    "video-diffusion-basics": "视频生成基础篇",
+    "talking-head-basics": "数字人基础篇",
 }
 SKIP_POSTS = {"glossary", "generative-models", "ddpm-code-01"}
 
