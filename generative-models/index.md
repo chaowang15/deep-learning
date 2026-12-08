@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:51:00 -0800
-updated: 2026-12-08 09:40:00 -0800
+updated: 2026-12-08 09:55:00 -0800
 tags: [VAE, GAN, Diffusion]
 keywords: >-
   generative models, density estimation, maximum likelihood, KL divergence, taxonomy of generative models, explicit density, implicit density, autoregressive model, FVBN, PixelRNN, PixelCNN, masked convolution, blind spot, normalizing flow, AutoEncoder, reconstruction loss, binary cross-entropy, PCA, VAE, GAN, diffusion.
@@ -338,6 +338,124 @@ $$
 - **生成**：从第 1 个 softmax 中采出 $$x_1$$，把它作为输入算出第 2 个 softmax、采出 $$x_2$$，依次采完 12 个数，就得到一张新图。每一步都要等前一步的结果，所以生成是串行的。
 
 把像素值看成连续的实数（例如缩放到 $$[-1, 1]$$）时，$$p$$ 从概率表变成概率密度，求和换成积分，思路不变。VAE 和扩散模型假设像素服从高斯分布，这时负对数似然就是 MSE（见[数学基础第 8.3 节](/deep-learning/math-foundation/#83-常用损失都是负对数似然)）。
+
+#### 代码：2×2 彩色图上的完整流程
+
+下面把上面三件事写成一段完整、可以直接运行的代码，数据处理、网络、loss、训练、算概率和采样都在里面。为了看清每一步，网络用最简单的 MLP，不用卷积。完整脚本是 `code/pixelcnn/fvbn_2x2.py`，4 核 CPU 约 2 秒。
+
+**数据。** 5000 张 2×2 的纯色图，颜色从红、绿、蓝、黄里等概率选一种，4 个像素同色。数据分布只在 4 张图上各有 1/4 的概率，熵是 $$\ln 4 = 1.386$$ nats，这是平均 NLL 能达到的下限（[第 3.2 节](#32-训练目标最大似然与-kl-散度)）。每张图按扫描顺序展开成 12 个 0–255 的整数，就是[第 3.1 节](#31-一张图片的概率是什么)的 $$x = (x_1, \dots, x_{12})$$。
+
+**一张图怎样变成 12 个分类样本。** 网络 $$f_\theta$$ 的输入有两部分：一是“前文”，即 12 个数除以 255，其中第 $$i$$ 个及之后的位置置 0；二是第 $$i$$ 个位置的 one-hot，告诉网络这次要预测哪一个数。只看前文分不清“这个数本来是 0”和“这个数还没看到、被置成了 0”，所以要把位置一起给进去。以全红图 $$x = (255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0)$$ 为例：
+
+| 因子 | 前文（12 维，除以 255，未看到的位置为 0） | 位置（12 维 one-hot） | 标签（256 类之一） |
+|---|---|---|---|
+| $$p(x_1)$$ | $$(0, 0, 0, 0, \dots, 0)$$ | $$e_1$$ | 255 |
+| $$p(x_2 \mid x_1)$$ | $$(1, 0, 0, 0, \dots, 0)$$ | $$e_2$$ | 0 |
+| $$p(x_3 \mid x_{1:2})$$ | $$(1, 0, 0, 0, \dots, 0)$$ | $$e_3$$ | 0 |
+| $$p(x_4 \mid x_{1:3})$$ | $$(1, 0, 0, 0, \dots, 0)$$ | $$e_4$$ | 255 |
+| $$p(x_5 \mid x_{1:4})$$ | $$(1, 0, 0, 1, 0, \dots, 0)$$ | $$e_5$$ | 0 |
+| … | … | … | … |
+| $$p(x_{12} \mid x_{1:11})$$ | $$(1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0)$$ | $$e_{12}$$ | 0 |
+
+每一行是一个普通的 256 类分类问题：输入 24 维，输出 256 个 logits，标签是这个位置的真实值。这张图的 loss 是 12 行交叉熵之和，正好等于 $$-\log p_\theta(x)$$；一个 batch 的 loss 是这个和在 batch 上的平均。最后一行的前文里也不含 $$x_{12}$$ 本身，所以网络不能“抄答案”。
+
+```python
+import math
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+torch.manual_seed(0)
+D, K = 12, 256                                                   # 每张图 12 个数，每个数 256 类
+
+# ---------- 数据：uint8 图片 [N, 2, 2, 3] -> 整数向量 [N, 12] ----------
+palette = torch.tensor([[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]])
+colour = torch.randint(0, 4, (5000,))
+imgs = palette[colour][:, None, None, :].expand(-1, 2, 2, -1)    # [N, 2, 2, 3]，4 个像素同色
+x = imgs.reshape(-1, D)                                          # 逐像素扫描，像素内按 R、G、B
+
+# ---------- 模型：f_θ(x_<i, i) -> x_i 的 256 个 logits ----------
+net = nn.Sequential(nn.Linear(2 * D, 128), nn.ReLU(), nn.Linear(128, 128), nn.ReLU(), nn.Linear(128, K))
+eye = torch.eye(D)
+visible = torch.tril(torch.ones(D, D), diagonal=-1)              # 第 i 行：位置 < i 为 1
+
+
+def logits_all(x):
+    """[B, 12] 整数图片 -> [B, 12, 256]：一次算出所有 i 的 p(x_i | x_<i) 的 logits。"""
+    B = x.shape[0]
+    ctx = (x.float() / 255)[:, None, :] * visible                # [B, 12, 12]：第 i 行只留 x_<i
+    pos = eye.expand(B, D, D)                                    # [B, 12, 12]：第 i 行是 one-hot(i)
+    return net(torch.cat([ctx, pos], dim=-1))                    # [B, 12, 256]
+
+
+def nll(x):
+    """每张图的负对数似然 -log p(x) = 12 个交叉熵之和，单位 nats。"""
+    lg = logits_all(x)
+    return F.cross_entropy(lg.reshape(-1, K), x.reshape(-1), reduction="none").view(-1, D).sum(1)
+
+
+# ---------- 训练：最大似然 = 最小化平均 NLL ----------
+opt = torch.optim.Adam(net.parameters(), lr=3e-3)
+for step in range(301):
+    batch = x[torch.randint(0, len(x), (256,))]
+    loss = nll(batch).mean()
+    opt.zero_grad(); loss.backward(); opt.step()
+    if step % 100 == 0:
+        print(f"step {step:3d}  NLL {loss.item():.3f} nats / image")
+
+# ---------- 评估 ----------
+with torch.no_grad():
+    print(f"model NLL {nll(x).mean():.3f}   data entropy ln 4 = {math.log(4):.3f}")
+    freq = torch.stack([(x == v).float().mean(0) for v in range(K)], 1)   # [12, 256]：每个位置的取值频率
+    ind = -torch.log(freq[torch.arange(D), x]).sum(1).mean()
+    print(f"independent-values baseline NLL {ind:.3f}")
+    red = palette[0].repeat(4)[None]                             # 全红图
+    mixed = torch.cat([palette[0], palette[2], palette[0], palette[2]])[None]   # 左列红、右列蓝
+    print(f"p(solid red) = {torch.exp(-nll(red)).item():.3f}   p(red/blue mix) = {torch.exp(-nll(mixed)).item():.1e}")
+
+# ---------- 采样：一个数一个数地生成 ----------
+with torch.no_grad():
+    s = torch.zeros(8, D, dtype=torch.long)
+    for i in range(D):
+        p = F.softmax(logits_all(s)[:, i], dim=-1)               # 第 i 行只看得到 s 的前 i 个数
+        s[:, i] = torch.multinomial(p, 1).squeeze(1)
+    print(s.view(8, 4, 3)[:, 0].tolist())                        # 每个样本左上角像素的颜色
+    print("all 4 pixels equal:", (s.view(8, 4, 3) == s.view(8, 4, 3)[:, :1]).all(dim=(1, 2)).tolist())
+```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 7 行**：`D = 12` 是每张图的数值个数（4 个像素 × 3 个通道），`K = 256` 是每个数的类别数。代码里位置从 0 开始编号，正文的 $$x_1, \dots, x_{12}$$ 对应 `x[:, 0]` 到 `x[:, 11]`。
+- **第 10–13 行（数据）**：`palette` 是 4 种颜色；每张图随机选一种，`expand` 铺满 2×2，得到 `[5000, 2, 2, 3]` 的图片。`reshape(-1, 12)` 按“左上、右上、左下、右下，每个像素内 R、G、B”的顺序展开成 `[5000, 12]` 的整数矩阵 `x`。这就是全部的数据处理：没有归一化成浮点标签，标签就是 0–255 的整数类别。
+- **第 16 行（网络）**：两层隐藏层的 MLP，输入 24 维（12 维前文 + 12 维位置），输出 256 个 logits。12 个条件分布共用这一个网络，靠位置 one-hot 区分。
+- **第 18 行**：`visible` 是 12×12 的严格下三角矩阵，第 $$i$$ 行在位置 $$0, \dots, i-1$$ 上是 1，其余为 0；它决定了预测第 $$i$$ 个数时能看到哪些数。
+- **第 21–26 行（`logits_all`）**：对一个 batch 的图，同时构造上表的 12 行。`(x / 255)[:, None, :]` 把每张图复制成 12 行，乘以 `visible` 后第 $$i$$ 行只剩前 $$i$$ 个数；`eye` 给每行拼上位置 one-hot；送进网络得到 `[B, 12, 256]`，第 $$i$$ 行就是 $$p_\theta(x_i \mid x_{<i})$$ 的 logits。
+- **第 29–32 行（`nll`，也就是 loss）**：把 `[B, 12, 256]` 的 logits 和 `[B, 12]` 的标签都摊平成 `B × 12` 个分类样本，逐个算交叉熵 $$-\log \operatorname{softmax}(\text{logits})_{x_i}$$，再按图把 12 个加起来，得到每张图的 $$-\log p_\theta(x)$$。
+- **第 36–42 行（训练）**：每步随机取 256 张图，loss 是它们 NLL 的平均，用 Adam 更新。这就是[式 (1)](#eq-1) 的最大似然。第 0 步的 NLL 约 66.4，接近 $$12 \ln 256 = 66.5$$：初始网络对 256 个值几乎一视同仁。
+- **第 46 行**：训练完的平均 NLL 是 1.399，几乎到了下限 $$\ln 4 = 1.386$$，说明模型基本学到了数据分布。
+- **第 47–49 行（对照）**：把 12 个数当成互相独立，每个位置只用取值频率，NLL 是 7.786。它对应第 3.1 节的“模型 A”：每个数单看都对，但不知道它们之间的关系。
+- **第 50–52 行（算一张图的概率）**：$$p_\theta(x) = \exp\big(-\mathrm{NLL}(x)\big)$$。全红图的概率约 0.249（真实值 0.25）；左列红、右列蓝的图在训练集里没有，概率只有 $$7 \times 10^{-11}$$。
+- **第 55–58 行（采样）**：从全 0 开始，第 $$i$$ 步用已经采出的前 $$i$$ 个数算出第 $$i$$ 行的 softmax，按这个分布采一个值写回 `s[:, i]`。`logits_all` 每次都算 12 行，但第 $$i$$ 行只看得到 `s` 的前 $$i$$ 个数，后面还没采的 0 不影响它。12 步必须一步接一步，这就是“生成是串行的”。
+- **第 59–60 行**：8 个样本都是 4 种颜色之一，并且 4 个像素同色。
+
+</details>
+
+运行结果：
+
+```text
+step   0  NLL 66.427 nats / image
+step 100  NLL 1.771 nats / image
+step 200  NLL 1.421 nats / image
+step 300  NLL 1.394 nats / image
+model NLL 1.399   data entropy ln 4 = 1.386
+independent-values baseline NLL 7.786
+p(solid red) = 0.249   p(red/blue mix) = 6.9e-11
+[[255, 0, 0], [255, 0, 0], [0, 0, 255], [0, 255, 0], [0, 255, 0], [0, 0, 255], [0, 255, 0], [255, 0, 0]]
+all 4 pixels equal: [True, True, True, True, True, True, True, True]
+```
+
+这段代码为每张图显式地造了 12 份输入，12 个数还好；28×28 的图有 784 个数，要造 784 份，太浪费。后面的 PixelRNN 和 PixelCNN 做的是同一件事，只是换了实现：PixelCNN 把 `visible` 这个“只看前面”的约束直接做进卷积核（[第 4.3 节](#43-pixelcnn用-masked-convolution-并行训练)），一次前向就得到所有位置的 logits，loss 仍然是每个位置的交叉熵之和。
 
 ### 4.2 PixelRNN：用 RNN 记住前面的像素
 
