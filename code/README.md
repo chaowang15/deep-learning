@@ -14,7 +14,8 @@
 | [`metrics/`](metrics/) | 生成模型评测指标：IS、FID、KID、精确率与召回率 |
 | [`consistency/`](consistency/) | 一致性模型实验（二维 CD / CT，FashionMNIST 一致性蒸馏） |
 | [`dit/`](dit/) | DiT 实现与实验 |
-| [`vitclip/`](vitclip/) | ViT 与 CLIP 实现与实验 |
+| [`vitclip/`](vitclip/) | ViT 与 CLIP 实现与实验，MAE / DINO 的小检查 |
+| [`sd/`](sd/) | Stable Diffusion 常用推理操作（负向提示、图生图、局部重绘、Textual Inversion）的 CPU 检查 |
 | [`adapters/`](adapters/) | ControlNet、T2I-Adapter、LoRA、IP-Adapter 实验（FashionMNIST 上冻结的 Tiny U-Net） |
 | [`ldm/`](ldm/) | Latent Diffusion：KL 自编码器 + latent 扩散 + 像素对照 |
 | [`llm/`](llm/) | LLM：BPE 分词器、n-gram 语言模型、GPT-2 从零实现与训练 |
@@ -28,6 +29,7 @@
 | [`grids/`](grids/) | 体素、多分辨率哈希编码、Triplane、TensoRF 的 VM 分解（纯 PyTorch），接到 NeRF 的体渲染上的对比实验和二维拟合实验 |
 | [`3dgen/`](3dgen/) | 三维生成：二维玩具上的 SDS 和粒子版 VSD（NumPy），Zero123++ + InstantMesh 的多视角不一致实验（GPU） |
 | [`systems/`](systems/) | 大规模训练与高效推理的示例代码 |
+| [`avatar/`](avatar/) | 视频与数字人：视频 DiT 底座、流式数字人、少步蒸馏、音频对齐与 STFT / mel、定制管线和端到端延迟的 CPU 小实验 |
 | [`tools/`](tools/) | 站点维护脚本：章节链接、术语表、术语首次出现检查 |
 | [`_template/`](_template/) | 新论文 / 新主题学习项目的骨架，复制后改名即可 |
 
@@ -48,7 +50,7 @@
 | 生成模型的评测 | [`metrics/`](metrics/) | `metrics_exp.py`（`metrics_exp.py figs` 只重画图） | 约 1 分钟 |
 | 一致性模型 | [`consistency/`](consistency/) | `toy_cm.py`、`cd_fmnist.py` | 约 22 分钟 |
 | DiT | [`dit/`](dit/) | `train_dit.py` 等，见目录 README | 主实验约 23 分钟 |
-| ViT 与 CLIP | [`vitclip/`](vitclip/) | `exp_data_size.py`、`exp_clip.py` | 约 14 分钟 |
+| ViT 与 CLIP | [`vitclip/`](vitclip/) | `exp_data_size.py`、`exp_clip.py`；自监督一节 `ssl_checks.py` | 约 14 分钟（检查几秒） |
 | ControlNet | [`adapters/`](adapters/) | `train_base.py` → `controlnet.py` | 底模约 25 分钟 + 12 分钟 |
 | T2I-Adapter | [`adapters/`](adapters/) | `train_base.py` → `t2i_adapter.py` | 约 10 分钟（共用底模） |
 | LoRA | [`adapters/`](adapters/) | `train_base.py` → `lora.py` | 约 15 分钟（共用底模） |
@@ -68,7 +70,9 @@
 | 混合专家模型 MoE | [`moe/`](moe/) | `moe_checks.py`；`moe_exp.py run <name>`（7 个设置）→ `moe_exp.py figs` | 检查几秒；每个设置 6–10 分钟，共约 50 分钟 |
 | 多模态 LLM：LLaVA | [`mllm/`](mllm/) | `exp.py clip` → `exp.py llm` → `exp.py runs`（7 个设置）→ `figs.py` | CLIP 约 3 分钟，LLM 约 5 分钟，每个设置约 2.5 分钟，共约 25 分钟 |
 | Latent Diffusion | [`ldm/`](ldm/) | `ldm.py ae 4` → `ldm.py latent`（`pixel`、`ae 2/8` 可选） | 主线约 16 分钟，全部约 66 分钟 |
-| Stable Diffusion、IP-Adapter、Transformer、实时视频扩散、Muse | 无 | 只有页面上的代码片段，没有完整实验 | |
+| Stable Diffusion | [`sd/`](sd/) | `sd_ops_checks.py`（第 10 节的推理操作） | 几秒 |
+| 视频与数字人（Muse 解析除外） | [`avatar/`](avatar/) | 每篇一个脚本，见目录 README | 每个几秒到几十秒 |
+| Transformer、Muse | 无 | 只有页面上的代码片段，没有完整实验 | |
 
 约定：
 

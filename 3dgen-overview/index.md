@@ -1,5 +1,6 @@
 ---
 date: 2026-12-01 16:31:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Diffusion, 3D Generation, 3D]
 keywords: >-
   3D generation, text-to-3D, image-to-3D, 3D asset generation, textured mesh, score distillation sampling, SDS, DreamFusion, probability density distillation, U-Net Jacobian, classifier-free guidance, mode seeking, over-saturation, Janus problem, view-dependent prompt, Magic3D, coarse-to-fine, DMTet, variational score distillation, VSD, ProlificDreamer, particle-based variational inference, Wasserstein gradient flow, LoRA, Score Jacobian Chaining, DMD, Zero-1-to-3, Zero123, Zero123++, MVDream, SyncDreamer, Wonder3D, multi-view diffusion, cross-view attention, Plücker ray, feed-forward reconstruction, LRM, Instant3D, InstantMesh, FlexiCubes, LGM, CRM, canonical coordinate map, native 3D latent, vecset, 3DShape2VecSet, CLAY, Hunyuan3D, TripoSG, sparse voxel, TRELLIS, TRELLIS.2, autoregressive mesh, MeshGPT, PBR texture, Objaverse, Objaverse-XL, Chamfer distance, F-score, ULIP, Uni3D.
@@ -580,7 +581,7 @@ MVDream 本身只出 4 张图，它的主要用途是当作**多视角 SDS** 的
 
 ### 5.1 LRM 回顾
 
-LRM [[10]](#ref-10) 已经在 [Triplane 篇第 6.6 节](/deep-learning/triplane/#66-前馈重建和生成里的-triplane)详细介绍过：DINO ViT（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-vit)）把输入图编码成 token，一个 16 层的 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）以可学习的 Triplane token 为查询、通过交叉注意力从图像 token 里取信息，输出一个 Triplane NeRF，用渲染图和真实图之间的 MSE 加 LPIPS 损失训练；约 5 亿参数，在约 100 万个物体上训练，推理约 5 秒。这里只补充本文需要的两点：
+LRM [[10]](#ref-10) 已经在 [Triplane 篇第 6.6 节](/deep-learning/triplane/#66-前馈重建和生成里的-triplane)详细介绍过：DINO ViT（见[ViT 和 CLIP 篇第 3 节](/deep-learning/vit-clip/#3-vit)和[第 6.3 节](/deep-learning/vit-clip/#63-dino没有标签的自蒸馏)）把输入图编码成 token，一个 16 层的 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）以可学习的 Triplane token 为查询、通过交叉注意力从图像 token 里取信息，输出一个 Triplane NeRF，用渲染图和真实图之间的 MSE 加 LPIPS 损失训练；约 5 亿参数，在约 100 万个物体上训练，推理约 5 秒。这里只补充本文需要的两点：
 
 - **它是回归模型。** 单张图的背面有很多种合理的可能，回归模型在训练里学到的是这些可能的“平均”（MSE 的最优解是条件期望），所以 LRM 从单张图重建的背面往往是模糊的。这正是生成模型（扩散）能补上的部分。
 - **它是两阶段管线的第二阶段。** Instant3D [[11]](#ref-11) 把 LRM 改成稀疏视角输入：先让一个微调过的文生图模型一次生成 $$2 \times 2$$ 网格里的 4 个视角，再用重建网络从这 4 张图输出 Triplane，相机信息改为注入图像编码器，全过程约 20 秒（见 [Triplane 篇第 6.6 节](/deep-learning/triplane/#66-前馈重建和生成里的-triplane)）。从单图的“回归一切”变成多视角的“重建看得见的东西”，重建网络要猜的东西少了很多。

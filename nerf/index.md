@@ -1,6 +1,6 @@
 ---
 date: 2026-12-01 00:51:00 -0800
-updated: 2026-12-07 16:30:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [NeRF, 3D]
 keywords: >-
   NeRF, neural radiance field, novel view synthesis, volume rendering, volume density, transmittance, Beer-Lambert, emission-absorption model, alpha compositing, over operator, quadrature, piecewise constant, expected depth, accumulated opacity, white background, positional encoding, Fourier features, spectral bias, neural tangent kernel, coordinate-based MLP, skip connection, view-dependent color, stratified sampling, hierarchical sampling, coarse-to-fine, importance sampling, inverse transform sampling, inverse CDF, near and far bounds, NDC, mip-NeRF, mip-NeRF 360, Instant-NGP, multiresolution hash encoding, Plenoxels, 3D Gaussian Splatting, nerf-pytorch, nerfstudio, PyTorch.
@@ -325,7 +325,7 @@ T_i = \exp\Big(-\sum_{j<i} \sigma_j \delta_j\Big) = \prod_{j<i} (1 - \alpha_j)
 $$
 
 <details class="callout" markdown="1">
-<summary markdown="span">推导深挖：为什么分段常数求积得到 $$\alpha_i = 1 - e^{-\sigma_i\delta_i}$$，而不是朴素矩形法 $$\sigma_i\delta_i$$？</summary>
+<summary markdown="span">推导：为什么分段常数求积得到 $$\alpha_i = 1 - e^{-\sigma_i\delta_i}$$，而不是朴素矩形法 $$\sigma_i\delta_i$$？</summary>
 
 如果对连续积分 [式 (4)](#eq-4) 直接套用朴素矩形求积（把每个区间内的 $$T(t)$$ 也当成常数 $$T_i$$），第 $$i$$ 段贡献会写成 $$T_i\,\sigma_i\delta_i\,c_i$$。但这会立刻出问题：当 $$\sigma_i\delta_i > 1$$（例如碰到高密度表面或段长 $$\delta_i$$ 较大）时，单段“不透明度”就会大于 1，导致权重之和 $$\sum_i w_i > 1$$，甚至出现负透射率，彻底破坏概率解释。
 
@@ -446,7 +446,7 @@ $$
 $$
 
 <details class="callout" markdown="1">
-<summary markdown="span">推导展开：如何从 [式 (5)](#eq-5) 对 $$\sigma_i$$ 求导得到 [式 (8)](#eq-8)？</summary>
+<summary markdown="span">推导：如何从 [式 (5)](#eq-5) 对 $$\sigma_i$$ 求导得到 [式 (8)](#eq-8)？</summary>
 
 记 $$\tau_i = \sigma_i\delta_i$$，则 $$\partial \tau_i/\partial \sigma_i = \delta_i$$。检查 [式 (5)](#eq-5) 中所有含 $$\tau_i$$ 的项：
 
@@ -499,7 +499,7 @@ $$
 为什么有用：坐标稍微一变，$$\sin(2^9 \pi p)$$ 就变化很大。对网络来说，原本在 $$p$$ 上的高频函数，在编码后的特征上变成了一个“简单”的函数，比如把几个高频分量线性组合起来就能表示一条锐利的边。网络仍然偏好特征空间里的平滑函数，但特征空间里的平滑函数，换回坐标空间就可以很尖锐。Tancik 等人 [[4]](#ref-4) 把这种映射推广为**傅里叶特征**（Fourier features），并证明它把 NTK 变成了一个带宽可调的平稳核：频率越高，能表示的细节越细。
 
 <details class="callout" markdown="1">
-<summary>直觉与 NTK 视角：位置编码为何能克服 MLP 的频谱偏置？</summary>
+<summary>直觉：从 NTK 视角看，位置编码为何能克服 MLP 的频谱偏置？</summary>
 
 把坐标直接喂给宽 ReLU MLP 时，梯度下降在函数空间中的演化可由**神经正切核**（Neural Tangent Kernel, NTK）$$K_{\text{MLP}}(x, x')$$ 刻画 [[4]](#ref-4)。将训练误差分解到核的特征函数 $$\{v_m\}$$ 上，第 $$m$$ 个频率分量的残差随训练步数 $$t$$ 按指数衰减：
 
@@ -624,7 +624,7 @@ $$
 
 ### 6.3 和重要性采样的关系
 
-这一步的思路和蒙特卡洛积分（见[数学基础第 4.4 节](/deep-learning/math-foundation/#44-蒙特卡洛估计)）里的**重要性采样**一样：在被积函数大的地方多采样。但 NeRF 并没有按重要性采样的方式给每个样本除以它的概率密度、再平均成一个积分估计；它只是把粗、细两组点合在一起，当成一组**不均匀的分段**，再用 [式 (5)](#eq-5) 计算 [[1]](#ref-1)。[式 (5)](#eq-5) 本来就允许段长不等，所以这样做是一致的：表面附近的段被切得很细，“每段内为常数”的近似在那里最准，空旷的地方段很长但反正没贡献。
+这一步的思路和蒙特卡洛积分里的**重要性采样**（见[数学基础第 4.5 节](/deep-learning/math-foundation/#45-重要性采样)）一样：在被积函数大的地方多采样。但 NeRF 并没有按重要性采样的方式给每个样本除以它的概率密度、再平均成一个积分估计；它只是把粗、细两组点合在一起，当成一组**不均匀的分段**，再用 [式 (5)](#eq-5) 计算 [[1]](#ref-1)。[式 (5)](#eq-5) 本来就允许段长不等，所以这样做是一致的：表面附近的段被切得很细，“每段内为常数”的近似在那里最准，空旷的地方段很长但反正没贡献。
 
 ## 7. 训练
 

@@ -575,7 +575,7 @@ DynaForcing [[6]](#ref-6) 在此基础上又做了一步**图剪枝 + 块级梯�
 
 ## 7. 音频驱动数字人蒸馏的三个特有坑
 
-数字人有三个与通用视频蒸馏不同的坑。理论层面的讨论见[音频驱动口型篇第 8.4 节](/deep-learning/audio-driven-lipsync/#84-dynamic-collapse为什么蒸馏后嘴型和动作变小)，这里只给**代码改哪里**。
+数字人有三个与通用视频蒸馏不同的坑。理论层面的讨论见[音频驱动口型篇第 9.4 节](/deep-learning/audio-driven-lipsync/#94-dynamic-collapse为什么蒸馏后嘴型和动作变小)，这里只给**代码改哪里**。
 
 ### 7.1 Dynamic Collapse：动作与口型变僵
 

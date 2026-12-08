@@ -1,6 +1,6 @@
 ---
 date: 2026-11-27 03:18:00 -0800
-updated: 2026-12-07 16:15:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Diffusion, VAE, LDM, Stable Diffusion]
 keywords: >-
   Latent Diffusion Model, LDM, perceptual compression, semantic compression, autoencoder, KL-reg, VQ-reg, LPIPS, PatchGAN, downsampling factor, scale factor, cross-attention, concatenation conditioning, Stable Diffusion, PyTorch.
@@ -774,7 +774,7 @@ class ConcatConditionedUNet(nn.Module):
 | 任务 | 拼接的条件 | 说明 |
 |---|---|---|
 | 超分辨率（4×） | 低分辨率图像 | $$f = 4$$ 时 latent 和低分辨率图一样大，直接拼 |
-| 图像修补（inpainting） | 被遮挡图像的 latent + 遮罩 | SD 的 inpainting 版本沿用：4（$$z_t$$）+ 4（遮挡图的 latent）+ 1（遮罩）= 9 个输入通道 |
+| 图像修补（inpainting，见[SD 篇第 10.3 节](/deep-learning/stable-diffusion/#103-局部重绘inpainting)） | 被遮挡图像的 latent + 遮罩 | SD 的 inpainting 版本沿用：4（$$z_t$$）+ 4（遮挡图的 latent）+ 1（遮罩）= 9 个输入通道 |
 | 语义合成 | 语义分割图 | 训练在 $$256^2$$，推理时可以直接用更大的分割图卷积式地生成 $$512^2$$～$$1024^2$$ 的图 |
 
 最后一行是 LDM 的一个特性：U-Net 是全卷积的，空间对齐的条件可以给任意大小，于是可以在比训练分辨率更大的画布上采样。

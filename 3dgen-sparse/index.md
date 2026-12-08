@@ -1,5 +1,6 @@
 ---
 date: 2026-12-02 11:30:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, sparse voxel, structured latent, SLAT, TRELLIS, TRELLIS.2, O-Voxel, Flexible Dual Grid, SC-VAE, sparse compression VAE, sparse residual autoencoding, space-to-channel, DC-AE, early pruning, submanifold sparse convolution, sparse convolution, 3D shifted window attention, serialization, sparse structure, rectified flow, flow matching, DiT, AdaLN-single, RoPE, DINOv2, DINOv3, multiview feature aggregation, 3D Gaussian, radiance field, FlexiCubes, PBR material, base color, metallic, roughness, opacity, cascade, 1536 resolution, Direct3D-S2, spatial sparse attention, SparseFlex, TripoSF, Sparc3D, Sparcubes, SAM 3D Objects, Direct3D-V3, Pixal3D, pixel-aligned conditioning, RePaint, 3D editing.
@@ -64,7 +65,7 @@ description: "Post 4 of the 3D generation series: the sparse-voxel branch of nat
 - **体素、八叉树和三线性插值**：见[Triplane 篇第 3.1 节](/deep-learning/triplane/#31-三线性插值)和[第 10.2 节](/deep-learning/triplane/#102-稀疏体素和八叉树)。
 - **3D 高斯和辐射场**：TRELLIS 的两种解码器输出 3D 高斯（见 [3DGS 篇](/deep-learning/3dgs/)）和辐射场（见 [NeRF 篇](/deep-learning/nerf/)），辐射场用的 CP 分解见[Triplane 篇](/deep-learning/triplane/)。
 - **FlexiCubes 和 O-Voxel**：TRELLIS 的 mesh 解码器输出 FlexiCubes 参数（见[从场到 mesh 篇第 5.7 节](/deep-learning/3dgen-mesh/#57-flexicubes)），TRELLIS.2 的几何是 O-Voxel（见[从场到 mesh 篇第 7.5 节](/deep-learning/3dgen-mesh/#75-o-voxelflexible-dual-grid)）。
-- **vecset 和 latent 生成**：VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）、KL 瓶颈、DiT、rectified flow、DINOv2 条件在[Vecset 篇](/deep-learning/3dgen-vecset/)第 4、5 节讲过，本文不再重复。
+- **vecset 和 latent 生成**：VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）、KL 瓶颈、DiT、rectified flow、DINOv2（见[ViT 与 CLIP 篇第 6.4 节](/deep-learning/vit-clip/#64-dinov2通用的冻结特征)）条件在[Vecset 篇](/deep-learning/3dgen-vecset/)第 4、5 节讲过，本文不再重复。
 - **DiT 的 adaLN 和 RoPE**：见[DiT 篇第 5.3 节](/deep-learning/dit/#53-adaln让条件控制每一层的归一化)和 [Llama 篇](/deep-learning/gpt2-to-llama/)。
 
 ## 1. 背景

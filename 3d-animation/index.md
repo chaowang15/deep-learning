@@ -1,6 +1,6 @@
 ---
 date: 2026-12-01 01:05:00 -0800
-updated: 2026-12-08 01:25:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Skinning, Animation, 3D]
 keywords: >-
   3D character animation, skeletal animation, skeleton, rig, joint, bone, joint hierarchy, local transform, global transform, forward kinematics, rest pose, bind pose, T-pose, A-pose, inverse bind matrix, skinning, linear blend skinning, LBS, skin weights, partition of unity, four influences per vertex, weight painting, heat diffusion, Pinocchio, bounded biharmonic weights, skinning decomposition, SSDR, candy-wrapper artifact, volume loss, dual quaternion skinning, DQS, dual quaternion, bulging, center of rotation skinning, normal transformation, inverse transpose, blend shapes, morph targets, pose space deformation, corrective shapes, SMPL, pose blend shapes, shape blend shapes, joint regressor, keyframe animation, animation curves, Hermite, Bezier, ease in ease out, slerp, animation blending, additive animation, root motion, inverse kinematics, two-bone IK, pole vector, law of cosines, CCD, FABRIK, Jacobian transpose, pseudoinverse, damped least squares, joint limits, motion retargeting, bone mapping, foot sliding, foot IK, BVH, motion capture, glTF skin, inverseBindMatrices, JOINTS_0, WEIGHTS_0, FBX, GPU skinning, vertex shader, secondary motion, neural avatar, NumPy.
@@ -820,7 +820,7 @@ def dqs(V, W, M):
 </details>
 
 <details class="callout" markdown="1">
-<summary markdown="span">推导深挖：LBS 糖果纸塌陷效应 vs DQS 对偶四元数保刚体</summary>
+<summary markdown="span">推导：LBS 糖果纸塌陷效应 vs DQS 对偶四元数保刚体</summary>
 
 把第 6.2 节的等权重情形推广到任意权重 $$w \in [0, 1]$$：设两根骨头共享位于原点的关节，相对变换分别为 $$I$$ 与绕单位轴 $$n$$ 旋转 $$\varphi$$ 的 $$R(\varphi)$$。
 
@@ -962,12 +962,12 @@ v = \bar v + \sum_{k} \alpha_k\, \Delta_k
 \tag{11}
 $$
 
-$$\alpha_k$$ 通常在 $$[0, 1]$$ 之间，就是动画曲线要控制的量。面部动画几乎都用 blend shape，因为表情没有自然的“骨头”可以驱动；苹果 ARKit 的面部追踪输出 52 个 blend shape 系数，很多数字人系统直接用它驱动面部（结合语音驱动嘴型与协同发音的问题，见[音频驱动与口型同步篇第 1.1 节](/deep-learning/audio-driven-lipsync/#11-让嘴跟着声音动为什么不简单)与[第 7.1 节](/deep-learning/audio-driven-lipsync/#71-嘴先于声音动)）。glTF 里叫 morph targets，动画通道可以直接驱动它们的权重 [[13]](#ref-13)。
+$$\alpha_k$$ 通常在 $$[0, 1]$$ 之间，就是动画曲线要控制的量。面部动画几乎都用 blend shape，因为表情没有自然的“骨头”可以驱动；苹果 ARKit 的面部追踪输出 52 个 blend shape 系数，很多数字人系统直接用它驱动面部（结合语音驱动嘴型与协同发音的问题，见[音频驱动与口型同步篇第 1.1 节](/deep-learning/audio-driven-lipsync/#11-让嘴跟着声音动为什么不简单)与[第 8.1 节](/deep-learning/audio-driven-lipsync/#81-嘴先于声音动)）。glTF 里叫 morph targets，动画通道可以直接驱动它们的权重 [[13]](#ref-13)。
 
 blend shape 和蒙皮是互补的：前者是任意的、但固定的形状变化，后者是随姿态变化的、但只能是骨头的刚体运动。一个角色通常两者都有：先在绑定姿态下叠加 blend shape，再做蒙皮。
 
 <details class="callout" markdown="1">
-<summary markdown="span">推导深挖：Blendshape / FLAME 表情解耦的直觉</summary>
+<summary markdown="span">推导：Blendshape / FLAME 表情解耦的直觉</summary>
 
 为什么人脸参数化模型（如 FLAME）要把“长相”“表情”“下巴/脖子转动”拆成三套独立参数，而不是把所有面部变化都塞进一张大 PCA 表里？
 
@@ -1006,7 +1006,7 @@ $$
 论文的式 (2)–(4) 就是本文的 [式 (5)](#eq-5) 和 [式 (2)](#eq-2)：$$G_k'(\theta, J) = G_k(\theta, J)\, G_k(\theta^*, J)^{-1}$$，正是 $$M_j = G_j B_j^{-1}$$。
 
 <details class="callout" markdown="1">
-<summary markdown="span">推导深挖：SMPL 姿态校正项 $$B_P(\theta)$$ 为何用旋转矩阵差值而非轴角线性叠加？</summary>
+<summary markdown="span">推导：SMPL 姿态校正项 $$B_P(\theta)$$ 为何用旋转矩阵差值而非轴角线性叠加？</summary>
 
 SMPL 的姿态输入 $$\theta \in \mathbb R^{72}$$ 本身是 24 个关节的轴角，但姿态 blend shape $$B_P(\theta) = \sum_{n=1}^{207} \big(R_n(\theta) - R_n(\theta^*)\big) P_n$$ 却先把 23 个非根关节转成 $$3\times 3$$ 旋转矩阵再减去单位矩阵，用 207 维特征做线性组合，而不是直接写 $$\sum_k \theta_k P_k$$。背后有三个关键原因：
 

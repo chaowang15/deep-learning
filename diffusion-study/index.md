@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:54:00 -0800
-updated: 2026-12-05 02:13:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Diffusion, DDPM, Math]
 keywords: >-
   Diffusion models, DDPM, forward process, reverse process, Markov chain, ELBO, KL divergence, posterior q(x_{t-1}|x_t,x_0), noise prediction, beta schedule, training loss, sampling.
@@ -791,7 +791,7 @@ $$
 <summary markdown="span">补充：为什么 $$\sigma_t^2 = \beta_t$$ 和 $$\sigma_t^2 = \tilde\beta_t$$ 恰好是反向方差的两个极端？</summary>
 
 - **下界 $$\tilde\beta_t$$（数据退化为单个确定点）**：如果整个数据分布集中在某一个固定样本 $$x_0$$ 上，那么知道 $$x_0$$ 并不提供额外信息，真实的反向分布就等于条件后验 $$q(x_{t-1} \mid x_t) = q(x_{t-1} \mid x_t, x_0)$$，其方差严格为 $$\tilde\beta_t = \frac{1 - \bar\alpha_{t-1}}{1 - \bar\alpha_t}\,\beta_t$$（特别地，$$t = 1$$ 时 $$\bar\alpha_0 = 1$$，$$\tilde\beta_1 = 0$$，与采样最后一步不加噪声吻合）。
-- **上界 $$\beta_t$$（数据本身是标准高斯）**：如果 $$x_0 \sim \mathcal{N}(0, I)$$，由方差保持性质，每一步都有 $$x_{t-1} \sim \mathcal{N}(0, I)$$ 且 $$x_t = \sqrt{\alpha_t}\,x_{t-1} + \sqrt{\beta_t}\,\epsilon_t \sim \mathcal{N}(0, I)$$，两者联合高斯且协方差为 $$\sqrt{\alpha_t}\,I$$。由联合高斯的条件分布公式，$$q(x_{t-1} \mid x_t) = \mathcal{N}(\sqrt{\alpha_t}\,x_t,\ (1 - \alpha_t)I) = \mathcal{N}(\sqrt{\alpha_t}\,x_t,\ \beta_t I)$$，方差严格为 $$\beta_t$$。
+- **上界 $$\beta_t$$（数据本身是标准高斯）**：如果 $$x_0 \sim \mathcal{N}(0, I)$$，由方差保持性质，每一步都有 $$x_{t-1} \sim \mathcal{N}(0, I)$$ 且 $$x_t = \sqrt{\alpha_t}\,x_{t-1} + \sqrt{\beta_t}\,\epsilon_t \sim \mathcal{N}(0, I)$$，两者联合高斯且协方差为 $$\sqrt{\alpha_t}\,I$$。由联合高斯的条件分布公式（见[数学基础第 5.7 节](/deep-learning/math-foundation/#57-联合高斯的条件分布)），$$q(x_{t-1} \mid x_t) = \mathcal{N}(\sqrt{\alpha_t}\,x_t,\ (1 - \alpha_t)I) = \mathcal{N}(\sqrt{\alpha_t}\,x_t,\ \beta_t I)$$，方差严格为 $$\beta_t$$。
 
 由于 $$\tilde\beta_t < \beta_t$$（对所有 $$t \ge 1$$），真实图像分布的反向单步方差通常落在这两者之间。
 

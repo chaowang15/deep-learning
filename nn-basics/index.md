@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 11:18:00 -0800
-updated: 2026-12-08 01:15:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Neural Networks]
 keywords: >-
   neural network basics, NumPy from scratch, MLP, activation functions, ReLU, GELU, SiLU, GLU, softmax, cross entropy, BCE, one-hot, label smoothing, backpropagation, autograd, micrograd, gradient check, initialization, Xavier, Kaiming, SGD, momentum, Adam, AdamW, warmup, cosine schedule, EMA, learning rate range test, initial loss check, update to data ratio, dead neurons, causal convolution, bigram, nn-zero-to-hero, overfitting, regularization, L2 regularization, L1 regularization, dropout, weight decay, convolution, im2col, pooling, receptive field, transposed convolution, checkerboard artifacts, ResNet, residual connection, BatchNorm, LayerNorm, GroupNorm, RMSNorm, adaptive normalization, AutoEncoder, PCA, U-Net, embedding, RNN, PyTorch training loop.
@@ -814,7 +814,7 @@ $$
 | Kaiming（He）[[3]](#ref-3) | $$\frac{2}{d_{\text{in}}}$$ | ReLU（ReLU 把一半的值置 0，方差减半，所以分子是 2） |
 
 <details class="callout" markdown="1">
-<summary markdown="span">核心推导：He / Kaiming 初始化为何对 ReLU 取方差 $$2 / d_{\text{in}}$$？</summary>
+<summary markdown="span">推导：He / Kaiming 初始化为何对 ReLU 取方差 $$2 / d_{\text{in}}$$？</summary>
 
 设第 $$\ell$$ 层的线性输出为 $$y_\ell = W_\ell x_\ell$$（偏置初始化为 0），其中输入 $$x_\ell = \operatorname{ReLU}(y_{\ell-1})$$ 是上一层经过 ReLU 后的激活。注意 $$x_\ell \ge 0$$，它的均值**不再为 0**，不能直接套用“零均值独立变量乘积的方差等于方差之积”，而要改用二阶矩：因为 $$W_{\ell,ij}$$ 均值为 0 且与 $$x_{\ell,j}$$ 独立，有 $$\mathbb{E}[W_{\ell,ij} x_{\ell,j}] = 0$$，于是
 
@@ -995,7 +995,7 @@ $$
 其中 $$\lambda$$ 是 weight decay 系数（常用 0.01 到 0.1），每步把参数缩小为原来的 $$1 - \eta\lambda$$ 倍。weight decay 和“L2 正则”的关系见[第 8.2 节](#82-正则化l2-与-l1)。
 
 <details class="callout" markdown="1">
-<summary>核心推导：AdamW 为何必须把 weight decay 与自适应学习率解耦？</summary>
+<summary>推导：AdamW 为何必须把 weight decay 与自适应学习率解耦？</summary>
 
 把 L2 正则项 $$\tfrac{\lambda}{2}\lVert\theta\rVert^2$$ 直接加进损失里（**Adam + L2**）时，进入 Adam 的梯度变成 $$g_t^{\text{L2}} = g_t + \lambda\theta_t$$。把一阶矩拆成数据梯度和正则项两部分的滑动平均（记 $$\tilde\theta_t$$ 为 $$\theta$$ 的滑动平均，暂略去偏差修正因子），单步更新写成
 
@@ -1629,7 +1629,7 @@ $$
 括号里三项分别对应直接路径、减去均值带来的修正、除以标准差带来的修正。结果是一个只需两个求和（$$\sum g_j$$、$$\sum g_j\hat x_j$$）的简洁形式，不需要把均值、方差的计算图一步步展开。它还说明了一个有意思的性质：括号内对 $$i$$ 求和为 0，所以 BatchNorm 的反向梯度在 batch 内的和恒为 0，与前向“去均值”呼应。
 
 <details class="callout" markdown="1">
-<summary>深入直觉：BatchNorm 与 LayerNorm 对梯度流和尺度不变性的影响</summary>
+<summary>直觉：BatchNorm 与 LayerNorm 对梯度流和尺度不变性的影响</summary>
 
 归一化层不仅能稳住前向激活的均值和方差，更重要的是改变了**权重的尺度不变性**与**反向梯度流**：
 

@@ -1,6 +1,6 @@
 ---
 date: 2026-11-27 22:49:00 -0800
-updated: 2026-12-07 14:15:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Diffusion, Flow Matching, Rectified Flow, Sampling]
 keywords: >-
   Flow Matching, Rectified Flow, Reflow, conditional flow matching, velocity field, probability path, continuity equation, ODE, Euler, Heun, DDIM, v-prediction, logit-normal, timestep shift, Stable Diffusion 3, FLUX, PyTorch.
@@ -262,7 +262,7 @@ $$
 
 代回即得 $$\partial_t p_t + \nabla\cdot(p_t u_t) = 0$$，所以 $$u_t$$ 产生 $$p_t$$。$$\square$$
 
-[第 7.1 节](#71-最小版本一维高斯)里的一维高斯例子用的就是式 (4)：$$x_t$$ 和 $$\epsilon - x_0$$ 是联合高斯，条件期望有闭式解。一般的数据分布没有闭式解，因为要对所有可能经过 $$x$$ 的 $$x_0$$ 求平均，而 $$x_0$$ 的分布正是我们不知道的东西。
+[第 7.1 节](#71-最小版本一维高斯)里的一维高斯例子用的就是式 (4)：$$x_t$$ 和 $$\epsilon - x_0$$ 是联合高斯，条件期望有闭式解（见[数学基础第 5.7 节](/deep-learning/math-foundation/#57-联合高斯的条件分布)）。一般的数据分布没有闭式解，因为要对所有可能经过 $$x$$ 的 $$x_0$$ 求平均，而 $$x_0$$ 的分布正是我们不知道的东西。
 
 ### 4.3 条件 Flow Matching 损失
 
@@ -539,7 +539,7 @@ print(x.mean(), x.std())                 # 约 2.00、0.48：噪声被搬成了�
 <details class="code-explain" markdown="1">
 <summary>逐行代码说明</summary>
 
-- **第 5–9 行**：当 $$x_0 \sim \mathcal{N}(\mu, \sigma^2)$$、$$\epsilon \sim \mathcal{N}(0, 1)$$ 独立时，$$x_t = (1-t)x_0 + t\epsilon$$ 与 $$u = \epsilon - x_0$$ 是二元联合高斯（见[数学基础第 4.2、5.1 节](/deep-learning/math-foundation/#42-方差和协方差)），因此条件期望有精确闭式 $$\mathbb{E}[u \mid x_t = x] = \mathbb{E}[u] + \frac{\operatorname{Cov}(u, x_t)}{\operatorname{Var}(x_t)}(x - \mathbb{E}[x_t])$$，其中 $$\mathbb{E}[u] = -\mu$$、$$\mathbb{E}[x_t] = (1-t)\mu$$。
+- **第 5–9 行**：当 $$x_0 \sim \mathcal{N}(\mu, \sigma^2)$$、$$\epsilon \sim \mathcal{N}(0, 1)$$ 独立时，$$x_t = (1-t)x_0 + t\epsilon$$ 与 $$u = \epsilon - x_0$$ 是二元联合高斯（矩的计算见[数学基础第 4.2 节](/deep-learning/math-foundation/#42-方差和协方差)），因此条件期望有精确闭式（见[数学基础第 5.7 节](/deep-learning/math-foundation/#57-联合高斯的条件分布)的例二） $$\mathbb{E}[u \mid x_t = x] = \mathbb{E}[u] + \frac{\operatorname{Cov}(u, x_t)}{\operatorname{Var}(x_t)}(x - \mathbb{E}[x_t])$$，其中 $$\mathbb{E}[u] = -\mu$$、$$\mathbb{E}[x_t] = (1-t)\mu$$。
 - **第 11–16 行**：从 $$t=1$$ 的标准高斯出发，用步长 $$\Delta t = -1/N$$ 倒推回 $$t=0$$，10 万个样本的均值和标准差精准收敛到目标分布 $$\mathcal{N}(2, 0.5^2)$$。
 
 </details>

@@ -1,6 +1,6 @@
 ---
 date: 2026-11-30 01:27:00 -0800
-updated: 2026-12-07 16:15:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [3D, Math]
 keywords: >-
   3D geometry, coordinate frame, right-handed, rigid transform, SE(3), SO(3), homogeneous coordinates, rotation matrix, orthogonal matrix, Euler angles, yaw pitch roll, intrinsic, extrinsic, gimbal lock, axis-angle, rotation vector, Rodrigues formula, exponential map, logarithm map, Lie algebra so(3), skew-symmetric matrix, quaternion, Hamilton product, unit quaternion, double cover, slerp, 6D rotation representation, Gram-Schmidt, SVD orthogonalization, continuity of rotation representations, pinhole camera, intrinsics, extrinsics, focal length, field of view, principal point, projection, camera-to-world, world-to-camera, OpenCV, OpenGL, Blender, COLMAP, camera rays, NeRF, 3D Gaussian Splatting, PyTorch.
@@ -181,7 +181,7 @@ $$
 **点和方向的区别。** 齐次坐标的第四个分量为 1 表示**点**，为 0 表示**方向**（向量）。方向 $$(d, 0)^\top$$ 乘以 $$T$$ 得到 $$(Rd, 0)^\top$$：方向只受旋转影响，不受平移影响。这符合直觉：把一支箭平移一下，它指的方向不变。[第 6.4 节](#64-从像素到射线)生成射线时，射线的起点要做完整的变换，射线的方向只做旋转，正是这个原因。
 
 <details class="callout" markdown="1">
-<summary>直觉与推导：为什么齐次坐标能把“旋转 + 平移”和“透视除法”统一写成矩阵乘法？</summary>
+<summary>推导与直觉：为什么齐次坐标能把“旋转 + 平移”和“透视除法”统一写成矩阵乘法？</summary>
 
 在三维欧氏空间 $$\mathbb{R}^3$$ 里，**平移 $$x \mapsto x + t$$ 不是线性变换**（它不把原点映射到原点），因此不存在 $$3\times 3$$ 矩阵 $$A$$ 使得 $$Ax = x + t$$。齐次坐标做了两件事：
 

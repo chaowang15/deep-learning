@@ -1,14 +1,14 @@
 ---
 date: 2026-11-26 19:47:00 -0800
-updated: 2026-12-07 14:45:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Diffusion, LDM, CLIP, Transformer, Stable Diffusion]
 keywords: >-
-  Stable Diffusion 1.x, latent diffusion, CLIP tokenizer, CLIP text encoder, VAE, scaling factor, U-Net, cross-attention, TimeResBlock, DownBlock, UpBlock, scheduler, classifier-free guidance, training, inference, PyTorch.
+  Stable Diffusion 1.x, latent diffusion, CLIP tokenizer, CLIP text encoder, VAE, scaling factor, U-Net, cross-attention, TimeResBlock, DownBlock, UpBlock, scheduler, classifier-free guidance, training, inference, negative prompt, img2img, SDEdit, inpainting, textual inversion, SD 2.x, SDXL, SD3, T5, PyTorch.
 summary: >-
-  按数据流拆开经典 Stable Diffusion 1.x 的每个模块：Tokenizer + CLIP 文本编码、VAE 与 scaling factor、噪声调度与 scheduler、带时间编码和 cross-attention 的 U-Net（ResBlock、Down/Mid/UpBlock、完整网络），以及训练一步和带 CFG 的推理全流程。每个模块给出 tensor shape、可运行的 PyTorch 代码和易错点，并配有手绘的模块流程图。
+  按数据流拆开经典 Stable Diffusion 1.x 的每个模块：Tokenizer + CLIP 文本编码、VAE 与 scaling factor、噪声调度与 scheduler、带时间编码和 cross-attention 的 U-Net（ResBlock、Down/Mid/UpBlock、完整网络），以及训练一步和带 CFG 的推理全流程；再讲负向提示、图生图、局部重绘、Textual Inversion 这些常用推理操作，和 SD 2.x、SDXL、SD3（含 T5 文本编码器）各改了什么。每个模块给出 tensor shape、可运行的 PyTorch 代码和易错点，并配有手绘的模块流程图。
 layout: note
 title: "Stable Diffusion 拆解：从 prompt 到图像的每个模块"
-description: "Classic Stable Diffusion 1.x module by module: CLIP text encoding, VAE latents, scheduler, the conditional U-Net with cross-attention, training, and CFG inference, with shapes, code and diagrams."
+description: "Classic Stable Diffusion 1.x module by module: CLIP text encoding, VAE latents, scheduler, the conditional U-Net with cross-attention, training, CFG inference, common operations (negative prompt, img2img, inpainting, textual inversion) and what SD 2.x, SDXL and SD3 changed, with shapes, code and diagrams."
 ---
 
 <style>
@@ -34,11 +34,11 @@ description: "Classic Stable Diffusion 1.x module by module: CLIP text encoding,
 - **cross-attention**：在 U-Net 里让图像特征去“读”这串文本向量；
 - **CFG**（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）：推理时用 classifier-free guidance 加强文本的作用。
 
-这一篇按数据流把这些模块逐个拆开，目标是**看懂一个 prompt 是怎么一步步变成一张图的，每一步的 tensor 是什么 shape，以及每个模块的核心代码怎么写**。以经典的 **Stable Diffusion 1.x（1.4 / 1.5）** 为准，生成 $$512 \times 512$$ 的图；SD 2.x、SDXL、SD3 的改动在相应位置简单提一下。
+这一篇按数据流把这些模块逐个拆开，目标是**看懂一个 prompt 是怎么一步步变成一张图的，每一步的 tensor 是什么 shape，以及每个模块的核心代码怎么写**。以经典的 **Stable Diffusion 1.x（1.4 / 1.5）** 为准，生成 $$512 \times 512$$ 的图；负向提示、图生图、局部重绘这些常用操作放在第 10 节，SD 2.x、SDXL、SD3 的改动集中在第 11 节。
 
 ## 参考资料
 
-本文主要参考 Latent Diffusion 论文 [1]（SD 就是它在大规模图文数据上的版本）和官方仓库 [2]；直观的图解推荐 [5]。正文中用 [n] 标注具体出处。
+本文主要参考 Latent Diffusion 论文 [1]（SD 就是它在大规模图文数据上的版本）和官方仓库 [2]；直观的图解推荐 [5]。第 10 节的推理操作参考 [7]–[9]，第 11 节的后续版本参考 [10]–[13]。正文中用 [n] 标注具体出处。
 
 - <a id="ref-1"></a>**[1] 主论文**：Rombach et al. *High-Resolution Image Synthesis with Latent Diffusion Models*. CVPR 2022. [arxiv.org/abs/2112.10752](https://arxiv.org/abs/2112.10752)。VAE latent、cross-attention 条件和整体结构都来自这篇，详见 [LDM 篇](/deep-learning/latent-diffusion/)。
 - <a id="ref-2"></a>**[2] 官方仓库**：CompVis/stable-diffusion [github.com/CompVis/stable-diffusion](https://github.com/CompVis/stable-diffusion)。SD 1.x 的原始代码和配置（`v1-inference.yaml` 里有 U-Net 的全部超参数）。
@@ -46,6 +46,13 @@ description: "Classic Stable Diffusion 1.x module by module: CLIP text encoding,
 - <a id="ref-4"></a>**[4] CLIP**：Radford et al. *Learning Transferable Visual Models From Natural Language Supervision*. ICML 2021. [arxiv.org/abs/2103.00020](https://arxiv.org/abs/2103.00020)。[第 3 节](#3-文本编码tokenizer--clip)的文本编码器。
 - <a id="ref-5"></a>**[5] 图解博客（适合最先看）**：Jay Alammar. *The Illustrated Stable Diffusion*. [jalammar.github.io/illustrated-stable-diffusion/](https://jalammar.github.io/illustrated-stable-diffusion/)。把数据流画得很清楚，适合先看一遍建立整体印象。
 - <a id="ref-6"></a>**[6] CFG**：Ho, Salimans. *Classifier-Free Diffusion Guidance*. 2022. [arxiv.org/abs/2207.12598](https://arxiv.org/abs/2207.12598)。[第 9 节](#9-推理全流程与-cfg)推理时的引导。
+- <a id="ref-7"></a>**[7] SDEdit**：Meng et al. *SDEdit: Guided Image Synthesis and Editing with Stochastic Differential Equations*. ICLR 2022. [arxiv.org/abs/2108.01073](https://arxiv.org/abs/2108.01073)。[第 10.2 节](#102-图生图img2img)图生图“加噪到中间一步再去噪”的做法，以及真实感和忠实度的权衡。
+- <a id="ref-8"></a>**[8] RePaint**：Lugmayr et al. *RePaint: Inpainting using Denoising Diffusion Probabilistic Models*. CVPR 2022. [arxiv.org/abs/2201.09865](https://arxiv.org/abs/2201.09865)。[第 10.3 节](#103-局部重绘inpainting)免训练局部重绘的每步混合和重采样。
+- <a id="ref-9"></a>**[9] Textual Inversion**：Gal et al. *An Image is Worth One Word: Personalizing Text-to-Image Generation using Textual Inversion*. ICLR 2023. [arxiv.org/abs/2208.01618](https://arxiv.org/abs/2208.01618)。[第 10.4 节](#104-textual-inversion只学一个新词)只学一个新词向量的定制方法。
+- <a id="ref-10"></a>**[10] SDXL**：Podell et al. *SDXL: Improving Latent Diffusion Models for High-Resolution Image Synthesis*. ICLR 2024. [arxiv.org/abs/2307.01952](https://arxiv.org/abs/2307.01952)。[第 11.2 节](#112-sdxl更大的-u-net-与尺寸条件)的 U-Net 结构、双文本编码器、尺寸和裁剪条件、refiner。
+- <a id="ref-11"></a>**[11] SD3**：Esser et al. *Scaling Rectified Flow Transformers for High-Resolution Image Synthesis*. ICML 2024. [arxiv.org/abs/2403.03206](https://arxiv.org/abs/2403.03206)。[第 11.3 节](#113-sd3-与-t5-文本编码器)的 MM-DiT、三个文本编码器和去掉 T5 的消融。
+- <a id="ref-12"></a>**[12] Imagen**：Saharia et al. *Photorealistic Text-to-Image Diffusion Models with Deep Language Understanding*. NeurIPS 2022. [arxiv.org/abs/2205.11487](https://arxiv.org/abs/2205.11487)。[第 11.3 节](#113-sd3-与-t5-文本编码器)“加大文本编码器比加大 U-Net 更有效”的结论。
+- <a id="ref-13"></a>**[13] T5**：Raffel et al. *Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer*. JMLR 2020. [arxiv.org/abs/1910.10683](https://arxiv.org/abs/1910.10683)。[第 11.3 节](#113-sd3-与-t5-文本编码器) T5 的结构和 span corruption 预训练。
 
 ## 0. 全文路线
 
@@ -60,7 +67,9 @@ description: "Classic Stable Diffusion 1.x module by module: CLIP text encoding,
 | 7 | 精确的 SD 1.5 U-Net | Spatial Transformer、每个 block 2～3 层、12 条 skip，参数量和官方一致 |
 | 8 | 训练一步 | 编码 → 加噪 → 预测噪声 → MSE，10% 置空描述 |
 | 9 | 推理全流程与 CFG | 编码一次 prompt，循环 U-Net + scheduler，最后解码一次；用 Diffusers 直接跑；手算一遍；代码检查 |
-| 10–12 | 总结、自检、要点回顾 | |
+| 10 | 常用的推理操作 | 负向提示替换 CFG 的无条件分支；图生图由 strength 决定起点和步数；局部重绘的每步混合和 9 通道 U-Net；Textual Inversion 只学一个词向量 |
+| 11 | 之后的版本 | SD 2.x 换 OpenCLIP 和 $$v$$-prediction；SDXL 的大 U-Net、双文本编码器和尺寸条件；SD3 的 MM-DiT、Rectified Flow、16 通道 VAE 和 T5；四代对照 |
+| 12–14 | 总结、自检、要点回顾 | |
 
 [第 6 节](#6-u-net带时间和文本条件的去噪网络)的 U-Net 是一个缩小版的教学实现（纯 PyTorch，可以直接跑），保留了 SD 的接口和信息流；[第 7 节](#7-精确的-sd-15-u-net逐模块实现)再把每个模块换成 SD 1.5 的真实结构，拼出参数量和官方完全相同的 U-Net；[第 8 节](#8-训练一步)、[第 9 节](#9-推理全流程与-cfg)的端到端代码直接用 Diffusers 的官方组件，输入输出约定和前面完全一致。
 
@@ -153,7 +162,7 @@ $$
 
 ### 1.3 本文怎样展开
 
-整个系统里只有 U-Net 在训练，所以后文先把冻结的部分讲清楚：文本编码（[第 3 节](#3-文本编码tokenizer--clip)）、VAE（[第 4 节](#4-vae在-latent-空间里做扩散)）、scheduler（[第 5 节](#5-噪声调度与-scheduler)）；再用大篇幅实现 U-Net，先是缩小的教学版（[第 6 节](#6-u-net带时间和文本条件的去噪网络)），再是和官方一致的 SD 1.5 版（[第 7 节](#7-精确的-sd-15-u-net逐模块实现)）；最后把它们接成训练一步（[第 8 节](#8-训练一步)）和推理加 CFG（[第 9 节](#9-推理全流程与-cfg)）。读完你应该能说清：一个 prompt 经过哪些模块变成图、每一步的 tensor 是什么 shape，以及每个模块的核心代码怎么写。
+整个系统里只有 U-Net 在训练，所以后文先把冻结的部分讲清楚：文本编码（[第 3 节](#3-文本编码tokenizer--clip)）、VAE（[第 4 节](#4-vae在-latent-空间里做扩散)）、scheduler（[第 5 节](#5-噪声调度与-scheduler)）；再用大篇幅实现 U-Net，先是缩小的教学版（[第 6 节](#6-u-net带时间和文本条件的去噪网络)），再是和官方一致的 SD 1.5 版（[第 7 节](#7-精确的-sd-15-u-net逐模块实现)）；然后把它们接成训练一步（[第 8 节](#8-训练一步)）和推理加 CFG（[第 9 节](#9-推理全流程与-cfg)）；在这个推理循环上改一两处，就得到负向提示、图生图、局部重绘和 Textual Inversion（[第 10 节](#10-常用的推理操作)）；最后看 SD 2.x、SDXL、SD3 在这套结构上各改了什么（[第 11 节](#11-之后的版本sd-2xsdxl-与-sd3)）。读完你应该能说清：一个 prompt 经过哪些模块变成图、每一步的 tensor 是什么 shape、每个模块的核心代码怎么写，以及日常的推理操作和后续版本分别动了哪个模块。
 
 ## 2. 符号约定
 
@@ -317,7 +326,7 @@ def decode_latents(latents, vae):
 |---|---|---|
 | 训练扩散模型 | 用（或事先把 latent 算好缓存），冻结 | 不用 |
 | 文生图推理 | **不用**，直接从随机 latent 开始 | 最后用一次 |
-| 图生图、局部重绘 | 用来编码输入图 | 最后用一次 |
+| 图生图、局部重绘（[第 10.2](#102-图生图img2img)、[10.3 节](#103-局部重绘inpainting)） | 用来编码输入图 | 最后用一次 |
 
 > **易错点**
 >
@@ -1587,7 +1596,576 @@ betas = torch.linspace(0.00085 ** 0.5, 0.012 ** 0.5, 1000, dtype=torch.float64) 
 assert abs(torch.cumprod(1 - betas, 0)[-1].sqrt().item() - 0.068) < 1e-3
 ```
 
-## 10. 总结
+## 10. 常用的推理操作
+
+[第 9 节](#9-推理全流程与-cfg)的 `generate_images` 只做一件事：从纯噪声出发，按一个 prompt 生成一张图。日常使用里还有几种同样常用的操作。它们都不改 SD 的数学，大多也不改网络，只是在第 9 节的循环上动一两处：
+
+| 操作 | 改了循环的哪里 | 要不要训练 |
+|---|---|---|
+| 负向提示 | CFG 的无条件分支换成负向 prompt 的编码 | 不要 |
+| 图生图 | 起点不是纯噪声，而是把输入图加噪到中间某一步 | 不要 |
+| 局部重绘 | 每步把洞外的区域换回原图；或者换一个多吃 5 个输入通道的 U-Net | 免训练版不要；专用模型要微调 |
+| Textual Inversion | 词表里多一个新词，只学它的向量 | 只训练这一个向量 |
+
+需要额外训练一个模块的方法（空间控制、图像提示、低秩微调）各有专门的文章：[ControlNet](/deep-learning/controlnet/)、[T2I-Adapter](/deep-learning/t2i-adapter/)、[IP-Adapter](/deep-learning/ip-adapter/)、[LoRA](/deep-learning/lora/)，这里不再展开。
+
+### 10.1 负向提示（negative prompt）
+
+**是什么。** [式 (6)](#eq-6) 里 CFG 的第一项本来是“无条件”预测，也就是空串的编码 $$c_\varnothing$$。负向提示就是把这个空串换成一句**不想要**的描述，例如 “blurry, low quality, watermark”：
+
+<span id="eq-7"></span>
+
+$$
+\hat\epsilon = \epsilon_{\text{neg}} + w\,(\epsilon_c - \epsilon_{\text{neg}}),\qquad
+\epsilon_{\text{neg}} = \epsilon_\theta(z_t, t, c_{\text{neg}}),\quad \epsilon_c = \epsilon_\theta(z_t, t, c)
+\tag{7}
+$$
+
+其中 $$c_{\text{neg}}$$ 是负向 prompt 经 CLIP 编码后的 `[B, 77, 768]`，$$c$$ 是正向 prompt 的编码，$$w$$ 是 CFG 强度。它不来自某篇论文，而是社区（Stable Diffusion WebUI 等）在 CFG 的接口上发现的用法，没有额外的模型或训练：[9.1 节](#91-cfg-的两个辅助函数)的 `encode_cfg_prompts(prompts, negative_prompts, ...)` 本来就把负向 prompt 放在无条件分支的位置，只是默认值是空串。
+
+**为什么有效。** 和普通的 CFG（无条件分支是空串，记 $$\epsilon_u = \epsilon_\theta(z_t, t, c_\varnothing)$$，结果记 $$\hat\epsilon_u = \epsilon_u + w(\epsilon_c - \epsilon_u)$$）相减，正向那一项抵消：
+
+<span id="eq-8"></span>
+
+$$
+\hat\epsilon - \hat\epsilon_u = (1-w)\,\epsilon_{\text{neg}} - (1-w)\,\epsilon_u = -(w-1)\,\big(\epsilon_{\text{neg}} - \epsilon_u\big)
+\tag{8}
+$$
+
+$$\epsilon_{\text{neg}} - \epsilon_u$$ 是“写上负向描述、相对于什么都不写，预测会往哪边偏”，也就是这个描述带来的方向。式 (8) 说的是：$$w > 1$$ 时，负向提示在普通 CFG 的结果上，再沿这个方向的**反方向**推 $$w - 1$$ 倍（$$w = 7.5$$ 时是 6.5 倍）。换成 9.1 节的分布语言，隐式分布从 $$p(z_t \mid c)^w\,p(z_t)^{1-w}$$ 变成
+
+$$
+p(z_t \mid c)^w\, p(z_t \mid c_{\text{neg}})^{1-w} = \frac{p(z_t \mid c)^w}{p(z_t \mid c_{\text{neg}})^{w-1}}
+$$
+
+在“很像负向描述”的区域，分母大，概率被压低。
+
+下面用 [9.5 节](#95-代码检查)的 `FakeUNet`（输出等于 latent 加上文本条件的均值）验证这两个式子；换掉负向 prompt 只需要换 `cfg_embeddings` 的前一半，CFG 的函数一行不改：
+
+```python
+# 沿用 9.1 节的 predict_noise_with_cfg 和 9.5 节的 FakeUNet、IdentityScheduler
+torch.manual_seed(0)
+fake_clip = {"": 0.0, "a cat": 1.0, "blurry": -0.5}       # 假的文本编码：每个 prompt 对应一个常数
+enc = lambda p: torch.full((1, 77, 768), fake_clip[p])      # [1, 77, 768]
+latents = torch.randn(1, 4, 8, 8)
+unet, sched, w = FakeUNet(), IdentityScheduler(), 7.5
+
+eps_u = unet(latents, 0, enc("")).sample                     # 空串：普通 CFG 的无条件分支
+eps_c = unet(latents, 0, enc("a cat")).sample                # 正向
+eps_n = unet(latents, 0, enc("blurry")).sample               # 负向
+
+cfg_empty = predict_noise_with_cfg(latents, 0, torch.cat([enc(""), enc("a cat")]), unet, sched, w)
+cfg_neg = predict_noise_with_cfg(latents, 0, torch.cat([enc("blurry"), enc("a cat")]), unet, sched, w)
+assert torch.allclose(cfg_neg, eps_n + w * (eps_c - eps_n))                 # 式 (7)
+assert torch.allclose(cfg_neg - cfg_empty, -(w - 1) * (eps_n - eps_u))      # 式 (8)
+print(round((cfg_neg - cfg_empty).mean().item(), 3))                        # 3.25
+```
+
+“blurry” 在这个玩具里把预测往 $$-0.5$$ 的方向带，负向提示就往反方向多推 $$6.5 \times 0.5 = 3.25$$。
+
+**常见用法。** 画质类（“blurry, lowres, jpeg artifacts”）、结构类（“deformed, extra fingers”）、排除内容（“text, watermark, frame”）、排除风格（写实图里写 “cartoon, painting”）。Diffusers 里就是 `pipe(..., negative_prompt=...)`（[9.3 节](#93-用-diffusers-直接跑)），也可以传事先编码好的 `negative_prompt_embeds`。
+
+> **注意**
+>
+> 1. **只在 $$w > 1$$ 时起作用。** 式 (8) 里的系数是 $$w - 1$$；Diffusers 在 `guidance_scale <= 1` 时干脆不做 CFG，`negative_prompt` 被直接忽略。
+> 2. **只能推开模型认识的概念。** 负向 prompt 同样经过 CLIP 编码、由同一个 U-Net 解读。模型没学好的概念（例如“多出来的手指”），写进负向 prompt 也没有可靠的方向可推，所以 “bad hands” 的效果很有限。
+> 3. **它是“推离”而不是“删除”。** 改变的是每一步的去噪方向，构图、配色都会跟着变，同一个种子出来的图可能完全不同；负向词写得又多又具体时，无条件分支变成了一个很强的条件，画面容易变得单调、过饱和。
+> 4. **同样受 77 个 token 的限制**（[3.4 节](#34-clip-文本编码器保留全部-77-个向量)易错点 2），很长的负向列表后半部分被截掉；正负两边都写了的词，在差里抵消，等于没写。
+> 5. **负向 prompt 也要有 $$B$$ 份**，和正向 prompt 一一对应；只给一个字符串时 pipeline 会复制成 $$B$$ 份。
+
+### 10.2 图生图（img2img）
+
+**是什么。** 输入一张图 $$x^{\text{init}}$$（草图、照片、上一次生成的结果）和一个 prompt，输出一张“布局像输入、内容按 prompt 改过”的图。做法来自 SDEdit [[7]](#ref-7)，思路是利用前向加噪的一个性质：加噪先盖住细节，再盖住大的结构。只加到中间某一步时，粗略的布局和颜色还在，细节已经被噪声淹没；从这一步开始按 prompt 去噪，模型就会在保留布局的前提下重画细节。
+
+**怎么做。** 和[第 9 节](#9-推理全流程与-cfg)相比只改起点：
+
+1. 用 VAE 编码输入图：$$z_0^{\text{init}} = 0.18215 \cdot E(x^{\text{init}})$$（[式 (1)](#eq-1)）。
+2. 由强度（strength）$$s \in [0, 1]$$ 选一个起始时间步 $$t_{\text{start}} \approx s \cdot T$$，按[式 (2)](#eq-2) 一步加噪：
+
+<span id="eq-9"></span>
+
+$$
+z_{t_{\text{start}}} = \sqrt{\bar\alpha_{t_{\text{start}}}}\,z_0^{\text{init}} + \sqrt{1-\bar\alpha_{t_{\text{start}}}}\,\epsilon,\qquad t_{\text{start}} \approx s \cdot T
+\tag{9}
+$$
+
+3. 从 $$t_{\text{start}}$$ 开始，按 CFG 加 scheduler 走完剩下的步：$$N$$ 步的调度表只走后面约 $$s \cdot N$$ 步。
+4. VAE 解码一次。
+
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 220" role="img" aria-label="图生图的数据流，以及 strength 决定从调度表的哪一步开始">
+  <defs><marker id="ia" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475467"/></marker></defs>
+  <rect x="10" y="20" width="105" height="46" rx="8" fill="#fff" stroke="#475467"/><text x="62" y="40" text-anchor="middle">输入图像</text><text x="62" y="56" text-anchor="middle" class="mono">[B,3,512,512]</text>
+  <rect x="137" y="20" width="105" height="46" rx="8" fill="#f2f4f7" stroke="#98a2b3"/><text x="189" y="40" text-anchor="middle">VAE 编码器</text><text x="189" y="56" text-anchor="middle" class="sm">乘 0.18215</text>
+  <rect x="264" y="20" width="105" height="46" rx="8" fill="#fff7ed" stroke="#f79009"/><text x="316" y="40" text-anchor="middle">加噪到 t_start</text><text x="316" y="56" text-anchor="middle" class="sm">式 (9)</text>
+  <rect x="391" y="20" width="105" height="46" rx="8" fill="#eef4ff" stroke="#2a6fdb" stroke-width="2"/><text x="443" y="40" text-anchor="middle">U-Net + CFG</text><text x="443" y="56" text-anchor="middle" class="sm">只走约 s·N 步</text>
+  <rect x="518" y="20" width="105" height="46" rx="8" fill="#f2f4f7" stroke="#98a2b3"/><text x="570" y="40" text-anchor="middle">VAE 解码器</text><text x="570" y="56" text-anchor="middle" class="sm">除以 0.18215</text>
+  <rect x="645" y="20" width="105" height="46" rx="8" fill="#ecfdf3" stroke="#12b76a"/><text x="697" y="48" text-anchor="middle">输出图像</text>
+  <line x1="115" y1="43" x2="135" y2="43" stroke="#475467" marker-end="url(#ia)"/>
+  <line x1="242" y1="43" x2="262" y2="43" stroke="#475467" marker-end="url(#ia)"/>
+  <line x1="369" y1="43" x2="389" y2="43" stroke="#475467" marker-end="url(#ia)"/>
+  <line x1="496" y1="43" x2="516" y2="43" stroke="#475467" marker-end="url(#ia)"/>
+  <line x1="623" y1="43" x2="643" y2="43" stroke="#475467" marker-end="url(#ia)"/>
+  <text x="188" y="116" text-anchor="middle" class="sm">跳过：前 (1−s)·N 步</text>
+  <text x="508" y="116" text-anchor="middle" class="sm">实际去噪：int(s·N) 步</text>
+  <rect x="60" y="124" width="256" height="22" fill="#eaecf0" stroke="#98a2b3"/>
+  <rect x="316" y="124" width="384" height="22" fill="#eef4ff" stroke="#2a6fdb"/>
+  <line x1="316" y1="118" x2="316" y2="154" stroke="#f79009" stroke-width="2"/>
+  <text x="60" y="170" class="sm">t = 999（纯噪声）</text>
+  <text x="316" y="170" text-anchor="middle" class="sm">t_start ≈ s·T</text>
+  <text x="700" y="170" text-anchor="end" class="sm">t = 0（干净）</text>
+  <text x="380" y="204" text-anchor="middle" class="sm">s 越大，起点越靠左：越贴合 prompt、越不像输入图；s = 1 时仍残留约 7.6% 的输入信号</text>
+</svg>
+<figcaption>图生图（以 strength s = 0.6 为例）：上排是数据流，下排是 N 步调度表，灰色部分被跳过，蓝色部分才真正调用 U-Net。</figcaption>
+</figure>
+
+**strength 是什么。** 它同时决定两件事：起点的噪声有多大（$$\bar\alpha_{t_{\text{start}}}$$），以及实际走几步。Diffusers 的 `StableDiffusionImg2ImgPipeline` 先照常 `set_timesteps(N)`，再用 `get_timesteps` 截掉调度表的前一段。下面是同样的逻辑，调度表用 SD 1.5 的 `DDIMScheduler`（[5.2 节](#52-推理scheduler-决定怎么走下一步)里 50 步时是 `[981, 961, ..., 1]`）：
+
+```python
+import torch
+
+def ddim_timesteps(num_inference_steps, num_train_timesteps=1000, steps_offset=1):
+    """SD 1.5 的 DDIMScheduler（timestep_spacing="leading"）：50 步时是 [981, 961, ..., 1]。"""
+    step_ratio = num_train_timesteps // num_inference_steps
+    return torch.arange(num_inference_steps - 1, -1, -1) * step_ratio + steps_offset
+
+def img2img_timesteps(num_inference_steps, strength):
+    """和 Diffusers 的 StableDiffusionImg2ImgPipeline.get_timesteps 相同（一阶 scheduler）。"""
+    timesteps = ddim_timesteps(num_inference_steps)
+    init_timestep = min(int(num_inference_steps * strength), num_inference_steps)  # 实际走几步
+    t_start = max(num_inference_steps - init_timestep, 0)                         # 跳过几步
+    return timesteps[t_start:]
+
+betas = torch.linspace(0.00085 ** 0.5, 0.012 ** 0.5, 1000, dtype=torch.float64) ** 2
+abar = torch.cumprod(1 - betas, dim=0)
+for s in [0.3, 0.5, 0.75, 1.0]:
+    ts = img2img_timesteps(50, s)
+    print(f"strength={s}: {len(ts)} steps, start t={ts[0].item()}, "
+          f"sqrt(abar)={abar[ts[0]].sqrt().item():.3f}")
+# strength=0.3: 15 steps, start t=281, sqrt(abar)=0.789
+# strength=0.5: 25 steps, start t=481, sqrt(abar)=0.550
+# strength=0.75: 37 steps, start t=721, sqrt(abar)=0.266
+# strength=1.0: 50 steps, start t=981, sqrt(abar)=0.076
+assert len(img2img_timesteps(50, 0.01)) == 0          # strength 太小：一步都不走
+```
+
+最后一列 $$\sqrt{\bar\alpha_{t_{\text{start}}}}$$ 是输入图在起点里还剩多少：$$s = 0.3$$ 时还有 0.79，模型只能改改细节；$$s = 0.75$$ 时只剩 0.27，大的结构也能改；$$s = 1$$ 也不是纯噪声，因为 SD 1.x 的调度终点本来就残留信号（[5.2 节](#52-推理scheduler-决定怎么走下一步)易错点 3），而且 50 步的第一个时间步是 981 而不是 999。
+
+**真实感和忠实度的权衡。** $$s$$ 越大，起点越接近纯噪声，结果越像模型自己生成的“真实”图、越贴合 prompt，但和输入越不像；$$s$$ 越小越忠实于输入，可是输入里不真实的部分（例如一张粗糙的涂鸦）也会被保留下来。SDEdit 论文把这叫做 realism–faithfulness trade-off，在它的实验里起点取在 $$0.3 T$$ 到 $$0.6 T$$ 之间比较平衡 [[7]](#ref-7)；Diffusers 的默认值是 `strength=0.8`。
+
+把 [9.2 节](#92-完整的生成函数)的 `generate_images` 改成图生图，只需要换掉起点（需要预训练权重，不能离线运行）：
+
+```python
+@torch.no_grad()
+def img2img(images, prompts, tokenizer, text_encoder, vae, unet, scheduler, device,
+            strength=0.6, negative_prompts=None, num_inference_steps=50,
+            guidance_scale=7.5, seed=0):
+    B = len(prompts)
+    negative_prompts = negative_prompts or [""] * B
+    cfg_embeddings = encode_cfg_prompts(prompts, negative_prompts, tokenizer, text_encoder,
+                                        device)                             # [2B, 77, 768]
+
+    # 1. 起点：输入图的 latent，而不是随机噪声
+    z0 = encode_images(images, vae, sample_posterior=False)                # [B, 4, h, w]
+
+    # 2. 由 strength 决定从调度表的第几个时间步开始（同 get_timesteps）
+    scheduler.set_timesteps(num_inference_steps, device=device)
+    init_steps = min(int(num_inference_steps * strength), num_inference_steps)
+    t_start = num_inference_steps - init_steps
+    timesteps = scheduler.timesteps[t_start * scheduler.order:]
+    if hasattr(scheduler, "set_begin_index"):
+        scheduler.set_begin_index(t_start * scheduler.order)   # Euler 类按下标取 σ，要告诉它起点
+
+    # 3. 一步加噪到第一个时间步，式 (9)；不再乘 init_noise_sigma
+    generator = torch.Generator(device).manual_seed(seed)
+    noise = torch.randn(z0.shape, generator=generator, device=device, dtype=z0.dtype)
+    latents = scheduler.add_noise(z0, noise, timesteps[:1].repeat(B))
+
+    # 4. 之后和 generate_images 完全一样
+    for t in timesteps:
+        eps = predict_noise_with_cfg(latents, t, cfg_embeddings, unet, scheduler,
+                                     guidance_scale)
+        latents = scheduler.step(eps, t, latents).prev_sample
+    return decode_latents(latents, vae)
+```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 7–8 行（文本编码）**：和文生图一样，正向、负向 prompt 只编码一次。
+- **第 11 行（编码输入图）**：用 `mode()`（均值）得到确定的 $$z_0^{\text{init}}$$，已乘 scaling factor；Diffusers 默认用 `sample()`，两者差别很小（[4.2 节](#42-scaling-factor)易错点 2）。
+- **第 14–19 行（截断调度表）**：`int(N · strength)` 是实际要走的步数，跳过调度表前面 `t_start` 个时间步。`scheduler.order` 是多步法每个时间步占的条目数（DDIM、Euler 是 1）；Euler 类 scheduler 内部按下标找对应的 $$\sigma$$，所以要 `set_begin_index`。
+- **第 22–24 行（加噪起点）**：`add_noise` 按式 (9) 把 $$z_0^{\text{init}}$$ 直接加噪到第一个保留的时间步。它已经按那一步的噪声尺度加好，所以不乘 `init_noise_sigma`。
+- **第 27–31 行（去噪和解码）**：循环和 9.2 节一字不差，只是少走了前面几步。
+
+</details>
+
+用 Diffusers（需要下载权重，建议在 GPU 上运行）：
+
+```python
+import torch
+from diffusers import StableDiffusionImg2ImgPipeline
+from diffusers.utils import load_image
+
+pipe = StableDiffusionImg2ImgPipeline.from_pretrained(
+    "stable-diffusion-v1-5/stable-diffusion-v1-5",
+    torch_dtype=torch.float16, use_safetensors=True,
+).to("cuda")
+# 已经加载了文生图 pipeline 时，可以共用组件：StableDiffusionImg2ImgPipeline(**txt2img_pipe.components)
+
+init_image = load_image("sketch.png").convert("RGB").resize((512, 512))   # 本地路径或 URL
+image = pipe(
+    prompt="a fantasy landscape with a castle, matte painting, highly detailed",
+    image=init_image,
+    strength=0.6,               # 加噪到约 0.6 T，50 步里实际只走 int(50 × 0.6) = 30 步
+    num_inference_steps=50,
+    guidance_scale=7.5,
+    generator=torch.Generator("cpu").manual_seed(0),
+).images[0]
+image.save("castle.png")
+```
+
+> **易错点**
+>
+> 1. **`num_inference_steps` 不是实际步数。** 图生图实际调用 U-Net `int(num_inference_steps × strength)` 次；strength 太小时一步都不走，Diffusers 会直接报错。
+> 2. **strength 不是“改动像素的比例”。** 它是噪声水平和步数的比例；由于调度表不是线性的，strength 0.5 时输入的信号系数是 0.55，不是 0.5。
+> 3. **strength = 1 也不完全等于文生图。** 起点仍残留约 7.6% 的输入信号，输入图的平均颜色和大致明暗会透过来。
+> 4. **输入图的尺寸要是 8 的倍数**，并且尽量接近训练分辨率；分辨率的约束和文生图相同（[9.3 节](#93-用-diffusers-直接跑)）。
+
+### 10.3 局部重绘（inpainting）
+
+**是什么。** 输入一张图 $$x$$、一张同样大小的掩码 $$m$$ 和一个 prompt：$$m = 1$$ 的区域（“洞”）按 prompt 重画，$$m = 0$$ 的区域保持不变。有两种做法：一种不训练，直接用原来的 U-Net，每步把洞外换回原图；另一种专门微调一个能“看见”原图和掩码的 U-Net。
+
+**(a) 免训练：每步混合。** 洞外的内容是已知的，它在任意时间步的带噪版本都可以直接按式 (2) 算出来。于是每走一步，就把洞外替换成原图加噪到同一步的结果，只让模型负责洞里：
+
+<span id="eq-10"></span>
+
+$$
+z_{t'} \leftarrow m \odot z_{t'}^{\text{gen}} + (1 - m) \odot z_{t'}^{\text{known}},\qquad
+z_{t'}^{\text{known}} = \sqrt{\bar\alpha_{t'}}\,z_0^{\text{known}} + \sqrt{1-\bar\alpha_{t'}}\,\epsilon
+\tag{10}
+$$
+
+其中 $$z_{t'}^{\text{gen}}$$ 是 `scheduler.step` 刚给出的下一个 latent，$$t'$$ 是下一个时间步，$$z_0^{\text{known}}$$ 是原图的 latent，$$\odot$$ 是逐元素相乘；$$m$$ 先缩小到 latent 的 $$64 \times 64$$，在 4 个通道上广播。最后一步（$$t' = 0$$）直接和干净的 $$z_0^{\text{known}}$$ 混合。这个想法在 RePaint [[8]](#ref-8) 里系统地用在无条件 DDPM 上。它的问题是**拼接痕迹**：洞里的内容在每一步只能通过带噪的洞外区域间接“看到”上下文，生成的部分和已知部分常常在颜色、光照、纹理上对不上。RePaint 的补救是重采样：走到 $$t-1$$ 之后再加噪回 $$t$$、重新去噪，反复几次，让洞里的内容有更多机会和边界协调，代价是步数成倍增加。在 SD 里还有两个额外的问题：掩码在 latent 里只有 1/8 的分辨率，边界只能落在 $$8 \times 8$$ 像素的格子上；VAE 解码也会轻微改变洞外的像素，所以很多工具在解码后再把洞外的原始像素贴回去。
+
+一步混合的 shape（纯 PyTorch，可以直接运行）：
+
+```python
+import torch
+import torch.nn.functional as F
+
+torch.manual_seed(0)
+betas = torch.linspace(0.00085 ** 0.5, 0.012 ** 0.5, 1000) ** 2
+abar = torch.cumprod(1 - betas, dim=0)
+
+mask_img = torch.zeros(1, 1, 512, 512)
+mask_img[..., 128:384, 192:448] = 1.0                      # 1 = 要重画的区域
+mask = F.interpolate(mask_img, size=(64, 64))              # 最近邻缩到 latent 大小，[1, 1, 64, 64]
+z0_known = torch.randn(1, 4, 64, 64)                       # 原图的 latent（已乘 scaling factor）
+noise = torch.randn(1, 4, 64, 64)                          # 整个循环共用一份噪声
+
+t_next = 721
+z_gen = torch.randn(1, 4, 64, 64)                          # 假装是 scheduler.step 刚给出的 z_{t'}
+a = abar[t_next]
+z_known = a.sqrt() * z0_known + (1 - a).sqrt() * noise     # 原图加噪到同一步，式 (2)
+z_blend = mask * z_gen + (1 - mask) * z_known              # 式 (10)，mask 在 4 个通道上广播
+assert z_blend.shape == (1, 4, 64, 64)
+assert torch.equal(z_blend[..., 0, 0], z_known[..., 0, 0])       # 洞外：原图加噪
+assert torch.equal(z_blend[..., 32, 40], z_gen[..., 32, 40])     # 洞内：模型生成
+print(tuple(mask.shape), mask.mean().item())               # (1, 1, 64, 64) 0.25
+```
+
+放进 [9.2 节](#92-完整的生成函数)的循环时，这几行接在 `scheduler.step` 之后，`t_next` 换成调度表里的下一个时间步。
+
+**(b) 专用的 inpainting U-Net。** 让 U-Net 在每一步都直接看到干净的原图和掩码。做法是把 `conv_in` 的输入从 4 个通道扩成 9 个，在通道维上拼三样东西：
+
+<span id="eq-11"></span>
+
+$$
+\text{input} = \big[\, z_t\ (4)\ \big\Vert\ m_{\downarrow}\ (1)\ \big\Vert\ z^{\text{masked}}\ (4) \,\big] \in \mathbb{R}^{B \times 9 \times 64 \times 64},\qquad
+z^{\text{masked}} = 0.18215 \cdot E\big(x \odot (1 - m)\big)
+\tag{11}
+$$
+
+其中 $$\Vert$$ 表示沿通道拼接，$$m_{\downarrow}$$ 是缩小到 $$64 \times 64$$ 的掩码，$$z^{\text{masked}}$$ 是把洞挖掉（洞里填 0，在 $$[-1, 1]$$ 的范围里是灰色）之后的原图经 VAE 编码的 latent。拼接顺序按 Diffusers 的约定，是带噪 latent、掩码、挖洞图的 latent。U-Net 的其余部分不变，`conv_in` 之后一切照旧。
+
+SD 1.5 的官方 inpainting 模型就是这样从普通 SD 权重继续微调出来的：新加的 5 个输入通道的权重初始化为 0，在随机生成的掩码上训练（模型卡说明其中 25% 的样本把整张图都遮住，让它也保留文生图的能力）。零初始化保证微调开始时，网络的输出和原模型完全一样，这和 [ControlNet 篇第 4.3 节](/deep-learning/controlnet/#43-为什么要零初始化)的理由相同：
+
+```python
+import torch.nn as nn                                      # 接着上一段代码（z_gen、mask、z0_known）
+
+conv4 = nn.Conv2d(4, 320, 3, padding=1)                    # 原 U-Net 的 conv_in
+conv9 = nn.Conv2d(9, 320, 3, padding=1)                    # inpainting U-Net 的 conv_in
+with torch.no_grad():
+    conv9.weight.zero_()
+    conv9.weight[:, :4] = conv4.weight                     # 带噪 latent 的 4 个通道沿用原权重
+    conv9.bias.copy_(conv4.bias)
+masked_image_latents = z0_known * (1 - mask)               # 示意；真实做法是先挖洞再过 VAE 编码器
+x9 = torch.cat([z_gen, mask, masked_image_latents], dim=1)   # Diffusers 的顺序：4 + 1 + 4
+assert x9.shape == (1, 9, 64, 64)
+assert torch.allclose(conv9(x9), conv4(z_gen), atol=1e-6)    # 初始化时和原 U-Net 完全一样
+print(tuple(conv4.weight.shape), "->", tuple(conv9.weight.shape))
+# (320, 4, 3, 3) -> (320, 9, 3, 3)
+```
+
+**Diffusers 用哪一种。** `StableDiffusionInpaintPipeline` 看 `unet.config.in_channels`：是 9（例如 `stable-diffusion-v1-5/stable-diffusion-inpainting` 这类专用权重）就走 (b)，每步把式 (11) 的 9 个通道拼起来喂给 U-Net，不做混合；是 4（普通的文生图权重）就走 (a)，每步按式 (10) 混合。专用模型能看到完整的上下文，拼接痕迹明显更少，所以能用专用权重时优先用它。下面的代码需要下载权重、建议在 GPU 上运行：
+
+```python
+import torch
+from diffusers import StableDiffusionInpaintPipeline
+from diffusers.utils import load_image
+
+pipe = StableDiffusionInpaintPipeline.from_pretrained(
+    "stable-diffusion-v1-5/stable-diffusion-inpainting", torch_dtype=torch.float16,
+).to("cuda")
+print(pipe.unet.config.in_channels)                         # 9：走专用模型的路径
+
+init_image = load_image("bench.png").convert("RGB").resize((512, 512))
+mask_image = load_image("bench_mask.png").convert("L").resize((512, 512))   # 白色（1）= 重画
+image = pipe(
+    prompt="a white cat sitting on a park bench",
+    image=init_image,
+    mask_image=mask_image,
+    num_inference_steps=50,
+    guidance_scale=7.5,
+    generator=torch.Generator("cpu").manual_seed(0),
+).images[0]
+```
+
+> **易错点**
+>
+> 1. **掩码的约定是白色（1）重画、黑色（0）保留**，写反了会把要保留的部分重画掉。
+> 2. **9 个通道的顺序必须和训练时一致。** 掩码和挖洞图的 latent 放反了不会报错，只会生成混乱的结果。
+> 3. **专用模型的权重不能直接换成普通 SD 的权重**（`conv_in` 的 shape 不同）；反过来，普通权重放进 inpainting pipeline 会自动退回混合做法，效果差一些但能用。
+> 4. **洞外的像素并非完全不变。** 它们经过了一次 VAE 编码和解码，细节会轻微变化；需要像素级不变时，解码后再把洞外的原图贴回去。
+
+### 10.4 Textual Inversion：只学一个新词
+
+**是什么。** 给 3～5 张某个物体或某种风格的图，让模型学会画它，而 U-Net、VAE、CLIP 的权重一个都不改。Textual Inversion [[9]](#ref-9) 的做法是在词表里加一个伪词 $$S_*$$（例如 `<cat-toy>`），它在 CLIP 输入层的向量 $$v_* \in \mathbb{R}^{768}$$ 是**唯一**可训练的参数。训练目标就是[式 (5)](#eq-5) 的去噪损失，只是 prompt 换成含 $$S_*$$ 的模板（“a photo of $$S_*$$”“a rendering of $$S_*$$”……）：
+
+<span id="eq-12"></span>
+
+$$
+v_* = \arg\min_{v}\ \mathbb{E}_{x,\,y,\,t,\,\epsilon}\Big[\big\lVert \epsilon - \epsilon_\theta\big(z_t,\ t,\ c_\phi(y;\, v)\big)\big\rVert^2\Big]
+\tag{12}
+$$
+
+其中 $$y$$ 是含 $$S_*$$ 的模板 prompt，$$c_\phi(y; v)$$ 表示用冻结的 CLIP 文本编码器 $$c_\phi$$ 编码 $$y$$，而 $$S_*$$ 那个位置查表得到的向量是 $$v$$；$$z_t$$ 由这几张图的 latent 按式 (2) 加噪得到。$$v_*$$ 通常用一个粗略的类别词（例如 “toy”）的向量初始化。
+
+**为什么能行。** CLIP 的输入向量空间很“宽”：已有的词向量之间还有大量没被用到的位置，经过 12 层 Transformer 之后能表达的组合远多于词表里的词。Textual Inversion 相当于在这个空间里找一个点，让冻结的模型把它解读成“这个物体”，即把图像“反演”成一个词。因为模型完全没变，学到的 $$v_*$$ 可以和任何 prompt 自由组合（“$$S_*$$ on the beach in the style of Monet”），并且能在使用同一个文本编码器的其他 SD 1.x 微调模型上直接用。
+
+下面的玩具验证“梯度只流进新的那一行”：词表和“文本编码器”都冻结，新词的向量单独作为一个 `nn.Parameter` 接在词表后面：
+
+```python
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+torch.manual_seed(0)
+V, d = 1000, 32                                             # 玩具词表大小和宽度（SD 1.x 是 49408 和 768）
+token_embedding = nn.Embedding(V, d).requires_grad_(False)  # 冻结的原词表
+encoder = nn.TransformerEncoderLayer(d, nhead=4, dim_feedforward=64, batch_first=True,
+                                     dropout=0.0).requires_grad_(False)   # 冻结的“文本编码器”
+init_id = 7                                                 # 用一个粗略的类别词初始化
+v_star = nn.Parameter(token_embedding.weight[init_id].clone())   # S* 的向量，唯一可训练的参数
+S_STAR = V                                                  # 新 token 的下标排在原词表之后
+
+def embed(ids):
+    table = torch.cat([token_embedding.weight, v_star[None]], dim=0)   # [V+1, d]
+    return F.embedding(ids, table)
+
+ids = torch.tensor([[1, 2, S_STAR, 3]])                     # “a photo of S* ...”
+target = torch.randn(1, 4, d)                               # 代替去噪损失的玩具目标
+opt = torch.optim.Adam([v_star], lr=5e-2)
+losses = []
+for _ in range(200):
+    loss = F.mse_loss(encoder(embed(ids)), target)
+    opt.zero_grad()
+    loss.backward()
+    opt.step()
+    losses.append(loss.item())
+
+assert token_embedding.weight.grad is None                  # 原词表没有梯度
+assert all(p.grad is None for p in encoder.parameters())    # 编码器没有梯度
+assert v_star.grad is not None and v_star.grad.abs().sum() > 0
+print(f"loss {losses[0]:.3f} -> {losses[-1]:.3f}; trainable params: {v_star.numel()}")
+# loss 2.030 -> 1.300; trainable params: 32
+ids_plain = torch.tensor([[1, 2, 3]])                       # 不含 S* 的 prompt
+assert torch.equal(embed(ids_plain), token_embedding(ids_plain))   # 结果和原模型完全一样
+```
+
+只有一个 768 维向量可调，玩具里的 loss 也降不到 0：表达能力有限正是它的特点。Diffusers 的训练脚本写法不同但效果相同：给 tokenizer 加新 token、把 CLIP 的词表扩一行，整个词表都打开梯度，但每步更新后把旧的行恢复原值。学出来的文件只有几 KB（768 个 fp32 是 3 KB），加载方式是：
+
+```python
+pipe.load_textual_inversion("sd-concepts-library/cat-toy")   # 往 tokenizer 加 "<cat-toy>"，往 CLIP 词表加一行
+image = pipe("a <cat-toy> on a beach, oil painting").images[0]   # 需要预训练权重
+```
+
+**和 DreamBooth、LoRA 比。** 三者都用几张图教模型一个新概念，差别在于改了哪些参数（DreamBooth 和 DreamBooth-LoRA 的做法见 [LoRA 篇第 8.1 节](/deep-learning/lora/#81-dreambooth-的做法)）：
+
+| 方法 | 训练什么 | 文件大小 | 特点 |
+|---|---|---|---|
+| Textual Inversion | 一个（或几个）新词向量 | 几 KB | 模型不变，只能用模型已有的“画法”去拼出新概念，细节还原有限；可以和任何 prompt、其他 LoRA 叠加 |
+| DreamBooth（全量） | 整个 U-Net（可选文本编码器） | GB 级 | 还原度最高；容易过拟合、语言漂移，需要先验保留损失 |
+| DreamBooth-LoRA | U-Net 注意力层里的低秩增量 | 几 MB | 折中，最常用 |
+
+> **注意**
+>
+> 1. **新词只在 prompt 里出现时才起作用。** 不含 $$S_*$$ 的 prompt 生成结果和原模型完全一样（上面最后一个 `assert`）。
+> 2. **向量只对应一种文本编码器。** SD 1.x 上训练的向量（768 维、CLIP ViT-L）不能用在 SD 2.x（1024 维）或 SDXL（两个编码器各要一份）上。
+> 3. **也可以放进负向 prompt。** 社区常把“各种画坏的样子”训练成一个词向量，写在负向 prompt 里（[10.1 节](#101-负向提示negative-prompt)），推离的方向就是它学到的那一类缺陷。
+
+## 11. 之后的版本：SD 2.x、SDXL 与 SD3
+
+SD 1.5 之后的几代模型，改动集中在三处：**更强的文本编码器**、**更大或换掉的去噪网络**、**新的训练目标和 latent 空间**。前两代（SD 2.x、SDXL）仍是本文这套“VAE + U-Net + CLIP + DDPM 式训练”；SD3 把网络、训练目标和 latent 都换了。本节讲每一代改了什么、为什么改；SD3 用到的 MM-DiT（见[DiT 篇第 9 节](/deep-learning/dit/#9-后续发展)，双流和单流的结构见[Vecset 路线第 5.3 节](/deep-learning/3dgen-vecset/#53-mmdit双流和单流)）和 Rectified Flow（见[Flow Matching 篇第 5 节](/deep-learning/flow-matching/#5-rectified-flow直线路径与-reflow)）各有专门的文章，这里只说它们在 SD3 里的位置。
+
+### 11.1 SD 2.x：OpenCLIP 与 v-prediction
+
+1. **文本编码器换成 OpenCLIP ViT-H/14 的文本部分。** OpenCLIP 是在公开的 LAION 数据上复现、并放大了的 CLIP。它的文本编码器宽 1024、24 层，所以 $$c$$ 变成 `[B, 77, 1024]`，U-Net 里 cross-attention 的 K、V 投影输入维度随之从 768 改成 1024。SD 2.x 取的是**倒数第二层**的输出（[3.4 节](#34-clip-文本编码器保留全部-77-个向量)易错点 6）：最后一层直接服务于对比学习里那个句子向量，通常认为倒数第二层保留了更多逐 token 的信息。
+2. **两个主模型：512-base 和 768-v。** `stable-diffusion-2-base` 在 $$512 \times 512$$ 上训练，仍是 $$\epsilon$$-prediction；`stable-diffusion-2`（768-v）从它继续在 $$768 \times 768$$ 上训练，预测目标换成 $$v = \sqrt{\bar\alpha_t}\,\epsilon - \sqrt{1-\bar\alpha_t}\,z_0$$（[5.3 节](#53-不用-diffusers预测目标和手写的一步反向更新)；三种目标的比较见 [DDPM 篇第 11 节](/deep-learning/ddpm-from-scratch/#11-网络到底该预测什么εx-还是-v)）。$$v$$ 在所有噪声水平上的数值尺度都比较平稳，不会像 $$\epsilon$$ 那样在高噪声端把误差放大成 $$\hat z_0$$ 的大误差。用 768-v 模型时 scheduler 的 `prediction_type` 必须是 `v_prediction`（[5.2 节](#52-推理scheduler-决定怎么走下一步)易错点 4）。
+3. **U-Net 结构基本不变**，约 8.7 亿参数；细节上注意力改成固定 `head_dim = 64`（[7.2 节](#72-多头注意力self-和-cross-是同一个类)易错点 1），`proj_in`/`proj_out` 改成线性层（[7.4 节](#74-spatialtransformer在特征图和-token-序列之间转换)易错点 2）。同一代还发布了 inpainting、depth-to-image（多一个深度图输入通道）和 4 倍超分模型。
+
+### 11.2 SDXL：更大的 U-Net 与尺寸条件
+
+SDXL [[10]](#ref-10) 仍是 latent 空间里的 U-Net，但几乎每个部件都放大或改过（以 base 模型为准）：
+
+| | SD 1.5 | SDXL base |
+|---|---|---|
+| U-Net 参数量 | 约 8.6 亿 | 约 26 亿 |
+| 分辨率层级与通道 | 4 级：320、640、1280、1280 | 3 级：320、640、1280 |
+| 每级的 Transformer block 数 | 1、1、1、0（MidBlock 1） | 0、2、10（MidBlock 10） |
+| 文本条件（cross-attention） | CLIP ViT-L，`[B, 77, 768]` | CLIP ViT-L（768）和 OpenCLIP ViT-bigG（1280）的倒数第二层拼接，`[B, 77, 2048]` |
+| 全局条件（加到时间编码上） | 只有时间步 | 时间步 + bigG 的句子向量（1280）+ 6 个尺寸数值 |
+| 原生分辨率 | $$512 \times 512$$ | $$1024 \times 1024$$，多种长宽比 |
+| VAE | KL-f8，scaling factor 0.18215 | 同样的结构重新训练，scaling factor 0.13025 |
+
+**算力放在低分辨率上。** $$1024 \times 1024$$ 的图，latent 是 $$128 \times 128$$。最高分辨率那一级有 16384 个 token，self-attention 的代价是 token 数的平方，所以 SDXL 在这一级干脆不放 Transformer block，把它们集中到 $$32 \times 32$$ 那一级（10 个）；SD 1.5 里不做注意力的 $$8 \times 8$$ 那一级也去掉了。
+
+**两个文本编码器。** 两个编码器各自输出 77 个 token 的向量，按通道拼成 2048 维，供 cross-attention 读取；OpenCLIP ViT-bigG 的句子向量（`pooled`，1280 维）另走一路，作为全局条件加到时间编码上，和 [DiT 篇第 9 节](/deep-learning/dit/#9-后续发展)里“adaLN 注入时间和池化文本向量”是同一个思路。
+
+**尺寸和裁剪条件（micro-conditioning）。** 这是 SDXL 最有意思的改动，解决的是两个数据问题：
+
+- **小图怎么办。** 训练集里很多图的边长小于目标分辨率。丢掉它们会损失大量数据（论文统计，丢掉边长小于 256 的图会丢掉 39% 的数据）；放大后再训练，模型会学到放大带来的模糊。SDXL 把原图尺寸 $$(h_{\text{orig}}, w_{\text{orig}})$$ 作为条件告诉模型，推理时填 $$(1024, 1024)$$，模型就生成“像高分辨率原图”的清晰结果。
+- **裁剪带来的截断。** 训练时随机裁剪会切掉物体的一部分，SD 1.x 生成的图里常见被切掉头顶的人物，就是这样学来的。SDXL 把裁剪的左上角坐标 $$(c_{\text{top}}, c_{\text{left}})$$ 也作为条件，推理时填 $$(0, 0)$$，物体就倾向于完整居中。
+
+后来做多长宽比微调时又加了目标尺寸 $$(h_{\text{tgt}}, w_{\text{tgt}})$$。这 6 个数各自用和时间步一样的正弦编码（[6.2 节](#62-时间步编码)）变成 256 维，和 bigG 的句子向量拼在一起，经一个 MLP 加到时间编码上：
+
+<span id="eq-13"></span>
+
+$$
+e = e_t + \operatorname{MLP}\Big(\big[\,\text{pooled}_{\text{bigG}}\ \Vert\ \operatorname{PE}(h_{\text{orig}}) \Vert \operatorname{PE}(w_{\text{orig}}) \Vert \operatorname{PE}(c_{\text{top}}) \Vert \operatorname{PE}(c_{\text{left}}) \Vert \operatorname{PE}(h_{\text{tgt}}) \Vert \operatorname{PE}(w_{\text{tgt}})\,\big]\Big)
+\tag{13}
+$$
+
+其中 $$e_t$$ 是时间步编码（1280 维），$$\operatorname{PE}$$ 是 256 维的正弦编码，方括号里一共 $$1280 + 6 \times 256 = 2816$$ 维（Diffusers 配置里的 `projection_class_embeddings_input_dim`）。之后 $$e$$ 和 SD 1.5 一样进入每个 ResBlock。
+
+**多长宽比训练。** 先在 256、512 的正方形图上预训练，最后按长宽比把图分桶（每个桶的像素数都约为 $$1024^2$$），每个 batch 只从一个桶里取，这样模型能直接生成横图、竖图，不再需要把所有图裁成正方形。
+
+**Refiner。** SDXL 还附带一个 refiner：在同一个 latent 空间里另训的模型，专门处理噪声很小的最后一段去噪，用高质量数据训练，负责补细节。它的用法就是 [10.2 节](#102-图生图img2img)的图生图：base 生成 latent 后，refiner 只走低噪声的最后几步。refiner 只用 OpenCLIP bigG 一个文本编码器，并多一个美学评分条件。
+
+**新 VAE。** 结构和 SD 1.x 相同，用更大的 batch 重新训练，局部细节更好；scaling factor 是 0.13025，SD 1.x 的 0.18215 不能混用（[4.2 节](#42-scaling-factor)）。它在 fp16 下容易数值溢出，Diffusers 默认把它升到 fp32 解码。
+
+用 Diffusers 跑 base + refiner（需要下载权重、GPU）：
+
+```python
+import torch
+from diffusers import StableDiffusionXLPipeline, StableDiffusionXLImg2ImgPipeline
+
+base = StableDiffusionXLPipeline.from_pretrained(
+    "stabilityai/stable-diffusion-xl-base-1.0",
+    torch_dtype=torch.float16, variant="fp16", use_safetensors=True,
+).to("cuda")
+refiner = StableDiffusionXLImg2ImgPipeline.from_pretrained(
+    "stabilityai/stable-diffusion-xl-refiner-1.0",
+    text_encoder_2=base.text_encoder_2, vae=base.vae,     # 和 base 共用 bigG 与 VAE，省显存
+    torch_dtype=torch.float16, variant="fp16", use_safetensors=True,
+).to("cuda")
+
+prompt = "a majestic lion jumping from a big stone at night"
+latents = base(
+    prompt=prompt, num_inference_steps=40,
+    denoising_end=0.8,                 # base 只走前 80% 的高噪声部分
+    output_type="latent",              # 不解码，直接把 latent 交给 refiner
+    # 尺寸条件的默认值：original_size=target_size=(1024, 1024)，crops_coords_top_left=(0, 0)
+).images
+image = refiner(
+    prompt=prompt, num_inference_steps=40,
+    denoising_start=0.8,               # refiner 从同一个位置接着走最后 20%
+    image=latents,
+).images[0]
+```
+
+### 11.3 SD3 与 T5 文本编码器
+
+SD3 [[11]](#ref-11) 把 SD 1.5 的几个核心部件全换了，每一项都在别的文章里讲过：
+
+- **去噪网络：MM-DiT。** U-Net 换成 Transformer，文本 token 和图像 token 各用一套权重，在注意力里拼在一起做联合注意力（公式见 [DiT 篇第 9 节](/deep-learning/dit/#9-后续发展)）。和 cross-attention 只让图像读文本不同，联合注意力里文本 token 也会随层数被图像更新。最大的模型约 80 亿参数，公开发布的 SD3 Medium 约 20 亿。
+- **训练目标：Rectified Flow。** 不再预测噪声，而是预测从数据到噪声的直线路径上的速度（[Flow Matching 篇第 5 节](/deep-learning/flow-matching/#5-rectified-flow直线路径与-reflow)）；时间按 logit-normal 分布采样，高分辨率下做时间偏移（[Flow Matching 篇第 9 节](/deep-learning/flow-matching/#9-sd3-和-flux-里的-flow-matching)）。采样用 Euler（Diffusers 的 `FlowMatchEulerDiscreteScheduler`），默认 28 步；CFG 的公式不变。
+- **latent：16 通道的 VAE。** 通道从 4 加到 16，文字和细节的重建好很多（[LDM 篇第 11.2 节](/deep-learning/latent-diffusion/#112-后来的发展)）。它的 config 里除了 `scaling_factor` 还有 `shift_factor`，编码后先减平移、再乘缩放。
+- **三个文本编码器：CLIP ViT-L、OpenCLIP ViT-bigG、T5-XXL。** 两个 CLIP 的句子向量拼成 $$768 + 1280 = 2048$$ 维，和时间编码一起通过 adaLN 注入每个 block（全局条件）；两个 CLIP 的逐 token 输出（倒数第二层）按通道拼成 2048 维再补零到 4096 维，和 T5 的 4096 维逐 token 输出沿**序列**拼接，作为 MM-DiT 里的文本 token：
+
+<span id="eq-14"></span>
+
+$$
+c_{\text{vec}} = \big[\,\text{pooled}_{\text{L}}\ \Vert\ \text{pooled}_{\text{bigG}}\,\big] \in \mathbb{R}^{2048},\qquad
+c_{\text{ctx}} = \Big[\ \operatorname{pad}_{4096}\big(h_{\text{L}} \Vert h_{\text{bigG}}\big)\ ;\ h_{\text{T5}}\ \Big] \in \mathbb{R}^{(77 + L_{\text{T5}}) \times 4096}
+\tag{14}
+$$
+
+其中 $$h_{\text{L}}, h_{\text{bigG}}$$ 是两个 CLIP 的 `[77, 768]`、`[77, 1280]` 逐 token 输出，$$\Vert$$ 是通道拼接，分号是序列拼接，$$L_{\text{T5}}$$ 是 T5 的 token 数（论文里也是 77，Diffusers 默认 256）。
+
+**T5 是什么。** T5 [[13]](#ref-13) 是 Google 的编码器–解码器 Transformer，只在纯文本上预训练，所有任务都写成“输入一段文本、输出一段文本”。预训练任务是 **span corruption**：随机挖掉约 15% 的 token（挖的是连续的片段），每段换成一个哨兵 token，让解码器按顺序输出被挖掉的内容。例如原句 “Thank you for inviting me to your party last week.”：
+
+```text
+编码器输入：Thank you <X> me to your party <Y> week.
+解码器目标：<X> for inviting <Y> last <Z>
+```
+
+要补对这些片段，编码器必须理解整句的语法、词序和词之间的关系；而且它是双向注意力，每个 token 都能看到前后文（CLIP 的文本编码器是因果的，见 [3.4 节](#34-clip-文本编码器保留全部-77-个向量)易错点 3）。文生图只用它的**编码器**并冻结：T5-XXL 一共约 110 亿参数，编码器约 47 亿，宽 4096。用 T5 编码器做文本条件的模型很多：Imagen、PixArt-α（[DiT 篇第 9 节](/deep-learning/dit/#9-后续发展)）、SD3、FLUX，以及视频模型 Wan 2.1 用的多语言版 umT5。
+
+**为什么纯文本的大模型更好用。** Imagen [[12]](#ref-12) 比较了冻结的 CLIP 和 T5 文本编码器，结论是：**加大文本编码器对图文对齐和画质的提升，比加大扩散 U-Net 更明显**，人工评测也更偏好 T5-XXL 版本。CLIP 的文本编码器在这些地方偏弱：
+
+- **对比学习不逼它理解词序。** 对比损失只要求把配对的描述和同一 batch 里的其他描述区分开，而大多数负样本在名词上就不同了，“马骑着宇航员”和“宇航员骑着马”这种只差词序的区分几乎从不需要，于是它的行为接近“词袋”（bag of words），对属性和物体的对应（“红色的方块和蓝色的球”）、空间关系、计数都不敏感。
+- **训练文本短、容量小。** 网络图片的 alt-text 大多很短，再加上 77 个 token 的上限；SD 1.x 用的 CLIP ViT-L 文本编码器只有约 1.2 亿参数。
+- **在图里写字。** 要把 prompt 里引号中的字逐个写对，需要细粒度的字面信息。SD3 论文的消融里，推理时去掉 T5 对美观度影响不大，但对复杂 prompt 的遵循和文字渲染下降明显。
+
+**代价。** T5-XXL 编码器在 fp16 下约 9.4 GB，比 SD3 Medium 的 MM-DiT 本身还大。SD3 训练时对三个文本编码器各自独立地随机丢弃（置零）输出，所以推理时可以不加载 T5（下面代码的第二种写法），只用两个 CLIP，显存大幅降低，代价就是上面说的文字和复杂构图变差；另一个常见做法是把 T5 量化（见[高效推理第 6 节](/deep-learning/efficient-inference/#6-量化)）到 8 bit。
+
+**FLUX 和视频模型。** FLUX.1 沿用这个模式并做了简化：只用 CLIP ViT-L 的句子向量做全局调制、T5-XXL 的 token 序列做文本 token，主干是双流加单流的 MM-DiT（[DiT 篇第 9 节](/deep-learning/dit/#9-后续发展)、[Vecset 路线第 5.3 节](/deep-learning/3dgen-vecset/#53-mmdit双流和单流)）。视频模型也是同样的结构：Wan 2.1 用冻结的 umT5 编码 prompt，DiT 通过 cross-attention 读取（[视频 DiT 篇第 9 节](/deep-learning/video-dit-vae/#9-和-wan-21-的差异)）。“冻结的大文本编码器 + 注意力读取逐 token 向量”从 SD 1.x 的 CLIP 一路沿用到现在，变的只是编码器的规模和读取方式。
+
+用 Diffusers 跑 SD3（需要下载权重、GPU）：
+
+```python
+import torch
+from diffusers import StableDiffusion3Pipeline
+
+pipe = StableDiffusion3Pipeline.from_pretrained(
+    "stabilityai/stable-diffusion-3-medium-diffusers", torch_dtype=torch.float16,
+).to("cuda")
+image = pipe(
+    'a cat holding a sign that says "hello world"',
+    num_inference_steps=28, guidance_scale=7.0,
+).images[0]
+
+# 不加载 T5：显存小得多，文字渲染和复杂 prompt 会变差
+pipe_no_t5 = StableDiffusion3Pipeline.from_pretrained(
+    "stabilityai/stable-diffusion-3-medium-diffusers",
+    text_encoder_3=None, tokenizer_3=None, torch_dtype=torch.float16,
+).to("cuda")
+```
+
+### 11.4 四代对照
+
+| | SD 1.5 | SD 2.x | SDXL | SD3 |
+|---|---|---|---|---|
+| 去噪网络 | U-Net，约 8.6 亿 | U-Net，约 8.7 亿 | U-Net，约 26 亿 | MM-DiT，约 20 亿（Medium）到 80 亿 |
+| 文本编码器 | CLIP ViT-L（768） | OpenCLIP ViT-H（1024，倒数第二层） | CLIP ViT-L + OpenCLIP ViT-bigG（2048），另加 bigG 句子向量 | CLIP ViT-L + OpenCLIP ViT-bigG + T5-XXL |
+| 文本注入 | cross-attention | cross-attention | cross-attention + 全局向量加到时间编码 | 联合注意力 + adaLN |
+| latent 通道 | 4 | 4 | 4（新 VAE） | 16 |
+| 训练目标 | $$\epsilon$$-prediction | 512-base：$$\epsilon$$；768-v：$$v$$ | $$\epsilon$$-prediction | Rectified Flow（预测速度） |
+| 原生分辨率 | $$512^2$$ | $$512^2$$ / $$768^2$$ | $$1024^2$$，多长宽比 | $$1024^2$$，多长宽比 |
+
+## 12. 总结
 
 SD 1.x 的五个模块各管一件事，只有 U-Net 需要训练：
 
@@ -1614,7 +2192,18 @@ SD 1.x 的五个模块各管一件事，只有 U-Net 需要训练：
 
 最关键的一点：**训练时随机抽一个 $$t$$、一步造出 $$z_t$$，不需要走完整条链；推理时不知道干净的 latent，所以必须一步步反向走。** 这和 DDPM 完全一样，Stable Diffusion 只是把它搬到了 latent 空间，并加上了文本条件。
 
-## 11. 自检
+常用的推理操作都只改这条推理链上的一处（[第 10 节](#10-常用的推理操作)）：
+
+| 操作 | 改动的位置 | 关键参数 |
+|---|---|---|
+| 负向提示 | CFG 的无条件分支：空串 → 负向 prompt | 只在 $$w > 1$$ 时起作用 |
+| 图生图 | 起点：纯噪声 → 输入图加噪到 $$t_{\text{start}} \approx s \cdot T$$ | strength $$s$$：起点噪声和实际步数 $$\operatorname{int}(s \cdot N)$$ |
+| 局部重绘 | 每步混合洞外的已知区域；或 `conv_in` 改成 9 通道 | 掩码 1 = 重画 |
+| Textual Inversion | 词表多一个新词，只训练它的向量 | 一个 768 维向量 |
+
+后续版本则沿三个方向改（[第 11 节](#11-之后的版本sd-2xsdxl-与-sd3)）：文本编码器从 CLIP ViT-L 换成 OpenCLIP ViT-H（SD 2.x）、两个 CLIP 拼接（SDXL）、再加上纯文本的 T5-XXL（SD3）；去噪网络从 8.6 亿参数的 U-Net 放大到 26 亿（SDXL），再换成 MM-DiT（SD3）；训练目标和 latent 从 $$\epsilon$$-prediction、4 通道换成 $$v$$-prediction（SD 2 768-v）和 Rectified Flow、16 通道（SD3）。不变的是“冻结的 VAE + 冻结的文本编码器 + 唯一训练的去噪网络”这个分工。
+
+## 13. 自检
 
 1. SD 由哪几个模块组成？哪些有参数、哪些训练？
 2. 为什么 SD 保留 CLIP 的全部 77 个输出向量，而不是只用 `pooler_output`？
@@ -1628,6 +2217,9 @@ SD 1.x 的五个模块各管一件事，只有 U-Net 需要训练：
 10. 训练时为什么要以 10% 的概率把描述换成空串？为什么是空串而不是全零向量？
 11. 一次 50 步、带 CFG 的生成里，U-Net、CLIP、VAE 解码器各调用几次？CFG 的拼接顺序写反会怎样？
 12. 生成图像的宽高必须是 64 的倍数吗？
+13. 负向 prompt 在 CFG 公式里替换了什么？和普通 CFG 相比，它多推了哪个方向？`guidance_scale = 1` 时它还有作用吗？
+14. 用 SD 1.5 的 DDIM 调度做 50 步、strength = 0.6 的图生图，U-Net 实际调用几次（不算 CFG 的 batch 翻倍）？从哪个时间步开始？strength = 1 时和文生图完全一样吗？
+15. SD3 为什么在两个 CLIP 之外再加 T5-XXL？推理时去掉 T5 会怎样？
 
 <details markdown="1">
 <summary>参考答案</summary>
@@ -1644,10 +2236,13 @@ SD 1.x 的五个模块各管一件事，只有 U-Net 需要训练：
 10. 让同一个 U-Net 同时学会有条件和无条件的预测，推理时才能做 CFG。推理时无条件分支用的是空串的 CLIP 编码（`<BOS><EOS><PAD>…`，并不为零），训练时必须一致。
 11. U-Net 50 次（每次 batch $$2B$$）；CLIP 1 次（正向、负向一起编码）；VAE 解码器 1 次；VAE 编码器 0 次。写反了相当于往 prompt 的反方向推，生成的东西和 prompt “相反”。
 12. 不必。官方 pipeline 只要求 8 的倍数（VAE 下采样 8 倍）；Diffusers 的 U-Net 在尺寸不整除时按 skip 的尺寸上采样。64 的倍数只是本文第 6 节教学版的要求，因为它上采样时固定放大 2 倍。
+13. 替换了无条件分支：空串的编码 $$c_\varnothing$$ 换成负向 prompt 的编码 $$c_{\text{neg}}$$，即 $$\hat\epsilon = \epsilon_{\text{neg}} + w(\epsilon_c - \epsilon_{\text{neg}})$$。和普通 CFG 相比多出 $$-(w-1)(\epsilon_{\text{neg}} - \epsilon_u)$$，即沿“负向描述带来的方向”的反方向再推 $$w - 1$$ 倍。$$w = 1$$ 时这一项为 0，Diffusers 也不再做 CFG，负向 prompt 没有作用。
+14. `int(50 × 0.6) = 30` 次，跳过调度表的前 20 个时间步，从 $$t = 981 - 20 \times 20 = 581$$ 开始。strength = 1 时从 $$t = 981$$ 开始，$$\sqrt{\bar\alpha_{981}} \approx 0.076$$，起点仍残留输入图的一部分信号，所以和从纯噪声出发的文生图不完全一样。
+15. CLIP 的文本编码器是用对比学习在短的 alt-text 上训练的，只需区分配对和不配对的描述，对词序、属性和物体的对应、空间关系不敏感，接近词袋；也只有 77 个 token。T5 是在纯文本上用 span corruption 预训练的双向编码器，规模也大得多，更懂句子结构；Imagen 发现加大文本编码器比加大 U-Net 更有效。SD3 训练时对每个文本编码器独立随机丢弃，所以推理时可以不加载 T5，显存大幅降低，但复杂 prompt 的遵循和画面里的文字明显变差。
 
 </details>
 
-## 12. 要点回顾
+## 14. 要点回顾
 
 - **Stable Diffusion 由哪些部分组成？** Tokenizer、CLIP 文本编码器、VAE、U-Net、scheduler。只有 U-Net 训练；tokenizer 和 scheduler 没有参数，CLIP 和 VAE 预训练后冻结。
 - **和 DDPM 有什么不同？** 数学和训练目标相同。不同之处在于在 VAE 的 $$4 \times 64 \times 64$$ latent 里做扩散，用 CLIP 的逐 token 向量通过 cross-attention 做条件，推理时用 CFG。
@@ -1658,4 +2253,9 @@ SD 1.x 的五个模块各管一件事，只有 U-Net 需要训练：
 - **真实 SD 1.5 的 U-Net 比教学版多了什么？** ResBlock 后面的 attention 换成 Spatial Transformer（self-attention → cross-attention → GEGLU 前馈，都是 pre-norm 残差）；DownBlock 2 层、UpBlock 3 层；每层输出、每次下采样和 `conv_in` 都存 skip，共 12 条，UpBlock 每层 pop 一条。参数量 859,520,964。
 - **一次训练做什么？** 编码图像 → 随机 $$t$$ 和噪声一步加噪 → 编码文本（10% 置空）→ U-Net 预测噪声 → MSE → 只更新 U-Net。
 - **一次推理做什么？** 编码正向和负向 prompt 一次 → 从随机 latent 开始，每步 U-Net（batch 翻倍）+ CFG + scheduler → VAE 解码一次。
-- **易错点**：scaling factor 编码后乘、解码前除；cross-attention 的 Q 来自图像、K/V 来自文本，softmax 在 77 个词上做；CFG 的拼接顺序和 `chunk` 顺序一致；scheduler 的 `prediction_type`、`init_noise_sigma`、`scale_model_input` 要和模型配套；官方 pipeline 只要求宽高是 8 的倍数。
+- **负向提示是什么？** 把 CFG 无条件分支里的空串换成负向 prompt，结果被推离负向描述；没有额外的模型和训练，只在 $$w > 1$$ 时起作用。
+- **图生图怎么做？** VAE 编码输入图，按 strength $$s$$ 加噪到调度表里约 $$s \cdot T$$ 的位置，再走剩下的约 $$s \cdot N$$ 步。$$s$$ 越大越贴合 prompt、越不像输入。
+- **局部重绘有哪两种？** 免训练版每步把洞外换回“原图加噪到同一步”，边界容易有拼接痕迹；专用模型把 `conv_in` 扩成 9 通道（带噪 latent 4 + 掩码 1 + 挖洞图 latent 4），新通道零初始化后微调。Diffusers 按 `unet.config.in_channels` 自动选择。
+- **Textual Inversion 学什么？** 只学一个新词在 CLIP 输入层的向量，U-Net、CLIP、VAE 全部冻结，文件只有几 KB；还原度不如 DreamBooth 和 LoRA。
+- **后续版本改了什么？** SD 2.x：OpenCLIP ViT-H（1024 维、倒数第二层），768 模型用 $$v$$-prediction。SDXL：26 亿参数的 3 级 U-Net，两个文本编码器拼成 2048 维，句子向量和原图尺寸、裁剪坐标、目标尺寸一起加到时间编码上，新 VAE 的 scaling factor 是 0.13025。SD3：MM-DiT + Rectified Flow + 16 通道 VAE，文本编码器再加 T5-XXL。
+- **易错点**：scaling factor 编码后乘、解码前除；cross-attention 的 Q 来自图像、K/V 来自文本，softmax 在 77 个词上做；CFG 的拼接顺序和 `chunk` 顺序一致；scheduler 的 `prediction_type`、`init_noise_sigma`、`scale_model_input` 要和模型配套；官方 pipeline 只要求宽高是 8 的倍数；负向 prompt 替换的是无条件分支，不是额外的第三个分支；图生图的 `num_inference_steps` 不是实际步数，实际只走 `int(N × strength)` 步，strength = 1 也不是纯噪声；inpainting 掩码白色（1）表示重画，9 个输入通道的顺序要和训练时一致；SD 2 的 768 模型要配 `v_prediction`，SDXL 的 scaling factor 是 0.13025。

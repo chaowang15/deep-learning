@@ -1,6 +1,6 @@
 ---
 date: 2026-11-26 17:35:00 -0800
-updated: 2026-12-07 16:15:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Diffusion, DDPM]
 keywords: >-
   DDPM from scratch, PyTorch, noise schedule, forward process, sinusoidal timestep embedding, U-Net, training, sampling, DDIM, classifier-free guidance, v-prediction, SNR.
@@ -422,7 +422,7 @@ $$
 $$
 
 <details class="callout" markdown="1">
-<summary>推导验证：如何用高斯独立可加性一步步递推出式 (6)？</summary>
+<summary>推导：如何用高斯独立可加性一步步递推出式 (6)？</summary>
 
 把单步公式 [式 (5)](#eq-5) 中的 $$x_{t-1} = \sqrt{\alpha_{t-1}}\,x_{t-2} + \sqrt{1-\alpha_{t-1}}\,\epsilon_{t-1}$$ 代入 $$x_t$$：
 
@@ -792,7 +792,7 @@ $$
 这就是 DDPM 的全部训练目标：一个普通的 MSE。它是从变分下界（ELBO）里的 **KL 散度**（衡量两个概率分布差异的非对称度量，见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）一步步化简来的，完整推导见[扩散模型原理第 4.2 节](/deep-learning/diffusion-study/#42-证据下界-elbo)和[第 4.4 节](/deep-learning/diffusion-study/#44-从-kl-到预测噪声)；写代码只需要这一行。
 
 <details class="callout" markdown="1">
-<summary>推导要点：ELBO 是怎么化简成预测噪声的 MSE 损失的？</summary>
+<summary>推导：ELBO 是怎么化简成预测噪声的 MSE 损失的？</summary>
 
 把反向生成模型的对数似然 $$\log p_\theta(x_0)$$ 用证据下界（ELBO）展开后，主导项是每个时间步上“真实后验”与“网络预测分布”之间的 KL 散度：
 
@@ -800,7 +800,7 @@ $$
 L_{t-1} = D_{\mathrm{KL}}\!\Big(q(x_{t-1} \mid x_t, x_0) \,\Big\|\, p_\theta(x_{t-1} \mid x_t)\Big)
 $$
 
-1. **两个同方差高斯之间的 KL 就是均值的加权 MSE**（见[数学基础第 7.4 节](/deep-learning/math-foundation/#74-两个高斯之间的-kl)）：当反向方差固定为 $$\sigma_t^2 I$$ 时，
+1. **两个同方差高斯之间的 KL 就是均值的加权 MSE**（见[数学基础第 7.2.3 节](/deep-learning/math-foundation/#723-两个高斯之间的-kl)）：当反向方差固定为 $$\sigma_t^2 I$$ 时，
    $$L_{t-1} = \frac{1}{2\sigma_t^2}\,\big\lVert \tilde\mu_t(x_t, x_0) - \mu_\theta(x_t, t) \big\rVert^2 + C$$。
 2. **把均值改写成噪声参数化**：把 [式 (6)](#eq-6) 的 $$x_0 = (x_t - \sqrt{1-\bar\alpha_t}\,\epsilon)/\sqrt{\bar\alpha_t}$$ 代入真实后验均值 $$\tilde\mu_t$$，再按同样形式用 $$\epsilon_\theta$$ 参数化 $$\mu_\theta$$（见[式 (4)](#eq-4)），$$x_t$$ 项恰好抵消：
    $$
@@ -907,7 +907,7 @@ q(x_{t-1} \mid x_t, x_0) &= \mathcal{N}\big(x_{t-1};\ \tilde\mu_t(x_t, x_0),\ \t
 $$
 
 <details class="callout" markdown="1">
-<summary>推导要点：如何用贝叶斯公式与配方法算出式 (12) 的均值和方差？</summary>
+<summary>推导：如何用贝叶斯公式与配方法算出式 (12) 的均值和方差？</summary>
 
 由[贝叶斯公式](/deep-learning/math-foundation/#33-贝叶斯公式)与前向链的马尔可夫性（给定 $$x_{t-1}$$ 时 $$x_t$$ 与 $$x_0$$ 条件独立）：
 

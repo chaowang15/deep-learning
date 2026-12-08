@@ -59,6 +59,18 @@ for n in [100, 10_000, 1_000_000]:
     est = (torch.randn(n) ** 2).mean()
     print(f"    MC n={n:>8}: E[x^2] ~ {est:.4f}")
 
+# importance sampling: E_p[f] = E_q[(p/q) f]; a too-narrow q (s^2 <= 1/2) has infinite variance
+P = torch.distributions.Normal(0., 1.)
+for name, Q, fn, true in [("P(x>3), q=N(3,1)", torch.distributions.Normal(3., 1.), lambda v: (v > 3).float(),
+                           1 - P.cdf(torch.tensor(3.))),
+                          ("E[x^2], q=N(0,2^2)", torch.distributions.Normal(0., 2.), lambda v: v ** 2, 1.0)]:
+    v = Q.sample((N,))
+    w = (P.log_prob(v) - Q.log_prob(v)).exp()
+    close((w * fn(v)).mean(), true, 2e-3 if true < 0.01 else 1e-2, f"importance sampling {name}")
+v = torch.distributions.Normal(0., 2.).sample((N,))
+wt = (-v ** 2 / 2).exp() / torch.distributions.Normal(0., 2.).log_prob(v).exp()   # unnormalized p~
+close((wt * v ** 2).sum() / wt.sum(), 1.0, 1e-2, "self-normalized importance sampling E[x^2]")
+
 # ---------- 3. Gaussian ----------
 close(torch.distributions.Normal(0., 1.).log_prob(torch.tensor(0.)).exp(), 1 / math.sqrt(2 * math.pi), 1e-6, "N(0,1) pdf at 0")
 # pdf can exceed 1
@@ -87,6 +99,27 @@ logp = -(grid - m0) ** 2 / (2 * v0) - (yobs - grid) ** 2 / (2 * v1)
 w = torch.softmax(logp, 0)
 close((w * grid).sum(), m_post, 1e-4, "posterior mean (completing the square)")
 close((w * (grid - m_post) ** 2).sum(), v_post, 1e-4, "posterior var")
+
+# conditional of a joint Gaussian: mean = mu_x + S_xy S_yy^-1 (y - mu_y), cov = Schur complement
+Sigma3 = torch.tensor([[2.0, 0.8, -0.5], [0.8, 1.0, 0.3], [-0.5, 0.3, 1.5]])
+mu3 = torch.tensor([1.0, -1.0, 0.5])
+z3 = mu3 + torch.randn(N, 3) @ torch.linalg.cholesky(Sigma3).T
+Sxy, Syy = Sigma3[:1, 1:], Sigma3[1:, 1:]
+Areg = Sxy @ torch.linalg.inv(Syy)
+Y3 = torch.cat([z3[:, 1:] - mu3[1:], torch.ones(N, 1)], 1)
+coef = torch.linalg.lstsq(Y3, z3[:, :1]).solution
+close((coef[:2, 0] - Areg[0]).abs().max(), 0, 1e-2, "joint Gaussian: regression coef = S_xy S_yy^-1")
+close((z3[:, :1] - Y3 @ coef).var(), Sigma3[0, 0] - (Areg @ Sxy.T).item(), 1e-2, "joint Gaussian: residual var = Schur complement")
+# flow-matching 1D example: x0~N(2,0.5^2), xt=(1-t)x0+t eps; E[x0|xt], E[eps-x0|xt], Var[x0|xt]
+mfm, sfm, tfm = 2.0, 0.5, 0.6
+x0f, epsf = mfm + sfm * torch.randn(2 * N), torch.randn(2 * N)
+xtf = (1 - tfm) * x0f + tfm * epsf
+Vt = (1 - tfm) ** 2 * sfm ** 2 + tfm ** 2
+for xv in [0.0, 1.5]:
+    near = (xtf - xv).abs() < 0.01
+    close(x0f[near].mean(), mfm + (1 - tfm) * sfm ** 2 / Vt * (xv - (1 - tfm) * mfm), 1e-2, f"E[x0|xt={xv}]")
+    close((epsf - x0f)[near].mean(), -mfm + (tfm - (1 - tfm) * sfm ** 2) / Vt * (xv - (1 - tfm) * mfm), 2e-2, f"E[eps-x0|xt={xv}]")
+    close(x0f[near].var(), sfm ** 2 * tfm ** 2 / Vt, 1e-2, f"Var[x0|xt={xv}]")
 
 # ---------- 4. change of variables ----------
 # z~N(0,1), x = exp(z) (log-normal). p_x(x) = p_z(log x) / x

@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:52:00 -0800
-updated: 2026-12-05 00:30:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [VAE, VQ-VAE]
 keywords: >-
   VAE, ELBO derivation, reparameterization trick, VAE loss scaling, posterior collapse, Conv-VAE, VQ-VAE, vector quantization, straight-through estimator, codebook, autoregressive prior, VQGAN, FSQ.
@@ -463,7 +463,7 @@ $$
 
 在普通的 AutoEncoder 中，$$z$$ 是一个确定的数值，Encoder 直接输出 $$z$$ 的值。而在 VAE 中，$$z$$ 是一个随机变量，Encoder 不直接输出 $$z$$，而是输出 $$z$$ 的分布的均值和方差，再从这个分布中采样得到 $$z$$。
 
-两个高斯之间的 KL 有闭式解，推导见[数学基础第 7.4 节](/deep-learning/math-foundation/#74-两个高斯之间的-kl)。把 $$q_\phi(z \mid x) = \mathcal{N} (\mu_z,\Sigma_z)$$ 作为第一个分布、$$p(z) = \mathcal{N} (0,I)$$ 作为第二个分布代入其中的多维公式（式 (22)）[[13]](#ref-13)：
+两个高斯之间的 KL 有闭式解，推导见[数学基础第 7.2.3 节](/deep-learning/math-foundation/#723-两个高斯之间的-kl)。把 $$q_\phi(z \mid x) = \mathcal{N} (\mu_z,\Sigma_z)$$ 作为第一个分布、$$p(z) = \mathcal{N} (0,I)$$ 作为第二个分布代入其中的多维公式（式 (22)）[[13]](#ref-13)：
 
 $$
 \mathrm{KL}\big(q_{\phi}(z \mid x)\,\Vert\, p(z)\big) = \frac{1}{2} \left( - \log \lvert\Sigma_z\rvert -d + \operatorname{tr}(\Sigma_z) + \mu_z^\top\mu_z \right)
@@ -490,7 +490,7 @@ $$
 代码里就是对每一维套用一维公式，再对 $$d$$ 维求和。
 
 <details class="callout" markdown="1">
-<summary markdown="span">延伸推导：从定义直接推出一维高斯 $$\mathrm{KL}\big(\mathcal{N}(\mu, \sigma^2)\,\Vert\,\mathcal{N}(0, 1)\big)$$ 的闭式解</summary>
+<summary markdown="span">推导：从定义直接推出一维高斯 $$\mathrm{KL}\big(\mathcal{N}(\mu, \sigma^2)\,\Vert\,\mathcal{N}(0, 1)\big)$$ 的闭式解</summary>
 
 记 $$q(z) = \mathcal{N}(\mu, \sigma^2)$$，$$p(z) = \mathcal{N}(0, 1)$$，由高斯密度函数可得对数密度：
 
@@ -557,7 +557,7 @@ $$
 - 两项的和才等于第一种形式中的 $$\log p_\theta(x) - \mathrm{KL}(q_\phi(z \mid x)\Vert p_\theta(z \mid x))$$。最优的 $$q_\phi(z \mid x)$$ 是真实后验：对每个 $$x$$ 来说比先验“窄”、带着 $$x$$ 的信息；但对所有数据平均后，聚合后验 $$q_\phi(z) = \int q_\phi(z \mid x)\,p_{\text{data}}(x)\,dx$$ 接近先验 $$\mathcal{N}(0, I)$$，所以才能从先验采样生成。
 
 <details class="callout" markdown="1">
-<summary markdown="span">延伸理解：对数据求期望后，KL 项如何分解为互信息与聚合后验匹配？</summary>
+<summary markdown="span">补充：对数据求期望后，KL 项如何分解为互信息与聚合后验匹配？</summary>
 
 记整个数据集编码后的**聚合后验（aggregated posterior）**为 $$q_\phi(z) = \int q_\phi(z \mid x)\,p_{\text{data}}(x)\,dx$$。把 KL 项对真实数据分布 $$p_{\text{data}}(x)$$ 取期望，在 $$\log$$ 内同时乘除 $$q_\phi(z)$$：
 
@@ -586,7 +586,7 @@ $$
 
 ### 4.4 手算一遍：一张图的 KL 项
 
-[式 (5)](#eq-vae-5) 中的 KL 项是每张图的编码分布 $$\mathcal N(\mu, \sigma^2)$$ 到先验的 KL 散度。取一维的情形，用 [4.2 节](#42-vae-损失的计算)的一维公式（即[数学基础第 7.4 节](/deep-learning/math-foundation/#74-两个高斯之间的-kl)式 (23) 取 $$d = 1$$，$$\log$$ 是自然对数）：
+[式 (5)](#eq-vae-5) 中的 KL 项是每张图的编码分布 $$\mathcal N(\mu, \sigma^2)$$ 到先验的 KL 散度。取一维的情形，用 [4.2 节](#42-vae-损失的计算)的一维公式（即[数学基础第 7.2.3 节](/deep-learning/math-foundation/#723-两个高斯之间的-kl)式 (23) 取 $$d = 1$$，$$\log$$ 是自然对数）：
 
 $$
 \mathrm{KL}\big(\mathcal N(\mu, \sigma^2)\,\Vert\,\mathcal N(0, 1)\big) = \tfrac12\big(\mu^2 + \sigma^2 - 1 - \log\sigma^2\big)

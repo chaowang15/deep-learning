@@ -1,5 +1,6 @@
 ---
 date: 2026-12-02 12:00:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, PBR, physically based rendering, material, BRDF, rendering equation, microfacet, Cook-Torrance, GGX, Trowbridge-Reitz, Fresnel, Schlick, Smith G, Schlick-GGX, metallic-roughness workflow, base color, albedo, metallic, roughness, F0, glTF, metallicRoughnessTexture, normal map, occlusion, ORM, image-based lighting, baked lighting, delighting, intrinsic decomposition, CLAY, Hunyuan3D 2.1, Hunyuan3D-Paint PBR, dual-branch UNet, spatial-aligned multi-attention, 3D-aware RoPE, illumination-invariant training, MaterialMVP, material embedding, multi-channel aligned attention, consistency-regularized training, DreamMat, light-aware diffusion, TRELLIS.2, O-Voxel, native 3D material, TEXTRIX, Seed3D.
@@ -569,7 +570,7 @@ $$\mathcal L_{\text{pbr}}$$ 是普通的扩散损失，$$\epsilon_1, \epsilon_2$
 - **表示**：O-Voxel 里每个活跃体素除了几何参数，还带 6 个材质通道：base color（3）、metallic、roughness、opacity，都在 $$[0, 1]$$ 里（[稀疏体素篇第 5.2 节](/deep-learning/3dgen-sparse/#52-o-voxel几何加材质)）。它直接对应 glTF 的金属度-粗糙度材质，多了一个透明度。
 - **数据**：从带 PBR 贴图的 mesh 转成 O-Voxel 时，把每个活跃体素的中心投影到最近的三角形上，按 UV 在原始贴图里采样材质；反过来导出时，用三线性插值（见[Triplane 篇第 3.1 节](/deep-learning/triplane/#31-三线性插值)）从体素材质得到贴图或顶点颜色。训练材质 VAE 的数据是 TRELLIS-500K 里带 PBR 材质的子集（来自 Objaverse-XL、ABO、HSSD）。
 - **VAE**：几何和材质各有一个 SC-VAE；材质 VAE 以几何的稀疏结构为条件（材质只存在于表面所在的体素上）。损失里材质部分用 L1，第二段训练再加上材质的感知损失。
-- **生成**：第三阶段的 DiT（约 1.3B 参数，见[DiT 篇第 3 节](/deep-learning/dit/#3-整体结构和前向过程)）以输入图像（DINOv3 特征）和第二阶段生成的几何 latent 为条件，生成材质 latent。
+- **生成**：第三阶段的 DiT（约 1.3B 参数，见[DiT 篇第 3 节](/deep-learning/dit/#3-整体结构和前向过程)）以输入图像（DINOv3（见[ViT 与 CLIP 篇第 6.4.5 节](/deep-learning/vit-clip/#645-dinov3)）特征）和第二阶段生成的几何 latent 为条件，生成材质 latent。
 
 第三阶段可以单独用：给一个现有的 mesh，转成 O-Voxel、编码出几何 latent，再以图像为条件生成材质 latent。这就是一个“给现有 mesh 贴 PBR 材质”的模型，和第 5 节的多视角方法做的是同一件事，但完全不经过多视角图像。
 

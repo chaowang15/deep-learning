@@ -1,20 +1,20 @@
 ---
 date: 2026-11-28 03:33:00 -0800
-updated: 2026-12-07 16:30:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Transformer, ViT, CLIP, Multimodal]
 keywords: >-
-  ViT, Vision Transformer, patch embedding, CLIP, contrastive learning, InfoNCE, zero-shot classification, SigLIP, PyTorch.
+  ViT, Vision Transformer, patch embedding, CLIP, contrastive learning, InfoNCE, zero-shot classification, SigLIP, self-supervised learning, MAE, masked image modeling, DINO, DINOv2, self-distillation, registers, REPA, PyTorch.
 summary: >-
-  ViT 把图像切成 patch 当作 token，用标准 Transformer 做图像分类；CLIP 用一个 ViT 图像编码器和一个 Transformer 文本编码器，在 4 亿对网络图文上做对比学习，得到图文对齐的向量空间，可以直接用文字做零样本分类。本文介绍两者要解决的问题和历史背景、ViT 的 patch embedding / [CLS] / 位置编码 / 数据量与归纳偏置、CLIP 的双塔结构 / 对称对比损失 / 可学习温度 / 零样本分类和提示集成，给出从零实现的 PyTorch 代码（ViT 与 torchvision 输出完全一致，CLIP 参数量与官方模型一致），在 FashionMNIST 上做 ViT 和 CNN 的数据量对比、位置编码可视化和一个迷你 CLIP，最后梳理 CLIP 在 Stable Diffusion、IP-Adapter、LLaVA 中的用法和 OpenCLIP、SigLIP 等后续工作。
+  ViT 把图像切成 patch 当作 token，用标准 Transformer 做图像分类；CLIP 用一个 ViT 图像编码器和一个 Transformer 文本编码器，在 4 亿对网络图文上做对比学习，得到图文对齐的向量空间，可以直接用文字做零样本分类。本文介绍两者要解决的问题和历史背景、ViT 的 patch embedding / [CLS] / 位置编码 / 数据量与归纳偏置、CLIP 的双塔结构 / 对称对比损失 / 可学习温度 / 零样本分类和提示集成，给出从零实现的 PyTorch 代码（ViT 与 torchvision 输出完全一致，CLIP 参数量与官方模型一致），在 FashionMNIST 上做 ViT 和 CNN 的数据量对比、位置编码可视化和一个迷你 CLIP；再介绍只用图像训练的自监督方法 MAE（遮挡重建）和 DINO / DINOv2（自蒸馏、居中和锐化、寄存器）以及它们和 CLIP 怎么选，最后梳理 CLIP 在 Stable Diffusion、IP-Adapter、LLaVA 中的用法和 OpenCLIP、SigLIP 等后续工作。
 layout: note
 title: "ViT 与 CLIP：把图像变成 token，再用文字监督视觉"
-description: "Vision Transformer and CLIP from scratch: why they exist, patch embedding, CLS token and position embeddings, data size versus inductive bias, the two-tower contrastive model with a learned temperature, zero-shot classification, verified PyTorch implementations, FashionMNIST experiments, and how CLIP is used in Stable Diffusion, IP-Adapter and LLaVA."
+description: "Vision Transformer and CLIP from scratch: why they exist, patch embedding, CLS token and position embeddings, data size versus inductive bias, the two-tower contrastive model with a learned temperature, zero-shot classification, verified PyTorch implementations, FashionMNIST experiments, self-supervised ViTs (MAE, DINO, DINOv2) and when to use them instead of CLIP, and how CLIP is used in Stable Diffusion, IP-Adapter and LLaVA."
 ---
 
 <style>
 .ddpm-fig{margin:1.2em 0}
 .ddpm-fig svg{width:100%;height:auto;display:block;max-width:760px;margin:0 auto}
-.ddpm-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:13px;fill:#202124}
+.ddpm-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:13px;fill:#202124;stroke:none}
 .ddpm-fig svg .sm{font-size:11.5px;fill:#667085}
 .ddpm-fig svg .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;fill:#475467}
 .ddpm-fig figcaption{text-align:center;color:#667085;font-size:.9em;margin-top:.4em}
@@ -22,7 +22,7 @@ description: "Vision Transformer and CLIP from scratch: why they exist, patch em
 
 # ViT 与 CLIP：把图像变成 token，再用文字监督视觉
 
-ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）；后面的 [DiT](/deep-learning/dit/) 篇会用到这个做法。[Stable Diffusion](/deep-learning/stable-diffusion/) 篇会用到 CLIP 的文本编码器，[IP-Adapter](/deep-learning/ip-adapter/) 篇会用到 CLIP 的图像编码器。这两个模型是近几年视觉和多模态模型的基础，本文把它们完整地讲一遍。
+ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）；后面的 [DiT](/deep-learning/dit/) 篇会用到这个做法。[Stable Diffusion](/deep-learning/stable-diffusion/) 篇会用到 CLIP 的文本编码器，[IP-Adapter](/deep-learning/ip-adapter/) 篇会用到 CLIP 的图像编码器。这两个模型是近几年视觉和多模态模型的基础，本文把它们完整地讲一遍，并在第 6 节补充两种只用图像训练的自监督方法 MAE 和 DINO / DINOv2：后者的特征在本站的评测指标、三维生成等文章里经常出现。
 
 - **ViT**（Vision Transformer，Dosovitskiy 等，2021）[[1]](#ref-1)：几乎不加修改地把 NLP 的 Transformer encoder 用在图像分类上。它说明了卷积不是视觉模型必需的，数据足够多时，Transformer 的效果超过 CNN。
 - **CLIP**（Contrastive Language-Image Pre-training，Radford 等，2021）[[2]](#ref-2)：一个图像编码器（ViT 或 ResNet）加一个文本编码器（Transformer），在 4 亿对网络图文上用对比学习训练，让配对的图和文的向量靠近。训练好之后，不需要任何标注样本，只要写出类别名就能分类（零样本分类）；它的两个编码器也被大量生成模型和多模态模型直接拿来用。
@@ -31,7 +31,7 @@ ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer�
 
 ## 参考资料
 
-本文主要参考 ViT 原论文 [1] 和 CLIP 原论文 [2]，CLIP 的实现细节对照官方代码 [3]；DeiT [4] 用于说明 ViT 在小数据上的训练方法，OpenCLIP 的缩放研究 [5] 和 SigLIP [6] 用于[第 6 节](#6-后续发展)的后续工作。正文中用 [n] 标注具体出处。
+本文主要参考 ViT 原论文 [1] 和 CLIP 原论文 [2]，CLIP 的实现细节对照官方代码 [3]；DeiT [4] 用于说明 ViT 在小数据上的训练方法，OpenCLIP 的缩放研究 [5] 和 SigLIP [6] 用于[第 7 节](#7-后续发展)的后续工作；[第 6 节](#6-自监督视觉表征mae-与-dino)的自监督方法主要参考 MAE [7]、DINO [8]、DINOv2 [9] 和寄存器 [10] 的原论文，对比学习的前身参考 SimCLR [11] 和 MoCo [12]，并用到 iBOT [13]、REPA [14] 和 DINOv3 [15]。正文中用 [n] 标注具体出处。
 
 - <a id="ref-1"></a>**[1] ViT**：Dosovitskiy et al. *An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale*. ICLR 2021. [arxiv.org/abs/2010.11929](https://arxiv.org/abs/2010.11929)。patch embedding、[CLS]、位置编码、模型配置和数据量实验都来自这篇。
 - <a id="ref-2"></a>**[2] CLIP**：Radford et al. *Learning Transferable Visual Models From Natural Language Supervision*. ICML 2021. [arxiv.org/abs/2103.00020](https://arxiv.org/abs/2103.00020)。双塔结构、对比损失、零样本分类、提示工程和鲁棒性实验都来自这篇。
@@ -39,6 +39,15 @@ ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer�
 - <a id="ref-4"></a>**[4] DeiT**：Touvron et al. *Training data-efficient image transformers & distillation through attention*. ICML 2021. [arxiv.org/abs/2012.12877](https://arxiv.org/abs/2012.12877)。只用 ImageNet-1k、靠强数据增强和蒸馏把 ViT 训好。
 - <a id="ref-5"></a>**[5] OpenCLIP 缩放**：Cherti et al. *Reproducible scaling laws for contrastive language-image learning*. CVPR 2023. [arxiv.org/abs/2212.07143](https://arxiv.org/abs/2212.07143)。在公开的 LAION 数据上复现并放大 CLIP，代码为 [mlfoundations/open_clip](https://github.com/mlfoundations/open_clip)。
 - <a id="ref-6"></a>**[6] SigLIP**：Zhai et al. *Sigmoid Loss for Language Image Pre-Training*. ICCV 2023. [arxiv.org/abs/2303.15343](https://arxiv.org/abs/2303.15343)。把 softmax 对比损失换成逐对的 sigmoid 损失。
+- <a id="ref-7"></a>**[7] MAE**：He et al. *Masked Autoencoders Are Scalable Vision Learners*. CVPR 2022. [arxiv.org/abs/2111.06377](https://arxiv.org/abs/2111.06377)。随机遮挡、不对称编码器–解码器、归一化像素目标、遮挡比例和线性探针 / 微调的对比都来自这篇。
+- <a id="ref-8"></a>**[8] DINO**：Caron et al. *Emerging Properties in Self-Supervised Vision Transformers*. ICCV 2021. [arxiv.org/abs/2104.14294](https://arxiv.org/abs/2104.14294)。学生–教师自蒸馏、多裁剪、居中和锐化、注意力图和 k-NN 结果都来自这篇。
+- <a id="ref-9"></a>**[9] DINOv2**：Oquab et al. *DINOv2: Learning Robust Visual Features without Supervision*. TMLR 2024. [arxiv.org/abs/2304.07193](https://arxiv.org/abs/2304.07193)。LVD-142M 数据整理、DINO + iBOT + KoLeo 的训练目标、Sinkhorn-Knopp 居中和蒸馏到小模型都来自这篇。
+- <a id="ref-10"></a>**[10] 寄存器**：Darcet et al. *Vision Transformers Need Registers*. ICLR 2024. [arxiv.org/abs/2309.16588](https://arxiv.org/abs/2309.16588)。高范数伪影 token 的现象和加寄存器的修复方法。
+- <a id="ref-11"></a>**[11] SimCLR**：Chen et al. *A Simple Framework for Contrastive Learning of Visual Representations*. ICML 2020. [arxiv.org/abs/2002.05709](https://arxiv.org/abs/2002.05709)。用数据增强产生正样本、batch 内其他图像做负样本的对比学习。
+- <a id="ref-12"></a>**[12] MoCo**：He et al. *Momentum Contrast for Unsupervised Visual Representation Learning*. CVPR 2020. [arxiv.org/abs/1911.05722](https://arxiv.org/abs/1911.05722)。负样本队列和参数滑动平均的 momentum encoder。
+- <a id="ref-13"></a>**[13] iBOT**：Zhou et al. *iBOT: Image BERT Pre-Training with Online Tokenizer*. ICLR 2022. [arxiv.org/abs/2111.07832](https://arxiv.org/abs/2111.07832)。在教师给出的 patch 特征上做掩码预测，DINOv2 的 patch 级损失来自这篇。
+- <a id="ref-14"></a>**[14] REPA**：Yu et al. *Representation Alignment for Generation: Training Diffusion Transformers Is Easier Than You Think*. ICLR 2025. [arxiv.org/abs/2410.06940](https://arxiv.org/abs/2410.06940)。把扩散 Transformer 的中间特征和 DINOv2 特征对齐来加速训练。
+- <a id="ref-15"></a>**[15] DINOv3**：Siméoni et al. *DINOv3*. 2025. [arxiv.org/abs/2508.10104](https://arxiv.org/abs/2508.10104)。更大规模的 DINO 系列模型和保住密集特征质量的 Gram anchoring。
 
 ## 0. 全文路线
 
@@ -49,8 +58,9 @@ ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer�
 | 3 | ViT：patch embedding、[CLS]、位置编码、Transformer block、完整代码和验证、模型配置 | patch embedding 就是 $$k = s = p$$ 的卷积；实现与 torchvision 输出完全一致 |
 | 4 | CLIP：双塔结构、文本编码器、对称对比损失、可学习温度、零样本分类和提示集成、代码和验证 | 对称 InfoNCE，$$1/\tau \le 100$$；参数量与官方模型一致 |
 | 5 | 实验（FashionMNIST）：ViT 和 CNN 的数据量对比、位置编码学到了什么、一个迷你 CLIP | 小数据下 CNN 更好；一维位置编码学出二维结构；只靠图文配对学会分类 |
-| 6 | 后续发展：OpenCLIP、SigLIP、EVA-CLIP，以及 CLIP 在生成模型里的具体用法 | SigLIP 用逐对 sigmoid 损失；SD、IP-Adapter、LLaVA 用 CLIP 的不同输出 |
-| 7–9 | 总结、自检、要点回顾 | |
+| 6 | 自监督视觉表征：为什么要自监督、MAE、DINO、DINOv2 和寄存器、三者怎么选及在本站的用法 | MAE 遮 75% 重建像素，适合做初始化；DINO 用 EMA 教师加居中和锐化防止坍缩；DINOv2 的冻结 patch 特征适合密集任务 |
+| 7 | 后续发展：OpenCLIP、SigLIP、EVA-CLIP，以及 CLIP 在生成模型里的具体用法 | SigLIP 用逐对 sigmoid 损失；SD、IP-Adapter、LLaVA 用 CLIP 的不同输出 |
+| 8–10 | 总结、自检、要点回顾 | |
 
 ### 前置知识
 
@@ -146,7 +156,7 @@ ViT 的结论一度被理解为“ViT 必须用 3 亿张图预训练”。后续
 
 - **DeiT** [[4]](#ref-4)：只用 ImageNet-1k，加上强数据增强（RandAugment、Mixup、CutMix、随机擦除）、更强的正则化（stochastic depth：训练时随机跳过整个残差分支，见[神经网络基础第 8.2 节](/deep-learning/nn-basics/#82-正则化l2-与-l1)）和更长的训练，ViT-B 达到 81.8%；再加上从 CNN 教师蒸馏，达到 83.4%，和同等规模的 CNN 相当。
 - **分层 ViT**：Swin Transformer 等把局部窗口注意力和逐级下采样加回来，相当于重新引入一部分卷积的先验，更适合检测、分割这类需要多尺度特征的任务。
-- **自监督预训练**：MAE（遮住 75% 的 patch 让模型重建）、DINO / DINOv2（见[Vecset 篇第 5.5 节](/deep-learning/3dgen-vecset/#55-图像条件dinov2-和-clip)） 让 ViT 不需要标注就能从大量图像中学到好的特征。
+- **自监督预训练**：MAE（遮住 75% 的 patch 让模型重建）、DINO / DINOv2（学生网络去匹配参数滑动平均得到的教师网络）让 ViT 不需要标注就能从大量图像中学到好的特征，见[第 6 节](#6-自监督视觉表征mae-与-dino)。
 
 反过来，ConvNeXt（2022）把 CNN 按 ViT 的训练方法和一些结构细节“现代化”之后，在 ImageNet 规模上和 Swin 打成平手。所以在 ImageNet 这个规模上，两种结构的差距很大一部分来自训练方法；ViT 真正明显的优势在更大的规模和多模态上。
 
@@ -217,7 +227,7 @@ CLIP 的价值很大一部分体现在“被别的模型拿来用”：
 
 ### 1.3 读完应该知道什么
 
-读完这一节，应该知道：ViT 为什么把图像切成 patch 再交给标准 Transformer、它在小数据上为什么不如 CNN；CLIP 为什么用自然语言做监督、零样本分类是怎么做到的、它在生成模型里被用在哪里。[第 2 节](#2-符号约定)先约定符号，[第 3 节](#3-vit)推导并实现 ViT，[第 4 节](#4-clip)讲 CLIP，[第 5 节](#5-实验fashionmnist)用 FashionMNIST 做实验。
+读完这一节，应该知道：ViT 为什么把图像切成 patch 再交给标准 Transformer、它在小数据上为什么不如 CNN；CLIP 为什么用自然语言做监督、零样本分类是怎么做到的、它在生成模型里被用在哪里；以及在标签和文字之外，为什么还需要只用图像训练的自监督方法。[第 2 节](#2-符号约定)先约定符号，[第 3 节](#3-vit)推导并实现 ViT，[第 4 节](#4-clip)讲 CLIP，[第 5 节](#5-实验fashionmnist)用 FashionMNIST 做实验，[第 6 节](#6-自监督视觉表征mae-与-dino)介绍不需要标签和文字的自监督方法 MAE 和 DINO / DINOv2，[第 7 节](#7-后续发展)梳理 CLIP 的后续工作和它在生成模型里的用法。
 
 ## 2. 符号约定
 
@@ -710,7 +720,7 @@ $$
 
 </details>
 
-**batch 大小为什么重要。** 每张图的负样本数是 $$B-1$$。负样本越多，任务越难，学到的表示越细。CLIP 用了 $$B = 32768$$：相似度矩阵有 10 亿个元素，需要把各个 GPU 上的向量收集到一起（all-gather）再算。这是 CLIP 训练代价高的主要原因之一，也是 SigLIP 要解决的问题（[第 6 节](#6-后续发展)）。
+**batch 大小为什么重要。** 每张图的负样本数是 $$B-1$$。负样本越多，任务越难，学到的表示越细。CLIP 用了 $$B = 32768$$：相似度矩阵有 10 亿个元素，需要把各个 GPU 上的向量收集到一起（all-gather）再算。这是 CLIP 训练代价高的主要原因之一，也是 SigLIP 要解决的问题（[第 7 节](#7-后续发展)）。
 
 > **易错点：batch 内的“假负样本”。** 损失假设一个 batch 里只有对角线是配对的。但如果 batch 里有两张都是“一只狗”的图，配文也差不多，它们之间也会被当作负样本推开。网络数据规模大、内容杂，这种情况比例不高；在类别很少的数据上（比如[第 5.3 节](#53-一个迷你-clip)的 FashionMNIST 只有 10 类），一个 batch 里大量样本是同类的，损失有一个明显的下限，[第 5.3 节](#53-一个迷你-clip)会算出这个下限。
 
@@ -881,7 +891,349 @@ CLIP 论文发现提示的写法影响很大 [[2]](#ref-2)：
 
 最后一点值得强调：这里的“零样本”是指**没有训练分类器、没有使用标签**，而不是“没见过这个类别”。真实 CLIP 的零样本也是同样的意思：ImageNet 的类别名在网络文本里大多出现过，CLIP 的能力来自训练数据覆盖了足够多的概念。
 
-## 6. 后续发展
+## 6. 自监督视觉表征：MAE 与 DINO
+
+ViT 用类别标签训练，CLIP 用配对的文字训练。本节介绍第三种监督来源：只用图像本身。本站的评测指标、三维生成、多模态等文章经常用到 DINOv2 的特征，这里说明它和 MAE 学到的是什么、为什么好用。
+
+### 6.1 为什么要自监督
+
+前面两种监督各有代价：
+
+- **类别标签**：标注贵，而且特征被 1000 个类别“塑形”：只要能区分这些类别，别的信息（物体的部件、形状、位置）可以丢掉（[第 1.2.1 节](#121-有监督分类的局限)）。
+- **配对文字**：CLIP 需要数亿对图文。文字通常只描述画面里最显眼、能叫出名字的东西，“左边第三个窗户的形状”“桌面离镜头多远”很少写进配文。所以 CLIP 的特征偏语义，计数、距离、细粒度空间关系较弱（[第 1.2.4 节](#124-clip-的局限)）。
+
+**自监督**（self-supervised）只用没有任何标注的图像，从图像本身构造训练目标。按目标的形式，视觉自监督大致分两类：
+
+1. **掩码图像建模**（masked image modeling，MIM）：遮住图像的一部分，让模型根据剩下的部分把它补出来。这是 BERT 的“完形填空”在图像上的版本。代表是 MAE（[第 6.2 节](#62-mae遮住大部分-patch-再重建)）。
+2. **联合嵌入**（joint embedding）：对同一张图做两次不同的随机增强（裁剪、颜色抖动、模糊等），要求两个视图的表示一致。模型要学会忽略增强带来的变化，只保留“这是同一个东西”的信息，也就是学到对增强的**不变性**。代表是 DINO（[第 6.3 节](#63-dino没有标签的自蒸馏)）。
+
+联合嵌入有一个绕不开的问题：**坍缩**（collapse）。如果只要求两个视图的输出相同，模型把所有图像都映射成同一个常数向量就能让损失为 0，什么也没学到。各种方法的区别主要在于怎样防止坍缩：
+
+- **对比学习**：SimCLR [[11]](#ref-11) 和 MoCo [[12]](#ref-12) 把同一张图的另一个视图当正样本、其他图像当负样本，用的就是[第 4.4 节](#44-对称对比损失和可学习温度)的 InfoNCE 损失，只是两边都是同一个图像编码器，正样本由数据增强产生，不需要文字。负样本把不同图像的表示推开，常数解的损失很高。SimCLR 的负样本来自同一个 batch（需要 4096 这样的大 batch）；MoCo 用一个队列存放之前 batch 的特征当负样本，并让产生这些特征的编码器是主编码器参数的滑动平均（momentum encoder），保证队列里的特征变化缓慢、彼此可比。
+- **自蒸馏**：BYOL（2020）发现不用负样本也能训练：一个网络去预测另一个“慢速”网络（参数是它的滑动平均）的输出，加上一些不对称设计就不会坍缩。DINO 沿这条路线走下去，用输出分布的居中和锐化防止坍缩（[第 6.3.3 节](#633-为什么不会坍缩居中和锐化)）。
+- 掩码图像建模的目标是像素（或别的固定目标），不存在常数解，没有坍缩问题。
+
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="MAE 和 DINO 的训练流程对比">
+  <defs><marker id="ah6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker></defs>
+  <text x="20" y="24">MAE：遮住大部分 patch，再重建像素</text>
+  <rect x="20" y="40" width="120" height="56" rx="8" fill="#e6eef6" stroke="#2f5d8a"/>
+  <text x="80" y="63" text-anchor="middle">196 个 patch</text><text x="80" y="82" text-anchor="middle" class="sm">随机遮住 75%</text>
+  <line x1="140" y1="68" x2="161" y2="68" stroke="#667085" marker-end="url(#ah6)"/>
+  <rect x="165" y="40" width="140" height="56" rx="8" fill="#e6eef6" stroke="#2f5d8a"/>
+  <text x="235" y="63" text-anchor="middle">编码器（ViT）</text><text x="235" y="82" text-anchor="middle" class="sm">只看 49 个可见 patch</text>
+  <line x1="305" y1="68" x2="326" y2="68" stroke="#667085" marker-end="url(#ah6)"/>
+  <rect x="330" y="40" width="140" height="56" rx="8" fill="#efe8f6" stroke="#6a4c93"/>
+  <text x="400" y="63" text-anchor="middle">补上 mask token</text><text x="400" y="82" text-anchor="middle" class="sm">按 ids_restore 还原顺序</text>
+  <line x1="470" y1="68" x2="491" y2="68" stroke="#667085" marker-end="url(#ah6)"/>
+  <rect x="495" y="40" width="115" height="56" rx="8" fill="#e6eef6" stroke="#2f5d8a"/>
+  <text x="552" y="63" text-anchor="middle">轻量解码器</text><text x="552" y="82" text-anchor="middle" class="sm">8 层，宽 512</text>
+  <line x1="610" y1="68" x2="631" y2="68" stroke="#667085" marker-end="url(#ah6)"/>
+  <rect x="635" y="40" width="115" height="56" rx="8" fill="#f8ece0" stroke="#b5651d"/>
+  <text x="692" y="63" text-anchor="middle">重建像素</text><text x="692" y="82" text-anchor="middle" class="sm">只在被遮处算 MSE</text>
+  <line x1="20" y1="124" x2="750" y2="124" stroke="#d0d5dd" stroke-dasharray="4 4"/>
+  <text x="20" y="150">DINO：学生网络去匹配教师网络的输出分布</text>
+  <rect x="20" y="178" width="135" height="96" rx="8" fill="#e6eef6" stroke="#2f5d8a"/>
+  <text x="87" y="204" text-anchor="middle">同一张图</text>
+  <text x="87" y="226" text-anchor="middle" class="sm">2 个全局裁剪 224²</text>
+  <text x="87" y="246" text-anchor="middle" class="sm">6–10 个局部裁剪 96²</text>
+  <line x1="155" y1="205" x2="181" y2="191" stroke="#667085" marker-end="url(#ah6)"/>
+  <line x1="155" y1="248" x2="181" y2="258" stroke="#667085" marker-end="url(#ah6)"/>
+  <rect x="185" y="165" width="180" height="46" rx="8" fill="#e6eef6" stroke="#2f5d8a"/>
+  <text x="275" y="184" text-anchor="middle">学生网络 θs</text><text x="275" y="202" text-anchor="middle" class="sm">看全部裁剪，softmax(·/τs)</text>
+  <rect x="185" y="237" width="180" height="46" rx="8" fill="#e5f1e7" stroke="#3f7a4f"/>
+  <text x="275" y="256" text-anchor="middle">教师网络 θt</text><text x="275" y="274" text-anchor="middle" class="sm">只看全局裁剪，停梯度</text>
+  <line x1="240" y1="211" x2="240" y2="233" stroke="#3f7a4f" stroke-dasharray="3 2" marker-end="url(#ah6)"/>
+  <text x="248" y="228" class="sm">EMA</text>
+  <line x1="365" y1="260" x2="391" y2="260" stroke="#667085" marker-end="url(#ah6)"/>
+  <rect x="395" y="237" width="150" height="46" rx="8" fill="#efe8f6" stroke="#6a4c93"/>
+  <text x="470" y="256" text-anchor="middle">居中（减 c）+ 锐化</text><text x="470" y="274" text-anchor="middle" class="sm">softmax(·/τt)，τt ≪ τs</text>
+  <line x1="365" y1="188" x2="581" y2="213" stroke="#667085" marker-end="url(#ah6)"/>
+  <line x1="545" y1="252" x2="581" y2="236" stroke="#667085" marker-end="url(#ah6)"/>
+  <rect x="585" y="196" width="165" height="56" rx="8" fill="#f8ece0" stroke="#b5651d"/>
+  <text x="667" y="219" text-anchor="middle">交叉熵 H(Pt, Ps)</text><text x="667" y="238" text-anchor="middle" class="sm">不同视图两两配对</text>
+</svg>
+<figcaption>MAE 和 DINO 的训练流程。上：MAE 的编码器只处理可见的 25% patch，解码器补上 mask token 后重建被遮住的像素。下：DINO 把同一张图的多个裁剪分别送进学生和教师网络，教师只看全局裁剪、参数是学生的滑动平均（EMA），学生的输出分布要和教师在另一个视图上的分布一致。</figcaption>
+</figure>
+
+### 6.2 MAE：遮住大部分 patch 再重建
+
+#### 6.2.1 做法
+
+MAE（Masked Autoencoder，He 等，2022）[[7]](#ref-7) 的结构是一个不对称的编码器–解码器：
+
+1. **随机遮挡**：图像切成 $$N$$ 个 patch（ViT-B/16 在 224 输入下 $$N = 196$$），均匀随机地遮住其中比例为 $$r = 75\%$$ 的 patch，只留下 $$N(1-r) = 49$$ 个。
+2. **编码器只看可见 patch**：编码器是一个普通 ViT（[第 3 节](#3-vit)），输入只有可见的 49 个 patch token（加上各自的位置编码），**不放任何 mask token**。
+3. **解码器补全**：编码器的输出线性映射到解码器的宽度，在被遮住的位置插入同一个可学习的 mask token，按原来的顺序排好、再加一次位置编码，送进一个轻量的 Transformer 解码器（默认 8 层、宽 512，每个 token 的计算量不到编码器的 10%），最后一个线性层把每个 token 映射成 $$p^2 C$$ 个像素值。
+4. **只在被遮住的 patch 上算损失**：
+
+<span id="eq-5"></span>
+
+$$
+\mathcal{L}_{\text{MAE}} = \frac{1}{\lvert \mathcal{M} \rvert} \sum_{i \in \mathcal{M}} \frac{1}{p^2 C} \big\lVert \hat{\mathbf{x}}_i - \tilde{\mathbf{x}}_i \big\rVert_2^2, \qquad \tilde{\mathbf{x}}_i = \frac{\mathbf{x}_p^i - \mu_i}{\sqrt{\sigma_i^2 + \epsilon}} \tag{5}
+$$
+
+其中 $$\mathcal{M}$$ 是被遮住的 patch 的下标集合，$$\lvert \mathcal{M} \rvert = rN$$；$$\mathbf{x}_p^i \in \mathbb{R}^{p^2 C}$$ 是第 $$i$$ 个 patch 展平后的像素（和式 [(1)](#eq-1) 相同）；$$\mu_i, \sigma_i^2$$ 是这个 patch 内 $$p^2 C$$ 个像素的均值和方差，$$\epsilon = 10^{-6}$$ 防止除零；$$\tilde{\mathbf{x}}_i$$ 是归一化后的目标；$$\hat{\mathbf{x}}_i$$ 是解码器在这个位置的输出。论文发现用逐 patch 归一化的像素做目标，比直接用原始像素学到的表示更好：去掉每块的亮度和对比度后，模型更关注局部的结构和纹理。
+
+可见的 patch 不算损失，因为把输入抄到输出没有任何难度。训练结束后**解码器被丢掉**，只留下编码器；下游任务时编码器看到的是完整的、没有遮挡的图像。
+
+#### 6.2.2 为什么遮 75% 这么多
+
+BERT 只遮 15% 的词，MAE 却要遮 75%。原因在于两种数据的信息密度不同 [[7]](#ref-7)：
+
+- **语言信息密度高**：每个词都携带很多语义，遮掉 15% 已经要求模型理解句子。
+- **图像空间冗余大**：相邻 patch 高度相关，只遮一小部分时，模型从周围 patch 插值就能补得很好，不需要理解画面里是什么。遮到 75%，大部分区域都看不到，只能靠“这是一只狗的头，那么耳朵大概在这里”这样的整体理解去补。
+
+论文的消融里，75% 左右的遮挡比例对微调和线性探针（[第 4.6 节](#46-零样本分类和提示工程)末尾）都是最好的；遮挡方式用均匀随机比按块遮挡、按网格遮挡更好。
+
+高遮挡比例还有一个直接的好处：**编码器只处理 25% 的 token**。线性层的计算量降到 1/4，注意力降到约 1/16；解码器很轻，整体训练加速 3 倍以上 [[7]](#ref-7)。编码器不处理 mask token 还避免了训练和使用时的差异：下游任务里没有 mask token，编码器从头到尾只见过真实的 patch。
+
+#### 6.2.3 MAE 的特征适合微调，不适合直接用
+
+MAE 预训练的 ViT-H 只用 ImageNet-1k 的图像（不用标签）预训练、再在 ImageNet-1k 上微调，达到 87.8% 的 top-1，是当时只用 ImageNet-1k 数据的方法里最好的 [[7]](#ref-7)；在检测、分割上微调也优于有监督预训练。SAM 的图像编码器就是 MAE 预训练的 ViT-H。
+
+但 MAE 的**冻结特征**并不强：线性探针明显低于微调，论文的 ViT-L 消融里两者相差十个百分点以上。原因是重建像素的目标要求特征保留大量低层信息（颜色、纹理、精确位置），语义信息是以非线性的方式编码在里面的，一个线性分类器取不出来；微调时整个网络一起更新，才能把这些信息重新组织好。所以 MAE 主要被当作**初始化**使用，而 DINO / DINOv2 被当作**现成的特征提取器**使用。
+
+#### 6.2.4 最小版本：随机遮挡和还原顺序
+
+MAE 官方实现用两次 `argsort` 完成遮挡：给每个 patch 一个随机分数，排序后取分数最小的 25% 作为可见 patch；对排序下标再做一次 `argsort` 得到逆排列 `ids_restore`，解码器用它把“可见 token + mask token”还原成原来的 patch 顺序。
+
+```python
+import torch
+
+def random_masking(x, mask_ratio=0.75):                   # x: (B, N, D)
+    B, N, D = x.shape
+    n_keep = int(N * (1 - mask_ratio))
+    noise = torch.rand(B, N)                              # 每个 patch 一个随机分数
+    ids_shuffle = torch.argsort(noise, dim=1)             # 分数小的排前面，保留
+    ids_restore = torch.argsort(ids_shuffle, dim=1)       # 逆排列
+    ids_keep = ids_shuffle[:, :n_keep]
+    x_vis = torch.gather(x, 1, ids_keep.unsqueeze(-1).expand(-1, -1, D))
+    mask = torch.ones(B, N)
+    mask[:, :n_keep] = 0                                  # 0 = 可见，1 = 被遮
+    mask = torch.gather(mask, 1, ids_restore)             # 换回原来的 patch 顺序
+    return x_vis, mask, ids_restore
+
+B, N, D = 2, 196, 768
+x = torch.randn(B, N, D)
+x_vis, mask, ids_restore = random_masking(x)
+print(x_vis.shape, mask.shape, mask.sum(1).tolist())
+
+# 解码器一侧：拼上 mask token，再按 ids_restore 还原顺序
+y = torch.cat([x_vis, torch.zeros(B, N - x_vis.shape[1], D)], dim=1)
+y = torch.gather(y, 1, ids_restore.unsqueeze(-1).expand(-1, -1, D))
+assert torch.equal(y[mask == 0], x[mask == 0])            # 可见 token 回到了原位
+assert (y[mask == 1] == 0).all()                          # 被遮的位置是 mask token
+```
+
+输出：
+
+```
+torch.Size([2, 49, 768]) torch.Size([2, 196]) [147.0, 147.0]
+```
+
+每张图保留 49 个 token、遮住 147 个。`ids_restore` 是 `ids_shuffle` 的逆排列，所以 `gather(cat(可见, mask), ids_restore)` 把第 $$k$$ 个可见 token 放回它原来的位置；两条 `assert` 检查的就是这一点。损失 [(5)](#eq-5) 写成代码是 `loss = ((pred - target) ** 2).mean(-1)`，再用 `(loss * mask).sum() / mask.sum()` 只在被遮的 patch 上取平均。完整的检查（包括归一化目标和损失）在 `code/vitclip/ssl_checks.py`。
+
+### 6.3 DINO：没有标签的自蒸馏
+
+#### 6.3.1 学生、教师和多裁剪
+
+DINO（self-**di**stillation with **no** labels，Caron 等，2021）[[8]](#ref-8) 有两个结构完全相同的网络：**学生** $$g_{\theta_s}$$ 和**教师** $$g_{\theta_t}$$。每个网络是一个 ViT 主干加一个投影头（3 层 MLP，最后一层输出 $$K = 65536$$ 维），输出可以看作在 $$K$$ 个“伪类别”上的 logits。这些伪类别没有预先定义的含义，是训练中自己形成的。
+
+**多裁剪**（multi-crop）：对每张图生成两种视图：
+
+- **2 个全局视图** $$x_1^g, x_2^g$$：分辨率 $$224^2$$，覆盖原图的大部分（面积 50% 以上）；
+- **若干个局部视图**：分辨率 $$96^2$$，只覆盖原图的一小块（面积 50% 以下），常用 6 到 10 个。
+
+所有视图都送进学生，**教师只看两个全局视图**。学生看到一小块局部（比如只有狗的一只耳朵）时，要输出和教师看到整张图时一样的分布，这迫使特征从局部推断整体，学到“局部–整体”的对应。局部视图分辨率低，多加几个的代价不大。
+
+两个网络的输出都经过带温度的 softmax：
+
+<span id="eq-6"></span>
+
+$$
+P_s(x) = \mathrm{softmax}\!\left(\frac{g_{\theta_s}(x)}{\tau_s}\right), \qquad P_t(x) = \mathrm{softmax}\!\left(\frac{g_{\theta_t}(x) - \mathbf{c}}{\tau_t}\right) \tag{6}
+$$
+
+其中 $$P_s, P_t \in \mathbb{R}^K$$ 是学生和教师在 $$K$$ 个伪类别上的分布；$$\tau_s = 0.1$$ 是学生的温度；$$\tau_t$$ 是教师的温度，前 30 个 epoch 从 0.04 线性升到 0.07，始终比 $$\tau_s$$ 小；$$\mathbf{c} \in \mathbb{R}^K$$ 是**中心**，下面会讲。温度的作用和 CLIP 的 $$\tau$$（[第 4.4 节](#44-对称对比损失和可学习温度)）一样：$$\tau$$ 越小，分布越尖。
+
+损失是教师分布和学生分布的交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)），对所有“教师看全局视图 $$x$$、学生看另一个视图 $$x'$$”的组合求平均 [[8]](#ref-8)：
+
+<span id="eq-7"></span>
+
+$$
+\mathcal{L}_{\text{DINO}} = \frac{1}{\lvert \mathcal{P} \rvert} \sum_{(x, x') \in \mathcal{P}} H\big(P_t(x), P_s(x')\big), \qquad H(\mathbf{a}, \mathbf{b}) = -\sum_{k=1}^{K} a_k \log b_k \tag{7}
+$$
+
+其中 $$\mathcal{P} = \{(x, x') : x \in \{x_1^g, x_2^g\},\ x' \in V,\ x' \ne x\}$$，$$V$$ 是这张图的全部视图（2 个全局加 $$M$$ 个局部），$$\lvert \mathcal{P} \rvert = 2(M + 1)$$；$$a_k, b_k$$ 是两个分布的第 $$k$$ 个分量。同一个视图不和自己配对。教师的输出不传梯度（stop-gradient），损失只更新学生。
+
+#### 6.3.2 教师是学生的滑动平均
+
+教师没有自己的损失，它的参数是学生参数的**指数滑动平均**（EMA，见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-ema参数的滑动平均)），中心 $$\mathbf{c}$$ 也是教师输出的滑动平均：
+
+<span id="eq-8"></span>
+
+$$
+\theta_t \leftarrow \lambda\, \theta_t + (1 - \lambda)\, \theta_s, \qquad \mathbf{c} \leftarrow m\, \mathbf{c} + (1 - m)\, \frac{1}{B} \sum_{b=1}^{B} g_{\theta_t}(x_b) \tag{8}
+$$
+
+其中 $$\lambda$$ 是参数的动量，训练中按余弦从 0.996 升到 1；$$m = 0.9$$ 是中心的动量；求和对一个 batch 里 $$B$$ 张图的教师输出取平均（实现里是对所有全局视图）。
+
+这和 MoCo 的 momentum encoder 是同一个想法 [[12]](#ref-12)。DINO 论文观察到，训练过程中教师始终比学生好：EMA 相当于把学生最近许多步的参数做了集成，噪声更小。于是学生在追一个比自己略好、又变化缓慢的目标，教师又随着学生变好而变好，形成自举。
+
+#### 6.3.3 为什么不会坍缩：居中和锐化
+
+自蒸馏的常数解有两种：
+
+- **一维主导**：所有图像的输出都集中在同一个伪类别上（分布是同一个 one-hot）。
+- **均匀分布**：所有图像的输出都是 $$K$$ 个类别上的均匀分布。
+
+DINO 用两个相反的操作互相制衡 [[8]](#ref-8)：
+
+- **居中**（centering）：教师的 logits 减去中心 $$\mathbf{c}$$（式 [(8)](#eq-8)）。某一维对所有图像都偏大时，它会被减掉，所以不会出现一维主导。但只做居中，分布会被推向均匀。
+- **锐化**（sharpening）：教师用很低的温度 $$\tau_t$$，让分布变尖。只做锐化，分布会被推向 one-hot，正好是一维主导。
+
+两者同时使用，教师的分布对每张图是尖的（有明确的伪类别），而在一个 batch 上平均之后接近均匀（不同图像落在不同的伪类别上）。论文的消融显示，去掉任何一个都会坍缩。坍缩可以用两个熵来诊断：单张图的分布的熵 $$H(P_t)$$，和 batch 平均分布的熵 $$H(\bar P_t)$$。健康的状态是前者小、后者大；一维主导时两者都接近 0；均匀分布时两者都接近 $$\log K$$。
+
+#### 6.3.4 最小版本：DINO 损失和坍缩诊断
+
+下面是 DINO 官方损失的写法（`chunk` 按视图切开，前 2 个是全局视图），以及一个人为构造的“快要坍缩”的教师输出：每个样本的 logits 在第 0 维上都加了 5。
+
+```python
+import math, torch, torch.nn.functional as F
+
+class DINOLoss:
+    def __init__(self, K, tau_s=0.1, tau_t=0.04, m=0.9):
+        self.center = torch.zeros(1, K)
+        self.tau_s, self.tau_t, self.m = tau_s, tau_t, m
+
+    def __call__(self, s_out, t_out, n_crops):           # (n_crops*B, K), (2*B, K)
+        s = (s_out / self.tau_s).chunk(n_crops)
+        t = F.softmax((t_out - self.center) / self.tau_t, dim=-1).detach().chunk(2)
+        total, n = 0.0, 0
+        for i, q in enumerate(t):
+            for v, sv in enumerate(s):
+                if v == i:                                # 同一个视图不配对
+                    continue
+                total += torch.sum(-q * F.log_softmax(sv, dim=-1), dim=-1).mean()
+                n += 1
+        self.center = self.m * self.center + (1 - self.m) * t_out.mean(0, keepdim=True)
+        return total / n
+
+torch.manual_seed(0)
+B, K, n_crops = 8, 4096, 2 + 6
+loss_fn = DINOLoss(K)
+loss = loss_fn(0.01 * torch.randn(n_crops * B, K), torch.randn(2 * B, K), n_crops)
+print(f"{loss.item():.3f} {math.log(K):.3f}")
+assert loss.dim() == 0 and loss_fn.center.shape == (1, K)
+assert abs(loss.item() - math.log(K)) < 0.05             # 学生输出接近均匀时损失约为 log K
+
+def entropy(p):
+    return -(p * p.clamp_min(1e-12).log()).sum(-1)
+
+g = 0.5 * torch.randn(256, 1024)
+g[:, 0] += 5.0                                            # 第 0 维对所有样本都偏大
+c = g.mean(0, keepdim=True)                               # 收敛后的中心
+for name, logits, tau in [("sharpen only", g, 0.04), ("center only", g - c, 1.0),
+                          ("center + sharpen", g - c, 0.04)]:
+    P = F.softmax(logits / tau, dim=-1)
+    print(f"{name:18s} {entropy(P).mean():.2f} {entropy(P.mean(0)):.2f} "
+          f"{P.argmax(-1).unique().numel()}")
+```
+
+输出（$$\log 1024 = 6.93$$）：
+
+```
+8.334 8.318
+sharpen only       0.00 0.00 1
+center only        6.81 6.93 225
+center + sharpen   0.49 5.74 225
+```
+
+- 第一行：学生的输出接近均匀时，交叉熵约等于 $$\log K$$，和 CLIP 随机初始化时损失约为 $$\log B$$（[第 4.5 节](#45-参数量验证)）是同一个检查。2 个教师视图乘以 7 个“另一个视图”，共 14 项。
+- **只锐化**：单样本熵和 batch 平均熵都是 0，256 个样本的 argmax 全是第 0 维，这就是一维主导的坍缩。
+- **只居中**（温度为 1）：单样本熵 6.81，接近 $$\log K$$，每个分布几乎均匀，教师不提供任何信息。
+- **居中加锐化**：单样本熵只有 0.49（每张图有明确的伪类别），batch 平均熵 5.74（256 个样本分散在 225 个不同的伪类别上），正是希望的状态。
+
+#### 6.3.5 涌现的性质
+
+DINO 论文最引人注目的发现是 ViT 在这种训练下自发出现的性质 [[8]](#ref-8)：
+
+- **[CLS] 的注意力图会分割物体。** 最后一层 [CLS] token 对各个 patch 的注意力权重画成热力图，前景物体的轮廓非常清楚，不同的头关注物体的不同部分。整个训练没有用到任何分割标注或类别标签。有监督训练的 ViT 的注意力图则要散乱得多。
+- **k-NN 分类就很好。** 不训练任何分类器，直接在特征空间里找 ImageNet 训练集中最近的 20 个邻居投票，ViT-S/16 达到 74.5%，线性探针 77.0%；ViT-B/8 的线性探针达到 80.1%。k-NN 和线性探针差得不多，说明特征空间本身的几何结构已经按语义组织好了。
+- **patch 越小越好。** 8×8 的 patch 明显优于 16×16，代价是 token 数变成 4 倍。
+
+### 6.4 DINOv2：通用的冻结特征
+
+#### 6.4.1 目标和数据
+
+DINOv2（Oquab 等，2023）[[9]](#ref-9) 的目标是做出视觉的“通用特征”：像 NLP 的预训练语言模型一样，**冻结**主干、只训练一个线性层，就能在分类、检索、深度估计、语义分割等各种任务上用。
+
+第一个改动是数据。自监督不需要标注，但直接用未经整理的网络图片效果并不好：分布极不均衡、重复多、质量参差。DINOv2 从约 12 亿张网络图片出发，先去重，再用一组人工整理的数据集（ImageNet-22k、ImageNet-1k 训练集、Google Landmarks 等）做“种子”，在自监督特征空间里检索和种子图像相近的网络图片，得到 1.42 亿张的 **LVD-142M** [[9]](#ref-9)。整个过程只用图像之间的相似度，不用任何文字或元数据。
+
+#### 6.4.2 训练目标
+
+DINOv2 的损失由三部分组成 [[9]](#ref-9)：
+
+- **图像级的 DINO 损失**：[CLS] 输出上的式 [(7)](#eq-7)，和 DINO 相同。
+- **patch 级的 iBOT 损失** [[13]](#ref-13)：随机遮住学生输入的一部分 patch（教师看完整的图），让学生在被遮住的位置上输出的分布，和教师在同一位置的 patch token 输出分布一致，也是交叉熵。这相当于“在特征空间里做 MAE”：目标不是像素，而是教师给出的 patch 特征。它让**每一个 patch token** 都被直接训练成有意义的表示，而不只是 [CLS]。图像级和 patch 级用两个独立的投影头。
+- **KoLeo 正则**：让一个 batch 里的特征在空间中均匀散开，
+
+<span id="eq-9"></span>
+
+$$
+\mathcal{L}_{\text{KoLeo}} = -\frac{1}{n} \sum_{i=1}^{n} \log d_{n,i}, \qquad d_{n,i} = \min_{j \ne i} \lVert \mathbf{f}_i - \mathbf{f}_j \rVert_2 \tag{9}
+$$
+
+其中 $$\mathbf{f}_i$$ 是 batch 中第 $$i$$ 个样本经过 $$L_2$$ 归一化的特征，$$n$$ 是样本数，$$d_{n,i}$$ 是它到最近邻的距离。最近邻越近，$$-\log d_{n,i}$$ 越大，所以这一项惩罚挤在一起的特征，有利于最近邻检索。`ssl_checks.py` 里的小检查：256 个随机散开的向量 KoLeo 为 −0.13，挤在一个点附近的 256 个向量为 2.88。
+
+此外，教师一侧的居中换成了 SwAV 的 **Sinkhorn-Knopp 归一化**：对一个 batch 的教师输出交替做行、列归一化（3 次迭代），让样本在各个伪类别上的分配更均衡，比减去滑动平均的中心更直接地防止坍缩。训练最后一小段把分辨率提高到 $$518^2$$，让模型适应更多的 patch：patch 大小为 14 时是 $$37 \times 37 = 1369$$ 个 patch token。
+
+**蒸馏到小模型。** 先训练一个约 11 亿参数的 ViT-g/14，再把它当作教师蒸馏出 ViT-S/14、ViT-B/14、ViT-L/14；这样得到的小模型比直接从头训练的同规模模型更好 [[9]](#ref-9)。冻结的 ViT-g/14 在 ImageNet 上线性探针达到 86.5%，在深度估计、语义分割上用一个线性头就有很强的效果。
+
+#### 6.4.3 为什么 DINOv2 的 patch 特征适合密集任务
+
+深度估计、分割、跨图对应这类“每个像素都要回答问题”的任务（密集任务）需要每个 patch token 都携带准确的局部信息。DINOv2 在这方面明显强于 CLIP，原因可以归结为几点：
+
+- **patch 级的训练信号**：iBOT 损失直接监督每个 patch token；CLIP 只监督 [CLS]（或池化后）的全局向量，patch token 只是间接被训练。
+- **局部–整体的对应**：多裁剪要求局部视图和全局视图的表示一致，特征需要知道“这一块是物体的哪个部分”。
+- **不依赖文字**：配文描述不到的几何和空间信息（表面朝向、远近、部件边界）不会被丢掉。
+- **高分辨率阶段**：$$518^2$$ 输入下有上千个 patch token，空间分辨率高。
+
+论文的可视化里，对多张图的 patch 特征做 PCA，同一类物体的相同部件（比如不同动物的头、腿）会映射到相近的颜色上，即使物体的姿态和外观差别很大。这种跨图的部件对应，正是三维生成和对应估计需要的。
+
+#### 6.4.4 寄存器：去掉高范数的伪影 token
+
+Darcet 等（2024）[[10]](#ref-10) 发现，大的、训练充分的 ViT（包括 DINOv2、OpenCLIP、DeiT-III，但原始 DINO 没有）的特征图里有少量**伪影 token**：它们大多出现在背景等信息量很少的位置，范数比其他 token 大一个数量级左右，注意力图在这些位置出现尖峰。进一步分析发现，这些 token 几乎不再包含自己位置的局部信息，而是被模型挪用来存储全局信息，相当于模型自己找了几个“草稿纸”位置。
+
+修复办法很简单：在输入序列里额外加几个可学习的 token（称为**寄存器**，register），和 [CLS] 一样不对应任何图像位置，输出时直接丢掉。模型有了专门的“草稿纸”，就不再占用 patch token，伪影消失，注意力图变得干净，密集任务和无监督物体发现的效果也有提升。DINOv2 发布了带 4 个寄存器的版本。用 DINOv2 的 patch 特征做密集任务时，带寄存器的版本通常更稳妥。
+
+#### 6.4.5 DINOv3
+
+DINOv3（Siméoni 等，2025）[[15]](#ref-15) 把规模继续放大：约 70 亿参数的教师模型、约 17 亿张整理后的图像。规模和训练时长增大后，DINOv2 式的训练会出现密集特征随训练变差的现象（全局指标还在升，patch 特征却越来越“糊”）。DINOv3 为此加了 **Gram anchoring**：约束学生的 patch 特征两两相似度矩阵（Gram 矩阵）接近早期一个密集特征较好的教师，从而保住局部特征的质量。大模型再蒸馏成一系列 ViT 和 ConvNeXt。本站的[稀疏体素篇第 5.5 节](/deep-learning/3dgen-sparse/#55-三阶段生成)讲到的 TRELLIS.2 用的就是 DINOv3 特征。
+
+### 6.5 怎么选，以及在本站其他文章里的用法
+
+| | CLIP | MAE | DINO / DINOv2 |
+|---|---|---|---|
+| 训练信号 | 图文配对的对比学习 | 遮住 75% 的 patch，重建像素 | 同一张图不同裁剪之间的自蒸馏；DINOv2 加上 patch 级的掩码预测 |
+| 需要文本吗 | 需要（4 亿对图文） | 不需要 | 不需要 |
+| 典型数据 | 网络图文对 | ImageNet-1k 的图像就够 | DINO：ImageNet-1k；DINOv2：LVD-142M |
+| 怎么用 | 冻结使用 | 作为初始化，再微调 | 冻结使用 |
+| 擅长 | 和语言对齐的语义：零样本分类、检索、文生图的文本条件、多模态 LLM | 微调后的检测、分割（如 SAM 的编码器） | 局部几何和细节：深度、分割、跨图对应、三维生成的图像条件、生成质量评测 |
+| 不擅长 | 空间细节、计数、远近 | 不微调直接用（线性探针弱） | 没有和文字对齐，不能直接做零样本分类 |
+
+简单地说：**需要和文字打交道时用 CLIP（或 SigLIP），需要“看清楚画面的几何和细节”时用 DINOv2，打算整体微调时 MAE 是很好的初始化。** 两类特征互补，不少系统同时用两种。
+
+本站其他文章里的用法：
+
+- **生成模型评测**：FID 用 Inception 特征，偏向 ImageNet 的类别；近年有人改用 DINOv2 特征计算同样的 Fréchet 距离（FD-DINOv2），和人的判断更一致。见[评测指标篇第 3 节](/deep-learning/metrics/#3-在特征空间里比较)和[第 10 节](/deep-learning/metrics/#10-实际报告指标时)。
+- **三维生成的图像条件**：Hunyuan3D 2.0 用 DINOv2-Giant 在 $$518^2$$ 输入下的全部 patch token 做条件，TripoSG 同时用 DINOv2（局部）和 CLIP（全局）各走一路交叉注意力，见[Vecset 篇第 5.5 节](/deep-learning/3dgen-vecset/#55-图像条件dinov2-和-clip)；LRM 的图像编码器是 DINO 预训练的 ViT，见[三维生成全景篇第 5.1 节](/deep-learning/3dgen-overview/#51-lrm-回顾)。
+- **三维 latent 的输入**：TRELLIS 把多视角渲染图的 DINOv2 特征投影、平均到每个活跃体素上，作为 VAE 的输入，看中的正是 DINOv2 特征同时包含局部几何和外观，见[稀疏体素篇第 4.2 节](/deep-learning/3dgen-sparse/#42-编码多视角-dinov2-特征)；TRELLIS.2 的图像条件换成 DINOv3，见[稀疏体素篇第 5.5 节](/deep-learning/3dgen-sparse/#55-三阶段生成)和[PBR 篇第 6.1 节](/deep-learning/3dgen-pbr/#61-trellis2-的材质阶段)。
+- **多模态 LLM**：LLaVA 选 CLIP 而不是 DINOv2，因为 CLIP 的特征已经和语言对齐，投影到 LLM 的词向量空间更容易，见[LLaVA 篇第 4.1 节](/deep-learning/llava/#41-为什么用-clip)。也有工作把 DINOv2 和 CLIP / SigLIP 的特征拼在一起，用 DINOv2 补充空间细节。
+- **加速扩散模型训练**：REPA（Yu 等，2024）[[14]](#ref-14) 在 DiT / SiT（结构见[DiT 篇](/deep-learning/dit/)）的训练中加一个正则项：把扩散模型中间某一层的 patch 隐状态经过一个小 MLP 投影后，和干净图像的 DINOv2 patch 特征逐 patch 对齐（最大化余弦相似度）。扩散模型不必从头学出好的视觉表示，论文报告 SiT-XL/2 达到相同 FID 所需的训练步数减少了 17 倍以上。
+
+## 7. 后续发展
 
 | 模型 | 年份 | 相对 CLIP 的主要变化 |
 |---|---|---|
@@ -894,10 +1246,10 @@ CLIP 论文发现提示的写法影响很大 [[2]](#ref-2)：
 
 **SigLIP 的 sigmoid 损失。** softmax 对比损失要对整行、整列做归一化，必须先把整个 batch 的相似度矩阵算出来。SigLIP 把每一对 $$(i, j)$$ 当作独立的二分类问题：“这对图文是不是配对的” [[6]](#ref-6)：
 
-<span id="eq-5"></span>
+<span id="eq-10"></span>
 
 $$
-\mathcal{L} = -\frac{1}{B}\sum_{i=1}^{B}\sum_{j=1}^{B} \log \sigma\big(z_{ij}\,(s\, \mathbf{u}_i^\top \mathbf{v}_j + b)\big), \qquad z_{ij} = \begin{cases} 1 & i = j \\ -1 & i \ne j \end{cases} \tag{5}
+\mathcal{L} = -\frac{1}{B}\sum_{i=1}^{B}\sum_{j=1}^{B} \log \sigma\big(z_{ij}\,(s\, \mathbf{u}_i^\top \mathbf{v}_j + b)\big), \qquad z_{ij} = \begin{cases} 1 & i = j \\ -1 & i \ne j \end{cases} \tag{10}
 $$
 
 $$b$$ 是一个可学习的偏置，初始化为 $$-10$$，因为负样本远多于正样本，开始时要让模型倾向于“不配对”。每一项只和一对样本有关，可以在设备之间分块计算，不需要 all-gather 整个矩阵；在小 batch 下效果明显好于 softmax 损失，batch 超过约 3.2 万后两者差别不大。SigLIP 的图像编码器后来被 PaliGemma 等多模态模型使用。
@@ -912,20 +1264,20 @@ $$b$$ 是一个可学习的偏置，初始化为 $$-10$$，因为负样本远多
 - **IP-Adapter**：CLIP 图像向量投影成几个 token，加一路 cross-attention（[IP-Adapter](/deep-learning/ip-adapter/)）。
 - **LLaVA**：LLaVA-1.5 取 CLIP ViT-L/14@336 倒数第二层的 576 个 patch token（LLaVA v1 用 224 输入的 ViT-L/14，256 个 token），经 MLP 投影后作为语言模型的输入 token，详见[多模态 LLM：LLaVA](/deep-learning/llava/)。
 
-## 7. 总结
+## 8. 总结
 
-| | ViT | CLIP |
-|---|---|---|
-| 要解决的问题 | 视觉能不能像 NLP 一样用标准 Transformer，并随规模变好 | 摆脱固定类别和人工标注，用网络图文直接监督视觉 |
-| 输入 | 图像 | 图文对 |
-| 结构 | patch embedding + [CLS] + 可学习位置编码 + $$L$$ 个 Pre-LN block | 图像塔（ViT）+ 文本塔（causal Transformer），各自投影到 $$E$$ 维 |
-| 训练目标 | 有监督分类（交叉熵） | 对称 InfoNCE，可学习温度 $$\tau$$，$$1/\tau \le 100$$ |
-| 关键超参数 | $$p$$（决定 token 数和计算量）、$$L$$、$$D$$ | batch 大小（负样本数）、温度、数据规模 |
-| 结论 | 数据少时不如 CNN，数据多时超过 CNN | 零样本 ImageNet 76.2%，分布偏移下更鲁棒 |
-| 主要局限 | 需要大数据或强数据增强；单一分辨率 | 细粒度、计数、组合关系弱；batch 和算力要求高 |
-| 在生成模型中 | DiT 的主干结构 | SD 的文本编码器、IP-Adapter 的图像编码器、CLIP score |
+| | ViT | CLIP | MAE / DINO（v2） |
+|---|---|---|---|
+| 要解决的问题 | 视觉能不能像 NLP 一样用标准 Transformer，并随规模变好 | 摆脱固定类别和人工标注，用网络图文直接监督视觉 | 不用标签也不用文字，只从图像本身学表示 |
+| 输入 | 图像 | 图文对 | 图像（MAE：遮住 75% 的 patch；DINO：同一张图的多个裁剪） |
+| 结构 | patch embedding + [CLS] + 可学习位置编码 + $$L$$ 个 Pre-LN block | 图像塔（ViT）+ 文本塔（causal Transformer），各自投影到 $$E$$ 维 | MAE：只看可见 patch 的 ViT 编码器 + 轻量解码器；DINO：结构相同的学生和 EMA 教师 |
+| 训练目标 | 有监督分类（交叉熵） | 对称 InfoNCE，可学习温度 $$\tau$$，$$1/\tau \le 100$$ | MAE：被遮 patch 的归一化像素 MSE；DINO：教师分布和学生分布的交叉熵，教师居中加锐化；DINOv2 再加 iBOT 和 KoLeo |
+| 关键超参数 | $$p$$（决定 token 数和计算量）、$$L$$、$$D$$ | batch 大小（负样本数）、温度、数据规模 | MAE：遮挡比例；DINO：教师温度、EMA 动量、裁剪个数 |
+| 结论 | 数据少时不如 CNN，数据多时超过 CNN | 零样本 ImageNet 76.2%，分布偏移下更鲁棒 | MAE 微调强、线性探针弱；DINOv2 的冻结特征强（ImageNet 线性探针 86.5%），patch 特征适合密集任务 |
+| 主要局限 | 需要大数据或强数据增强；单一分辨率 | 细粒度、计数、组合关系弱；batch 和算力要求高 | 不和语言对齐；大模型有高范数伪影 token（加寄存器解决） |
+| 在生成模型中 | DiT 的主干结构 | SD 的文本编码器、IP-Adapter 的图像编码器、CLIP score | DINOv2 用于 FD-DINOv2 评测、三维生成的图像条件和 TRELLIS 的 VAE 输入、REPA 加速 DiT 训练 |
 
-## 8. 自检
+## 9. 自检
 
 1. ViT-B/16 和 ViT-B/32 的参数量几乎一样，为什么 B/16 计算量大得多？
 2. 不加位置编码，ViT 还能工作吗？
@@ -937,6 +1289,9 @@ $$b$$ 是一个可学习的偏置，初始化为 $$-10$$，因为负样本远多
 8. Stable Diffusion 用 CLIP 文本编码器的哪个输出？和对比训练时用的有什么不同？
 9. 零样本分类时，提示集成是在哪里做平均的？代价是多少？
 10. SigLIP 的 sigmoid 损失相对 softmax 损失的主要好处是什么？偏置 $$b$$ 为什么初始化成 $$-10$$？
+11. MAE 为什么遮 75% 的 patch，而 BERT 只遮 15% 的词？编码器为什么不处理 mask token？
+12. DINO 的教师网络没有损失，它的参数从哪里来？只做居中或只做锐化分别会怎样坍缩？
+13. 做深度估计或三维生成的图像条件时，为什么常用 DINOv2 而不是 CLIP 的特征？MAE 的特征为什么一般不直接冻结使用？
 
 <details markdown="1">
 <summary>参考答案</summary>
@@ -951,10 +1306,13 @@ $$b$$ 是一个可学习的偏置，初始化为 $$-10$$，因为负样本远多
 8. SD 1.x 用 `ln_final` 之后全部 77 个位置的逐 token 输出（$$77 \times 768$$），给 cross-attention 用；对比训练只用 [EOT] 位置的一个向量再乘投影矩阵。SDXL、SD3、FLUX 另外用到这个 pooled 向量作为全局条件。
 9. 对同一个类别的多个提示的文本向量取平均再归一化，每个类别仍然只有一个向量。推理时的代价和单个提示完全一样，只是预先多算几次文本编码。
 10. 每对图文的损失独立，不需要整行整列归一化，可以分块计算，不必 all-gather 整个 $$B \times B$$ 矩阵，小 batch 下效果更好。每张图有 1 个正样本、$$B-1$$ 个负样本，$$b = -10$$ 让模型开始时预测“不配对”，避免初期被大量负样本的损失主导。
+11. 图像的空间冗余大，只遮一小部分时，从相邻 patch 插值就能补好，学不到整体理解；语言的信息密度高，遮 15% 已经足够难。编码器只处理 25% 的可见 patch，计算量大幅下降（线性层 1/4、注意力约 1/16，整体训练加速 3 倍以上）；而且下游任务里没有 mask token，编码器不见 mask token 就没有训练和使用时的差异。mask token 只在轻量解码器里出现。
+12. 教师的参数是学生参数的指数滑动平均（$$\lambda$$ 从 0.996 按余弦升到 1），输出不传梯度。只做居中（减去教师输出的滑动平均）会把分布推向均匀，单样本熵接近 $$\log K$$；只做锐化（低温度）会让所有样本落到同一个伪类别上，单样本熵和 batch 平均熵都接近 0。两者一起用，才能做到单张图的分布尖、batch 平均的分布散。
+13. 这些任务需要每个 patch 都带有准确的局部几何信息。DINOv2 有直接监督每个 patch token 的 iBOT 损失、多裁剪带来的局部–整体对应、不依赖文字，冻结的 patch 特征就适合密集任务；CLIP 只直接监督全局向量，配文也描述不到大部分几何细节。MAE 重建像素，特征里保留大量低层信息，语义是非线性编码的，线性探针明显弱于微调，所以通常作为初始化再微调。
 
 </details>
 
-## 9. 要点回顾
+## 10. 要点回顾
 
 - **ViT 把图像切成 $$p \times p$$ 的 patch 当作 token**，加 [CLS] 和可学习位置编码，用标准 Pre-LN Transformer encoder 分类；patch embedding 就是核大小、步长为 $$p$$ 的卷积。
 - **ViT 几乎没有图像的归纳偏置**：数据少时不如 CNN，数据多（JFT-300M）时超过 CNN；DeiT 用强数据增强和蒸馏在 ImageNet-1k 上也把它训好了。FashionMNIST 上从 1k 到 60k 张图，CNN 都比同规模的 ViT 高约 5 个百分点，ViT 连训练集都拟合得更慢。
@@ -964,5 +1322,9 @@ $$b$$ 是一个可学习的偏置，初始化为 $$-10$$，因为负样本远多
 - **零样本分类**就是用类别提示的文本向量当分类器权重；提示模板和提示集成能明显提升效果。迷你 CLIP 不用标签、只靠合成的图文对，零样本准确率 88.7%，和线性探针持平，还学会了 dark / light 这样的属性。
 - **CLIP 的局限**：细粒度、计数、组合关系弱；batch 内同类样本会被当作负样本。
 - **在生成模型里**：SD 用 CLIP 文本编码器的逐 token 输出，IP-Adapter 用图像向量，LLaVA 用倒数第二层的 patch token；SD3、FLUX 把 CLIP 和 T5 一起用。
+- **自监督只用图像**：掩码图像建模（MAE）重建被遮住的内容，联合嵌入（对比学习、DINO）让同一张图的不同视图表示一致，后者要专门防止坍缩。
+- **MAE** 遮住 75% 的 patch，编码器只看可见 patch，轻量解码器重建归一化像素，只在被遮 patch 上算损失；训练快，适合作为初始化再微调，冻结特征的线性探针较弱。
+- **DINO** 让学生在全局和局部裁剪上匹配 EMA 教师在全局裁剪上的输出分布；教师居中加锐化防止坍缩；[CLS] 的注意力图自发分割物体，k-NN 就有很好的分类效果。
+- **DINOv2** 在整理过的 LVD-142M 上训练，DINO 损失加 iBOT 的 patch 级损失和 KoLeo 正则，ViT-g 蒸馏到小模型；冻结的 patch 特征适合深度、分割、对应等密集任务，是本站评测指标（FD-DINOv2）、三维生成和 REPA 里用到的特征。大模型的高范数伪影 token 用寄存器解决。
 - 本文的实现：ViT 与 torchvision `vit_b_16` 输出完全一致；CLIP 各配置的参数量与官方模型一致。
-- **易错点**：patch 按行优先排列，位置编码和插值都依赖这个顺序；ViT 和 CLIP 的 LayerNorm eps 不同；`argmax` 找 [EOT] 要求它是词表中下标最大的 token；SD 用的是逐 token 输出，不是投影后的全局向量；不要对 `logit_scale` 做权重衰减。
+- **易错点**：patch 按行优先排列，位置编码和插值都依赖这个顺序；ViT 和 CLIP 的 LayerNorm eps 不同；`argmax` 找 [EOT] 要求它是词表中下标最大的 token；SD 用的是逐 token 输出，不是投影后的全局向量；不要对 `logit_scale` 做权重衰减；MAE 的损失只算被遮的 patch，`ids_restore` 是 `ids_shuffle` 的逆排列而不是它本身；DINO 的教师不传梯度，居中和锐化缺一不可；MAE 的特征要微调才好用，不要拿它当冻结特征和 DINOv2 比。

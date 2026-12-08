@@ -10,6 +10,7 @@ Code for the post [ViT 与 CLIP](https://chaowang15.github.io/deep-learning/vit-
 | `check_clip.py` | param counts of ViT-B/32, B/16, L/14, L/14@336 (151.3M / 149.6M / 427.6M / 427.9M); loss ≈ log B at init |
 | `exp_data_size.py` | tiny ViT vs small CNN on 1k / 6k / 60k images, 2000 steps each (~10 min total) |
 | `exp_clip.py` | tiny CLIP on synthetic captions; zero-shot, prompt ensembling, linear probe, dark/light test (~4 min) |
+| `ssl_checks.py` | self-supervised section: MAE random masking, DINO loss, centering / sharpening collapse diagnostics, KoLeo (seconds) |
 | `figs.py` | all figures in `assets/vit-clip/` |
 
 ```bash

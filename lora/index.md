@@ -1,6 +1,6 @@
 ---
 date: 2026-11-27 03:37:00 -0800
-updated: 2026-12-08 01:15:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Diffusion, LoRA, Fine-tuning, Stable Diffusion]
 keywords: >-
   LoRA, low-rank adaptation, parameter-efficient fine-tuning, PEFT, intrinsic rank, merge weights, Stable Diffusion LoRA, DreamBooth, prior preservation, style LoRA, AnimateDiff, MotionLoRA, QLoRA, DoRA, LyCORIS, diffusers, PyTorch.
@@ -254,7 +254,7 @@ $$
 $$A = 0$$ 时 $$B$$ 的梯度为 0，$$B = 0$$ 时 $$A$$ 的梯度为 0，两个都是 0 就永远学不动。只让 $$B = 0$$：第一步 $$B$$ 有梯度、$$A$$ 没有；$$B$$ 一旦离开 0，$$A$$ 也开始更新。
 
 <details class="callout" markdown="1">
-<summary markdown="span">完整推导：为什么 A 随机、B = 0 能打破对称，而 A = B = 0 会永久死锁</summary>
+<summary markdown="span">推导：为什么 A 随机、B = 0 能打破对称，而 A = B = 0 会永久死锁</summary>
 
 把[式 (1)](#eq-1)拆成两步中间变量：$$u = A x \in \mathbb{R}^r$$，$$h = W_0 x + \frac{\alpha}{r} B u$$。记上游传到输出 $$h$$ 的梯度为 $$g = \frac{\partial \mathcal{L}}{\partial h} \in \mathbb{R}^d$$（微调起点时原模型在新任务上有误差，一般 $$g \neq 0$$）。
 
@@ -300,7 +300,7 @@ $$
 $$\Delta W x$$ 前面乘了一个常数 $$\alpha / r$$。原因：$$A$$ 的初始化尺度固定时，$$r$$ 越大，$$BAx$$ 的初始更新幅度越大，换一个 $$r$$ 就要重新调学习率。除以 $$r$$ 抵消了这一点；$$\alpha$$ 设成第一个试的 $$r$$ 值以后就不再调（论文的说法：调 $$\alpha$$ 和调学习率差不多）。实践中常见 $$\alpha = r$$（缩放为 1）或 $$\alpha = 2r$$。
 
 <details class="callout" markdown="1">
-<summary markdown="span">深度推导：为什么采用 α/r 缩放能在换秩时稳住尺度，以及 rsLoRA 为何改成 α/√r</summary>
+<summary markdown="span">推导：为什么采用 α/r 缩放能在换秩时稳住尺度，以及 rsLoRA 为何改成 α/√r</summary>
 
 把[式 (1)](#eq-1)的缩放系数一般化为 $$\gamma_r$$，即 $$\Delta h = \gamma_r B A x$$，观察增大秩 $$r$$ 时更新幅度如何随 $$r$$ 变化。
 

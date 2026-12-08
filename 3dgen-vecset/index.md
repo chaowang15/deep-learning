@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 11:15:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, vecset, vector set, 3DShape2VecSet, 3DILG, radial basis function, kernel regression, cross-attention, Perceiver, farthest point sampling, FPS, point query, learnable query, KL bottleneck, VAE, occupancy, SDF, TSDF, eikonal loss, Michelangelo, CLAY, Dora, sharp edge sampling, dual cross-attention, Hunyuan3D 2.0, Hunyuan3D 2.1, ShapeVAE, importance sampling, TripoSG, Step1X-3D, Seed3D, LATTICE, VoxSet, DiT, MMDiT, double-stream, single-stream, U-ViT long skip, mixture of experts, MoE, rectified flow, flow matching, EDM, v-prediction, logit-normal, resolution shift, DINOv2, CLIP, classifier-free guidance, Marching Cubes, hierarchical decoding, token count.
@@ -541,7 +541,7 @@ VAE 训好之后，把训练集里每个形状都编码成 $$\mathbf z \in \math
 2. **不加位置编码。** 第 3.5 节说过，latent 是集合，生成模型要对输入置换等变，所以不加任何位置编码。不加位置编码的 Transformer 恰好满足这个要求：自注意力、MLP、归一化都是对每个 token 一样地操作。
 3. **latent 的尺度要归一化。** KL 权重很小，latent 的方差不一定接近 1。和 LDM 一样（见[LDM 篇第 7.2 节](/deep-learning/latent-diffusion/#72-latent-缩放因子)），训练前要统计 latent 的标准差，把它缩放到单位方差附近，否则噪声调度（见[DDPM 篇第 4 节](/deep-learning/ddpm-from-scratch/#4-噪声调度noise-schedule)）和数据的尺度不匹配。
 
-条件是输入图像的特征，一般是 DINOv2 或 CLIP（见[ViT 和 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）的 patch token 序列（第 5.4 节）。生成模型要做的，是把一个 $$M \times C_0$$ 的噪声集合，按条件一步步变成一个形状的 latent。
+条件是输入图像的特征，一般是 DINOv2（见[ViT 与 CLIP 篇第 6.4 节](/deep-learning/vit-clip/#64-dinov2通用的冻结特征)）或 CLIP（见[ViT 和 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）的 patch token 序列（第 5.4 节）。生成模型要做的，是把一个 $$M \times C_0$$ 的噪声集合，按条件一步步变成一个形状的 latent。
 
 ### 5.2 三种去噪网络
 

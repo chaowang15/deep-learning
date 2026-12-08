@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 10:52:00 -0800
-updated: 2026-12-08 01:20:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [KV Cache, FlashAttention, Quantization, LLM, Systems, Transformer]
 keywords: >-
   LLM inference, KV cache, prefill, decode, memory-bound, roofline, MQA, GQA, FlashAttention, online softmax, continuous batching, PagedAttention, vLLM, quantization, GPTQ, AWQ, speculative decoding, diffusion inference.
@@ -579,7 +579,7 @@ $$
 按[式 (7)](#eq-7)得到的 token 恰好服从 $$p$$，且单步接受率为 $$\beta = \sum_x \min(p(x), q(x)) = 1 - \mathrm{TV}(p, q)$$（$$\mathrm{TV}$$ 为全变差距离），草稿模型越接近大模型，接受率越高。
 
 <details class="callout" markdown="1">
-<summary markdown="span">严谨证明：为什么经过“接受 / 拒绝重采样”后，输出分布严格等于目标模型 $$p(x)$$？</summary>
+<summary markdown="span">推导：为什么经过“接受 / 拒绝重采样”后，输出分布严格等于目标模型 $$p(x)$$？</summary>
 
 把最终输出 token 记为随机变量 $$X$$，分“直接接受”和“拒绝后重采样”两个互斥事件计算 $$P(X = x)$$：
 
@@ -660,7 +660,7 @@ $$
 \tag{8}
 $$
 
-按[式 (8)](#eq-8)，$$\alpha = 0.8$$、$$k = 4$$ 时每轮平均生成约 3.4 个 token。扣掉草稿模型的开销，实际加速通常在 2–3 倍。Leviathan 等人在 T5-XXL 上报告了 2–3 倍的加速，DeepMind 同期的工作 [[7]](#ref-7) 在 Chinchilla（见[LLM 基础第 7.2 节](/deep-learning/llm-basics/#72-chinchilla算力最优的配比)）70B 上报告了 2–2.5 倍。
+按[式 (8)](#eq-8)，$$\alpha = 0.8$$、$$k = 4$$ 时每轮平均生成约 3.4 个 token。扣掉草稿模型的开销，实际加速通常在 2–3 倍。Leviathan 等人在 T5-XXL（见[SD 篇第 11.3 节](/deep-learning/stable-diffusion/#113-sd3-与-t5-文本编码器)）上报告了 2–3 倍的加速，DeepMind 同期的工作 [[7]](#ref-7) 在 Chinchilla（见[LLM 基础第 7.2 节](/deep-learning/llm-basics/#72-chinchilla算力最优的配比)）70B 上报告了 2–2.5 倍。
 
 <figure class="ddpm-fig">
 <img src="/deep-learning/assets/efficient-inference/kv_and_speculative.png" alt="左：7B/70B 模型 MHA 与 GQA 在 1K–128K 上下文下的 KV Cache 显存占用；右：投机解码理论与蒙特卡洛实测加速比随接受率 alpha 和草稿步数 K 的变化" style="width:100%;height:auto;display:block;max-width:760px;margin:0 auto">

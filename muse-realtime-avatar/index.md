@@ -1,5 +1,6 @@
 ---
 date: 2026-11-26 12:07:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Diffusion, DiT, DMD, Self-Forcing, Distillation, "Video & Avatar"]
 keywords: >-
   Audio-driven causal DiT, speech VQ tokens, KV cache, Self-Forcing, DMD distillation, real-time 25 fps inference.
@@ -256,7 +257,7 @@ Muse 的实时数字人<b>不是</b>“TTS → 音频特征 → 3D 人脸 / 骨�
 
 - **省延迟**：不用等波形解码，再跑一个音频编码器；token 一出来两路并行消费。
 - **天然同步**：声音和画面来自同一个 token 序列，时间轴一一对应，不会 A/V 漂移。
-- **信号更干净**：token 已编码音素和韵律 / 情绪，对口型和表情强度直接可用，不受音色、噪声干扰。
+- **信号更干净**：token 已编码音素（见[音频驱动篇第 3.4 节](/deep-learning/audio-driven-lipsync/#34-音素视素与协同发音)）和韵律 / 情绪，对口型和表情强度直接可用，不受音色、噪声干扰。
 - <span class="tag i">推断·中</span> **可以“看未来”**：语音 token 生成速度远快于播放，生成第 n 块视频时可能已拿到之后几百毫秒的 token。人说话时嘴型会**提前**于声音（协同发音），所以 look-ahead 对口型很重要。博客未说明是否使用。
 - <span class="tag i">推断·中</span> 代价：训练视频的真实音频要用同一个语音 tokenizer 编码成 VQ token 作为条件，avatar 与 voice 的 tokenizer 绑定，换语音模型就得重训条件分支。
 
@@ -639,7 +640,7 @@ Muse 的低延迟不是靠某一个模型特别快，而是**整条链路从头�
 
 ## 10. 口型、表情与肢体
 
-- **口型** <span class="tag b">博客</span> 靠共享 token 流实现音、唇、表情同步，lip sync 维度优于 Runway Characters 和 HeyGen LiveAvatar。<span class="tag i">推断</span> 没有显式 viseme / blendshape / 3DMM，是 DiT 从 token 到像素端到端学的。教师双向能看到未来音频，学到了提前张嘴等协同发音规律，蒸馏后学生继承这种分布。
+- **口型** <span class="tag b">博客</span> 靠共享 token 流实现音、唇、表情同步，lip sync 维度优于 Runway Characters 和 HeyGen LiveAvatar。<span class="tag i">推断</span> 没有显式 viseme（视素，见[音频驱动篇第 3.4 节](/deep-learning/audio-driven-lipsync/#34-音素视素与协同发音)）/ blendshape / 3DMM，是 DiT 从 token 到像素端到端学的。教师双向能看到未来音频，学到了提前张嘴等协同发音规律，蒸馏后学生继承这种分布。
 - **表情 / 情绪** <span class="tag b">博客</span> token 携带 delivery，表情强度随说话方式变化；没有显式情绪控制接口。
 - **肢体** <span class="tag b">博客</span> 全身插画会做手势、换姿态。<span class="tag i">推断·高</span> 同样没有骨骼 / SMPL 中间表示，手势是从大量带音频的人体视频中隐式学到的 co-speech gesture 分布。mannerism 维度对 Runway 打平，说明这里还不是强项。
 - **沉默 / 倾听** <span class="tag i">推断</span> 无语音时 token 流应是静音 token，模型生成眨眼、轻微晃动等 idle 动作。是否对用户说话做“倾听反应”博客没说；Meta FAIR 的 Seamless Interaction [[13]](#ref-13) 专门研究过双人对话中的倾听行为。

@@ -405,7 +405,7 @@ Step 5 的模型能动，但它不是**某个具体的人**。这一步的核心
 
 | 文章 | 读什么 | 为什么 |
 |---|---|---|
-| [音频驱动口型同步](/deep-learning/audio-driven-lipsync/) | [第 3 节](/deep-learning/audio-driven-lipsync/#3-连续语音编码器路线)连续语音编码器、[第 4 节](/deep-learning/audio-driven-lipsync/#4-离散语音-vq-token-路线)离散语音 token；[第 5 节](/deep-learning/audio-driven-lipsync/#5-时间轴对齐从波形到-latent-帧)时间轴对齐；[第 6 节](/deep-learning/audio-driven-lipsync/#6-注入-dit三种写法与多条件-cfg)注入 DiT 的三种写法；[第 7 节](/deep-learning/audio-driven-lipsync/#7-协同发音look-ahead-与延迟-口型权衡)协同发音与 look-ahead | 声音怎样变成与 latent 帧对齐的条件 |
+| [音频驱动口型同步](/deep-learning/audio-driven-lipsync/) | [第 4 节](/deep-learning/audio-driven-lipsync/#4-连续语音编码器路线)连续语音编码器、[第 5 节](/deep-learning/audio-driven-lipsync/#5-离散语音-vq-token-路线)离散语音 token；[第 6 节](/deep-learning/audio-driven-lipsync/#6-时间轴对齐从波形到-latent-帧)时间轴对齐；[第 7 节](/deep-learning/audio-driven-lipsync/#7-注入-dit三种写法与多条件-cfg)注入 DiT 的三种写法；[第 8 节](/deep-learning/audio-driven-lipsync/#8-协同发音look-ahead-与延迟-口型权衡)协同发音与 look-ahead | 声音怎样变成与 latent 帧对齐的条件 |
 | [个人说话人定制微调](/deep-learning/personal-avatar-finetuning/) | [第 3 节](/deep-learning/personal-avatar-finetuning/#3-为什么单图学不到动态身份)为什么单图学不到动态身份；[第 4 节](/deep-learning/personal-avatar-finetuning/#4-路线-a视频扩散底座--目标说话人视频微调)视频扩散微调；[第 8 节](/deep-learning/personal-avatar-finetuning/#8-目标说话人视频的采集与清洗)采集与清洗；[第 9 节](/deep-learning/personal-avatar-finetuning/#9-过拟合遗忘与评测)过拟合、遗忘与评测 | 理解纯 2D 说话人定制的原理与权衡 |
 | [特定说话人 2D 视频数字人定制管线](/deep-learning/avatar-data-and-finetune-pipeline/) | 全文（四阶段端到端工程代码）：VFR→CFR 与人脸防抖裁剪、VAD 切分与 `1+4k` 切片预缓存、DiT 分层 LoRA 注入、专属教师到 2–4 步学生的轻量蒸馏、留出集自动评测 | 直接落地的纯 2D 工程代码与开源工具索引 |
 
@@ -417,7 +417,7 @@ Step 5 的模型能动，但它不是**某个具体的人**。这一步的核心
 
 ### 可先跳过
 
-[口型同步篇第 8 节](/deep-learning/audio-driven-lipsync/#8-评测与常见失败模式)的评测指标细节（做评估时再读）；[个人定制篇第 10 节](/deep-learning/personal-avatar-finetuning/#10-cpu-玩具实验低秩说话人风格的拟合-泛化权衡)的 CPU 玩具实验（读懂结论即可）。
+[口型同步篇第 9 节](/deep-learning/audio-driven-lipsync/#9-评测与常见失败模式)的评测指标细节（做评估时再读）；[个人定制篇第 10 节](/deep-learning/personal-avatar-finetuning/#10-cpu-玩具实验低秩说话人风格的拟合-泛化权衡)的 CPU 玩具实验（读懂结论即可）。
 
 ### 怎么衔接下一步
 
@@ -519,9 +519,9 @@ Step 5 的模型能动，但它不是**某个具体的人**。这一步的核心
 |---|---|---|---|
 | **没搞清 3D 因果缓存就硬改开源推理代码** | 改了窗口或块大小后画面突然崩、闪烁或前后帧不连续 | 因果 3D VAE 的缓存、DiT 的 KV Cache 和 3D RoPE 的时间位置是互相咬合的三套状态，只改一处就对不上 | Step 4、[开源架构篇第 6 节](/deep-learning/realtime-avatar-open-arch/#6-滚动-kv-cache-与-rope-时间位置重映射)、[第 8.1 节](/deep-learning/realtime-avatar-open-arch/#81-时间-4-压缩与-14k-对齐) |
 | **直接拿普通 LoRA 微调已蒸馏的 2–4 步学生** | 微调后画面变糊、动作变小，或者步数一多就崩 | 普通 Flow Matching 损失会把学生拉回“多步教师”的分布；少步学生的权重是 DMD 优化出来的，不兼容 | [个人定制篇第 4.2–4.5 节](/deep-learning/personal-avatar-finetuning/#42-为什么普通-flow-matching-lora-会破坏-dmd-学生) |
-| **没做内容配比和静音配比就急着训个人视频** | 说话时嘴正常，但待机和倾听时嘴乱动，或者一直在“说话” | 训练数据里静音片段太少，模型没有学到“不说话时就该安静”；三态切换时会失控 | [个人定制篇第 8.3 节](/deep-learning/personal-avatar-finetuning/#83-内容分布配比)、[口型同步篇第 7.5 节](/deep-learning/audio-driven-lipsync/#75-静音与倾听状态)、[系统篇第 4.3 节](/deep-learning/realtime-avatar-system/#43-三态无缝切换静音条件下的-kv-cache-怎样保持连续) |
+| **没做内容配比和静音配比就急着训个人视频** | 说话时嘴正常，但待机和倾听时嘴乱动，或者一直在“说话” | 训练数据里静音片段太少，模型没有学到“不说话时就该安静”；三态切换时会失控 | [个人定制篇第 8.3 节](/deep-learning/personal-avatar-finetuning/#83-内容分布配比)、[口型同步篇第 8.5 节](/deep-learning/audio-driven-lipsync/#85-静音与倾听状态)、[系统篇第 4.3 节](/deep-learning/realtime-avatar-system/#43-三态无缝切换静音条件下的-kv-cache-怎样保持连续) |
 | **一开始就想同时做半身、全身和多路实时** | 每个问题都有一点，哪个都调不好，定位不了 | 难度是乘法叠加：手的稳定性、位置重映射、多路显存和延迟互相影响 | [上半身篇第 3 节](/deep-learning/upper-body-hand-avatar/#3-难度跃迁自由度遮挡与-8-压缩)、Step 7 |
-| **只看口型指标，不看动态是否塌缩** | 同步分数很高，但嘴型和头动变得很小、很僵 | 少步蒸馏容易出现 Dynamic Collapse：模型倾向于收缩动作幅度 | [口型同步篇第 8.4 节](/deep-learning/audio-driven-lipsync/#84-dynamic-collapse为什么蒸馏后嘴型和动作变小) |
+| **只看口型指标，不看动态是否塌缩** | 同步分数很高，但嘴型和头动变得很小、很僵 | 少步蒸馏容易出现 Dynamic Collapse：模型倾向于收缩动作幅度 | [口型同步篇第 9.4 节](/deep-learning/audio-driven-lipsync/#94-dynamic-collapse为什么蒸馏后嘴型和动作变小) |
 | **用级联延迟的单项数字估计整体体验** | 每一项都“够快”，合起来却卡 | 延迟是逐项相加，打断还要把几个队列同时清空；只测单项会漏掉排队 | [系统篇第 5.1 节](/deep-learning/realtime-avatar-system/#51-为什么难五个队列在不同机器上各自排着队)、[第 7.2 节](/deep-learning/realtime-avatar-system/#72-远程推流额外增加了多少延迟逐项手算) |
 
 一个通用的原则：**每一步的通关标准没过，就不要进入下一步**。多数后期的“玄学问题”，追到最后是前面某一步的概念没有真正弄懂。
@@ -545,7 +545,7 @@ Step 5 的模型能动，但它不是**某个具体的人**。这一步的核心
 <summary>参考答案</summary>
 
 1. **算力**：latent 把空间和时间都压缩了，token 数大幅下降，注意力的平方代价才可承受（[Latent 扩散篇第 3 节](/deep-learning/latent-diffusion/#3-为什么不在像素空间做)）。**训练目标**：Flow Matching 的直线路径目标就是速度 $$\epsilon - x_0$$，更简单，也更适合少步（[Flow Matching 篇第 6 节](/deep-learning/flow-matching/#6-和-ddpmddim-的关系)）。**条件注入**：DiT 的 adaLN-Zero 加交叉注意力能统一接入时间、文本、音频、参考图；U-Net 对序列形式的多路条件和长上下文不友好（[DiT 篇第 5 节](/deep-learning/dit/#5-条件注入)）。
-2. 反向 KL（$$\mathrm{KL}(p_\theta \Vert p_{\text{data}})$$）在学生概率大而教师概率小的地方惩罚很重，所以学生倾向于只落在教师的某几个高密度模式里，宁可漏掉别的模式（[数学基础第 7.3 节](/deep-learning/math-foundation/#73-前向-kl-与反向-kl)、[快速视频扩散篇第 4 节](/deep-learning/fast-video-diffusion/#4-dmd分布匹配蒸馏)）。对数字人来说，这和少步蒸馏后动作容易变小、变单一（Dynamic Collapse，见[口型同步篇第 8.4 节](/deep-learning/audio-driven-lipsync/#84-dynamic-collapse为什么蒸馏后嘴型和动作变小)）是相通的现象，需要在训练和评测里专门盯住。
+2. 反向 KL（$$\mathrm{KL}(p_\theta \Vert p_{\text{data}})$$）在学生概率大而教师概率小的地方惩罚很重，所以学生倾向于只落在教师的某几个高密度模式里，宁可漏掉别的模式（[数学基础第 7.3 节](/deep-learning/math-foundation/#73-前向-kl-与反向-kl)、[快速视频扩散篇第 4 节](/deep-learning/fast-video-diffusion/#4-dmd分布匹配蒸馏)）。对数字人来说，这和少步蒸馏后动作容易变小、变单一（Dynamic Collapse，见[口型同步篇第 9.4 节](/deep-learning/audio-driven-lipsync/#94-dynamic-collapse为什么蒸馏后嘴型和动作变小)）是相通的现象，需要在训练和评测里专门盯住。
 3. 流式要求“已经输出的帧不再被后面的帧改变”：VAE 若不因果，解码后面的块会改前面的帧；DiT 若不因果，缓存的 K、V 在新块到来后就失效；缓存若不因果地滚动，位置编码就对不上。只让一个因果，其余两个的假设被破坏，表现为块间闪烁、画面漂移或者缓存必须每次重算（Step 4、Step 5）。
 4. RoPE 的时间位置是绝对编号的旋转角度。窗口滚动时，旧块被丢掉，如果继续使用原来的编号，时间位置会不断增大并超出训练时见过的范围；所以要把保留下来的块重新映射到固定范围。开源系统里有三类方案：每生成一块就把锚点（sink）缓存的 K 按新位置重新旋转（Rolling RoPE）、周期性地重索引参考帧位置、直接把生成帧的位置截断在训练见过的范围内；对比见[开源架构篇第 6.3 节](/deep-learning/realtime-avatar-open-arch/#63-三种重映射方案)。
 5. 教师强制训练时看到的历史是真实数据，推理时看到的是自己生成的，二者分布不同（exposure bias）。Self-Forcing 在训练时就让模型像推理那样自己展开生成历史，再对整段计算损失（常配合 DMD 的分布匹配），所以训练见到的就是推理时会出现的误差，学会纠正而不是放大它（[快速视频扩散篇第 7 节](/deep-learning/fast-video-diffusion/#7-self-forcing训练时就像推理一样)）。

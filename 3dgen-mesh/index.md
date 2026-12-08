@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 11:00:00 -0800
-updated: 2026-12-07 14:45:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, mesh extraction, isosurface extraction, training data, watertight mesh, manifold, signed distance function, SDF, truncated SDF, TSDF, unsigned distance function, UDF, occupancy, point cloud, sparse voxel, generalized winding number, flood fill, ray parity, double-layer surface, surface sampling, near-surface sampling, sharp edge sampling, Dora, voxelization, separating axis theorem, Marching Squares, Marching Cubes, Lewiner, Marching Cubes 33, Dual Contouring, Hermite data, quadratic error function, QEF, Surface Nets, Dual Marching Cubes, Marching Tetrahedra, DMTet, FlexiCubes, differentiable isosurface, MeshUDF, open surface, Sparc3D, Sparcubes, SparseFlex, TRELLIS, TRELLIS.2, O-Voxel, Flexible Dual Grid, Faithful Contouring, FaithC, Hunyuan3D, TripoSG, CLAY, 3DShape2VecSet, Direct3D-S2, hierarchical volume decoding.
@@ -401,7 +401,7 @@ Dora 报告，加了这些改动的 VAE 用 1,280 个 latent 就达到了 XCube 
 
 体素化以后，每个活跃体素上要存的东西取决于模型：
 
-- **TRELLIS**：64³ 的活跃体素，每个体素的特征由多视角渲染图的 DINOv2（见[Vecset 篇第 5.5 节](/deep-learning/3dgen-vecset/#55-图像条件dinov2-和-clip)） 特征投影平均得到（每个资产渲染 150 张图）[[8]](#ref-8)。几何的监督来自渲染出的深度和法线，不需要 SDF。
+- **TRELLIS**：64³ 的活跃体素，每个体素的特征由多视角渲染图的 DINOv2（见[ViT 与 CLIP 篇第 6.4 节](/deep-learning/vit-clip/#64-dinov2通用的冻结特征)）特征投影平均得到（每个资产渲染 150 张图）[[8]](#ref-8)。几何的监督来自渲染出的深度和法线，不需要 SDF。
 - **Direct3D-S2、Sparc3D**：活跃体素的格点上存 SDF 值（Sparc3D 还存每个格点的形变量），在稀疏网格上算。
 - **TRELLIS.2**：每个活跃体素存一个对偶顶点、3 个边相交标志和材质，直接从 mesh 算（第 7.5 节）。
 

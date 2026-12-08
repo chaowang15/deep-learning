@@ -23,10 +23,11 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 |---|---|---|---|
 | **马尔可夫链** | Markov chain | 下一个状态只依赖当前状态的随机过程。 | [深度学习中的数学基础 · 3.5 马尔可夫链](/deep-learning/math-foundation/#35-马尔可夫链) |
 | **蒙特卡洛估计** | Monte Carlo estimation | 用样本平均近似期望。 | [深度学习中的数学基础 · 4.4 蒙特卡洛估计](/deep-learning/math-foundation/#44-蒙特卡洛估计) |
+| **联合高斯** | jointly Gaussian | 几个变量拼在一起服从一个多维高斯；观测其中一部分后，其余部分的条件分布仍是高斯，均值是观测值的线性函数，方差与观测值无关。 | [深度学习中的数学基础 · 5.7 联合高斯的条件分布](/deep-learning/math-foundation/#57-联合高斯的条件分布) |
 | **重参数化** | reparameterization | 把随机采样写成确定函数加独立噪声，让梯度能穿过采样。 | [深度学习中的数学基础 · 5.3 重参数化](/deep-learning/math-foundation/#53-重参数化)<br>另见 [VAE 与 VQ-VAE · 4.5 重参数化](/deep-learning/generative-models-1-vae/#45-重参数化) |
 | **Jacobian** | Jacobian matrix | 多元函数的一阶偏导矩阵；变量替换时，概率密度要除以正向变换 Jacobian 行列式的绝对值。 | [深度学习中的数学基础 · 6. 变量替换与 Jacobian](/deep-learning/math-foundation/#6-变量替换与-jacobian) |
 | **KL 散度** | Kullback–Leibler divergence | 衡量两个分布差异的非对称量，非负，相等时为 0。 | [深度学习中的数学基础 · 7.2 KL 散度](/deep-learning/math-foundation/#72-kl-散度) |
-| **JS 散度** | Jensen–Shannon divergence | KL 散度的对称、有界版本；原始 GAN 的目标等价于最小化它。 | [深度学习中的数学基础 · 7.5 JS 散度](/deep-learning/math-foundation/#75-js-散度) |
+| **JS 散度** | Jensen–Shannon divergence | KL 散度的对称、有界版本；原始 GAN 的目标等价于最小化它。 | [深度学习中的数学基础 · 7.3 JS 散度](/deep-learning/math-foundation/#73-js-散度) |
 | **最大似然估计** | maximum likelihood estimation | 选让观测数据概率最大的参数。 | [深度学习中的数学基础 · 8. 最大似然估计](/deep-learning/math-foundation/#8-最大似然估计) |
 | **ELBO** | evidence lower bound | 对数似然的下界，VAE 和扩散模型都通过最大化它来训练。 | [深度学习中的数学基础 · 9.2 证据下界 ELBO](/deep-learning/math-foundation/#92-证据下界-elbo)<br>另见 [扩散模型原理 · 4.2 证据下界 ELBO](/deep-learning/diffusion-study/#42-证据下界-elbo) |
 | **score 函数** | score function | 对数概率密度对输入的梯度，指向概率增大的方向。 | [深度学习中的数学基础 · 10.1 定义](/deep-learning/math-foundation/#101-定义)<br>另见 [Score-based 生成模型与 SDE · 1.2 什么是 score](/deep-learning/score-sde/#12-什么是-score) |
@@ -35,7 +36,6 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **Euler 法** | Euler method | 解 ODE 最简单的一阶方法：沿当前导数走一小步。 | [深度学习中的数学基础 · 11.2 Euler 法和 Heun 法](/deep-learning/math-foundation/#112-euler-法和-heun-法) |
 | **SDE** | stochastic differential equation | 带随机噪声项的微分方程，扩散模型的连续时间写法。 | [Score-based 生成模型与 SDE · 5. 连续时间：SDE](/deep-learning/score-sde/#5-连续时间sde)<br>另见 [Score-based 生成模型与 SDE · 1.3 随机微分方程入门](/deep-learning/score-sde/#13-随机微分方程入门) |
 | **SVD** | singular value decomposition | 把矩阵分解成旋转、缩放、旋转；截断它得到最佳低秩近似。 | [深度学习中的数学基础 · 12.4 SVD 与低秩近似](/deep-learning/math-foundation/#124-svd-与低秩近似) |
-| **PCA** | principal component analysis | 经典线性降维方法：找方差最大的正交主成分，等价于最小重建误差，可用 SVD 求解。 | [深度学习中的数学基础 · 12.5 主成分分析（PCA）](/deep-learning/math-foundation/#125-主成分分析pca)<br>另见 [生成模型概览 · 5.3 和 PCA 的关系](/deep-learning/generative-models/#53-和-pca-的关系) |
 
 ## 神经网络基础
 
@@ -94,6 +94,10 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **DDIM** | denoising diffusion implicit model | 和 DDPM 共用训练好的网络、但能跳步的确定性采样器。 | [DDIM · 3. 构造能跳步的反向过程](/deep-learning/ddim/#3-构造能跳步的反向过程) |
 | **DDIM 反演** | DDIM inversion | 把 DDIM 反过来跑，从图像找回对应的初始噪声。 | [DDIM · 6. DDIM 反演：从图像找回噪声](/deep-learning/ddim/#6-ddim-反演从图像找回噪声) |
 | **CFG** | classifier-free guidance | 同时算有条件和无条件预测，沿两者之差外推，加强条件。 | [DDPM 从零实现 · 10.2 Classifier-free guidance（CFG）](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg) |
+| **负向提示** | negative prompt | CFG 里用一段“不想要什么”的提示代替空提示做无条件分支，生成结果被推离它。 | [Stable Diffusion 拆解 · 10.1 负向提示（negative prompt）](/deep-learning/stable-diffusion/#101-负向提示negative-prompt) |
+| **SDEdit** | Stochastic Differential Editing | 把输入图加噪到中间时间步再去噪：强度越大越像新生成，越小越忠于原图。 | [Stable Diffusion 拆解 · 10.2 图生图（img2img）](/deep-learning/stable-diffusion/#102-图生图img2img) |
+| **局部重绘** | inpainting | 只重新生成掩码内的区域：每步把掩码外换回原图的加噪版本，或者用把掩码和原图 latent 拼进输入的专用模型。 | [Stable Diffusion 拆解 · 10.3 局部重绘（inpainting）](/deep-learning/stable-diffusion/#103-局部重绘inpainting) |
+| **Textual Inversion** |  | 冻结整个模型，只为一个新词学一个 token embedding，用来表示特定的物体或风格。 | [Stable Diffusion 拆解 · 10.4 Textual Inversion：只学一个新词](/deep-learning/stable-diffusion/#104-textual-inversion只学一个新词) |
 | **v-prediction** | velocity prediction | 网络预测噪声和图像的一个线性组合 v，而不是噪声本身。 | [DDPM 从零实现 · 11.1 三种预测目标](/deep-learning/ddpm-from-scratch/#111-三种预测目标) |
 | **信噪比** | signal-to-noise ratio (SNR) | 某个时间步里信号和噪声的方差之比。 | [DDPM 从零实现 · 11.2 信噪比（SNR）和误差放大](/deep-learning/ddpm-from-scratch/#112-信噪比snr和误差放大) |
 | **Flow Matching** |  | 直接回归把噪声搬到数据的速度场，用 ODE 生成。 | [Flow Matching 与 Rectified Flow · 4. Flow Matching](/deep-learning/flow-matching/#4-flow-matching) |
@@ -127,6 +131,10 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **多头注意力** | multi-head attention | 把注意力拆成几个头并行计算再拼接。 | [Transformer · 3.5 多头注意力](/deep-learning/transformer-study/#35-多头注意力) |
 | **ViT** | Vision Transformer | 把图像切成 patch 当作 token 的 Transformer。 | [ViT 与 CLIP · 3. ViT](/deep-learning/vit-clip/#3-vit) |
 | **CLIP** | Contrastive Language–Image Pre-training | 用对比学习对齐图像和文本的双编码器模型。 | [ViT 与 CLIP · 4. CLIP](/deep-learning/vit-clip/#4-clip) |
+| **T5** | Text-to-Text Transfer Transformer | 用 span corruption 在纯文本上预训练的编码器-解码器 Transformer；SD3、FLUX、Imagen、Wan 只用它的编码器做文本条件。 | [Stable Diffusion 拆解 · 11.3 SD3 与 T5 文本编码器](/deep-learning/stable-diffusion/#113-sd3-与-t5-文本编码器) |
+| **自监督学习** | self-supervised learning | 不用人工标签，从数据本身构造训练信号（遮住再重建、不同视角的一致性）来学表征。 | [ViT 与 CLIP · 6.1 为什么要自监督](/deep-learning/vit-clip/#61-为什么要自监督) |
+| **MAE** | Masked Autoencoder | 随机遮住 75% 的 patch，编码器只看可见部分，解码器重建被遮住的像素。 | [ViT 与 CLIP · 6.2 MAE：遮住大部分 patch 再重建](/deep-learning/vit-clip/#62-mae遮住大部分-patch-再重建) |
+| **DINO** | self-distillation with no labels | 学生网络匹配 EMA 教师在不同裁剪上的输出分布，靠居中和锐化防止坍缩。 | [ViT 与 CLIP · 6.3 DINO：没有标签的自蒸馏](/deep-learning/vit-clip/#63-dino没有标签的自蒸馏) |
 | **patch embedding** |  | 把图像切成小块并线性投影成 token。 | [ViT 与 CLIP · 3.2 Patch embedding](/deep-learning/vit-clip/#32-patch-embedding)<br>另见 [DiT · 4.1 Patchify](/deep-learning/dit/#41-patchify) |
 | **decoder-only** | decoder-only Transformer | 只有带因果掩码的解码器的 Transformer，GPT 系列的结构。 | [LLM 基础 · 5.1 从编码器-解码器到只有解码器](/deep-learning/llm-basics/#51-从编码器-解码器到只有解码器) |
 | **因果掩码** | causal mask | 让每个位置只能看到它之前的位置。 | [LLM 基础 · 5.2 因果掩码](/deep-learning/llm-basics/#52-因果掩码) |
@@ -158,7 +166,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **参考模型** | reference model | 偏好优化中冻结的 SFT 模型，策略的变化都相对它来衡量，并受 β 约束不偏离太远。 | [后训练实战 · 7.5 β 和参考模型](/deep-learning/sft-dpo/#75-β-和参考模型) |
 | **RFT** | rejection sampling fine-tuning | 从模型自己的采样里挑出好的（如答对的）回答，再用它们做 SFT。 | [后训练实战 · 9. 实验](/deep-learning/sft-dpo/#9-实验) |
 | **GRPO** | group relative policy optimization | 每个提示采样一组回答，用组内平均奖励作基线算优势，不需要价值模型的强化学习算法。 | [推理模型的强化学习 · 5. GRPO](/deep-learning/grpo/#5-grpo) |
-| **重要性采样** | importance sampling | 从另一个分布采样、按两个分布的概率之比加权来估计期望；也泛指把样本集中到贡献大的地方。 | [推理模型的强化学习 · 4.1 重要性比率和裁剪](/deep-learning/grpo/#41-重要性比率和裁剪)<br>另见 [NeRF · 6.3 和重要性采样的关系](/deep-learning/nerf/#63-和重要性采样的关系) |
+| **重要性采样** | importance sampling | 从另一个分布采样、按两个分布的概率之比加权来估计期望；也泛指把样本集中到贡献大的地方。 | [深度学习中的数学基础 · 4.5 重要性采样](/deep-learning/math-foundation/#45-重要性采样)<br>另见 [推理模型的强化学习 · 4.1 重要性比率和裁剪](/deep-learning/grpo/#41-重要性比率和裁剪)；[NeRF · 6.3 和重要性采样的关系](/deep-learning/nerf/#63-和重要性采样的关系) |
 | **PPO** | proximal policy optimization | 裁剪重要性比率、让一批采样能安全地更新多次的策略梯度算法；RLHF 的标准选择。 | [推理模型的强化学习 · 4. PPO](/deep-learning/grpo/#4-ppo) |
 | **策略梯度** | policy gradient | 用对数导数技巧对“采样后打分”求梯度：按奖励（或优势）加权的 log 概率的梯度。 | [推理模型的强化学习 · 3. 策略梯度](/deep-learning/grpo/#3-策略梯度) |
 | **价值模型** | value model (critic) | PPO 中预测“从当前位置往后能拿多少奖励”的模型，用作每个 token 的基线。 | [推理模型的强化学习 · 4.2 价值模型和 KL 惩罚](/deep-learning/grpo/#42-价值模型和-kl-惩罚) |
@@ -240,7 +248,7 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **vecset** | vector set latent | 把形状编码成一组不带空间坐标的 latent 向量，查询点对它做交叉注意力得到 occupancy 或 SDF；可以看成去掉锚点坐标的核回归。 | [Vecset 路线 · 3.3 去掉坐标：交叉注意力](/deep-learning/3dgen-vecset/#33-去掉坐标交叉注意力)<br>另见 [三维生成全景 · 6.2 Vecset 和稀疏体素](/deep-learning/3dgen-overview/#62-vecset-和稀疏体素) |
 | **最远点采样** | farthest point sampling | 每次选离已选点集最远的点，选出的点在表面上分布均匀；vecset 编码器用它从点云里选查询。 | [Vecset 路线 · 4.3 编码器：谁当查询](/deep-learning/3dgen-vecset/#43-编码器谁当查询)<br>另见 [从 mesh 到训练数据，再从场回到 mesh · 4.4 表面采样：VAE 的输入](/deep-learning/3dgen-mesh/#44-表面采样vae-的输入) |
 | **MMDiT** | multimodal diffusion transformer | SD3 和 FLUX 的 DiT 结构：两种 token 各用一套权重、在注意力里拼接（双流），之后拼成一个序列共用权重（单流）。 | [Vecset 路线 · 5.3 MMDiT：双流和单流](/deep-learning/3dgen-vecset/#53-mmdit双流和单流) |
-| **DINOv2** |  | 自监督训练的 ViT，patch 特征保留局部的几何和结构，三维生成模型常用它编码条件图像。 | [Vecset 路线 · 5.5 图像条件：DINOv2 和 CLIP](/deep-learning/3dgen-vecset/#55-图像条件dinov2-和-clip) |
+| **DINOv2** |  | 自监督训练的 ViT，patch 特征保留局部的几何和结构，三维生成模型常用它编码条件图像。 | [ViT 与 CLIP · 6.4 DINOv2：通用的冻结特征](/deep-learning/vit-clip/#64-dinov2通用的冻结特征)<br>另见 [Vecset 路线 · 5.5 图像条件：DINOv2 和 CLIP](/deep-learning/3dgen-vecset/#55-图像条件dinov2-和-clip) |
 | **VoxSet** |  | LATTICE 的表示：vecset 的 latent 锚定在粗体素的中心上，token 有位置，可以加 RoPE、测试时加 token。 | [Vecset 路线 · 7.3 LATTICE 的 VoxSet](/deep-learning/3dgen-vecset/#73-lattice-的-voxset) |
 | **稀疏张量** | sparse tensor | 只存表面经过的体素：一张坐标表加一张特征表；三维表面上的活跃体素数按分辨率的平方增长。 | [稀疏体素路线 · 3.1 稀疏张量：坐标加特征](/deep-learning/3dgen-sparse/#31-稀疏张量坐标加特征) |
 | **子流形稀疏卷积** | submanifold sparse convolution | 只在活跃位置上输出、只累加活跃邻居的卷积，不会让稀疏集合膨胀。 | [稀疏体素路线 · 3.2 子流形稀疏卷积](/deep-learning/3dgen-sparse/#32-子流形稀疏卷积) |
@@ -272,6 +280,15 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 | **Hausdorff 距离** | Hausdorff distance | 两个点集最近点距离的最大值；衡量最差的地方差多少，对漏掉的部件和多余碎片敏感。 | [可用资产 · 2. 符号约定](/deep-learning/3dgen-assets/#2-符号约定) |
 | **部件分割** | part segmentation | 把三维模型的表面按部件分组；可提示的模型（如 P3-SAM）用一个点或一个框指定部件，再由生成模型补全被遮挡的部分。 | [可用资产 · 4.1 两类任务](/deep-learning/3dgen-assets/#41-两类任务) |
 | **自动绑定** | auto rigging | 自动为 mesh 生成骨架（关节和父子关系）和蒙皮权重；新方法把骨架写成序列自回归生成。 | [可用资产 · 6.1 绑定要输出什么](/deep-learning/3dgen-assets/#61-绑定要输出什么) |
+
+## 音频与语音
+
+| 术语 | 英文 | 是什么 | 详细讲解 |
+|---|---|---|---|
+| **STFT** | short-time Fourier transform | 把波形分成重叠的短帧、加窗后逐帧做傅里叶变换，得到随时间变化的频谱。 | [音频驱动与口型同步 · 3.2 频谱与短时傅里叶变换（STFT）](/deep-learning/audio-driven-lipsync/#32-频谱与短时傅里叶变换stft) |
+| **mel 谱** | mel spectrogram | 用 mel 刻度上等间隔的三角滤波器组汇总功率谱再取对数，低频分得细、高频分得粗，接近人耳的感知。 | [音频驱动与口型同步 · 3.3 mel 谱与 log-mel](/deep-learning/audio-driven-lipsync/#33-mel-谱与-log-mel) |
+| **音素** | phoneme | 能区分意义的最小语音单位。 | [音频驱动与口型同步 · 3.4 音素、视素与协同发音](/deep-learning/audio-driven-lipsync/#34-音素视素与协同发音) |
+| **视素** | viseme | 嘴型上能区分的类别；几个音素可以对应同一个视素，如 /p/ /b/ /m/ 都是双唇闭合。 | [音频驱动与口型同步 · 3.4 音素、视素与协同发音](/deep-learning/audio-driven-lipsync/#34-音素视素与协同发音) |
 
 ## 训练与推理工程
 

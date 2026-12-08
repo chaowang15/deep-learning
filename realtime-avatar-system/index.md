@@ -83,7 +83,7 @@ description: "Engineering an end-to-end real-time interactive digital human: cas
 - **流式块、滚动缓存与异步流水线**：见[开源架构篇第 6 节](/deep-learning/realtime-avatar-open-arch/#6-滚动-kv-cache-与-rope-时间位置重映射)和[第 8 节](/deep-learning/realtime-avatar-open-arch/#8-因果分块流式因果-3d-vae-与异步流水线)。
 - **KV Cache 基础与量化**：见[高效推理第 3 节](/deep-learning/efficient-inference/#3-kv-cache)和[第 6 节](/deep-learning/efficient-inference/#6-量化)。
 - **CUDA Graph 与 4-bit 量化感知训练**：见[快速视频扩散篇第 8 节](/deep-learning/fast-video-diffusion/#8-推理加速4-bit-量化cuda-graph-与融合-kernel)。
-- **语音怎样驱动嘴型、look-ahead 的代价**：见[音频驱动口型篇第 7 节](/deep-learning/audio-driven-lipsync/#7-协同发音look-ahead-与延迟-口型权衡)。
+- **语音怎样驱动嘴型、look-ahead 的代价**：见[音频驱动口型篇第 8 节](/deep-learning/audio-driven-lipsync/#8-协同发音look-ahead-与延迟-口型权衡)。
 
 ## 1. 背景
 
@@ -142,7 +142,7 @@ description: "Engineering an end-to-end real-time interactive digital human: cas
 2. **流式 ASR。** 在用户说话期间就持续出文字，说完时只需要补最后一小段。可选 Whisper-Streaming（把 Whisper 用 local agreement 做成流式）、Deepgram 这类云端流式 API、阿里的 FunASR（对中文友好）[[8]](#ref-8)。关键指标是“端点之后还要多久出最终文本”，好的流式 ASR 是几十毫秒量级（估算）。
 3. **流式 LLM。** 用 vLLM / SGLang 本地部署，或直接调云端 API，只关心首 token 延迟和之后的吐字速度 [[9]](#ref-9)。因为 LLM 在自建编排里，可以接 RAG、知识库、工具调用、人设 prompt，这是路线 A 最大的优势。
 4. **流式 TTS，带音色克隆。** 这一步决定“数字人像不像目标说话人”。CosyVoice 2、Fish Speech、Chatterbox、F5-TTS 都支持用几秒到几十秒的参考音频做零样本音色克隆 [[8]](#ref-8)；CosyVoice 2 的论文报告流式首包约 150 ms。TTS 一般比实时快几倍（实时因子 RTF 小于 1），所以后面的块会在播放前早早到达，这是后面“网络抖动被吸收”的基础。
-5. **音频分块驱动 Avatar。** TTS 每吐出 320 ms 的音频，就可以交给数字人模型生成一块视频（[音频驱动口型篇](/deep-learning/audio-driven-lipsync/#5-时间轴对齐从波形到-latent-帧)讲了音频到 latent 帧的对齐）。
+5. **音频分块驱动 Avatar。** TTS 每吐出 320 ms 的音频，就可以交给数字人模型生成一块视频（[音频驱动口型篇](/deep-learning/audio-driven-lipsync/#6-时间轴对齐从波形到-latent-帧)讲了音频到 latent 帧的对齐）。
 
 <figure class="ras">
 <svg viewBox="0 0 960 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Two speech-side routes feeding the avatar">
@@ -248,7 +248,7 @@ description: "Engineering an end-to-end real-time interactive digital human: cas
 关键观察：**Idle、Listening、Speaking 在模型眼里只是“音频条件不同”，不是三个模型，也不是三个缓存。** 对流式块因果 DiT（见[DiT 篇第 3 节](/deep-learning/dit/#3-整体结构和前向过程)），每一块的输入是：
 
 - 当前块的噪声 latent；
-- 当前块对应的音频特征（经 cross-attn 注入，见[音频驱动口型篇第 6 节](/deep-learning/audio-driven-lipsync/#6-注入-dit三种写法与多条件-cfg)）；
+- 当前块对应的音频特征（经 cross-attn 注入，见[音频驱动口型篇第 7 节](/deep-learning/audio-driven-lipsync/#7-注入-dit三种写法与多条件-cfg)）；
 - 滚动 KV Cache（sink + 最近若干块的历史，[开源架构篇第 6 节](/deep-learning/realtime-avatar-open-arch/#6-滚动-kv-cache-与-rope-时间位置重映射)）。
 
 状态切换只改变第二项。所以：

@@ -90,7 +90,7 @@ description: "Build a streaming audio-driven avatar DiT from scratch in ~310 lin
 - **KV Cache**：自回归生成时缓存已算过的 K、V。见[高效推理第 3 节](/deep-learning/efficient-inference/#3-kv-cache)。
 - **Flow Matching 与 DiT**：$$x_t=(1-t)x_0+t\epsilon$$、速度场预测。见 [Flow Matching 篇](/deep-learning/flow-matching/)、[DiT 篇](/deep-learning/dit/)。
 - **DMD、Self-Forcing 与因果视频扩散**：见[快速视频扩散篇第 4 节](/deep-learning/fast-video-diffusion/#4-dmd分布匹配蒸馏)、[第 7 节](/deep-learning/fast-video-diffusion/#7-self-forcing训练时就像推理一样)。
-- **流式数字人的整体架构**：参考锚点、滚动 KV Cache、History Corrupt。见[开源实时数字人架构深挖](/deep-learning/realtime-avatar-open-arch/)第 5–7 节；音频特征的时间轴对齐见[音频驱动口型篇第 5 节](/deep-learning/audio-driven-lipsync/#5-时间轴对齐从波形到-latent-帧)。
+- **流式数字人的整体架构**：参考锚点、滚动 KV Cache、History Corrupt。见[开源实时数字人架构深挖](/deep-learning/realtime-avatar-open-arch/)第 5–7 节；音频特征的时间轴对齐见[音频驱动口型篇第 6 节](/deep-learning/audio-driven-lipsync/#6-时间轴对齐从波形到-latent-帧)。
 
 ## 1. 背景
 
@@ -479,7 +479,7 @@ def test_constant_memory(model, c):
 
 ### 6.1 对齐规则
 
-音频特征是 50 Hz，latent 帧是 6.25 Hz（25 fps 视频再做 4× 时间压缩），所以每个 latent 帧对应 $$r_a=8$$ 个音频特征（见[音频驱动口型篇第 5 节](/deep-learning/audio-driven-lipsync/#5-时间轴对齐从波形到-latent-帧)的一道算术题）。为了让嘴型领先于声音（口型要“预判”接下来的音素），每帧还要看前后各 $$\ell_b=\ell_a=1$$ 个 latent 帧的音频。第 $$f$$ 个 latent 帧的所有空间 token 只允许看音频特征
+音频特征是 50 Hz，latent 帧是 6.25 Hz（25 fps 视频再做 4× 时间压缩），所以每个 latent 帧对应 $$r_a=8$$ 个音频特征（见[音频驱动口型篇第 6 节](/deep-learning/audio-driven-lipsync/#6-时间轴对齐从波形到-latent-帧)的一道算术题）。为了让嘴型领先于声音（口型要“预判”接下来的音素），每帧还要看前后各 $$\ell_b=\ell_a=1$$ 个 latent 帧的音频。第 $$f$$ 个 latent 帧的所有空间 token 只允许看音频特征
 
 $$
 \big[(f-\ell_b)\,r_a,\ (f+1+\ell_a)\,r_a\big) ,

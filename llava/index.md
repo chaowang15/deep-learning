@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 23:50:00 -0800
-updated: 2026-12-08 01:25:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Multimodal, LLaVA, CLIP, Transformer, LLM]
 keywords: >-
   multimodal LLM, MLLM, vision-language model, VLM, LLaVA, LLaVA-1.5, LLaVA-NeXT, AnyRes, visual instruction tuning, vision encoder, CLIP ViT-L/14, penultimate layer, patch features, visual tokens, projector, linear projection, MLP projector, feature alignment, two-stage training, instruction data generation, GPT-4, image token count, Flamingo, Perceiver Resampler, gated cross-attention, BLIP-2, Q-Former, learned queries, Vicuna, Llama, PyTorch.
@@ -218,7 +218,7 @@ $$
 
 ### 4.1 为什么用 CLIP
 
-视觉编码器把图片变成特征向量。可选的编码器很多：ImageNet 上训练的分类网络、自监督的 DINOv2（见[Vecset 篇第 5.5 节](/deep-learning/3dgen-vecset/#55-图像条件dinov2-和-clip)）、CLIP 等。LLaVA 选择 CLIP 的 ViT-L/14 [[1]](#ref-1)，原因是：
+视觉编码器把图片变成特征向量。可选的编码器很多：ImageNet 上训练的分类网络、自监督的 DINOv2（见[ViT 与 CLIP 篇第 6.4 节](/deep-learning/vit-clip/#64-dinov2通用的冻结特征)）、CLIP 等。LLaVA 选择 CLIP 的 ViT-L/14 [[1]](#ref-1)，原因是：
 
 1. **CLIP 的特征和语言对齐。** CLIP 训练时的目标就是让图像向量和描述它的文字向量靠近（见 [ViT 与 CLIP 篇第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)）。它的特征天然编码了“能用语言说出来”的概念：物体、属性、场景、甚至图中的文字。分类网络只学了 1000 个类别，特征偏向区分这些类别，丢掉了很多语言里会提到的信息。
 2. **它见过的东西多。** 4 亿对网络图文覆盖了大量概念，远超任何人工标注的数据集。
@@ -309,7 +309,7 @@ H_v = \operatorname{GELU}(Z_v W_1)\,W_2,\qquad W_1 \in \mathbb{R}^{d_v \times d}
 \tag{4}
 $$
 
-这是受到自监督学习的启发（SimCLR、MoCo v2 等发现，在特征后面加一个 MLP 投影头比线性头好）。非线性让投影层可以做更灵活的“翻译”，论文中各项基准都有提升，代价只是多了几千万个参数。之后的大多数开源模型都用两层 MLP。
+这是受到自监督学习（见[ViT 和 CLIP 篇第 6.1 节](/deep-learning/vit-clip/#61-为什么要自监督)）的启发（SimCLR、MoCo v2 等发现，在特征后面加一个 MLP 投影头比线性头好）。非线性让投影层可以做更灵活的“翻译”，论文中各项基准都有提升，代价只是多了几千万个参数。之后的大多数开源模型都用两层 MLP。
 
 ```python
 class MLP(nn.Module):                     # LLaVA-1.5：Linear -> GELU -> Linear，式 (4)

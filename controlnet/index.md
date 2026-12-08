@@ -1,6 +1,6 @@
 ---
 date: 2026-11-27 00:05:00 -0800
-updated: 2026-12-07 16:30:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Diffusion, ControlNet, Control, Stable Diffusion]
 keywords: >-
   ControlNet, spatial conditioning, zero convolution, trainable copy, frozen U-Net, Canny edge, depth, pose, segmentation, control scale, classifier-free guidance, guess mode, Multi-ControlNet, Stable Diffusion 1.5, diffusers, PyTorch.
@@ -307,7 +307,7 @@ $$
 3. 条件编码器在输入端零卷积**前面**，要等输入端零卷积变成非零，第 3 步才拿到梯度。
 
 <details class="callout" markdown="1">
-<summary markdown="span">完整推导：Zero Convolution 的前向恒等性与三步破冰（为什么不会死锁）</summary>
+<summary markdown="span">推导：Zero Convolution 的前向恒等性与三步破冰（为什么不会死锁）</summary>
 
 把[式 (1)](#eq-1)里的单块 ControlNet 拆成四步中间变量（1×1 卷积在每个空间位置上是独立的线性变换，多位置只需对空间维度求和，这里写出单位置形式）：
 
@@ -854,7 +854,7 @@ scales = torch.logspace(-1, 0, 13)          # [0.1, 0.12, ..., 1.0]
 这时 ControlNet 要自己从条件图“猜”出内容（例如从一张房间的深度图猜出这是卧室），所以叫 guess mode。
 
 <details class="callout" markdown="1">
-<summary markdown="span">直觉推导：常规 CFG 为何两边都加残差，而 Guess Mode 只加一边还要衰减浅层？</summary>
+<summary markdown="span">推导与直觉：常规 CFG 为何两边都加残差，而 Guess Mode 只加一边还要衰减浅层？</summary>
 
 把常规模式（[式 (5)](#eq-5)）与 Guess Mode 的噪声预测并排对照，差异一目了然：
 

@@ -1,5 +1,6 @@
 ---
 date: 2026-12-02 14:30:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Diffusion, DiT, KV Cache, Self-Forcing, Distillation, "Video & Avatar"]
 keywords: >-
   open-source real-time avatar, streaming audio-driven talking head, SoulX-FlashHead, AURA, Kyutai, LiveTalk, Anchor-Heavy Identity Sinks, LiveAvatar, History Corrupt, timestep-forcing, Timestep-forcing Pipeline Parallelism, SoulX-FlashTalk, Wan2.1 1.3B, Wan2.1 14B, rolling KV cache, attention sink, RoPE re-indexing, Rolling RoPE, causal 3D VAE, first-frame latency, DiT VAE pipeline, 16GB consumer GPU, FP8, NVFP4.
@@ -589,7 +590,7 @@ $$
 
 $$t_{\text{audio}}$$ 是等够一块的音频，AURA 强调它只需要当前块的音频就能开始，不需要像双向模型那样等几秒的 look-ahead；$$K\,t_{\text{step}}$$ 是 $$K$$ 步去噪（串行时）；$$t_{\text{vae}}$$ 是解码；$$t_{\text{net}}$$ 是传输。三者都随 $$b$$ 增大而增大。
 
-块越小，首帧越快，但有代价。LiveAvatar 做了块大小的消融：1 和 2 个 latent 帧时，音画同步指标 Sync-C 从 7.03 掉到 4.12 和 5.38 [[2]](#ref-2)。原因直观：一块太短，里面几乎没有一个完整音素的时间窗口，模型来不及把声音和嘴型对齐；同时每块都要付一次“sink + 窗口”的注意力固定开销，块越小这部分占比越高。开源系统因此都落在 3–4 个 latent 帧，也就是 0.6–1 秒的画面。这解释了 [Muse 解析第 6 节](/deep-learning/muse-realtime-avatar/#6-因果分块kv-cache-与-memory-aware-位置编码)里“8 帧已经接近最小的合理单位”的推断：8 帧 = 2 个 latent，是博客的数字；开源工作的经验是 3–4 个 latent 更稳。
+块越小，首帧越快，但有代价。LiveAvatar 做了块大小的消融：1 和 2 个 latent 帧时，音画同步指标 Sync-C 从 7.03 掉到 4.12 和 5.38 [[2]](#ref-2)。原因直观：一块太短，里面几乎没有一个完整音素（见[音频驱动篇第 3.4 节](/deep-learning/audio-driven-lipsync/#34-音素视素与协同发音)）的时间窗口，模型来不及把声音和嘴型对齐；同时每块都要付一次“sink + 窗口”的注意力固定开销，块越小这部分占比越高。开源系统因此都落在 3–4 个 latent 帧，也就是 0.6–1 秒的画面。这解释了 [Muse 解析第 6 节](/deep-learning/muse-realtime-avatar/#6-因果分块kv-cache-与-memory-aware-位置编码)里“8 帧已经接近最小的合理单位”的推断：8 帧 = 2 个 latent，是博客的数字；开源工作的经验是 3–4 个 latent 更稳。
 
 **手算 TTFF 里的“步数项”。** LiveAvatar 的 TTFF 在 2 步时是 0.68 s，4 步时是 1.21 s [[2]](#ref-2)。两点之间每多一步加 $$(1.21-0.68)/2=0.265$$ s，恰好等于上一节反推的每块间隔 $$12/45.2=0.265$$ s。这符合 TPP 下“每张卡跑一步”的结构：首块要走完整个流水线，TTFF 是各级串联；剩下的 $$0.68-2\times0.265=0.15$$ s 是 VAE 解码和其他开销。
 

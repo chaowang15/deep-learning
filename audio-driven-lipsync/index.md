@@ -1,14 +1,14 @@
 ---
 date: 2026-12-02 14:40:00 -0800
-updated: 2026-12-07 15:00:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [DiT, Multimodal, Evaluation, Distillation, "Video & Avatar"]
 keywords: >-
-  audio-driven avatar, lip sync, Wav2Vec 2.0, HuBERT, Whisper, Mimi, RVQ, speech VQ tokens, semantic codebook, acoustic codebook, audio cross-attention, adaLN, multi-condition CFG, audio guidance scale, co-articulation, look-ahead, causal 3D VAE, temporal alignment, SyncNet, LSE-C, LSE-D, ArcFace CSIM, FVD, dynamic collapse, DynaForcing, AvatarForcing, AURA, personalized avatar.
+  audio-driven avatar, lip sync, waveform, sampling rate, STFT, spectrogram, mel spectrogram, log-mel, phoneme, viseme, Wav2Vec 2.0, HuBERT, Whisper, Mimi, RVQ, speech VQ tokens, semantic codebook, acoustic codebook, audio cross-attention, adaLN, multi-condition CFG, audio guidance scale, co-articulation, look-ahead, causal 3D VAE, temporal alignment, SyncNet, LSE-C, LSE-D, ArcFace CSIM, FVD, dynamic collapse, DynaForcing, AvatarForcing, AURA, personalized avatar.
 summary: >-
-  声音怎样精准、自然、低延迟地驱动数字人的口型、表情和头部微动。对比两条音频表示路线：Wav2Vec 2.0 / Whisper 一类的连续语音编码器（多层分工、流式窗口的边界效应），以及 Mimi 一类的离散语音 VQ token（语义码本与声学码本）；逐级算清 16 kHz 波形到 50 Hz 特征、25 fps 视频帧、4 倍时间压缩的因果 3D VAE latent 之间的对齐；讲交叉注意力（带时间掩码）、adaLN 和帧级相加三种注入写法，以及多条件 CFG 中音频强度的作用；分析协同发音、look-ahead 和延迟的权衡，静音与倾听状态；评测（SyncNet 的 LSE-C / LSE-D 及其局限）、Dynamic Collapse，最后给出个人定制数字人的数据与选型建议。附一个 CPU 几秒跑完的协同发音与 look-ahead 权衡实验。
+  声音怎样精准、自然、低延迟地驱动数字人的口型、表情和头部微动。先从零补齐音频基础：波形与采样、STFT 与频谱、mel 谱，以及音素与视素；再对比两条音频表示路线：Wav2Vec 2.0 / Whisper 一类的连续语音编码器（多层分工、流式窗口的边界效应），以及 Mimi 一类的离散语音 VQ token（语义码本与声学码本）；逐级算清 16 kHz 波形到 50 Hz 特征、25 fps 视频帧、4 倍时间压缩的因果 3D VAE latent 之间的对齐；讲交叉注意力（带时间掩码）、adaLN 和帧级相加三种注入写法，以及多条件 CFG 中音频强度的作用；分析协同发音、look-ahead 和延迟的权衡，静音与倾听状态；评测（SyncNet 的 LSE-C / LSE-D 及其局限）、Dynamic Collapse，最后给出个人定制数字人的数据与选型建议。附一个 CPU 几秒跑完的协同发音与 look-ahead 权衡实验。
 layout: note
 title: "音频驱动与口型同步：Wav2Vec2、语音 VQ Token 与协同发音"
-description: "How audio drives a real-time avatar: continuous speech encoders (Wav2Vec 2.0, Whisper, HuBERT) versus discrete speech VQ tokens (Mimi, RVQ), time alignment from 16 kHz audio to 50 Hz features, 25 fps frames and 4x-compressed causal VAE latents, audio injection (masked cross-attention, adaLN, frame-wise addition), multi-condition CFG, co-articulation and look-ahead latency trade-offs, SyncNet LSE-C/LSE-D, dynamic collapse in Self-Forcing distillation, and advice for personalized avatars. Includes a CPU toy experiment."
+description: "How audio drives a real-time avatar: audio basics (sampling, STFT, log-mel, phonemes and visemes), continuous speech encoders (Wav2Vec 2.0, Whisper, HuBERT) versus discrete speech VQ tokens (Mimi, RVQ), time alignment from 16 kHz audio to 50 Hz features, 25 fps frames and 4x-compressed causal VAE latents, audio injection (masked cross-attention, adaLN, frame-wise addition), multi-condition CFG, co-articulation and look-ahead latency trade-offs, SyncNet LSE-C/LSE-D, dynamic collapse in Self-Forcing distillation, and advice for personalized avatars. Includes a CPU toy experiment."
 ---
 
 <style>
@@ -42,7 +42,7 @@ description: "How audio drives a real-time avatar: continuous speech encoders (W
 
 # 音频驱动与口型同步：Wav2Vec2、语音 VQ Token 与协同发音
 
-做实时数字人，画面质量只是一半，另一半是“声音怎样驱动画面”：嘴型要对得上，表情的强弱要和语气一致，头部还要有恰当的微动，而这一切必须在几十到几百毫秒的延迟内完成。上一篇 [Muse Realtime Avatar 技术解析](/deep-learning/muse-realtime-avatar/) 讲了整个系统，其中第 [4.3 节](/deep-learning/muse-realtime-avatar/#43-语音条件分支)只用一小节概括了“语音条件分支”；[快速视频扩散篇](/deep-learning/fast-video-diffusion/) 讲了怎样把视频模型蒸馏成少步、因果的学生。本文把音频这一侧单独拆开：用什么表示声音、怎样和视频时间轴对齐、怎样注入 DiT（见[DiT 篇](/deep-learning/dit/)）、为什么需要 look-ahead，以及怎样评价和排查问题。它也是后面“用自己的视频微调个人数字人”的数据和选型基础。
+做实时数字人，画面质量只是一半，另一半是“声音怎样驱动画面”：嘴型要对得上，表情的强弱要和语气一致，头部还要有恰当的微动，而这一切必须在几十到几百毫秒的延迟内完成。[Muse Realtime Avatar 技术解析](/deep-learning/muse-realtime-avatar/)一文讲了整个系统，其中第 [4.3 节](/deep-learning/muse-realtime-avatar/#43-语音条件分支)只用一小节概括了“语音条件分支”；[快速视频扩散篇](/deep-learning/fast-video-diffusion/) 讲了怎样把视频模型蒸馏成少步、因果的学生。本文把音频这一侧单独拆开：用什么表示声音、怎样和视频时间轴对齐、怎样注入 DiT（见[DiT 篇](/deep-learning/dit/)）、为什么需要 look-ahead，以及怎样评价和排查问题。它也是后面“用自己的视频微调个人数字人”的数据和选型基础。
 
 ## 参考资料
 
@@ -51,18 +51,18 @@ description: "How audio drives a real-time avatar: continuous speech encoders (W
 - <a id="ref-1"></a>**[1] 主论文（Wav2Vec 2.0）**：Alexei Baevski, Henry Zhou, Abdelrahman Mohamed, Michael Auli. *wav2vec 2.0: A Framework for Self-Supervised Learning of Speech Representations*. NeurIPS 2020. [arXiv:2006.11477](https://arxiv.org/abs/2006.11477)。用到它的卷积特征编码器（步长 320，50 Hz）和 12 层 Transformer。
 - <a id="ref-2"></a>**[2] HuBERT**：Wei-Ning Hsu et al. *HuBERT: Self-Supervised Speech Representation Learning by Masked Prediction of Hidden Units*. 2021. [arXiv:2106.07447](https://arxiv.org/abs/2106.07447)。同样 50 Hz，目标是聚类得到的离散单元。
 - <a id="ref-3"></a>**[3] Whisper**：Alec Radford et al. *Robust Speech Recognition via Large-Scale Weak Supervision*. 2022. [arXiv:2212.04356](https://arxiv.org/abs/2212.04356)。多语种弱监督编码器；固定 30 秒输入，编码器输出 50 Hz。
-- <a id="ref-4"></a>**[4] 逐层分析**：Ankita Pasad, Ju-Chieh Chou, Karen Livescu. *Layer-wise Analysis of a Self-supervised Speech Representation Model*. ASRU 2021. [arXiv:2107.04734](https://arxiv.org/abs/2107.04734)。第 3.2 节“多层分工”的依据：音素信息在中间层最强，最后几层又回到接近输入的表示。
+- <a id="ref-4"></a>**[4] 逐层分析**：Ankita Pasad, Ju-Chieh Chou, Karen Livescu. *Layer-wise Analysis of a Self-supervised Speech Representation Model*. ASRU 2021. [arXiv:2107.04734](https://arxiv.org/abs/2107.04734)。第 4.2 节“多层分工”的依据：音素信息在中间层最强，最后几层又回到接近输入的表示。
 - <a id="ref-5"></a>**[5] Moshi / Mimi**：Alexandre Défossez, Laurent Mazaré, Manu Orsini, Amélie Royer, Patrick Pérez, Hervé Jégou, Edouard Grave, Neil Zeghidour. *Moshi: a speech-text foundation model for real-time dialogue*. 2024. [arXiv:2410.00037](https://arxiv.org/abs/2410.00037)，[代码](https://github.com/kyutai-labs/moshi)。Mimi 编解码器：24 kHz → 12.5 Hz，8 个码本，第一个码本从 WavLM 蒸馏语义。
 - <a id="ref-6"></a>**[6] AURA**：Nathaniel Cohen, Nicolas Dufour, Amélie Royer, Alasdair Newson, Patrick Pérez. *AURA: AUdio-dRiven streaming Avatar*. Kyutai, 2026. [arXiv:2611.26540](https://arxiv.org/abs/2611.26540)，[博客](https://kyutai.org/blog/2026-11-20-aura/)，[代码](https://github.com/kyutai-labs/aura)。用 Mimi 的第一层（语义）连续 512 维 latent，经交叉注意力注入；无 look-ahead 的分块因果学生。
 - <a id="ref-7"></a>**[7] Wan-S2V**：*Wan-S2V: Audio-Driven Cinematic Video Generation*. 2025. [arXiv:2508.18621](https://arxiv.org/abs/2508.18621)，[代码](https://github.com/Wan-Video/Wan2.2)。Wav2Vec 多层加权求和、因果 1D 卷积压成每 latent 帧若干音频 token、逐 latent 帧的音频注入。
 - <a id="ref-8"></a>**[8] AvatarForcing**：Liyuan Cui et al. *AvatarForcing: One-Step Streaming Talking Avatars via Local-Future Sliding-Window Denoising*. 2026. [arXiv:2603.14331](https://arxiv.org/abs/2603.14331)，[代码](https://github.com/KlingAIResearch/AvatarForcing)。麦克风式流式 Wav2Vec 音频，look-ahead 0.48 s，加性调制注入。
 - <a id="ref-9"></a>**[9] SoulX-FlashTalk**：*SoulX-FlashTalk: Real-Time Infinite Streaming of Audio-Driven Avatars via Self-Correcting Bidirectional Distillation*. 2025. [arXiv:2512.23379](https://arxiv.org/abs/2512.23379)，[代码](https://github.com/Soul-AILab/SoulX-FlashTalk)。14B，`chinese-wav2vec2-base` + 音频交叉注意力。
-- <a id="ref-10"></a>**[10] DynaForcing**：*DynaForcing: Overcoming Dynamic Collapse in Self-Forcing Distillation for Streaming Avatar Generation*. 2026. [arXiv:2608.17707](https://arxiv.org/abs/2608.17707)。第 8.4 节 Dynamic Collapse 的成因和数字。
-- <a id="ref-11"></a>**[11] SyncNet**：Joon Son Chung, Andrew Zisserman. *Out of Time: Automated Lip Sync in the Wild*. ACCV Workshop 2016. [PDF](https://www.robots.ox.ac.uk/~vgg/publications/2016/Chung16a/chung16a.pdf)。第 8.1 节口型同步指标的原理。
+- <a id="ref-10"></a>**[10] DynaForcing**：*DynaForcing: Overcoming Dynamic Collapse in Self-Forcing Distillation for Streaming Avatar Generation*. 2026. [arXiv:2608.17707](https://arxiv.org/abs/2608.17707)。第 9.4 节 Dynamic Collapse 的成因和数字。
+- <a id="ref-11"></a>**[11] SyncNet**：Joon Son Chung, Andrew Zisserman. *Out of Time: Automated Lip Sync in the Wild*. ACCV Workshop 2016. [PDF](https://www.robots.ox.ac.uk/~vgg/publications/2016/Chung16a/chung16a.pdf)。第 9.1 节口型同步指标的原理。
 - <a id="ref-12"></a>**[12] Wav2Lip**：K R Prajwal, Rudrabha Mukhopadhyay, Vinay Namboodiri, C V Jawahar. *A Lip Sync Expert Is All You Need for Speech to Lip Generation In The Wild*. ACM MM 2020. [arXiv:2008.10010](https://arxiv.org/abs/2008.10010)，[代码](https://github.com/Rudrabha/Wav2Lip)。提出 LSE-D / LSE-C 这两个名字和评测脚本。
 - <a id="ref-13"></a>**[13] SUPERB**：Shu-wen Yang et al. *SUPERB: Speech processing Universal PERformance Benchmark*. Interspeech 2021. [arXiv:2105.01051](https://arxiv.org/abs/2105.01051)。对冻结的自监督语音模型各层做可学习加权求和，是后来数字人论文“层加权”的来源之一。
-- <a id="ref-14"></a>**[14] Wan**：Team Wan et al. *Wan: Open and Advanced Large-Scale Video Generative Models*. 2025. [arXiv:2503.20314](https://arxiv.org/abs/2503.20314)。4×8×8 的因果 3D VAE，第 5 节的时间压缩来源。
-- <a id="ref-15"></a>**[15] ArcFace**：Jiankang Deng, Jia Guo, Niannan Xue, Stefanos Zafeiriou. *ArcFace: Additive Angular Margin Loss for Deep Face Recognition*. CVPR 2019. [arXiv:1801.07698](https://arxiv.org/abs/1801.07698)。第 8.3 节身份保持指标 CSIM 用它的人脸嵌入。
+- <a id="ref-14"></a>**[14] Wan**：Team Wan et al. *Wan: Open and Advanced Large-Scale Video Generative Models*. 2025. [arXiv:2503.20314](https://arxiv.org/abs/2503.20314)。4×8×8 的因果 3D VAE，第 6 节的时间压缩来源。
+- <a id="ref-15"></a>**[15] ArcFace**：Jiankang Deng, Jia Guo, Niannan Xue, Stefanos Zafeiriou. *ArcFace: Additive Angular Margin Loss for Deep Face Recognition*. CVPR 2019. [arXiv:1801.07698](https://arxiv.org/abs/1801.07698)。第 9.3 节身份保持指标 CSIM 用它的人脸嵌入。
 - <a id="ref-16"></a>**[16] Meta Muse 博客**：Meta AI Research. *Bringing Your Muse to Life*. 2026-09-23. [research.meta.ai](https://research.meta.ai/blog/bringing-your-muse-to-life)。只给出“语音 VQ token 同时送音频解码器和视频模型”，细节见上一篇。
 
 ## 0. 全文路线
@@ -71,20 +71,23 @@ description: "How audio drives a real-time avatar: continuous speech encoders (W
 |---|---|---|
 | 1 | 背景 | 为什么口型比“音量驱动开合”难；两条音频表示路线 |
 | 2 | 符号约定 | 采样率、特征率、帧率、latent 率的记号 |
-| 3 | 连续语音编码器路线 | Wav2Vec2 的 50 Hz 特征；多层分工与层加权；流式窗口的边界效应 |
-| 4 | 离散语音 VQ token 路线 | Mimi 的语义 / 声学码本；content 与 delivery；为什么能省掉编码器 |
-| 5 | 时间轴对齐 | 16 kHz → 50 Hz → 25 fps → 6.25 Hz 的索引和张量形状 |
-| 6 | 注入 DiT 与音频 CFG | 带时间掩码的交叉注意力、adaLN、帧级相加；音频强度 $$s_a$$ |
-| 7 | 协同发音、look-ahead 与延迟 | 嘴先于声音动；麦克风驱动 vs 自家语音流；静音和倾听状态；CPU 实验 |
-| 8 | 评测与失败模式 | SyncNet / LSE-C / LSE-D 的原理和局限；CSIM、FVD；Dynamic Collapse |
-| 9 | 个人定制数字人的工程启发 | 数据归一化、编码器选型、±40 ms 音画偏移 |
-| 10–12 | 总结、自检、要点回顾 | |
+| 3 | 声音信号基础 | 波形与采样；STFT 与频谱；mel 谱与 log-mel；音素、视素与协同发音；numpy 最小实现 |
+| 4 | 连续语音编码器路线 | Wav2Vec2 的 50 Hz 特征；多层分工与层加权；流式窗口的边界效应 |
+| 5 | 离散语音 VQ token 路线 | Mimi 的语义 / 声学码本；content 与 delivery；为什么能省掉编码器 |
+| 6 | 时间轴对齐 | 16 kHz → 50 Hz → 25 fps → 6.25 Hz 的索引和张量形状 |
+| 7 | 注入 DiT 与音频 CFG | 带时间掩码的交叉注意力、adaLN、帧级相加；音频强度 $$s_a$$ |
+| 8 | 协同发音、look-ahead 与延迟 | 嘴先于声音动；麦克风驱动 vs 自家语音流；静音和倾听状态；CPU 实验 |
+| 9 | 评测与失败模式 | SyncNet / LSE-C / LSE-D 的原理和局限；CSIM、FVD；Dynamic Collapse |
+| 10 | 个人定制数字人的工程启发 | 数据归一化、编码器选型、±40 ms 音画偏移 |
+| 11–13 | 总结、自检、要点回顾 | |
 
 ### 前置知识
 
+不需要音频或信号处理背景：[第 3 节](#3-声音信号基础)从波形讲起，把后文用到的采样率、频谱、mel 谱和音素 / 视素都补齐。下面几项是视频和生成模型一侧的前置知识。
+
 - **DiT 与条件注入**：adaLN 和交叉注意力两种条件写法，见 [DiT 篇第 5.3 节](/deep-learning/dit/#53-adaln让条件控制每一层的归一化)、[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)。
 - **多条件 CFG**（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）：$$s_r$$、$$s_a$$ 两个强度和三次网络调用，见[快速视频扩散篇第 3.2 节](/deep-learning/fast-video-diffusion/#32-多条件-cfg)。
-- **因果视频模型与 Self-Forcing / DMD**：见[快速视频扩散篇第 4 节](/deep-learning/fast-video-diffusion/#4-dmd分布匹配蒸馏)和[第 7 节](/deep-learning/fast-video-diffusion/#7-self-forcing训练时就像推理一样)；第 8.4 节会用到反向 KL 的“找模式”性质，见[数学基础第 7.3 节](/deep-learning/math-foundation/#73-前向-kl-与反向-kl)。
+- **因果视频模型与 Self-Forcing / DMD**：见[快速视频扩散篇第 4 节](/deep-learning/fast-video-diffusion/#4-dmd分布匹配蒸馏)和[第 7 节](/deep-learning/fast-video-diffusion/#7-self-forcing训练时就像推理一样)；第 9.4 节会用到反向 KL 的“找模式”性质，见[数学基础第 7.3 节](/deep-learning/math-foundation/#73-前向-kl-与反向-kl)。
 - **视频 VAE 与 latent**：空间 8 倍、时间 4 倍压缩的因果 3D VAE，见 [Muse 篇第 4.1 节](/deep-learning/muse-realtime-avatar/#41-视频-vae把像素压到-latent)。
 - **VQ-VAE 与多级码本**：离散码本的基本概念，见 [VAE 篇第 7 节](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent)。
 
@@ -95,11 +98,11 @@ description: "How audio drives a real-time avatar: continuous speech encoders (W
 最朴素的办法是：取音频的响度（RMS 包络），响度大就张嘴，小就闭嘴。这在动画里叫“音量驱动嘴型”，能做出“在说话”的感觉，但一眼就假，原因至少有四个：
 
 1. **嘴型由发音内容决定，不只由音量决定。** “妈”和“啊”可能一样响，但前者要闭唇再张开，后者是大开口。要区分它们，需要音素级的信息。
-2. **嘴先于声音动。** 说“你好”时，嘴唇在声音出来之前就已经开始准备；这叫**协同发音**（co-articulation，见[第 7 节](#7-协同发音look-ahead-与延迟-口型权衡)）。只看当前时刻的声音，嘴型总会慢半拍。
+2. **嘴先于声音动。** 说“你好”时，嘴唇在声音出来之前就已经开始准备；这叫**协同发音**（co-articulation，见[第 8 节](#8-协同发音look-ahead-与延迟-口型权衡)）。只看当前时刻的声音，嘴型总会慢半拍。
 3. **说话方式（语气、情绪）影响幅度和表情。** 同一句话，平静地说和激动地喊，嘴张的幅度、眉毛、头部动作都不同。
 4. **没声音的时候也要有画面。** 停顿、听对方说话时，画面不能僵住，也不能乱动嘴。
 
-所以音频一侧要回答三个问题：**用什么表示声音**（第 3、4 节），**怎样让它和视频时间轴严格对齐**（第 5 节），**怎样把它送进视频模型**（第 6 节），然后是实时场景特有的**延迟与口型的权衡**（第 7 节）。
+所以音频一侧要回答三个问题（声音信号本身的基础知识先在第 3 节补齐）：**用什么表示声音**（第 4、5 节），**怎样让它和视频时间轴严格对齐**（第 6 节），**怎样把它送进视频模型**（第 7 节），然后是实时场景特有的**延迟与口型的权衡**（第 8 节）。
 
 ### 1.2 两条路线
 
@@ -138,13 +141,19 @@ description: "How audio drives a real-time avatar: continuous speech encoders (W
 
 ### 1.3 读完应该知道什么
 
-读完本文，你应该能：算出任意一个 latent 帧对应哪一段波形和哪几个 50 Hz 特征；说清为什么 Wav2Vec2 的最后几层不一定“更语义”、为什么常取多层；说清 Mimi 的两类码本各携带什么，以及它为什么能省掉一个音频编码器；知道交叉注意力为什么要加时间掩码、$$s_a$$ 调大调小会怎样；理解 look-ahead 与延迟的权衡，并知道麦克风驱动和自家语音流驱动在这件事上的本质差别；知道 LSE-C 能说明什么、不能说明什么，以及 Self-Forcing + DMD 蒸馏后动作变小的原因。后面按这个顺序展开，第 7.3 节有一个 CPU 几秒钟能跑完的实验，把协同发音和 look-ahead 的权衡画成曲线。
+读完本文，你应该能：说清 16 kHz 采样、25 ms 窗 / 10 ms 帧移的 STFT 和 80 维 log-mel 各是什么、为什么嘴型要按视素而不是音量来想；算出任意一个 latent 帧对应哪一段波形和哪几个 50 Hz 特征；说清为什么 Wav2Vec2 的最后几层不一定“更语义”、为什么常取多层；说清 Mimi 的两类码本各携带什么，以及它为什么能省掉一个音频编码器；知道交叉注意力为什么要加时间掩码、$$s_a$$ 调大调小会怎样；理解 look-ahead 与延迟的权衡，并知道麦克风驱动和自家语音流驱动在这件事上的本质差别；知道 LSE-C 能说明什么、不能说明什么，以及 Self-Forcing + DMD 蒸馏后动作变小的原因。后面按这个顺序展开，第 8.3 节有一个 CPU 几秒钟能跑完的实验，把协同发音和 look-ahead 的权衡画成曲线。
 
 ## 2. 符号约定
 
 | 公式符号 | 含义 | 代码变量 | shape |
 |---|---|---|---|
 | $$w\in\mathbb{R}^{N}$$ | 16 kHz 单声道波形，$$N$$ 个采样点 | `wav` | `(B, N)` |
+| $$f_s$$ | 采样率，本文取 16 kHz（Mimi 为 24 kHz） | `sr` | 标量 |
+| $$N_{\text{win}},\ N_{\text{hop}},\ N_{\text{fft}}$$ | STFT 的窗长、帧移、FFT 点数（采样点），常取 400、160、400 | `win`、`hop`、`n_fft` | 整数 |
+| $$\phi[n]$$ | 窗函数（Hann 窗） | `window` | `(N_win,)` |
+| $$X[\ell,u]$$ | STFT 第 $$\ell$$ 帧、第 $$u$$ 个频率点的复数系数 | `spec` | `(B, T_s, N_fft/2+1)` |
+| $$F_{b,u}$$ | mel 滤波器组：第 $$b$$ 个三角滤波器在频率点 $$u$$ 上的权重 | `fb` | `(n_mels, N_fft/2+1)` |
+| $$S[\ell,b]$$ | log-mel 谱 | `logmel` | `(B, T_s, n_mels)` |
 | $$h^{(l)}_t$$ | Wav2Vec2 第 $$l$$ 层、第 $$t$$ 个 50 Hz 特征（$$l=0$$ 是 CNN 投影后的输入） | `hidden_states[l]` | `(B, T_a, 768)` |
 | $$\lambda_l$$ | 层加权的可学习权重，$$\mathrm{softmax}$$ 归一化 | `layer_w` | `(L+1,)` |
 | $$a_t=\sum_l\lambda_l h^{(l)}_t$$ | 层加权后的音频特征 | `a` | `(B, T_a, 768)` |
@@ -157,9 +166,179 @@ description: "How audio drives a real-time avatar: continuous speech encoders (W
 | $$m(t)$$ | 嘴部开合度（真值） | | 标量曲线 |
 | $$\tau$$ | 音画偏移 | | ms |
 
-## 3. 连续语音编码器路线
+## 3. 声音信号基础
 
-### 3.1 Wav2Vec 2.0 的前半段：波形怎样变成 50 Hz 的特征
+这一节给没有接触过音频的读者补齐后文要用的概念：声音在计算机里是一个什么样的张量（3.1），怎样从波形里看出频率（3.2），语音模型为什么常用 mel 谱（3.3），以及从“声音”到“嘴型”之间隔着的音素和视素（3.4）。最后用几十行 numpy 把 log-mel 完整算一遍（3.5）。
+
+### 3.1 波形与采样
+
+声音是空气压强围绕大气压的微小起伏。麦克风把它变成电压，再每隔固定的时间取一个值（**采样**），得到一维序列 $$w[0],w[1],\dots,w[N-1]$$，这就是**波形**。每秒取的点数是**采样率** $$f_s$$：16 kHz 表示每 $$1/16000$$ 秒（62.5 μs）取一个点，1 秒音频就是 16000 个数。
+
+**为什么语音常用 16 kHz。** 采样定理（奈奎斯特采样定理）说，采样率为 $$f_s$$ 时，只有低于 $$f_s/2$$ 的频率成分能被无失真地表示；$$f_s/2$$ 叫**奈奎斯特频率**，高于它的成分会“折叠”成假的低频（**混叠**），所以降采样之前要先做低通滤波。16 kHz 对应 8 kHz 的上限。决定元音音色的共振峰（见 3.2）大多在 4 kHz 以下，电话用 8 kHz 采样、只保留约 3.4 kHz 以下的成分也能听懂；16 kHz 再把 /s/、/f/ 这类清擦音在 4–8 kHz 的大部分能量保留下来，对语音识别和口型都已足够，数据量却只有 CD 音质（44.1 kHz）的约三分之一。Wav2Vec 2.0、HuBERT、Whisper 都在 16 kHz 上训练，其他采样率的音频要先重采样到 16 kHz。
+
+**数值范围和声道。** 音频文件里的采样值常是 16 位整数（位深 16 bit，取值 $$-32768$$ 到 $$32767$$），读进来后除以 32768，归一化到 $$[-1,1)$$；立体声把两个声道取平均，变成单声道。所以模型的输入就是形状为 `(B, N)` 的浮点张量：$$B$$ 段音频，每段 $$N$$ 个采样点（第 2 节的 $$w$$）。
+
+和图像相比，波形有两个特点：一是很长，1 秒就有 16000 个数；二是单个采样点几乎没有含义，它只是某一瞬间的气压，信息藏在几十到几百个点组成的振动模式里。这就是下一步要“看频率”的原因。
+
+### 3.2 频谱与短时傅里叶变换（STFT）
+
+**为什么看频率。** 同一个元音，不同的人、不同的音高说出来，波形细节千差万别，但它的“频率配方”相当稳定。元音和鼻音这类**浊音**由声带的周期振动产生，振动频率叫**基频**（男声约 100–150 Hz，女声约 200–250 Hz），能量集中在基频的整数倍（**谐波**）上；口腔和咽腔像一组共鸣腔，会放大某几个频段，这些能量峰叫**共振峰**（formant），从低到高记作 F1、F2、F3。嘴张得越大 F1 越高，舌位越靠前 F2 越高：/a/ 大约是 F1 ≈ 700 Hz、F2 ≈ 1200 Hz，/i/ 大约是 F1 ≈ 300 Hz、F2 ≈ 2300 Hz。共振峰由声道的形状决定，而嘴型是声道形状的一部分，这就是“从声音推出嘴型”的物理基础。/s/ 这类**清擦音**没有周期振动，是气流摩擦产生的宽带噪声，能量集中在 4 kHz 以上。
+
+**离散傅里叶变换（DFT）** 把一段长为 $$K$$ 的信号写成 $$K$$ 个复正弦的叠加，第 $$u$$ 个系数的模衡量信号里有多少频率为 $$u f_s/K$$ Hz 的成分。语音的频率配方随时间不断变化（一个音素只持续几十到一百多毫秒），对整段做一次 DFT 会把不同时刻的内容混在一起。所以要**分帧**：取一小段，假设信号在这一小段内近似平稳，乘上窗函数后做 DFT；再向后挪一点，重复。这就是**短时傅里叶变换**（STFT）：
+
+<span id="eq-1"></span>
+
+$$
+X[\ell,u]=\sum_{n=0}^{N_{\text{win}}-1} w[\ell N_{\text{hop}}+n]\;\phi[n]\;e^{-\mathrm{i}\,2\pi u n/N_{\text{fft}}},\qquad u=0,1,\dots,\tfrac{N_{\text{fft}}}{2}
+\tag{1}
+$$
+
+其中 $$\ell$$ 是帧下标，第 $$\ell$$ 帧从第 $$\ell N_{\text{hop}}$$ 个采样点开始；$$N_{\text{win}}$$ 是窗长，$$N_{\text{hop}}$$ 是相邻两帧起点的距离（**帧移**）；$$\phi[n]$$ 是窗函数；$$N_{\text{fft}}$$ 是 DFT 的点数（不小于窗长，不足的部分补零，本文取两者相等）；$$\mathrm{i}$$ 是虚数单位；$$u$$ 是频率点，对应 $$u f_s/N_{\text{fft}}$$ Hz。实信号的 DFT 共轭对称，后一半是前一半的复制，所以只保留 $$N_{\text{fft}}/2+1$$ 个频率点（即 `rfft`）。
+
+**常用设定。** 窗长 25 ms（400 点）、帧移 10 ms（160 点），相邻帧重叠 15 ms，每秒 100 帧；$$N_{\text{fft}}=400$$ 时有 201 个频率点，间隔 $$f_s/N_{\text{fft}}=40$$ Hz。窗函数常用 **Hann 窗** $$\phi[n]=\tfrac12-\tfrac12\cos(2\pi n/N_{\text{win}})$$：直接截一段相当于乘了矩形窗，两端的突变会在频谱上产生大量虚假的旁瓣（**频谱泄漏**），Hann 窗两端平滑地降到 0，泄漏小得多。帧数 $$T_s$$ 取决于是否在两端补边：
+
+<span id="eq-2"></span>
+
+$$
+T_s=\left\lfloor\frac{N-N_{\text{win}}}{N_{\text{hop}}}\right\rfloor+1\ \ (\text{不补边}),\qquad
+T_s=\left\lfloor\frac{N}{N_{\text{hop}}}\right\rfloor+1\ \ (\text{两端各补 } N_{\text{fft}}/2)
+\tag{2}
+$$
+
+`torch.stft` 默认 `center=True`，就是第二种：两端各补 $$N_{\text{fft}}/2$$ 个点，让第 $$\ell$$ 帧的中心正好落在 $$\ell N_{\text{hop}}$$ 处。1 秒 16 kHz 音频不补边是 98 帧，补边是 101 帧。第 4.1 节 Wav2Vec 2.0 的帧数公式（式 (5)）是同一个形式，相当于窗长 400、帧移 320。
+
+**时间分辨率和频率分辨率不能兼得。** 窗长同时决定两件事：频率点的间隔是 $$f_s/N_{\text{win}}$$，一帧在时间上覆盖 $$N_{\text{win}}/f_s$$，两者的乘积恒为 1。窗越长，频率越细，但时间越模糊（一次几十毫秒的闭唇可能被抹进相邻的元音里）；窗越短则反过来。25 ms 是语音的经典折中：能大致分开相距 100 Hz 以上的谐波，又比一个音素的持续时间短。
+
+**幅度谱、功率谱与 dB。** $$|X[\ell,u]|$$ 是幅度谱，$$|X[\ell,u]|^2$$ 是功率谱。语音各频段的能量能差好几个数量级（元音的低频谐波比高频噪声强几十 dB），直接画线性值只能看到最亮的几条，所以通常取对数，用分贝表示：$$10\log_{10}|X[\ell,u]|^2$$ dB。对数也更接近人耳对响度的感知。以时间为横轴、频率为纵轴、dB 为颜色画出来，就是**语谱图**（spectrogram），见图 2(b)。
+
+### 3.3 mel 谱与 log-mel
+
+人耳对频率的分辨大致是对数式的：100 Hz 和 200 Hz 听起来差别很大，5000 Hz 和 5100 Hz 几乎听不出差别。STFT 的频率点却是等间隔的，201 个点里有一大半落在 4–8 kHz 这些对语音内容不那么关键的高频上。**mel 刻度**把频率 $$\nu$$（Hz）换成一个大致符合听感的刻度：
+
+<span id="eq-3"></span>
+
+$$
+\mathrm{mel}(\nu)=2595\,\log_{10}\!\Big(1+\frac{\nu}{700}\Big)
+\tag{3}
+$$
+
+它在约 700 Hz 以下近似线性，以上近似对数；1000 Hz 约等于 1000 mel，0–8 kHz 对应 0–2840 mel。
+
+**三角滤波器组。** 在 mel 轴上从 0 到 $$\mathrm{mel}(f_s/2)$$ 等间隔取 $$n_{\text{mels}}+2$$ 个点，换回 Hz。相邻的三个点（左端、中心、右端）构成第 $$b$$ 个三角滤波器 $$F_{b,\cdot}$$：中心处权重为 1，向两端线性降到 0。这样低频的滤波器窄、高频的滤波器宽。把每一帧的功率谱用这组滤波器加权求和，再取对数，就是 **log-mel 谱**：
+
+<span id="eq-4"></span>
+
+$$
+S[\ell,b]=\log\Big(\sum_{u=0}^{N_{\text{fft}}/2}F_{b,u}\,\big|X[\ell,u]\big|^2+\varepsilon\Big),\qquad b=0,\dots,n_{\text{mels}}-1
+\tag{4}
+$$
+
+其中 $$\varepsilon$$ 是一个很小的正数（如 $$10^{-10}$$），避免对 0 取对数。每帧从 201 维压到 80 维：低频的细节基本保留，高频被合并，同时谐波的细条纹被部分抹平，剩下以共振峰为主的“谱包络”。这正是区分音素最有用的信息。
+
+**常见设定和后文的位置。** 80 维 log-mel 是 TTS（声学模型输出、声码器输入）和 Whisper [[3]](#ref-3) 的常见设定。Whisper 用 16 kHz、25 ms 窗、10 ms 帧移的 80 维 log-mel（large-v3 改成 128 维），30 秒输入是 3000 帧，编码器开头步长为 2 的卷积再把它变成 1500 个 50 Hz 的特征（第 4.1 节）。各家实现在滤波器的归一化方式、对数之后的截断和缩放上不尽相同，训练和推理必须用同一套。对 log-mel 再做一次离散余弦变换（DCT）并保留前 13 维，就是 **MFCC**，第 9.1 节 SyncNet 的音频输入就是它。
+
+后文几种音频模型的输入各不相同：
+
+- **Wav2Vec 2.0、HuBERT 直接吃波形**（只做零均值、单位方差的归一化）。它们开头的 7 层卷积相当于一个可学习的“分帧 + 滤波器组”，总步长 320 点就是 20 ms 的帧移（第 4.1 节）。
+- **Whisper 吃 log-mel**：分帧和滤波器组是固定的，学习从 log-mel 开始。
+- **Mimi 吃 24 kHz 波形**（第 5.1 节），**SyncNet 吃 MFCC**（第 9.1 节）。
+
+<figure class="alfimg">
+<img src="/deep-learning/assets/audio-driven-lipsync/audio-basics.png" alt="Waveform, STFT log spectrogram and 80-band log-mel of a synthetic speech-like signal"/>
+<figcaption><b>图 2　同一段 1 秒合成语音的三种表示。</b> 信号由脚本合成，不是真人录音：约 120 Hz 的声门脉冲串经过三个随时间变化的共振峰滤波器，模拟元音 /a/ 滑向 /i/，中间一段高通噪声模拟清擦音 /s/，最后再来一小段 /a/。(a) 波形：16 kHz 单声道，幅度在 $$[-1,1]$$ 内，只能看出哪里有声、哪里是噪声；(b) STFT 的对数功率谱（25 ms Hann 窗、10 ms 帧移、201 个频率点）：横向的细条纹是基频的谐波，亮带是共振峰，/a/→/i/ 时 F1 下降、F2 上升，/s/ 的能量集中在 4 kHz 以上；(c) 80 维 log-mel：低频被拉开、高频被压缩，共振峰的走向更醒目。纵轴是 mel 滤波器的编号，不是线性的 Hz。</figcaption>
+</figure>
+
+### 3.4 音素、视素与协同发音
+
+**音素**（phoneme）是一种语言里能区分意义的最小语音单位。“八”（bā）和“趴”（pā）只差开头的 /b/ 和 /p/，所以它们是两个音素。普通话有 20 多个声母和 30 多个韵母，英语大约有 40 个音素。
+
+**视素**（viseme）是从嘴型上能区分的类别。很多音素的差别发生在声带（是否振动）、气流（是否送气）或舌根，从外面看不见，所以音素到视素是**多对一**的。
+
+| 视素类别 | 嘴型 | 对应的音素（例） |
+|---|---|---|
+| 双唇闭合 | 上下唇合拢 | /b/ /p/ /m/ |
+| 唇齿 | 上齿轻触下唇 | /f/ /v/ |
+| 大开口 | 下颌下降，嘴张大 | /a/ |
+| 展唇 | 嘴角向两边拉开 | /i/ |
+| 圆唇 | 嘴唇撮圆前突 | /u/ /o/ |
+| 舌根音 | 嘴型由前后元音决定 | /g/ /k/ /h/ |
+
+MPEG-4 的面部动画标准定义了 14 个视素再加一个中性嘴型；不同系统的分类粒度不同，但都比音素少得多。这有两个推论。第一，从嘴型读出说的是什么（唇读）是一对多的，有歧义；反过来，从声音推嘴型基本是多对一的，确定性高得多，这是“音频驱动口型”能学好的原因。现代系统一般不显式标注音素或视素，而是让语音编码器的特征隐式地携带音素信息（第 4.2 节）。
+
+第二，嘴型**不能逐帧查表**。“苏”（sū）和“斯”（sī）的开头都是 /s/，但说“苏”时嘴唇在 /s/ 阶段就已经撮圆，说“斯”时则是展唇；同一个音素有两种嘴型，差别来自**后面**的元音。相邻音素的发音动作互相重叠，这就是**协同发音**，它的方向常常是“提前”：嘴为下一个音做准备的时候，那个音还没发出来。所以要决定 $$t$$ 时刻的嘴型，模型需要看到 $$t$$ 之后的一小段音频，这就是 **look-ahead** 的直觉来源；它和延迟怎样权衡，在[第 8 节](#8-协同发音look-ahead-与延迟-口型权衡)展开。
+
+### 3.5 一个可以运行的最小例子：用 numpy 算 log-mel
+
+下面的代码只用 numpy 实现分帧、Hann 窗、`rfft`、mel 滤波器组和对数，并和 `torch.stft` 对比（CPU 上不到 1 秒）。输入是 1 秒的线性调频信号（瞬时频率从 200 Hz 线性升到 1400 Hz），频率随时间变化，方便检查结果。
+
+```python
+import numpy as np
+import torch
+
+sr, n_fft, hop, n_mels = 16000, 400, 160, 80            # 25 ms 窗、10 ms 帧移、80 维 mel
+t = np.arange(sr) / sr                                   # 1 秒
+wav = 0.5 * np.sin(2 * np.pi * (200 + 600 * t) * t)      # 线性调频：瞬时频率 200 + 1200 t Hz
+wav += 0.01 * np.random.default_rng(0).standard_normal(sr)
+
+def stft_power(x, n_fft=400, hop=160):
+    x = np.pad(x, n_fft // 2, mode="reflect")            # center=True：两端各补 n_fft/2
+    T = (len(x) - n_fft) // hop + 1
+    idx = np.arange(n_fft)[None, :] + hop * np.arange(T)[:, None]
+    win = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(n_fft) / n_fft)   # 周期 Hann 窗
+    return np.abs(np.fft.rfft(x[idx] * win, axis=-1)) ** 2           # (T, n_fft//2+1)
+
+def mel_filterbank(sr=16000, n_fft=400, n_mels=80):
+    mel = lambda f: 2595 * np.log10(1 + f / 700)
+    inv = lambda m: 700 * (10 ** (m / 2595) - 1)
+    freqs = np.linspace(0, sr / 2, n_fft // 2 + 1)
+    edges = inv(np.linspace(0, mel(sr / 2), n_mels + 2))             # n_mels+2 个等 mel 间隔的端点
+    lo, mid, hi = edges[:-2, None], edges[1:-1, None], edges[2:, None]
+    return np.maximum(0, np.minimum((freqs - lo) / (mid - lo), (hi - freqs) / (hi - mid)))
+
+P = stft_power(wav)
+fb = mel_filterbank()
+logmel = np.log10(np.maximum(P @ fb.T, 1e-10))
+print(wav.shape, P.shape, fb.shape, logmel.shape)
+# (16000,) (101, 201) (80, 201) (101, 80)
+
+ref = torch.stft(torch.from_numpy(wav), n_fft, hop, window=torch.hann_window(n_fft, dtype=torch.float64),
+                 center=True, pad_mode="reflect", return_complex=True).abs().pow(2).T.numpy()
+print("max rel err vs torch.stft:", np.abs(ref - P).max() / ref.max())
+# max rel err vs torch.stft: 9.129392986573423e-16
+print("peak bin of frame 50:", P[50].argmax() * sr / n_fft, "Hz")
+# peak bin of frame 50: 800.0 Hz
+```
+
+几个要点：
+
+- **形状**：1 秒波形 `(16000,)` → 功率谱 `(101, 201)`（101 帧、201 个频率点）→ log-mel `(101, 80)`。加上 batch 维就是 `(B, T_s, 80)`，每秒 100 帧，是 Wav2Vec2 特征率（50 Hz）的 2 倍。
+- **和 `torch.stft` 一致**：相对误差在 $$10^{-15}$$ 量级，只是 float64 的舍入误差。`torch.hann_window` 默认是“周期”Hann 窗（分母是 $$N_{\text{win}}$$ 而不是 $$N_{\text{win}}-1$$），手写时要对上。
+- **频率读得出来**：第 50 帧的中心在 0.5 s，调频信号此刻的瞬时频率是 $$200+1200\times0.5=800$$ Hz，功率最大的频率点正好是 $$20\times40=800$$ Hz。
+
+图 2 由 `code/avatar/audio_basics_figs.py` 生成，用的是同样的分帧、Hann 窗和 mel 滤波器组，只是把输入换成合成的元音和擦音（不装任何包，约 2 秒跑完）。
+
+#### 代码检查
+
+接着上面的代码运行：
+
+```python
+N = len(wav)
+assert P.shape == (1 + N // hop, n_fft // 2 + 1) == (101, 201)    # 式 (2)，两端补边
+assert (N - n_fft) // hop + 1 == 98                                # 式 (2)，不补边
+assert abs(2595 * np.log10(1 + 1000 / 700) - 1000) < 0.1           # 1000 Hz ≈ 1000 mel
+assert fb.shape == (80, 201) and (fb.sum(axis=1) > 0).all()        # 每个 mel 滤波器都非空
+assert np.all(np.diff(fb.argmax(axis=1)) >= 0)                     # 滤波器中心频率单调不减
+assert np.abs(ref - P).max() / ref.max() < 1e-10                   # 与 torch.stft 一致
+assert abs(P[50].argmax() * sr / n_fft - 800) <= sr / n_fft        # 0.5 s 处的瞬时频率是 800 Hz
+print("all checks passed")
+# all checks passed
+```
+
+“每个 mel 滤波器都非空”值得单独检查：$$N_{\text{fft}}=400$$ 时频率点间隔 40 Hz，而 80 维 mel 在最低频处相邻中心只差约 20 Hz。如果用“把端点取整到最近的频率点”的写法，低频会出现全零的滤波器；上面按连续频率计算三角形的权重，就不会出现这个问题。`audio_basics_figs.py` 的 `checks()` 也用 `assert` 检查了同样的帧数、非空滤波器和与 `torch.stft` 的一致性。
+
+## 4. 连续语音编码器路线
+
+### 4.1 Wav2Vec 2.0 的前半段：波形怎样变成 50 Hz 的特征
 
 Wav2Vec 2.0 [[1]](#ref-1) 由两部分组成：7 层一维卷积的**特征编码器**，和随后的 **Transformer 上下文网络**。卷积部分的核宽和步长是
 
@@ -175,17 +354,17 @@ $$
 
 也就是 400 个采样点（25 ms）。所以 $$N$$ 个采样点会得到
 
-<span id="eq-1"></span>
+<span id="eq-5"></span>
 
 $$
 T_a=\left\lfloor\frac{N-400}{320}\right\rfloor+1
-\tag{1}
+\tag{5}
 $$
 
-个特征。2 秒音频（$$N=32000$$）是 $$\lfloor 31600/320\rfloor+1=99$$ 个，不是整 100 个：这是后面“对齐”时要小心的一个小偏差。这个计算在第 7.3 节的脚本里用 `assert` 检查过。
+个特征。2 秒音频（$$N=32000$$）是 $$\lfloor 31600/320\rfloor+1=99$$ 个，不是整 100 个：这是后面“对齐”时要小心的一个小偏差。这个计算在第 8.3 节的脚本里用 `assert` 检查过。
 
 <details class="callout" markdown="1">
-<summary>递推验证：7 层 1D 卷积的 400 点感受野怎么算出来的？</summary>
+<summary>推导：7 层 1D 卷积的 400 点感受野怎么算出来的？</summary>
 
 设第 $$i$$ 层的卷积核宽为 $$k_i$$、步长为 $$s_i$$，前 $$i-1$$ 层的累积步长为 $$S_{i-1} = \prod_{m=1}^{i-1} s_m$$（$$S_0 = 1$$）。每经过一层，感受野按 $$r_i = r_{i-1} + (k_i - 1)\,S_{i-1}$$ 递增（$$r_0 = 1$$）：
 - 第 1 层（$$k=10, s=5$$）：$$r_1 = 1 + 9\times 1 = 10$$，$$S_1 = 5$$；
@@ -193,13 +372,13 @@ $$
 - 第 3–5 层（均为 $$k=3, s=2$$）：依次得 $$r_3 = 40,\ r_4 = 80,\ r_5 = 160$$，$$S_5 = 80$$；
 - 第 6–7 层（均为 $$k=2, s=2$$）：$$r_6 = 160 + 1\times 80 = 240$$，$$r_7 = 240 + 1\times 160 = 400$$，总步长 $$S_7 = 320$$。
 
-等价地，整段 7 层 CNN 相当于一个核宽 400、步长 320 的单层卷积，因此长度为 $$N$$ 的波形输出点数就是式 (1) 的 $$\lfloor(N-400)/320\rfloor + 1$$。
+等价地，整段 7 层 CNN 相当于一个核宽 400、步长 320 的单层卷积，因此长度为 $$N$$ 的波形输出点数就是式 (5) 的 $$\lfloor(N-400)/320\rfloor + 1$$。
 
 </details>
 
-之后是 12 层（Base）或 24 层（Large）Transformer，每个特征向量 768 维（Base）或 1024 维（Large）。Transformer 是**双向**的，用的是自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）：每个 50 Hz 的特征能看到整段输入。这一点决定了第 3.4 节的流式问题。HuBERT [[2]](#ref-2) 沿用同一套 CNN，所以也是 50 Hz；Whisper [[3]](#ref-3) 的输入是 100 Hz 的 80 维 log-mel，编码器里的步长为 2 的卷积把它降到 50 Hz，但它**固定吃 30 秒**的输入（不足补零），30 秒得到 1500 个特征，做流式要自己处理这个固定窗口。
+之后是 12 层（Base）或 24 层（Large）Transformer，每个特征向量 768 维（Base）或 1024 维（Large）。Transformer 是**双向**的，用的是自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）：每个 50 Hz 的特征能看到整段输入。这一点决定了第 4.4 节的流式问题。HuBERT [[2]](#ref-2) 沿用同一套 CNN，所以也是 50 Hz；Whisper [[3]](#ref-3) 的输入是 100 Hz 的 80 维 log-mel，编码器里的步长为 2 的卷积把它降到 50 Hz，但它**固定吃 30 秒**的输入（不足补零），30 秒得到 1500 个特征，做流式要自己处理这个固定窗口。
 
-### 3.2 多层的层级分工：为什么常取多层
+### 4.2 多层的层级分工：为什么常取多层
 
 直觉上会觉得“浅层偏声学、深层偏语义”。对 Wav2Vec 2.0 这个结论需要修正：Pasad 等人 [[4]](#ref-4) 逐层测量了表示和输入特征的相似度、以及和音素、词的互信息，发现它的表示变化像一个**自编码器**（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）：
 
@@ -208,18 +387,18 @@ $$
 
 对数字人来说，这个结论有两个直接后果。第一，**不要只取最后一层**：最后一层并不是最适合口型的层，而且在没有遮盖的输入上表现异常。第二，**浅层和中间层各有价值**：浅层保留音量、节奏、谱包络这类声学细节，对应嘴张多大、说话快慢、情绪强弱；中间层的音素信息对应嘴型是圆唇还是展唇、开口大小。最稳妥的做法是对各层做可学习的加权求和（SUPERB [[13]](#ref-13) 评测冻结语音模型时就这样用）：
 
-<span id="eq-2"></span>
+<span id="eq-6"></span>
 
 $$
 a_t=\sum_{l=0}^{L}\lambda_l\,h_t^{(l)},\qquad \lambda=\mathrm{softmax}(\gamma),\ \gamma\in\mathbb{R}^{L+1}.
-\tag{2}
+\tag{6}
 $$
 
 Wan-S2V [[7]](#ref-7) 的描述是：这样“把浅层的节奏、情绪线索和深层的词汇内容特征结合起来”，对唱歌或带情绪的语音同步更好；它的代码里，输入的音频张量形状就是 `[B, num_wav2vec_layer, C_a, T_a]`，也就是**把所有层都留着，由网络里的权重去混合**。另一种写法是把若干层直接拼接（通道维变大，由后面的线性层去学）。两者的差别是：加权求和的参数少、通道数不变；拼接保留每层的独立信息，但投影层更大。
 
 > **提示**：“浅层偏声学、深层偏语义”只是一个粗略的说法，不同模型的分工不同。在自己的数据上，最可靠的办法是看学出来的 $$\lambda$$ 分布，或者做一个“只取某一层”的小消融，而不是凭直觉选层。
 
-### 3.3 三个编码器怎么选
+### 4.3 三个编码器怎么选
 
 | | Wav2Vec 2.0 | HuBERT | Whisper 编码器 |
 |---|---|---|---|
@@ -229,9 +408,9 @@ Wan-S2V [[7]](#ref-7) 的描述是：这样“把浅层的节奏、情绪线索�
 | 流式友好度 | 差：全局注意力，Base 版还用 group norm 和整段输入归一化 | 差：同上 | 更差：30 s 固定窗口 |
 | 特点 | 声学细节多，社区里数字人项目用得最多 | 音素信息强 | 对噪声和口音更鲁棒，语义强，但对精细的声学节奏不一定更好（推断） |
 
-选型没有标准答案。对口型来说最重要的两点是：**训练和推理用同一个编码器（含同样的预处理）**，以及**语种要匹配**（第 9 节）。
+选型没有标准答案。对口型来说最重要的两点是：**训练和推理用同一个编码器（含同样的预处理）**，以及**语种要匹配**（第 10 节）。
 
-### 3.4 流式使用：滑动窗口的边界效应与延迟
+### 4.4 流式使用：滑动窗口的边界效应与延迟
 
 离线时整段音频一次送进编码器，每个特征都有完整的左右上下文。流式时只能把最近的 $$W$$ 秒送进去、每次取新增的那一小段特征，这会带来三个问题。
 
@@ -241,9 +420,9 @@ Wan-S2V [[7]](#ref-7) 的描述是：这样“把浅层的节奏、情绪线索�
 
 所以“流式 Wav2Vec”实际上是“窗口长度 $$W$$、步长 $$H$$、右边界丢弃的特征数 $$R$$”三个量的折中，延迟下限是 $$H$$ 加上等待右边界稳定的时间 $$R/f_a$$。AvatarForcing [[8]](#ref-8) 用流式 Wav2Vec 编码，再配合它的局部未来窗口，把需要的未来音频定为 12 帧（0.48 s）；这个未来窗口主要是为视频去噪窗口服务的，论文没有单独分析编码器的右边界效应，本文的三点是从模型结构做的推断。
 
-## 4. 离散语音 VQ token 路线
+## 5. 离散语音 VQ token 路线
 
-### 4.1 Mimi：把波形压成 12.5 Hz 的多码本 token
+### 5.1 Mimi：把波形压成 12.5 Hz 的多码本 token
 
 Mimi [[5]](#ref-5) 是 Kyutai 为 Moshi 设计的流式神经编解码器：
 
@@ -253,16 +432,16 @@ Mimi [[5]](#ref-5) 是 Kyutai 为 Moshi 设计的流式神经编解码器：
 
 解码时把各码本的嵌入求和还原连续表示：
 
-<span id="eq-3"></span>
+<span id="eq-7"></span>
 
 $$
 \hat z_t=\sum_{q=1}^{Q}E_q\big[c^{(q)}_t\big],\qquad E_q\in\mathbb{R}^{2048\times512},\quad \hat z\in\mathbb{R}^{B\times T_m\times512}.
-\tag{3}
+\tag{7}
 $$
 
 给视频模型用时，同样可以对这 8 个码本做嵌入求和，得到每个 80 ms 一个 512 维向量，再接小网络做对齐。
 
-### 4.2 content 与 delivery：两类码本各管什么
+### 5.2 content 与 delivery：两类码本各管什么
 
 Muse 博客说语音 token 同时携带“说什么”和“怎么说” [[16]](#ref-16)（见 [Muse 篇第 4.3 节](/deep-learning/muse-realtime-avatar/#43-语音条件分支)，Muse 的具体 tokenizer 没有公开，以下按 Mimi 的结构来推断）：
 
@@ -271,15 +450,15 @@ Muse 博客说语音 token 同时携带“说什么”和“怎么说” [[16]](
 
 AURA [[6]](#ref-6) 的选择很有意思：它**只保留 Mimi 的第一个（语义）层**，并且用的是离散化之前的**连续 512 维 latent**，经交叉注意力注入。也就是说它主动放弃了声学码本，换来对说话人音色不敏感，代价是语气和情绪这类信息只能靠语义层里残留的部分（论文没有对此做消融，这里不下结论）。如果要做“个人数字人”，这是个值得对比的选择：保留声学码本可能让表情更有“语气”，但可能引入对音色的依赖。
 
-### 4.3 为什么能省掉音频编码器、并且“近乎免费”地 look-ahead
+### 5.3 为什么能省掉音频编码器、并且“近乎免费”地 look-ahead
 
 分两件事：
 
 **省编码器。** 路线 A 的链路是“语音模型生成波形 → 解码 → 再喂给 Wav2Vec 编码 → 视频模型”。路线 B 里，如果语音模型本身就输出 Mimi 一类的 token（Moshi 就是这样），那么 token 一产出就可以同时送去（a）解码成波形播放，（b）送给视频模型，不再需要“解码波形再编码”这一圈 [[16]](#ref-16)。Kyutai 的 Unmute 管线里，语音模型就建立在 Mimi 之上，AURA 的条件和它的声音表示是同一种 [[6]](#ref-6)。
 
-**look-ahead 近乎免费。** 麦克风的音频只能“实时到达”，想看未来 160 ms 就得等 160 ms。但如果声音是**自己的语音模型生成的**，且生成速度快于播放速度，那么生成第 $$n$$ 块视频时，后面几百毫秒的 token 往往已经产出了。设语音模型每 1 秒墙钟时间产出 $$\rho>1$$ 秒的语音，那么回复开始后经过 $$\Delta t$$ 秒，已产出的 token 比播放进度多 $$(\rho-1)\Delta t$$ 秒；需要 $$f/f_a$$ 秒的 look-ahead，只要 $$\Delta t\ge \dfrac{f/f_a}{\rho-1}$$ 就已经具备，所以**只有每次回复的第一块需要等一下**（这是一个简化的估算模型，没有计入网络抖动和用户打断）。第 7.4 节会把这一点和麦克风驱动放在一起比较。需要注意的是，这个“免费”要求语音模型确实跑在播放前面；如果用户随时可以打断，提前生成的 token 就要作废并重新开始。
+**look-ahead 近乎免费。** 麦克风的音频只能“实时到达”，想看未来 160 ms 就得等 160 ms。但如果声音是**自己的语音模型生成的**，且生成速度快于播放速度，那么生成第 $$n$$ 块视频时，后面几百毫秒的 token 往往已经产出了。设语音模型每 1 秒墙钟时间产出 $$\rho>1$$ 秒的语音，那么回复开始后经过 $$\Delta t$$ 秒，已产出的 token 比播放进度多 $$(\rho-1)\Delta t$$ 秒；需要 $$f/f_a$$ 秒的 look-ahead，只要 $$\Delta t\ge \dfrac{f/f_a}{\rho-1}$$ 就已经具备，所以**只有每次回复的第一块需要等一下**（这是一个简化的估算模型，没有计入网络抖动和用户打断）。第 8.4 节会把这一点和麦克风驱动放在一起比较。需要注意的是，这个“免费”要求语音模型确实跑在播放前面；如果用户随时可以打断，提前生成的 token 就要作废并重新开始。
 
-### 4.4 两条路线的对比
+### 5.4 两条路线的对比
 
 | 维度 | 连续编码器（Wav2Vec2 / Whisper / HuBERT） | 离散 token（Mimi / RVQ） |
 |---|---|---|
@@ -291,9 +470,9 @@ AURA [[6]](#ref-6) 的选择很有意思：它**只保留 Mimi 的第一个（�
 | 耦合 | 与视频模型解耦，换 TTS 不用重训 | 与 tokenizer 耦合，换语音模型要重训条件分支（推断） |
 | 代表 | Wan-S2V、SoulX-FlashTalk、AvatarForcing | AURA；Muse（推断为 token 路线） |
 
-## 5. 时间轴对齐：从波形到 latent 帧
+## 6. 时间轴对齐：从波形到 latent 帧
 
-### 5.1 一道算术题
+### 6.1 一道算术题
 
 视频 latent 的时间轴最“粗”，音频最“细”，中间要逐级换算。以 25 fps、Wan 系的因果 3D VAE [[14]](#ref-14) 为例：
 
@@ -366,10 +545,10 @@ AURA [[6]](#ref-6) 的选择很有意思：它**只保留 Mimi 的第一个（�
 <line x1="926.0" y1="306" x2="926.0" y2="312" stroke="#667085"/><text class="xs" x="926.0" y="326" text-anchor="middle">480 ms</text>
 <line x1="110.0" y1="306" x2="994.0" y2="306" stroke="#667085"/>
 </svg>
-<figcaption><b>图 2　时间轴对齐阶梯（25 fps，前 520 ms）。</b> 最上面是 50 Hz 特征（每格 20 ms）；往下是 25 fps 视频帧；再往下是因果 3D VAE 的 latent 帧：z0 只含第 0 帧（40 ms），之后每个 latent 帧含 4 个视频帧（160 ms）；最下面是 12.5 Hz 的 Mimi token（80 ms）。橙色括号：z1 对应的音频是特征 2–9。</figcaption>
+<figcaption><b>图 3　时间轴对齐阶梯（25 fps，前 520 ms）。</b> 最上面是 50 Hz 特征（每格 20 ms）；往下是 25 fps 视频帧；再往下是因果 3D VAE 的 latent 帧：z0 只含第 0 帧（40 ms），之后每个 latent 帧含 4 个视频帧（160 ms）；最下面是 12.5 Hz 的 Mimi token（80 ms）。橙色括号：z1 对应的音频是特征 2–9。</figcaption>
 </figure>
 
-### 5.2 张量形状一览
+### 6.2 张量形状一览
 
 下表以“一个 8 帧块”（320 ms，和 Muse 的块大小一致，见 [Muse 篇第 4.2 节](/deep-learning/muse-realtime-avatar/#42-tokenizerpatchify-与参考-token)）为例，稳态下（不含第 0 帧特殊情况）。
 
@@ -390,7 +569,7 @@ AURA [[6]](#ref-6) 的选择很有意思：它**只保留 Mimi 的第一个（�
 > 2. **按“覆盖的帧”切，不要按 $$j\times160$$ ms 取点。** z1 覆盖 40–200 ms（中心在 120 ms），既不从 $$1\times160=160$$ ms 开始，也不以它为中心；因果卷积的时间核还会让它依赖更早的帧。
 > 3. **帧率不是 25 时比值不整。** Wan 2.1 的原生帧率是 16 fps（AURA 1.3B 用的就是 16 Hz，每个 latent 帧 250 ms，一个 4 帧 latent 的块是 1 s [[6]](#ref-6)），此时 $$50/16=3.125$$，每帧对应 3.125 个特征，需要沿时间插值或重采样；用 25 fps 的训练数据会省去这个问题。
 
-### 5.3 手算一遍
+### 6.3 手算一遍
 
 取 25 fps、$$T=49$$ 帧（$$n=12$$）、2 秒音频。波形 $$N=32000$$ 个采样点：
 
@@ -398,40 +577,40 @@ AURA [[6]](#ref-6) 的选择很有意思：它**只保留 Mimi 的第一个（�
 - latent 帧数 $$n+1=13$$；latent 12 对应视频帧 $$45,\dots,48$$，特征 $$90,\dots,97$$，时间段 $$1800$$–$$1960$$ ms；latent 1 对应视频帧 1–4、特征 2–9、时间段 40–200 ms；latent 0 对应视频帧 0、特征 0–1、0–40 ms。
 - Mimi：2 秒得到 25 个 token；一个 latent 帧对应 2 个。
 
-这些数字和 `code/avatar/audio_alignment_sim.py` 里 `index_check()` 用 `assert` 检查并打印的结果一致（第 7.3 节）。
+这些数字和 `code/avatar/audio_alignment_sim.py` 里 `index_check()` 用 `assert` 检查并打印的结果一致（第 8.3 节）。
 
-## 6. 注入 DiT：三种写法与多条件 CFG
+## 7. 注入 DiT：三种写法与多条件 CFG
 
-### 6.1 带时间掩码的交叉注意力
+### 7.1 带时间掩码的交叉注意力
 
 最常见的写法是在 DiT block 里加一个音频交叉注意力：视频 token 作 query，音频 token 作 key / value（交叉注意力的基本形式见 [LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)）。SoulX-FlashTalk [[9]](#ref-9)、AURA [[6]](#ref-6) 都这样做；Wan-S2V [[7]](#ref-7) 的音频块是“每个 latent 帧只和属于它的那几个音频 token 做注意力”，而不是对所有视频 token 和音频 token 做完整的 3D 注意力，以节省计算并且天然同步。
 
 如果不加限制，第 $$j$$ 个 latent 帧的 query 可以关注整段音频里的任意 token，结果往往是**串帧**：同一个元音在片段里出现了很多次，query 只看“长得像”，就可能把别处的音频信息拉过来，导致嘴型在错误的时刻张开。加一个时间掩码，把允许关注的音频限制在 latent 帧 $$j$$ 附近的窗口里：
 
-<span id="eq-4"></span>
+<span id="eq-8"></span>
 
 $$
 \alpha_{i,n}=\mathrm{softmax}_n\!\Big(\tfrac{q_i^\top k_n}{\sqrt d}+M_{j(i),n}\Big),\qquad
 M_{j,n}=\begin{cases}0,& n\in[\,s_j-p,\ e_j+f\,]\\ -\infty,&\text{否则}\end{cases}
-\tag{4}
+\tag{8}
 $$
 
-窗口外加上 $$-\infty$$ 后，经 $$\operatorname{softmax}$$ 里的指数映射 $$\exp(-\infty)=0$$，对应音频 token 的注意力权重严格归零，不会分走窗口内的概率质量。其中 $$j(i)$$ 是 token $$i$$ 所属的 latent 帧，$$[s_j,e_j]$$ 是第 $$j$$ 个 latent 帧对应的音频 token 下标范围（第 5 节），$$p,f$$ 是向过去 / 未来多看多少个。$$p=f=0$$ 就是 Wan-S2V 那种“只看自己那一段”；$$f>0$$ 就是把 look-ahead 做进了注意力窗口，这也是 [Muse 篇第 4.3 节](/deep-learning/muse-realtime-avatar/#43-语音条件分支)说“交叉注意力对 look-ahead 更灵活”的含义。掩码还有一个好处：计算量从 $$O(f\cdot hw\cdot T_a)$$ 降到 $$O(f\cdot hw\cdot(s+p+f))$$，不随音频长度增长。
+窗口外加上 $$-\infty$$ 后，经 $$\operatorname{softmax}$$ 里的指数映射 $$\exp(-\infty)=0$$，对应音频 token 的注意力权重严格归零，不会分走窗口内的概率质量。其中 $$j(i)$$ 是 token $$i$$ 所属的 latent 帧，$$[s_j,e_j]$$ 是第 $$j$$ 个 latent 帧对应的音频 token 下标范围（第 6 节），$$p,f$$ 是向过去 / 未来多看多少个。$$p=f=0$$ 就是 Wan-S2V 那种“只看自己那一段”；$$f>0$$ 就是把 look-ahead 做进了注意力窗口，这也是 [Muse 篇第 4.3 节](/deep-learning/muse-realtime-avatar/#43-语音条件分支)说“交叉注意力对 look-ahead 更灵活”的含义。掩码还有一个好处：计算量从 $$O(f\cdot hw\cdot T_a)$$ 降到 $$O(f\cdot hw\cdot(s+p+f))$$，不随音频长度增长。
 
-### 6.2 adaLN 调制
+### 7.2 adaLN 调制
 
 另一种写法是把音频变成**每帧一个向量**，通过 MLP 得到 $$(\gamma,\beta,g)$$，像 DiT 注入扩散时间那样调制归一化层（见 [DiT 篇第 5.3 节](/deep-learning/dit/#53-adaln让条件控制每一层的归一化)）：
 
-<span id="eq-5"></span>
+<span id="eq-9"></span>
 
 $$
 \mathrm{LN}(x)\ \to\ (1+\gamma_j)\odot\mathrm{LN}(x)+\beta_j,\qquad (\gamma_j,\beta_j,g_j)=\mathrm{MLP}(a_j)
-\tag{5}
+\tag{9}
 $$
 
 同一帧内 $$h\cdot w$$ 个 token 共用这组参数。它便宜，参数量小，天然“每帧只拿自己那段音频”，但**没有空间选择性**：嘴部区域和背景拿到的是同一个调制，要靠后面层自己学“只有嘴周围才响应”。适合表达整体的“说话强度、语气”，对精细口型不如交叉注意力。
 
-### 6.3 帧级相加或拼接
+### 7.3 帧级相加或拼接
 
 第三种最简单：把音频向量投影到模型维度，**按帧相加**到该帧的 patch token 上（AvatarForcing [[8]](#ref-8) 就是这样：音频嵌入投影后广播到整个空间网格，加到 patch token 上，在选定的层里做，不增加任何 attention 层）；或者拼接成额外的 token / 通道，让自注意力去处理。相加不增加序列长度，但同样没有空间选择性；拼接让序列变长，注意力更贵，但信息保留更完整。
 
@@ -568,17 +747,17 @@ $$
 <text class="xs" x="885" y="221" text-anchor="middle">拼接：序列变长，注意力更贵</text>
 <text class="sm" x="520" y="290" text-anchor="middle">共同点：第 j 个 latent 帧只拿到属于它的那段音频；区别在于是否允许看邻近窗口</text>
 </svg>
-<figcaption><b>图 3　音频注入的三种写法。</b> ① 交叉注意力：用时间掩码把每个 latent 帧限制在邻近的音频 token 窗口内（蓝色带）；② adaLN：每帧一个向量，通过 MLP 变成缩放、平移和门控，广播到该帧所有 token；③ 帧级相加 / 拼接：同一帧的音频向量加到 patch token 上。三者都要求“第 $$j$$ 个 latent 帧只拿到属于它的音频”。</figcaption>
+<figcaption><b>图 4　音频注入的三种写法。</b> ① 交叉注意力：用时间掩码把每个 latent 帧限制在邻近的音频 token 窗口内（蓝色带）；② adaLN：每帧一个向量，通过 MLP 变成缩放、平移和门控，广播到该帧所有 token；③ 帧级相加 / 拼接：同一帧的音频向量加到 patch token 上。三者都要求“第 $$j$$ 个 latent 帧只拿到属于它的音频”。</figcaption>
 </figure>
 
 | 写法 | 空间选择性 | 看邻近音频 | 额外计算 | 代表 |
 |---|---|---|---|---|
 | 交叉注意力 + 时间掩码 | 有（每个 token 自己算注意力） | 窗口大小可调，易加 look-ahead | 中 | SoulX-FlashTalk、AURA、Wan-S2V（窗口为 0） |
-| adaLN | 无 | 只能靠每帧向量里已含的上下文 | 低 | DiT 式条件注入（见[第 6.2 节](#62-adaln-调制)） |
+| adaLN | 无 | 只能靠每帧向量里已含的上下文 | 低 | DiT 式条件注入（见[第 7.2 节](#72-adaln-调制)） |
 | 帧级相加 | 无 | 同上 | 最低 | AvatarForcing |
 | 帧级拼接 | 有（经自注意力） | 序列内可见 | 高 | 部分早期方法 |
 
-### 6.4 多条件 CFG 里的音频强度 $$s_a$$
+### 7.4 多条件 CFG 里的音频强度 $$s_a$$
 
 有参考图 $$r$$ 和音频 $$a$$ 两个条件时，常用的三路 CFG 是（推导见[快速视频扩散篇第 3.2 节](/deep-learning/fast-video-diffusion/#32-多条件-cfg)）
 
@@ -591,17 +770,17 @@ $$s_a$$ 乘的是**“在已有参考图的前提下，音频带来的变化”*
 - **$$s_a$$ 调大**：嘴型对音频的响应被放大，口型更准、同步指标更高，但嘴张得夸张，表情僵硬，严重时出现牙齿和嘴唇的伪影；
 - **$$s_a$$ 调小**：音频的作用被稀释，模型更多依赖参考图的先验，嘴部动作变小，甚至像“糊”的平均嘴型（因为要在多种可能的嘴型之间取平均）。
 
-调 $$s_a$$ 是一个“准确度 vs 自然度”的旋钮。经过 DMD 蒸馏后，CFG 已被学生吸收（学生只调用一次，见[快速视频扩散篇第 3.3 节](/deep-learning/fast-video-diffusion/#33-把-cfg-蒸馏掉)），推理时就不能再调 $$s_a$$ 了，只能在蒸馏时调整教师一侧的 $$s_a$$。这也是第 8.4 节要强调的：蒸馏时选的 $$s_a$$ 和其后的“动作变小”会叠加。
+调 $$s_a$$ 是一个“准确度 vs 自然度”的旋钮。经过 DMD 蒸馏后，CFG 已被学生吸收（学生只调用一次，见[快速视频扩散篇第 3.3 节](/deep-learning/fast-video-diffusion/#33-把-cfg-蒸馏掉)），推理时就不能再调 $$s_a$$ 了，只能在蒸馏时调整教师一侧的 $$s_a$$。这也是第 9.4 节要强调的：蒸馏时选的 $$s_a$$ 和其后的“动作变小”会叠加。
 
-## 7. 协同发音、look-ahead 与延迟-口型权衡
+## 8. 协同发音、look-ahead 与延迟-口型权衡
 
-### 7.1 嘴先于声音动
+### 8.1 嘴先于声音动
 
-说话时，发音器官的动作是连续的，相邻音素的动作互相重叠，这就是**协同发音**。其中“预期型”的协同发音使得嘴唇的准备动作发生在对应声音出现之前：比如要说一个圆唇元音，嘴唇在前面的辅音期间就已经开始变圆；爆破音（b、p）要先闭唇，声音是闭唇之后的爆发。经典的 Cohen–Massaro 主导函数模型就是用“每个音素的影响窗口会向前后延伸、互相叠加”来描述它的。
+说话时，发音器官的动作是连续的，相邻音素的动作互相重叠，这就是**协同发音**。其中“预期型”的协同发音使得嘴唇的准备动作发生在对应声音出现之前：比如要说一个圆唇元音，嘴唇在前面的辅音期间就已经开始变圆（第 3.4 节“苏”和“斯”的例子）；爆破音（b、p）要先闭唇，声音是闭唇之后的爆发。经典的 Cohen–Massaro 主导函数模型就是用“每个音素的影响窗口会向前后延伸、互相叠加”来描述它的。
 
-提前量的大小因人、因语速、因音素而异；常见的说法是**百毫秒量级**（用户给的范围是 100–250 ms）。本文的合成实验固定取 120 ms，这是一个**设定值，不是测量值**。重点是：**只用当前及过去的音频**去预测嘴型，必然出现“开口偏晚”；要想追上，要么看未来，要么让模型学会根据前面的音素“猜”下一个音。
+提前量的大小因人、因语速、因音素而异；常见的说法是**百毫秒量级**（大致在 100–250 ms）。本文的合成实验固定取 120 ms，这是一个**设定值，不是测量值**。重点是：**只用当前及过去的音频**去预测嘴型，必然出现“开口偏晚”；要想追上，要么看未来，要么让模型学会根据前面的音素“猜”下一个音。
 
-### 7.2 look-ahead 的最小模型
+### 8.2 look-ahead 的最小模型
 
 把嘴部开合度 $$m(t)$$ 看成音频特征的**因果滤波器输出**，对第 $$k$$ 个视频帧（时刻 $$t_k=40k$$ ms）：
 
@@ -615,19 +794,19 @@ $$
 2. $$p=12,\ f=8$$：看过去 240 ms、未来 160 ms；
 3. 过长平滑：对 $$\pm600$$ ms 取平均，只学一个标量权重。
 
-实际系统里，这个“窗口”的实现是第 6.1 节的注意力掩码，或者是 AvatarForcing 那样的滑动窗口（每个块等 $$(L-1)B/25$$ 秒的未来音频，$$L=4$$、$$B=4$$ 时是 0.48 s [[8]](#ref-8)）。
+实际系统里，这个“窗口”的实现是第 7.1 节的注意力掩码，或者是 AvatarForcing 那样的滑动窗口（每个块等 $$(L-1)B/25$$ 秒的未来音频，$$L=4$$、$$B=4$$ 时是 0.48 s [[8]](#ref-8)）。
 
-### 7.3 一个可以运行的最小例子：CPU 上的协同发音权衡
+### 8.3 一个可以运行的最小例子：CPU 上的协同发音权衡
 
 脚本 `code/avatar/audio_alignment_sim.py`（numpy + matplotlib，不装任何包，约 1 秒跑完）做三件事：
 
-1. **索引检查**：用整数算术和 `assert` 检查第 5 节的对齐（99 个特征、13 个 latent 帧、各 latent 帧对应的特征区间、Mimi 的 2 token/latent）；
+1. **索引检查**：用整数算术和 `assert` 检查第 6 节的对齐（99 个特征、13 个 latent 帧、各 latent 帧对应的特征区间、Mimi 的 2 token/latent）；
 2. **合成数据**：25 fps 的语音包络（元音是几十毫秒宽的峰，爆破音是约 8 ms 宽的尖峰，中间有静音段），真实嘴型是元音峰**提前 120 ms** 的更平滑曲线，爆破音处嘴唇闭合（嘴型下沉）；
 3. **极简拟合**：对上面三种因果窗口用岭回归（线性 FIR 投影）拟合 6 段训练语音，在另 1 段测试语音上算 MSE 和相关系数；再扫描 look-ahead 0–400 ms，并测试把音频平移 ±20/40/80 ms 的敏感度。
 
 <figure class="alfimg">
 <img src="/deep-learning/assets/audio-driven-lipsync/coarticulation_tradeoff.png" alt="Co-articulation, look-ahead and A/V offset trade-off"/>
-<figcaption><b>图 4　协同发音与延迟的权衡（CPU 合成实验）。</b> (a) 测试语音 1–4 s 的追踪：红线（只看过去）对开口时机的把握更差、噪声更大，蓝线（+160 ms）贴合得最好，绿线（±600 ms）被抹平；(b) 测试 MSE 随 look-ahead 的变化，在约 140 ms 附近出现拐点，与设定的 120 ms 提前量相符，之后几乎不再下降；(c) 把音频延迟若干毫秒后用已训练好的映射②测试，MSE 呈 V 形。</figcaption>
+<figcaption><b>图 5　协同发音与延迟的权衡（CPU 合成实验）。</b> (a) 测试语音 1–4 s 的追踪：红线（只看过去）对开口时机的把握更差、噪声更大，蓝线（+160 ms）贴合得最好，绿线（±600 ms）被抹平；(b) 测试 MSE 随 look-ahead 的变化，在约 140 ms 附近出现拐点，与设定的 120 ms 提前量相符，之后几乎不再下降；(c) 把音频延迟若干毫秒后用已训练好的映射②测试，MSE 呈 V 形。</figcaption>
 </figure>
 
 <figure class="alf">
@@ -643,7 +822,7 @@ $$
 <line x1="129" y1="272" x2="589" y2="272" stroke="#2f5d8a" stroke-width="6" stroke-linecap="round"/><text class="lbl" x="605" y="276">② 局部窗口</text><text class="xs" x="605" y="291">+160 ms look-ahead：覆盖约 120 ms 的提前量</text>
 <line x1="20" y1="312" x2="770" y2="312" stroke="#3f7a4f" stroke-width="6" stroke-linecap="round"/><text class="lbl" x="786" y="316">③ 过长平滑</text><text class="xs" x="786" y="331">±600 ms：延迟高，嘴型被抹平</text>
 </svg>
-<figcaption><b>图 5　三种因果窗口与协同发音（示意）。</b> 嘴型峰值比声音峰值早约 120 ms。窗口①到当前帧时刻为止，看不到即将到来的元音；窗口②向未来多看 160 ms，刚好覆盖提前量；窗口③过长，延迟高，而且把快速的开合平均掉。</figcaption>
+<figcaption><b>图 6　三种因果窗口与协同发音（示意）。</b> 嘴型峰值比声音峰值早约 120 ms。窗口①到当前帧时刻为止，看不到即将到来的元音；窗口②向未来多看 160 ms，刚好覆盖提前量；窗口③过长，延迟高，而且把快速的开合平均掉。</figcaption>
 </figure>
 
 脚本的输出（节选）：
@@ -667,7 +846,7 @@ $$
 - **look-ahead 把 MSE 降到约三分之一**：160 ms 的窗口 MSE 0.0206，比 0 ms 的 0.0571 低 64%，相关系数从 0.67 升到 0.90。
 - **收益在“覆盖提前量”之后迅速饱和**：扫描中 MSE 从 0 ms 的 0.0571 降到 120 ms 的 0.0259、160 ms 的 0.0206，再往后到 400 ms 只降到 0.0192。拐点在 140 ms 附近，约等于设定的 120 ms 提前量。**多等 160 ms 买到大部分好处，再多等是纯延迟。**
 - **过长平滑是反例**：延迟 600 ms，MSE 0.0630，比不看未来还差，因为单个标量权重只能输出平均包络，做不出快速的开合。窗口的“长”不等于“好”，延迟和精度都输了，处于帕累托前沿之外。
-- **音画偏移很敏感**：把音频延迟 40 ms，MSE 从 0.0206 升到 0.0314（+52%）；提前 40 ms 是 0.0238（+16%）。不对称是因为训练时窗口里有一段未来，输入提前一些还能被部分吸收；输入变晚则不行。这也是第 9 节要把“±40 ms”当作硬指标的依据。
+- **音画偏移很敏感**：把音频延迟 40 ms，MSE 从 0.0206 升到 0.0314（+52%）；提前 40 ms 是 0.0238（+16%）。不对称是因为训练时窗口里有一段未来，输入提前一些还能被部分吸收；输入变晚则不行。这也是第 10 节要把“±40 ms”当作硬指标的依据。
 
 > **说明**：这是一个合成的线性玩具模型，数字只用来说明趋势，不能当作真实系统的结论。真实数据里没有“干净的包络”，提前量因人而异，DiT 也不是线性 FIR；但“看过去 → 看一点未来 → 再多看就饱和，过度平滑反而更差”的形状，与 AvatarForcing 选择窗口长度 $$L$$ 时的“稳定性–延迟”折中是同一类问题。
 
@@ -681,9 +860,9 @@ $$
 - 局部窗口 +160 ms 的 MSE 小于只看过去的一半，也小于过长平滑；
 - 曲线拐点落在 100–240 ms；
 - 平移 ±40 ms 后 MSE 都比对齐时高；
-- 反向 KL 的玩具拟合（第 8.4 节）落在小动作模式上，正向 KL 落在均值附近。
+- 反向 KL 的玩具拟合（第 9.4 节）落在小动作模式上，正向 KL 落在均值附近。
 
-### 7.4 麦克风驱动 vs 自家语音流驱动
+### 8.4 麦克风驱动 vs 自家语音流驱动
 
 把延迟拆开写：
 
@@ -694,13 +873,13 @@ $$
 | | 麦克风 / 外部音频（AvatarForcing 类） | 自家语音流（Muse、AURA 在 Unmute 里的用法、LiveTalk 类） |
 |---|---|---|
 | 音频到达 | 实时到达，不会比播放更早 | 语音模型生成，通常快于播放 |
-| 看未来 | 必须真等：$$L_{\text{look}}=f/f_a$$ | 大部分时候已经有了（第 4.3 节） |
+| 看未来 | 必须真等：$$L_{\text{look}}=f/f_a$$ | 大部分时候已经有了（第 5.3 节） |
 | 代表数字 | AvatarForcing：look-ahead 0.48 s，端到端 0.51 s，34 ms/帧 [[8]](#ref-8) | Muse：一块 8 帧，算 20 ms，总延迟 870 ms 中视频只占很小一部分（见 [Muse 篇第 9.4 节](/deep-learning/muse-realtime-avatar/#94-look-ahead-几乎是免费的)） |
 | 代价 | 延迟下限被 look-ahead 绑死 | 打断时要丢弃已生成的 token；视频模型要和语音模型耦合 |
 
 AURA 走的是第三条路 [[6]](#ref-6)：**不用 look-ahead**，每个块只用当前块自己的音频。它的代价是“块等待”：一个块必须等它的音频说完才能开始生成，所以数字人比声音至少落后一个块再加生成时间；论文里 4 个 latent 帧（1 s 视频）一块，实际延迟约 2 s；Demo 里重训成 2 个 latent 帧（0.5 s）一块，延迟降到约 1.2 s，仍保持实时 [[6]](#ref-6)（Kyutai 博客）。注意块内部也是一种“窗口”：块内第 $$i$$ 帧能看到本块里排在它后面的音频，平均看到约一半块长的未来。所以**分块本身就是一种按块长计的 look-ahead**，只是它是用“延迟一个块”换来的，而不是额外去等。
 
-### 7.5 静音与倾听状态
+### 8.5 静音与倾听状态
 
 数字人不说话的时候也要有画面。静音段的难点在于“什么都没说”和“零向量”不是一回事：
 
@@ -709,9 +888,9 @@ AURA 走的是第三条路 [[6]](#ref-6)：**不用 look-ahead**，每个块只�
 3. **推荐做法（推断）**：训练数据里**保留一定比例的停顿、听对方说话、呼吸的片段**，让静音有对应的“闭嘴、轻微眨眼、头部微动”的目标；条件丢弃（CFG）训练里用到的空音频 $$\varnothing$$ 也可以作为“无音频”的输入，但它代表“没有信息”，不等于“闭嘴”，需要用上面的静音数据来锚定。
 4. **持续生成。** Muse 的视频流从来不停，用户说话时 Avatar 也在生成待机画面，轮到它说话时只是输入从“静音 token”变成“有内容的 token” [[16]](#ref-16)（Muse 篇第 9.3 节的推断）。“倾听”时数字人对用户的点头、表情反应需要额外的用户音频输入，Muse 博客没有说明做不做。
 
-## 8. 评测与常见失败模式
+## 9. 评测与常见失败模式
 
-### 8.1 SyncNet、LSE-D 与 LSE-C
+### 9.1 SyncNet、LSE-D 与 LSE-C
 
 SyncNet [[11]](#ref-11) 是一个**音画对应判别器**：音频流输入 13 维 MFCC（100 Hz，0.2 s = 20 个时间步），视频流输入嘴部区域的 5 帧灰度图（111×111，25 fps 下 0.2 s），各自编码成 256 维向量，用欧氏距离作为“是否同步”的度量，训练时同步的拉近、不同步的推远（对比损失）。
 
@@ -725,7 +904,7 @@ $$
 - **LSE-C**（Confidence）$$=\operatorname{median}_\tau d(\tau)-\min_\tau d(\tau)$$：越大越好，表示“最佳对齐位置明显好于其他偏移”；
 - 最小值所在的 $$\tau^\star$$ 就是估计出的**音画偏移**（单位是帧，所以分辨率 40 ms）。
 
-### 8.2 局限：LSE-C 高不等于自然
+### 9.2 局限：LSE-C 高不等于自然
 
 1. **只在 0.2 s 的尺度、嘴部裁剪上看相关。** 它度量的是“嘴部运动的时间模式和音频模式像不像”，不看整张脸、不看表情、不看头部，也不看画质。
 2. **夸张的嘴型得分更高。** 嘴张得大、开合明显的视频，嘴部运动和音频的相关性更强，LSE-C 更高；而自然说话常常是含蓄的，真人视频的 LSE-C 本身并不是最高值。DynaForcing [[10]](#ref-10) 就特别指出：它的训练奖励里包含 Sync-C，所以单看 Sync-C 的提升“不能排除奖励投机”，需要用没参与训练的指标（Dyn-Deg）交叉印证。
@@ -735,15 +914,15 @@ $$
 
 所以 LSE 适合做“有没有明显错位”的**筛查和回归测试**，不适合当“是否自然”的最终裁判；最终要加人工的 A/B 评测。
 
-### 8.3 身份保持与画质
+### 9.3 身份保持与画质
 
-- **ArcFace CSIM**：用 ArcFace [[15]](#ref-15) 提取参考人脸和生成帧人脸的嵌入，算余弦相似度（越大越像）。它度量**身份**，对表情和姿态相对不敏感，是个人定制数字人的第一指标。DynaForcing 用 DINO 系列视觉特征的余弦相似度做类似的事。
+- **ArcFace CSIM**：用 ArcFace [[15]](#ref-15) 提取参考人脸和生成帧人脸的嵌入，算余弦相似度（越大越像）。它度量**身份**，对表情和姿态相对不敏感，是个人定制数字人的第一指标。DynaForcing 用 DINO 系列视觉特征（见[ViT 和 CLIP 篇第 6.3 节](/deep-learning/vit-clip/#63-dino没有标签的自蒸馏)）的余弦相似度做类似的事。
 - **FID / FVD**：图像分布和视频分布的质量与多样性（FID 见[评测指标篇第 5 节](/deep-learning/metrics/#5-fid)；FVD 把特征换成 I3D 视频分类网络，见[评测指标篇第 10 节](/deep-learning/metrics/#10-实际报告指标时)）。它们要大样本才稳定，且不管音画是否同步。
 - **运动类指标**：DynaForcing 还报告表情方差（3DMM 表情系数在时间上的标准差，ExpVar）和 VBench 的动态程度（Dyn-Deg），用来发现“画面很好看但几乎不动”。
 
 一个好的评测集合是：**LSE-C / LSE-D（同步）+ CSIM（身份）+ FID / FVD（画质）+ ExpVar / Dyn-Deg（运动）+ 人工**。任何单项都会被钻空子。
 
-### 8.4 Dynamic Collapse：为什么蒸馏后嘴型和动作变小
+### 9.4 Dynamic Collapse：为什么蒸馏后嘴型和动作变小
 
 [快速视频扩散篇第 7 节](/deep-learning/fast-video-diffusion/#7-self-forcing训练时就像推理一样)讲了 Self-Forcing + DMD 把教师蒸馏成实时学生。DynaForcing [[10]](#ref-10) 发现了它的一个系统性问题，叫 **Dynamic Collapse**：学生输出的画面清晰、质量指标一路上升，但**时间上的动态被压到几乎静止**，对数字人来说就是口型和表情幅度变小，甚至嘴几乎不动。论文把原因归为两条。
 
@@ -755,20 +934,20 @@ $$
 
 DynaForcing 的对策分三层：**Hybrid Forcing**（rollout 时以一定概率混入真值上下文，$$p_{\text{data}}=0.3$$ 的平衡最好）、**动态感知奖励正则**（用 SyncNet 同步置信度和 3DMM 表情方差作为奖励，修正反向 KL 的偏向）、**参考图扰动**（扰动参考图，让模型不能只靠参考图里的静态细节，必须依赖音频来产生运动）。在论文的设置下，LiveAvatar 一类基线的 Dyn-Deg 是 0.31，教师是 0.72，DynaForcing 把它恢复到 0.73；ExpVar 从 0.69 提到 2.02（教师 1.81）；Sync-C 从 7.03 提到 7.68 [[10]](#ref-10)。后面两项因为参与了训练奖励，论文自己提醒不能单独当证据，所以它强调没参与训练的 Dyn-Deg。
 
-### 8.5 常见失败模式速查
+### 9.5 常见失败模式速查
 
 | 现象 | 可能原因 | 怎么查 |
 |---|---|---|
-| 嘴型总是慢半拍 | look-ahead 不够；音画整体偏移 | 做偏移扫描（第 9 节）；加大窗口的未来部分 |
+| 嘴型总是慢半拍 | look-ahead 不够；音画整体偏移 | 做偏移扫描（第 10 节）；加大窗口的未来部分 |
 | 嘴型张得夸张、僵硬 | $$s_a$$ 过大；教师 CFG 过强被蒸馏进学生 | 对比不同 $$s_a$$；看蒸馏教师的 $$s_a$$ |
 | 嘴型糊、动作很小 | $$s_a$$ 过小；Dynamic Collapse | 看 ExpVar / Dyn-Deg 随训练步数的曲线 |
-| 嘴型“串帧”（动作和别处的声音对上） | 交叉注意力没加时间掩码，或位置编码错位 | 加掩码；检查音频与 latent 帧的对应（第 5 节） |
+| 嘴型“串帧”（动作和别处的声音对上） | 交叉注意力没加时间掩码，或位置编码错位 | 加掩码；检查音频与 latent 帧的对应（第 6 节） |
 | 块边界处嘴型跳变 | 流式编码器的右边界效应；VAE 解码没有时间缓存 | 比较流式特征与整段特征的差；用因果解码 |
-| 静音时乱动嘴 | 训练集里没有静音；零向量不在训练分布里 | 加入静音 / 倾听片段（第 7.5 节） |
-| 换了说话人 / 语种嘴型变差 | 编码器的语种或音色偏差 | 换多语编码器或加该语种数据（第 9 节） |
+| 静音时乱动嘴 | 训练集里没有静音；零向量不在训练分布里 | 加入静音 / 倾听片段（第 8.5 节） |
+| 换了说话人 / 语种嘴型变差 | 编码器的语种或音色偏差 | 换多语编码器或加该语种数据（第 10 节） |
 | 身份漂移 | 参考图条件弱；长时间累积误差 | 看 CSIM 随时间的曲线 |
 
-## 9. 对个人定制数字人的工程启发
+## 10. 对个人定制数字人的工程启发
 
 后面一篇会用自己的视频微调数字人，这里先把和**音频**有关的决定列出来。
 
@@ -776,7 +955,7 @@ DynaForcing 的对策分三层：**Hybrid Forcing**（rollout 时以一定概率
 
 - **音频格式**：统一成 16 kHz 单声道（Wav2Vec / Whisper 的输入）；用 Mimi 时是 24 kHz。训练和推理必须用**同一套重采样和预处理**。
 - **音量**：录音时保持一个稳定的距离和增益；训练前对整段做响度归一化（例如按 LUFS 统一），再做削波检查。Wav2Vec2 Base 对输入做零均值单位方差归一化，能抹掉一部分整体音量差，但**底噪和房间混响不会被抹掉**，不同条件的录音混在一起训练会让条件分布变宽。
-- **语速和内容**：个人数据一般只有几十分钟到几小时，要覆盖不同语速、停顿、情绪（平静、兴奋、疑问），并保留一定比例的**静音与倾听**片段（第 7.5 节）。只录“字正腔圆的朗读”会让模型在自由对话时嘴型呆板。
+- **语速和内容**：个人数据一般只有几十分钟到几小时，要覆盖不同语速、停顿、情绪（平静、兴奋、疑问），并保留一定比例的**静音与倾听**片段（第 8.5 节）。只录“字正腔圆的朗读”会让模型在自由对话时嘴型呆板。
 - **中英混合**：说中文夹英文的人，编码器要能处理两种语言（见下）。
 
 **2. 编码器选型**
@@ -792,70 +971,77 @@ DynaForcing 的对策分三层：**Hybrid Forcing**（rollout 时以一定概率
 
 **3. 音画偏移（±40 ms）**
 
-第 7.3 节的实验里，把音频平移 40 ms，MSE 就增加 16%–52%。个人视频里最容易出现偏移的地方：
+第 8.3 节的实验里，把音频平移 40 ms，MSE 就增加 16%–52%。个人视频里最容易出现偏移的地方：
 
 - **可变帧率（VFR）视频**：手机录像常是 VFR，直接按“第 $$k$$ 帧 = $$40k$$ ms”会越到后面偏得越多。先用 ffmpeg 转成恒定 25 fps，再提取音频；
 - **音视频流起始时间不同**：容器里音轨和视频轨的起始时间戳可能不同，要读出来并补偿；
 - **蓝牙话筒 / 采集延迟**：硬件延迟常有几十到上百毫秒；
 - **剪辑软件**导出时的音画偏移。
 
-检查办法：对每个训练片段用 SyncNet 的偏移搜索（第 8.1 节的 $$\tau^\star$$）得到估计偏移，或者用唇部关键点开合度和音频包络做互相关，找出峰值位置；**偏移超过一帧的片段要么校正、要么丢弃**。系统性偏移（所有片段都差一样的量）更要修，因为它会让模型把偏移学成“习惯”，换成其他音频源时就整体错位。
+检查办法：对每个训练片段用 SyncNet 的偏移搜索（第 9.1 节的 $$\tau^\star$$）得到估计偏移，或者用唇部关键点开合度和音频包络做互相关，找出峰值位置；**偏移超过一帧的片段要么校正、要么丢弃**。系统性偏移（所有片段都差一样的量）更要修，因为它会让模型把偏移学成“习惯”，换成其他音频源时就整体错位。
 
 **4. 小数据下的其他提示**
 
 - 微调时用的**音频强度 $$s_a$$ 是推理的重要旋钮**（教师模型尚未蒸馏时）；蒸馏后就固定了。
 - 用自己的声音训练，上线时如果换成合成声音（TTS），要用同一个编码器、并适当混入合成语音做增强，否则会出现“真人声音上口型准，合成声音上口型差”。
-- 蒸馏出实时学生时，监控 ExpVar / Dyn-Deg，不要只看 LSE-C 和画质（第 8.4 节）。
+- 蒸馏出实时学生时，监控 ExpVar / Dyn-Deg，不要只看 LSE-C 和画质（第 9.4 节）。
 
-## 10. 总结
+## 11. 总结
 
 | 问题 | 要点 | 本文位置 |
 |---|---|---|
-| 用什么表示声音 | 连续编码器：50 Hz、多层分工、取多层加权；离散 token：12.5 Hz、语义码本管 content、声学码本管 delivery 和音色 | 第 3、4 节 |
-| 怎样对齐 | 16 kHz → 50 Hz（每 320 点）→ 25 fps（2 特征 / 帧）→ 6.25 Hz（每 latent 帧 8 特征，首帧例外） | 第 5 节 |
-| 怎样注入 | 带时间掩码的交叉注意力最灵活；adaLN 和相加更便宜但没有空间选择性 | 第 6 节 |
-| 音频 CFG | $$s_a$$ 控制“音频带来的变化”；大则准而夸张，小则糊 | 第 6.4 节 |
-| 为什么要 look-ahead | 嘴先于声音动；约 100–200 ms 的 look-ahead 能买到大部分收益，再多只是延迟 | 第 7 节 |
-| 麦克风 vs 自家语音流 | 前者必须真等，后者几乎免费；AURA 用分块因果、不用 look-ahead | 第 7.4 节 |
-| 评测 | LSE 看同步但不看自然；加 CSIM、FVD、ExpVar / Dyn-Deg 和人工 | 第 8 节 |
-| 蒸馏的坑 | 反向 KL + 无锚定自条件导致动作变小，需要真值锚定和动态奖励 | 第 8.4 节 |
-| 个人定制 | 编码器与底座一致；语种匹配；±40 ms 偏移必须检查 | 第 9 节 |
+| 声音在模型里长什么样 | 16 kHz 单声道波形 `(B, N)`；25 ms 窗、10 ms 帧移的 STFT；80 维 log-mel（Whisper 的输入）；嘴型按视素分类，音素到视素多对一 | 第 3 节 |
+| 用什么表示声音 | 连续编码器：50 Hz、多层分工、取多层加权；离散 token：12.5 Hz、语义码本管 content、声学码本管 delivery 和音色 | 第 4、5 节 |
+| 怎样对齐 | 16 kHz → 50 Hz（每 320 点）→ 25 fps（2 特征 / 帧）→ 6.25 Hz（每 latent 帧 8 特征，首帧例外） | 第 6 节 |
+| 怎样注入 | 带时间掩码的交叉注意力最灵活；adaLN 和相加更便宜但没有空间选择性 | 第 7 节 |
+| 音频 CFG | $$s_a$$ 控制“音频带来的变化”；大则准而夸张，小则糊 | 第 7.4 节 |
+| 为什么要 look-ahead | 嘴先于声音动；约 100–200 ms 的 look-ahead 能买到大部分收益，再多只是延迟 | 第 8 节 |
+| 麦克风 vs 自家语音流 | 前者必须真等，后者几乎免费；AURA 用分块因果、不用 look-ahead | 第 8.4 节 |
+| 评测 | LSE 看同步但不看自然；加 CSIM、FVD、ExpVar / Dyn-Deg 和人工 | 第 9 节 |
+| 蒸馏的坑 | 反向 KL + 无锚定自条件导致动作变小，需要真值锚定和动态奖励 | 第 9.4 节 |
+| 个人定制 | 编码器与底座一致；语种匹配；±40 ms 偏移必须检查 | 第 10 节 |
 
-## 11. 自检
+## 12. 自检
 
-1. Wav2Vec 2.0 的 50 Hz 是怎么来的？2 秒音频为什么是 99 个特征而不是 100？
-2. 为什么不能只取 Wav2Vec2 的最后一层给口型模型？逐层分析发现了什么？
-3. Mimi 的语义码本和声学码本分别携带什么？AURA 为什么只用语义层？
-4. 25 fps 视频、4 倍时间压缩的因果 3D VAE，第 $$j\ge1$$ 个 latent 帧对应哪些视频帧和哪些 50 Hz 特征？第 0 个 latent 帧呢？
-5. 为什么要把每个 latent 帧的音频压成若干个 token，而不是一个向量？
-6. 交叉注意力为什么要加时间掩码？掩码的两个超参 $$p,f$$ 分别是什么意思？
-7. 三路 CFG 里 $$s_a$$ 调大和调小各有什么后果？蒸馏后还能调吗？
-8. 解释协同发音，以及为什么麦克风驱动的数字人延迟下限由 look-ahead 决定，而自家语音流驱动几乎没有这个问题。
-9. 实验里“局部窗口 + 160 ms”“只看过去”“过长平滑”三者的 MSE 和延迟如何排序？为什么过长平滑落在帕累托前沿之外？
-10. LSE-D 和 LSE-C 是怎么算的？为什么 LSE-C 高不代表自然？
-11. Dynamic Collapse 的两个成因是什么？一维玩具里正向和反向 KL 的最优解有什么区别？
-12. 做个人数字人时，音画偏移从哪里来、怎么检查、为什么 ±40 ms 就要重视？
+1. 16 kHz 采样能表示的最高频率是多少？用 25 ms Hann 窗、10 ms 帧移、$$N_{\text{fft}}=400$$ 对 1 秒音频做 STFT（`center=True`），得到的功率谱是什么形状？每个频率点间隔多少 Hz？
+2. 为什么语音模型常用 log-mel 而不是线性频率的 STFT？/b/、/p/、/m/ 为什么属于同一个视素，这对“从声音推嘴型”意味着什么？
+3. Wav2Vec 2.0 的 50 Hz 是怎么来的？2 秒音频为什么是 99 个特征而不是 100？
+4. 为什么不能只取 Wav2Vec2 的最后一层给口型模型？逐层分析发现了什么？
+5. Mimi 的语义码本和声学码本分别携带什么？AURA 为什么只用语义层？
+6. 25 fps 视频、4 倍时间压缩的因果 3D VAE，第 $$j\ge1$$ 个 latent 帧对应哪些视频帧和哪些 50 Hz 特征？第 0 个 latent 帧呢？
+7. 为什么要把每个 latent 帧的音频压成若干个 token，而不是一个向量？
+8. 交叉注意力为什么要加时间掩码？掩码的两个超参 $$p,f$$ 分别是什么意思？
+9. 三路 CFG 里 $$s_a$$ 调大和调小各有什么后果？蒸馏后还能调吗？
+10. 解释协同发音，以及为什么麦克风驱动的数字人延迟下限由 look-ahead 决定，而自家语音流驱动几乎没有这个问题。
+11. 实验里“局部窗口 + 160 ms”“只看过去”“过长平滑”三者的 MSE 和延迟如何排序？为什么过长平滑落在帕累托前沿之外？
+12. LSE-D 和 LSE-C 是怎么算的？为什么 LSE-C 高不代表自然？
+13. Dynamic Collapse 的两个成因是什么？一维玩具里正向和反向 KL 的最优解有什么区别？
+14. 做个人数字人时，音画偏移从哪里来、怎么检查、为什么 ±40 ms 就要重视？
 
 <details markdown="1">
 <summary>参考答案</summary>
 
-1. 卷积特征编码器 7 层，步长乘积 $$5\cdot2^6=320$$ 个采样点，即 20 ms（50 Hz）。感受野是 400 点，所以 $$T_a=\lfloor(N-400)/320\rfloor+1$$，$$N=32000$$ 时是 99。
-2. 预训练目标让最后几层回到接近输入的表示，音素信息在中间层最强（Base 的第 6–7 层附近），最后两层还有特殊行为 [[4]](#ref-4)。所以要用多层：浅层的节奏和情绪线索加上中层的音素信息，通常用可学习的层加权。
-3. 语义码本被蒸馏成 WavLM 特征，对应说话内容，决定嘴型；声学码本负责还原波形，带有能量、音高、情绪，也含音色。AURA 只用语义层的连续 latent，这样对说话人音色不敏感，代价是语气信息可能变少（论文没有做相应消融）。
-4. 第 $$j\ge1$$ 个 latent 对应视频帧 $$4j-3,\dots,4j$$，特征 $$8j-6,\dots,8j+1$$，共 8 个、160 ms；第 0 个 latent 只对应视频帧 0、特征 0–1、40 ms。
-5. 一个 latent 帧包含 4 帧运动，帧内的嘴型先后（先闭后开）需要从 8 个特征里分辨出来，压成一个向量会丢掉帧内时间信息；Wan-S2V 用因果 1D 卷积压成每帧若干个 token。
-6. 没有掩码时 query 可以关注整段音频，同一个音素在别处出现会把信息拉过来导致串帧，且计算量随音频长度增长。$$p$$ 是向过去多看多少个音频 token，$$f$$ 是向未来多看多少个（即 look-ahead）。
-7. 大：口型准、同步指标高，但夸张、僵硬；小：音频作用被稀释，嘴部动作小、发糊。蒸馏后 CFG 被学生吸收，推理时不能再调，只能在蒸馏时调教师侧的 $$s_a$$。
-8. 协同发音是相邻音素的发音动作互相重叠，嘴唇在声音出现前就做准备。麦克风音频实时到达，看未来 $$f/f_a$$ 秒就必须等这么久；自家语音模型生成快于播放，后面几百毫秒的 token 已经产出，只有每次回复的第一块需要等。
-9. 延迟：只看过去 0 < 局部窗口 160 ms < 过长平滑 600 ms；MSE：局部窗口（0.0206）< 只看过去（0.0571）< 过长平滑（0.0630）。过长平滑延迟最高、误差反而最大，所以被另两种方案支配，不在帕累托前沿上。
-10. 对每个平移 $$\tau$$ 算整段平均距离 $$d(\tau)$$：LSE-D 是最小值，LSE-C 是中位数减最小值。LSE-C 只看 0.2 s 尺度上嘴部运动与音频的相关性，夸张的嘴型相关性更强，因而得分更高；它不看表情、头部和画质。
-11. 成因：反向 KL 偏向少数窄而高的“静止”模式；Self-Forcing 的上下文全是学生自己生成的，无真值锚定，静止被正反馈放大。玩具里正向 KL 的最优解是覆盖两个峰的宽高斯（均值 0.43），反向 KL 的最优解锁在小动作峰（均值 0.15）。
-12. 来源：可变帧率视频、音视频轨起始时间不同、蓝牙话筒和采集延迟、剪辑导出。检查：SyncNet 偏移搜索或唇部开合度与音频包络互相关。实验里平移 40 ms 就让 MSE 增加 16%–52%，系统性偏移还会被模型学成习惯。
+1. 奈奎斯特频率 $$f_s/2=8$$ kHz。两端各补 200 点后帧数是 $$\lfloor16000/160\rfloor+1=101$$，`rfft` 有 $$400/2+1=201$$ 个频率点，所以形状是 `(101, 201)`；频率点间隔 $$16000/400=40$$ Hz。
+2. 人耳对频率的分辨近似对数，mel 刻度在低频细、高频粗，80 个三角滤波器把 201 维压到 80 维，保留以共振峰为主的谱包络，抹掉一部分谐波细节，对区分音素更有效，对数又压缩了几十 dB 的动态范围。/b/ /p/ /m/ 的差别在声带振动、送气和鼻腔，从外面看都是双唇闭合，所以是同一个视素。音素到视素多对一，说明从声音推嘴型的歧义比唇读小得多；但嘴型还取决于前后音素（协同发音），需要一点 look-ahead。
+3. 卷积特征编码器 7 层，步长乘积 $$5\cdot2^6=320$$ 个采样点，即 20 ms（50 Hz）。感受野是 400 点，所以 $$T_a=\lfloor(N-400)/320\rfloor+1$$，$$N=32000$$ 时是 99。
+4. 预训练目标让最后几层回到接近输入的表示，音素信息在中间层最强（Base 的第 6–7 层附近），最后两层还有特殊行为 [[4]](#ref-4)。所以要用多层：浅层的节奏和情绪线索加上中层的音素信息，通常用可学习的层加权。
+5. 语义码本被蒸馏成 WavLM 特征，对应说话内容，决定嘴型；声学码本负责还原波形，带有能量、音高、情绪，也含音色。AURA 只用语义层的连续 latent，这样对说话人音色不敏感，代价是语气信息可能变少（论文没有做相应消融）。
+6. 第 $$j\ge1$$ 个 latent 对应视频帧 $$4j-3,\dots,4j$$，特征 $$8j-6,\dots,8j+1$$，共 8 个、160 ms；第 0 个 latent 只对应视频帧 0、特征 0–1、40 ms。
+7. 一个 latent 帧包含 4 帧运动，帧内的嘴型先后（先闭后开）需要从 8 个特征里分辨出来，压成一个向量会丢掉帧内时间信息；Wan-S2V 用因果 1D 卷积压成每帧若干个 token。
+8. 没有掩码时 query 可以关注整段音频，同一个音素在别处出现会把信息拉过来导致串帧，且计算量随音频长度增长。$$p$$ 是向过去多看多少个音频 token，$$f$$ 是向未来多看多少个（即 look-ahead）。
+9. 大：口型准、同步指标高，但夸张、僵硬；小：音频作用被稀释，嘴部动作小、发糊。蒸馏后 CFG 被学生吸收，推理时不能再调，只能在蒸馏时调教师侧的 $$s_a$$。
+10. 协同发音是相邻音素的发音动作互相重叠，嘴唇在声音出现前就做准备。麦克风音频实时到达，看未来 $$f/f_a$$ 秒就必须等这么久；自家语音模型生成快于播放，后面几百毫秒的 token 已经产出，只有每次回复的第一块需要等。
+11. 延迟：只看过去 0 < 局部窗口 160 ms < 过长平滑 600 ms；MSE：局部窗口（0.0206）< 只看过去（0.0571）< 过长平滑（0.0630）。过长平滑延迟最高、误差反而最大，所以被另两种方案支配，不在帕累托前沿上。
+12. 对每个平移 $$\tau$$ 算整段平均距离 $$d(\tau)$$：LSE-D 是最小值，LSE-C 是中位数减最小值。LSE-C 只看 0.2 s 尺度上嘴部运动与音频的相关性，夸张的嘴型相关性更强，因而得分更高；它不看表情、头部和画质。
+13. 成因：反向 KL 偏向少数窄而高的“静止”模式；Self-Forcing 的上下文全是学生自己生成的，无真值锚定，静止被正反馈放大。玩具里正向 KL 的最优解是覆盖两个峰的宽高斯（均值 0.43），反向 KL 的最优解锁在小动作峰（均值 0.15）。
+14. 来源：可变帧率视频、音视频轨起始时间不同、蓝牙话筒和采集延迟、剪辑导出。检查：SyncNet 偏移搜索或唇部开合度与音频包络互相关。实验里平移 40 ms 就让 MSE 增加 16%–52%，系统性偏移还会被模型学成习惯。
 
 </details>
 
-## 12. 要点回顾
+## 13. 要点回顾
 
+- **声音的表示**：模型看到的是 16 kHz 单声道、归一化到 $$[-1,1]$$ 的波形 `(B, N)`；STFT 用 25 ms Hann 窗、10 ms 帧移把它变成每秒 100 帧的频谱，mel 滤波器组再压成 80 维 log-mel。Wav2Vec2 / HuBERT 直接吃波形，Whisper 吃 log-mel。
+- **音素与视素**：音素到视素是多对一的（/b/ /p/ /m/ 都是双唇闭合），所以从声音推嘴型比唇读确定得多；但同一个音素的嘴型还取决于后面的音（协同发音），这是 look-ahead 的来源。
 - **两条路线**：连续语音编码器（Wav2Vec2 / HuBERT / Whisper，50 Hz）技术成熟、解耦，但是双向模型，流式要窗口和 look-ahead；离散语音 token（Mimi，12.5 Hz，语义码本 + 声学码本）因果、可直接复用语音模型的输出，但和 tokenizer 耦合。
 - **多层很重要**：Wav2Vec2 的音素信息在中间层最强，最后几层回到接近输入，所以取多层加权或拼接，而不是只取最后一层。
 - **对齐**：16 kHz → 50 Hz（每 320 点）→ 25 fps（每帧 2 个特征）→ 6.25 Hz latent（每个 latent 帧 8 个特征，首帧只含 1 帧）；每个 latent 帧要保留若干音频 token 才能保住帧内时间细节。

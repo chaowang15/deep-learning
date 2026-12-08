@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 11:45:00 -0800
-updated: 2026-12-07 14:45:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, texture generation, texturing, UV mapping, UV unwrapping, texture atlas, texel, seam, xatlas, back-projection, baking, visibility, z-buffer, view weighting, cosine weighting, UV inpainting, LaMa, vertex propagation, TEXTure, Text2Tex, trimap, next best view, SyncMVD, synchronized multi-view diffusion, latent texture, self-attention reuse, Paint3D, TEXGen, UV-space diffusion, MV-Adapter, decoupled attention, raymap, position map, normal map, canonical coordinate map, CCM, Hunyuan3D-Paint, reference attention, multi-task attention, view dropout, view selection, super-resolution, delighting, RomanTex, multi-view consistency, ControlNet, depth-to-image.
@@ -170,7 +170,7 @@ $$
 $$\mathbf n_t^\top \mathbf d_k$$ 是表面法线和视线方向夹角的余弦。为什么按它加权？表面正对相机时，一个像素覆盖的表面面积最小，图像对这块表面的“采样”最密、最清晰；表面越倾斜，一个像素覆盖的面积越大（和余弦成反比），在掠射角下，一个像素可能横跨好几个 texel，颜色被平均得很模糊。所以越正对的视角越可信。
 
 <details class="callout" markdown="1">
-<summary>几何直觉：为什么采样清晰度和余弦成正比？</summary>
+<summary>直觉：为什么采样清晰度和余弦成正比？</summary>
 
 设表面上一小块面积为 $$dA_{\text{surf}}$$，其法线 $$\mathbf n_t$$ 与视线 $$\mathbf d_k$$ 的夹角为 $$\theta$$（$$\cos\theta = \mathbf n_t^\top \mathbf d_k$$）。在正交投影下，这块表面在像平面上的投影面积是 $$dA_{\text{img}} = dA_{\text{surf}} \cos\theta$$。反过来看，像平面上 **1 个像素** 对应的真实表面面积为 $$dA_{\text{surf}} / dA_{\text{img}} = 1 / \cos\theta$$：当 $$\theta = 60^\circ$$（$$\cos\theta = 0.5$$）时，1 个像素已经摊到 2 倍大的表面；当 $$\theta = 84^\circ$$（$$\cos\theta \approx 0.1$$）时，1 个像素横跨 10 倍的表面面积，高频纹理会被像素盒式滤波彻底抹平。因此按 $$(\cos\theta)^\alpha$$ 加权，本质上是按该视角在此处的有效空间采样密度加权。
 

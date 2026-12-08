@@ -1,5 +1,6 @@
 ---
 date: 2026-11-27 03:55:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Diffusion, IP-Adapter, CLIP, Transformer, Control, Stable Diffusion]
 keywords: >-
   IP-Adapter, image prompt, decoupled cross-attention, CLIP image embedding, OpenCLIP ViT-H/14, image projection, IP-Adapter Plus, IP-Adapter FaceID, Stable Diffusion 1.5, SDXL, ControlNet, T2I-Adapter, diffusers, PyTorch.
@@ -46,7 +47,7 @@ description: "How IP-Adapter lets Stable Diffusion take an image as a prompt: CL
 |---|---|---|
 | 1 | 背景：要解决什么，朴素做法为什么不够，图像 token 为什么不能和文本 token 挤在一起 | 图像和文本各算各的注意力，再相加 |
 | 2 | 符号约定 | $$c_t$$、$$c_i$$、$$W_k', W_v'$$、$$\lambda$$ 和哪些参数要训练 |
-| 3 | 图像提示要解决什么，和 img2img、DreamBooth / LoRA、unCLIP 有什么不同 | 只训练一次，之后任何参考图都直接用 |
+| 3 | 图像提示要解决什么，和 img2img（见[SD 篇第 10.2 节](/deep-learning/stable-diffusion/#102-图生图img2img)）、DreamBooth / LoRA、unCLIP 有什么不同 | 只训练一次，之后任何参考图都直接用 |
 | 4 | 结构和公式：图像 token、解耦 cross-attention、为什么必须解耦 | 共用 Q，文本和图像各算一次 softmax，按 $$\lambda$$ 相加 |
 | 5 | SD 1.5 上逐层精确的实现（2232 万参数），并验证 λ = 0 时等于原模型 | 残差不能在 attention 里再加一次 |
 | 6 | 训练：数据、冻结、丢弃策略、训练一步 | 参考图 = 目标图；丢图像是把嵌入置零 |
@@ -670,7 +671,7 @@ FaceID 系列在单独的仓库里，需要额外的人脸识别模型和 LoRA�
 > **易错点**
 >
 > 1. **Plus 版本和图像编码器的输出要对上。** Plus 用的是 CLIP 倒数第二层的 patch 特征，不是全局嵌入；Diffusers 会根据权重自动处理，但自己写训练或推理代码时要换输入。
-> 2. **用了 IP-Adapter 以后，负向图像也可以给。** `ip_adapter_image_embeds` 里负分支默认是全零嵌入；也可以换成一张“不想要的风格”图的嵌入，作用类似负向提示词。
+> 2. **用了 IP-Adapter 以后，负向图像也可以给。** `ip_adapter_image_embeds` 里负分支默认是全零嵌入；也可以换成一张“不想要的风格”图的嵌入，作用类似负向提示词（见[SD 篇第 10.1 节](/deep-learning/stable-diffusion/#101-负向提示negative-prompt)）。
 
 ## 10. 变体和相关方法
 

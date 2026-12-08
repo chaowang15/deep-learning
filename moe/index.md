@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 17:38:00 -0800
-updated: 2026-12-08 01:20:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [MoE, Transformer, LLM]
 keywords: >-
   mixture of experts, MoE, sparse MoE, sparsely-gated MoE, conditional computation, router, gating network, top-k routing, top-1, top-2, Switch Transformer, GShard, ST-MoE, Mixtral 8x7B, DeepSeekMoE, DeepSeek-V3, fine-grained experts, shared experts, load balancing, auxiliary loss, router collapse, capacity factor, token dropping, router z-loss, auxiliary-loss-free load balancing, expert bias, total parameters, active parameters, expert parallelism, all-to-all, SwiGLU, Llama, Tiny Shakespeare, PyTorch.
@@ -292,7 +292,7 @@ $$
 梯度只经过 $$P_i$$：对专家 $$i$$ 的平均概率的梯度是 $$\alpha E f_i$$，正比于它当前的负载。负载越重的专家，它的概率被压得越狠。这就是“拿不可导的负载 $$f_i$$ 当权重，去推可导的概率 $$P_i$$”。
 
 <details class="callout" markdown="1">
-<summary markdown="span">完整推导：Switch 辅助损失为何在均匀分布时取最小值 α，以及不可微的 fᵢ 如何驱动路由均衡</summary>
+<summary markdown="span">推导：Switch 辅助损失为何在均匀分布时取最小值 α，以及不可微的 fᵢ 如何驱动路由均衡</summary>
 
 **1. 为何在 $$f_i = P_i = 1/E$$ 时取最小值 $$\alpha$$？**
 
@@ -408,7 +408,7 @@ $$
 动机是：有些知识（常见的语法、高频词的用法）每个 token 都需要。没有共享专家时，好几个路由专家都要各自学一遍这些公共知识，造成冗余。共享专家专门学公共部分，路由专家就可以只学各自擅长的部分。
 
 <details class="callout" markdown="1">
-<summary markdown="span">深度直觉：细粒度专家如何指数级放大组合空间，以及共享专家为何能消除路由冗余</summary>
+<summary markdown="span">直觉：细粒度专家如何指数级放大组合空间，以及共享专家为何能消除路由冗余</summary>
 
 **1. 细粒度切分：总参数与激活算力严格不变，组合空间呈指数级膨胀**
 

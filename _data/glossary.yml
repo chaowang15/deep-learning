@@ -18,10 +18,11 @@
   terms:
     - {term: "马尔可夫链", en: "Markov chain", gloss: "下一个状态只依赖当前状态的随机过程。", home: "/math-foundation/#sec-3.5"}
     - {term: "蒙特卡洛估计", en: "Monte Carlo estimation", aka: ["蒙特卡洛"], gloss: "用样本平均近似期望。", home: "/math-foundation/#sec-4.4"}
+    - {term: "联合高斯", en: "jointly Gaussian", aka: ["jointly Gaussian"], gloss: "几个变量拼在一起服从一个多维高斯；观测其中一部分后，其余部分的条件分布仍是高斯，均值是观测值的线性函数，方差与观测值无关。", home: "/math-foundation/#sec-5.7"}
     - {term: "重参数化", en: "reparameterization", aka: ["reparameterization", "Reparameterization"], gloss: "把随机采样写成确定函数加独立噪声，让梯度能穿过采样。", home: "/math-foundation/#sec-5.3", also: ["/generative-models-1-vae/#sec-4.5"], skip: ["flow-matching"]}
     - {term: "Jacobian", en: "Jacobian matrix", gloss: "多元函数的一阶偏导矩阵；变量替换时，概率密度要除以正向变换 Jacobian 行列式的绝对值。", home: "/math-foundation/#sec-6"}
     - {term: "KL 散度", en: "Kullback–Leibler divergence", aka: ["KL divergence"], gloss: "衡量两个分布差异的非对称量，非负，相等时为 0。", home: "/math-foundation/#sec-7.2"}
-    - {term: "JS 散度", en: "Jensen–Shannon divergence", gloss: "KL 散度的对称、有界版本；原始 GAN 的目标等价于最小化它。", home: "/math-foundation/#sec-7.5"}
+    - {term: "JS 散度", en: "Jensen–Shannon divergence", gloss: "KL 散度的对称、有界版本；原始 GAN 的目标等价于最小化它。", home: "/math-foundation/#sec-7.3"}
     - {term: "最大似然估计", en: "maximum likelihood estimation", aka: ["最大似然"], gloss: "选让观测数据概率最大的参数。", home: "/math-foundation/#sec-8"}
     - {term: "ELBO", en: "evidence lower bound", aka: ["证据下界"], gloss: "对数似然的下界，VAE 和扩散模型都通过最大化它来训练。", home: "/math-foundation/#sec-9.2", also: ["/diffusion-study/#sec-4.2"]}
     - {term: "score 函数", en: "score function", aka: ["score function"], gloss: "对数概率密度对输入的梯度，指向概率增大的方向。", home: "/math-foundation/#sec-10.1", also: ["/score-sde/#sec-1.2"]}
@@ -84,6 +85,10 @@
     - {term: "DDIM", en: "denoising diffusion implicit model", gloss: "和 DDPM 共用训练好的网络、但能跳步的确定性采样器。", home: "/ddim/#sec-3"}
     - {term: "DDIM 反演", en: "DDIM inversion", aka: ["DDIM inversion"], gloss: "把 DDIM 反过来跑，从图像找回对应的初始噪声。", home: "/ddim/#sec-6"}
     - {term: "CFG", en: "classifier-free guidance", aka: ["classifier-free guidance"], gloss: "同时算有条件和无条件预测，沿两者之差外推，加强条件。", home: "/ddpm-from-scratch/#sec-10.2"}
+    - {term: "负向提示", en: "negative prompt", aka: ["negative prompt"], gloss: "CFG 里用一段“不想要什么”的提示代替空提示做无条件分支，生成结果被推离它。", home: "/stable-diffusion/#sec-10.1"}
+    - {term: "SDEdit", en: "Stochastic Differential Editing", aka: ["图生图", "img2img"], gloss: "把输入图加噪到中间时间步再去噪：强度越大越像新生成，越小越忠于原图。", home: "/stable-diffusion/#sec-10.2"}
+    - {term: "局部重绘", en: "inpainting", aka: ["inpainting"], gloss: "只重新生成掩码内的区域：每步把掩码外换回原图的加噪版本，或者用把掩码和原图 latent 拼进输入的专用模型。", home: "/stable-diffusion/#sec-10.3"}
+    - {term: "Textual Inversion", en: "", gloss: "冻结整个模型，只为一个新词学一个 token embedding，用来表示特定的物体或风格。", home: "/stable-diffusion/#sec-10.4"}
     - {term: "v-prediction", en: "velocity prediction", aka: ["v 预测", "v-pred"], gloss: "网络预测噪声和图像的一个线性组合 v，而不是噪声本身。", home: "/ddpm-from-scratch/#sec-11.1"}
     - {term: "信噪比", en: "signal-to-noise ratio (SNR)", aka: ["SNR"], skip: ["score-sde"], gloss: "某个时间步里信号和噪声的方差之比。", home: "/ddpm-from-scratch/#sec-11.2"}
     - {term: "Flow Matching", en: "", gloss: "直接回归把噪声搬到数据的速度场，用 ODE 生成。", home: "/flow-matching/#sec-4"}
@@ -115,6 +120,10 @@
     - {term: "多头注意力", en: "multi-head attention", aka: ["multi-head attention", "Multi-Head Attention"], gloss: "把注意力拆成几个头并行计算再拼接。", home: "/transformer-study/#sec-3.5"}
     - {term: "ViT", en: "Vision Transformer", gloss: "把图像切成 patch 当作 token 的 Transformer。", home: "/vit-clip/#sec-3"}
     - {term: "CLIP", en: "Contrastive Language–Image Pre-training", gloss: "用对比学习对齐图像和文本的双编码器模型。", home: "/vit-clip/#sec-4"}
+    - {term: "T5", en: "Text-to-Text Transfer Transformer", aka: ["T5-XXL", "umT5"], gloss: "用 span corruption 在纯文本上预训练的编码器-解码器 Transformer；SD3、FLUX、Imagen、Wan 只用它的编码器做文本条件。", home: "/stable-diffusion/#sec-11.3"}
+    - {term: "自监督学习", en: "self-supervised learning", aka: ["self-supervised"], gloss: "不用人工标签，从数据本身构造训练信号（遮住再重建、不同视角的一致性）来学表征。", home: "/vit-clip/#sec-6.1"}
+    - {term: "MAE", en: "Masked Autoencoder", gloss: "随机遮住 75% 的 patch，编码器只看可见部分，解码器重建被遮住的像素。", home: "/vit-clip/#sec-6.2"}
+    - {term: "DINO", en: "self-distillation with no labels", gloss: "学生网络匹配 EMA 教师在不同裁剪上的输出分布，靠居中和锐化防止坍缩。", home: "/vit-clip/#sec-6.3"}
     - {term: "patch embedding", en: "", aka: ["patchify", "Patchify"], gloss: "把图像切成小块并线性投影成 token。", home: "/vit-clip/#sec-3.2", also: ["/dit/#sec-4.1"]}
     - {term: "decoder-only", en: "decoder-only Transformer", gloss: "只有带因果掩码的解码器的 Transformer，GPT 系列的结构。", home: "/llm-basics/#sec-5.1"}
     - {term: "因果掩码", en: "causal mask", aka: ["causal mask"], gloss: "让每个位置只能看到它之前的位置。", home: "/llm-basics/#sec-5.2"}
@@ -146,7 +155,7 @@
     - {term: "参考模型", en: "reference model", aka: ["reference model"], gloss: "偏好优化中冻结的 SFT 模型，策略的变化都相对它来衡量，并受 β 约束不偏离太远。", home: "/sft-dpo/#sec-7.5"}
     - {term: "RFT", en: "rejection sampling fine-tuning", aka: ["rejection sampling fine-tuning"], gloss: "从模型自己的采样里挑出好的（如答对的）回答，再用它们做 SFT。", home: "/sft-dpo/#sec-9"}
     - {term: "GRPO", en: "group relative policy optimization", gloss: "每个提示采样一组回答，用组内平均奖励作基线算优势，不需要价值模型的强化学习算法。", home: "/grpo/#sec-5"}
-    - {term: "重要性采样", en: "importance sampling", aka: ["importance sampling"], gloss: "从另一个分布采样、按两个分布的概率之比加权来估计期望；也泛指把样本集中到贡献大的地方。", home: "/grpo/#sec-4.1", also: ["/nerf/#sec-6.3"]}
+    - {term: "重要性采样", en: "importance sampling", aka: ["importance sampling"], gloss: "从另一个分布采样、按两个分布的概率之比加权来估计期望；也泛指把样本集中到贡献大的地方。", home: "/math-foundation/#sec-4.5", also: ["/grpo/#sec-4.1", "/nerf/#sec-6.3"]}
     - {term: "PPO", en: "proximal policy optimization", gloss: "裁剪重要性比率、让一批采样能安全地更新多次的策略梯度算法；RLHF 的标准选择。", home: "/grpo/#sec-4"}
     - {term: "策略梯度", en: "policy gradient", aka: ["REINFORCE", "policy gradient"], gloss: "用对数导数技巧对“采样后打分”求梯度：按奖励（或优势）加权的 log 概率的梯度。", home: "/grpo/#sec-3"}
     - {term: "价值模型", en: "value model (critic)", aka: ["critic"], skip: ["generative-models-2-gan"], gloss: "PPO 中预测“从当前位置往后能拿多少奖励”的模型，用作每个 token 的基线。", home: "/grpo/#sec-4.2"}
@@ -226,7 +235,7 @@
     - {term: "vecset", en: "vector set latent", aka: ["VecSet"], gloss: "把形状编码成一组不带空间坐标的 latent 向量，查询点对它做交叉注意力得到 occupancy 或 SDF；可以看成去掉锚点坐标的核回归。", home: "/3dgen-vecset/#sec-3.3", also: ["/3dgen-overview/#sec-6.2"]}
     - {term: "最远点采样", en: "farthest point sampling", aka: ["FPS", "farthest point sampling"], gloss: "每次选离已选点集最远的点，选出的点在表面上分布均匀；vecset 编码器用它从点云里选查询。", home: "/3dgen-vecset/#sec-4.3", also: ["/3dgen-mesh/#sec-4.4"], skip: ["3dgs", "fast-video-diffusion"]}
     - {term: "MMDiT", en: "multimodal diffusion transformer", aka: ["双流", "double-stream"], gloss: "SD3 和 FLUX 的 DiT 结构：两种 token 各用一套权重、在注意力里拼接（双流），之后拼成一个序列共用权重（单流）。", home: "/3dgen-vecset/#sec-5.3"}
-    - {term: "DINOv2", en: "", aka: ["DINOv3"], gloss: "自监督训练的 ViT，patch 特征保留局部的几何和结构，三维生成模型常用它编码条件图像。", home: "/3dgen-vecset/#sec-5.5"}
+    - {term: "DINOv2", en: "", aka: ["DINOv3"], gloss: "自监督训练的 ViT，patch 特征保留局部的几何和结构，三维生成模型常用它编码条件图像。", home: "/vit-clip/#sec-6.4", also: ["/3dgen-vecset/#sec-5.5"]}
     - {term: "VoxSet", en: "", gloss: "LATTICE 的表示：vecset 的 latent 锚定在粗体素的中心上，token 有位置，可以加 RoPE、测试时加 token。", home: "/3dgen-vecset/#sec-7.3"}
     - {term: "稀疏张量", en: "sparse tensor", aka: ["活跃体素", "active voxel"], gloss: "只存表面经过的体素：一张坐标表加一张特征表；三维表面上的活跃体素数按分辨率的平方增长。", home: "/3dgen-sparse/#sec-3.1"}
     - {term: "子流形稀疏卷积", en: "submanifold sparse convolution", aka: ["稀疏卷积", "submanifold sparse convolution"], gloss: "只在活跃位置上输出、只累加活跃邻居的卷积，不会让稀疏集合膨胀。", home: "/3dgen-sparse/#sec-3.2"}
@@ -258,6 +267,13 @@
     - {term: "Hausdorff 距离", en: "Hausdorff distance", aka: ["Hausdorff distance"], gloss: "两个点集最近点距离的最大值；衡量最差的地方差多少，对漏掉的部件和多余碎片敏感。", home: "/3dgen-assets/#sec-2"}
     - {term: "部件分割", en: "part segmentation", aka: ["部件拆分", "part decomposition", "P3-SAM"], gloss: "把三维模型的表面按部件分组；可提示的模型（如 P3-SAM）用一个点或一个框指定部件，再由生成模型补全被遮挡的部分。", home: "/3dgen-assets/#sec-4.1"}
     - {term: "自动绑定", en: "auto rigging", aka: ["auto rigging", "rigging", "绑定"], gloss: "自动为 mesh 生成骨架（关节和父子关系）和蒙皮权重；新方法把骨架写成序列自回归生成。", home: "/3dgen-assets/#sec-6.1"}
+
+- group: "音频与语音"
+  terms:
+    - {term: "STFT", en: "short-time Fourier transform", aka: ["短时傅里叶变换"], gloss: "把波形分成重叠的短帧、加窗后逐帧做傅里叶变换，得到随时间变化的频谱。", home: "/audio-driven-lipsync/#sec-3.2"}
+    - {term: "mel 谱", en: "mel spectrogram", aka: ["log-mel", "mel spectrogram"], gloss: "用 mel 刻度上等间隔的三角滤波器组汇总功率谱再取对数，低频分得细、高频分得粗，接近人耳的感知。", home: "/audio-driven-lipsync/#sec-3.3"}
+    - {term: "音素", en: "phoneme", aka: ["phoneme"], gloss: "能区分意义的最小语音单位。", home: "/audio-driven-lipsync/#sec-3.4"}
+    - {term: "视素", en: "viseme", aka: ["viseme"], gloss: "嘴型上能区分的类别；几个音素可以对应同一个视素，如 /p/ /b/ /m/ 都是双唇闭合。", home: "/audio-driven-lipsync/#sec-3.4"}
 
 - group: "训练与推理工程"
   terms:

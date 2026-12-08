@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 15:30:00 -0800
-updated: 2026-12-07 15:00:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Diffusion, DMD, LoRA, Fine-tuning, 3DGS, "Video & Avatar"]
 keywords: >-
   speaker-specific avatar, target speaker, personalized talking head, person-specific avatar, dynamic identity, speaking style, head pose style, one-to-many mapping, video diffusion LoRA, DreamBooth, DMD student fine-tuning, teacher fine-tuning then distillation, Uni-DAD, PSO pairwise sample optimization, Wan2.1 1.3B, TalkingGaussian, GaussianTalker, InsTaG, FlashAvatar, SyncTalk, GeneFace++, MimicTalk, Imitator, DiffPoseTalk, StyleTalk, LivePortrait, Ditto, Audio2Photoreal, target-speaker video data collection, constant frame rate, SyncNet, held-out evaluation, catastrophic forgetting, consumer 16GB GPU, 48–80GB training GPU.
@@ -90,7 +90,7 @@ description: "Speaker-specific (personalized) real-time avatar: why one-shot sin
 
 - **LoRA**：冻结原权重，只训练低秩增量 $$BA$$。见 [LoRA 篇第 4 节](/deep-learning/lora/#4-lora-的公式)，以及[第 8 节的人物定制和 DreamBooth](/deep-learning/lora/#8-经典应用一人物物体风格定制)、[第 9 节的视频 LoRA](/deep-learning/lora/#9-经典应用二视频生成里的-lora)。
 - **DMD 与少步蒸馏、Self-Forcing**：见[快速视频扩散篇第 4 节](/deep-learning/fast-video-diffusion/#4-dmd分布匹配蒸馏)和[第 7 节](/deep-learning/fast-video-diffusion/#7-self-forcing训练时就像推理一样)。
-- **音频如何注入、协同发音、静音与倾听、Dynamic Collapse**：见[音频驱动篇第 6–8 节](/deep-learning/audio-driven-lipsync/#6-注入-dit三种写法与多条件-cfg)。
+- **音频如何注入、协同发音、静音与倾听、Dynamic Collapse**：见[音频驱动篇第 7–8 节](/deep-learning/audio-driven-lipsync/#7-注入-dit三种写法与多条件-cfg)。
 - **开源实时数字人底座**：Wan 2.1 1.3B 系、滚动 KV Cache（见[高效推理第 3 节](/deep-learning/efficient-inference/#3-kv-cache)）、16GB 桌面显卡与服务器大显存卡的分工。见[开源架构篇第 9 节](/deep-learning/realtime-avatar-open-arch/#9-面向中小规模与单卡部署的选型)。
 - **3D 高斯**：[3DGS 篇](/deep-learning/3dgs/)，尤其是[第 9.5 节的高斯 avatar](/deep-learning/3dgs/#95-数字人高斯-avatar)。
 
@@ -133,7 +133,7 @@ description: "Speaker-specific (personalized) real-time avatar: why one-shot sin
 | $$r$$ | LoRA 秩 | `r` | 标量 |
 | $$\sigma^2$$ | 说话人数据的观测噪声方差 | `NOISE**2` | 标量 |
 | $$N$$ | 训练帧数，$$N = \text{FPS}\cdot T_p$$ | | 标量 |
-| $$\mathcal E_{\text{in}},\ \mathcal E_{\text{unseen}}$$ | 说话人风格误差（已见音素）、未见音素误差，通用模型 = 1 | | 标量 |
+| $$\mathcal E_{\text{in}},\ \mathcal E_{\text{unseen}}$$ | 说话人风格误差（已见音素，音素见[音频驱动篇第 3.4 节](/deep-learning/audio-driven-lipsync/#34-音素视素与协同发音)）、未见音素误差，通用模型 = 1 | | 标量 |
 
 ## 3. 为什么单图学不到动态身份
 
@@ -164,7 +164,7 @@ $$
 同一个音素，不同的人嘴形不同（个人之间的差异），同一个人不同的时刻也不同（个人内部的随机性）。这是典型的**一音多动（one-to-many）**。零样本模型面对 (2) 有两种命运：
 
 - 如果训练损失是均方式的（回归式，包括 flow matching 的条件期望，见 [Flow Matching 篇第 4 节](/deep-learning/flow-matching/#4-flow-matching)），预测会落在群体条件均值 $$\mathbb E_p[m\mid a]$$，嘴形偏小、动作偏平；
-- 如果训练有对抗或分布匹配项（DMD、GAN），输出是从 (2) 里采出的“某个人”的运动，可能很生动，但**是随机抽到的一个陌生人，不是目标说话人**。这也是[音频驱动篇第 8.4 节](/deep-learning/audio-driven-lipsync/#84-dynamic-collapse为什么蒸馏后嘴型和动作变小)里 Dynamic Collapse 的背景：模式寻找的蒸馏会进一步把“小动作”当作最安全的模式。
+- 如果训练有对抗或分布匹配项（DMD、GAN），输出是从 (2) 里采出的“某个人”的运动，可能很生动，但**是随机抽到的一个陌生人，不是目标说话人**。这也是[音频驱动篇第 9.4 节](/deep-learning/audio-driven-lipsync/#94-dynamic-collapse为什么蒸馏后嘴型和动作变小)里 Dynamic Collapse 的背景：模式寻找的蒸馏会进一步把“小动作”当作最安全的模式。
 
 <figure class="paf">
 <svg viewBox="0 0 1040 330" role="img" aria-label="一音多动与群体均值">
@@ -228,7 +228,7 @@ $$
 
 ### 4.1 动态身份落在网络的哪些层
 
-上一篇讲过，数字人的 DiT（见[DiT 篇第 3 节](/deep-learning/dit/#3-整体结构和前向过程)）里音频通过 cross-attention（见[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)）注入，参考图通过 sink 或拼接注入（见[音频驱动篇第 6 节](/deep-learning/audio-driven-lipsync/#6-注入-dit三种写法与多条件-cfg)和[开源架构篇第 5 节](/deep-learning/realtime-avatar-open-arch/#5-参考锚点与身份注入)）。把第 1.1 节的几类“习惯”映射到网络上，是为了决定 LoRA 该插在哪里。以下是作者的**推断**，不是某篇论文的结论，需要用第 9 节的评测去验证：
+上一篇讲过，数字人的 DiT（见[DiT 篇第 3 节](/deep-learning/dit/#3-整体结构和前向过程)）里音频通过 cross-attention（见[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)）注入，参考图通过 sink 或拼接注入（见[音频驱动篇第 7 节](/deep-learning/audio-driven-lipsync/#7-注入-dit三种写法与多条件-cfg)和[开源架构篇第 5 节](/deep-learning/realtime-avatar-open-arch/#5-参考锚点与身份注入)）。把第 1.1 节的几类“习惯”映射到网络上，是为了决定 LoRA 该插在哪里。以下是作者的**推断**，不是某篇论文的结论，需要用第 9 节的评测去验证：
 
 | 动态身份 | 主要由哪里决定 | 建议的微调对象 |
 |---|---|---|
@@ -278,7 +278,7 @@ $$
 
 **(b) 学生是在“它自己的采样轨迹”上被校准的。** 少步学生的每一步输入分布是前一步输出重新加噪的分布，与教师多步轨迹的中间状态不同。普通微调通常在**随机时间步**上加噪训练，学生既没见过这些输入，又会让原本校准好的那几个时间步的输出偏掉。
 
-**(c) 对视频数字人，模糊变成“动作变僵”。** 回归式目标会把运动也平均掉，这就是[音频驱动篇第 8.4 节](/deep-learning/audio-driven-lipsync/#84-dynamic-collapse为什么蒸馏后嘴型和动作变小)里的动态坍缩，而且说话人数据只有几十分钟，更容易被模型当成“背景一致、动作很少”的静态分布。
+**(c) 对视频数字人，模糊变成“动作变僵”。** 回归式目标会把运动也平均掉，这就是[音频驱动篇第 9.4 节](/deep-learning/audio-driven-lipsync/#94-dynamic-collapse为什么蒸馏后嘴型和动作变小)里的动态坍缩，而且说话人数据只有几十分钟，更容易被模型当成“背景一致、动作很少”的静态分布。
 
 所以结论是：**别把实时学生当作可以随便 LoRA 的普通扩散模型**。公开可核实的相关结论有：PSO 的实验里，把一个 DMD2 LoRA 直接加到另一个微调过的 SDXL 模型上，质量还略低于原 DMD2 基线 [[12]](#ref-12)（图像模型，没有视频数字人的直接实验）。有两条可行的路。
 
@@ -321,7 +321,7 @@ $$
 
 1. **保持蒸馏目标的形状（Uni-DAD [[13]](#ref-13)）。** 它在图像上提出单阶段 pipeline：双域 DMD（让学生同时靠近**源教师**和**目标教师**的分布）+ 多头 GAN（在多个特征尺度上约束目标域真实感，摘要称有助于少样本过拟合，见[GAN 篇第 3 节](/deep-learning/generative-models-2-gan/#3-gan-原理和推导)）。对应到本文的场景：源教师 = 通用教师，目标教师 = 专属教师，GAN 判别真实的目标说话人视频片段。
 2. **用学生自己的样本做参照（PSO [[12]](#ref-12)）。** 它在训练数据之外再加入从当前学生采出的参考样本，拉大“训练样本与参考样本”的相对似然间隔，既改变分布又保留少步能力。思路可迁移为：每次迭代混入一部分学生自己的 rollout，作为“不要变太远”的锚。
-3. **别让低秩适配把运动压扁。** 音频驱动蒸馏的坑是 Dynamic Collapse；缓解办法是真值锚定与监控运动指标（[音频驱动篇第 8.4 节](/deep-learning/audio-driven-lipsync/#84-dynamic-collapse为什么蒸馏后嘴型和动作变小)）。说话人数据恰好提供了真值运动，可以把目标说话人视频的帧对（音频 + 真实帧）作为回归锚点，权重不要太小。
+3. **别让低秩适配把运动压扁。** 音频驱动蒸馏的坑是 Dynamic Collapse；缓解办法是真值锚定与监控运动指标（[音频驱动篇第 9.4 节](/deep-learning/audio-driven-lipsync/#94-dynamic-collapse为什么蒸馏后嘴型和动作变小)）。说话人数据恰好提供了真值运动，可以把目标说话人视频的帧对（音频 + 真实帧）作为回归锚点，权重不要太小。
 4. **只调少量层，并用低秩加正则。** “LoRA 学得少、忘得少”是 Biderman 等人的经验结论 [[14]](#ref-14)：它在代码与数学任务上比全参数微调更能保持原任务能力，但也学得更少。特定说话人定制恰好不需要学很多，需要的是低维习惯，这与第 10 节玩具实验的低秩假设一致。
 
 策略 ② 的合成配方是：
@@ -354,7 +354,7 @@ $$
 | L-audio | Audio Cross-Attn 的 Q、K、V、O | 32–64 | 1e-4 | 嘴形幅度、协同发音提前量 |
 | L-spatial | 空间 Self-Attn、FFN | 16–32 | 5e-5 | 牙齿、口腔、皮肤纹理 |
 | L-temporal | 时间 Self-Attn（若有） | 16 | 5e-5 | 眨眼、头动节奏 |
-| 冻结 | 文本编码器、VAE、音频编码器 | – | – | 音频编码器必须与底座一致（[音频驱动篇第 9 节](/deep-learning/audio-driven-lipsync/#9-对个人定制数字人的工程启发)） |
+| 冻结 | 文本编码器、VAE、音频编码器 | – | – | 音频编码器必须与底座一致（[音频驱动篇第 10 节](/deep-learning/audio-driven-lipsync/#10-对个人定制数字人的工程启发)） |
 
 训练技巧：先训 L-audio 与 L-temporal，只用一半学习率训 L-spatial，防止空间层先把训练背景背下来；每个 batch 混入通用数据（第 9.1 节）。如果口腔细节仍然糊（VAE 解码器对牙齿和舌头的重建上限），可以考虑只对 VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）解码器做轻量微调，这是公开数字人工作里少见的做法，需要自己验证。
 
@@ -397,7 +397,7 @@ m_t = f_{\theta_0}(a_{t-p:t+f}) + g_{\phi_p}(a_{t-p:t+f},\ z_t^{\text{head}})
 \tag{8}
 $$
 
-其中 $$g_{\phi_p}$$ 是低秩适配或小 MLP，$$z_t^{\text{head}}$$ 可以是重音与句子边界信号。实时系统里 $$p,f$$ 的取法见[音频驱动篇第 7 节](/deep-learning/audio-driven-lipsync/#7-协同发音look-ahead-与延迟-口型权衡)；说话人风格会改变协同发音的提前量，适配器在训练时要用同样的 look-ahead 窗口。
+其中 $$g_{\phi_p}$$ 是低秩适配或小 MLP，$$z_t^{\text{head}}$$ 可以是重音与句子边界信号。实时系统里 $$p,f$$ 的取法见[音频驱动篇第 8 节](/deep-learning/audio-driven-lipsync/#8-协同发音look-ahead-与延迟-口型权衡)；说话人风格会改变协同发音的提前量，适配器在训练时要用同样的 look-ahead 窗口。
 
 优点：数据需求小、风格可控（可以调“夸张程度”）、迭代快。缺点：渲染质量上限取决于渲染器，运动与外观之间若有不一致（运动由别的模型给，外观由说话人专属渲染器给），会出现“嘴动得对但看着假”的情况。
 
@@ -437,7 +437,7 @@ $$
 
 - **机位、画幅、焦距**：固定机位，镜头与脸部大约同一高度，避免广角畸变（手机主摄 1× 或 2× 比超广角好）；横屏或竖屏统一，后续再裁成数字人的输出画幅；头部在画面里的大小尽量一致。
 - **光线与背景**：同一个房间，柔和的正面光；**不要全程一个光线**，但每个光线条件下都要有足够片段，并统一在数据里打标签，否则模型会把光线当成身份的一部分（第 9 节的背景过拟合）。
-- **恒定帧率（CFR）**：手机常常录出可变帧率（VFR），按“第 $$k$$ 帧 = $$40k$$ ms”处理会让音画越到后面漂移越多（[音频驱动篇第 9 节](/deep-learning/audio-driven-lipsync/#9-对个人定制数字人的工程启发)）。拍完先用 ffmpeg 转成 25 或 30 fps 的 CFR，**再**从转好的文件里提取音频：
+- **恒定帧率（CFR）**：手机常常录出可变帧率（VFR），按“第 $$k$$ 帧 = $$40k$$ ms”处理会让音画越到后面漂移越多（[音频驱动篇第 10 节](/deep-learning/audio-driven-lipsync/#10-对个人定制数字人的工程启发)）。拍完先用 ffmpeg 转成 25 或 30 fps 的 CFR，**再**从转好的文件里提取音频：
 
 ```bash
 ffmpeg -i raw.mov -vf "fps=25" -vsync cfr -c:v libx264 -crf 14 -pix_fmt yuv420p -c:a aac -ar 48000 clean_25fps.mp4
@@ -445,7 +445,7 @@ ffmpeg -i clean_25fps.mp4 -vn -ac 1 -ar 16000 clean_16k.wav
 ```
 
 - **麦克风**：用领夹或固定距离的话筒，避免蓝牙耳机（延迟不稳定）；底噪和混响会被音频编码器当成特征，录音条件要和上线时尽量一致。
-- **音画同步校准**：开头拍一次手（视频里手掌合拢的帧与音频里的瞬态峰值对齐），用来估计整体偏移；之后对每个片段用 SyncNet 偏移搜索（见[音频驱动篇第 8.1 节](/deep-learning/audio-driven-lipsync/#81-syncnetlse-d-与-lse-c)）做二次检查，**超过一帧的片段校正或丢弃**。
+- **音画同步校准**：开头拍一次手（视频里手掌合拢的帧与音频里的瞬态峰值对齐），用来估计整体偏移；之后对每个片段用 SyncNet 偏移搜索（见[音频驱动篇第 9.1 节](/deep-learning/audio-driven-lipsync/#91-syncnetlse-d-与-lse-c)）做二次检查，**超过一帧的片段校正或丢弃**。
 
 ### 8.3 内容分布配比
 
@@ -454,7 +454,7 @@ ffmpeg -i clean_25fps.mp4 -vn -ac 1 -ar 16000 clean_16k.wav
 | 正常语速对话（自由讲述、回答问题） | 40–50% | 主体分布：与上线场景最接近 |
 | 朗读音素均衡的文本（中文覆盖声母韵母、含儿化与轻声；中英混说就加英文） | 10–15% | 覆盖全音素，防止未见音素口型崩坏（第 10 节实验里 $$\mathcal E_{\text{unseen}}$$ 的来源） |
 | 不同情绪与语气：开心、严肃、思考、强调、疑问 | 15–20% | 动态身份里的“表情幅度”随情绪变化 |
-| **静音、倾听、眨眼、点头、思考**：嘴闭着，看着镜头 | **15–20%** | 决定对话数字人待机和“倾听用户说话”时像不像目标说话人（[音频驱动篇第 7.5 节](/deep-learning/audio-driven-lipsync/#75-静音与倾听状态)） |
+| **静音、倾听、眨眼、点头、思考**：嘴闭着，看着镜头 | **15–20%** | 决定对话数字人待机和“倾听用户说话”时像不像目标说话人（[音频驱动篇第 8.5 节](/deep-learning/audio-driven-lipsync/#85-静音与倾听状态)） |
 | 头部大幅度动作：转头、低头、看向两侧 | 5–10% | 给姿态覆盖范围，减小路线 B 的外推问题 |
 
 **倾听片段要特别重视。** 对话机器人大部分时间是在待机或听用户说话，如果数据里全是在讲话，模型会在静音时嘴巴微动不止，或者表情冻结。倾听片段要包括：自然眨眼、轻微点头、偶尔的微笑、换气。
@@ -477,7 +477,7 @@ ffmpeg -i clean_25fps.mp4 -vn -ac 1 -ar 16000 clean_16k.wav
 |---|---|---|
 | 换一个背景或光线，脸就崩或颜色变 | 模型把背景和光线当成身份的一部分 | 采集时变化光线；训练时背景增广（抠背景或随机色彩/曝光）；只在人脸区域加权损失；正则数据混训 |
 | 训练台词里的词嘴形完美，新词口型崩坏 | 对训练音频过拟合；未见音素没有被覆盖（式 (4) 第三项） | 音素均衡文本；LoRA 低秩（习惯在音素之间共享）；更强的音频增广（加噪、变速）；早停 |
-| 动作变僵，表情少 | 回归式损失把运动平均掉；Dynamic Collapse | 真值锚定；监控运动指标（ExpVar、头速度）；降低 LoRA 学习率；见[音频驱动篇第 8.4 节](/deep-learning/audio-driven-lipsync/#84-dynamic-collapse为什么蒸馏后嘴型和动作变小) |
+| 动作变僵，表情少 | 回归式损失把运动平均掉；Dynamic Collapse | 真值锚定；监控运动指标（ExpVar、头速度）；降低 LoRA 学习率；见[音频驱动篇第 9.4 节](/deep-learning/audio-driven-lipsync/#94-dynamic-collapse为什么蒸馏后嘴型和动作变小) |
 | 通用能力退化：对 TTS 声音不准、对别人的声音嘴型怪 | 灾难性遗忘；音频分支被个人声音带偏 | 每个 batch 混入 20–30% 通用数据（推断）；LoRA 而非全参数 [[14]](#ref-14)；用 TTS 合成的语音做增广 |
 | 画面发糊、细节差（学生上） | 普通扩散损失破坏少步学生 | 第 4.2–4.4 节 |
 
@@ -488,7 +488,7 @@ ffmpeg -i clean_25fps.mp4 -vn -ac 1 -ar 16000 clean_16k.wav
 ### 9.2 评测：留出 10% 未见语音
 
 1. **留出集**：每个情绪与场景各留一部分**完整的句子**（总量约 10%）；再额外留一些**训练中没有出现过的音素组合或词**（例如念一段全新的绕口令）和**其他人的声音**（TTS 或其他说话人的录音），测泛化。
-2. **同步**：LSE-D / LSE-C（[音频驱动篇第 8.1 节](/deep-learning/audio-driven-lipsync/#81-syncnetlse-d-与-lse-c)），用来筛错位，不当自然度指标。
+2. **同步**：LSE-D / LSE-C（[音频驱动篇第 9.1 节](/deep-learning/audio-driven-lipsync/#91-syncnetlse-d-与-lse-c)），用来筛错位，不当自然度指标。
 3. **身份**：ArcFace 余弦相似度（CSIM），与说话人的真实视频帧比较。
 4. **动态自然度与说话人风格**（本文建议的组合，推断）：在留出集的真实视频与生成视频上，分别提取下面的统计量，比较分布距离：
    - 嘴部开合幅度的分布（均值、方差、分位数）；

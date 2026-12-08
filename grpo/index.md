@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 12:40:00 -0800
-updated: 2026-12-07 14:35:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [GRPO, Reinforcement Learning, LLM]
 keywords: >-
   reinforcement learning, policy gradient, REINFORCE, log-derivative trick, baseline, advantage, PPO, clipped surrogate objective, importance ratio, value model, critic, GAE, GRPO, group relative policy optimization, DeepSeekMath, DeepSeek-R1, R1-Zero, reasoning model, chain of thought, long CoT, RLVR, verifiable reward, rule-based reward, outcome reward, process reward, KL penalty, k3 estimator, Dr. GRPO, DAPO, clip-higher, dynamic sampling, token-level loss, length bias, entropy collapse, reward hacking, distillation, TRL GRPOTrainer, PyTorch.
@@ -229,7 +229,7 @@ PPO [[3]](#ref-3) 是 RLHF（见 [LLM 基础第 8.3 节](/deep-learning/llm-basi
 
 ### 4.1 重要性比率和裁剪
 
-采样（生成几百个 token）比一次梯度更新贵得多，所以希望一批采样多用几次。但更新一次以后，策略就变了，这批数据不再来自当前策略。用**重要性采样**修正。重要性采样的一般形式是：想求 $$\mathbb{E}_{y\sim p}[f(y)]$$，手里却只有从另一个分布 $$q$$ 采来的样本，那么 $$\mathbb{E}_{y\sim p}[f(y)] = \sum_y q(y)\frac{p(y)}{q(y)}f(y) = \mathbb{E}_{y\sim q}\big[\tfrac{p(y)}{q(y)}f(y)\big]$$，每个样本乘以概率之比作为权重即可。这里 $$p$$ 是当前策略 $$\pi_\theta$$，$$q$$ 是采样时的旧策略 $$\pi_{\theta_{\text{old}}}$$：
+采样（生成几百个 token）比一次梯度更新贵得多，所以希望一批采样多用几次。但更新一次以后，策略就变了，这批数据不再来自当前策略。用**重要性采样**（见[数学基础第 4.5 节](/deep-learning/math-foundation/#45-重要性采样)）修正。重要性采样的一般形式是：想求 $$\mathbb{E}_{y\sim p}[f(y)]$$，手里却只有从另一个分布 $$q$$ 采来的样本，那么 $$\mathbb{E}_{y\sim p}[f(y)] = \sum_y q(y)\frac{p(y)}{q(y)}f(y) = \mathbb{E}_{y\sim q}\big[\tfrac{p(y)}{q(y)}f(y)\big]$$，每个样本乘以概率之比作为权重即可。这里 $$p$$ 是当前策略 $$\pi_\theta$$，$$q$$ 是采样时的旧策略 $$\pi_{\theta_{\text{old}}}$$：
 
 $$
 \mathbb{E}_{y \sim \pi_{\theta_{\text{old}}}}\big[\rho\,A\big], \qquad \rho = \frac{\pi_\theta(y)}{\pi_{\theta_{\text{old}}}(y)}
@@ -260,7 +260,7 @@ $$
 | $$A < 0$$（差的回答） | 减小 | $$\rho < 1-\varepsilon$$ 后目标不再增加，梯度为 0 |
 
 <details class="callout" markdown="1">
-<summary>数值直觉：为什么必须同时取 min 和 clip？</summary>
+<summary>直觉：为什么必须同时取 min 和 clip？</summary>
 
 取 $$\varepsilon = 0.2$$（裁剪区间 $$[0.8, 1.2]$$）：
 - **好回答 $$A = 1$$**：

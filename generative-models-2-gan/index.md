@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:53:00 -0800
-updated: 2026-12-08 01:15:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [GAN]
 keywords: >-
   GAN, minimax objective, optimal discriminator, Jensen-Shannon divergence, non-saturating loss, mode collapse, DCGAN, conditional GAN, WGAN, WGAN-GP, spectral normalization, hinge loss, PatchGAN, Pix2Pix, CycleGAN, StyleGAN, VQGAN.
@@ -321,7 +321,7 @@ C(G) = -\log 4 + 2\cdot \mathrm{JS}\big(p_{\text{data}} \,\Vert\, p_g\big) \tag{
 $$
 
 <details class="callout" markdown="1">
-<summary markdown="span">延伸推导：代入最优判别器 $$D^*(x)$$ 后为何严格得到 $$2\,\mathrm{JS}(p_{\text{data}} \,\Vert\, p_g) - \log 4$$</summary>
+<summary markdown="span">推导：代入最优判别器 $$D^*(x)$$ 后为何严格得到 $$2\,\mathrm{JS}(p_{\text{data}} \,\Vert\, p_g) - \log 4$$</summary>
 
 把[式 (3)](#eq-gan-3)中的 $$D^*_G(x) = \frac{p_{\text{data}}(x)}{p_{\text{data}}(x) + p_g(x)}$$ 与 $$1 - D^*_G(x) = \frac{p_g(x)}{p_{\text{data}}(x) + p_g(x)}$$ 代入积分形式的 $$V(D, G)$$，令混合分布 $$m(x) = \frac{1}{2}\big(p_{\text{data}}(x) + p_g(x)\big)$$，有 $$p_{\text{data}}(x) + p_g(x) = 2m(x)$$。利用 $$\int p_{\text{data}}(x)\,dx = \int p_g(x)\,dx = 1$$（并沿用信息论约定 $$0\log 0 = 0$$ 处理某一分布密度为 0 的区域）：
 
@@ -427,7 +427,7 @@ $$
 梯度的方向相同（都是让 logit 增大），大小正好反过来。non-saturating 版本在样本差时给出最强的信号，这正是我们想要的，所以它是实践中的标准做法。在代码里，它就是“把生成样本的标签设为 1，计算 BCE”（[4.3 节](#43-一个最简单的-gan逐行解读)）。
 
 <details class="callout" markdown="1">
-<summary markdown="span">延伸推导：Non-saturating loss $$-\log D(G(z))$$ 缓解梯度消失的原理及其隐含散度</summary>
+<summary markdown="span">推导：Non-saturating loss $$-\log D(G(z))$$ 缓解梯度消失的原理及其隐含散度</summary>
 
 设判别器在生成样本 $$x = G(z)$$ 处输出的 logit 为 $$a = a(G(z))$$，则 $$D(G(z)) = \sigma(a)$$。由链式法则把[式 (5)](#eq-gan-5)传回生成器参数 $$\theta_g$$：
 
@@ -880,7 +880,7 @@ $$
 $$\Pi$$ 是所有边缘分布分别为 $$p_{\text{data}}$$ 和 $$p_g$$ 的联合分布。直观地说，把 $$p_g$$ 看成一堆土，$$p_{\text{data}}$$ 看成要填的坑，$$\gamma$$ 是一种搬运方案，$$W$$ 就是最省力的方案要搬的“土量 × 距离”。上面的例子里 $$W = \lvert\theta\rvert$$，它随 $$\theta$$ 连续变化，处处有梯度。
 
 <details class="callout" markdown="1">
-<summary markdown="span">延伸推导：为何支撑集不重叠时 JS 散度恒为 $$\log 2$$ 导致梯度消失，而 Wasserstein 距离仍提供线性梯度</summary>
+<summary markdown="span">推导：为何支撑集不重叠时 JS 散度恒为 $$\log 2$$ 导致梯度消失，而 Wasserstein 距离仍提供线性梯度</summary>
 
 考虑二维平面上的两条平行线段：真实分布 $$p_{\text{data}}$$ 均匀分布在 $$\{0\} \times [0, 1]$$ 上，生成分布 $$p_\theta$$ 均匀分布在 $$\{\theta\} \times [0, 1]$$ 上。记两者的混合分布 $$m = \frac{1}{2}(p_{\text{data}} + p_\theta)$$。
 

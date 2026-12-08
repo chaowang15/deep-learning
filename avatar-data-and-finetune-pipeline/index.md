@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 19:20:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Diffusion, DMD, LoRA, Fine-tuning, Self-Forcing, Distillation, "Video & Avatar"]
 keywords: >-
   speaker-specific 2D video avatar pipeline, video diffusion data cleaning, VFR to CFR, ffmpeg loudnorm, crop box EMA smoothing, Silero VAD, speech silence ratio sampling, 1+4k clip slicing, SyncNet offset filter, offline latent caching, causal 3D VAE, Wav2Vec2, Mimi, safetensors shards, hierarchical LoRA, PEFT rank_pattern, audio cross-attention LoRA, temporal attention LoRA, cross-time reference frame sampling, audio condition dropout, merge LoRA, Self-Forcing, DMD, ground-truth anchoring, Dynamic Collapse, distillation-compatible student fine-tuning, held-out evaluation, LSE-D, LSE-C, ArcFace CSIM, motion variance, head pose angular velocity, Wan2.1, DiffSynth-Studio, AURA, LiveTalk, InsightFace, FFmpeg.
@@ -84,7 +84,7 @@ description: "Engineering walkthrough of a pure 2D video-diffusion pipeline for 
 - **LoRA**：[LoRA 篇第 4 节](/deep-learning/lora/#4-lora-的公式)；分层注入的动机见[上一篇第 4.6 节](/deep-learning/personal-avatar-finetuning/#46-同时学到嘴形纹理和头动一个分层配方)。
 - **因果 3D VAE 与 `1+4k` 对齐**（VAE 基础见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）：[视频 DiT 与 VAE 篇第 4 节](/deep-learning/video-dit-vae/#4-14k-因果-3d-vae)，以及[开源架构篇第 8.1 节](/deep-learning/realtime-avatar-open-arch/#81-时间-4-压缩与-14k-对齐)。
 - **DMD、Self-Forcing**：[快速视频扩散篇第 4 节](/deep-learning/fast-video-diffusion/#4-dmd分布匹配蒸馏)和[第 7 节](/deep-learning/fast-video-diffusion/#7-self-forcing训练时就像推理一样)。
-- **音频编码器、SyncNet、Dynamic Collapse**：[音频驱动篇第 3 节](/deep-learning/audio-driven-lipsync/#3-连续语音编码器路线)、[第 8.1 节](/deep-learning/audio-driven-lipsync/#81-syncnetlse-d-与-lse-c)、[第 8.4 节](/deep-learning/audio-driven-lipsync/#84-dynamic-collapse为什么蒸馏后嘴型和动作变小)。
+- **音频编码器、SyncNet、Dynamic Collapse**：[音频驱动篇第 4 节](/deep-learning/audio-driven-lipsync/#4-连续语音编码器路线)、[第 9.1 节](/deep-learning/audio-driven-lipsync/#91-syncnetlse-d-与-lse-c)、[第 9.4 节](/deep-learning/audio-driven-lipsync/#94-dynamic-collapse为什么蒸馏后嘴型和动作变小)。
 - **为什么专属微调要分层、为什么不能直接 LoRA 学生**：[上一篇第 4.2 节](/deep-learning/personal-avatar-finetuning/#42-为什么普通-flow-matching-lora-会破坏-dmd-学生)。
 
 ## 1. 背景
@@ -504,7 +504,7 @@ for m in (vae, audio_enc):
 assert all(not p.requires_grad for p in vae.parameters())
 ```
 
-另外一个容易忘的细节：**音频编码器必须与底座一致**（Wav2Vec2 与 Mimi 的特征空间完全不同，不能因为“更好”就换，见[音频驱动篇第 9 节](/deep-learning/audio-driven-lipsync/#9-对个人定制数字人的工程启发)）。
+另外一个容易忘的细节：**音频编码器必须与底座一致**（Wav2Vec2 与 Mimi 的特征空间完全不同，不能因为“更好”就换，见[音频驱动篇第 10 节](/deep-learning/audio-driven-lipsync/#10-对个人定制数字人的工程启发)）。
 
 ### 5.3 训练循环骨架
 
@@ -568,7 +568,7 @@ teacher.load_adapter("runs/teacher_lora", adapter_name="spk")
 teacher = teacher.merge_and_unload().eval().requires_grad_(False)   # PEFT：权重并入基座
 ```
 
-**真值锚定防 Dynamic Collapse。** 纯 DMD 只约束“学生样本分布像教师”，说话人数据只有几十分钟，学生容易走向“嘴动幅度小、表情少”的模式崩塌（[音频驱动篇第 8.4 节](/deep-learning/audio-driven-lipsync/#84-dynamic-collapse为什么蒸馏后嘴型和动作变小)）。数据里有真实的（音频, 帧）对，可以直接当锚：对真实 latent 加到学生的某个推理时间步 $$t_k$$ 上，要求学生一步去噪回真值，并额外约束帧间运动差分：
+**真值锚定防 Dynamic Collapse。** 纯 DMD 只约束“学生样本分布像教师”，说话人数据只有几十分钟，学生容易走向“嘴动幅度小、表情少”的模式崩塌（[音频驱动篇第 9.4 节](/deep-learning/audio-driven-lipsync/#94-dynamic-collapse为什么蒸馏后嘴型和动作变小)）。数据里有真实的（音频, 帧）对，可以直接当锚：对真实 latent 加到学生的某个推理时间步 $$t_k$$ 上，要求学生一步去噪回真值，并额外约束帧间运动差分：
 
 $$
 \mathcal L_{\text{anchor}}=\big\|\hat x_0-x_0\big\|_2^2+\lambda_m\big\|\Delta_t\hat x_0-\Delta_t x_0\big\|_2^2,\quad \hat x_0=x_{t_k}-t_k\,G_\phi(x_{t_k},t_k,a) \qquad(2)
@@ -679,7 +679,7 @@ def split_clips(clips, held, guard):
     return train, test
 ```
 
-留出集除了本说话人的未见时段，还应包含：**未见音素 / 新词**（念一段新文本）、**别人的声音**（TTS 或其他录音）、**静音与倾听段**（采样配比同样是 15–20%）。参考帧在评测时从训练时段取，**不得来自留出块**。
+留出集除了本说话人的未见时段，还应包含：**未见音素 / 新词**（念一段新文本；音素见[音频驱动篇第 3.4 节](/deep-learning/audio-driven-lipsync/#34-音素视素与协同发音)）、**别人的声音**（TTS 或其他录音）、**静音与倾听段**（采样配比同样是 15–20%）。参考帧在评测时从训练时段取，**不得来自留出块**。
 
 ### 7.2 四类指标的脚本骨架
 

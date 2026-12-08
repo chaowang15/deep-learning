@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 15:54:00 -0800
-updated: 2026-12-07 14:25:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [GAN, Diffusion, Evaluation]
 keywords: >-
   evaluation of generative models, Inception Score, IS, Frechet Inception Distance, FID, Kernel Inception Distance, KID, MMD, maximum mean discrepancy, polynomial kernel, precision and recall, improved precision and recall, k-nearest neighbours, density and coverage, CLIP score, CLIPScore, Inception-v3, pool3 features, 2-Wasserstein distance, sample-size bias, FID-50k, clean-fid, mode collapse, memorization, truncation trick, classifier-free guidance, FVD, LPIPS, DINOv2, FashionMNIST, PyTorch.
@@ -346,7 +346,7 @@ description: "How generative models are evaluated: Inception Score, FID, KID, im
 - IS 用它最后的 softmax 输出 $$p(y\mid x)$$（1000 类）；
 - FID、KID、精确率与召回率用它最后一个池化层（pool3）的 2048 维特征。
 
-这些特征对语义（是什么物体、什么纹理）敏感，对像素级的小变化不敏感，比较接近人的感受。代价是：**指标的好坏完全取决于这个网络**。它没见过的东西（比如人脸的细节、医学图像）它分辨不出来；它在意的东西（ImageNet 的类别）会被过度看重 [[8]](#ref-8)。近年也有人改用自监督模型 DINOv2（见[Vecset 篇第 5.5 节](/deep-learning/3dgen-vecset/#55-图像条件dinov2-和-clip)） 的特征 [[11]](#ref-11)。
+这些特征对语义（是什么物体、什么纹理）敏感，对像素级的小变化不敏感，比较接近人的感受。代价是：**指标的好坏完全取决于这个网络**。它没见过的东西（比如人脸的细节、医学图像）它分辨不出来；它在意的东西（ImageNet 的类别）会被过度看重 [[8]](#ref-8)。近年也有人改用自监督模型 DINOv2（见[ViT 与 CLIP 篇第 6.4 节](/deep-learning/vit-clip/#64-dinov2通用的冻结特征)）的特征 [[11]](#ref-11)。
 
 > **易错点**：不同实现里的 “Inception-v3” 权重不一样。原始 FID 用的是 TensorFlow 版的权重，PyTorch 的 `pytorch-fid` 移植了这套权重；直接用 torchvision 自带的 Inception-v3 算出的 FID 和论文里的数不能比。
 

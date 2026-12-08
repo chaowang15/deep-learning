@@ -1,6 +1,6 @@
 ---
 date: 2026-12-01 06:22:00 -0800
-updated: 2026-12-08 01:25:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [3DGS, 3D]
 keywords: >-
   3D Gaussian Splatting, 3DGS, Gaussian splatting, point-based rendering, splatting, EWA splatting, EWA volume splatting, surface splatting, anisotropic Gaussian, covariance matrix, positive semi-definite, rotation and scaling, quaternion, log scale, opacity, sigmoid, spherical harmonics, view-dependent color, projection, Jacobian, local affine approximation, 2D covariance, low-pass filter, conic, alpha blending, front-to-back compositing, early termination, tile-based rasterization, radix sort, CUDA, backward pass, transmittance, structure from motion, COLMAP, SfM initialization, random initialization, L1 loss, D-SSIM, SSIM, adaptive density control, densification, clone, split, pruning, opacity reset, view-space positional gradient, learning rate schedule, diff-gaussian-rasterization, gsplat, Mip-Splatting, 2D Gaussian Splatting, Compact 3DGS, LightGaussian, vector quantization, dynamic 3D Gaussians, 4D Gaussian Splatting, Gaussian avatars, GaussianAvatars, FLAME, SMPL, linear blend skinning, HUGS, DreamGaussian, LGM, NeRF, PyTorch.
@@ -213,7 +213,7 @@ $$
 而且 $$\Sigma R = RS^2$$，即 $$R$$ 的三列是 $$\Sigma$$ 的特征向量，特征值是 $$s_1^2, s_2^2, s_3^2$$。所以 $$s_i$$ 正是椭球沿第 $$i$$ 根主轴的标准差，$$R$$ 的第 $$i$$ 列是这根主轴的方向（[三维基础篇第 3.2 节](/deep-learning/3d-basics/#32-旋转矩阵)：“看列就知道坐标轴转到了哪里”）。只要 $$s_i > 0$$，$$\Sigma$$ 就是正定的。反过来，任何正定矩阵都可以做特征分解写成这个形式，所以表达能力没有损失。
 
 <details class="callout" markdown="1">
-<summary markdown="span">推导深挖：为什么直接优化 $$\Sigma$$ 的 6 个上三角元素会破坏半正定性，而 $$\Sigma = R S S^\top R^\top$$ 允许无约束梯度下降？</summary>
+<summary markdown="span">推导：为什么直接优化 $$\Sigma$$ 的 6 个上三角元素会破坏半正定性，而 $$\Sigma = R S S^\top R^\top$$ 允许无约束梯度下降？</summary>
 
 所有 $$3\times 3$$ 对称正定矩阵构成一个开凸锥 $$\mathbb{S}^3_{++}$$，它的边界是最小特征值 $$\lambda_{\min}(\Sigma) = 0$$（即 $$\det \Sigma = 0$$）的奇异矩阵集合。如果直接把上三角的 6 个元素当作自由参数做梯度下降 $$\Sigma^{(t+1)} = \Sigma^{(t)} - \eta \nabla_\Sigma \mathcal L$$，没有任何机制阻止一步更新跨过边界：只要某个方向的特征值变成负数 $$\lambda_k < 0$$，沿对应特征向量 $$u_k$$ 就会有 $$u_k^\top \Sigma^{-1} u_k = \lambda_k^{-1} < 0$$，导致二次型
 
@@ -286,7 +286,7 @@ $$
 为什么用球谐而不是一个小 MLP：球谐的求值只是几十次乘加，可以和光栅化一起放在 CUDA 里算；它是带限的（最高只到 3 阶），天然是一个平滑的函数，不容易过拟合个别照片（见[神经网络基础第 8.1 节](/deep-learning/nn-basics/#81-欠拟合过拟合与泛化)），这一点和 NeRF 方向编码只用 $$L = 4$$ 个频率是同一个考虑（[NeRF 篇第 5.3 节](/deep-learning/nerf/#53-l-怎样选)）。
 
 <details class="callout" markdown="1">
-<summary markdown="span">直觉深挖：为什么只用低阶球谐（$$\ell \le 3$$，每通道 16 个系数）就能表达光滑的视角相关高光？</summary>
+<summary markdown="span">直觉：为什么只用低阶球谐（$$\ell \le 3$$，每通道 16 个系数）就能表达光滑的视角相关高光？</summary>
 
 球谐函数 $$Y_{\ell m}(d)$$ 是单位球面 $$S^2$$ 上拉普拉斯算子的特征函数（$$\Delta_{S^2} Y_{\ell m} = -\ell(\ell+1)\,Y_{\ell m}$$），这与圆周上的傅里叶基 $$e^{i k \theta}$$ 完全类比：阶数 $$\ell$$ 直接衡量球面上的**角频率**。截断到最高阶 $$L$$ 时，每通道需要的基函数个数为
 
@@ -370,7 +370,7 @@ $$
 第一列说明：在中心附近沿相机 x 轴移动一个单位，图像上移动 $$f_x/z$$ 个像素，越远移动得越少（近大远小）。第三列说明：沿视线方向前后移动时，不在光轴上的点（$$x \ne 0$$）在图像上会朝中心或远离中心滑动。
 
 <details class="callout" markdown="1">
-<summary markdown="span">推导深挖：EWA Splatting 局部仿射雅可比 $$J$$ 的一阶泰勒展开，以及透视投影为何只在近轴局部保持高斯形状</summary>
+<summary markdown="span">推导：EWA Splatting 局部仿射雅可比 $$J$$ 的一阶泰勒展开，以及透视投影为何只在近轴局部保持高斯形状</summary>
 
 设高斯中心在相机坐标系下为 $$t = (x, y, z)^\top$$，高斯内部一点的偏移为 $$\Delta = (\Delta_x, \Delta_y, \Delta_z)^\top$$。对透视投影 [式 (5)](#eq-5) 的第一个分量 $$u(t + \Delta) = f_x \frac{x + \Delta_x}{z + \Delta_z} + c_x$$，当 $$\lvert \Delta_z \rvert < z$$ 时将 $$\frac{1}{1 + \Delta_z/z}$$ 按几何级数展开：
 

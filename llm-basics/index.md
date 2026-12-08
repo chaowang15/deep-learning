@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 20:31:00 -0800
-updated: 2026-12-08 01:15:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Transformer, GPT, Sampling, LLM]
 keywords: >-
   large language model, language modeling, next-token prediction, chain rule, cross-entropy, perplexity, bits per character, tokenization, BPE, byte-level BPE, UTF-8, GPT-2 regex, cl100k_base, special tokens, SentencePiece, SolidGoldMagikarp, minbpe, decoder-only Transformer, causal mask, pre-LN, weight tying, parameter count, FLOPs, 6ND, greedy decoding, beam search, temperature, top-k, top-p, nucleus sampling, scaling laws, Chinchilla, in-context learning, SFT, RLHF, reward model, PPO, DPO, n-gram.
@@ -739,7 +739,7 @@ N_{\text{opt}} \propto C^{0.5},\qquad D_{\text{opt}} \propto C^{0.5},\qquad D_{\
 $$
 
 <details class="callout" markdown="1">
-<summary markdown="span">数学推导：从 Chinchilla 损失公式 $$L(N, D) = E + A/N^\alpha + B/D^\beta$$ 推出最优配比 $$N_{\text{opt}} \propto C^a,\ D_{\text{opt}} \propto C^b$$</summary>
+<summary markdown="span">推导：从 Chinchilla 损失公式 $$L(N, D) = E + A/N^\alpha + B/D^\beta$$ 推出最优配比 $$N_{\text{opt}} \propto C^a,\ D_{\text{opt}} \propto C^b$$</summary>
 
 Chinchilla [[4]](#ref-4) 用如下参数化形式同时建模参数量 $$N$$ 和数据量 $$D$$ 对最终损失的贡献：
 

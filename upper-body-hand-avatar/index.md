@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 15:40:00 -0800
-updated: 2026-12-07 15:00:00 -0800
+updated: 2026-12-08 02:00:00 -0800
 tags: [Diffusion, Flow Matching, VAE, Control, Fine-tuning, "Video & Avatar"]
 keywords: >-
   half-body avatar, co-speech gesture generation, audio-driven hand gesture, one-to-many mapping, mean gesture collapse, EchoMimicV2, EchoMimicV3, EchoMimicV3-Flash, OmniHuman-1, CyberHost, FantasyTalking, HunyuanVideo-Avatar, Wan2.2-S2V, Wan-S2V, EMO2, GestureLSM, latent shortcut, MeanFlow, EMAGE, BEAT2, HoloGest, DIDiffGes, Democratizing Co-Speech Gesture, CSG-405, DWPose, HaMeR, MANO, SMPL-X, pose-conditioned video generation, hand region weighted loss, 8x VAE compression, hand self-occlusion, personal gesture style, speaker-specific fine-tuning, consumer 16GB GPU
@@ -375,11 +375,11 @@ CyberHost [[4]](#ref-4)（ICLR 2025）是一阶段半身生成，专门针对手
 
 1. **块因果化 + 少步蒸馏**：把 EchoMimicV3 这类 1.3B 的双向模型按 Self-Forcing（见[快速视频扩散篇第 7 节](/deep-learning/fast-video-diffusion/#7-self-forcing训练时就像推理一样)）/ DMD（见[快速视频扩散篇第 4 节](/deep-learning/fast-video-diffusion/#4-dmd分布匹配蒸馏)）因果蒸馏成 3–4 步的学生。架构篇里 AURA、FlashHead 在头像上做过，半身只多了“更大的空间分辨率”。
 2. **滚动 KV Cache 的容量**：半身 token 更多。架构篇第 4.2 节的公式里 KV 大小与每帧 token 数 $$P$$ 成正比，半身若分辨率与头像相同、只是取景更大，$$P$$ 不变，显存相同；若为了手的细节提高到 768×768，$$P$$ 约增加到 $$(768/512)^2=2.25$$ 倍，窗口里放的帧数要相应减少。
-3. **音频的“未来”问题**：手势笔画通常比对应的重音略早（语言学里的常见观察，这里没有核实具体数值），因此流式系统要给手势留一点 look-ahead，这和[口型篇第 7 节](/deep-learning/audio-driven-lipsync/#7-协同发音look-ahead-与延迟-口型权衡)讲的 look-ahead 权衡同类，但手势需要的窗口更长（估计在几百毫秒量级，需要实测）。
+3. **音频的“未来”问题**：手势笔画通常比对应的重音略早（语言学里的常见观察，这里没有核实具体数值），因此流式系统要给手势留一点 look-ahead，这和[口型篇第 8 节](/deep-learning/audio-driven-lipsync/#8-协同发音look-ahead-与延迟-口型权衡)讲的 look-ahead 权衡同类，但手势需要的窗口更长（估计在几百毫秒量级，需要实测）。
 
 ### 5.7 路线 1 的共同弱点
 
-- **一音多动被“隐式”处理**：模型靠数据规模和扩散采样来产生多样性；多数论文没有显式建模“手势模式”，并且常见的失败是运动幅度偏小（Wan-S2V 的论文指出 OmniHuman 的动作幅度很小，常接近参考图的静态姿态 [[5]](#ref-5)）。蒸馏之后这个问题更重，见[口型篇第 8.4 节](/deep-learning/audio-driven-lipsync/#84-dynamic-collapse为什么蒸馏后嘴型和动作变小)。
+- **一音多动被“隐式”处理**：模型靠数据规模和扩散采样来产生多样性；多数论文没有显式建模“手势模式”，并且常见的失败是运动幅度偏小（Wan-S2V 的论文指出 OmniHuman 的动作幅度很小，常接近参考图的静态姿态 [[5]](#ref-5)）。蒸馏之后这个问题更重，见[口型篇第 9.4 节](/deep-learning/audio-driven-lipsync/#94-dynamic-collapse为什么蒸馏后嘴型和动作变小)。
 - **个人习惯需要重训大模型**：要让生成的手势像本人，必须在视频模型上用本人的数据微调（LoRA 或全量），而视频模型同时背着脸、身体、背景、相机，学到的“手势习惯”和外观耦合在一起。
 - **8× VAE 的瓶颈无法绕开**：所有路线 1 的模型最终都在 latent 里画手。
 
@@ -418,13 +418,13 @@ EMO2 [[8]](#ref-8) 的论点很直接：音频与**全身**手势的对应弱，
 
 **3D 手部网格（HaMeR / MANO）**：HaMeR [[11]](#ref-11) 从单张图回归 MANO 的 $$\theta,\beta$$ 和相机参数，输出 778 个顶点的手网格。把网格渲染成法线图或分割图（带手背和指向信息），视频模型就能知道手背朝哪、哪根手指在前面。EMO2 用的是 MANO 手部姿态 [[8]](#ref-8)，Wan-S2V 的论文也把 EMO2 在手部指标上的优势部分归因于 MANO [[5]](#ref-5)。HaMeR 在极端手指姿态、不寻常的手形和严重遮挡时会失败 [[11]](#ref-11)，所以 3D 先验也不是万能的。
 
-**怎样注入视频模型**，有三种写法，与[口型篇第 6 节](/deep-learning/audio-driven-lipsync/#6-注入-dit三种写法与多条件-cfg)的音频注入同构：
+**怎样注入视频模型**，有三种写法，与[口型篇第 7 节](/deep-learning/audio-driven-lipsync/#7-注入-dit三种写法与多条件-cfg)的音频注入同构：
 
 1. **ControlNet 式的旁路**：再训练一个姿态编码器，输出加到主干的特征上（见 [ControlNet 篇第 4 节](/deep-learning/controlnet/#4-结构和公式)）。主干冻结，保真但多出一份前向计算。
 2. **通道拼接**：骨架图经 VAE 编成 latent，与噪声 latent 在通道上拼接，只改第一层 patch embedding。EchoMimicV3 把掩码序列这样拼接 [[2]](#ref-2)，最省算力。
 3. **加到 token 上**：姿态 latent 逐 token 相加，适合分辨率对齐的条件（见[架构篇第 5 节](/deep-learning/realtime-avatar-open-arch/#5-参考锚点与身份注入)讨论过的类似权衡）。
 
-选择上：本文设想的中小规模部署以 Wan 2.1 1.3B 系为基底，通道拼接最便宜，但需要在 Wan-Fun 这类已经带 inpainting 通道的模型上做，EchoMimicV3 已经证明了这条路。
+选择上：本文设想的中小规模部署以 Wan 2.1 1.3B 系为基底，通道拼接最便宜，但需要在 Wan-Fun 这类已经带 inpainting（见[SD 篇第 10.3 节](/deep-learning/stable-diffusion/#103-局部重绘inpainting)）通道的模型上做，EchoMimicV3 已经证明了这条路。
 
 ### 6.4 两阶段的延迟构成
 
