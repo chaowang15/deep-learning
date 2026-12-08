@@ -549,7 +549,7 @@ print(x.mean(), x.std())                 # 约 2.00、0.48：噪声被搬成了�
 
 ### 7.2 训练
 
-把式 (7) 直接写成代码。网络沿用 DDPM 篇的类别条件 Tiny U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)），只把时间输入从整数步换成 $$[0, 1]$$ 里的小数：
+把式 (7) 直接写成代码。网络沿用 DDPM 篇的类别条件 Tiny U-Net（见[神经网络基础第 4.4.2 节](/deep-learning/nn-basics/#442-u-net)），只把时间输入从整数步换成 $$[0, 1]$$ 里的小数：
 
 ```python
 import torch
@@ -713,7 +713,7 @@ print("all checks passed")
 
 ## 8. 实验：FashionMNIST
 
-网络与 DDPM 篇相同（类别条件 Tiny U-Net，`base_channels = 48`，46 万参数），用[第 7.2 节](#72-训练)的损失训练 2500 步（batch 128，Adam，峰值学习率 $$10^{-3}$$，EMA 0.999），在 4 核 CPU 上约 19 分钟。训练设置和 [DDPM 篇第 7.3 节](/deep-learning/ddpm-from-scratch/#73-结果)的实验不同（那里是 AdamW、不用 EMA、4000 步），所以下面和 DDPM 模型的比较只是定性的。下面所有采样都用 EMA（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-ema参数的滑动平均)）权重、CFG $$w = 3$$。
+网络与 DDPM 篇相同（类别条件 Tiny U-Net，`base_channels = 48`，46 万参数），用[第 7.2 节](#72-训练)的损失训练 2500 步（batch 128，Adam，峰值学习率 $$10^{-3}$$，EMA 0.999），在 4 核 CPU 上约 19 分钟。训练设置和 [DDPM 篇第 7.3 节](/deep-learning/ddpm-from-scratch/#73-结果)的实验不同（那里是 AdamW、不用 EMA、4000 步），所以下面和 DDPM 模型的比较只是定性的。下面所有采样都用 EMA（见[神经网络基础第 3.2.3 节](/deep-learning/nn-basics/#323-ema参数的滑动平均)）权重、CFG $$w = 3$$。
 
 ![Flow Matching 训练损失](/deep-learning/assets/flow-matching/fmnist_curve.png)
 
@@ -783,7 +783,7 @@ FLUX 用的是同一个函数，写法是 $$t' = e^{\mu}/(e^{\mu} + (1/t - 1))$$
 ### 9.3 其他
 
 - **主干网络。** SD3 和 FLUX 都把 U-Net 换成了 Transformer（MM-DiT，见[DiT 篇第 9 节](/deep-learning/dit/#9-后续发展)，见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)），文本 token 和图像 token 在同一个注意力里交互。Flow Matching 只决定训练目标和采样方式，和网络结构无关；本文的 Tiny U-Net 换成任意“输入 $$x_t, t$$、输出同形状速度”的网络都可以。
-- **latent 空间。** 和 [LDM](/deep-learning/latent-diffusion/) 一样，$$x_0$$ 是自编码器（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）的 latent，不是像素。SD3 的 latent 有 16 个通道（SD 1.5 是 4 个）。
+- **latent 空间。** 和 [LDM](/deep-learning/latent-diffusion/) 一样，$$x_0$$ 是自编码器（见[神经网络基础第 4.4.1 节](/deep-learning/nn-basics/#441-autoencoder)）的 latent，不是像素。SD3 的 latent 有 16 个通道（SD 1.5 是 4 个）。
 - **采样步数。** SD3 默认用 28 步 Euler；在线性路径上这就是 28 步 DDIM（[第 6.4 节](#64-线性路径上euler-一步就是-ddim-一步)）。
 - **引导蒸馏。** FLUX.1-dev 把 CFG 的 $$w$$ 当成一个输入（类似时间 $$t$$）蒸馏进网络，每步只需调用一次网络，不再需要两路；FLUX.1-schnell 进一步蒸馏到 1–4 步。
 

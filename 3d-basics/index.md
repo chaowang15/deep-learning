@@ -64,7 +64,7 @@ description: "3D geometry basics for NeRF and 3D Gaussian Splatting: coordinate 
 
 - **向量的点积和叉积**：点积 $$a \cdot b = \lVert a\rVert \lVert b\rVert \cos\theta$$，衡量两个向量的夹角（见[数学基础第 12.1 节](/deep-learning/math-foundation/#121-形状点积与余弦相似度)）；叉积 $$a \times b$$ 是一个同时垂直于 $$a$$ 和 $$b$$ 的向量，长度 $$\lVert a\rVert \lVert b\rVert \sin\theta$$，方向按右手定则（右手四指从 $$a$$ 弯向 $$b$$，拇指的方向）。
 - **矩阵乘法、转置、行列式、逆、迹与 SVD**：线性代数课程的基本内容，矩阵的迹和奇异值分解见[数学基础第 12.2 节](/deep-learning/math-foundation/#122-迹)和[第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)。本文会反复用到一条：矩阵 $$A$$ 乘向量 $$x$$，结果是 $$A$$ 的各列以 $$x$$ 的分量为系数的线性组合，$$Ax = x_1 a_1 + x_2 a_2 + x_3 a_3$$。
-- **PyTorch 的张量和批量运算**：代码里的函数都接受任意前导批量维度，例如 `(N, 3, 3)` 表示 N 个旋转矩阵。MLP 和训练循环见[神经网络基础第 3 节](/deep-learning/nn-basics/#3-mlp-与激活函数)和[第 14 节](/deep-learning/nn-basics/#14-一个完整的训练循环)。
+- **PyTorch 的张量和批量运算**：代码里的函数都接受任意前导批量维度，例如 `(N, 3, 3)` 表示 N 个旋转矩阵。MLP 和训练循环见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-mlp-与激活函数)和[第 5 章](/deep-learning/nn-basics/#5-训练循环)。
 
 ## 1. 背景
 

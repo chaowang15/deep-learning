@@ -81,7 +81,7 @@ $$
 
 也就是先抽一个标准高斯噪声 $$\epsilon$$，再缩放、平移（在 VAE 中它让梯度能穿过采样节点，在 DDPM 中它让多步加噪可以做代数合并）。本文所有“加噪”的公式都写成这种形式，代码里就是 `mu + sigma * torch.randn_like(x)`。对图像来说，每个像素独立地这样做，记作 $$\mathcal{N}(\mu, \sigma^2 I)$$，$$I$$ 是单位矩阵，表示各像素互相独立、方差相同。
 
-**② 均方误差（MSE）。** $$\lVert y - \hat y \rVert^2$$，预测值和目标逐元素相减、平方、求平均，即 `F.mse_loss(pred, target)`（见[神经网络基础第 4.3 节](/deep-learning/nn-basics/#43-bce-和回归损失)）。DDPM 的训练目标就是一个 MSE：网络预测的噪声和真实加进去的噪声之间的 MSE（[第 7 节](#7-训练)）。
+**② 均方误差（MSE）。** $$\lVert y - \hat y \rVert^2$$，预测值和目标逐元素相减、平方、求平均，即 `F.mse_loss(pred, target)`（见[神经网络基础第 2.2.3 节](/deep-learning/nn-basics/#223-bce-和回归损失)）。DDPM 的训练目标就是一个 MSE：网络预测的噪声和真实加进去的噪声之间的 MSE（[第 7 节](#7-训练)）。
 
 ## 1. 背景
 
@@ -560,9 +560,9 @@ $$
 \tag{7}
 $$
 
-这是一个“图像进、图像出”的任务，所以图像 diffusion 几乎都用 **[U-Net](/deep-learning/nn-basics/#122-u-net)**：编码器逐步下采样抓全局结构，解码器上采样恢复分辨率，skip connection 把高分辨率的细节直接送到解码器。和普通 U-Net 唯一的本质区别是：**网络必须知道当前是第几步**。同一张模糊的图，在 $$t=10$$ 时噪声很少、只需要轻微修补，在 $$t=290$$ 时几乎全是噪声。所以要把 $$t$$ 编码成向量，注入网络的每一层。
+这是一个“图像进、图像出”的任务，所以图像 diffusion 几乎都用 **[U-Net](/deep-learning/nn-basics/#442-u-net)**：编码器逐步下采样抓全局结构，解码器上采样恢复分辨率，skip connection 把高分辨率的细节直接送到解码器。和普通 U-Net 唯一的本质区别是：**网络必须知道当前是第几步**。同一张模糊的图，在 $$t=10$$ 时噪声很少、只需要轻微修补，在 $$t=290$$ 时几乎全是噪声。所以要把 $$t$$ 编码成向量，注入网络的每一层。
 
-本节由三个部件组成：时间步编码、带时间条件的残差块（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)）、一个只下采样一次的 Tiny U-Net。
+本节由三个部件组成：时间步编码、带时间条件的残差块（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-残差连接)）、一个只下采样一次的 Tiny U-Net。
 
 ### 6.2 时间步编码（sinusoidal timestep embedding）
 
@@ -658,8 +658,8 @@ class TimeResBlock(nn.Module):
 >
 > 1. **时间偏置要扩成 `[B, C, 1, 1]`。** 和前向加噪里的 `[B] → [B, 1, 1, 1]` 是同一个道理：`[B, C]` 直接加 `[B, C, H, W]` 会按最后两维对齐而报错，或在 `C == W` 时悄悄算错。
 > 2. **通道数变化时 skip 必须投影。** `in_ch != out_ch` 时 `x` 和 `h` 不能直接相加，用 1×1 卷积把 `x` 变到 `out_ch` 通道。
-> 3. **最后要不要再接 SiLU**（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)）**？** 这里写的是 $$\operatorname{SiLU}(h + \operatorname{skip}(x))$$。很多 diffusion 实现的残差块最后不再加激活，直接返回 `h + skip(x)`，让残差通路保持线性。两种都能训练，这只是一个设计选择。
-> 4. **教学版省略了归一化。** 实际的 diffusion U-Net 每个卷积前通常有 **GroupNorm**（把通道分成若干组、在单张图内部各自做均值方差归一化，不依赖 batch 大小，避免小 batch 或多时间步混合时 BatchNorm 统计量抖动，见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)），并有 dropout（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-正则化与-train--eval-模式)）。这里去掉是为了把注意力集中在“时间条件怎么注入”上，模型小、数据简单时影响不大。
+> 3. **最后要不要再接 SiLU**（见[神经网络基础第 2.1.3 节](/deep-learning/nn-basics/#213-常用激活函数)）**？** 这里写的是 $$\operatorname{SiLU}(h + \operatorname{skip}(x))$$。很多 diffusion 实现的残差块最后不再加激活，直接返回 `h + skip(x)`，让残差通路保持线性。两种都能训练，这只是一个设计选择。
+> 4. **教学版省略了归一化。** 实际的 diffusion U-Net 每个卷积前通常有 **GroupNorm**（把通道分成若干组、在单张图内部各自做均值方差归一化，不依赖 batch 大小，避免小 batch 或多时间步混合时 BatchNorm 统计量抖动，见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)），并有 dropout（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-正则化与-train--eval-模式)）。这里去掉是为了把注意力集中在“时间条件怎么注入”上，模型小、数据简单时影响不大。
 
 ### 6.4 Tiny U-Net
 
@@ -732,7 +732,7 @@ class TinyUNet(nn.Module):
 
 > **易错点**
 >
-> 1. **H、W 必须能被 2 整除。** `kernel_size=4, stride=2, padding=1` 的卷积把 28 变成 14，转置卷积（见[神经网络基础第 9.3 节](/deep-learning/nn-basics/#93-转置卷积)）再把 14 变回 28。如果输入是奇数（比如 27），下采样后再上采样回不到原尺寸，`torch.cat` 时 skip 和 `h` 的尺寸对不上。多次下采样时要求更严：28 只能下采样两次（28→14→7），第三次 7 就不能整除了。
+> 1. **H、W 必须能被 2 整除。** `kernel_size=4, stride=2, padding=1` 的卷积把 28 变成 14，转置卷积（见[神经网络基础第 4.1.3 节](/deep-learning/nn-basics/#413-转置卷积)）再把 14 变回 28。如果输入是奇数（比如 27），下采样后再上采样回不到原尺寸，`torch.cat` 时 skip 和 `h` 的尺寸对不上。多次下采样时要求更严：28 只能下采样两次（28→14→7），第三次 7 就不能整除了。
 > 2. **拼接之后通道数翻倍。** `torch.cat([h, skip], dim=1)` 得到 `2c` 通道，所以 decoder 的输入通道必须写 `2c`，不是 `c`。skip connection 用拼接而不是相加，是 U-Net 的标准做法。
 > 3. **输出层不要加激活。** 噪声 $$\epsilon$$ 是无界的高斯，用 `tanh` 或 `sigmoid` 会把输出压到有限区间，网络就无法表达较大的噪声值。最后一层就是一个普通卷积。
 > 4. **输出通道等于输入通道。** 预测的是和 $$x_t$$ 同 shape 的噪声，所以 `self.output` 的输出通道是 `in_channels`（灰度 1、RGB 3）。
@@ -877,11 +877,11 @@ def train_ddpm(model, optimizer, dataloader, sched, num_epochs, device):
 > 2. **`torch.randint(0, T, ...)` 的上界不包含 `T`。** 得到的是 `0 … T-1`，正好是所有合法下标；写成 `randint(1, T+1)` 就会越界。
 > 3. **记录 loss 用 `.item()` 或 `.detach()`。** 直接把带计算图的 `loss` 存进列表，计算图不会释放，显存（内存）会一直涨。
 > 4. **loss 下降得快、之后很平是正常的。** 预测噪声的 MSE 在大 $$t$$ 时很容易（$$x_t$$ 几乎就是噪声），在小 $$t$$ 时很难（噪声很弱，难分辨），平均下来会很快降下来，然后几乎持平（本文的运行在 1000 步时约 0.09，4000 步时约 0.077）。loss 不能直接反映生成质量，要看采样结果。
-> 5. **实际训练通常还会用 EMA**（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-ema参数的滑动平均)）**。** 采样时用模型参数的指数滑动平均（EMA）而不是最新参数，生成质量更稳定。教学版为了简单没有加。
+> 5. **实际训练通常还会用 EMA**（见[神经网络基础第 3.2.3 节](/deep-learning/nn-basics/#323-ema参数的滑动平均)）**。** 采样时用模型参数的指数滑动平均（EMA）而不是最新参数，生成质量更稳定。教学版为了简单没有加。
 
 ### 7.3 结果
 
-在 FashionMNIST 上训练：Tiny U-Net（`base_channels=48`，约 46 万参数）、$$T=300$$、batch 128、AdamW（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)）学习率 $$10^{-3}$$、4000 步，CPU 上约 25 分钟。这里训练的其实是[第 10 节](#10-条件生成与-classifier-free-guidance)的带类别条件的版本（10% 的样本丢掉类别标签），所以同一个模型既能无条件生成，也能按类别生成。
+在 FashionMNIST 上训练：Tiny U-Net（`base_channels=48`，约 46 万参数）、$$T=300$$、batch 128、AdamW（见[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)）学习率 $$10^{-3}$$、4000 步，CPU 上约 25 分钟。这里训练的其实是[第 10 节](#10-条件生成与-classifier-free-guidance)的带类别条件的版本（10% 的样本丢掉类别标签），所以同一个模型既能无条件生成，也能按类别生成。
 
 ![训练 loss](/deep-learning/assets/ddpm-from-scratch/loss.png)
 
@@ -1135,7 +1135,7 @@ $$
 \tag{16}
 $$
 
-$$E$$ 是一个可学习的 [Embedding](/deep-learning/nn-basics/#131-embedding) 表（把离散整数类别查表映射为连续稠密向量）。为了下一节的 CFG，再额外留一个“空类别” $$y = \varnothing$$（下标 $$K$$），表示“不给条件”。
+$$E$$ 是一个可学习的 [Embedding](/deep-learning/nn-basics/#451-embedding) 表（把离散整数类别查表映射为连续稠密向量）。为了下一节的 CFG，再额外留一个“空类别” $$y = \varnothing$$（下标 $$K$$），表示“不给条件”。
 
 ```python
 class ClassConditionedTinyUNet(TinyUNet):

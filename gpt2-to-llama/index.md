@@ -22,13 +22,13 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 
 # 从 GPT-2 到 Llama：现代 LLM 的五处结构改动
 
-[GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)写出了 2019 年的 GPT-2。四年后 Meta 发布的 **Llama** [[1]](#ref-1) 成了开源 LLM 的标准结构：Llama 2、Llama 3 [[2]](#ref-2)，以及 Qwen、Mistral、SmolLM 等大多数开源模型，主体都是同一套设计。它和 GPT-2 一样是 decoder-only（见[LLM 基础第 5.1 节](/deep-learning/llm-basics/#51-从编码器-解码器到只有解码器)）Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)），一样是 pre-norm、残差流（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)）、因果注意力、预测下一个 token，区别只在五个组件上：
+[GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)写出了 2019 年的 GPT-2。四年后 Meta 发布的 **Llama** [[1]](#ref-1) 成了开源 LLM 的标准结构：Llama 2、Llama 3 [[2]](#ref-2)，以及 Qwen、Mistral、SmolLM 等大多数开源模型，主体都是同一套设计。它和 GPT-2 一样是 decoder-only（见[LLM 基础第 5.1 节](/deep-learning/llm-basics/#51-从编码器-解码器到只有解码器)）Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)），一样是 pre-norm、残差流（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-残差连接)）、因果注意力、预测下一个 token，区别只在五个组件上：
 
 | 组件 | GPT-2 | Llama | 主要为了什么 |
 |---|---|---|---|
-| 归一化 | LayerNorm（[神经网络基础第 11 节](/deep-learning/nn-basics/#11-归一化)） | **RMSNorm**（[第 4 节](#4-rmsnorm)） | 更简单、更快，效果相当 |
+| 归一化 | LayerNorm（[神经网络基础第 4.3 节](/deep-learning/nn-basics/#43-归一化)） | **RMSNorm**（[第 4 节](#4-rmsnorm)） | 更简单、更快，效果相当 |
 | 位置信息 | 学出来的位置表，加在输入上 | **RoPE**（rotary position embedding，旋转位置编码，[第 5 节](#5-rope旋转位置编码)），在注意力里旋转 Q 和 K | 注意力只依赖相对位置；不受位置表长度限制 |
-| MLP | $$d \to 4d \to d$$，GELU（[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)） | **SwiGLU**（[第 6 节](#6-swiglu)），三个矩阵、带门控 | 同样参数量下效果更好 |
+| MLP | $$d \to 4d \to d$$，GELU（[神经网络基础第 2.1.3 节](/deep-learning/nn-basics/#213-常用激活函数)） | **SwiGLU**（[第 6 节](#6-swiglu)），三个矩阵、带门控 | 同样参数量下效果更好 |
 | 注意力的 K、V | 每个头各一份 | **GQA**（grouped-query attention，分组查询注意力，[第 7 节](#7-kv-cache-和-gqa)），几个头共用一份 | 生成时 KV Cache 小几倍 |
 | 偏置 | 线性层和 LayerNorm 都有 | **全部去掉** | 训练更稳定，参数更少 |
 
@@ -64,7 +64,7 @@ description: "From GPT-2 to Llama: RMSNorm, rotary position embedding (RoPE), Sw
 
 - **GPT-2 的完整实现**：因果自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）、MLP、pre-LN block、残差流、权重共享、训练和生成。见 [GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)，本文的代码直接在它上面修改。
 - **LLM 的基本概念**：下一个 token 预测、解码、参数量和计算量的估算。见 [LLM 基础](/deep-learning/llm-basics/)。
-- **LayerNorm、GELU 等激活函数**：见 [神经网络基础](/deep-learning/nn-basics/)第 [11](/deep-learning/nn-basics/#11-归一化) 节；那里也简单提到了 RMSNorm 和 GEGLU。
+- **LayerNorm、GELU 等激活函数**：见 [神经网络基础](/deep-learning/nn-basics/)第 [11](/deep-learning/nn-basics/#43-归一化) 节；那里也简单提到了 RMSNorm 和 GEGLU。
 - **二维旋转矩阵**：把平面上的向量逆时针转 $$\theta$$ 角，是乘以 $$\begin{pmatrix}\cos\theta & -\sin\theta\\ \sin\theta & \cos\theta\end{pmatrix}$$。旋转不改变向量长度，两个向量各转一个角度后，内积只取决于转角之差。RoPE 就建立在这一点上。
 
 ## 1. 背景
@@ -113,7 +113,7 @@ SmolLM2-135M 是 Hugging Face 训练的一个 Llama 结构小模型，大小和 
 
 ## 3. 整体结构
 
-Llama 的前向和 GPT-2 一样分四步：查 embedding，过 $$L$$ 个 block，最后一个归一化，乘以输出矩阵得到 logits（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）。一个 block 内部：
+Llama 的前向和 GPT-2 一样分四步：查 embedding，过 $$L$$ 个 block，最后一个归一化，乘以输出矩阵得到 logits（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）。一个 block 内部：
 
 <span id="eq-1"></span>
 
@@ -202,11 +202,11 @@ batch $$B = 1$$、序列长度 $$T = 8$$：
 
 ## 4. RMSNorm
 
-**为什么要归一化。** 残差流是逐层累加的，不同 token、不同层的向量大小可能差很多。子层（注意力、MLP）如果直接吃这样的输入，有的位置分数过大、softmax 饱和，有的位置信号太弱，训练不稳定。pre-LN 结构在每个子层的入口先把向量“标准化”到固定的尺度，子层看到的输入大小总是差不多，学习率也就更好设（归一化的一般讨论见[神经网络基础第 11 节](/deep-learning/nn-basics/#11-归一化)）。
+**为什么要归一化。** 残差流是逐层累加的，不同 token、不同层的向量大小可能差很多。子层（注意力、MLP）如果直接吃这样的输入，有的位置分数过大、softmax 饱和，有的位置信号太弱，训练不稳定。pre-LN 结构在每个子层的入口先把向量“标准化”到固定的尺度，子层看到的输入大小总是差不多，学习率也就更好设（归一化的一般讨论见[神经网络基础第 4.3 节](/deep-learning/nn-basics/#43-归一化)）。
 
 **LayerNorm 做了什么。** 对每个 token 的 $$d$$ 维向量 $$x$$，先减去均值，再除以标准差，最后乘以可学习的缩放 $$g$$、加上偏置 $$b$$：$$\mathrm{LN}(x) = g \odot \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} + b$$。
 
-[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)的归一化对比表里已经列出了 RMSNorm，这里展开讲。
+[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)的归一化对比表里已经列出了 RMSNorm，这里展开讲。
 
 **RMSNorm 的改动。** Zhang 和 Sennrich [[5]](#ref-5) 认为 LayerNorm 起作用主要靠“缩放不变性”：把输入整体乘以 10，均值和标准差也都乘以 10，除完之后输出不变，所以上一层输出的大小怎么漂移都不影响下一层。减均值带来的是“平移不变性”（输入整体加一个常数，输出不变），他们的实验表明这一项不是必须的。于是去掉减均值和偏置，只除以均方根：
 
@@ -457,7 +457,7 @@ $$
 
 ## 6. SwiGLU
 
-[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)介绍过 GLU 门控和 SiLU 激活，Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）用的 GEGLU 也是同一类结构；这里讲 Llama 用的 SwiGLU。
+[神经网络基础第 2.1.3 节](/deep-learning/nn-basics/#213-常用激活函数)介绍过 GLU 门控和 SiLU 激活，Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）用的 GEGLU 也是同一类结构；这里讲 Llama 用的 SwiGLU。
 
 **GLU 的想法。** 普通 MLP 是 $$W_2\,\sigma(W_1 x)$$。门控线性单元（GLU）多一个矩阵，用它的输出经过激活函数当作“门”，逐元素地乘到另一路线性输出上，决定每一维放多少过去。Shazeer [[5]](#ref-5) 比较了多种激活函数的 GLU，发现用 Swish（也叫 SiLU，$$\mathrm{silu}(z) = z\,\sigma(z)$$，其中 $$\sigma(z) = 1/(1+e^{-z})$$ 是 sigmoid）的版本效果最好，称为 SwiGLU。SiLU 的形状和 GELU 很像：$$z$$ 很大时约等于 $$z$$，$$z$$ 很负时趋于 0，在 0 附近平滑过渡，负半轴有一个小小的下凹（最小值约 $$-0.28$$），不像 ReLU 那样在 0 处折断。公式是：
 
@@ -686,7 +686,7 @@ $$
 - **输出层是否和 embedding 共享。** Llama 的 7B 及以上不共享（词表 128K 时，共享能省的参数只占总量的 6%，不共享更灵活）；SmolLM2 这类小模型仍然共享（见 [GPT-2 篇第 6.1 节](/deep-learning/gpt2-from-scratch/#61-embedding权重共享和前向)），因为 embedding 占小模型参数的比例很大（SmolLM2-135M 里约 21%）。
 - **词表变大。** Llama 1/2 用 32000 的 SentencePiece BPE（Google 的分词库，直接在原始文本上训练 BPE，不需要先按空格切词，见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-bpe-的训练)），Llama 3 换成 128256 的 tiktoken 式 BPE（tiktoken 见 [GPT-2 篇第 8.2 节](/deep-learning/gpt2-from-scratch/#82-分词用-gpt-2-自己的分词器)，两种分词器的差异对比见[LLM 基础第 4.5 节](/deep-learning/llm-basics/#45-特殊-token模型词表扩展与-sentencepiece-的差异)），同样的文本 token 数更少，多语言更好。
 - **上下文变长**：2048（Llama 1）、4096（Llama 2）、8192（Llama 3）、128K（Llama 3.1）。
-- **训练配方基本不变**：AdamW（[神经网络基础第 7 节](/deep-learning/nn-basics/#7-优化器与学习率)）$$(0.9, 0.95)$$、权重衰减 0.1、预热加余弦、梯度裁剪 1.0，和 [GPT-2 篇第 9.1 节](/deep-learning/gpt2-from-scratch/#91-训练配方)相同。
+- **训练配方基本不变**：AdamW（[神经网络基础第 3.2 节](/deep-learning/nn-basics/#32-优化器与学习率)）$$(0.9, 0.95)$$、权重衰减 0.1、预热加余弦、梯度裁剪 1.0，和 [GPT-2 篇第 9.1 节](/deep-learning/gpt2-from-scratch/#91-训练配方)相同。
 
 ### 8.2 模型主体
 

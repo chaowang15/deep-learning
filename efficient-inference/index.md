@@ -72,7 +72,7 @@ description: "How trained large models are served efficiently: prefill and decod
 - **自注意力**（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）**和因果掩码**：每个 token 只能看到自己和前面的 token（见 [LLM 基础第 5.2 节](/deep-learning/llm-basics/#52-因果掩码)）。
 - **KV Cache 的实现**：prefill 和 decode、缓存怎样追加、掩码和 RoPE 位置怎样对齐，见[从 GPT-2 到 Llama 第 7 节](/deep-learning/gpt2-to-llama/#7-kv-cache-和-gqa)。本文只讲它在推理服务里的代价和管理。
 - **显存账本和硬件带宽**：见[大规模训练第 3.1 节](/deep-learning/large-scale-training/#31-显存账本)和[第 4.3 节](/deep-learning/large-scale-training/#43-硬件和带宽)。本文会用到 A100 的两个数字：bf16 算力约 312 TFLOPS，显存（HBM）带宽约 2 TB/s。
-- **softmax 的数值稳定写法**：$$\mathrm{softmax}(x)_i = e^{x_i - \max x} / \sum_j e^{x_j - \max x}$$（softmax 见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）。FlashAttention 的在线 softmax 就是在这个写法上做的。
+- **softmax 的数值稳定写法**：$$\mathrm{softmax}(x)_i = e^{x_i - \max x} / \sum_j e^{x_j - \max x}$$（softmax 见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）。FlashAttention 的在线 softmax 就是在这个写法上做的。
 
 ## 1. 背景
 
@@ -538,7 +538,7 @@ print(((y2 - x @ W2.T).norm() / (x @ W2.T).norm()).item())   # 0.56：误差变�
 
 - **激活值的离群特征**：LLM.int8() [[9]](#ref-9) 发现，模型规模超过约 67 亿参数后，激活值中会出现少数几个数值特别大的维度，直接把激活值量化到 int8 效果会明显变差。它的做法是把这些离群维度单独用 fp16 计算，其余用 int8。
 - **GPTQ** [[5]](#ref-5)：逐层量化，每量化一列权重，就用二阶信息（基于这一层输入的 Hessian 近似）调整还没量化的列，补偿量化误差。可以把 1750 亿参数的模型量化到 3–4 位，单张 GPU 几个小时完成。
-- **AWQ** [[6]](#ref-6)：观察到只有约 1% 的权重通道（对应激活值较大的输入通道）对效果影响最大。量化前把这些通道乘以一个大于 1 的系数（同时把对应的激活值除以同样的系数，乘积不变），让它们的相对量化误差变小。不需要反向传播（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)），泛化性好。
+- **AWQ** [[6]](#ref-6)：观察到只有约 1% 的权重通道（对应激活值较大的输入通道）对效果影响最大。量化前把这些通道乘以一个大于 1 的系数（同时把对应的激活值除以同样的系数，乘积不变），让它们的相对量化误差变小。不需要反向传播（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)），泛化性好。
 - **FP8**：H100 支持 FP8 矩阵乘法，权重和激活值都可以用 8 位浮点，训练和推理都能用，比 int8 更容易保持精度。
 - **KV Cache 量化**：把缓存的 K、V 也量化到 8 位或 4 位，直接减少长上下文时的显存和读取量。
 - **量化与微调结合（QLoRA）**：4 位权重量化不只用于推理——把冻结的底模以 4-bit NormalFloat（NF4）加双重量化存进显存、前向按块反量化回 bf16，再只训练 16 位的低秩适配器，就能在单卡上微调超大模型（公式与机制见[LoRA 篇第 11 节](/deep-learning/lora/#11-常见变体)）。

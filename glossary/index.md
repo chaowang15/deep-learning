@@ -41,38 +41,38 @@ description: "Site-wide glossary: every term used across the blog with a one-lin
 
 | 术语 | 英文 | 是什么 | 详细讲解 |
 |---|---|---|---|
-| **GELU** | Gaussian Error Linear Unit | ReLU 的平滑版本，Transformer 里最常用的激活函数。 | [神经网络基础 · 3.3 常用激活函数](/deep-learning/nn-basics/#33-常用激活函数) |
-| **SiLU** | Sigmoid Linear Unit (Swish) | z·sigmoid(z)，平滑的激活函数，扩散模型的 U-Net 和 Llama 的 MLP 都用它。 | [神经网络基础 · 3.3 常用激活函数](/deep-learning/nn-basics/#33-常用激活函数) |
-| **GEGLU** | GELU-gated linear unit | 用 GELU 做门的门控 MLP，Stable Diffusion 的前馈层用它。 | [Stable Diffusion 拆解 · 7.3 前馈网络（GEGLU）和 BasicTransformerBlock](/deep-learning/stable-diffusion/#73-前馈网络geglu和-basictransformerblock)<br>另见 [神经网络基础 · 3.3 常用激活函数](/deep-learning/nn-basics/#33-常用激活函数) |
-| **SwiGLU** | Swish-gated linear unit | 用 SiLU 做门的门控 MLP，Llama 等现代 LLM 的标准 MLP。 | [从 GPT-2 到 Llama · 6. SwiGLU](/deep-learning/gpt2-to-llama/#6-swiglu)<br>另见 [神经网络基础 · 3.3 常用激活函数](/deep-learning/nn-basics/#33-常用激活函数) |
-| **softmax** |  | 把一组实数变成和为 1 的概率。 | [神经网络基础 · 4.1 logits 与 softmax](/deep-learning/nn-basics/#41-logits-与-softmax) |
-| **logits** |  | softmax 之前的原始分数。 | [神经网络基础 · 4.1 logits 与 softmax](/deep-learning/nn-basics/#41-logits-与-softmax) |
-| **autograd** | automatic differentiation | 按链式法则自动计算梯度。 | [神经网络基础 · 5. 反向传播与 autograd](/deep-learning/nn-basics/#5-反向传播与-autograd)<br>另见 [GPT-2 手写反向传播 · 1. 背景](/deep-learning/gpt2-backprop/#1-背景) |
-| **梯度检查** | gradient check | 用有限差分或另一套实现核对手写梯度是否正确。 | [神经网络基础 · 5.1 计算图和链式法则](/deep-learning/nn-basics/#51-计算图和链式法则)<br>另见 [GPT-2 手写反向传播 · 9. 拼成整个 GPT，和 autograd 对照](/deep-learning/gpt2-backprop/#9-拼成整个-gpt和-autograd-对照) |
+| **GELU** | Gaussian Error Linear Unit | ReLU 的平滑版本，Transformer 里最常用的激活函数。 | [神经网络基础 · 3.3 常用激活函数](/deep-learning/nn-basics/#213-常用激活函数) |
+| **SiLU** | Sigmoid Linear Unit (Swish) | z·sigmoid(z)，平滑的激活函数，扩散模型的 U-Net 和 Llama 的 MLP 都用它。 | [神经网络基础 · 3.3 常用激活函数](/deep-learning/nn-basics/#213-常用激活函数) |
+| **GEGLU** | GELU-gated linear unit | 用 GELU 做门的门控 MLP，Stable Diffusion 的前馈层用它。 | [Stable Diffusion 拆解 · 7.3 前馈网络（GEGLU）和 BasicTransformerBlock](/deep-learning/stable-diffusion/#73-前馈网络geglu和-basictransformerblock)<br>另见 [神经网络基础 · 3.3 常用激活函数](/deep-learning/nn-basics/#213-常用激活函数) |
+| **SwiGLU** | Swish-gated linear unit | 用 SiLU 做门的门控 MLP，Llama 等现代 LLM 的标准 MLP。 | [从 GPT-2 到 Llama · 6. SwiGLU](/deep-learning/gpt2-to-llama/#6-swiglu)<br>另见 [神经网络基础 · 3.3 常用激活函数](/deep-learning/nn-basics/#213-常用激活函数) |
+| **softmax** |  | 把一组实数变成和为 1 的概率。 | [神经网络基础 · 4.1 logits 与 softmax](/deep-learning/nn-basics/#221-logits-与-softmax) |
+| **logits** |  | softmax 之前的原始分数。 | [神经网络基础 · 4.1 logits 与 softmax](/deep-learning/nn-basics/#221-logits-与-softmax) |
+| **autograd** | automatic differentiation | 按链式法则自动计算梯度。 | [神经网络基础 · 5. 反向传播与 autograd](/deep-learning/nn-basics/#23-反向传播与-autograd)<br>另见 [GPT-2 手写反向传播 · 1. 背景](/deep-learning/gpt2-backprop/#1-背景) |
+| **梯度检查** | gradient check | 用有限差分或另一套实现核对手写梯度是否正确。 | [神经网络基础 · 5.1 计算图和链式法则](/deep-learning/nn-basics/#231-计算图和链式法则)<br>另见 [GPT-2 手写反向传播 · 9. 拼成整个 GPT，和 autograd 对照](/deep-learning/gpt2-backprop/#9-拼成整个-gpt和-autograd-对照) |
 | **向量-雅可比积** | vector-Jacobian product | 上游梯度乘以雅可比矩阵；反向传播每一层只算这个乘积，不构造雅可比本身。 | [GPT-2 手写反向传播 · 3. 每一层的接口：前向存缓存，反向收梯度](/deep-learning/gpt2-backprop/#3-每一层的接口前向存缓存反向收梯度) |
-| **零初始化** | zero initialization | 把新加模块的最后一层初始化为 0，让它一开始什么都不做。 | [神经网络基础 · 6.2 零初始化：让新模块从“什么都不做”开始](/deep-learning/nn-basics/#62-零初始化让新模块从什么都不做开始)<br>另见 [ControlNet · 4.3 为什么要零初始化](/deep-learning/controlnet/#43-为什么要零初始化)；[DiT · 5.4 adaLN-Zero：每个 block 从恒等映射开始](/deep-learning/dit/#54-adaln-zero每个-block-从恒等映射开始) |
-| **交叉熵** | cross-entropy | 真实类别的负对数概率，分类和语言模型的标准损失。 | [神经网络基础 · 4.2 交叉熵与 one-hot](/deep-learning/nn-basics/#42-交叉熵与-one-hot) |
-| **梯度消失** | vanishing gradients | 梯度在深层网络里逐层连乘后变得极小，前面的层几乎学不动；反过来变得极大叫梯度爆炸。 | [神经网络基础 · 5.3 梯度消失与爆炸](/deep-learning/nn-basics/#53-梯度消失与爆炸) |
-| **Kaiming 初始化** | Kaiming (He) initialization | 按输入维度设定权重方差，让每层输出的方差保持不变。 | [神经网络基础 · 6.1 为什么方差很重要](/deep-learning/nn-basics/#61-为什么方差很重要) |
-| **AdamW** | Adam with decoupled weight decay | 带解耦权重衰减的 Adam 优化器，现在训练大模型的默认选择。 | [神经网络基础 · 7.1 从 SGD 到 AdamW](/deep-learning/nn-basics/#71-从-sgd-到-adamw) |
-| **warmup** | learning-rate warmup | 训练开始时让学习率从很小线性增大，避免初期不稳定。 | [神经网络基础 · 7.2 学习率调度](/deep-learning/nn-basics/#72-学习率调度) |
-| **余弦调度** | cosine schedule | 学习率按余弦曲线从峰值平滑降到最小值。 | [神经网络基础 · 7.2 学习率调度](/deep-learning/nn-basics/#72-学习率调度) |
-| **EMA** | exponential moving average | 参数的指数滑动平均，扩散模型用 EMA 权重采样。 | [神经网络基础 · 7.3 EMA：参数的滑动平均](/deep-learning/nn-basics/#73-ema参数的滑动平均) |
-| **过拟合** | overfitting | 训练误差很低、在新数据上误差明显更高：模型记住了训练数据的噪声。 | [神经网络基础 · 8.1 欠拟合、过拟合与泛化](/deep-learning/nn-basics/#81-欠拟合过拟合与泛化) |
-| **正则化** | regularization | 防止过拟合的各种方法（L2 / L1 惩罚、dropout、数据增强等），不是归一化。 | [神经网络基础 · 8.2 正则化：L2 与 L1](/deep-learning/nn-basics/#82-正则化l2-与-l1) |
-| **dropout** |  | 训练时随机把一部分激活置零的正则化方法。 | [神经网络基础 · 8.3 Dropout](/deep-learning/nn-basics/#83-dropout) |
-| **感受野** | receptive field | 输出的一个位置能看到的输入区域大小。 | [神经网络基础 · 9.2 下采样与感受野](/deep-learning/nn-basics/#92-下采样与感受野) |
-| **转置卷积** | transposed convolution | 把特征图放大的可学习上采样层。 | [神经网络基础 · 9.3 转置卷积](/deep-learning/nn-basics/#93-转置卷积) |
-| **残差连接** | residual connection | 输出等于输入加上一个分支，让深层网络容易训练。 | [神经网络基础 · 10. 残差连接](/deep-learning/nn-basics/#10-残差连接) |
-| **BatchNorm** | batch normalization | 在 batch 维上做归一化。 | [神经网络基础 · 11.1 四种归一化](/deep-learning/nn-basics/#111-四种归一化) |
-| **LayerNorm** | layer normalization | 对每个样本的特征维减均值、除以标准差，Transformer 的标准归一化。 | [神经网络基础 · 11.1 四种归一化](/deep-learning/nn-basics/#111-四种归一化) |
-| **GroupNorm** | group normalization | 把通道分组后在组内归一化，U-Net 常用。 | [神经网络基础 · 11.1 四种归一化](/deep-learning/nn-basics/#111-四种归一化) |
-| **RMSNorm** | root mean square normalization | LayerNorm 去掉减均值和偏置，只除以均方根。 | [从 GPT-2 到 Llama · 4. RMSNorm](/deep-learning/gpt2-to-llama/#4-rmsnorm)<br>另见 [神经网络基础 · 11.1 四种归一化](/deep-learning/nn-basics/#111-四种归一化) |
-| **adaLN** | adaptive layer normalization | 用条件（时间步、类别）预测归一化后的缩放和平移。 | [DiT · 5.3 adaLN：让条件控制每一层的归一化](/deep-learning/dit/#53-adaln让条件控制每一层的归一化)<br>另见 [神经网络基础 · 11.2 条件归一化](/deep-learning/nn-basics/#112-条件归一化) |
-| **自编码器** | autoencoder | 把输入压缩成低维编码再重建的网络。 | [神经网络基础 · 12.1 AutoEncoder](/deep-learning/nn-basics/#121-autoencoder) |
-| **U-Net** |  | 带跳跃连接的编码器-解码器卷积网络，扩散模型的经典去噪网络。 | [神经网络基础 · 12.2 U-Net](/deep-learning/nn-basics/#122-u-net)<br>另见 [DDPM 从零实现 · 6. 噪声预测网络](/deep-learning/ddpm-from-scratch/#6-噪声预测网络)；[Stable Diffusion 拆解 · 6. U-Net：带时间和文本条件的去噪网络](/deep-learning/stable-diffusion/#6-u-net带时间和文本条件的去噪网络) |
-| **Embedding** | embedding layer | 把离散的 id 映射成可学习的向量。 | [神经网络基础 · 13.1 Embedding](/deep-learning/nn-basics/#131-embedding) |
-| **RNN** | recurrent neural network | 按时间步循环处理序列的网络。 | [神经网络基础 · 13.2 RNN](/deep-learning/nn-basics/#132-rnn)<br>另见 [Transformer · 1.2 以 RNN 为代表的 seq2seq 模型原理](/deep-learning/transformer-study/#12-以-rnn-为代表的-seq2seq-模型原理) |
+| **零初始化** | zero initialization | 把新加模块的最后一层初始化为 0，让它一开始什么都不做。 | [神经网络基础 · 6.2 零初始化：让新模块从“什么都不做”开始](/deep-learning/nn-basics/#312-零初始化让新模块从什么都不做开始)<br>另见 [ControlNet · 4.3 为什么要零初始化](/deep-learning/controlnet/#43-为什么要零初始化)；[DiT · 5.4 adaLN-Zero：每个 block 从恒等映射开始](/deep-learning/dit/#54-adaln-zero每个-block-从恒等映射开始) |
+| **交叉熵** | cross-entropy | 真实类别的负对数概率，分类和语言模型的标准损失。 | [神经网络基础 · 4.2 交叉熵与 one-hot](/deep-learning/nn-basics/#222-交叉熵与-one-hot) |
+| **梯度消失** | vanishing gradients | 梯度在深层网络里逐层连乘后变得极小，前面的层几乎学不动；反过来变得极大叫梯度爆炸。 | [神经网络基础 · 5.3 梯度消失与爆炸](/deep-learning/nn-basics/#233-梯度消失与爆炸) |
+| **Kaiming 初始化** | Kaiming (He) initialization | 按输入维度设定权重方差，让每层输出的方差保持不变。 | [神经网络基础 · 6.1 为什么方差很重要](/deep-learning/nn-basics/#311-为什么方差很重要) |
+| **AdamW** | Adam with decoupled weight decay | 带解耦权重衰减的 Adam 优化器，现在训练大模型的默认选择。 | [神经网络基础 · 7.1 从 SGD 到 AdamW](/deep-learning/nn-basics/#321-从-sgd-到-adamw) |
+| **warmup** | learning-rate warmup | 训练开始时让学习率从很小线性增大，避免初期不稳定。 | [神经网络基础 · 7.2 学习率调度](/deep-learning/nn-basics/#322-学习率调度) |
+| **余弦调度** | cosine schedule | 学习率按余弦曲线从峰值平滑降到最小值。 | [神经网络基础 · 7.2 学习率调度](/deep-learning/nn-basics/#322-学习率调度) |
+| **EMA** | exponential moving average | 参数的指数滑动平均，扩散模型用 EMA 权重采样。 | [神经网络基础 · 7.3 EMA：参数的滑动平均](/deep-learning/nn-basics/#323-ema参数的滑动平均) |
+| **过拟合** | overfitting | 训练误差很低、在新数据上误差明显更高：模型记住了训练数据的噪声。 | [神经网络基础 · 8.1 欠拟合、过拟合与泛化](/deep-learning/nn-basics/#331-欠拟合过拟合与泛化) |
+| **正则化** | regularization | 防止过拟合的各种方法（L2 / L1 惩罚、dropout、数据增强等），不是归一化。 | [神经网络基础 · 8.2 正则化：L2 与 L1](/deep-learning/nn-basics/#332-正则化l2-与-l1) |
+| **dropout** |  | 训练时随机把一部分激活置零的正则化方法。 | [神经网络基础 · 8.3 Dropout](/deep-learning/nn-basics/#333-dropout) |
+| **感受野** | receptive field | 输出的一个位置能看到的输入区域大小。 | [神经网络基础 · 9.2 下采样与感受野](/deep-learning/nn-basics/#412-下采样与感受野) |
+| **转置卷积** | transposed convolution | 把特征图放大的可学习上采样层。 | [神经网络基础 · 9.3 转置卷积](/deep-learning/nn-basics/#413-转置卷积) |
+| **残差连接** | residual connection | 输出等于输入加上一个分支，让深层网络容易训练。 | [神经网络基础 · 10. 残差连接](/deep-learning/nn-basics/#42-残差连接) |
+| **BatchNorm** | batch normalization | 在 batch 维上做归一化。 | [神经网络基础 · 11.1 四种归一化](/deep-learning/nn-basics/#431-四种归一化) |
+| **LayerNorm** | layer normalization | 对每个样本的特征维减均值、除以标准差，Transformer 的标准归一化。 | [神经网络基础 · 11.1 四种归一化](/deep-learning/nn-basics/#431-四种归一化) |
+| **GroupNorm** | group normalization | 把通道分组后在组内归一化，U-Net 常用。 | [神经网络基础 · 11.1 四种归一化](/deep-learning/nn-basics/#431-四种归一化) |
+| **RMSNorm** | root mean square normalization | LayerNorm 去掉减均值和偏置，只除以均方根。 | [从 GPT-2 到 Llama · 4. RMSNorm](/deep-learning/gpt2-to-llama/#4-rmsnorm)<br>另见 [神经网络基础 · 11.1 四种归一化](/deep-learning/nn-basics/#431-四种归一化) |
+| **adaLN** | adaptive layer normalization | 用条件（时间步、类别）预测归一化后的缩放和平移。 | [DiT · 5.3 adaLN：让条件控制每一层的归一化](/deep-learning/dit/#53-adaln让条件控制每一层的归一化)<br>另见 [神经网络基础 · 11.2 条件归一化](/deep-learning/nn-basics/#432-条件归一化) |
+| **自编码器** | autoencoder | 把输入压缩成低维编码再重建的网络。 | [神经网络基础 · 12.1 AutoEncoder](/deep-learning/nn-basics/#441-autoencoder) |
+| **U-Net** |  | 带跳跃连接的编码器-解码器卷积网络，扩散模型的经典去噪网络。 | [神经网络基础 · 12.2 U-Net](/deep-learning/nn-basics/#442-u-net)<br>另见 [DDPM 从零实现 · 6. 噪声预测网络](/deep-learning/ddpm-from-scratch/#6-噪声预测网络)；[Stable Diffusion 拆解 · 6. U-Net：带时间和文本条件的去噪网络](/deep-learning/stable-diffusion/#6-u-net带时间和文本条件的去噪网络) |
+| **Embedding** | embedding layer | 把离散的 id 映射成可学习的向量。 | [神经网络基础 · 13.1 Embedding](/deep-learning/nn-basics/#451-embedding) |
+| **RNN** | recurrent neural network | 按时间步循环处理序列的网络。 | [神经网络基础 · 13.2 RNN](/deep-learning/nn-basics/#452-rnn)<br>另见 [Transformer · 1.2 以 RNN 为代表的 seq2seq 模型原理](/deep-learning/transformer-study/#12-以-rnn-为代表的-seq2seq-模型原理) |
 
 ## 生成模型
 

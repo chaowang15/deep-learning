@@ -58,10 +58,10 @@ DiT（Diffusion Transformer，Peebles 和 Xie，2023）[[1]](#ref-1) 把 U-Net �
 
 下面列出读本文需要的前置知识。
 
-- **Transformer**：self-attention、多头注意力、LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）、残差（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)）和前馈网络。见 [Transformer](/deep-learning/transformer-study/)。DiT 只用到 encoder 部分（没有 causal mask，也没有 decoder）。
+- **Transformer**：self-attention、多头注意力、LayerNorm（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）、残差（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-残差连接)）和前馈网络。见 [Transformer](/deep-learning/transformer-study/)。DiT 只用到 encoder 部分（没有 causal mask，也没有 decoder）。
 - **ViT 与 Patch Embedding**：把图像切成 $$p \times p$$ 小块并线性投影为 token 序列的做法来自 ViT，见 [ViT 与 CLIP 篇第 3.2 节](/deep-learning/vit-clip/#32-patch-embedding)。
 - **U-Net 主干**：时间嵌入、ResBlock、下采样/上采样、skip connection、cross-attention。见 [Stable Diffusion 拆解第 6 节](/deep-learning/stable-diffusion/#6-u-net带时间和文本条件的去噪网络)、[第 7 节](/deep-learning/stable-diffusion/#7-精确的-sd-15-u-net逐模块实现)和 [DDPM 第 6 节](/deep-learning/ddpm-from-scratch/#6-噪声预测网络)。
-- **latent 空间**：自编码器（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）把 $$256 \times 256 \times 3$$ 的图像压成 $$32 \times 32 \times 4$$ 的 latent，扩散在 latent 里进行。见 [LDM](/deep-learning/latent-diffusion/)。
+- **latent 空间**：自编码器（见[神经网络基础第 4.4.1 节](/deep-learning/nn-basics/#441-autoencoder)）把 $$256 \times 256 \times 3$$ 的图像压成 $$32 \times 32 \times 4$$ 的 latent，扩散在 latent 里进行。见 [LDM](/deep-learning/latent-diffusion/)。
 - **训练目标与 CFG**：DiT 论文用 DDPM（预测噪声 $$\epsilon$$，外加学习方差）并配合 classifier-free guidance（见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)），本文的实验用 [Flow Matching](/deep-learning/flow-matching/)（预测速度 $$\epsilon - z_0$$）。主干网络和训练目标是两件独立的事，[第 7 节](#7-训练和采样)会说明换目标时网络只需改输出通道数。
 
 ## 1. 背景
@@ -98,7 +98,7 @@ U-Net 并不是一个“差”的结构，它适合图像有明确的原因：
 
 1. **设计空间大，全靠经验。** 每一级的通道数、每级几个残差块、哪几级加注意力、注意力头数、条件怎样注入，都是需要调的超参数。ADM 论文的大部分篇幅就是在做这些消融；SDXL 又重新调了一遍。模型规模变化后，原来的最优配置不一定还是最优。
 2. **没有清楚的缩放规律。** 想用 10 倍的算力训练一个更好的模型时，U-Net 没有一个“往哪个方向加”的明确答案：加通道、加层数、还是在更高分辨率加注意力，效果都不一样，也很难预测。
-3. **全局交互有限。** 卷积的感受野（见[神经网络基础第 9.2 节](/deep-learning/nn-basics/#92-下采样与感受野)）是局部的；自注意力的代价随位置数平方增长，所以 U-Net 只在低分辨率层加注意力，高分辨率层的像素之间不能直接交换信息，全局一致性要靠一次次下采样间接获得。
+3. **全局交互有限。** 卷积的感受野（见[神经网络基础第 4.1.2 节](/deep-learning/nn-basics/#412-下采样与感受野)）是局部的；自注意力的代价随位置数平方增长，所以 U-Net 只在低分辨率层加注意力，高分辨率层的像素之间不能直接交换信息，全局一致性要靠一次次下采样间接获得。
 4. **难以和其他模态统一。** 文本、音频、视频帧都是序列。U-Net 只能通过 cross-attention 单向地“读”文本；做视频时要在空间卷积之外另加时间卷积和时间注意力层，结构越来越复杂。
 5. **工程生态是分开的。** 2020 年以后，大规模训练的基础设施（FlashAttention、张量并行和序列并行、混合精度、各种推理优化）几乎都是围绕 Transformer 发展的。U-Net 的卷积和多分辨率结构很难直接用上这些工具。
 
@@ -447,7 +447,7 @@ class LabelEmbedder(nn.Module):
 
 ### 5.3 adaLN：让条件控制每一层的归一化
 
-普通 LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）对每个 token 的 $$D$$ 维向量做标准化，再乘一个可学习的缩放、加一个可学习的平移，这两个参数对所有输入都一样。**adaLN**（adaptive LayerNorm，属于条件归一化，见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-条件归一化)）把它们换成由条件回归出来的值：
+普通 LayerNorm（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）对每个 token 的 $$D$$ 维向量做标准化，再乘一个可学习的缩放、加一个可学习的平移，这两个参数对所有输入都一样。**adaLN**（adaptive LayerNorm，属于条件归一化，见[神经网络基础第 4.3.2 节](/deep-learning/nn-basics/#432-条件归一化)）把它们换成由条件回归出来的值：
 
 <span id="eq-3"></span>
 
@@ -487,7 +487,7 @@ $$
 
 为什么这样好？
 
-- **深层网络更容易训练。** 残差网络在初始时如果每个分支都输出 0，信号和梯度都能无损地穿过所有层，训练初期不会因为几十层随机变换的叠加而不稳定。这和 ResNet 训练中把每个残差块最后一个 BN 的缩放初始化为 0（zero-γ，见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-零初始化让新模块从什么都不做开始)）、以及 [ControlNet 第 4.3 节](/deep-learning/controlnet/#43-为什么要零初始化)的零卷积是同一个思路。
+- **深层网络更容易训练。** 残差网络在初始时如果每个分支都输出 0，信号和梯度都能无损地穿过所有层，训练初期不会因为几十层随机变换的叠加而不稳定。这和 ResNet 训练中把每个残差块最后一个 BN 的缩放初始化为 0（zero-γ，见[神经网络基础第 3.1.2 节](/deep-learning/nn-basics/#312-零初始化让新模块从什么都不做开始)）、以及 [ControlNet 第 4.3 节](/deep-learning/controlnet/#43-为什么要零初始化)的零卷积是同一个思路。
 - **门控本身也受条件控制。** $$\alpha(c)$$ 随时间和类别变化，网络可以学到“在某些时间步，某一层的注意力分支更重要”。
 - **零初始化不会让训练卡住。** 门控线性层的权重为 0 时，它对自身权重的梯度是 $$\partial \mathcal{L} / \partial \alpha \cdot \mathrm{SiLU}(c)^\top$$，只要传到 $$\alpha$$ 的梯度不为 0，它就不为 0。第一步时最后的输出层也是 0，梯度还传不进各个 block；第一步只更新输出层，从第二步起门控就开始离开 0，各分支逐渐起作用（[第 5.9 节](#59-代码检查)的第 5 项验证了这一点）。[第 8.3 节](#83-门控学到了什么)测量了训练后门控的大小。
 
@@ -720,7 +720,7 @@ assert m2.blocks[0].adaLN_modulation[-1].weight.abs().sum() > 0
 print("all checks passed")
 ```
 
-第 5 项值得说明：初始时最后的输出线性层为 0，所以第一步反向传播（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）时，梯度传不到更早的层（输出层权重为 0，传回 token 的梯度为 0）；第一步更新后输出层不再为 0，第二步各 block 的门控才收到非零梯度。这是零初始化网络的正常行为，不影响训练。
+第 5 项值得说明：初始时最后的输出线性层为 0，所以第一步反向传播（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)）时，梯度传不到更早的层（输出层权重为 0，传回 token 的梯度为 0）；第一步更新后输出层不再为 0，第二步各 block 的门控才收到非零梯度。这是零初始化网络的正常行为，不影响训练。
 
 ## 6. 配置、计算量和缩放规律
 
@@ -804,7 +804,7 @@ DiT 本身只是一个网络结构，训练方式完全沿用已有的做法 [[1
 
 - **latent**：用 Stable Diffusion 的自编码器，256 图像编码成 $$32 \times 32 \times 4$$，乘以缩放因子 0.18215（见 [SD 篇第 4.2 节](/deep-learning/stable-diffusion/#42-scaling-factor)）。
 - **扩散过程**：DDPM，$$T = 1000$$，线性 $$\beta$$ 调度（$$10^{-4}$$ 到 $$0.02$$）；网络预测噪声 $$\epsilon$$，同时按 Improved DDPM 的做法**学习方差**：输出的后 $$C$$ 个通道 $$v$$ 在两个可选方差之间插值，$$\Sigma_\theta = \exp\big(v \log\beta_t + (1-v)\log\tilde\beta_t\big)$$，用变分下界的那一项训练。所以输出通道是 $$2C = 8$$。
-- **优化**：AdamW（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)），学习率 $$10^{-4}$$ 恒定，无 weight decay，无 warmup（见[神经网络基础第 7.2 节](/deep-learning/nn-basics/#72-学习率调度)），batch 256，EMA（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-ema参数的滑动平均)）衰减 0.9999；数据增强只有水平翻转。论文特别指出：不需要学习率 warmup 和额外的正则化，训练就很稳定，这在很大程度上归功于 adaLN-Zero 的初始化。
+- **优化**：AdamW（见[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)），学习率 $$10^{-4}$$ 恒定，无 weight decay，无 warmup（见[神经网络基础第 3.2.2 节](/deep-learning/nn-basics/#322-学习率调度)），batch 256，EMA（见[神经网络基础第 3.2.3 节](/deep-learning/nn-basics/#323-ema参数的滑动平均)）衰减 0.9999；数据增强只有水平翻转。论文特别指出：不需要学习率 warmup 和额外的正则化，训练就很稳定，这在很大程度上归功于 adaLN-Zero 的初始化。
 - **采样**：250 步 DDPM，CFG（见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）。
 
 ### 7.2 换成 Flow Matching

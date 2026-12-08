@@ -310,7 +310,7 @@ LiveAvatar 的窗口大小 $$w$$ 我没在正文里读到确切值，这里用 5
 - **14B 在 16GB 上基本无解。** 就算权重压到 FP4（7 GiB，质量风险大），加上 KV 也勉强超。14B 走的是“多卡 + TPP”这条路，不是把它塞进一张消费卡。
 - **零网络延迟是本地部署的结构性优势。** LiveAvatar 自己承认 TTFF 1.21 s 加上网络传输，端到端约 3 s [[2]](#ref-2)。本地渲染没有这一项；流媒体方案要再加 WebRTC 编码、网络往返和解码，每一项几十毫秒量级。对话式数字人里，这相当于直接给体验加了半秒到一秒。
 
-**数据中心 / 工作站大显存训练卡（48–80GB 级，如 A100 等）做什么？** 主要是训练，不是推理。按混合精度 AdamW（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)） 每参数 16 字节算（BF16 权重 2 + 梯度 2 + FP32 主权重 4 + Adam 两个状态 8，见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)）：
+**数据中心 / 工作站大显存训练卡（48–80GB 级，如 A100 等）做什么？** 主要是训练，不是推理。按混合精度 AdamW（见[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)） 每参数 16 字节算（BF16 权重 2 + 梯度 2 + FP32 主权重 4 + Adam 两个状态 8，见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)）：
 
 | | 全参数微调的状态 | 判断 |
 |---|---|---|
@@ -471,7 +471,7 @@ $$
 
 ### 6.4 玩具仿真：看一眼塌掉的样子
 
-streaming_kv_sim.py 用 numpy 做一个最小仿真（CPU 一两秒）：用 22 个 RoPE 频率的最小范数解，把 sink 的 logit 拟合到“训练范围 $$\Delta\in[10,40]$$ 内等于 3.0”，再看它在范围外会怎样。一个 softmax（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)） 里放 sink、前一块、当前块和 6 个 logit 为 0 的普通内容 key。
+streaming_kv_sim.py 用 numpy 做一个最小仿真（CPU 一两秒）：用 22 个 RoPE 频率的最小范数解，把 sink 的 logit 拟合到“训练范围 $$\Delta\in[10,40]$$ 内等于 3.0”，再看它在范围外会怎样。一个 softmax（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)） 里放 sink、前一块、当前块和 6 个 logit 为 0 的普通内容 key。
 
 <figure class="rao">
 <img src="/deep-learning/assets/realtime-avatar-open-arch/kv_drift_sim.png" alt="Toy simulation of RoPE remapping and clean vs noisy KV cache"/>

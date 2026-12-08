@@ -401,7 +401,7 @@ Wan-VAE、Movie Gen 的 TAE 和 CogVideoX 的 VAE 都采用首帧特殊处理加
 
 **时间上采样 `Up`：** 因果卷积把通道扩成 $$2C$$，再把多出来的一半通道拆成 2 个时间步，$$T \to 2T$$；全视频第一块的首个 latent 帧**不加倍**（`first=True` 时只取前 $$C$$ 个通道作为 1 帧），这样第一块 $$j$$ 帧吐出 $$1 + 4(j-1)$$ 帧，之后每个 latent 帧吐出 4 帧。
 
-**归一化：** 用只对**通道**归一化的 `ChannelRMSNorm`，而不是 GroupNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）。GroupNorm 的统计量要在时间维上求平均，一旦某一帧的统计量依赖了未来帧，因果性就被破坏，流式也就和整段不等价。Wan-VAE 同样用了通道上的 RMSNorm（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rmsnorm)）[[1]](#ref-1)。
+**归一化：** 用只对**通道**归一化的 `ChannelRMSNorm`，而不是 GroupNorm（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）。GroupNorm 的统计量要在时间维上求平均，一旦某一帧的统计量依赖了未来帧，因果性就被破坏，流式也就和整段不等价。Wan-VAE 同样用了通道上的 RMSNorm（见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rmsnorm)）[[1]](#ref-1)。
 
 ### 4.3 代码：Encoder / Decoder 的构件
 
@@ -770,11 +770,11 @@ x &\leftarrow x + \gamma_2 \odot \mathrm{FFN}\big(\mathrm{LN}(x)\odot(1+\alpha_2
 \end{aligned} \tag{7}
 $$
 
-其中 $$(\beta_1,\alpha_1,\gamma_1,\beta_2,\alpha_2,\gamma_2)$$ 分别是 shift、scale、gate，这就是 “6 个调制参数”。线性层零初始化（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-零初始化让新模块从什么都不做开始)），所以训练开始时 $$\gamma=0$$，两条支路都不输出，每个 block 是恒等映射，大深度也能稳定起步。
+其中 $$(\beta_1,\alpha_1,\gamma_1,\beta_2,\alpha_2,\gamma_2)$$ 分别是 shift、scale、gate，这就是 “6 个调制参数”。线性层零初始化（见[神经网络基础第 3.1.2 节](/deep-learning/nn-basics/#312-零初始化让新模块从什么都不做开始)），所以训练开始时 $$\gamma=0$$，两条支路都不输出，每个 block 是恒等映射，大深度也能稳定起步。
 
 ### 7.2 QK-Norm：为什么视频 DiT 普遍要加
 
-注意力 logit 是 $$q^\top k/\sqrt{d_h}$$，由 Cauchy–Schwarz 有 $$\lvert q^\top k \rvert \le \lVert q \rVert \lVert k \rVert$$。如果 $$q,k$$ 的范数在训练中不断增大，logit 就可以很大，softmax（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）趋向 one-hot（注意力熵坍缩），梯度几乎为 0 或出现数值溢出；视频 DiT 序列长（几万 token）、训练用 bf16（见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)），更容易触发。QK-Norm 在做点积之前对每个头的 $$q$$ 和 $$k$$ 做 RMSNorm，范数被可学习的权重 $$w_q,w_k$$ 限制住，logit 的上界由这两组权重而不是由线性层输出的范数决定，训练更稳定 [[7]](#ref-7)。Wan 2.1 和 SD3 都用了 QK 归一化 [[1]](#ref-1)。
+注意力 logit 是 $$q^\top k/\sqrt{d_h}$$，由 Cauchy–Schwarz 有 $$\lvert q^\top k \rvert \le \lVert q \rVert \lVert k \rVert$$。如果 $$q,k$$ 的范数在训练中不断增大，logit 就可以很大，softmax（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）趋向 one-hot（注意力熵坍缩），梯度几乎为 0 或出现数值溢出；视频 DiT 序列长（几万 token）、训练用 bf16（见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)），更容易触发。QK-Norm 在做点积之前对每个头的 $$q$$ 和 $$k$$ 做 RMSNorm，范数被可学习的权重 $$w_q,w_k$$ 限制住，logit 的上界由这两组权重而不是由线性层输出的范数决定，训练更稳定 [[7]](#ref-7)。Wan 2.1 和 SD3 都用了 QK 归一化 [[1]](#ref-1)。
 
 本文对**每个头**做 RMSNorm（维度 `d_head`）；Wan 的实现对整个 `D` 维 q、k 做 RMSNorm，两者作用相同，细节见第 9 节。QK-Norm 必须在 RoPE **之前**：旋转不改变范数，先归一化再旋转与先旋转再归一化等价，写成前者更直观。
 
@@ -790,7 +790,7 @@ $$
 \mathrm{FFN}(x) = W_2\big(\mathrm{SiLU}(W_1 x)\odot W_3 x\big) \tag{8}
 $$
 
-隐层宽度取 $$\tfrac{8}{3}D$$ 使参数量与普通 $$4D$$ 的 GELU（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)）MLP 相当 [[8]](#ref-8)（完整推导见 [Llama 篇第 6 节](/deep-learning/gpt2-to-llama/#6-swiglu)）。
+隐层宽度取 $$\tfrac{8}{3}D$$ 使参数量与普通 $$4D$$ 的 GELU（见[神经网络基础第 2.1.3 节](/deep-learning/nn-basics/#213-常用激活函数)）MLP 相当 [[8]](#ref-8)（完整推导见 [Llama 篇第 6 节](/deep-learning/gpt2-to-llama/#6-swiglu)）。
 
 ### 7.5 代码
 
@@ -955,7 +955,7 @@ def test_dit():
 
 - 零初始化下，一次反传后 `qkv` 的梯度仍是 0（`gate=0` 挡住了），所以在**第 5 步**才检查“所有参数都有梯度、且有限、`qkv` 的梯度非零”，这正是 adaLN-Zero 的行为：先让调制层学起来，门打开后其他层才被训练。
 - patchify / unpatchify 往返无损，且第 $$n$$ 个 token 的内容和 `grid_pos` 的第 $$n$$ 个坐标一致（RoPE 不会悄悄错位）；输出形状与输入相同；`sample` 得到有限值。
-- 40 步 AdamW（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)）在一个固定 batch 上，Flow Matching 损失从约 2.02 降到约 1.89（具体值随种子略有变化）。它只是证明链路是通的，不是生成质量的实验；模型只有约 0.67M 参数，不会学到真实视频。
+- 40 步 AdamW（见[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)）在一个固定 batch 上，Flow Matching 损失从约 2.02 降到约 1.89（具体值随种子略有变化）。它只是证明链路是通的，不是生成质量的实验；模型只有约 0.67M 参数，不会学到真实视频。
 
 ### 8.4 一张图：时间感受野和 RoPE3D
 

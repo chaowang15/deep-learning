@@ -67,7 +67,7 @@ Mixtral 的参数是 Llama 3 8B 的近 6 倍，每个 token 的计算量却只�
 
 - **Llama 的整体结构**：每层是“注意力 + FFN”，都带残差和 RMSNorm，见[从 GPT-2 到 Llama 第 3 节](/deep-learning/gpt2-to-llama/#3-整体结构)。MoE 只替换其中的 FFN，注意力不变。
 - **SwiGLU**：Llama 的 FFN，$$W_{\text{down}}\big(\operatorname{silu}(W_{\text{gate}} x) \odot W_{\text{up}} x\big)$$，见[从 GPT-2 到 Llama 第 6 节](/deep-learning/gpt2-to-llama/#6-swiglu)。本文的每个专家就是一个 SwiGLU。
-- **softmax 和 logits**：见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)。路由网络给每个专家打的分就是 logits。
+- **softmax 和 logits**：见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)。路由网络给每个专家打的分就是 logits。
 - **scaling law**：损失随参数量和数据量按幂律下降，见[LLM 基础第 7 节](/deep-learning/llm-basics/#7-scaling-law模型和数据该多大)。
 - **all-to-all 通信和专家并行**：多卡训练时把专家放在不同卡上，见[大规模训练第 4.1 节](/deep-learning/large-scale-training/#41-集合通信)和[第 8.4 节](/deep-learning/large-scale-training/#84-序列并行和上下文并行)。本文只在[第 8 节](#8-训练和部署中的实际问题)用到。
 
@@ -382,7 +382,7 @@ $$
 
 $$c_i$$ 是专家 $$i$$ 这一步分到的分配数，$$\bar c$$ 是平均值，$$\gamma$$ 是更新速度（DeepSeek-V3 用 0.001）。$$\operatorname{sign}$$ 是符号函数，正数取 $$+1$$、负数取 $$-1$$，所以每步偏置只按固定步长 $$\gamma$$ 加或减，不看负载差了多少。
 
-偏置不是参数，不参与反向传播（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)），所以它不会给语言模型的损失加任何额外的梯度，只改变“谁被选中”。这避免了辅助损失和主损失互相拉扯。DeepSeek-V3 另外保留了一个权重很小的序列级辅助损失，防止单条序列内部极端不均衡。
+偏置不是参数，不参与反向传播（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)），所以它不会给语言模型的损失加任何额外的梯度，只改变“谁被选中”。这避免了辅助损失和主损失互相拉扯。DeepSeek-V3 另外保留了一个权重很小的序列级辅助损失，防止单条序列内部极端不均衡。
 
 | 方法 | 怎么起作用 | 对主损失的干扰 | 额外的超参数 |
 |---|---|---|---|
@@ -713,7 +713,7 @@ loss = loss + model.aux_loss()          # 所有层的辅助损失之和；balan
 
 ### 7.1 设置
 
-沿用[从 GPT-2 到 Llama 第 9 节](/deep-learning/gpt2-to-llama/#9-实验在-tiny-shakespeare-上从-gpt-2-逐项换成-llama)的设置：Tiny Shakespeare，词表 1024 的 BPE 分词（见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-bpe-的训练)），6 层、$$d = 192$$、6 个头的 Llama（RMSNorm、RoPE、SwiGLU、无偏置），batch $$32 \times 128$$，AdamW（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)），学习率 $$10^{-3}$$，warmup（见[神经网络基础第 7.2 节](/deep-learning/nn-basics/#72-学习率调度)）50 步后余弦下降，训练 600 步，dropout（见[神经网络基础第 8.3 节](/deep-learning/nn-basics/#83-dropout)）0.2。每 100 步在整个验证集上算一次损失，并统计每层每个专家分到的分配比例。
+沿用[从 GPT-2 到 Llama 第 9 节](/deep-learning/gpt2-to-llama/#9-实验在-tiny-shakespeare-上从-gpt-2-逐项换成-llama)的设置：Tiny Shakespeare，词表 1024 的 BPE 分词（见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-bpe-的训练)），6 层、$$d = 192$$、6 个头的 Llama（RMSNorm、RoPE、SwiGLU、无偏置），batch $$32 \times 128$$，AdamW（见[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)），学习率 $$10^{-3}$$，warmup（见[神经网络基础第 3.2.2 节](/deep-learning/nn-basics/#322-学习率调度)）50 步后余弦下降，训练 600 步，dropout（见[神经网络基础第 3.3.3 节](/deep-learning/nn-basics/#333-dropout)）0.2。每 100 步在整个验证集上算一次损失，并统计每层每个专家分到的分配比例。
 
 | 模型 | FFN | 总参数 | 激活参数 |
 |---|---|---|---|
@@ -796,7 +796,7 @@ MoE 省的是计算，不是显存：推理时所有专家都要装在显存里�
 ST-MoE [[3]](#ref-3) 总结了大规模 MoE 的几个常见问题：
 
 - **训练发散**：路由的 logits 变大后，bf16 下的 softmax 误差被放大，损失突然变大。对策是 router z-loss（[第 4.4 节](#44-router-z-loss)），以及路由的计算用 fp32。
-- **微调过拟合**（见[神经网络基础第 8.1 节](/deep-learning/nn-basics/#81-欠拟合过拟合与泛化)）：MoE 的参数多，而单个专家在微调数据上分到的 token 少，比同样激活参数的稠密模型更容易过拟合。常用的做法是微调时冻结专家、只训练其他部分，或者用更大的 dropout。
+- **微调过拟合**（见[神经网络基础第 3.3.1 节](/deep-learning/nn-basics/#331-欠拟合过拟合与泛化)）：MoE 的参数多，而单个专家在微调数据上分到的 token 少，比同样激活参数的稠密模型更容易过拟合。常用的做法是微调时冻结专家、只训练其他部分，或者用更大的 dropout。
 - **专家并不按“主题”分工**：Mixtral 的论文 [[4]](#ref-4) 分析了路由，发现专家的分工主要和语法、token 的类型有关（比如缩进、某些标点总是去同一个专家），而不是“数学专家”“生物专家”这样的领域划分。
 
 ### 8.4 真实模型的配置

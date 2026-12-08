@@ -195,7 +195,7 @@ $$
 >
 > 1. **$$\sigma$$ 公式里是 $$\bar\alpha_t / \bar\alpha_s$$，不是 $$\beta_t$$。** 跳步时两步之间隔了很多个 $$\beta$$，这一跳的“等效 $$\beta$$”是 $$1 - \bar\alpha_t/\bar\alpha_s$$。直接套 DDPM 的 $$\beta_t$$ 会让随机项小一个数量级。
 > 2. **噪声方向用的是预测噪声 $$\epsilon_\theta$$，不是新采样的噪声。** 新噪声只出现在 $$\sigma z$$ 这一项。如果把方向项也换成 `randn`，采样就不再是确定的：这相当于 $$\sigma$$ 取最大值 $$\sqrt{1-\bar\alpha_s}$$、方向项系数为 0，边缘分布仍然正确，所以还是一个能用的采样器，但每步丢掉了 $$x_t$$ 里已有的噪声信息，少步时质量明显变差。
-> 3. **$$\eta = 0$$ 的确定性只来自采样器本身。** 如果网络里有 dropout（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-正则化与-train--eval-模式)）却忘了 `model.eval()`，或者训练时随机丢标签的逻辑在采样时也被调用了，同一个 $$x_T$$ 的结果仍然会变。
+> 3. **$$\eta = 0$$ 的确定性只来自采样器本身。** 如果网络里有 dropout（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-正则化与-train--eval-模式)）却忘了 `model.eval()`，或者训练时随机丢标签的逻辑在采样时也被调用了，同一个 $$x_T$$ 的结果仍然会变。
 
 ### 3.5 数值示例：一个像素的跳步
 
@@ -602,7 +602,7 @@ $$
 | 常用步数 | $$T$$（几百到 1000） | 20～100 | 10～25 |
 | 同一个 $$x_T$$ | 每次结果不同 | 结果固定，可反演 | 结果固定 |
 
-Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）等库里的 `DDIMScheduler`、`EulerDiscreteScheduler`、`DPMSolverMultistepScheduler` 就是这张表里的不同列：U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)）是同一个，换的只是怎么从 $$\epsilon_\theta$$ 一步步走到 $$x_0$$。理解了 DDIM 的“预测 $$\hat x_0$$，再重新加噪”和它的 ODE 解释，其余采样器都是在此基础上提高精度。
+Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）等库里的 `DDIMScheduler`、`EulerDiscreteScheduler`、`DPMSolverMultistepScheduler` 就是这张表里的不同列：U-Net（见[神经网络基础第 4.4.2 节](/deep-learning/nn-basics/#442-u-net)）是同一个，换的只是怎么从 $$\epsilon_\theta$$ 一步步走到 $$x_0$$。理解了 DDIM 的“预测 $$\hat x_0$$，再重新加噪”和它的 ODE 解释，其余采样器都是在此基础上提高精度。
 
 ## 9. 总结
 

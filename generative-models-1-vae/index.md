@@ -26,7 +26,7 @@ description: "VAE derivation (ELBO, reconstruction and KL terms), how the ELBO b
 
 # VAE 与 VQ-VAE：从推导到实现
 
-VAE 全称是 Variational AutoEncoder（变分自编码器），是针对普通 AutoEncoder（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）的改进：它让 latent code 服从一个已知的分布，从而既能重建输入，又能从这个分布里采样、生成新的数据。VQ-VAE 把连续的高斯 latent 换成一个离散的码本，是 VQGAN（见[GAN 篇第 5.6 节](/deep-learning/generative-models-2-gan/#56-vqgan)）、Latent Diffusion（见[LDM 篇第 4 节](/deep-learning/latent-diffusion/#4-论文的整体结构)）的 VQ 版本以及很多图像、视频 tokenizer 的基础。
+VAE 全称是 Variational AutoEncoder（变分自编码器），是针对普通 AutoEncoder（见[神经网络基础第 4.4.1 节](/deep-learning/nn-basics/#441-autoencoder)）的改进：它让 latent code 服从一个已知的分布，从而既能重建输入，又能从这个分布里采样、生成新的数据。VQ-VAE 把连续的高斯 latent 换成一个离散的码本，是 VQGAN（见[GAN 篇第 5.6 节](/deep-learning/generative-models-2-gan/#56-vqgan)）、Latent Diffusion（见[LDM 篇第 4 节](/deep-learning/latent-diffusion/#4-论文的整体结构)）的 VQ 版本以及很多图像、视频 tokenizer 的基础。
 
 本文先从零讲 VAE 要解决什么问题、它的想法是什么（[第 1 节](#1-背景latent-空间的空白)），再从数学上说明为什么需要一个 Encoder（[第 3 节](#3-数学引子)），推导证据下界 ELBO（见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-证据下界-elbo)）和最终的 loss（[第 4 节](#4-vae-原理推导)），然后给出完整的代码和实验（[第 5 节](#5-vae-代码实现)、[第 6 节](#6-vae-变种卷积-vae)），最后详细介绍 VQ-VAE（[第 7 节](#7-vq-vae离散的-latent)）和后续工作（[第 8 节](#8-后续工作)）。
 
@@ -77,16 +77,16 @@ VAE 全称是 Variational AutoEncoder（变分自编码器），是针对普通 
 | 内容 | 用在哪里 | 详细讲解 |
 |---|---|---|
 | 生成模型要学什么、生成模型的分类、FVBN | [第 1 节](#1-背景latent-空间的空白)、[第 3 节](#3-数学引子)的出发点 | [生成模型概览](/deep-learning/generative-models/) |
-| AutoEncoder | [第 1 节](#1-背景latent-空间的空白) | [神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder) |
+| AutoEncoder | [第 1 节](#1-背景latent-空间的空白) | [神经网络基础第 4.4.1 节](/deep-learning/nn-basics/#441-autoencoder) |
 | Jensen 不等式、ELBO | [第 4.1 节](#41-vae-的推导以及证据下界-elbo) | [数学基础第 9 节](/deep-learning/math-foundation/#9-jensen-不等式与-elbo) |
 | 高斯分布、KL 散度、两个高斯之间的 KL | [第 1 节](#1-背景latent-空间的空白)、[第 4.2 节](#42-vae-损失的计算) | [数学基础第 7 节](/deep-learning/math-foundation/#7-信息论熵交叉熵与-kl-散度) |
-| 卷积、转置卷积 | [第 6 节](#6-vae-变种卷积-vae)、[第 7 节](#7-vq-vae离散的-latent) | [神经网络基础第 9 节](/deep-learning/nn-basics/#9-卷积神经网络) |
+| 卷积、转置卷积 | [第 6 节](#6-vae-变种卷积-vae)、[第 7 节](#7-vq-vae离散的-latent) | [神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-卷积神经网络) |
 
 ## 1. 背景：latent 空间的空白
 
 生成模型想从训练数据中学到数据的分布，再从中采样得到新的数据（见[生成模型概览](/deep-learning/generative-models/)）：训练集里没有、但看起来和训练集里的图一样真实。“所有真实人脸”这样的分布非常复杂，我们不知道怎样直接从里面采样；但从标准正态分布这样的简单分布里采样很容易。所以一个理想的生成器是这样工作的：**随手抽一组简单的随机数，经过一个网络，变成一张图**。VAE 就是训练出这样一个网络的一种方法。
 
-一个很自然的起点是 AutoEncoder（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）：Encoder 把输入压缩成一个短得多的向量，叫做 latent（隐变量）或 latent code，Decoder 再从 latent 重建输入，训练目标只是让重建结果接近原图。28×28 的图有 784 个像素，而 latent 往往只有几十维甚至 2 维，网络没法简单地复制输入，只能学会把最重要的信息压进 latent。这样看，Decoder 已经很像一个生成器了：给它一个 latent，它就画出一张图。那么，能不能随便填一个 latent，让它画一张新的图？[生成模型概览第 5.4 节](/deep-learning/generative-models/#54-为什么普通-autoencoder-不能直接生成)简要说明了为什么不行，下面用两组更具体的例子说明问题出在哪里，以及 VAE 想要什么样的 latent。
+一个很自然的起点是 AutoEncoder（见[神经网络基础第 4.4.1 节](/deep-learning/nn-basics/#441-autoencoder)）：Encoder 把输入压缩成一个短得多的向量，叫做 latent（隐变量）或 latent code，Decoder 再从 latent 重建输入，训练目标只是让重建结果接近原图。28×28 的图有 784 个像素，而 latent 往往只有几十维甚至 2 维，网络没法简单地复制输入，只能学会把最重要的信息压进 latent。这样看，Decoder 已经很像一个生成器了：给它一个 latent，它就画出一张图。那么，能不能随便填一个 latent，让它画一张新的图？[生成模型概览第 5.4 节](/deep-learning/generative-models/#54-为什么普通-autoencoder-不能直接生成)简要说明了为什么不行，下面用两组更具体的例子说明问题出在哪里，以及 VAE 想要什么样的 latent。
 
 **用分布而不是单个值表示属性** [[9]](#ref-9)。一种“理想”的 latent code 能表示图片的核心属性，每个值对应一个属性，例如笑容（Smile）、肤色、性别、胡子、眼镜、发色，Decoder 再从这些属性值还原出图片：
 
@@ -434,7 +434,7 @@ $$
 \log p_\theta(x \mid z) = \sum_{i=1}^{k} \Big[ x_i \log \hat{x}_i + (1-x_i) \log (1-\hat{x}_i) \Big]
 $$
 
-这正是**二值交叉熵（BCE，见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）对所有像素求和后的相反数**。因此，最大化这一项就相当于最小化 BCE。BCE 的定义见 PyTorch 文档 [BCELoss](https://pytorch.org/docs/stable/generated/torch.nn.BCELoss.html)。
+这正是**二值交叉熵（BCE，见[神经网络基础第 2.2.2 节](/deep-learning/nn-basics/#222-交叉熵与-one-hot)）对所有像素求和后的相反数**。因此，最大化这一项就相当于最小化 BCE。BCE 的定义见 PyTorch 文档 [BCELoss](https://pytorch.org/docs/stable/generated/torch.nn.BCELoss.html)。
 
 MNIST、FashionMNIST 的像素其实是 $$[0,1]$$ 之间的灰度值，不是严格的 0/1。实践中照样用 BCE，把灰度值当作“软标签”，效果很好；但严格来说这时它不再是一个归一化的概率分布，严格的处理见 continuous Bernoulli [[14]](#ref-14)。
 
@@ -672,7 +672,7 @@ $$
 <figcaption>VAE 的前向流程（自下而上）。Encoder q<sub>φ</sub>(z | x) 输出均值 μ<sub>z|x</sub> 和协方差 Σ<sub>z|x</sub>，从这个高斯中采样 z；Decoder p<sub>θ</sub>(x | z) 输出 μ<sub>x|z</sub> 和 Σ<sub>x|z</sub>（实践中通常只输出均值）。参考 CS231n 课件 <a href="#ref-3">[3]</a> 重绘。</figcaption>
 </figure>
 
-这里有一个问题：$$z$$ 是从 $$q_\phi(z \mid x)$$ 中**随机采样**得到的，而“采样”这个操作对分布的参数 $$\mu, \sigma$$ 不可导。代码实现要求每一步都可导，才能做反向传播（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)），把重建 loss 的梯度传回 Encoder。
+这里有一个问题：$$z$$ 是从 $$q_\phi(z \mid x)$$ 中**随机采样**得到的，而“采样”这个操作对分布的参数 $$\mu, \sigma$$ 不可导。代码实现要求每一步都可导，才能做反向传播（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)），把重建 loss 的梯度传回 Encoder。
 
 VAE 用重参数化技巧（reparameterization trick）解决这个问题，利用的是高斯分布的性质 [[1]](#ref-1)：
 
@@ -877,7 +877,7 @@ def loss_function(recon_x, x, mu, logvar):
 
 ### 5.3 完整的训练和生成
 
-下面在 FashionMNIST 上训练这个 VAE。和 [5.2 节](#52-核心代码)的唯一区别是 Decoder 返回 logits（不加 sigmoid，见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)），loss 用 `binary_cross_entropy_with_logits`，数值上更稳定（sigmoid 输出接近 0 或 1 时，`binary_cross_entropy` 内部的 $$\log$$ 容易溢出）：
+下面在 FashionMNIST 上训练这个 VAE。和 [5.2 节](#52-核心代码)的唯一区别是 Decoder 返回 logits（不加 sigmoid，见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)），loss 用 `binary_cross_entropy_with_logits`，数值上更稳定（sigmoid 输出接近 0 或 1 时，`binary_cross_entropy` 内部的 $$\log$$ 容易溢出）：
 
 ```python
 def vae_loss(logits, x, mu, logvar):
@@ -957,7 +957,7 @@ $$\sigma_x^2$$ 越小，重建越准、KL 越大、用到的维度越多；$$\si
 
 ## 6. VAE 变种：卷积 VAE
 
-卷积 VAE（Convolutional VAE，Conv-VAE）的构成和普通 VAE 非常像 [[16]](#ref-16)，区别只是专门针对图像：把 Encoder 中的 MLP 换成卷积层，把 Decoder 中的 MLP 换成转置卷积层（transposed convolution，也叫 deconvolution，见[神经网络基础第 9.3 节](/deep-learning/nn-basics/#93-转置卷积)）。其余部分都不变，例如 loss 的计算、latent code 维度、重参数化等。
+卷积 VAE（Convolutional VAE，Conv-VAE）的构成和普通 VAE 非常像 [[16]](#ref-16)，区别只是专门针对图像：把 Encoder 中的 MLP 换成卷积层，把 Decoder 中的 MLP 换成转置卷积层（transposed convolution，也叫 deconvolution，见[神经网络基础第 4.1.3 节](/deep-learning/nn-basics/#413-转置卷积)）。其余部分都不变，例如 loss 的计算、latent code 维度、重参数化等。
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/conv-autoencoder.png" alt="卷积自编码器的结构示意">
@@ -1202,7 +1202,7 @@ loss = rec + 784 * vq_loss       # vq_loss 是逐元素平均，乘回到"每张
 
 </details>
 
-结构和论文一致：两层步长为 2 的卷积、两个残差块（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)），Decoder 对称；码本大小 $$K$$、码字维度 $$D$$ 都远小于论文中 ImageNet 的设置（$$K = 512$$），因为 FashionMNIST 简单得多。
+结构和论文一致：两层步长为 2 的卷积、两个残差块（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-残差连接)），Decoder 对称；码本大小 $$K$$、码字维度 $$D$$ 都远小于论文中 ImageNet 的设置（$$K = 512$$），因为 FashionMNIST 简单得多。
 
 > **易错点**
 >
@@ -1210,7 +1210,7 @@ loss = rec + 784 * vq_loss       # vq_loss 是逐元素平均，乘回到"每张
 > 2. **梯度直通要写成 `z_e + (z_q - z_e).detach()`。** 写成 `z_q.detach()` 会让 Encoder 收不到任何重建梯度；直接用 `z_q` 则梯度停在码本上（`e[idx]` 的梯度只到码本），Encoder 同样学不到重建。
 > 3. **`permute` 之后再 `reshape`。** `z_e` 是 `[B, D, H, W]`，要先把 $$D$$ 换到最后一维，变成“每个位置一个 $$D$$ 维向量”；直接 `view(-1, D)` 会把不同位置的通道混在一起，不报错但结果错误。
 > 4. **各项 loss 的尺度要匹配。** `F.mse_loss` 默认对所有元素求平均，而重建 loss 是对像素求和的。两者相差的倍数会改变 commitment 和码本 loss 的实际权重，和 [4.3 节](#43-vae-损失的最终形式)同理。本文把 VQ 项乘以 784 对齐到“每张图”的尺度；也可以都用平均，关键是比例一致。
-> 5. **注意码本利用率。** 一部分码字可能从来没有被选中（dead code），它们收不到码本 loss 的梯度，永远不会被更新。训练时要监控用到了多少个码字和 perplexity（[7.5 节](#75-实验)，见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-训练目标交叉熵和困惑度)），利用率太低时可以用 EMA（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-ema参数的滑动平均)）更新码本，或把长期未用的码字重置为随机的 $$z_e$$（[7.6 节](#76-常用的改进)）。
+> 5. **注意码本利用率。** 一部分码字可能从来没有被选中（dead code），它们收不到码本 loss 的梯度，永远不会被更新。训练时要监控用到了多少个码字和 perplexity（[7.5 节](#75-实验)，见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-训练目标交叉熵和困惑度)），利用率太低时可以用 EMA（见[神经网络基础第 3.2.3 节](/deep-learning/nn-basics/#323-ema参数的滑动平均)）更新码本，或把长期未用的码字重置为随机的 $$z_e$$（[7.6 节](#76-常用的改进)）。
 > 6. **码本初始化的尺度。** 码字初始化得离 $$z_e$$ 的分布太远，开始时所有位置都会选中同一两个码字。论文和多数实现用很小的均匀分布初始化，也可以用第一个 batch 的 $$z_e$$ 做 k-means 初始化。
 
 ### 7.4 第二阶段：学习先验
@@ -1221,7 +1221,7 @@ $$
 p(k_1, \dots, k_{N}) = \prod_{n=1}^{N} p(k_n \mid k_1, \dots, k_{n-1})
 $$
 
-即按光栅顺序（从左到右、从上到下）把网格展开成长度为 49 的序列，每一步根据前面的 token 预测下一个 token 的类别分布，用交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）训练，和语言模型完全一样。论文 [[17]](#ref-17) 用的是 PixelCNN，后续工作多用 Transformer。生成时：
+即按光栅顺序（从左到右、从上到下）把网格展开成长度为 49 的序列，每一步根据前面的 token 预测下一个 token 的类别分布，用交叉熵（见[神经网络基础第 2.2.2 节](/deep-learning/nn-basics/#222-交叉熵与-one-hot)）训练，和语言模型完全一样。论文 [[17]](#ref-17) 用的是 PixelCNN，后续工作多用 Transformer。生成时：
 
 1. 用自回归模型逐个采样 49 个索引；
 2. 查码本得到 $$z_q$$；

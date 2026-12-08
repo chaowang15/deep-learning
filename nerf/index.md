@@ -62,7 +62,7 @@ NeRF 之后三维视觉的很多工作，包括本系列后面要讲的 [3D Gaus
 ### 前置知识
 
 - **相机、射线与三维表示**：内参、外参（相机到世界的变换 $$T_{\text{c2w}}$$）、OpenCV 相机约定，以及怎样从像素 $$(u, v)$$ 生成一条世界坐标系下的射线 $$o + t\,d$$，见[三维基础篇第 6.4 节](/deep-learning/3d-basics/#64-从像素到射线)；隐式场与体素、点云、网格等表示的横向对比见[三维基础篇第 7 节](/deep-learning/3d-basics/#7-三维场景的几种表示)。本文直接使用那里的 `pixel_rays`，不再重讲。
-- **MLP 和训练循环**：见[神经网络基础第 3 节](/deep-learning/nn-basics/#3-mlp-与激活函数)和[第 14 节](/deep-learning/nn-basics/#14-一个完整的训练循环)。NeRF 的网络就是一个带跳连的 MLP，训练就是普通的 Adam 加 MSE 损失。
+- **MLP 和训练循环**：见[神经网络基础第 2.1 节](/deep-learning/nn-basics/#21-mlp-与激活函数)和[第 5 章](/deep-learning/nn-basics/#5-训练循环)。NeRF 的网络就是一个带跳连的 MLP，训练就是普通的 Adam 加 MSE 损失。
 - **正弦位置编码**：Transformer 用不同频率的 sin、cos 给每个 token 的位置编码，见 [Transformer 篇第 3.2.2 节](/deep-learning/transformer-study/#322-位置编码)。NeRF 用同样的函数编码连续坐标，但目的不同（[第 5 节](#5-位置编码)）。
 - **概率密度、期望与一阶 ODE**：见[数学基础第 3.1 节](/deep-learning/math-foundation/#31-概率质量概率密度和累积分布)、[第 4.1 节](/deep-learning/math-foundation/#41-期望)和[第 11.1 节](/deep-learning/math-foundation/#111-ode)。体渲染要解透射率的一阶线性微分方程并求颜色期望（[第 4 节](#4-体渲染)），粗到细采样要从一个分段常数的密度里做逆 CDF 抽样（[第 6.2 节](#62-粗到细逆-cdf-采样)）。
 

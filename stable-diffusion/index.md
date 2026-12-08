@@ -26,7 +26,7 @@ description: "Classic Stable Diffusion 1.x module by module: CLIP text encoding,
 
 # Stable Diffusion 拆解：从 prompt 到图像的每个模块
 
-上一篇 [LDM](/deep-learning/latent-diffusion/) 讲了“先用自编码器（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）压缩图像，再在 latent 里做扩散”的框架，Stable Diffusion 就是它在大规模图文数据上的放大版。扩散模型本身（怎么加噪、怎么训练一个预测噪声的网络、怎么一步步或跳步采样）是前置知识，见 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/) 和 [DDIM](/deep-learning/ddim/)。Stable Diffusion 并没有改这套数学，它是在外面加了几样东西：
+上一篇 [LDM](/deep-learning/latent-diffusion/) 讲了“先用自编码器（见[神经网络基础第 4.4.1 节](/deep-learning/nn-basics/#441-autoencoder)）压缩图像，再在 latent 里做扩散”的框架，Stable Diffusion 就是它在大规模图文数据上的放大版。扩散模型本身（怎么加噪、怎么训练一个预测噪声的网络、怎么一步步或跳步采样）是前置知识，见 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/) 和 [DDIM](/deep-learning/ddim/)。Stable Diffusion 并没有改这套数学，它是在外面加了几样东西：
 
 - **训练目标**：和 DDPM 完全相同，预测噪声的 MSE；
 - **在 latent 空间里扩散**：先用 VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）把图像压缩成小得多的 latent，在 latent 上加噪、去噪（见 [LDM 篇](/deep-learning/latent-diffusion/)）；
@@ -480,7 +480,7 @@ $$
 
 输出必须和输入同 shape：网络预测的是加在 $$z_0$$ 每个元素上的噪声。
 
-下面先实现基本模块，再拼成完整的 U-Net。所有代码共用这几个 import 和一个 GroupNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）工厂函数：
+下面先实现基本模块，再拼成完整的 U-Net。所有代码共用这几个 import 和一个 GroupNorm（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）工厂函数：
 
 ```python
 import math
@@ -679,9 +679,9 @@ class SpatialCrossAttention(nn.Module):
 >
 > 1. **Q 来自图像，K、V 来自文本。** 反过来写 shape 也能对上（只要维度凑巧），但意思完全变了。`to_k`、`to_v` 的输入维度是文本的 768，不是图像的通道数。
 > 2. **展平后要先 `transpose` 再 `reshape`。** `[B, C, H, W]` 直接 `reshape(B, HW, C)` 会把通道和空间位置混在一起，shape 对、结果错（[DDPM 篇 6.5 节](/deep-learning/ddpm-from-scratch/#65-可选在-bottleneck-加自注意力)同样的坑）。换回来时同理。
-> 3. **softmax**（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）**在最后一维（77 个词）上做。** 每个空间位置在所有词上的权重和为 1，而不是每个词在所有位置上和为 1。
+> 3. **softmax**（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）**在最后一维（77 个词）上做。** 每个空间位置在所有词上的权重和为 1，而不是每个词在所有位置上和为 1。
 > 4. **cross-attention 比 self-attention 便宜得多。** 注意力矩阵是 $$HW \times 77$$；同分辨率的 self-attention 是 $$HW \times HW$$，在 $$64 \times 64$$ 上是 $$4096^2 \approx 1700$$ 万个元素，每个头一份。这也是 SD 1.5 的最高分辨率 attention 最吃显存的原因。
-> 5. **真实的 SD 用的是 Spatial Transformer。** 每个 attention 位置其实是：GroupNorm → 1×1 投影 → [LayerNorm**（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）**→ **self-attention** → LayerNorm → **cross-attention** → LayerNorm → 前馈网络（GEGLU）] → 1×1 投影 → 残差（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)）。这里只保留了最关键的 cross-attention。
+> 5. **真实的 SD 用的是 Spatial Transformer。** 每个 attention 位置其实是：GroupNorm → 1×1 投影 → [LayerNorm**（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）**→ **self-attention** → LayerNorm → **cross-attention** → LayerNorm → 前馈网络（GEGLU）] → 1×1 投影 → 残差（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-残差连接)）。这里只保留了最关键的 cross-attention。
 
 ### 6.6 DownBlock、MidBlock、UpBlock
 
@@ -871,7 +871,7 @@ predicted_noise = unet(
 
 ## 7. 精确的 SD 1.5 U-Net：逐模块实现
 
-[第 6 节](#6-u-net带时间和文本条件的去噪网络)的教学版只保留了信息流。这一节把每个模块换成 **SD 1.5 里真实的结构**：ResBlock 多了 dropout**（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-正则化与-train--eval-模式)）**，attention 位置换成完整的 Spatial Transformer（self-attention + cross-attention + 前馈网络），每个 DownBlock 有 2 层、每个 UpBlock 有 3 层，一共 12 条 skip。拼起来的网络参数量是 **859,520,964**，和官方 `UNet2DConditionModel` 的 SD 1.5 权重逐个数字相同（[7.8 节](#78-拼成完整的-sd15unet)末尾验证）。 [[2]](#ref-2)[[3]](#ref-3)
+[第 6 节](#6-u-net带时间和文本条件的去噪网络)的教学版只保留了信息流。这一节把每个模块换成 **SD 1.5 里真实的结构**：ResBlock 多了 dropout**（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-正则化与-train--eval-模式)）**，attention 位置换成完整的 Spatial Transformer（self-attention + cross-attention + 前馈网络），每个 DownBlock 有 2 层、每个 UpBlock 有 3 层，一共 12 条 skip。拼起来的网络参数量是 **859,520,964**，和官方 `UNet2DConditionModel` 的 SD 1.5 权重逐个数字相同（[7.8 节](#78-拼成完整的-sd15unet)末尾验证）。 [[2]](#ref-2)[[3]](#ref-3)
 
 模块之间的包含关系：
 
@@ -991,7 +991,7 @@ class Attention(nn.Module):
 
 前馈网络用的是 **GEGLU**（GELU-gated linear unit）。先回顾两个激活函数：
 
-- **GELU**（Gaussian Error Linear Unit，见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)）：$$\operatorname{GELU}(x) = x\,\Phi(x)$$，$$\Phi$$ 是标准正态分布的 CDF。和 ReLU 的硬截断不同，它平滑地压低较小或负的输入，保留较大的正输入。
+- **GELU**（Gaussian Error Linear Unit，见[神经网络基础第 2.1.3 节](/deep-learning/nn-basics/#213-常用激活函数)）：$$\operatorname{GELU}(x) = x\,\Phi(x)$$，$$\Phi$$ 是标准正态分布的 CDF。和 ReLU 的硬截断不同，它平滑地压低较小或负的输入，保留较大的正输入。
 - **GLU**（Gated Linear Unit）：一个线性层输出两半 $$[v, g]$$，结果是 $$v \odot \sigma(g)$$。$$\sigma(g) \in (0, 1)$$ 像一个软开关，决定 value 的每一维通过多少。
 
 GEGLU 把 sigmoid 换成 GELU：
@@ -1357,7 +1357,7 @@ def stable_diffusion_training_step(images, prompts, tokenizer, text_encoder, vae
 > 4. **训练只跑一次 U-Net，不跑反向链，也不跑 VAE 解码器。** 大规模训练还会事先把所有图像的 latent 算好存下来，训练时连 VAE 编码器都不用跑。
 > 5. **`clip_grad_norm_` 不是必需的，但很便宜。** 偶尔一个 batch 的梯度特别大时，它把整体范数缩放到 `max_norm`，避免 loss 突然尖峰或者 NaN。`zero_grad(set_to_none=True)` 把梯度设成 `None` 而不是 0，省内存，也让没收到梯度的参数被优化器跳过。
 > 6. **把“准备数据”和“更新一步”分开更好测。** 这里为了紧凑写在一个函数里；实际代码常拆成三层：`prepare_batch`（冻结的 VAE、CLIP 和描述置空，在 `no_grad` 下）、`diffusion_loss`（加噪、前向、MSE，没有副作用）、`train_step`（反向和优化器）。这样 loss 可以单独单元测试，梯度累积（见[大规模训练第 3.3 节](/deep-learning/large-scale-training/#33-梯度累积)）、混合精度也只改最外层。
-> 7. **完整的训练还需要** 混合精度、梯度累积、EMA（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-ema参数的滑动平均)）、多卡、按分辨率分桶等，这里只保留决定学习目标的核心路径。
+> 7. **完整的训练还需要** 混合精度、梯度累积、EMA（见[神经网络基础第 3.2.3 节](/deep-learning/nn-basics/#323-ema参数的滑动平均)）、多卡、按分辨率分桶等，这里只保留决定学习目标的核心路径。
 
 ## 9. 推理全流程与 CFG
 

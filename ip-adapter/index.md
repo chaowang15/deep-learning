@@ -27,7 +27,7 @@ description: "How IP-Adapter lets Stable Diffusion take an image as a prompt: CL
 [T2I-Adapter](/deep-learning/t2i-adapter/) 和 [ControlNet](/deep-learning/controlnet/) 给的是**空间**条件：条件图和输出像素对齐，管的是“画在哪、什么形状”。IP-Adapter 给的是**内容和风格**条件：参考图和输出不需要对齐，管的是“画成什么样子”。它的做法是：
 
 1. 用一个冻结的 CLIP 图像编码器（见[ViT 与 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）提取参考图的全局特征，投影成 **4 个图像 token**；
-2. 在 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)）的每个 cross-attention（见[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)）里，**另加一对 K、V 投影**专门处理这 4 个 token，和原来的文本注意力**分开算、结果相加**；
+2. 在 U-Net（见[神经网络基础第 4.4.2 节](/deep-learning/nn-basics/#442-u-net)）的每个 cross-attention（见[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)）里，**另加一对 K、V 投影**专门处理这 4 个 token，和原来的文本注意力**分开算、结果相加**；
 3. 只训练投影层和新加的 K、V，共约 **2200 万参数**，U-Net 和两个编码器都冻结。
 
 训练完的 IP-Adapter 可以挂在同一底模的各种微调版本上，也可以和文本提示、ControlNet、T2I-Adapter 同时使用。
@@ -61,7 +61,7 @@ description: "How IP-Adapter lets Stable Diffusion take an image as a prompt: CL
 
 - **CLIP 图像编码器**：把一张图编码成一个和文本对齐的向量，见 [ViT 与 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)。
 - **cross-attention**：U-Net 的每个位置用 query 去读文本 token 的 key / value，见 [Latent Diffusion 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)。
-- **softmax**：注意力权重在所有 key 上归一化，和为 1，见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)。
+- **softmax**：注意力权重在所有 key 上归一化，和为 1，见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)。
 - **ControlNet 和 T2I-Adapter**：同为“冻结 SD、加一个小模块”的思路，但给的是空间条件，见 [ControlNet 篇](/deep-learning/controlnet/)、[T2I-Adapter 篇](/deep-learning/t2i-adapter/)。
 
 ## 1. 背景
@@ -195,7 +195,7 @@ CLIP 的图像编码器和文本编码器是对齐训练的，它的图像嵌入
 
 ### 4.2 图像 token
 
-CLIP 图像编码器输出一个 1024 维的全局嵌入 $$e_{\text{img}}$$。一个 1024 维的向量直接拿去做 cross-attention 只有 1 个 token，表达力太弱，所以先用一个线性层把它展开成 $$N = 4$$ 个 token，再做 LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）[[1]](#ref-1)：
+CLIP 图像编码器输出一个 1024 维的全局嵌入 $$e_{\text{img}}$$。一个 1024 维的向量直接拿去做 cross-attention 只有 1 个 token，表达力太弱，所以先用一个线性层把它展开成 $$N = 4$$ 个 token，再做 LayerNorm（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）[[1]](#ref-1)：
 
 $$
 c_i = \operatorname{LN}\big(\operatorname{reshape}(W_p\, e_{\text{img}} + b_p)\big) \in \mathbb{R}^{N \times 768},\qquad W_p \in \mathbb{R}^{(N \cdot 768) \times 1024}
@@ -226,7 +226,7 @@ $$
 最直接的想法是把 4 个图像 token 拼到 77 个文本 token 后面，变成 81 个 token，走原来的 cross-attention。论文对比过这种做法，效果明显差。原因有两个 [[1]](#ref-1)：
 
 1. **投影不对。** 原来的 $$W_k, W_v$$ 是为文本 token 训练的，现在冻结了。图像 token 只能靠前面的小投影层去“模仿”文本 token 的分布，才能被 $$W_k, W_v$$ 正确理解，这个约束太紧。解耦以后，图像有自己可训练的 $$W_k', W_v'$$。
-2. **两种 token 在同一个 softmax**（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）**里抢注意力。** 拼在一起时，注意力权重在 81 个 token 上归一化，图像 token 多拿一点，文本 token 就少拿一点，两者互相挤占，也没有一个干净的旋钮来调图像的强度。解耦以后两个 softmax 各自归一化，$$\lambda$$ 就是图像分支的强度。
+2. **两种 token 在同一个 softmax**（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）**里抢注意力。** 拼在一起时，注意力权重在 81 个 token 上归一化，图像 token 多拿一点，文本 token 就少拿一点，两者互相挤占，也没有一个干净的旋钮来调图像的强度。解耦以后两个 softmax 各自归一化，$$\lambda$$ 就是图像分支的强度。
 
 T2I-Adapter 论文里的 style adapter 用的就是拼接的做法（见 [T2I-Adapter 篇第 6.1 节](/deep-learning/t2i-adapter/#61-数据和冻结)），IP-Adapter 可以看作对它的改进。
 
@@ -237,11 +237,11 @@ T2I-Adapter 论文里的 style adapter 用的就是拼接的做法（见 [T2I-Ad
 ### 4.5 两个初始化细节
 
 - **$$W_k', W_v'$$ 从 $$W_k, W_v$$ 复制。** 起点上图像分支和文本分支“说同一种语言”，训练只需要在这个基础上调整，收敛更快。
-- **没有零初始化**（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-零初始化让新模块从什么都不做开始)）**。** 和 ControlNet 的零卷积（见[ControlNet 篇第 5.1 节](/deep-learning/controlnet/#51-零卷积)）不同，图像分支在 $$\lambda = 1$$ 时从第一步就会改变输出（[5.2 节](#52-验证参数量和-λ--0)的检查直接显示了这一点）。保证“能退回原模型”的是推理时的 $$\lambda = 0$$，而不是初始化。
+- **没有零初始化**（见[神经网络基础第 3.1.2 节](/deep-learning/nn-basics/#312-零初始化让新模块从什么都不做开始)）**。** 和 ControlNet 的零卷积（见[ControlNet 篇第 5.1 节](/deep-learning/controlnet/#51-零卷积)）不同，图像分支在 $$\lambda = 1$$ 时从第一步就会改变输出（[5.2 节](#52-验证参数量和-λ--0)的检查直接显示了这一点）。保证“能退回原模型”的是推理时的 $$\lambda = 0$$，而不是初始化。
 
 > **易错点**
 >
-> 1. **残差连接**（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)）**在 Transformer**（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）**block 里，不在 attention 里。** SD 的 `BasicTransformerBlock` 是 `x = attn2(norm2(x), context) + x`，cross-attention 本身只返回 $$Z_{\text{new}}$$。自己实现解耦 attention 时，如果在里面又加一次输入 $$x$$，残差就被加了两次，输出会整体漂移（$$\lambda = 0$$ 的检查也过不了）。
+> 1. **残差连接**（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-残差连接)）**在 Transformer**（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）**block 里，不在 attention 里。** SD 的 `BasicTransformerBlock` 是 `x = attn2(norm2(x), context) + x`，cross-attention 本身只返回 $$Z_{\text{new}}$$。自己实现解耦 attention 时，如果在里面又加一次输入 $$x$$，残差就被加了两次，输出会整体漂移（$$\lambda = 0$$ 的检查也过不了）。
 > 2. **λ 乘在注意力输出上，不是乘在图像 token 上。** 先把 $$c_i$$ 乘以 $$\lambda$$ 再算 $$K', V'$$，改变的是 softmax 之后注意力分布的形状，强度和 λ 不再是线性关系，调起来很难预测。
 
 ## 5. SD 1.5 上的精确实现
@@ -397,7 +397,7 @@ with torch.no_grad():
 
 - 数据：约 1000 万图文对（LAION-2B 和 COYO-700M 的子集）。**参考图就是目标图本身**，不需要成对的“参考图 → 结果图”数据； [[1]](#ref-1)
 - 底模：SD 1.5，图像编码器 OpenCLIP ViT-H/14，两者和文本编码器都冻结；
-- 分辨率 512，AdamW（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)），学习率 $$10^{-4}$$，weight decay 0.01，8 张 V100 训练约 100 万步（每卡 batch 8）。
+- 分辨率 512，AdamW（见[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)），学习率 $$10^{-4}$$，weight decay 0.01，8 张 V100 训练约 100 万步（每卡 batch 8）。
 
 “参考图 = 目标图”看起来像在学复制，但 CLIP 的全局嵌入只保留了语义和风格，丢掉了大部分空间细节，所以模型学到的是“按这个语义和风格去生成”，而不是逐像素复制。
 

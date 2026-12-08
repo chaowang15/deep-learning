@@ -68,7 +68,7 @@ description: "Post 2 of the 3D generation series: how raw meshes become training
 - **哈希网格和 Triplane**：用特征网格加小 MLP 表示一个场，见[Triplane 篇](/deep-learning/triplane/)。本文里的“场”可以由这些结构表示，也可以由 vecset 的交叉注意力（见[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)）解码器给出。
 - **NeRF 和体渲染**：NeRF 学的是密度场，不是 SDF；两者的区别见第 3.4 节。体渲染见 [NeRF 篇第 4 节](/deep-learning/nerf/#4-体渲染)。
 - **三维生成全景**：原生 3D latent、vecset、稀疏体素、FlexiCubes 在全景里的位置，见[三维生成全景第 6 节](/deep-learning/3dgen-overview/#6-为什么转向原生-3d-latent)。
-- **最小二乘**：Dual Contouring 的顶点由一个小的线性最小二乘问题给出，用到正规方程 $$A^\top A v = A^\top b$$ 和岭回归式的正则化（见[神经网络基础第 8.2 节](/deep-learning/nn-basics/#82-正则化l2-与-l1)里 L2 正则的思路）。
+- **最小二乘**：Dual Contouring 的顶点由一个小的线性最小二乘问题给出，用到正规方程 $$A^\top A v = A^\top b$$ 和岭回归式的正则化（见[神经网络基础第 3.3.2 节](/deep-learning/nn-basics/#332-正则化l2-与-l1)里 L2 正则的思路）。
 
 ## 1. 背景
 
@@ -201,7 +201,7 @@ mesh 在生成模型里主要出现在两头：数据的原始格式，和最终
 
 $$o(x) = \begin{cases} 1, & x \in \Omega \\ 0, & x \notin \Omega \end{cases}$$
 
-网络输出的是一个 $$[0, 1]$$ 之间的概率，用二分类交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）训练，表面取在 $$o = 0.5$$ 的地方。[Occupancy Networks](https://arxiv.org/abs/1812.03828) 和 3DShape2VecSet [[12]](#ref-12)、CLAY 都用它。它的好处是标签简单，只要能判断内外就行，不需要算距离；坏处是标签在表面处从 0 跳到 1，离表面远的点完全不提供“表面在哪”的信息，网络在表面附近的输出往往是一个很陡的 sigmoid，表面位置只能精确到“哪两个采样点之间”。TripoSG 的作者发现用 occupancy 训练的 VAE 提取出的表面有阶梯状的走样，因此改用 SDF [[6]](#ref-6)。
+网络输出的是一个 $$[0, 1]$$ 之间的概率，用二分类交叉熵（见[神经网络基础第 2.2.2 节](/deep-learning/nn-basics/#222-交叉熵与-one-hot)）训练，表面取在 $$o = 0.5$$ 的地方。[Occupancy Networks](https://arxiv.org/abs/1812.03828) 和 3DShape2VecSet [[12]](#ref-12)、CLAY 都用它。它的好处是标签简单，只要能判断内外就行，不需要算距离；坏处是标签在表面处从 0 跳到 1，离表面远的点完全不提供“表面在哪”的信息，网络在表面附近的输出往往是一个很陡的 sigmoid，表面位置只能精确到“哪两个采样点之间”。TripoSG 的作者发现用 occupancy 训练的 VAE 提取出的表面有阶梯状的走样，因此改用 SDF [[6]](#ref-6)。
 
 ### 3.4 SDF 和 TSDF
 

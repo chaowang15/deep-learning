@@ -580,7 +580,7 @@ for step in range(steps):
     z = h @ W2 + b2
     p = softmax(z)
     losses_np.append(-np.log(p[np.arange(len(y)), y]).mean())   # 交叉熵
-    # 反向（第 4.1 节的表）
+    # 反向（第 2.3.1 节的表）
     dz = p.copy(); dz[np.arange(len(y)), y] -= 1; dz /= len(y)
     dh_pre = (dz @ W2.T) * (h_pre > 0)
     grads = [X.T @ dh_pre, dh_pre.sum(0), h.T @ dz, dz.sum(0)]

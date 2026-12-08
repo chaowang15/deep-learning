@@ -267,7 +267,7 @@ Self-Forcing 的 `SelfForcingModel._initialize_models`（`model/base.py`）把�
 
 若教师换成 Self-Forcing 配置里的 14B，教师 bf16 权重就要 28 GB，需要在多卡间分片。几个把它装下的手段，按效果从大到小：
 
-1. **冻结的教师不存任何训练状态**：不存梯度、不存优化器状态，只存 bf16 权重，并且 `requires_grad_(False)`，让 autograd（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）不为它保留激活。这一条把教师的代价压到训练网络的约 1/8。
+1. **冻结的教师不存任何训练状态**：不存梯度、不存优化器状态，只存 bf16 权重，并且 `requires_grad_(False)`，让 autograd（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)）不为它保留激活。这一条把教师的代价压到训练网络的约 1/8。
 2. **FSDP 分片**（见[大规模训练第 6 节](/deep-learning/large-scale-training/#6-zero-和-fsdp把模型状态切开)）：Self-Forcing 的 `trainer/distillation.py` 对 `generator`、`real_score`、`fake_score`、`text_encoder` 分别调用 `fsdp_wrap`，用 `sharding_strategy: hybrid_full`。把三个网络的参数、梯度、优化器状态都切到多卡上，每卡静态显存按卡数摊薄。
 3. **激活重计算**：`gradient_checkpointing: true`。代码里对 `generator` 和 `fake_score` 都调用了 `enable_gradient_checkpointing()`（见 `model/dmd.py`）。第 6 节会算，不开重计算时一次 rollout 的激活是百 GB 量级。
 4. **LoRA（见[LoRA 篇第 4 节](/deep-learning/lora/#4-lora-的公式)）只训练少量参数**：LiveAvatar 的实现细节是学生用 LoRA（rank 128，alpha 64）[[5]](#ref-5)，这样可训练参数、梯度和 Adam 状态都只占很小一部分。顺着这个思路还可以让教师、学生、fake 共用同一份冻结的 bf16 底座，各自只带一个 LoRA 适配器，静态显存几乎只剩一份底座。**这是我的工程推断，不是某个仓库的实现**：它要求 Stage 1 之后的学生也能表示为“底座 + 适配器”。
@@ -716,7 +716,7 @@ class QLinear(nn.Linear):
 
 - **缩放因子不回传梯度**：用 `x.detach()` 计算。需要学习缩放（LSQ 一类做法）或做百分位裁剪时，要为被裁剪的元素把梯度置 0（`torch.where(x.abs() <= clip, g, 0)`）。上面用 min-max 缩放，没有元素被裁剪，所以不需要掩码。
 - **权重逐通道、激活逐 token**：粒度越细离群值的伤害越小。第 9 节的 PTQ 对比实验里，把激活从“逐张量一个缩放”改成“逐 token 一个缩放”，W4A4 PTQ 的误差才从完全崩坏降到可以被 QAT 救回来的水平。
-- **敏感层保留高精度**：第一层和最后一层的输入输出、`adaLN` 调制、LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）、softmax（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）通常保留 8 位或 FP16；玩具里也保留了第一层的 8 位输入。
+- **敏感层保留高精度**：第一层和最后一层的输入输出、`adaLN` 调制、LayerNorm（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）、softmax（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）通常保留 8 位或 FP16；玩具里也保留了第一层的 8 位输入。
 - **真实部署的格式**：NVFP4 是每 16 个数共享一个 FP8 缩放因子（再加张量级缩放）的 4 位浮点，比整数 INT4 更能容忍离群值，SVDQuant 则用一个低秩分支吸收离群值，见[快速视频扩散篇第 8.1 节](/deep-learning/fast-video-diffusion/#81-4-bit-量化感知训练qat)。QAT 里的假量化应该模仿你最终部署的格式，否则训练和部署的误差不一致。
 
 <figure class="vds">
@@ -898,7 +898,7 @@ assert qat_blank < 0.5 * ptq_blank                                # QAT 之后�
 <details markdown="1">
 <summary>参考答案</summary>
 
-1. Teacher：`requires_grad=False`，无优化器，bf16，只存权重；Student：`True`，AdamW（`lr`、`beta1=0`，见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)），fp32 主权重和 Adam 状态；Fake Score：`True`，独立 AdamW（`lr_critic`、`beta1=0`），状态同 Student。
+1. Teacher：`requires_grad=False`，无优化器，bf16，只存权重；Student：`True`，AdamW（`lr`、`beta1=0`，见[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)），fp32 主权重和 Adam 状态；Fake Score：`True`，独立 AdamW（`lr_critic`、`beta1=0`），状态同 Student。
 2. fake 每次迭代都更新，学生每 5 次迭代更新 1 次（`step % 5 == 0`）。fake 在跟踪学生这个缓慢变化的目标，学习率太大会随 batch 噪声抖动，所以学习率低但更新频繁。
 3. 公式里的 score 是预言机，不是标量函数的梯度；穿过去会引入 $$\partial s/\partial x_t$$ 雅可比项，优化的不再是反向 KL；学生可以通过改变 fake 网络的输入位置“骗”评委；还要保留教师（含 CFG 的多次前向）的全部激活。
 4. 等于 `grad`（再除以一个元素个数的常数）。所以反传把算好的 `grad` 注入 `x`，再经 $$\partial x/\partial\theta$$ 传给学生。

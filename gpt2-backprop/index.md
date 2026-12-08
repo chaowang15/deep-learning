@@ -23,7 +23,7 @@ description: "Hand-written backward pass for GPT-2 in pure NumPy (llm.c style): 
 
 # GPT-2 手写反向传播：不用 autograd 训练 GPT
 
-[GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)把 GPT-2 的前向模型、数据流水线和训练循环都写了一遍，但梯度完全交给了 PyTorch 的 autograd（自动求导，见[神经网络基础第 5.2 节](/deep-learning/nn-basics/#52-autograd-的几个行为)）。本文把 GPT-2 每一层的**反向传播**也亲手写出来：从输出往输入逐层推导公式、用纯 NumPy 实现，再逐层和 autograd 对照，最后完全不用 autograd 训练一个小模型。这正是 Karpathy 的 llm.c [[3]](#ref-3) 的做法——完整代码在仓库的 `code/llm/gpt2_numpy.py`。
+[GPT-2 从零实现](/deep-learning/gpt2-from-scratch/)把 GPT-2 的前向模型、数据流水线和训练循环都写了一遍，但梯度完全交给了 PyTorch 的 autograd（自动求导，见[神经网络基础第 2.3.2 节](/deep-learning/nn-basics/#232-autograd-的几个行为)）。本文把 GPT-2 每一层的**反向传播**也亲手写出来：从输出往输入逐层推导公式、用纯 NumPy 实现，再逐层和 autograd 对照，最后完全不用 autograd 训练一个小模型。这正是 Karpathy 的 llm.c [[3]](#ref-3) 的做法——完整代码在仓库的 `code/llm/gpt2_numpy.py`。
 
 ## 参考资料
 
@@ -51,7 +51,7 @@ description: "Hand-written backward pass for GPT-2 in pure NumPy (llm.c style): 
 
 ### 前置知识
 
-- **反向传播基础**：计算图、链式法则与两层 MLP 的手推反向，见[神经网络基础第 5.1 节](/deep-learning/nn-basics/#51-计算图和链式法则)；标量 autograd 见[第 5.4 节](/deep-learning/nn-basics/#54-从零实现一个最小的-autograd)。
+- **反向传播基础**：计算图、链式法则与两层 MLP 的手推反向，见[神经网络基础第 2.3.1 节](/deep-learning/nn-basics/#231-计算图和链式法则)；标量 autograd 见[第 2.3.4 节](/deep-learning/nn-basics/#234-从零实现一个最小的-autograd)。
 - **GPT-2 前向结构**：因果自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）、MLP、pre-LN Block、embedding 与输出层权重共享，见 [GPT-2 篇](/deep-learning/gpt2-from-scratch/)第 3–6 节。
 - **雅可比矩阵**：向量对向量的导数定义，见[数学基础第 6 节](/deep-learning/math-foundation/#6-变量替换与-jacobian)。
 
@@ -59,7 +59,7 @@ description: "Hand-written backward pass for GPT-2 in pure NumPy (llm.c style): 
 
 ### 1.1 为什么要手写反向传播
 
-反向传播（backpropagation）是用链式法则从损失出发、逐层往回计算梯度的算法。两层 MLP 的例子里只有线性层、ReLU 和交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)），梯度几乎能一眼写出；但 GPT-2 里还有三种运算没有出现过：**LayerNorm**（每个位置的向量减均值、除以标准差，各维彼此耦合，见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）、**注意力里的 softmax**（每一行的概率互相耦合，且后面接的不是交叉熵而是矩阵乘法，见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）和 **GELU**（tanh 近似的复合函数，见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)）。
+反向传播（backpropagation）是用链式法则从损失出发、逐层往回计算梯度的算法。两层 MLP 的例子里只有线性层、ReLU 和交叉熵（见[神经网络基础第 2.2.2 节](/deep-learning/nn-basics/#222-交叉熵与-one-hot)），梯度几乎能一眼写出；但 GPT-2 里还有三种运算没有出现过：**LayerNorm**（每个位置的向量减均值、除以标准差，各维彼此耦合，见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）、**注意力里的 softmax**（每一行的概率互相耦合，且后面接的不是交叉熵而是矩阵乘法，见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）和 **GELU**（tanh 近似的复合函数，见[神经网络基础第 2.1.3 节](/deep-learning/nn-basics/#213-常用激活函数)）。
 
 实际训练当然用 autograd，亲手把它们写一遍的意义在于三件事：
 
@@ -69,7 +69,7 @@ description: "Hand-written backward pass for GPT-2 in pure NumPy (llm.c style): 
 
 ### 1.2 读完应该知道什么
 
-读完本文应该清楚：为什么反向传播从不构造雅可比矩阵，只算向量-雅可比积；前向为什么要存缓存，以及每层缓存分别是什么；softmax + 交叉熵、GELU、LayerNorm、因果自注意力、残差（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)）和共享权重的 embedding 的反向公式怎么推、怎么写成纯 NumPy 代码并和 PyTorch 对齐到 $$10^{-16}$$。
+读完本文应该清楚：为什么反向传播从不构造雅可比矩阵，只算向量-雅可比积；前向为什么要存缓存，以及每层缓存分别是什么；softmax + 交叉熵、GELU、LayerNorm、因果自注意力、残差（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-残差连接)）和共享权重的 embedding 的反向公式怎么推、怎么写成纯 NumPy 代码并和 PyTorch 对齐到 $$10^{-16}$$。
 
 下面先在[第 2 节](#2-符号约定)约定符号，[第 3 节](#3-每一层的接口前向存缓存反向收梯度)定下每一层统一的接口，再从输出往输入依次推导[交叉熵](#4-softmax--交叉熵)、[GELU](#5-gelu)、[LayerNorm](#6-layernorm)、[注意力](#7-因果自注意力)以及[残差和 embedding](#8-残差和-embedding梯度的分叉与汇合)，最后在[第 9 节](#9-拼成整个-gpt和-autograd-对照)拼成完整的 GPT 和 autograd 逐个参数对照并从头训练。
 
@@ -89,7 +89,7 @@ description: "Hand-written backward pass for GPT-2 in pure NumPy (llm.c style): 
 
 ## 3. 每一层的接口：前向存缓存，反向收梯度
 
-**向量-雅可比积。** 链式法则 $$\frac{\partial\mathcal{L}}{\partial x} = \frac{\partial\mathcal{L}}{\partial y}\frac{\partial y}{\partial x}$$ 中，$$\partial y/\partial x$$ 是**雅可比矩阵**（第 $$(i, j)$$ 个元素是 $$\partial y_i/\partial x_j$$，见[数学基础第 6 节](/deep-learning/math-foundation/#6-变量替换与-jacobian)）。GPT-2 的 logits（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)） 有 $$B \times T \times V$$ 个元素，雅可比矩阵大得根本存不下。好在从来不需要它本身，只需要“上游梯度乘以雅可比”这个乘积，即**向量-雅可比积**（vector-Jacobian product）。每一层的反向函数就是直接写出这个乘积的公式，不构造矩阵。
+**向量-雅可比积。** 链式法则 $$\frac{\partial\mathcal{L}}{\partial x} = \frac{\partial\mathcal{L}}{\partial y}\frac{\partial y}{\partial x}$$ 中，$$\partial y/\partial x$$ 是**雅可比矩阵**（第 $$(i, j)$$ 个元素是 $$\partial y_i/\partial x_j$$，见[数学基础第 6 节](/deep-learning/math-foundation/#6-变量替换与-jacobian)）。GPT-2 的 logits（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)） 有 $$B \times T \times V$$ 个元素，雅可比矩阵大得根本存不下。好在从来不需要它本身，只需要“上游梯度乘以雅可比”这个乘积，即**向量-雅可比积**（vector-Jacobian product）。每一层的反向函数就是直接写出这个乘积的公式，不构造矩阵。
 
 记号：对任意张量 $$a$$，用 $$\bar a$$ 表示 $$\partial\mathcal{L}/\partial a$$，形状和 $$a$$ 相同（代码里写作 `da`）。于是每一层是一对函数：
 
@@ -98,7 +98,7 @@ description: "Hand-written backward pass for GPT-2 in pure NumPy (llm.c style): 
 | `*_forward` | 层的输入 $$x$$、参数 | 输出 $$y$$，缓存 `cache`（反向要用的中间结果） |
 | `*_backward` | 上游梯度 $$\bar y$$、`cache` | 输入梯度 $$\bar x$$，参数梯度 |
 
-**线性层**是最简单的例子。$$y = xW^\top + b$$，其中 $$x$$ 的形状是 $$[B, T, d_{\text{in}}]$$，$$W$$ 是 `nn.Linear` 的布局 $$[d_{\text{out}}, d_{\text{in}}]$$。把 $$B \times T$$ 个位置展平成 $$N = BT$$ 行后，它就是[神经网络基础第 5.1 节](/deep-learning/nn-basics/#51-计算图和链式法则)表格里的两条规则：
+**线性层**是最简单的例子。$$y = xW^\top + b$$，其中 $$x$$ 的形状是 $$[B, T, d_{\text{in}}]$$，$$W$$ 是 `nn.Linear` 的布局 $$[d_{\text{out}}, d_{\text{in}}]$$。把 $$B \times T$$ 个位置展平成 $$N = BT$$ 行后，它就是[神经网络基础第 2.3.1 节](/deep-learning/nn-basics/#231-计算图和链式法则)表格里的两条规则：
 
 <span id="eq-1"></span>
 
@@ -171,7 +171,7 @@ def linear_backward(dy, cache):
 
 ## 4. softmax + 交叉熵
 
-**是什么。** 损失是所有 $$N = BT$$ 个位置的交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）的平均。对一个位置，logits $$z \in \mathbb{R}^V$$，$$p = \operatorname{softmax}(z)$$，目标 token 是 $$y$$：
+**是什么。** 损失是所有 $$N = BT$$ 个位置的交叉熵（见[神经网络基础第 2.2.2 节](/deep-learning/nn-basics/#222-交叉熵与-one-hot)）的平均。对一个位置，logits $$z \in \mathbb{R}^V$$，$$p = \operatorname{softmax}(z)$$，目标 token 是 $$y$$：
 
 $$
 \ell = -\log p_y,\qquad p_i = \frac{e^{z_i}}{\sum_j e^{z_j}}
@@ -213,7 +213,7 @@ $$
 \tag{3}
 $$
 
-这和[神经网络基础第 5.1 节](/deep-learning/nn-basics/#51-计算图和链式法则)分类问题的结论相同，只是这里的“样本”是 $$B \times T$$ 个位置。实现时把 softmax 和交叉熵合在一起算，直接用式 (3)，既省去 $$1/p_y$$ 这个在 $$p_y$$ 很小时数值不稳定的中间量，也不用存 $$V$$ 维的 $$\bar p$$。
+这和[神经网络基础第 2.3.1 节](/deep-learning/nn-basics/#231-计算图和链式法则)分类问题的结论相同，只是这里的“样本”是 $$B \times T$$ 个位置。实现时把 softmax 和交叉熵合在一起算，直接用式 (3)，既省去 $$1/p_y$$ 这个在 $$p_y$$ 很小时数值不稳定的中间量，也不用存 $$V$$ 维的 $$\bar p$$。
 
 ```python
 def softmax(z, axis=-1):
@@ -244,7 +244,7 @@ def cross_entropy_backward(cache):
 
 ## 5. GELU
 
-**是什么。** GELU 是 MLP 中间的激活函数（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)），GPT-2 用它的 tanh 近似（[GPT-2 篇第 5.1 节](/deep-learning/gpt2-from-scratch/#51-mlp)）。它逐元素作用，所以雅可比是对角矩阵，反向就是“上游梯度乘以导数”：$$\bar u = \bar y \odot \mathrm{GELU}'(u)$$。
+**是什么。** GELU 是 MLP 中间的激活函数（见[神经网络基础第 2.1.3 节](/deep-learning/nn-basics/#213-常用激活函数)），GPT-2 用它的 tanh 近似（[GPT-2 篇第 5.1 节](/deep-learning/gpt2-from-scratch/#51-mlp)）。它逐元素作用，所以雅可比是对角矩阵，反向就是“上游梯度乘以导数”：$$\bar u = \bar y \odot \mathrm{GELU}'(u)$$。
 
 **求导。** 记 $$c = \sqrt{2/\pi}$$，$$s(u) = c\,(u + 0.044715\,u^3)$$，$$t = \tanh s(u)$$，则 $$\mathrm{GELU}(u) = \tfrac12 u(1+t)$$。用乘积法则，以及 $$\tanh' = 1 - \tanh^2$$：
 
@@ -272,7 +272,7 @@ def gelu_backward(dy, cache):
 
 ## 6. LayerNorm
 
-**是什么。** LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）对每个位置的 $$d$$ 维向量单独归一化，再做逐维的缩放和平移。对一个位置的向量 $$x \in \mathbb{R}^d$$：
+**是什么。** LayerNorm（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）对每个位置的 $$d$$ 维向量单独归一化，再做逐维的缩放和平移。对一个位置的向量 $$x \in \mathbb{R}^d$$：
 
 $$
 \begin{aligned}
@@ -516,7 +516,7 @@ def gpt_forward_backward(P, idx, targets, n_layer, n_head):
 
 </details>
 
-**检查方法。** 用 float64，在同一组输入和随机的上游梯度下，比较手写梯度和 autograd 的结果，报告最大相对误差 $$\max\lvert a-b\rvert \,/\, \max\lvert b\rvert$$。float64 的舍入误差约为 $$10^{-16}$$，两边的运算顺序不同，误差在 $$10^{-15}$$ 以内就说明公式完全正确；公式错了，误差会在 $$10^{-2}$$ 以上。另外对 LayerNorm 和注意力再做一次有限差分（[神经网络基础第 5.1 节](/deep-learning/nn-basics/#51-计算图和链式法则)），它不依赖 PyTorch，误差约 $$10^{-10}$$ 是有限差分本身的精度。PyTorch 的初始化把偏置和 LayerNorm 的 $$\beta$$ 设成 0、$$\gamma$$ 设成 1，为了让检查也覆盖这些参数，先给它们加上随机扰动。
+**检查方法。** 用 float64，在同一组输入和随机的上游梯度下，比较手写梯度和 autograd 的结果，报告最大相对误差 $$\max\lvert a-b\rvert \,/\, \max\lvert b\rvert$$。float64 的舍入误差约为 $$10^{-16}$$，两边的运算顺序不同，误差在 $$10^{-15}$$ 以内就说明公式完全正确；公式错了，误差会在 $$10^{-2}$$ 以上。另外对 LayerNorm 和注意力再做一次有限差分（[神经网络基础第 2.3.1 节](/deep-learning/nn-basics/#231-计算图和链式法则)），它不依赖 PyTorch，误差约 $$10^{-10}$$ 是有限差分本身的精度。PyTorch 的初始化把偏置和 LayerNorm 的 $$\beta$$ 设成 0、$$\gamma$$ 设成 1，为了让检查也覆盖这些参数，先给它们加上随机扰动。
 
 | 检查对象 | 方法 | 最大相对误差 |
 |---|---|---|
@@ -534,7 +534,7 @@ def gpt_forward_backward(P, idx, targets, n_layer, n_head):
 <figcaption>左：迷你 GPT-2 各模块（Embedding、LayerNorm、因果注意力、MLP+GELU、LM Head+交叉熵及整网 28 个参数中最差项）的手写反向与 PyTorch autograd 在 float64 下的最大相对误差，全部落在 10⁻¹⁵ 量级以内；右：GPT-2 124M（FP32）在不同 batch 与序列长度下的显存拆解，参数+梯度固定约 0.93 GB，随着 B 与 T 增大，前向缓存的激活值占比升至 93%（其中随 T² 增长的注意力概率矩阵 P 达 4.50 GB，LM Head 概率与 MLP 缓存亦占大头）。</figcaption>
 </figure>
 
-**用手写的梯度从头训练。** 梯度对了还不够直观，再做一个端到端的对照：同一个小 GPT（2 层、4 头、$$d = 64$$、词表 1024，17 万个参数），同样的初始化和同样的 batch（Tiny Shakespeare，$$B = 16$$、$$T = 64$$），一边用手写反向加 NumPy 写的 AdamW（[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)），一边用 autograd 加 `torch.optim.AdamW`，各训练 300 步。
+**用手写的梯度从头训练。** 梯度对了还不够直观，再做一个端到端的对照：同一个小 GPT（2 层、4 头、$$d = 64$$、词表 1024，17 万个参数），同样的初始化和同样的 batch（Tiny Shakespeare，$$B = 16$$、$$T = 64$$），一边用手写反向加 NumPy 写的 AdamW（[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)），一边用 autograd 加 `torch.optim.AdamW`，各训练 300 步。
 
 | 步数 | 手写反向 + NumPy AdamW | autograd + PyTorch AdamW |
 |---|---|---|

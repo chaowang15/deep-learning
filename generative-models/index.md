@@ -63,7 +63,7 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 |---|---|---|
 | 条件概率、链式法则 | [第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)的分解 | [数学基础第 3.2 节](/deep-learning/math-foundation/#32-联合边缘和条件分布) |
 | 最大似然、KL 散度 | [第 3.2 节](#32-训练目标最大似然与-kl-散度)的训练目标与等价推导 | [数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)、[第 7.2 节](/deep-learning/math-foundation/#72-kl-散度) |
-| 卷积、交叉熵、BCE | [第 4 节](#4-自回归模型pixelrnn-与-pixelcnn) PixelCNN、[第 5 节](#5-autoencoder从压缩到生成的桥)的重建损失 | [神经网络基础第 9 节](/deep-learning/nn-basics/#9-卷积神经网络)、[第 4.3 节](/deep-learning/nn-basics/#43-bce-和回归损失) |
+| 卷积、交叉熵、BCE | [第 4 节](#4-自回归模型pixelrnn-与-pixelcnn) PixelCNN、[第 5 节](#5-autoencoder从压缩到生成的桥)的重建损失 | [神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-卷积神经网络)、[第 2.2.3 节](/deep-learning/nn-basics/#223-bce-和回归损失) |
 
 
 ## 1. 背景
@@ -457,7 +457,7 @@ all 4 pixels equal: [True, True, True, True, True, True, True, True]
 
 ### 4.2 PixelRNN：用 RNN 记住前面的像素
 
-最直接的做法是用一个 [RNN / LSTM](/deep-learning/nn-basics/#132-rnn)（循环神经网络：按顺序读入序列，用一个隐状态记住之前读过的内容）按扫描顺序依次读入像素，用隐状态记住“前面所有像素”，再预测下一个像素 [[3]](#ref-3)。
+最直接的做法是用一个 [RNN / LSTM](/deep-learning/nn-basics/#452-rnn)（循环神经网络：按顺序读入序列，用一个隐状态记住之前读过的内容）按扫描顺序依次读入像素，用隐状态记住“前面所有像素”，再预测下一个像素 [[3]](#ref-3)。
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/pixelrnn-dependency.png" alt="PixelRNN：从左上角开始，用 LSTM 建模和之前像素的依赖">
@@ -493,7 +493,7 @@ def logits_all(x):
 
 ### 4.3 PixelCNN：用 masked convolution 并行训练
 
-PixelCNN [[3]](#ref-3) 换用卷积（见[神经网络基础第 9 节](/deep-learning/nn-basics/#9-卷积神经网络)）：位置 $$i$$ 的输出只由它周围一个窗口内的像素计算。为了满足 [式 (3)](#eq-3) “只能看前面的像素”，把卷积核中对应“当前像素之后”的那些权重**固定为 0**，这叫 **masked convolution**（带掩码的卷积）。
+PixelCNN [[3]](#ref-3) 换用卷积（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-卷积神经网络)）：位置 $$i$$ 的输出只由它周围一个窗口内的像素计算。为了满足 [式 (3)](#eq-3) “只能看前面的像素”，把卷积核中对应“当前像素之后”的那些权重**固定为 0**，这叫 **masked convolution**（带掩码的卷积）。
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 220" role="img" aria-label="5x5 卷积核的两种 mask：mask A 不看中心像素，mask B 可以看中心像素">
@@ -610,7 +610,7 @@ def nll(model, x):                              # 训练：一次前向算出所
 和上面的一维版本相比，只有两处不同：
 
 - **mask 是二维的**：当前行中心（mask A）或中心右边（mask B）置 0，下面所有行置 0。最后的 1×1 卷积不跨位置，不需要 mask。
-- **输出是伯努利分布**：每个像素是 0 或 1，网络输出一个 logit，[BCE](/deep-learning/nn-basics/#43-bce-和回归损失) 就是它的负对数似然，`reduction='sum'` 对所有像素**求和**才是整张图的 NLL，再除以 batch 大小。采样仍然是 4.1 那样的循环，只是变成按行、列的双重循环，每次取第 $$(i, j)$$ 个位置的输出。
+- **输出是伯努利分布**：每个像素是 0 或 1，网络输出一个 logit，[BCE](/deep-learning/nn-basics/#223-bce-和回归损失) 就是它的负对数似然，`reduction='sum'` 对所有像素**求和**才是整张图的 NLL，再除以 batch 大小。采样仍然是 4.1 那样的循环，只是变成按行、列的双重循环，每次取第 $$(i, j)$$ 个位置的输出。
 
 几个容易出错的地方：
 
@@ -664,7 +664,7 @@ PixelRNN 和 PixelCNN 的优缺点可以总结如下 [[1]](#ref-1)：
 
 ## 5. AutoEncoder：从压缩到生成的桥
 
-AutoEncoder（自编码器）本身不是生成模型，但它是理解 VAE 的起点：VAE 的结构就是一个 AutoEncoder，只是对中间的 latent 加了约束。AutoEncoder 的基础内容（包括一个可运行的和 PCA 对比的小实验）在[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)，这里只讲和生成模型有关的部分。
+AutoEncoder（自编码器）本身不是生成模型，但它是理解 VAE 的起点：VAE 的结构就是一个 AutoEncoder，只是对中间的 latent 加了约束。AutoEncoder 的基础内容（包括一个可运行的和 PCA 对比的小实验）在[神经网络基础第 4.4.1 节](/deep-learning/nn-basics/#441-autoencoder)，这里只讲和生成模型有关的部分。
 
 ### 5.1 结构：编码器和解码器
 
@@ -747,7 +747,7 @@ $$
 
 ### 5.3 和 PCA 的关系
 
-**PCA**（主成分分析，完整推导与代码实现见[数学基础第 12.5 节](/deep-learning/math-foundation/#125-主成分分析pca)）把数据投影到方差最大的 $$k$$ 个方向上，是最经典的线性降维方法。可以证明：如果 AutoEncoder 的编码器和解码器**都是线性的**、损失用 MSE，那么它的最优解张成的子空间就是 PCA 的前 $$k$$ 个主成分 [[6]](#ref-6)（数值验证见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）。
+**PCA**（主成分分析，完整推导与代码实现见[数学基础第 12.5 节](/deep-learning/math-foundation/#125-主成分分析pca)）把数据投影到方差最大的 $$k$$ 个方向上，是最经典的线性降维方法。可以证明：如果 AutoEncoder 的编码器和解码器**都是线性的**、损失用 MSE，那么它的最优解张成的子空间就是 PCA 的前 $$k$$ 个主成分 [[6]](#ref-6)（数值验证见[神经网络基础第 4.4.1 节](/deep-learning/nn-basics/#441-autoencoder)）。
 
 **推导。** 设数据已经减去均值，排成 $$N \times d$$ 的矩阵 $$X$$（每行一个样本）。线性的 Encoder 和 Decoder 是 $$z = W_e x$$、$$\hat x = W_d z$$，其中 $$W_e$$ 是 $$k \times d$$，$$W_d$$ 是 $$d \times k$$。整个数据集的重建是 $$\hat X = X W_e^\top W_d^\top$$，MSE 损失是 $$\lVert X - \hat X \rVert_F^2$$（$$\lVert \cdot \rVert_F$$ 是所有元素平方和再开方）。
 

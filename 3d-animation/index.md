@@ -1300,7 +1300,7 @@ def jacobian_step(theta, l, target, method, lam=0.5, max_err=1.0):
     return theta + d
 ```
 
-IK 也可以直接写成一个可微的优化问题，用 autograd（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）对损失 $$\lVert x(\theta) - x^{\text{target}}\rVert^2$$ 加上姿态先验做梯度下降。SMPLify 这类从图像拟合人体姿态的方法就是这样做的，雅可比转置法是它的一阶特例。
+IK 也可以直接写成一个可微的优化问题，用 autograd（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)）对损失 $$\lVert x(\theta) - x^{\text{target}}\rVert^2$$ 加上姿态先验做梯度下降。SMPLify 这类从图像拟合人体姿态的方法就是这样做的，雅可比转置法是它的一阶特例。
 
 ### 10.6 关节限制
 

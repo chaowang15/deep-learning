@@ -551,7 +551,7 @@ class TemporalLocalAudioCrossAttention(nn.Module):
         return self.o(attend(q, k, v, m).transpose(1, 2).reshape(Bt, N, self.c.d))      # rows with empty mask -> exactly 0
 ```
 
-`attend` 里有两个细节：被掩掉的 logit 填 $$-10^{30}$$ 而不是 `-inf`（避免整行被掩时 softmax 出 NaN）；整行被掩的行在 softmax（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）之后乘 `mask.any(-1)`，使输出恰为 0。
+`attend` 里有两个细节：被掩掉的 logit 填 $$-10^{30}$$ 而不是 `-inf`（避免整行被掩时 softmax 出 NaN）；整行被掩的行在 softmax（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）之后乘 `mask.any(-1)`，使输出恰为 0。
 
 ```python
 def attend(q, k, v, mask=None):
@@ -789,7 +789,7 @@ DMD2 [[3]](#ref-3) 和 Self-Forcing [[1]](#ref-1) 的训练涉及三个网络（
 **难点**：整段 rollout 如果全部保留计算图，激活显存正比于 `块数 × 去噪步数 × 网络深度`。Self-Forcing 用两个技巧把它压到“一块只保留一步”：
 
 1. **随机退出步**：每次训练迭代从 $$\{0,\dots,K-1\}$$ 随机选一个退出步 $$s$$；第 $$0..s-1$$ 步在 `no_grad` 下做（只为得到第 $$s$$ 步的输入），**只有第 $$s$$ 步带梯度**，并以这一步的 $$\hat x_0$$ 作为本块的输出（Self-Forcing 官方代码里 `exit_flag` 就是这个）。所有步数都有机会被训练到，而计算图始终只有一步深。
-2. **梯度截断在块边界**：本块输出写缓存时，是**另起一次 `no_grad` 的 $$t=0$$ 前向**（Self-Forcing 里的“rerun with timestep zero to update the cache”），并且 `append_block` 里对 K/V 做了 `detach()`。所以后面的块对这一块的 K/V 没有梯度，**梯度不会沿着缓存回传到更早的块**。这是一种截断的时间反向传播（truncated BPTT，见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）。
+2. **梯度截断在块边界**：本块输出写缓存时，是**另起一次 `no_grad` 的 $$t=0$$ 前向**（Self-Forcing 里的“rerun with timestep zero to update the cache”），并且 `append_block` 里对 K/V 做了 `detach()`。所以后面的块对这一块的 K/V 没有梯度，**梯度不会沿着缓存回传到更早的块**。这是一种截断的时间反向传播（truncated BPTT，见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)）。
 
 这两个技巧都已经内置在上面的 `generate_stream` 里：`exit_idx` 控制谁带梯度；干净历史分支里的 `torch.no_grad()` 与 `detach()` 负责截断。
 
@@ -853,11 +853,11 @@ def dmd_train_step(student, teacher, fake, opt_s, opt_f, ref, audio, n_blocks, s
     return loss_dmd.item(), loss_fake.item(), gnorm.item(), exit_idx
 ```
 
-这里省略了真实训练里的若干东西：学生与 fake score 的更新比例（DMD2 的 two time-scale update rule，常见 fake 多更新几次）、教师的时间步范围细节、混合精度（见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)）、梯度检查点（见[神经网络基础第 5.1 节](/deep-learning/nn-basics/#51-计算图和链式法则)）、多卡同步随机退出步，以及整段训练视频的 VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）编码。结构不变。
+这里省略了真实训练里的若干东西：学生与 fake score 的更新比例（DMD2 的 two time-scale update rule，常见 fake 多更新几次）、教师的时间步范围细节、混合精度（见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)）、梯度检查点（见[神经网络基础第 2.3.1 节](/deep-learning/nn-basics/#231-计算图和链式法则)）、多卡同步随机退出步，以及整段训练视频的 VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）编码。结构不变。
 
 ### 8.5 代码检查：两个训练 step
 
-用相同权重初始化 teacher、student、fake，冻结 teacher，AdamW（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)）学习率 $$10^{-3}$$，rollout 4 块、4 步采样，跑 **2 个真实的训练 step**，检查：损失与梯度范数有限且梯度范数大于 0；所有可训练参数的梯度有限；student 和 fake score 的权重都发生变化；teacher 一个数都没有变。
+用相同权重初始化 teacher、student、fake，冻结 teacher，AdamW（见[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)）学习率 $$10^{-3}$$，rollout 4 块、4 步采样，跑 **2 个真实的训练 step**，检查：损失与梯度范数有限且梯度范数大于 0；所有可训练参数的梯度有限；student 和 fake score 的权重都发生变化；teacher 一个数都没有变。
 
 ```python
 def test_dmd(c):

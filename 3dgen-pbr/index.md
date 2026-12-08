@@ -526,7 +526,7 @@ $$
 
 $$\mathcal L_{\text{pbr}}$$ 是普通的扩散损失，$$\epsilon_1, \epsilon_2$$ 是两次的噪声预测 [[2]](#ref-2)。它直接针对第 5.1 节的第二个问题：参考图的光照和小的视角差异不应改变生成的材质。
 
-训练细节 [[2]](#ref-2)：从 ZSNR SD2.1 初始化；7 万个 Objaverse / Objaverse-XL 物体；每个物体 4 个俯仰角（−20°、0°、20°、随机）× 24 个方位角，512 分辨率；每步取 6 个视角的 PBR 图和 2 张参考图；AdamW（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)），学习率 $$5 \times 10^{-5}$$，2000 步预热（见[神经网络基础第 7.2 节](/deep-learning/nn-basics/#72-学习率调度)）；共约 180 GPU·天。
+训练细节 [[2]](#ref-2)：从 ZSNR SD2.1 初始化；7 万个 Objaverse / Objaverse-XL 物体；每个物体 4 个俯仰角（−20°、0°、20°、随机）× 24 个方位角，512 分辨率；每步取 6 个视角的 PBR 图和 2 张参考图；AdamW（见[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)），学习率 $$5 \times 10^{-5}$$，2000 步预热（见[神经网络基础第 3.2.2 节](/deep-learning/nn-basics/#322-学习率调度)）；共约 180 GPU·天。
 
 结果（176 个测试物体，越低越好的是 CLIP-FID、FID、CMMD、LPIPS，越高越好的是 CLIP-I）[[2]](#ref-2)：
 

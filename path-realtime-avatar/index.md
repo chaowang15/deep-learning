@@ -216,8 +216,8 @@ description: "A learning path from zero to a customized real-time video avatar: 
 | [数学基础第 5.3 节](/deep-learning/math-foundation/#53-重参数化) | 高斯的重参数化 | VAE 和扩散模型的采样都用它 |
 | [数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)、[第 7.3 节](/deep-learning/math-foundation/#73-前向-kl-与反向-kl) | KL 散度；前向 KL 与反向 KL | Step 5 的 DMD 优化的正是反向 KL，两个方向的行为完全不同 |
 | [数学基础第 9.2 节](/deep-learning/math-foundation/#92-证据下界-elbo) | 证据下界 ELBO | VAE 和 DDPM 的训练目标都是它 |
-| [神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)、[第 7.3 节](/deep-learning/nn-basics/#73-ema参数的滑动平均) | 从 SGD 到 AdamW；参数的滑动平均 EMA | 后面所有训练都用 AdamW 加 EMA |
-| [神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-零初始化让新模块从什么都不做开始)、[第 11.2 节](/deep-learning/nn-basics/#112-条件归一化) | 零初始化；条件归一化 | Step 3 的 adaLN-Zero 和 LoRA 的初始化都建立在这里 |
+| [神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)、[第 3.2.3 节](/deep-learning/nn-basics/#323-ema参数的滑动平均) | 从 SGD 到 AdamW；参数的滑动平均 EMA | 后面所有训练都用 AdamW 加 EMA |
+| [神经网络基础第 3.1.2 节](/deep-learning/nn-basics/#312-零初始化让新模块从什么都不做开始)、[第 4.3.2 节](/deep-learning/nn-basics/#432-条件归一化) | 零初始化；条件归一化 | Step 3 的 adaLN-Zero 和 LoRA 的初始化都建立在这里 |
 | [Transformer 第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)、[第 3.5 节](/deep-learning/transformer-study/#35-多头注意力)、[第 3.8 节](/deep-learning/transformer-study/#38-decoder-全流程) | 缩放点积注意力、多头注意力；Decoder 里的交叉注意力 | 音频和图像条件都是通过交叉注意力注入的 |
 | [LLM 现代结构篇第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码) | RoPE 旋转位置编码 | Step 4 的 3D RoPE 和 Step 5 的 Rolling RoPE 都是它的推广，只要先理解“旋转 Q 和 K，注意力只看相对位置”这个思路 |
 | [大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度) | 混合精度 | 视频模型的训练和推理几乎都用 bf16 |
@@ -226,7 +226,7 @@ description: "A learning path from zero to a customized real-time video avatar: 
 
 ### 怎么衔接下一步
 
-KL 的方向性和 ELBO 在 Step 2 变成 VAE 和 DDPM（见[扩散模型原理第 1.1 节](/deep-learning/diffusion-study/#11-扩散模型在做什么)）的损失；注意力和零初始化（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-零初始化让新模块从什么都不做开始)）在 Step 3 变成 DiT 的 adaLN（见[DiT 篇第 5.3 节](/deep-learning/dit/#53-adaln让条件控制每一层的归一化)）-Zero（见[DiT 篇第 5.4 节](/deep-learning/dit/#54-adaln-zero每个-block-从恒等映射开始)）；RoPE 在 Step 4 被推广到时间和空间三个维度。
+KL 的方向性和 ELBO 在 Step 2 变成 VAE 和 DDPM（见[扩散模型原理第 1.1 节](/deep-learning/diffusion-study/#11-扩散模型在做什么)）的损失；注意力和零初始化（见[神经网络基础第 3.1.2 节](/deep-learning/nn-basics/#312-零初始化让新模块从什么都不做开始)）在 Step 3 变成 DiT 的 adaLN（见[DiT 篇第 5.3 节](/deep-learning/dit/#53-adaln让条件控制每一层的归一化)）-Zero（见[DiT 篇第 5.4 节](/deep-learning/dit/#54-adaln-zero每个-block-从恒等映射开始)）；RoPE 在 Step 4 被推广到时间和空间三个维度。
 
 ### 通关标准
 
@@ -282,7 +282,7 @@ KL 的方向性和 ELBO 在 Step 2 变成 VAE 和 DDPM（见[扩散模型原理�
 
 ### 为什么学
 
-Step 2 的 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)）只是演示用的网络；视频模型的主干是 Transformer。同时，后面做**特定说话人定制**时不会重训整个模型，而是用低秩适配器；做**音频和身份条件**时需要知道条件怎样接进网络。这一步就是把“主干”和“接口”备齐。
+Step 2 的 U-Net（见[神经网络基础第 4.4.2 节](/deep-learning/nn-basics/#442-u-net)）只是演示用的网络；视频模型的主干是 Transformer。同时，后面做**特定说话人定制**时不会重训整个模型，而是用低秩适配器；做**音频和身份条件**时需要知道条件怎样接进网络。这一步就是把“主干”和“接口”备齐。
 
 ### 学哪几节
 

@@ -1,6 +1,6 @@
 # foundations：数学基础和神经网络基础
 
-对应博客文章 [深度学习中的数学基础](https://chaowang15.github.io/deep-learning/math-foundation/) 和 [神经网络基础：从 MLP 到 U-Net](https://chaowang15.github.io/deep-learning/nn-basics/)。CPU 即可。
+对应博客文章 [深度学习中的数学基础](https://chaowang15.github.io/deep-learning/math-foundation/) 和 [神经网络基础：组件、训练与常用结构](https://chaowang15.github.io/deep-learning/nn-basics/)。CPU 即可。
 
 | 文件 | 内容 |
 |---|---|

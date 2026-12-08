@@ -122,7 +122,7 @@ description: "An overview of 3D asset generation, the first post of a series: wh
 1. 泥塑是一个三维表示，例如一个随机初始化的 NeRF，它的参数记作 $$\theta$$；
 2. 拍照是可微渲染：随机选一个相机，渲染出一张图 $$x$$；
 3. 评委是一个冻结的文生图扩散模型，它给出“这张图该怎样改才更像提示词”的方向；
-4. 把照片上的修改对应回泥塑，就是把这个方向经过可微渲染器反向传播（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）到 $$\theta$$ 上，更新三维物体；
+4. 把照片上的修改对应回泥塑，就是把这个方向经过可微渲染器反向传播（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)）到 $$\theta$$ 上，更新三维物体；
 5. 换一个相机，重复上万步。
 
 这套做法的名字就是 **SDS**，**Score Distillation Sampling**（分数蒸馏采样）的缩写，由 Google 的 DreamFusion 在 2022 年 9 月提出。它不是一个模型，也不是一种三维表示，而是**一种损失（准确地说是一个梯度）**：它让一个只会生成二维图像的扩散模型，能够给任意一个可微的三维表示提供“往哪里改”的信号。DreamFusion 用它第一次做到了不用任何三维训练数据的 text-to-3D。
@@ -339,7 +339,7 @@ $$
 \tag{2}
 $$
 
-中间那一项是扩散模型的输出对输入的 Jacobian（见[数学基础第 6 节](/deep-learning/math-foundation/#6-变量替换与-jacobian)）。DreamFusion 发现它有两个问题 [[1]](#ref-1)：要对整个 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)）反向传播，很贵；而且在噪声很小的时间步上条件数很差（它近似的是缩放过的边缘密度的 Hessian），去掉它反而得到了有效的梯度。把它去掉，再把 $$\alpha_t$$ 并入 $$\omega(t)$$，就得到**分数蒸馏采样**（Score Distillation Sampling，SDS）的梯度：
+中间那一项是扩散模型的输出对输入的 Jacobian（见[数学基础第 6 节](/deep-learning/math-foundation/#6-变量替换与-jacobian)）。DreamFusion 发现它有两个问题 [[1]](#ref-1)：要对整个 U-Net（见[神经网络基础第 4.4.2 节](/deep-learning/nn-basics/#442-u-net)）反向传播，很贵；而且在噪声很小的时间步上条件数很差（它近似的是缩放过的边缘密度的 Hessian），去掉它反而得到了有效的梯度。把它去掉，再把 $$\alpha_t$$ 并入 $$\omega(t)$$，就得到**分数蒸馏采样**（Score Distillation Sampling，SDS）的梯度：
 
 <span id="eq-3"></span>
 

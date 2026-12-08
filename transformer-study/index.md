@@ -52,9 +52,9 @@ Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的
 
 [第 1 节](#1-背景从-rnn-seq2seq-到注意力)从 seq2seq 和 RNN 讲起，不需要事先了解它们，只用到下面第一项的神经网络基础；其余几项到[第 3 节](#3-transformer-框架和流程)的公式和代码才用到。
 
-- **神经网络基础**：全连接层 `nn.Linear`（见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-线性层)）、ReLU（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)）、softmax（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）、交叉熵损失（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）、反向传播（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）和优化器（如 AdamW，见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)）。
+- **神经网络基础**：全连接层 `nn.Linear`（见[神经网络基础第 2.1.1 节](/deep-learning/nn-basics/#211-线性层)）、ReLU（见[神经网络基础第 2.1.3 节](/deep-learning/nn-basics/#213-常用激活函数)）、softmax（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）、交叉熵损失（见[神经网络基础第 2.2.2 节](/deep-learning/nn-basics/#222-交叉熵与-one-hot)）、反向传播（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)）和优化器（如 AdamW，见[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)）。
 - **PyTorch 张量操作**：`matmul` 的批量矩阵乘法（只对最后两维做矩阵乘，前面的维度当作 batch）、`view` / `transpose` 改变形状、广播（broadcasting）。[第 3 节](#3-transformer-框架和流程)的代码大量用到这些操作。
-- 本站的 [VAE](/deep-learning/generative-models-1-vae/) 和 [GAN](/deep-learning/generative-models-2-gan/) 两篇不是本文的前置，但读完本文后可以接着读 [DiT](/deep-learning/dit/)，它把扩散模型的 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)）换成了本文的 Transformer。
+- 本站的 [VAE](/deep-learning/generative-models-1-vae/) 和 [GAN](/deep-learning/generative-models-2-gan/) 两篇不是本文的前置，但读完本文后可以接着读 [DiT](/deep-learning/dit/)，它把扩散模型的 U-Net（见[神经网络基础第 4.4.2 节](/deep-learning/nn-basics/#442-u-net)）换成了本文的 Transformer。
 
 ## 1. 背景：从 RNN Seq2Seq 到注意力
 
@@ -62,7 +62,7 @@ Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的
 
 Transformer 最初是为机器翻译设计的：输入一个英文句子，输出一个中文句子。要理解它为什么设计成现在这样，先要看它之前的主流做法：用循环神经网络（RNN）做 seq2seq，以及后来加在 RNN 上的注意力机制。
 
-RNN 和 LSTM 的共同点是每一个隐状态 $$\mathbf{h}_t$$ 的计算都依赖上一步的 $$\mathbf{h}_{t-1}$$，因此一个句子内的计算**无法并行**，训练很慢。LSTM 通过门控（gates）可以记住更长的距离，但仍然有梯度消失（见[神经网络基础第 5.3 节](/deep-learning/nn-basics/#53-梯度消失与爆炸)）问题，能有效利用的上下文长度有限；而且它每一步的计算比 RNN 多，训练有时更慢。
+RNN 和 LSTM 的共同点是每一个隐状态 $$\mathbf{h}_t$$ 的计算都依赖上一步的 $$\mathbf{h}_{t-1}$$，因此一个句子内的计算**无法并行**，训练很慢。LSTM 通过门控（gates）可以记住更长的距离，但仍然有梯度消失（见[神经网络基础第 2.3.3 节](/deep-learning/nn-basics/#233-梯度消失与爆炸)）问题，能有效利用的上下文长度有限；而且它每一步的计算比 RNN 多，训练有时更慢。
 
 Transformer 原论文 [[1]](#ref-1) 对循环网络的评价：
 
@@ -102,7 +102,7 @@ Encoder 每读入一个 token 都会产生一个隐状态，长度为 $$T$$ 的�
 
 ### 1.3 输入单词的 Embedding
 
-机器翻译中，单词要先映射成 embedding 向量，再送进 RNN Encoder。文本先被切成一个个 token（单词或子词），每个 token 在词表（vocabulary）中有一个整数编号（id），一个句子就是一个整数序列，例如 `[12, 5, 873, 2]`。代码里分两步：先用这张“token → 整数编号”的词表把每个单词换成 id，再用 `nn.Embedding` 把 id 换成向量，这一步就是 Embedding（见[神经网络基础第 13.1 节](/deep-learning/nn-basics/#131-embedding)）。`nn.Embedding(V, d)` 就是一张 $$\lvert\mathcal V\rvert\times d$$ 的可学习查找表，第 $$i$$ 行是 id 为 $$i$$ 的 token 的向量。长度为 $$T$$ 的句子因此变成一个 $$T$$ 行的矩阵，每行是一个 token 的向量：RNN 逐行读入它，Transformer 则在整个矩阵上一起计算。
+机器翻译中，单词要先映射成 embedding 向量，再送进 RNN Encoder。文本先被切成一个个 token（单词或子词），每个 token 在词表（vocabulary）中有一个整数编号（id），一个句子就是一个整数序列，例如 `[12, 5, 873, 2]`。代码里分两步：先用这张“token → 整数编号”的词表把每个单词换成 id，再用 `nn.Embedding` 把 id 换成向量，这一步就是 Embedding（见[神经网络基础第 4.5.1 节](/deep-learning/nn-basics/#451-embedding)）。`nn.Embedding(V, d)` 就是一张 $$\lvert\mathcal V\rvert\times d$$ 的可学习查找表，第 $$i$$ 行是 id 为 $$i$$ 的 token 的向量。长度为 $$T$$ 的句子因此变成一个 $$T$$ 行的矩阵，每行是一个 token 的向量：RNN 逐行读入它，Transformer 则在整个矩阵上一起计算。
 
 Transformer 的 embedding 表随模型一起从头训练：初始值是随机数，训练时和其他参数一样通过反向传播更新。训练之后，用法相近的词的向量往往也相近，但这是训练的结果，不是查找表本身带来的。早期的 RNN 翻译模型常用 word2vec、GloVe 这类单独预训练好的词向量（几百维）初始化这张表，Transformer 原论文没有这样做。
 
@@ -130,7 +130,7 @@ embedded_sentence = embed(sentence_int).detach()             # (6, 16)
 
 ### 1.4 RNN 的计算流程
 
-下面以 RNN（简介见[神经网络基础第 13.2 节](/deep-learning/nn-basics/#132-rnn)）为例说明计算流程。LSTM 在 RNN 的基础上增加了几个门控，增强了对较早信息的记忆能力，整体框架不变。先看动图：
+下面以 RNN（简介见[神经网络基础第 4.5.2 节](/deep-learning/nn-basics/#452-rnn)）为例说明计算流程。LSTM 在 RNN 的基础上增加了几个门控，增强了对较早信息的记忆能力，整体框架不变。先看动图：
 
 <figure><img src="/deep-learning/assets/transformer-study/RNN_1.gif" alt="RNN 逐个时间步更新隐状态"><figcaption>RNN 逐个时间步读入输入，每一步用上一步的隐状态和当前输入计算新的隐状态。图源：[2]</figcaption></figure>
 
@@ -481,7 +481,7 @@ class Embeddings(nn.Module):
         return self.lut(x) * math.sqrt(self.d_model)
 ```
 
-查表之后，输出还乘了 $$\sqrt d$$。原论文 3.4 节只写了“在 embedding 层把权重乘以 $$\sqrt{d_{model}}$$”，没有给出理由。常见的解释是：embedding 的初始值较小（参考实现用 Xavier 初始化，方差保持原理见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-为什么方差很重要)，词表很大时每个元素远小于 1），乘以 $$\sqrt d$$ 之后，它的数值和取值在 $$[-1, 1]$$ 之间的位置编码相当，两者相加时词的信息不至于被位置编码盖过。
+查表之后，输出还乘了 $$\sqrt d$$。原论文 3.4 节只写了“在 embedding 层把权重乘以 $$\sqrt{d_{model}}$$”，没有给出理由。常见的解释是：embedding 的初始值较小（参考实现用 Xavier 初始化，方差保持原理见[神经网络基础第 3.1.1 节](/deep-learning/nn-basics/#311-为什么方差很重要)，词表很大时每个元素远小于 1），乘以 $$\sqrt d$$ 之后，它的数值和取值在 $$[-1, 1]$$ 之间的位置编码相当，两者相加时词的信息不至于被位置编码盖过。
 
 #### 3.2.2 位置编码
 
@@ -990,7 +990,7 @@ $$
 
 #### 2) LayerNorm
 
-对残差（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)）相加的结果做 LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）。参考实现中 LayerNorm 只作用在最后一维（$$d$$）上，即对每个 token 的向量单独归一化。LayerNorm 的定义见 PyTorch 文档 [nn.LayerNorm](https://docs.pytorch.org/docs/stable/generated/torch.nn.LayerNorm.html#torch.nn.LayerNorm)；参考实现自己写了一个 `LayerNorm` 类，作用相同。
+对残差（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-残差连接)）相加的结果做 LayerNorm（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）。参考实现中 LayerNorm 只作用在最后一维（$$d$$）上，即对每个 token 的向量单独归一化。LayerNorm 的定义见 PyTorch 文档 [nn.LayerNorm](https://docs.pytorch.org/docs/stable/generated/torch.nn.LayerNorm.html#torch.nn.LayerNorm)；参考实现自己写了一个 `LayerNorm` 类，作用相同。
 
 #### 3) 逐位置前馈网络
 
@@ -1032,7 +1032,7 @@ $$
 
 把第 $$l$$ 层写成一个残差块，比较两种结构的梯度通路：
 - **Pre-LN**：$$X_{l+1} = X_l + \mathcal{F}_l(\text{LN}(X_l))$$。从顶层 $$X_L$$ 展开到底层 $$X_0$$，有一条完全不被任何归一化或非线性截断的恒等直连通路 $$X_L = X_0 + \sum_{l=0}^{L-1}\mathcal{F}_l(\text{LN}(X_l))$$，反向传播时梯度 $$\frac{\partial \mathcal{L}}{\partial X_0}$$ 包含完整的直达项 $$\frac{\partial \mathcal{L}}{\partial X_L}$$，深层网络在训练初期就不容易梯度消失或爆炸。
-- **Post-LN**：$$X_{l+1} = \text{LN}(X_l + \mathcal{F}_l(X_l))$$。主残差通路上每层都夹着一次 LayerNorm（会除以标准差缩放梯度），在随机初始化阶段靠近输出层的梯度往往远大于底层，通常必须配合精调的学习率 warmup（见[神经网络基础第 7.2 节](/deep-learning/nn-basics/#72-学习率调度)）才能收敛。
+- **Post-LN**：$$X_{l+1} = \text{LN}(X_l + \mathcal{F}_l(X_l))$$。主残差通路上每层都夹着一次 LayerNorm（会除以标准差缩放梯度），在随机初始化阶段靠近输出层的梯度往往远大于底层，通常必须配合精调的学习率 warmup（见[神经网络基础第 3.2.2 节](/deep-learning/nn-basics/#322-学习率调度)）才能收敛。
 
 </details>
 
@@ -1040,7 +1040,7 @@ $$
 
 以下代码来自 [[5]](#ref-5)。
 
-多头注意力加 Add & Norm 与前馈网络加 Add & Norm 是同一个模式：一个子层（sublayer）加上后面的 Add & Norm。所以参考实现定义了一个 `SublayerConnection` 类，把 LayerNorm、dropout（见[神经网络基础第 8.3 节](/deep-learning/nn-basics/#83-dropout)）和残差相加放在里面，再用参数 `sublayer` 传入多头注意力或前馈网络。
+多头注意力加 Add & Norm 与前馈网络加 Add & Norm 是同一个模式：一个子层（sublayer）加上后面的 Add & Norm。所以参考实现定义了一个 `SublayerConnection` 类，把 LayerNorm、dropout（见[神经网络基础第 3.3.3 节](/deep-learning/nn-basics/#333-dropout)）和残差相加放在里面，再用参数 `sublayer` 传入多头注意力或前馈网络。
 
 ```python
 class SublayerConnection(nn.Module):
@@ -1349,7 +1349,7 @@ Label Smoothing 出自 Szegedy et al. *Rethinking the Inception Architecture for
 
 例如 $$\lvert\mathcal V\rvert=8$$、$$j=3$$ 时，$$y = [0,0,0,1,0,0,0,0]$$。
 
-问题在于，one-hot 目标要求正确位置的概率等于 1，这只有在 logits（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）趋于无穷大时才能达到，模型会被推向过度自信（over-confident），容易过拟合、泛化变差。Label Smoothing 改用一个平滑过的目标分布 $$y'$$：正确位置的值是一个略小于 1 的 confidence，例如 0.9；pad 所在的位置仍为 0；其余位置是一个很小的值 $$\epsilon_{ls}/(\lvert\mathcal V\rvert-2)$$，其中 $$\epsilon_{ls} = 1 - \text{confidence}$$，这里是 0.1。分母减 2 是去掉 pad 和正确单词这两个位置，保证整个分布的总和仍为 1：
+问题在于，one-hot 目标要求正确位置的概率等于 1，这只有在 logits（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）趋于无穷大时才能达到，模型会被推向过度自信（over-confident），容易过拟合、泛化变差。Label Smoothing 改用一个平滑过的目标分布 $$y'$$：正确位置的值是一个略小于 1 的 confidence，例如 0.9；pad 所在的位置仍为 0；其余位置是一个很小的值 $$\epsilon_{ls}/(\lvert\mathcal V\rvert-2)$$，其中 $$\epsilon_{ls} = 1 - \text{confidence}$$，这里是 0.1。分母减 2 是去掉 pad 和正确单词这两个位置，保证整个分布的总和仍为 1：
 
 <span id="eq-9"></span>
 
@@ -1364,7 +1364,7 @@ $$
 
 还是上面的例子，设 pad 的 id 是 0，平滑后的分布是 $$y'=[0,\ 0.0167,\ 0.0167,\ 0.9,\ 0.0167,\ 0.0167,\ 0.0167,\ 0.0167]$$。
 
-平滑后的目标不再要求正确位置的概率为 1，相当于一种正则化（见[神经网络基础第 8.2 节](/deep-learning/nn-basics/#82-正则化l2-与-l1)）。原论文 [[1]](#ref-1) 的观察是：label smoothing 会让模型的 perplexity（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-训练目标交叉熵和困惑度)）变差（模型对预测更“不确定”），但翻译的准确率和 BLEU 分数更高。
+平滑后的目标不再要求正确位置的概率为 1，相当于一种正则化（见[神经网络基础第 3.3.2 节](/deep-learning/nn-basics/#332-正则化l2-与-l1)）。原论文 [[1]](#ref-1) 的观察是：label smoothing 会让模型的 perplexity（见[LLM 基础第 3.2 节](/deep-learning/llm-basics/#32-训练目标交叉熵和困惑度)）变差（模型对预测更“不确定”），但翻译的准确率和 BLEU 分数更高。
 
 ```python
 class LabelSmoothing(nn.Module):
@@ -1492,7 +1492,7 @@ def run_epoch(self, data, loss_compute):
 
 ### 3.11 推理
 
-推理时没有目标句子，Decoder 只能逐个生成单词（自回归，autoregressive，见[LLM 基础第 6.1 节](/deep-learning/llm-basics/#61-自回归生成)）。下面的实现使用最简单的贪心解码：每一步取概率最大的单词（原论文使用的是 beam search，见[LLM 基础第 6.2 节](/deep-learning/llm-basics/#62-贪心和-beam-search)），并在进入推理前调用 `self.model.eval()` 关闭 dropout（见[神经网络基础第 8.5 节](/deep-learning/nn-basics/#85-train--eval-模式)）。需要注意几点：
+推理时没有目标句子，Decoder 只能逐个生成单词（自回归，autoregressive，见[LLM 基础第 6.1 节](/deep-learning/llm-basics/#61-自回归生成)）。下面的实现使用最简单的贪心解码：每一步取概率最大的单词（原论文使用的是 beam search，见[LLM 基础第 6.2 节](/deep-learning/llm-basics/#62-贪心和-beam-search)），并在进入推理前调用 `self.model.eval()` 关闭 dropout（见[神经网络基础第 3.3.5 节](/deep-learning/nn-basics/#335-train--eval-模式)）。需要注意几点：
 
 - Generator 不在 Transformer 类的 `forward()` 中，`decode()` 返回的只是 Decoder 的输出 `out`，形状 $$(B, T, d)$$，要再显式调用 Generator 得到词表上的预测。推理时只需要最后一个位置（当前要生成的单词）的预测，即 `out[:, -1]`，经过 Generator 后形状是 $$(B, \lvert\mathcal V\rvert)$$，其中概率最大的位置就是这一步生成的单词。
 - 推理是一个循环：每次用已经生成的全部单词预测下一个单词，把它拼接到已生成的序列后面，再预测下一个。循环的次数由 `max_len` 决定（下面的代码中为 50）：从 `<bos>` 开始，最多再生成 `max_len - 1` 个单词，也可以在所有句子都生成了 `<eos>` 后提前结束（下面的代码没有做）。`<eos>` 是建训练数据时加在每个句子末尾的结束符，推理结束后，从左往右找到第一个 `<eos>`，它之前的单词就是最终的输出句子。

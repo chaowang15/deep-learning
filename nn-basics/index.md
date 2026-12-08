@@ -1,27 +1,27 @@
 ---
 date: 2026-11-28 11:18:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-08 12:00:00 -0800
 tags: [Neural Networks]
 keywords: >-
   neural network basics, NumPy from scratch, MLP, activation functions, ReLU, GELU, SiLU, GLU, softmax, cross entropy, BCE, one-hot, label smoothing, backpropagation, autograd, micrograd, gradient check, initialization, Xavier, Kaiming, SGD, momentum, Adam, AdamW, warmup, cosine schedule, EMA, learning rate range test, initial loss check, update to data ratio, dead neurons, causal convolution, bigram, nn-zero-to-hero, overfitting, regularization, L2 regularization, L1 regularization, dropout, weight decay, convolution, im2col, pooling, receptive field, transposed convolution, checkerboard artifacts, ResNet, residual connection, BatchNorm, LayerNorm, GroupNorm, RMSNorm, adaptive normalization, AutoEncoder, PCA, U-Net, embedding, RNN, PyTorch training loop.
 summary: >-
-  面向刚入门机器学习的读者，整理后续 Transformer、扩散模型各篇用到的神经网络基础：MLP 和激活函数、softmax 与交叉熵、手写反向传播和一个最小的 autograd、初始化、SGD 到 AdamW 和学习率调度、EMA、过拟合与正则化（L2、dropout）、卷积与转置卷积、残差连接、BatchNorm / LayerNorm / GroupNorm / RMSNorm、AutoEncoder 与 U-Net、Embedding 与 RNN，最后给出训练循环。每个公式都解释了各个符号；softmax、交叉熵、反向传播、优化器、卷积、训练循环等经典单元同时给出 NumPy 从零实现和 PyTorch 写法，并验证两者数值一致。
+  面向刚入门机器学习的读者，整理后续 Transformer、扩散模型各篇用到的神经网络基础：MLP 和激活函数、softmax 与交叉熵、手写反向传播和一个最小的 autograd、初始化、SGD 到 AdamW 和学习率调度、EMA、过拟合与正则化（L2、dropout）、卷积与转置卷积、残差连接、BatchNorm / LayerNorm / GroupNorm / RMSNorm、AutoEncoder 与 U-Net、Embedding 与 RNN，最后给出训练循环。正文分为五章：背景与符号、模型与梯度、让训练稳定、常用结构、训练循环。每个公式都解释了各个符号；卷积、转置卷积、感受野、反向传播、残差、RNN 等处配有示意图；softmax、交叉熵、反向传播、优化器、卷积、训练循环等经典单元同时给出 NumPy 从零实现和 PyTorch 写法，并验证两者数值一致。
 layout: note
-title: "神经网络基础：从 MLP 到 U-Net"
+title: "神经网络基础：组件、训练与常用结构"
 description: "Neural network basics for ML beginners, used throughout the blog: MLPs, activations, losses, backprop and a minimal autograd, initialization, optimizers and schedules, overfitting and regularization, convolutions and transposed convolutions, residual connections, normalization layers, autoencoders, U-Net, embeddings and RNNs, with NumPy-from-scratch implementations next to the PyTorch versions, runnable checks and small experiments."
 ---
 
 <style>
 .ddpm-fig{margin:1.2em 0}
 .ddpm-fig svg{width:100%;height:auto;display:block;max-width:760px;margin:0 auto}
-.ddpm-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:13px;fill:#202124}
+.ddpm-fig svg text{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:13px;fill:#202124;stroke:none}
 .ddpm-fig svg .sm{font-size:11.5px;fill:#667085}
 .ddpm-fig figcaption{text-align:center;color:#667085;font-size:.9em;margin-top:.4em}
 </style>
 
-# 神经网络基础：从 MLP 到 U-Net
+# 神经网络基础：组件、训练与常用结构
 
-本文面向刚接触机器学习的读者，整理后续各篇默认读者已经掌握的神经网络知识。每一节先说明概念是什么，再给出公式并解释公式里的每个符号，最后给出代码。softmax、交叉熵、反向传播、优化器、卷积、训练循环这类经典的小单元，同一个代码块里同时给出 **NumPy 从零实现**和 **PyTorch 写法**，并验证两者的数值一致；归一化、U-Net 这类用 NumPy 写起来很长、意义不大的部分只给 PyTorch 写法。用到的数学（期望、方差、KL、最大似然等）见 [数学基础](/deep-learning/math-foundation/)。
+本文面向刚接触机器学习的读者，整理后续各篇默认读者已经掌握的神经网络知识。每一节先说明概念是什么，再给出公式并解释公式里的每个符号，最后给出代码。softmax、交叉熵、反向传播、优化器、卷积、训练循环这类经典的小单元，同一个代码块里同时给出 **NumPy 从零实现**和 **PyTorch 写法**，并验证两者的数值一致；归一化、U-Net 这类用 NumPy 写起来很长、意义不大的部分只给 PyTorch 写法。用到的数学（期望、方差、KL 散度（Kullback–Leibler divergence）、最大似然等）见 [数学基础](/deep-learning/math-foundation/)。
 
 ## 参考资料
 
@@ -38,37 +38,42 @@ description: "Neural network basics for ML beginners, used throughout the blog: 
 - <a id="ref-9"></a>**[9] 归一化**：Ioffe, Szegedy. *Batch Normalization*. ICML 2015. [arxiv.org/abs/1502.03167](https://arxiv.org/abs/1502.03167)；Ba, Kiros, Hinton. *Layer Normalization*. 2016. [arxiv.org/abs/1607.06450](https://arxiv.org/abs/1607.06450)；Wu, He. *Group Normalization*. ECCV 2018. [arxiv.org/abs/1803.08494](https://arxiv.org/abs/1803.08494)；Zhang, Sennrich. *Root Mean Square Layer Normalization*. NeurIPS 2019. [arxiv.org/abs/1910.07467](https://arxiv.org/abs/1910.07467)。
 - <a id="ref-10"></a>**[10] 激活函数**：Hendrycks, Gimpel. *Gaussian Error Linear Units (GELUs)*. 2016. [arxiv.org/abs/1606.08415](https://arxiv.org/abs/1606.08415)；Shazeer. *GLU Variants Improve Transformer*. 2020. [arxiv.org/abs/2002.05202](https://arxiv.org/abs/2002.05202)。
 - <a id="ref-11"></a>**[11] U-Net**：Ronneberger, Fischer, Brox. *U-Net: Convolutional Networks for Biomedical Image Segmentation*. MICCAI 2015. [arxiv.org/abs/1505.04597](https://arxiv.org/abs/1505.04597)。
-- <a id="ref-12"></a>**[12] 课程笔记**：Stanford CS231n. [cs231n.github.io](https://cs231n.github.io/)。反向传播、卷积网络、训练技巧的讲义，例子清楚；第 14 节的螺旋数据集也来自这里。
-- <a id="ref-13"></a>**[13] 最小的 autograd**：Karpathy. *micrograd*. [github.com/karpathy/micrograd](https://github.com/karpathy/micrograd)。一百行左右的标量自动求导引擎，第 5.4 节的实现参考了它。
-- <a id="ref-14"></a>**[14] 从零到英雄**：Karpathy. *Neural Networks: Zero to Hero*（课程代码 [github.com/karpathy/nn-zero-to-hero](https://github.com/karpathy/nn-zero-to-hero)）及配套的 [karpathy/makemore](https://github.com/karpathy/makemore)。从 micrograd 到 bigram、MLP、BatchNorm、手写反向传播和 WaveNet 的系列课程；本文第 4.2、5.4、6.3、7.2、9.4、11.1、13.1 节的几个直觉和诊断方法参考了它。
+- <a id="ref-12"></a>**[12] 课程笔记**：Stanford CS231n. [cs231n.github.io](https://cs231n.github.io/)。反向传播、卷积网络、训练技巧的讲义，例子清楚；第 5.1 节的螺旋数据集也来自这里。
+- <a id="ref-13"></a>**[13] 最小的 autograd**：Karpathy. *micrograd*. [github.com/karpathy/micrograd](https://github.com/karpathy/micrograd)。一百行左右的标量自动求导引擎，第 2.3.4 节的实现参考了它。
+- <a id="ref-14"></a>**[14] 从零到英雄**：Karpathy. *Neural Networks: Zero to Hero*（课程代码 [github.com/karpathy/nn-zero-to-hero](https://github.com/karpathy/nn-zero-to-hero)）及配套的 [karpathy/makemore](https://github.com/karpathy/makemore)。从 micrograd 到 bigram、MLP、BatchNorm、手写反向传播和 WaveNet 的系列课程；本文第 2.2.2、2.3.4、3.1.3、3.2.2、4.1.4、4.3.1、4.5.1 节的几个直觉和诊断方法参考了它。
 
 ## 0. 全文路线
 
-| 节 | 内容 | 要点 | 主要用在 |
-|---|---|---|---|
-| [3. MLP 与激活函数](#3-mlp-与激活函数) | 线性层、ReLU / GELU / SiLU、门控 GLU | 没有非线性，多层等于一层 | Transformer 的前馈网络、SD 的 GEGLU、DiT 的 SiLU |
-| [4. 输出层与损失](#4-输出层与损失函数) | softmax、交叉熵、BCE、one-hot | 损失函数接收 logits；查表式 bigram 等价于单层网络 | 分类、[CLIP](/deep-learning/vit-clip/) 的对比损失、GAN 判别器 |
-| [5. 反向传播](#5-反向传播与-autograd) | 计算图、手写梯度、梯度检查、最小的 autograd | 链式法则；梯度默认累加；二十行的 MLP 就能把训练闭环跑通 | 理解所有训练代码 |
-| [6. 初始化](#6-参数初始化) | Xavier / Kaiming、零初始化、训练前的初始损失检查与逐层诊断 | 保持各层方差；初始损失应为 $$\ln V$$；`update/data` ≈ 1e-3 | [DiT](/deep-learning/dit/) 的 adaLN-Zero、[ControlNet](/deep-learning/controlnet/) 的零卷积、[LoRA](/deep-learning/lora/) 的 B = 0 |
-| [7. 优化器与学习率](#7-优化器与学习率) | SGD、Adam、AdamW、warmup + cosine、学习率扫描、EMA | AdamW 解耦 weight decay；用指数增长的学习率扫描定量级 | 所有训练；扩散模型用 EMA 权重采样 |
-| [8. 正则化](#8-正则化与-train--eval-模式) | 过拟合、L2 / L1 正则、dropout、train / eval 模式 | 正则化强度在验证集上挑 | CFG 的条件丢弃、所有推理代码 |
-| [9. 卷积](#9-卷积神经网络) | 尺寸公式、感受野、转置卷积、一维因果卷积 | 转置卷积不是逆运算，注意棋盘格；因果卷积的感受野随层数指数增长 | [VAE](/deep-learning/generative-models-1-vae/)、[GAN](/deep-learning/generative-models-2-gan/)、[DDPM](/deep-learning/ddpm-from-scratch/) 的 U-Net |
-| [10. 残差连接](#10-残差连接) | ResBlock，为什么深层网络能训练 | 梯度有恒等通路 | 所有 U-Net 和 Transformer |
-| [11. 归一化](#11-归一化) | BN / LN / GN / RMSNorm、条件归一化 | 区别只在统计的维度；BN 会耦合同一 batch 的样本 | U-Net 的 GroupNorm、Transformer 的 LayerNorm、DiT 的 adaLN |
-| [12. 编码器-解码器](#12-编码器-解码器结构) | AutoEncoder、U-Net | 跨层连接保留高分辨率细节 | [VAE](/deep-learning/generative-models-1-vae/)、[LDM](/deep-learning/latent-diffusion/)、扩散模型主干 |
-| [13. 序列与嵌入](#13-序列与嵌入) | Embedding、RNN | 查表 = one-hot 乘矩阵 | [Transformer](/deep-learning/transformer-study/) |
-| [14. 训练循环](#14-一个完整的训练循环) | NumPy 与 PyTorch 的最小训练循环对照、完整的训练脚本骨架，最后是代码检查 | 前向、反向、更新、清零 | 所有实验代码 |
-| [15](#15-总结)–[17](#17-要点回顾) | 总结、自检、要点回顾 | | |
+正文分成五章：第 1–3 章是“一个网络怎样被训练出来”，第 4 章是搭网络用的各种结构，第 5 章把前面的内容组装成可以直接使用的训练代码。
+
+| 章 | 节 | 内容 | 要点 | 主要用在 |
+|---|---|---|---|---|
+| 1. 背景与符号 | [1.1 基本概念](#11-基本概念)、[1.2 符号约定](#12-符号约定) | 模型、损失、梯度、batch 等基本概念；全文符号 | 训练的每一步都是“前向 → 损失 → 反向 → 更新” | 全文 |
+| 2. 模型、损失与梯度 | [2.1 MLP 与激活函数](#21-mlp-与激活函数) | 线性层、ReLU / GELU / SiLU、门控 GLU | 没有非线性，多层等于一层 | Transformer 的前馈网络、Stable Diffusion 的 GEGLU、DiT 的 SiLU |
+| | [2.2 输出层与损失](#22-输出层与损失函数) | softmax、交叉熵、BCE、one-hot | 损失函数接收 logits；查表式 bigram 等价于单层网络 | 分类、[CLIP](/deep-learning/vit-clip/) 的对比损失、GAN 判别器 |
+| | [2.3 反向传播](#23-反向传播与-autograd) | 计算图、手写梯度、梯度检查、最小的 autograd | 链式法则；梯度默认累加；二十行的 MLP 就能把训练闭环跑通 | 理解所有训练代码 |
+| 3. 让训练稳定有效 | [3.1 初始化](#31-参数初始化) | Xavier / Kaiming、零初始化、训练前的初始损失检查与逐层诊断 | 保持各层方差；初始损失应为 $$\ln V$$；`update/data` ≈ 1e-3 | [DiT](/deep-learning/dit/) 的 adaLN-Zero、[ControlNet](/deep-learning/controlnet/) 的零卷积、[LoRA](/deep-learning/lora/) 的 B = 0 |
+| | [3.2 优化器与学习率](#32-优化器与学习率) | SGD、Adam、AdamW、warmup + cosine、学习率扫描、EMA | AdamW 解耦 weight decay；用指数增长的学习率扫描定量级 | 所有训练；扩散模型用 EMA 权重采样 |
+| | [3.3 正则化](#33-正则化与-train--eval-模式) | 过拟合、L2 / L1 正则、dropout、train / eval 模式 | 正则化强度在验证集上挑 | classifier-free guidance 的条件丢弃、所有推理代码 |
+| 4. 常用网络结构 | [4.1 卷积](#41-卷积神经网络) | 尺寸公式、感受野、转置卷积、一维因果卷积 | 转置卷积不是逆运算，注意棋盘格；因果卷积的感受野随层数指数增长 | [VAE](/deep-learning/generative-models-1-vae/)、[GAN](/deep-learning/generative-models-2-gan/)、[DDPM](/deep-learning/ddpm-from-scratch/) 的 U-Net |
+| | [4.2 残差连接](#42-残差连接) | ResBlock，为什么深层网络能训练 | 梯度有恒等通路 | 所有 U-Net 和 Transformer |
+| | [4.3 归一化](#43-归一化) | BatchNorm / LayerNorm / GroupNorm / RMSNorm、条件归一化 | 区别只在统计的维度；BatchNorm 会耦合同一 batch 的样本 | U-Net 的 GroupNorm、Transformer 的 LayerNorm、DiT 的 adaLN |
+| | [4.4 编码器-解码器](#44-编码器-解码器结构) | AutoEncoder、U-Net | 跨层连接保留高分辨率细节 | [VAE](/deep-learning/generative-models-1-vae/)、[LDM](/deep-learning/latent-diffusion/)、扩散模型主干 |
+| | [4.5 序列与嵌入](#45-序列与嵌入) | Embedding、RNN | 查表 = one-hot 乘矩阵 | [Transformer](/deep-learning/transformer-study/) |
+| 5. 训练循环 | [5.1](#51-最小的训练循环numpy-与-pytorch-对照)–[5.3](#53-代码检查) | NumPy 与 PyTorch 的最小训练循环对照、完整的训练脚本骨架，最后是代码检查 | 前向、反向、更新、清零 | 所有实验代码 |
+| [6](#6-总结)–[8](#8-要点回顾) | | 总结、自检、要点回顾 | | |
+
+表中“主要用在”一列只是说明这些知识在本站哪里用到，其中的缩写都是后面各篇的模型或方法：[VAE](/deep-learning/generative-models-1-vae/)（variational autoencoder，变分自编码器）、[GAN](/deep-learning/generative-models-2-gan/)（generative adversarial network，生成对抗网络）、[DDPM](/deep-learning/ddpm-from-scratch/)（denoising diffusion probabilistic model，去噪扩散概率模型）、[LDM](/deep-learning/latent-diffusion/)（latent diffusion model，潜在扩散模型）、[DiT](/deep-learning/dit/)（Diffusion Transformer，用 Transformer 做主干的扩散模型）、[CLIP](/deep-learning/vit-clip/)（Contrastive Language-Image Pre-training，图文对比预训练）、[LoRA](/deep-learning/lora/)（low-rank adaptation，低秩适配），adaLN 是 adaptive LayerNorm（见[第 4.3.2 节](#432-条件归一化)）。“内容”一列的缩写在对应小节第一次出现时给出全称。
 
 ### 前置知识
 
-- **Python 和 NumPy**：矩阵乘法 `@`、广播（形状不同的数组按规则自动扩展后逐元素运算）、按某个轴求和或取最大值（`sum(axis=...)`、`max(axis=...)`）。PyTorch 的张量（tensor）用法和 NumPy 数组几乎一样，区别是它能在 GPU 上运行、能自动求梯度；本文的代码会把两者放在一起对照。
+- **Python 和 NumPy**：矩阵乘法 `@`、广播（形状不同的数组按规则自动扩展后逐元素运算）、按某个轴求和或取最大值（`sum(axis=...)`、`max(axis=...)`）。PyTorch 的张量（tensor）用法和 NumPy 数组几乎一样，区别是它能在 GPU（graphics processing unit，图形处理器）上运行、能自动求梯度；本文的代码会把两者放在一起对照。
 - **求导和链式法则**：知道导数表示“输入变一点，输出变多少”即可。
 - 用到的概率和信息论（期望、方差、KL、最大似然等）见 [数学基础](/deep-learning/math-foundation/)。
 
-## 1. 背景
+## 1. 背景与符号
 
-本章统一后文反复用到的基本概念，熟悉的读者可以直接往后读。
+本章是全文的起点：第 1.1 节说明模型、损失、梯度等基本概念，第 1.2 节统一符号。熟悉的读者可以直接跳到第 2 章。
 
 ### 1.1 基本概念
 
@@ -77,11 +82,11 @@ description: "Neural network basics for ML beginners, used throughout the blog: 
 - **模型与参数。** 神经网络是一个带参数的函数 $$f_\theta(x)$$：输入 $$x$$（一张图、一段文本、一组特征），输出预测（类别的概率、一个数值等）。$$\theta$$ 是网络里所有可调的数（权重、偏置）的统称，叫作**参数**。
 - **训练与损失函数。** **损失函数** $$\mathcal{L}$$ 用一个数衡量预测和真实答案（**标签**）差多远，越小越好。**训练**就是在一批带标签的数据上不断调整 $$\theta$$，让损失变小。
 - **梯度。** 损失对参数的**梯度** $$\partial\mathcal{L}/\partial\theta$$ 是由损失对每个参数的偏导数组成的向量（或与参数同形状的数组），表示“每个参数增大一点，损失会怎样变化”。梯度指向损失增长最快的方向。
-- **梯度下降。** 沿负梯度方向把参数挪一小步，损失就会下降；反复这样做就是**梯度下降**。每步挪多远由**学习率**控制（[第 7 节](#7-优化器与学习率)）。
-- **batch、mini-batch 与 epoch。** 一次送进网络的一组样本叫一个 **batch**，样本个数叫 batch 大小。每步只用随机抽取的一小批数据（**mini-batch**）估计梯度，就是随机梯度下降（SGD）。把整个训练集完整过一遍叫一个 **epoch**。
+- **梯度下降。** 沿负梯度方向把参数挪一小步，损失就会下降；反复这样做就是**梯度下降**。每步挪多远由**学习率**控制（[第 3.2 节](#32-优化器与学习率)）。
+- **batch、mini-batch 与 epoch。** 一次送进网络的一组样本叫一个 **batch**，样本个数叫 batch 大小。每步只用随机抽取的一小批数据（**mini-batch**）估计梯度，就是随机梯度下降（stochastic gradient descent，SGD）。把整个训练集完整过一遍叫一个 **epoch**。
 - **超参数。** 学习率、batch 大小、层数、宽度这类由人事先设定、不由梯度下降学习的量，叫**超参数**。
 - **训练集、验证集与测试集。** 数据通常分成三份：**训练集**用来更新参数；**验证集**不参与训练，用来挑选超参数、判断什么时候停止训练；**测试集**只在最后用一次，报告模型在新数据上的效果。
-- **泛化与过拟合。** 模型在没见过的数据上表现好，叫**泛化**好。在训练集上很好、在新数据上明显变差，叫**过拟合**；防止过拟合的方法统称**正则化**，见[第 8 节](#8-正则化与-train--eval-模式)。
+- **泛化与过拟合。** 模型在没见过的数据上表现好，叫**泛化**好。在训练集上很好、在新数据上明显变差，叫**过拟合**；防止过拟合的方法统称**正则化**，见[第 3.3 节](#33-正则化与-train--eval-模式)。
 
 训练的每一步都是同一个循环：前向算出预测和损失，反向算出梯度，再用梯度更新参数。
 
@@ -104,12 +109,12 @@ description: "Neural network basics for ML beginners, used throughout the blog: 
   <path d="M670,90 L670,137 L502,137" fill="none" stroke="#475467" marker-end="url(#nb-ar)"/>
   <path d="M300,137 L275,137 L275,92" fill="none" stroke="#475467" marker-end="url(#nb-ar)"/>
 </svg>
-<figcaption>训练一步的循环。蓝色是前向，橙色是反向和更新；更新后的参数用于下一批数据。第 5 节讲反向，第 7 节讲更新，第 14 节把它们组装成完整的训练循环。</figcaption>
+<figcaption>训练一步的循环。蓝色是前向，橙色是反向和更新；更新后的参数用于下一批数据。第 2.3 节讲反向，第 3.2 节讲更新，第 5 章把它们组装成完整的训练循环。</figcaption>
 </figure>
 
-本文是参考型文章，不必从头读到尾，需要哪一块就按[第 0 节](#0-全文路线)的路线查哪一节。后面各章依次讲 MLP 与激活函数、损失函数、反向传播、初始化、优化器、正则化、卷积、残差连接、归一化、编码器-解码器、序列与嵌入，最后是训练循环；手算一步梯度下降和最小的可运行例子放在[第 5.1 节](#51-计算图和链式法则)末尾。
+本文是参考型文章，不必从头读到尾，需要哪一块就按[第 0 节](#0-全文路线)的路线查哪一节。图中的前向、损失、反向分别对应第 2.1、2.2、2.3 节，更新对应第 3.2 节；手算一步梯度下降和最小的可运行例子放在[第 2.3.1 节](#231-计算图和链式法则)末尾。
 
-## 2. 符号约定
+### 1.2 符号约定
 
 | 公式符号 | 含义 | 代码变量 | shape |
 |---|---|---|---|
@@ -120,7 +125,7 @@ description: "Neural network basics for ML beginners, used throughout the blog: 
 | $$\theta$$ | 模型全部参数的统称 | `model.parameters()` | |
 | $$C, H, W$$ | 图像的通道数、高、宽 | `x.shape` | `(B, C, H, W)` |
 | $$K$$ | 类别数 | `K` | 标量 |
-| $$z$$ | 一个样本或一个 batch 的 logits（第 4、5 节） | `z` | `(B, K)` |
+| $$z$$ | 一个样本或一个 batch 的 logits（第 2.2、2.3 节） | `z` | `(B, K)` |
 | $$\eta$$ | 学习率 | `lr` | 标量 |
 | $$\mathcal{L}$$ | 损失 | `loss` | 标量 |
 | $$\partial\mathcal{L}/\partial\theta$$ | 损失对参数的梯度 | `param.grad` | 同 $$\theta$$ |
@@ -132,13 +137,17 @@ description: "Neural network basics for ML beginners, used throughout the blog: 
 
 公式里的 $$W$$ 都表示权重，图像宽度只出现在形状 `(B, C, H, W)` 里。正文中“式 (n)”指本文第 n 个编号公式，点击可跳转。
 
-代码块的约定：带 NumPy 实现的代码块分成“NumPy”“PyTorch”“对照”三段，第 3.1 节的代码块里导入 `numpy as np`、`torch`、`torch.nn as nn`、`torch.nn.functional as F`，后面的代码块沿用这些名字和前面定义过的函数（如 `softmax`、`relu`），按顺序粘贴到同一个 notebook 里即可运行。少数字母在不同小节里含义不同，遇到时会重新说明：$$m$$ 在第 7.1 节是动量，在第 8.3 节是 dropout 的掩码；$$s$$ 在第 6.1 节是权重的标准差，在第 9 节是卷积的 stride；$$p$$ 在第 8.3 节是丢弃概率，在第 9 节是 padding；$$z$$ 在第 4、5 节是 logits，在第 12.1 节是 AutoEncoder 的编码。
+代码块的约定：带 NumPy 实现的代码块分成“NumPy”“PyTorch”“对照”三段，第 2.1.1 节的代码块里导入 `numpy as np`、`torch`、`torch.nn as nn`、`torch.nn.functional as F`，后面的代码块沿用这些名字和前面定义过的函数（如 `softmax`、`relu`），按顺序粘贴到同一个 notebook 里即可运行。少数字母在不同小节里含义不同，遇到时会重新说明：$$m$$ 在第 3.2.1 节是动量，在第 3.3.3 节是 dropout 的掩码；$$s$$ 在第 3.1.1 节是权重的标准差，在第 4.1 节是卷积的 stride；$$p$$ 在第 3.3.3 节是丢弃概率，在第 4.1 节是 padding；$$z$$ 在第 2.2、2.3 节是 logits，在第 4.4.1 节是 AutoEncoder 的编码。
 
-## 3. MLP 与激活函数
+## 2. 模型、损失与梯度
 
-本节介绍最基本的网络结构**多层感知机**（MLP）。它由线性层和激活函数交替堆叠而成，Transformer 的前馈层（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）、扩散模型的时间嵌入网络里都有它。
+一个最小的“能学习的网络”需要三样东西：一个带参数的函数（第 2.1 节的 MLP），一个衡量预测好坏的损失（第 2.2 节），以及算出损失对每个参数梯度的方法（第 2.3 节的反向传播）。本章依次讲这三样，最后用二十行代码把它们串成一个能训练的闭环。
 
-### 3.1 线性层
+### 2.1 MLP 与激活函数
+
+本节介绍最基本的网络结构**多层感知机**（multilayer perceptron，MLP）。它由线性层和激活函数交替堆叠而成，Transformer 的前馈层（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）、扩散模型的时间嵌入网络里都有它。
+
+#### 2.1.1 线性层
 
 **线性层**（也叫全连接层）是神经网络最基本的组件：每个输出都是全部输入的加权和再加上一个偏置，相当于对输入向量做一次仿射变换。它有 $$d_{\text{out}}$$ 个输出，每个输出各有一组 $$d_{\text{in}}$$ 个权重和一个偏置，这些权重和偏置就是训练要学的参数。
 
@@ -174,7 +183,7 @@ W, b = lin.weight.detach().numpy(), lin.bias.detach().numpy()
 print(np.abs(linear(x.numpy(), W, b) - lin(x).detach().numpy()).max())
 ```
 
-### 3.2 为什么需要非线性
+#### 2.1.2 为什么需要非线性
 
 两个线性层叠在一起仍然是线性的：$$(xW_1)W_2 = x(W_1W_2)$$，再多层也等价于一层。在线性层之间插入非线性的**激活函数** $$\sigma$$，网络才能表示复杂的函数。一个两层的 MLP 写成
 
@@ -206,24 +215,26 @@ W1, b1, W2, b2 = [p.detach().numpy() for p in net.parameters()]
 print(np.abs(mlp(x.numpy(), W1, b1, W2, b2) - net(x).detach().numpy()).max())
 ```
 
-### 3.3 常用激活函数
+#### 2.1.3 常用激活函数
 
-**激活函数**是逐元素作用的非线性函数，放在线性层之后。早期网络常用 sigmoid 和 tanh，现在 CNN 默认用 ReLU，Transformer 和扩散模型多用更平滑的 GELU、SiLU。下表中 $$z$$ 是激活函数的输入（一个实数，通常是线性层的某个输出），$$e \approx 2.718$$ 是自然常数。表中的**饱和**指输入的绝对值很大时函数几乎是平的，导数接近 0，梯度传不过去（[第 5.3 节](#53-梯度消失与爆炸)）：
+**激活函数**是逐元素作用的非线性函数，放在线性层之后。早期网络常用 sigmoid 和 tanh，现在卷积神经网络（convolutional neural network，CNN，[第 4.1 节](#41-卷积神经网络)）默认用 ReLU，Transformer 和扩散模型多用更平滑的 GELU、SiLU。下表中 $$z$$ 是激活函数的输入（一个实数，通常是线性层的某个输出），$$e \approx 2.718$$ 是自然常数。表中的**饱和**指输入的绝对值很大时函数几乎是平的，导数接近 0，梯度传不过去（[第 2.3.3 节](#233-梯度消失与爆炸)）：
 
 | 激活函数 | 公式 | 特点 | 用在 |
 |---|---|---|---|
 | sigmoid | $$\frac{1}{1 + e^{-z}}$$ | 输出在 (0, 1)；两端饱和，梯度接近 0 | 二分类输出、门控 |
 | tanh | $$\frac{e^z - e^{-z}}{e^z + e^{-z}}$$ | 输出在 (−1, 1)，以 0 为中心；同样饱和 | RNN、把输出限制到 [−1, 1] |
-| ReLU | $$\max(0, z)$$ | 计算简单，正半轴梯度恒为 1；负半轴梯度为 0（“死神经元”） | CNN 的默认选择 |
-| GELU | $$z\,\Phi(z)$$，$$\Phi(z)$$ 是标准正态分布的累积分布函数（CDF），即标准正态随机变量小于 $$z$$ 的概率 | ReLU 的平滑版本 [[10]](#ref-10) | BERT、GPT、ViT |
-| SiLU / Swish | $$z \cdot \operatorname{sigmoid}(z)$$ | 平滑、非单调 | 扩散模型的 U-Net 和 DiT |
+| ReLU（rectified linear unit，修正线性单元） | $$\max(0, z)$$ | 计算简单，正半轴梯度恒为 1；负半轴梯度为 0（“死神经元”） | CNN 的默认选择 |
+| GELU（Gaussian error linear unit） | $$z\,\Phi(z)$$，$$\Phi(z)$$ 是标准正态分布的累积分布函数（cumulative distribution function，CDF），即标准正态随机变量小于 $$z$$ 的概率 | ReLU 的平滑版本 [[10]](#ref-10) | BERT、GPT、ViT |
+| SiLU（sigmoid linear unit）/ Swish | $$z \cdot \operatorname{sigmoid}(z)$$ | 平滑、非单调 | 扩散模型的 U-Net 和 DiT |
+
+表中 RNN 是循环神经网络（recurrent neural network，[第 4.5.2 节](#452-rnn)）；BERT（Bidirectional Encoder Representations from Transformers）、GPT（Generative Pre-trained Transformer）和 [ViT](/deep-learning/vit-clip/)（Vision Transformer）都是以 Transformer 为主干的模型。
 
 <figure>
 <img src="/deep-learning/assets/nn-basics/activations.png" alt="五种激活函数的曲线">
 <figcaption>五种激活函数。GELU 和 SiLU 在正半轴接近 ReLU，在 0 附近是平滑的，负半轴有一小段负值。</figcaption>
 </figure>
 
-**门控线性单元**（GLU）是激活函数的一种变体：它把前馈层第一个线性层的输出拆成两半，一半经过激活后逐元素乘到另一半上，像一个“阀门”控制每个分量通过多少：
+**门控线性单元**（gated linear unit，GLU）是激活函数的一种变体：它把前馈层第一个线性层的输出拆成两半，一半经过激活后逐元素乘到另一半上，像一个“阀门”控制每个分量通过多少：
 
 <span id="eq-3"></span>
 
@@ -233,7 +244,7 @@ $$
 
 其中 $$x$$ 是这一层的输入（每行一个 token 或样本）；$$W_a$$、$$W_b$$ 是两个形状相同的权重矩阵，各自把 $$x$$ 映射到隐藏层宽度（这里省略了偏置）；$$\sigma$$ 是激活函数，$$\sigma(xW_b)$$ 就是“阀门”，每个分量决定 $$xW_a$$ 对应分量通过多少；$$\odot$$ 是逐元素相乘。
 
-$$\sigma$$ 取 GELU 就是 **GEGLU**（[Stable Diffusion 第 7.3 节](/deep-learning/stable-diffusion/#73-前馈网络geglu和-basictransformerblock)的前馈网络），取 SiLU 就是 **SwiGLU**（LLaMA 等 LLM，为什么用它、隐藏层宽度怎么取以及完整实现见[Llama 篇第 6 节](/deep-learning/gpt2-to-llama/#6-swiglu)）[[10]](#ref-10)。
+$$\sigma$$ 取 GELU 就是 **GEGLU**（[Stable Diffusion 第 7.3 节](/deep-learning/stable-diffusion/#73-前馈网络geglu和-basictransformerblock)的前馈网络），取 SiLU 就是 **SwiGLU**（LLaMA 等大语言模型（large language model，LLM），为什么用它、隐藏层宽度怎么取以及完整实现见[Llama 篇第 6 节](/deep-learning/gpt2-to-llama/#6-swiglu)）[[10]](#ref-10)。
 
 下面用 NumPy 写出各个激活函数和 SwiGLU，并和 PyTorch 的内置函数对照。NumPy 没有误差函数 erf，所以 GELU 用的是常见的 tanh 近似，它和精确的 $$z\,\Phi(z)$$ 最多相差约 $$4 \times 10^{-4}$$，PyTorch 用 `F.gelu(x, approximate="tanh")` 选择这个近似。
 
@@ -264,11 +275,11 @@ ref = (x @ Wa) * F.silu(x @ Wb)
 print(np.abs(swiglu(x.numpy(), Wa.numpy(), Wb.numpy()) - ref.numpy()).max())
 ```
 
-## 4. 输出层与损失函数
+### 2.2 输出层与损失函数
 
-网络最后一层的输出要变成任务需要的形式（概率、数值），再和真实标签比较得到**损失函数**，训练就是让损失变小。本节介绍分类用的 softmax 和交叉熵、二分类用的 BCE，以及回归用的 MSE 和 L1。
+网络最后一层的输出要变成任务需要的形式（概率、数值），再和真实标签比较得到**损失函数**，训练就是让损失变小。本节介绍分类用的 softmax 和交叉熵、二分类用的二元交叉熵（binary cross-entropy，BCE），以及回归用的均方误差（mean squared error，MSE）和 L1 损失。
 
-### 4.1 logits 与 softmax
+#### 2.2.1 logits 与 softmax
 
 分类网络最后一层输出的是 $$K$$ 个任意实数（每个类别一个），叫 **logits**。它们可正可负、和也不为 1，还不是概率。**softmax** 先取指数让它们都变成正数，再除以总和归一化，得到一个概率分布：
 
@@ -294,7 +305,7 @@ $$\max_j z_j$$ 是 $$K$$ 个 logits 里最大的那个。减去它以后最大�
 
 **温度。** $$\operatorname{softmax}(z/\tau)$$，$$\tau > 0$$ 叫温度：$$\tau < 1$$ 把 logits 之间的差距放大，分布更尖锐；$$\tau > 1$$ 缩小差距，分布更平坦。CLIP 的可学习温度（见[ViT 和 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）、语言模型采样的 temperature 都是这个 $$\tau$$。
 
-下面的 NumPy 实现里还有一个 `log_softmax`：交叉熵（第 4.2 节）要用 softmax 的对数，先算 softmax 再取 log 在概率很小时会得到 $$\log 0 = -\infty$$，所以直接按 $$\log\operatorname{softmax}(z)_k = z_k - \log\sum_j e^{z_j}$$ 计算，其中 $$\log\sum_j e^{z_j}$$ 同样先减去最大值再算（这个技巧叫 log-sum-exp）。
+下面的 NumPy 实现里还有一个 `log_softmax`：交叉熵（第 2.2.2 节）要用 softmax 的对数，先算 softmax 再取 log 在概率很小时会得到 $$\log 0 = -\infty$$，所以直接按 $$\log\operatorname{softmax}(z)_k = z_k - \log\sum_j e^{z_j}$$ 计算，其中 $$\log\sum_j e^{z_j}$$ 同样先减去最大值再算（这个技巧叫 log-sum-exp）。
 
 ```python
 # ---------- NumPy ----------
@@ -327,7 +338,7 @@ print(softmax(logits[1], tau=0.5), softmax(logits[1], tau=2.0))
 
 > **广播与 `keepdim=True` 的静默坑**：写 `e / e.sum(axis=-1, keepdims=True)` 时，如果漏掉 `keepdims=True`（PyTorch 里是 `keepdim=True`），当 `e` 恰好是方阵 `(V, V)`（例如 Bigram 转移矩阵）时，行和的形状会从 `(V, 1)` 变成 `(V,)`；按广播规则右对齐扩展成 `(1, V)` 后，每一**列**会被除以对应行和——代码**完全不报错**，得到的却不是合法的行概率分布。凡是按轴归约后再和原张量做运算，务必显式保留 `keepdim=True`。
 
-### 4.2 交叉熵与 one-hot
+#### 2.2.2 交叉熵与 one-hot
 
 真实类别 $$y$$ 写成 **one-hot 向量**：长度为 $$K$$，第 $$y$$ 位是 1，其余是 0。类别用 one-hot 而不用整数 1, 2, 3, … 编码，是因为整数之间有大小和距离关系（3 比 1 “更大”），而类别之间没有。
 
@@ -341,7 +352,7 @@ $$
 
 其中 $$z$$ 是一个样本的 logits，$$y$$ 是它的真实类别编号；$$\mathbb{1}[k = y]$$ 是指示函数，$$k = y$$ 时为 1、否则为 0，它就是 one-hot 向量的第 $$k$$ 位；$$\log$$ 是自然对数。求和里只有 $$k = y$$ 那一项不为 0，所以化简成最右边的形式。一个 batch 的损失是 $$B$$ 个样本的损失取平均。
 
-模型给正确类别的概率越接近 1，损失越接近 0。它也是“类别分布”假设下的负对数似然，见[数学基础第 7.1 节](/deep-learning/math-foundation/#71-熵和交叉熵)和[第 8 节](/deep-learning/math-foundation/#8-最大似然估计)。
+模型给正确类别的概率越接近 1，损失越接近 0。它也是“类别分布”假设下的负对数似然（negative log-likelihood，NLL），见[数学基础第 7.1 节](/deep-learning/math-foundation/#71-熵和交叉熵)和[第 8 节](/deep-learning/math-foundation/#8-最大似然估计)。
 
 PyTorch 的 `F.cross_entropy(logits, y)` **接收 logits 和整数标签**，不要先自己做 softmax 再传进去。除了避免重复算一次 `softmax`，实际训练几乎一律用它而不是手写 `exp / sum / log`，有三个工程原因：① **前向融合**，不单独分配巨大的 `exp` 和概率中间张量，省显存；② **反向简化**，直接走解析梯度 $$p - \text{onehot}(y)$$，不必沿 `exp`、`sum`、`log` 逐算子回传；③ **数值稳定**，内部自动减去每行最大值，避免大 logits 取指数溢出成 `inf/nan`。
 
@@ -376,7 +387,7 @@ print(cross_entropy(z, y, eps=0.1),
       F.cross_entropy(zt, yt, label_smoothing=0.1).item())
 ```
 
-**交叉熵的梯度：推和拉。** 对 logits $$z$$ 求导，softmax 加交叉熵给出一个非常干净的结果（推导见[第 5.1 节](#51-计算图和链式法则)）：
+**交叉熵的梯度：推和拉。** 对 logits $$z$$ 求导，softmax 加交叉熵给出一个非常干净的结果（推导见[第 2.3.1 节](#231-计算图和链式法则)）：
 
 $$
 \frac{\partial \mathcal{L}}{\partial z_k} = p_k - y_k,\qquad p = \operatorname{softmax}(z).
@@ -390,7 +401,7 @@ $$
 
 所以模型“自信地猜错”时（$$p_y \approx 0$$、某个错误类别 $$p_k \approx 1$$），梯度幅度最大，纠正得最快；而 MSE 在 sigmoid 饱和处梯度会消失。这也是交叉熵配 softmax 成为分类标配的原因之一。
 
-**查表式的 bigram 与单层神经网络是同一个模型。** 字符级语言模型最朴素的做法是 **bigram**：数一遍语料里“字符 $$i$$ 后面接字符 $$j$$”的次数，得到计数矩阵 $$N_{ij}$$，每行归一化得到 $$P_{ij} = N_{ij}/\sum_j N_{ij}$$，预测时直接查表。另一种做法是把它写成单层神经网络：输入是 one-hot 的当前字符，一个 $$V \times V$$ 的权重矩阵 $$W$$ 当作 logits 表（one-hot 乘矩阵就是取一行，见[第 13.1 节](#131-embedding)），再过 softmax，用交叉熵训练：
+**查表式的 bigram 与单层神经网络是同一个模型。** 字符级语言模型最朴素的做法是 **bigram**：数一遍语料里“字符 $$i$$ 后面接字符 $$j$$”的次数，得到计数矩阵 $$N_{ij}$$，每行归一化得到 $$P_{ij} = N_{ij}/\sum_j N_{ij}$$，预测时直接查表。另一种做法是把它写成单层神经网络：输入是 one-hot 的当前字符，一个 $$V \times V$$ 的权重矩阵 $$W$$ 当作 logits 表（one-hot 乘矩阵就是取一行，见[第 4.5.1 节](#451-embedding)），再过 softmax，用交叉熵训练：
 
 $$
 p(j \mid i) = \operatorname{softmax}(W_{i,:})_j,\qquad \mathcal{L} = -\frac1n\sum_{(i,j)\in\text{data}} \log p(j \mid i) .
@@ -398,14 +409,28 @@ $$
 
 最小化这个损失，等于最大化对数似然。每一行 $$W_{i,:}$$ 单独求极值并加上“概率和为 1”的约束，解正是**频率**：$$p(j \mid i) = P_{ij}$$。两种做法在数学上是同一个模型：计数是它的解析解，梯度下降是迭代求解；神经网络版的好处是可以直接换成更深的网络、更长的上下文，而计数表的大小随上下文长度指数增长（$$V^{\text{context}}$$）。
 
+<details class="callout" markdown="1">
+<summary markdown="span">推导：为什么最优解正好是频率</summary>
+
+固定当前字符 $$i$$，只看以 $$i$$ 开头的转移。记 $$N_{ij}$$ 为“$$i$$ 后面接 $$j$$”的次数，$$q_j = p(j \mid i)$$ 是要求的概率。这一行对总损失的贡献是 $$-\sum_j N_{ij}\log q_j$$（每出现一次贡献一项），约束是 $$\sum_j q_j = 1$$。带约束求极值用**拉格朗日乘子法**：把约束乘一个待定系数 $$\nu$$ 加进目标，再令对每个 $$q_j$$ 的导数为 0：
+
+$$
+\frac{\partial}{\partial q_j}\Big(-\sum_{j'} N_{ij'}\log q_{j'} + \nu\big(\textstyle\sum_{j'} q_{j'} - 1\big)\Big) = -\frac{N_{ij}}{q_j} + \nu = 0
+\quad\Longrightarrow\quad q_j = \frac{N_{ij}}{\nu}.
+$$
+
+代回约束 $$\sum_j q_j = 1$$ 得 $$\nu = \sum_j N_{ij}$$，所以 $$q_j = N_{ij}/\sum_{j'} N_{ij'} = P_{ij}$$。$$-\log$$ 是凸函数，这个驻点就是最小值。softmax 能表示任意一个各分量都为正的分布（取 $$W_{ij} = \log P_{ij}$$ 再加任意常数），所以单层网络能达到这个最优解。如果某个 $$N_{ij} = 0$$，最优的 $$W_{ij}$$ 是 $$-\infty$$，梯度下降只能无限逼近，这也是计数法要加平滑的原因之一。
+
+</details>
+
 两个对应关系值得记住：
 
-- **平滑 ≈ 权重衰减。** 计数法里常给每个计数加 $$k$$ 个“假计数”（拉普拉斯平滑），避免零概率；网络里对应的做法是给 $$W$$ 加 L2 正则（[第 8.2 节](#82-正则化l2-与-l1)），把每一行拉向全 0 的 logits，也就是均匀分布。假计数越多、$$\lambda$$ 越大，分布越平；
-- 如果正则趋于无穷大，两种做法都收敛到均匀分布，损失为 $$-\ln(1/V) = \ln V$$，这正是[第 6.3 节](#63-训练前的初始损失检查与训练中诊断)用来检查初始化的基准。
+- **平滑 ≈ 权重衰减。** 计数法里常给每个计数加 $$k$$ 个“假计数”（拉普拉斯平滑），避免零概率；网络里对应的做法是给 $$W$$ 加 L2 正则（[第 3.3.2 节](#332-正则化l2-与-l1)），把每一行拉向全 0 的 logits，也就是均匀分布。假计数越多、$$\lambda$$ 越大，分布越平；
+- 如果正则趋于无穷大，两种做法都收敛到均匀分布，损失为 $$-\ln(1/V) = \ln V$$，这正是[第 3.1.3 节](#313-训练前的初始损失检查与训练中诊断)用来检查初始化的基准。
 
-实验验证（合成语料，$$V = 27$$，30 万个字符转移；脚本 `z2h_diagnostics.py`）：用 $$W$$ 全 0 起步做全批量梯度下降，4000 步后单层网络的 NLL 和计数法的 NLL 同为 3.1768，差值约 1e-10，各概率之差的最大值约 4e-6；每一步 logits 梯度的行和都是 0（断言通过）。给 $$W$$ 加 L2 系数 $$\lambda = 0, 10^{-4}, 10^{-3}, 10^{-2}$$ 时，各行平均熵从 3.178 升到 3.194、3.255、3.294，逼近均匀分布的 $$\ln 27 = 3.296$$。收敛曲线见[第 7.2 节](#72-学习率调度)图的右半部分。
+实验验证（合成语料，$$V = 27$$，30 万个字符转移；脚本 `z2h_diagnostics.py`）：用 $$W$$ 全 0 起步做全批量梯度下降，4000 步后单层网络的 NLL 和计数法的 NLL 同为 3.1768，差值约 1e-10，各概率之差的最大值约 4e-6；每一步 logits 梯度的行和都是 0（断言通过）。给 $$W$$ 加 L2 系数 $$\lambda = 0, 10^{-4}, 10^{-3}, 10^{-2}$$ 时，各行平均熵从 3.178 升到 3.194、3.255、3.294，逼近均匀分布的 $$\ln 27 = 3.296$$。收敛曲线见[第 3.2.2 节](#322-学习率调度)图的右半部分。
 
-### 4.3 BCE 和回归损失
+#### 2.2.3 BCE 和回归损失
 
 不是所有任务都是“从 K 类里选一类”。本小节介绍另外两类常见任务的损失。
 
@@ -419,7 +444,14 @@ $$
 
 其中 $$z$$ 是这个输出的 logit（一个实数），$$\hat p \in (0, 1)$$ 是预测“是”的概率，$$y \in \{0, 1\}$$ 是真实答案。$$y = 1$$ 时损失是 $$-\log\hat p$$，$$y = 0$$ 时是 $$-\log(1 - \hat p)$$，相当于只有两个类别的交叉熵。
 
-GAN 的判别器损失就是 BCE（见[GAN 篇第 3 节](/deep-learning/generative-models-2-gan/#3-gan-原理和推导)）。应当用 `F.binary_cross_entropy_with_logits(logits, y)`：它把 sigmoid 和 log 合并计算，在 logits 很大时依然准确。把 $$\hat p = 1/(1 + e^{-z})$$ 代入[式 (8)](#eq-8) 化简，可以得到一个不会溢出的等价形式：
+GAN 的判别器损失就是 BCE（见[GAN 篇第 3 节](/deep-learning/generative-models-2-gan/#3-gan-原理和推导)）。应当用 `F.binary_cross_entropy_with_logits(logits, y)`：它把 sigmoid 和 log 合并计算，在 logits 很大时依然准确。把 $$\hat p = 1/(1 + e^{-z})$$ 代入[式 (8)](#eq-8) 化简。先算两个对数：
+
+$$
+\log\hat p = -\log\big(1 + e^{-z}\big), \qquad
+\log(1 - \hat p) = \log\frac{e^{-z}}{1 + e^{-z}} = -z - \log\big(1 + e^{-z}\big).
+$$
+
+代入式 (8)，$$\log(1 + e^{-z})$$ 的系数 $$y + (1 - y)$$ 合并成 1，得到 $$\mathcal{L}_{\text{BCE}} = z - zy + \log(1 + e^{-z})$$。这个式子在 $$z \ge 0$$ 时没有问题，但 $$z$$ 是很大的负数时 $$e^{-z}$$ 会溢出。此时改用恒等式 $$\log(1 + e^{-z}) = -z + \log(1 + e^{z})$$，得到 $$-zy + \log(1 + e^{z})$$。两种情况可以写成一个式子：
 
 $$
 \mathcal{L}_{\text{BCE}} = \max(z, 0) - z\,y + \log\big(1 + e^{-\lvert z\rvert}\big),
@@ -430,7 +462,7 @@ $$
 **回归。** 输出是连续数值时，直接度量预测 $$\hat y$$ 和目标 $$y$$ 之间的距离（对所有输出分量和样本取平均）：
 
 - **MSE**（均方误差，mean squared error）：$$\lVert y - \hat y\rVert^2$$，即各分量差的平方和。扩散模型的噪声预测用它。
-- **L1**（平均绝对误差）：$$\lvert y - \hat y\rvert$$，即各分量差的绝对值之和。大误差不会被平方放大，对离群值不敏感，图像重建常用。
+- **L1**（平均绝对误差，mean absolute error）：$$\lvert y - \hat y\rvert$$，即各分量差的绝对值之和。大误差不会被平方放大，对离群值不敏感，图像重建常用。
 - **Huber**：两者的折中。记误差 $$r = \lvert y - \hat y\rvert$$，$$r < \delta$$ 时取 $$\tfrac12 r^2$$，否则取 $$\delta(r - \tfrac12\delta)$$，$$\delta$$ 是分界的阈值（常取 1）。
 
 ```python
@@ -460,11 +492,11 @@ print(mse(a, b) - F.mse_loss(at, bt).item(),
       huber(a, b) - F.huber_loss(at, bt, delta=1.0).item())   # 都 ≈ 0
 ```
 
-## 5. 反向传播与 autograd
+### 2.3 反向传播与 autograd
 
 训练神经网络就是用梯度下降最小化损失，需要知道损失对每个参数的梯度（梯度的定义见[第 1.1 节](#11-基本概念)）。一个网络有成千上万个参数，逐个求偏导太慢。本节介绍怎样一次性高效地算出所有梯度（反向传播），用 NumPy 手写一遍并检查结果，再介绍 PyTorch 自动求导（autograd）的几个需要注意的行为，最后从零实现一个最小的 autograd。
 
-### 5.1 计算图和链式法则
+#### 2.3.1 计算图和链式法则
 
 **前向计算**指从输入一步步算到损失的过程。它可以画成一张**计算图**：每个节点是一个中间结果（张量），每条边表示“这个结果由哪些输入经过什么运算得到”。**反向传播**（backpropagation）从损失出发，沿图反向逐个节点用链式法则算梯度。若 $$y$$ 由 $$x$$ 算出、损失 $$\mathcal{L}$$ 又由 $$y$$ 算出，则
 
@@ -487,9 +519,49 @@ z &= hW_2 + b_2, & \mathcal{L} &= \frac{1}{B}\sum_{i=1}^{B} \operatorname{CE}(z_
 \end{aligned} \tag{10}
 $$
 
-其中 $$x \in \mathbb{R}^{B \times d_{\text{in}}}$$ 是一个 batch 的输入，$$y_i$$ 是第 $$i$$ 个样本的类别；$$W_1 \in \mathbb{R}^{d_{\text{in}} \times d_{\text{hid}}}$$、$$b_1 \in \mathbb{R}^{d_{\text{hid}}}$$ 是第一层，$$d_{\text{hid}}$$ 是隐藏层宽度（代码里是 `H`）；$$h_{\text{pre}}$$ 是激活之前的值（pre-activation），$$h$$ 是激活之后的隐藏层，形状都是 $$B \times d_{\text{hid}}$$；$$W_2 \in \mathbb{R}^{d_{\text{hid}} \times K}$$、$$b_2 \in \mathbb{R}^{K}$$ 是第二层，$$z \in \mathbb{R}^{B \times K}$$ 是 logits，$$z_i$$ 是它的第 $$i$$ 行；$$\operatorname{CE}(z_i, y_i)$$ 是单个样本的交叉熵，即[式 (6)](#eq-6)。
+其中 $$x \in \mathbb{R}^{B \times d_{\text{in}}}$$ 是一个 batch 的输入，$$y_i$$ 是第 $$i$$ 个样本的类别；$$W_1 \in \mathbb{R}^{d_{\text{in}} \times d_{\text{hid}}}$$、$$b_1 \in \mathbb{R}^{d_{\text{hid}}}$$ 是第一层，$$d_{\text{hid}}$$ 是隐藏层宽度（代码里是 `H`）；$$h_{\text{pre}}$$ 是激活之前的值（pre-activation），$$h$$ 是激活之后的隐藏层，形状都是 $$B \times d_{\text{hid}}$$；$$W_2 \in \mathbb{R}^{d_{\text{hid}} \times K}$$、$$b_2 \in \mathbb{R}^{K}$$ 是第二层，$$z \in \mathbb{R}^{B \times K}$$ 是 logits，$$z_i$$ 是它的第 $$i$$ 行；$$\operatorname{CE}(z_i, y_i)$$ 是单个样本的交叉熵（cross entropy，CE），即[式 (6)](#eq-6)。
 
-按链式法则从后往前，得到各个梯度（完整 Transformer 每一层的手写反向传播与缓存接口见[手写 GPT-2 反向传播第 3 节](/deep-learning/gpt2-backprop/#3-每一层的接口前向存缓存反向收梯度)与[第 4 节](/deep-learning/gpt2-backprop/#4-softmax--交叉熵)）。第一行最关键：对单个样本，记 $$p = \operatorname{softmax}(z_i)$$，把[式 (6)](#eq-6) 写成 $$-z_{i,y_i} + \log\sum_j e^{z_{ij}}$$ 后对 $$z_{ik}$$ 求导，得到 $$p_k - \mathbb{1}[k = y_i]$$，即“预测概率减去 one-hot 标签”；再除以 $$B$$ 是因为损失对 batch 取了平均。
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 220" role="img" aria-label="两层 MLP 加交叉熵的计算图：上面是前向，下面是反向传回的梯度">
+  <defs><marker id="cg-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f5d8a"/></marker><marker id="cg-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b5651d"/></marker></defs>
+  <rect x="28" y="82" width="64" height="36" rx="18" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <text x="60" y="105" text-anchor="middle">x</text>
+  <rect x="208" y="82" width="64" height="36" rx="18" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <text x="240" y="105" text-anchor="middle">h<tspan dy="4" font-size="0.78em">pre</tspan><tspan dy="-4">​</tspan></text>
+  <rect x="358" y="82" width="64" height="36" rx="18" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <text x="390" y="105" text-anchor="middle">h</text>
+  <rect x="538" y="82" width="64" height="36" rx="18" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <text x="570" y="105" text-anchor="middle">z</text>
+  <rect x="678" y="82" width="64" height="36" rx="18" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1.2"/>
+  <text x="710" y="105" text-anchor="middle">L</text>
+  <line x1="92" y1="100" x2="206" y2="100" stroke="#2f5d8a" stroke-width="1.3" marker-end="url(#cg-f)"/>
+  <text x="150" y="92" text-anchor="middle" class="sm">·W<tspan dy="4" font-size="0.78em">1</tspan><tspan dy="-4">​</tspan> + b<tspan dy="4" font-size="0.78em">1</tspan><tspan dy="-4">​</tspan></text>
+  <line x1="272" y1="100" x2="356" y2="100" stroke="#2f5d8a" stroke-width="1.3" marker-end="url(#cg-f)"/>
+  <text x="315" y="92" text-anchor="middle" class="sm">ReLU</text>
+  <line x1="422" y1="100" x2="536" y2="100" stroke="#2f5d8a" stroke-width="1.3" marker-end="url(#cg-f)"/>
+  <text x="480" y="92" text-anchor="middle" class="sm">·W<tspan dy="4" font-size="0.78em">2</tspan><tspan dy="-4">​</tspan> + b<tspan dy="4" font-size="0.78em">2</tspan><tspan dy="-4">​</tspan></text>
+  <line x1="602" y1="100" x2="676" y2="100" stroke="#2f5d8a" stroke-width="1.3" marker-end="url(#cg-f)"/>
+  <text x="640" y="92" text-anchor="middle" class="sm">CE(·, y)</text>
+  <rect x="105" y="22" width="90" height="30" rx="6" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.2"/>
+  <text x="150" y="42" text-anchor="middle">W<tspan dy="4" font-size="0.78em">1</tspan><tspan dy="-4">​</tspan>, b<tspan dy="4" font-size="0.78em">1</tspan><tspan dy="-4">​</tspan></text>
+  <line x1="150" y1="52" x2="150" y2="78" stroke="#6a4c93" stroke-width="1" stroke-dasharray="5 4"/>
+  <rect x="435" y="22" width="90" height="30" rx="6" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.2"/>
+  <text x="480" y="42" text-anchor="middle">W<tspan dy="4" font-size="0.78em">2</tspan><tspan dy="-4">​</tspan>, b<tspan dy="4" font-size="0.78em">2</tspan><tspan dy="-4">​</tspan></text>
+  <line x1="480" y1="52" x2="480" y2="78" stroke="#6a4c93" stroke-width="1" stroke-dasharray="5 4"/>
+  <text x="20" y="30" text-anchor="start" style="fill:#2f5d8a" font-weight="600">前向</text>
+  <path d="M710,118 C710,150 570,150 570,120" fill="none" stroke="#b5651d" stroke-width="1.3" marker-end="url(#cg-b)"/>
+  <text x="640" y="166" text-anchor="middle" class="sm">(p − onehot(y)) / B</text>
+  <path d="M570,118 C570,150 390,150 390,120" fill="none" stroke="#b5651d" stroke-width="1.3" marker-end="url(#cg-b)"/>
+  <text x="480" y="166" text-anchor="middle" class="sm">·W<tspan dy="4" font-size="0.78em">2</tspan><tspan dy="-4">​</tspan><tspan dy="-5" font-size="0.78em">T</tspan><tspan dy="5">​</tspan></text>
+  <path d="M390,118 C390,150 240,150 240,120" fill="none" stroke="#b5651d" stroke-width="1.3" marker-end="url(#cg-b)"/>
+  <text x="315" y="166" text-anchor="middle" class="sm">⊙ 1[h<tspan dy="4" font-size="0.78em">pre</tspan><tspan dy="-4">​</tspan> &gt; 0]</text>
+  <text x="20" y="168" text-anchor="start" style="fill:#b5651d" font-weight="600">反向</text>
+  <text x="380" y="205" text-anchor="middle" class="sm">参数梯度：∂L/∂W<tspan dy="4" font-size="0.78em">2</tspan><tspan dy="-4">​</tspan> = h<tspan dy="-5" font-size="0.78em">T</tspan><tspan dy="5">​</tspan> · ∂L/∂z，∂L/∂W<tspan dy="4" font-size="0.78em">1</tspan><tspan dy="-4">​</tspan> = x<tspan dy="-5" font-size="0.78em">T</tspan><tspan dy="5">​</tspan> · ∂L/∂h<tspan dy="4" font-size="0.78em">pre</tspan><tspan dy="-4">​</tspan>，偏置的梯度对 batch 求和</text>
+</svg>
+<figcaption>式 (10) 的计算图。蓝色箭头是前向，每个箭头上写着这一步的运算；橙色箭头是反向，从损失开始逐个节点传回梯度，箭头下写着“把上游梯度乘以什么”得到这个节点的梯度，对应下表中 ∂L/∂z、∂L/∂h、∂L/∂h<sub>pre</sub> 三行；紫色是参数，它们的梯度由经过的那个节点的梯度算出。</figcaption>
+</figure>
+
+按链式法则从后往前，得到各个梯度（完整 Transformer 每一层的手写反向传播与缓存接口见[手写 GPT-2 反向传播第 3 节](/deep-learning/gpt2-backprop/#3-每一层的接口前向存缓存反向收梯度)与[第 4 节](/deep-learning/gpt2-backprop/#4-softmax--交叉熵)）。第一行最关键：对单个样本，记 $$p = \operatorname{softmax}(z_i)$$，把[式 (6)](#eq-6) 写成 $$-z_{i,y_i} + \log\sum_j e^{z_{ij}}$$ 后对 $$z_{ik}$$ 求导：第一项只在 $$k = y_i$$ 时有导数 $$-1$$；第二项的导数是 $$e^{z_{ik}}/\sum_j e^{z_{ij}} = p_k$$。合起来得到 $$p_k - \mathbb{1}[k = y_i]$$，即“预测概率减去 one-hot 标签”；再除以 $$B$$ 是因为损失对 batch 取了平均。
 
 | 梯度 | 公式 | 说明 |
 |---|---|---|
@@ -502,9 +574,10 @@ $$
 
 表中 $$\text{onehot}(y)$$ 是把每个样本的标签写成 one-hot 后组成的 $$B \times K$$ 矩阵；$$\odot$$ 是逐元素相乘；$$\mathbb{1}[h_{\text{pre}} > 0]$$ 对 $$h_{\text{pre}}$$ 的每个元素判断是否大于 0，得到同形状的 0/1 矩阵（ReLU 的导数在正半轴是 1、负半轴是 0）。手写张量级反向传播有两条极省心的**形状法则**：① **矩阵乘法看维度对齐秒写转置**——对 $$z = h W_2$$（$$(B, d_{\text{hid}})\times(d_{\text{hid}}, K)\to(B, K)$$），$$\partial\mathcal{L}/\partial h$$ 必须与 $$h$$ 同形状 $$(B, d_{\text{hid}})$$，唯一能把 $$(B, K)$$ 和 $$(d_{\text{hid}}, K)$$ 乘成 $$(B, d_{\text{hid}})$$ 的组合就是 $$(\partial\mathcal{L}/\partial z)W_2^\top$$；② **前向哪里广播，反向就沿哪一维求和**——偏置 $$b$$ 前向被广播到 batch 的每一行，反向梯度就对 batch 维求和（`sum(0)`），保持梯度和原参数同形状。
 
-手写的梯度公式要怎么确认没写错？常用**梯度检查**（gradient check）：把某个参数 $$\theta_j$$ 加、减一个很小的 $$\epsilon$$，用 $$\big(\mathcal{L}(\theta_j + \epsilon) - \mathcal{L}(\theta_j - \epsilon)\big)/2\epsilon$$ 近似这个偏导数（**有限差分**），再和公式算出的值比较。它要对每个参数各做两次前向，太慢，只用来检查。下面的代码先用 NumPy 写出前向和反向，再分别和有限差分、PyTorch autograd 对照：
+手写的梯度公式要怎么确认没写错？常用**梯度检查**（gradient check）：把某个参数 $$\theta_j$$ 加、减一个很小的 $$\epsilon$$，用 $$\big(\mathcal{L}(\theta_j + \epsilon) - \mathcal{L}(\theta_j - \epsilon)\big)/2\epsilon$$ 近似这个偏导数（**有限差分**），再和公式算出的值比较。它要对每个参数各做两次前向，太慢，只用来检查。用两边各取一点的**中心差分**而不是单边的 $$\big(\mathcal{L}(\theta_j + \epsilon) - \mathcal{L}(\theta_j)\big)/\epsilon$$，是因为它更准：泰勒展开 $$\mathcal{L}(\theta_j \pm \epsilon) = \mathcal{L} \pm \epsilon\mathcal{L}' + \tfrac{\epsilon^2}{2}\mathcal{L}'' \pm \tfrac{\epsilon^3}{6}\mathcal{L}''' + \cdots$$，两式相减时二阶项抵消，误差是 $$O(\epsilon^2)$$，单边差分的误差是 $$O(\epsilon)$$。检查时要用 float64：$$\epsilon$$ 很小时分子是两个很接近的数相减，float32 只有约 7 位有效数字，舍入误差再除以 $$2\epsilon$$ 会被放大。下面的代码先用 NumPy 写出前向和反向，再分别和有限差分、PyTorch autograd 对照：
 
 ```python
+# 默认 float64：双精度让后面有限差分的舍入误差足够小
 rng = np.random.default_rng(0)
 B, Din, H, K = 8, 5, 16, 3
 x, y = rng.standard_normal((B, Din)), rng.integers(0, K, B)
@@ -517,13 +590,14 @@ def forward_backward(W1, b1, W2, b2):
     h = np.maximum(0, h_pre)
     z = h @ W2 + b2
     p = softmax(z)
+    # p[np.arange(B), y]：每个样本取出真实类别的概率
     loss = -np.log(p[np.arange(B), y]).mean()
-    # (softmax(z) - onehot(y)) / B
+    # (softmax(z) - onehot(y)) / B；先 copy，避免改掉 p
     dz = p.copy(); dz[np.arange(B), y] -= 1; dz /= B
     # 输入转置 × 输出梯度；偏置对 batch 求和
     dW2, db2 = h.T @ dz, dz.sum(0)
     dh = dz @ W2.T                               # 输出梯度 × 权重转置
-    # ReLU：只有 h_pre > 0 的位置有梯度
+    # ReLU 的局部导数是 0/1 掩码：只有 h_pre > 0 的位置有梯度
     dh_pre = dh * (h_pre > 0)
     dW1, db1 = x.T @ dh_pre, dh_pre.sum(0)
     return loss, [dW1, db1, dW2, db2]
@@ -531,7 +605,8 @@ def forward_backward(W1, b1, W2, b2):
 loss, grads = forward_backward(W1, b1, W2, b2)
 
 # ---------- 对照 1：有限差分的数值梯度 ----------
-def numerical_grad(param, i, eps=1e-5):          # (L(θ+ε) - L(θ-ε)) / 2ε
+# 中心差分 (L(θ+ε) - L(θ-ε)) / 2ε，截断误差是 O(ε²)
+def numerical_grad(param, i, eps=1e-5):
     old = param.flat[i]
     param.flat[i] = old + eps; lp = forward_backward(W1, b1, W2, b2)[0]
     param.flat[i] = old - eps; lm = forward_backward(W1, b1, W2, b2)[0]
@@ -541,6 +616,7 @@ print(max(abs(numerical_grad(W1, i) - grads[0].flat[i])   # ~1e-10
           for i in range(W1.size)))
 
 # ---------- 对照 2：PyTorch autograd ----------
+# 同一批 float64 数组包成叶子张量，backward 后逐个比较 .grad
 P = [torch.tensor(a, requires_grad=True) for a in (W1, b1, W2, b2)]
 h = (torch.tensor(x) @ P[0] + P[1]).relu()
 F.cross_entropy(h @ P[2] + P[3], torch.tensor(y)).backward()
@@ -548,18 +624,7 @@ F.cross_entropy(h @ P[2] + P[3], torch.tensor(y)).backward()
 print(max(np.abs(g - p.grad.numpy()).max() for g, p in zip(grads, P)))
 ```
 
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 1–5 行（数据与参数准备）**：用默认 `float64` 构造形状 `(8, 5)` 的输入 `x`、整数标签 `y` 和两层 MLP 权重 `W1, b1, W2, b2`。使用双精度浮点是为了在后面的有限差分梯度检查中压低数值舍入误差。
-- **第 8–14 行（前向计算）**：严格按[式 (10)](#eq-10) 计算 `h_pre → h → z → p → loss`。`p[np.arange(B), y]` 用花式索引取出每个样本真实类别的预测概率，再取负对数均值得到交叉熵损失。
-- **第 15–22 行（手写反向传播）**：第 16 行算出 logits 梯度 `dz = (p - onehot(y)) / B`（先复制 `p` 避免原地改写，再把真实类别位置减 1 并除以 `B`）；第 18–21 行按“矩阵乘法看维度对齐、前向广播处反向求和”依次回传到 `dW2, db2, dh, dh_pre, dW1, db1`，其中 `(h_pre > 0)` 就是 ReLU 的局部导数掩码 $$\mathbb{1}[h_{\text{pre}} > 0]$$。
-- **第 26–34 行（中心有限差分检查）**：对 `W1` 的每个元素单独加减 $$\epsilon = 10^{-5}$$ 各跑一次前向，用 $$\big(\mathcal{L}(\theta_i + \epsilon) - \mathcal{L}(\theta_i - \epsilon)\big)/(2\epsilon)$$ 近似偏导；中心差分的截断误差是 $$O(\epsilon^2)$$，与手写解析梯度最大误差在 $$10^{-10}$$ 量级。
-- **第 36–41 行（PyTorch autograd 对照）**：把同一批 `float64` 数组包装成 `requires_grad=True` 的叶子张量，调用 `F.cross_entropy(...).backward()` 后逐参数比对 `.grad`，最大误差在 $$10^{-17}$$ 量级，验证解析公式完全精确。
-
-</details>
-
-#### 数值示例：手算一步梯度下降
+**(1) 数值示例：手算一步梯度下降**
 
 最简单的“网络”只有一个参数 $$w$$：预测 $$\hat y = wx$$，损失是平方误差 $$\mathcal{L} = (wx - y)^2$$。取一个样本 $$x = 2$$、$$y = 3$$，初始 $$w = 0.5$$，学习率 $$\eta = 0.1$$：
 
@@ -569,7 +634,7 @@ print(max(np.abs(g - p.grad.numpy()).max() for g, p in zip(grads, P)))
 
 更新后的预测是 $$1.3 \times 2 = 2.6$$，损失降到 $$(2.6 - 3)^2 = 0.16$$。真实网络有成千上万个参数，每一步做的事情完全一样，只是梯度要用反向传播一次算出来（本节前面的 NumPy 实现）。
 
-#### 一个可以运行的最小例子
+**(2) 一个可以运行的最小例子**
 
 用 PyTorch 重复上面的计算。`requires_grad=True` 让 PyTorch 记录计算过程，`backward()` 自动算出梯度：
 
@@ -586,9 +651,9 @@ with torch.no_grad():
 print(f"{w.item():.2f} {((w * x - y) ** 2).item():.2f}")   # 1.30 0.16
 ```
 
-### 5.2 autograd 的几个行为
+#### 2.3.2 autograd 的几个行为
 
-**autograd** 是 PyTorch 自动完成反向传播的机制：前向计算时记下计算图，调用 `backward()` 时沿图自动算出所有梯度，[第 5.1 节](#51-计算图和链式法则)手写的过程它都替我们做了（它的原理见[第 5.4 节](#54-从零实现一个最小的-autograd)）。下面几个行为在训练代码里经常用到：
+**autograd** 是 PyTorch 自动完成反向传播的机制：前向计算时记下计算图，调用 `backward()` 时沿图自动算出所有梯度，[第 2.3.1 节](#231-计算图和链式法则)手写的过程它都替我们做了（它的原理见[第 2.3.4 节](#234-从零实现一个最小的-autograd)）。下面几个行为在训练代码里经常用到：
 
 - `requires_grad=True` 的张量参与的运算会被记录到计算图中；`loss.backward()` 把梯度写进各个**叶子张量**的 `.grad`。叶子张量指由用户直接创建、而不是由其他张量运算得到的张量，模型的参数都是叶子张量。
 - **梯度是累加的**：连续调用两次 `backward()`，`.grad` 是两次之和。所以每步训练前要 `optimizer.zero_grad()`。[大规模训练第 3.3 节](/deep-learning/large-scale-training/#33-梯度累积)的梯度累积正是利用了这一点。
@@ -601,9 +666,9 @@ w = torch.tensor(2.0, requires_grad=True)
 print(w.grad)          # 6.0，不是 3.0
 ```
 
-### 5.3 梯度消失与爆炸
+#### 2.3.3 梯度消失与爆炸
 
-链式法则意味着深层网络第一层的梯度是很多个雅可比矩阵（[第 5.1 节](#51-计算图和链式法则)）的连乘。每一层若把梯度缩小一点，几十层后就接近 0（**梯度消失**）；若放大一点，就变成 `inf`（**梯度爆炸**）。sigmoid、tanh 在饱和区导数接近 0，是早期深层网络难训练的主要原因。解决办法分散在后面几节：合适的初始化（[第 6 节](#6-参数初始化)）、残差连接（[第 10 节](#10-残差连接)）、归一化（[第 11 节](#11-归一化)），以及**梯度裁剪**：把所有参数的梯度拼成一个向量 $$g$$，总范数超过阈值 $$c$$ 时整体缩小，防止单步更新过大：
+链式法则意味着深层网络第一层的梯度是很多个雅可比矩阵（[第 2.3.1 节](#231-计算图和链式法则)）的连乘。每一层若把梯度缩小一点，几十层后就接近 0（**梯度消失**）；若放大一点，就变成 `inf`（**梯度爆炸**）。sigmoid、tanh 在饱和区导数接近 0，是早期深层网络难训练的主要原因。例如 sigmoid 的导数是 $$\sigma(z)(1 - \sigma(z))$$，最大只有 0.25（在 $$z = 0$$ 处）；即使每一层都处在导数最大的位置，10 层连乘后也只剩 $$0.25^{10} \approx 10^{-6}$$。解决办法分散在后面几节：合适的初始化（[第 3.1 节](#31-参数初始化)）、残差连接（[第 4.2 节](#42-残差连接)）、归一化（[第 4.3 节](#43-归一化)），以及**梯度裁剪**：把所有参数的梯度拼成一个向量 $$g$$，总范数超过阈值 $$c$$ 时整体缩小，防止单步更新过大：
 
 <span id="eq-11"></span>
 
@@ -637,13 +702,13 @@ print(total, total_pt.item())                                # 相等
 print(max(np.abs(a - p.grad.numpy()).max() for a, p in zip(clipped, params)))
 ```
 
-### 5.4 从零实现一个最小的 autograd
+#### 2.3.4 从零实现一个最小的 autograd
 
 autograd 背后的机制并不复杂，用一百行以内的 Python 就能写出一个能用的版本 [[13]](#ref-13)。这里只处理标量（每个节点是一个数），思路和 PyTorch 完全相同：
 
 1. **前向时建图。** 每个运算（加、乘、tanh……）返回一个新节点 `out`，记住它由哪些节点（`_parents`）算出，并附上一个 `_backward` 函数，写明这个运算的局部导数，即[式 (9)](#eq-9) 里的 $$\partial y/\partial x$$。
 2. **反向时按拓扑序调用。** `backward()` 先对计算图做**拓扑排序**：把节点排成一列，保证每个节点都排在算出它的那些输入节点之后。然后从损失开始倒着走，依次调用每个节点的 `_backward`，把 `out.grad`（损失对 `out` 的梯度）乘以局部导数，加到输入节点的 `.grad` 上。倒着走保证处理一个节点时，所有用到它的后续节点都已经把梯度传回来了。
-3. **梯度用 `+=` 累加。** 一个节点可能被用到多次（下例中的 `x1`），它的梯度是每条路径传回的梯度之和。这也是 PyTorch 的 `.grad` 默认累加（[第 5.2 节](#52-autograd-的几个行为)）的原因。
+3. **梯度用 `+=` 累加。** 一个节点可能被用到多次（下例中的 `x1`），它的梯度是每条路径传回的梯度之和。这也是 PyTorch 的 `.grad` 默认累加（[第 2.3.2 节](#232-autograd-的几个行为)）的原因。
 
 ```python
 import math
@@ -774,7 +839,7 @@ for step in range(20):
 # 输出：4.5167 → 0.3726 → 0.1225 → 0.069 → 0.0503（第 0、5、10、15、19 步）
 ```
 
-20 步梯度下降，损失从 4.52 降到 0.05，闭环就是“前向建图 → 清零 → 反向 → 更新”四步，和 PyTorch 的训练循环（[第 14 节](#14-一个完整的训练循环)）一一对应。**每步必须清零 `p.grad = 0.0`**，原因就是[第 5.2 节](#52-autograd-的几个行为)的“梯度是累加的”：`_backward` 里用的是 `+=`，上一步的梯度不清掉，就会叠加到这一步上。去掉那一行再跑同样的 20 步，会得到一串忽大忽小的更新（本例中第 10 步的损失反弹到 7.99），不再是在做梯度下降。
+20 步梯度下降，损失从 4.52 降到 0.05，闭环就是“前向建图 → 清零 → 反向 → 更新”四步，和 PyTorch 的训练循环（[第 5 章](#5-训练循环)）一一对应。**每步必须清零 `p.grad = 0.0`**，原因就是[第 2.3.2 节](#232-autograd-的几个行为)的“梯度是累加的”：`_backward` 里用的是 `+=`，上一步的梯度不清掉，就会叠加到这一步上。去掉那一行再跑同样的 20 步，会得到一串忽大忽小的更新（本例中第 10 步的损失反弹到 7.99），不再是在做梯度下降。
 
 **计算图的粒度可以自由选择。** 上面的 `tanh` 是一个整体节点，局部导数 $$1 - t^2$$ 是我们手写的。也可以把它拆成更细的运算 $$\tanh(x) = \frac{e^{2x} - 1}{e^{2x} + 1}$$，只用 `exp`、加减乘和 `**-1` 来搭：
 
@@ -788,13 +853,17 @@ print(t1.data - t2.data, a.grad - b.grad)      # 0.0、~1e-16：值和梯度都�
 
 两种写法的前向值与梯度在舍入误差内一致。这说明反向传播只要求**每个节点的局部导数是对的**，至于节点粒度是粗是细（一个 `tanh` 还是五个小运算）可以自由选择：粗粒度更快、更省内存，细粒度更灵活。PyTorch 里像 `softmax`、`LayerNorm` 这类常用组合，也是先拆成基本运算验证，再包成一个算子的。
 
-PyTorch 的 autograd 在此基础上把节点换成张量，每个运算的 `_backward` 用矩阵形式写出（例如[第 5.1 节](#51-计算图和链式法则)表格里线性层的两条规则），再加上 GPU 实现，原理是一样的。
+PyTorch 的 autograd 在此基础上把节点换成张量，每个运算的 `_backward` 用矩阵形式写出（例如[第 2.3.1 节](#231-计算图和链式法则)表格里线性层的两条规则），再加上 GPU 实现，原理是一样的。
 
-## 6. 参数初始化
+## 3. 让训练稳定有效
+
+有了模型、损失和梯度，训练在原理上就能进行了，但实际中常常训练不动、训练得慢或者在新数据上表现差。本章讲三类应对办法：从哪里出发（第 3.1 节的初始化和诊断）、每一步怎么走（第 3.2 节的优化器和学习率），以及怎样防止只记住训练数据（第 3.3 节的正则化）。
+
+### 3.1 参数初始化
 
 训练开始前，网络的权重要先设成随机的初始值。初始值的尺度决定了信号和梯度在层与层之间是放大还是缩小，选得不好，深层网络一开始就训练不动。本节说明初始化该怎么选，以及“把某一层初始化为 0”这个在本站反复出现的技巧。
 
-### 6.1 为什么方差很重要
+#### 3.1.1 为什么方差很重要
 
 **方差** $$\operatorname{Var}(\cdot)$$ 衡量一个随机量偏离自己均值的程度，是“与均值之差的平方”的期望（平均值）；标准差是方差开方，可以理解为这个量的典型大小。初始化讨论的就是各层激活值的方差怎样随层数变化。
 
@@ -806,12 +875,14 @@ $$
 \operatorname{Var}(y_i) = \sum_{j=1}^{d_{\text{in}}} \operatorname{Var}(W_{ij}x_j) = d_{\text{in}}\,s^2\,v. \tag{12}
 $$
 
-第一个等号用到“独立随机量之和的方差等于方差之和”，第二个等号用到“两个独立、均值为 0 的随机量之积的方差等于方差之积”（方差的基本运算性质见[数学基础第 4.2 节](/deep-learning/math-foundation/#42-方差和协方差)）。可见每经过一层，方差乘以 $$d_{\text{in}}\,s^2$$。要让信号在层与层之间既不放大也不缩小，需要 $$d_{\text{in}}\,s^2 \approx 1$$（再考虑激活函数的影响）。两种常用的初始化就是按这个思路定出权重方差（$$d_{\text{in}}$$、$$d_{\text{out}}$$ 是这一层的输入、输出维度，也叫 fan-in、fan-out）：
+第一个等号用到“独立随机量之和的方差等于方差之和”，第二个等号用到“两个独立、均值为 0 的随机量之积的方差等于方差之积”：$$\operatorname{Var}(W_{ij}x_j) = \mathbb{E}[W_{ij}^2x_j^2] - \big(\mathbb{E}[W_{ij}]\,\mathbb{E}[x_j]\big)^2 = \mathbb{E}[W_{ij}^2]\,\mathbb{E}[x_j^2] = s^2 v$$（方差的基本运算性质见[数学基础第 4.2 节](/deep-learning/math-foundation/#42-方差和协方差)）。可见每经过一层，方差乘以 $$d_{\text{in}}\,s^2$$。要让信号在层与层之间既不放大也不缩小，需要 $$d_{\text{in}}\,s^2 \approx 1$$（再考虑激活函数的影响）。两种常用的初始化就是按这个思路定出权重方差（$$d_{\text{in}}$$、$$d_{\text{out}}$$ 是这一层的输入、输出维度，也叫 fan-in、fan-out）：
 
 | 方法 | 权重方差 | 适用 |
 |---|---|---|
 | Xavier（Glorot）[[3]](#ref-3) | $$\frac{2}{d_{\text{in}} + d_{\text{out}}}$$ | tanh、sigmoid、线性 |
 | Kaiming（He）[[3]](#ref-3) | $$\frac{2}{d_{\text{in}}}$$ | ReLU（ReLU 把一半的值置 0，方差减半，所以分子是 2） |
+
+Xavier 的分母为什么是 $$d_{\text{in}} + d_{\text{out}}$$？前向要求 $$d_{\text{in}}\,s^2 = 1$$；反向传播时梯度经过 $$W^\top$$（[第 2.3.1 节](#231-计算图和链式法则)的表），同样的推导要求 $$d_{\text{out}}\,s^2 = 1$$。输入、输出维度不同时两者不能同时满足，Xavier 取折中 $$s^2 = 2/(d_{\text{in}} + d_{\text{out}})$$，也就是两个条件 $$1/d_{\text{in}}$$ 和 $$1/d_{\text{out}}$$ 的调和平均。
 
 <details class="callout" markdown="1">
 <summary markdown="span">推导：He / Kaiming 初始化为何对 ReLU 取方差 $$2 / d_{\text{in}}$$？</summary>
@@ -843,7 +914,7 @@ $$
 
 </details>
 
-`nn.Linear` 和 `nn.Conv2d` 的默认初始化是一种均匀分布的 Kaiming 变体，大多数情况下不需要手动改。
+`nn.Linear` 和 `nn.Conv2d` 的默认初始化是一种均匀分布的 Kaiming 变体：权重服从 $$[-1/\sqrt{d_{\text{in}}},\ 1/\sqrt{d_{\text{in}}}]$$ 上的均匀分布（卷积的 $$d_{\text{in}}$$ 是 $$C_{\text{in}}k^2$$），方差是 $$1/(3d_{\text{in}})$$（区间 $$[-a, a]$$ 上均匀分布的方差是 $$a^2/3$$），比 Kaiming 的 $$2/d_{\text{in}}$$ 小。网络不太深、又有残差和归一化时，这点差别影响不大，大多数情况下不需要手动改。
 
 下面让 4096 个随机输入穿过 30 层宽度 512 的网络，看最后一层激活值的标准差（理想情况保持在 1 的量级）。$$\mathcal{N}(0, s^2)$$ 表示均值为 0、方差为 $$s^2$$ 的正态分布：
 
@@ -883,7 +954,7 @@ print(nn.init.kaiming_normal_(w, nonlinearity="relu").std().item(),
       np.sqrt(2 / 512))
 ```
 
-### 6.2 零初始化：让新模块从“什么都不做”开始
+#### 3.1.2 零初始化：让新模块从“什么都不做”开始
 
 在已经训练好的网络上加一个新分支时，常把**分支的最后一层初始化为 0**，于是训练开始时新分支的输出为 0，整个网络和原来完全一样，训练从一个已知良好的起点出发。本站的几个例子：
 
@@ -893,7 +964,7 @@ print(nn.init.kaiming_normal_(w, nonlinearity="relu").std().item(),
 
 注意不能把**所有**层都初始化为 0：同一层的神经元（每个输出分量）会得到完全相同的梯度，更新后仍然相同，永远保持一样，相当于整层只有一个神经元，这叫对称性无法打破。随机初始化的作用之一就是让每个神经元一开始各不相同。上面几个例子都只对最后一层置零，前面的层仍是随机初始化，所以梯度可以流动，见 [ControlNet 第 4.4 节](/deep-learning/controlnet/#44-全零的权重为什么还能学)。
 
-### 6.3 训练前的初始损失检查与训练中诊断
+#### 3.1.3 训练前的初始损失检查与训练中诊断
 
 初始化好不好，不用等训练很久才知道。Karpathy 的 makemore 系列把它总结成几条几乎零成本的检查，每条都能在训练开始的几十步内发现问题 [[14]](#ref-14)。下面用一个合成字符语料（$$V = 27$$ 个字符，上下文 3 个字符，Embedding + 100 个 tanh 隐单元，脚本 `z2h_diagnostics.py`）演示。
 
@@ -905,7 +976,7 @@ $$
 
 如果第 0 步的损失远大于这个值，说明初始 logits 就很极端，网络一开始是在“自信地乱猜”。原因通常是输出层权重太大：logits 的数值很大，softmax 几乎是 one-hot，猜错的样本损失可以高达几十。此时前几百步的梯度下降全部花在把 logits 压回 0 附近，损失曲线先陡降再平缓，像一根曲棍球杆，这段时间完全是浪费。本例中输出层权重为标准正态时，初始损失是 15.2，前 50 步平均 9.50，要到约 400 步才追上均匀基准；把输出层权重乘 0.01、偏置置 0 之后，初始损失是 3.299，前 50 步平均 3.25，从第一步起就在真正地学习。
 
-解法一句话：**输出层权重缩小（乘 0.1 或 0.01），偏置置 0**，让初始 logits 接近 0（这与[第 6.2 节](#62-零初始化让新模块从什么都不做开始)“最后一层置零”的想法相通）。
+解法一句话：**输出层权重缩小（乘 0.1 或 0.01），偏置置 0**，让初始 logits 接近 0（这与[第 3.1.2 节](#312-零初始化让新模块从什么都不做开始)“最后一层置零”的想法相通）。
 
 **② 激活直方图与死神经元。** 在隐藏层用 tanh 时，每一层都要看激活值的分布，因为 tanh 的反向是
 
@@ -937,13 +1008,13 @@ ratio = [((lr * p.grad.std()) / p.data.std()).log10().item() # ③ 每个参数�
          for p in model.parameters() if p.ndim == 2]
 ```
 
-三项检查的共同思路是：**在训练真正开始前，先用一两个 batch 验证“应该成立的数字”是否成立**：初始损失是 $$\ln V$$，激活不饱和，`update/data` 约 1e-3。BatchNorm 能让这些检查对初始化的缩放不那么敏感，但代价见[第 11.1 节](#111-四种归一化)。
+三项检查的共同思路是：**在训练真正开始前，先用一两个 batch 验证“应该成立的数字”是否成立**：初始损失是 $$\ln V$$，激活不饱和，`update/data` 约 1e-3。BatchNorm 能让这些检查对初始化的缩放不那么敏感，但代价见[第 4.3.1 节](#431-四种归一化)。
 
-## 7. 优化器与学习率
+### 3.2 优化器与学习率
 
 **优化器**根据梯度更新参数，**学习率**决定每一步走多远。本节从最简单的 SGD 讲到现在的默认选择 AdamW，再介绍学习率调度、EMA，最后用一个小实验比较几种优化器。
 
-### 7.1 从 SGD 到 AdamW
+#### 3.2.1 从 SGD 到 AdamW
 
 **SGD**（stochastic gradient descent，随机梯度下降）是最基本的优化器：每步随机取一小批数据（mini-batch），算出损失对参数的梯度 $$g$$，沿负梯度方向走一小步。“随机”指梯度是用随机抽取的一小批数据估计的，而不是用全部数据：
 
@@ -968,7 +1039,7 @@ $$
 
 其中 $$m$$ 叫**动量缓冲**（与 $$\theta$$ 同形状，初始为 0），它累积了过去各步的梯度，越早的梯度权重越小；$$\beta \in [0, 1)$$ 是动量系数，常用 0.9，$$\beta = 0$$ 时就是普通 SGD。梯度方向在各步之间来回变化时，正负相互抵消；方向一致时不断累加，步子越走越大。[式 (14)](#eq-14) 是 PyTorch `torch.optim.SGD` 的写法，$$g$$ 前面没有 $$1 - \beta$$，所以 $$m$$ 是带衰减的累加而不是平均：梯度一直为 $$g$$ 时，$$m$$ 趋于 $$g/(1 - \beta)$$（$$\beta = 0.9$$ 时是 $$10g$$）。它和下面 Adam 的一阶矩（指数滑动平均）只差一个常数因子 $$1/(1 - \beta)$$，这个因子相当于并进了学习率。
 
-**Adam** [[4]](#ref-4) 同时维护梯度的一阶矩 $$m$$ 和二阶矩 $$v$$，每个参数的步长按自己梯度的大小自适应缩放：
+**Adam**（adaptive moment estimation，自适应矩估计）[[4]](#ref-4) 同时维护梯度的一阶矩 $$m$$ 和二阶矩 $$v$$，每个参数的步长按自己梯度的大小自适应缩放：
 
 <span id="eq-15"></span>
 
@@ -982,9 +1053,9 @@ $$
 
 其中 $$m$$ 是梯度的滑动平均，叫**一阶矩**（梯度的均值估计）；$$v$$ 是梯度逐元素平方 $$g^2$$ 的滑动平均，叫**二阶矩**（梯度大小的估计）；两者都与 $$\theta$$ 同形状、初始为 0。$$\beta_1, \beta_2$$ 是两者的衰减系数，常用 $$\beta_1 = 0.9$$，$$\beta_2 = 0.999$$；$$t$$ 是当前的步数（从 1 开始），$$\beta_1^t$$ 是 $$\beta_1$$ 的 $$t$$ 次方；$$\epsilon$$ 是防止除以 0 的小常数（常用 1e-8）；平方、开方和除法都是逐元素的。
 
-更新量 $$\hat m/\sqrt{\hat v}$$ 相当于把每个参数的梯度除以它自己的典型大小，所以每个参数每步移动的距离都在 $$\eta$$ 的量级，和梯度的绝对大小无关。$$\hat m, \hat v$$ 是**偏差修正**：$$m, v$$ 从 0 开始，前几步会偏小，除以 $$1 - \beta^t$$ 补回来。
+更新量 $$\hat m/\sqrt{\hat v}$$ 相当于把每个参数的梯度除以它自己的典型大小，所以每个参数每步移动的距离都在 $$\eta$$ 的量级，和梯度的绝对大小无关。$$\hat m, \hat v$$ 是**偏差修正**：$$m, v$$ 从 0 开始，前几步会偏小。把递推展开，$$m_t = (1 - \beta_1)\sum_{k=1}^{t}\beta_1^{t-k}g_k$$；若各步梯度的期望都是 $$\mathbb{E}[g]$$，由等比数列求和，$$\mathbb{E}[m_t] = (1 - \beta_1)\cdot\frac{1 - \beta_1^t}{1 - \beta_1}\,\mathbb{E}[g] = (1 - \beta_1^t)\,\mathbb{E}[g]$$，所以除以 $$1 - \beta_1^t$$ 正好补回来，$$v$$ 同理。例如第 1 步 $$m_1 = 0.1\,g_1$$，修正后 $$\hat m_1 = g_1$$。$$t$$ 很大时 $$\beta^t \to 0$$，修正就不再起作用。
 
-**AdamW** [[4]](#ref-4)：weight decay（每步把参数乘以略小于 1 的数，防止权重过大）如果写成“在梯度上加 $$\lambda\theta$$”，在 Adam 里会被 $$\sqrt{\hat v}$$ 一起缩放，效果不对。AdamW 把它和梯度更新**解耦**，每步在 Adam 更新之外单独做一次
+**AdamW**（Adam with decoupled weight decay）[[4]](#ref-4)：weight decay（每步把参数乘以略小于 1 的数，防止权重过大）如果写成“在梯度上加 $$\lambda\theta$$”，在 Adam 里会被 $$\sqrt{\hat v}$$ 一起缩放，效果不对。AdamW 把它和梯度更新**解耦**，每步在 Adam 更新之外单独做一次
 
 <span id="eq-16"></span>
 
@@ -992,7 +1063,7 @@ $$
 \theta \leftarrow \theta - \eta\lambda\theta. \tag{16}
 $$
 
-其中 $$\lambda$$ 是 weight decay 系数（常用 0.01 到 0.1），每步把参数缩小为原来的 $$1 - \eta\lambda$$ 倍。weight decay 和“L2 正则”的关系见[第 8.2 节](#82-正则化l2-与-l1)。
+其中 $$\lambda$$ 是 weight decay 系数（常用 0.01 到 0.1），每步把参数缩小为原来的 $$1 - \eta\lambda$$ 倍。weight decay 和“L2 正则”的关系见[第 3.3.2 节](#332-正则化l2-与-l1)。
 
 <details class="callout" markdown="1">
 <summary>推导：AdamW 为何必须把 weight decay 与自适应学习率解耦？</summary>
@@ -1022,8 +1093,9 @@ $$
 
 ```python
 # ---------- NumPy ----------
-class SGD:
+class SGD:                                       # PyTorch 默认的无阻尼动量
     def __init__(self, lr, momentum=0.0):
+        # m 从标量 0 开始，第一步与 g 相加时自动广播成 g 的形状
         self.lr, self.beta, self.m = lr, momentum, 0.0
     def step(self, theta, g):
         # 式 (14)；momentum=0 时就是式 (13)
@@ -1038,14 +1110,15 @@ class AdamW:                                     # weight_decay=0 时就是 Adam
         self.m = self.v = 0.0
         self.t = 0
     def step(self, theta, g):
-        self.t += 1
-        # 式 (16)：解耦的 weight decay
+        self.t += 1                                 # 步数 t 从 1 开始
+        # 式 (16)：解耦的 weight decay，先于自适应的一步，且不进入 m、v
         theta = theta - self.lr * self.wd * theta
         # 式 (15)：一阶矩
         self.m = self.b1 * self.m + (1 - self.b1) * g
         # 二阶矩（逐元素平方）
         self.v = self.b2 * self.v + (1 - self.b2) * g * g
-        m_hat = self.m / (1 - self.b1 ** self.t)                  # 偏差修正
+        # 偏差修正：m、v 从 0 开始，前几步偏小
+        m_hat = self.m / (1 - self.b1 ** self.t)
         v_hat = self.v / (1 - self.b2 ** self.t)
         return theta - self.lr * m_hat / (np.sqrt(v_hat) + self.eps)
 
@@ -1061,21 +1134,11 @@ for ours, make_theirs in pairs:
     for g in grads:
         theta = ours.step(theta, g)
         p.grad = torch.tensor(g); theirs.step()
-    # 输出：~1e-16
+    # 输出：~1e-16，20 步之后仍只差 float64 舍入，每一步的更新顺序和官方实现一致
     print(type(ours).__name__, np.abs(theta - p.detach().numpy()).max())
 ```
 
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **`SGD`（第 2–8 行）**：实现 PyTorch 默认的无阻尼动量（[式 (14)](#eq-14)）。`self.m` 初始为标量 `0.0`，第一次执行 `self.beta * self.m + g` 时自动广播成与梯度 `g` 同形状的数组；随后沿 `-self.lr * self.m` 更新参数。
-- **`AdamW.__init__`（第 10–16 行）**：保存学习率 `lr`、一二阶衰减系数 `(b1, b2)`、数值稳定项 `eps` 和解耦权重衰减 `wd`，并把矩估计 `m, v` 与步数计数器 `t` 归零。
-- **`AdamW.step`（第 17–27 行）**：第 18 行步数加 1；第 20 行**先于自适应梯度步**直接按[式 (16)](#eq-16) 执行解耦衰减 `theta = theta - lr * wd * theta`（权重衰减不进入 `m` 和 `v`）；第 22–24 行更新一阶矩 `m` 与逐元素平方二阶矩 `v`；第 25–26 行除以 $$1 - \beta_1^t$$、$$1 - \beta_2^t$$ 消除冷启动偏置；第 27 行按[式 (15)](#eq-15) 做自适应步长更新。
-- **数值对照（第 30–42 行）**：把同一串 20 步随机梯度分别喂给手写类与 `torch.optim.SGD` / `torch.optim.AdamW`，20 步累计误差仅在 `float64` 舍入级别（$$\sim 10^{-16}$$），说明每一步的更新顺序与官方实现完全一致。
-
-</details>
-
-### 7.2 学习率调度
+#### 3.2.2 学习率调度
 
 学习率是最重要的超参数，而且训练过程中不必固定不变。**学习率调度**（schedule）规定学习率随训练步数怎样变化。最常用的调度是 **warmup + 余弦衰减**：前几百到几千步从 0 线性升到最大值，之后按余弦曲线降到 0（或一个很小的值）。warmup 的作用是在训练初期、Adam 的二阶矩估计还不准时避免步长过大。
 
@@ -1113,16 +1176,16 @@ for s in range(1000):
 print(max(abs(a - lr_at(s)) for s, a in enumerate(lrs)))   # ~1e-19
 ```
 
-**学习率扫描（LR range test）。** 最大学习率 $$\eta_{\max}$$ 怎么定？一个只需跑一遍的办法：让学习率从很小（如 $$10^{-3}$$）按**指数**增长到很大（如 $$10$$），每步用当前学习率训练一个 batch，记录损失，画“$$\log_{10}\eta$$ 对损失”的曲线。曲线通常有三段：学习率太小时损失几乎不动；进入合适区间后损失明显下降；学习率过大后损失开始震荡，随后爆炸。取损失最低点**稍靠左**（大约低半个到一个数量级）作为 $$\eta_{\max}$$ 的量级，因为扫描时学习率每步在变，最低点已经在发散的边缘，不适合直接拿来长期训练。用对数轴是因为合适的学习率只能确定到数量级，线性网格会把几乎所有点浪费在太大的区间。
+**学习率扫描（learning rate range test，LR range test）。** 最大学习率 $$\eta_{\max}$$ 怎么定？一个只需跑一遍的办法：让学习率从很小（如 $$10^{-3}$$）按**指数**增长到很大（如 $$10$$），每步用当前学习率训练一个 batch，记录损失，画“$$\log_{10}\eta$$ 对损失”的曲线。曲线通常有三段：学习率太小时损失几乎不动；进入合适区间后损失明显下降；学习率过大后损失开始震荡，随后爆炸。取损失最低点**稍靠左**（大约低半个到一个数量级）作为 $$\eta_{\max}$$ 的量级，因为扫描时学习率每步在变，最低点已经在发散的边缘，不适合直接拿来长期训练。用对数轴是因为合适的学习率只能确定到数量级，线性网格会把几乎所有点浪费在太大的区间。
 
 <figure>
 <img src="/deep-learning/assets/nn-basics/lr_range_and_bigram.png" alt="学习率扫描与 bigram 等价性两联图">
-<figcaption>(a) 在上一节的小 MLP 上，学习率从 1e-3 指数增长到 10、共 1000 步（图内为英文标签）：损失从 3.30 缓慢下降，降到一半的位置约在 lr = 0.09，最低点 2.86 约在 lr = 0.86，之后迅速发散。绿色区间是下降明显的合适范围，实际取 0.1 到 0.3 的量级。(b) 第 4.2 节的 bigram 计数法与单层神经网络：网络的 NLL 与计数法之差随梯度下降步数线性地下降到 1e-10，概率矩阵的最大误差降到 4e-6；两者的 NLL 都是 3.1768。</figcaption>
+<figcaption>(a) 在上一节的小 MLP 上，学习率从 1e-3 指数增长到 10、共 1000 步（图内为英文标签）：损失从 3.30 缓慢下降，降到一半的位置约在 lr = 0.09，最低点 2.86 约在 lr = 0.86，之后迅速发散。绿色区间是下降明显的合适范围，实际取 0.1 到 0.3 的量级。(b) 第 2.2.2 节的 bigram 计数法与单层神经网络：网络的 NLL 与计数法之差随梯度下降步数线性地下降到 1e-10，概率矩阵的最大误差降到 4e-6；两者的 NLL 都是 3.1768。</figcaption>
 </figure>
 
-训练中也可以用[第 6.3 节](#63-训练前的初始损失检查与训练中诊断)的 `update/data` 交叉验证扫描得到的学习率：选定的学习率下各层 $$r$$ 应在 $$-3$$ 附近，而不是 $$-1$$。
+训练中也可以用[第 3.1.3 节](#313-训练前的初始损失检查与训练中诊断)的 `update/data` 交叉验证扫描得到的学习率：选定的学习率下各层 $$r$$ 应在 $$-3$$ 附近，而不是 $$-1$$。
 
-### 7.3 EMA：参数的滑动平均
+#### 3.2.3 EMA：参数的滑动平均
 
 **EMA**（exponential moving average，指数滑动平均）是训练时另存的一份“平滑版”参数。它不参与梯度计算，每步按下式向当前参数靠近一点：
 
@@ -1132,7 +1195,7 @@ $$
 \theta_{\text{EMA}} \leftarrow \mu\,\theta_{\text{EMA}} + (1 - \mu)\,\theta, \qquad \mu \approx 0.999 \sim 0.9999. \tag{18}
 $$
 
-其中 $$\theta$$ 是优化器刚更新完的当前参数，$$\theta_{\text{EMA}}$$ 是另存的平滑参数（训练开始时复制一份 $$\theta$$），$$\mu$$ 是衰减系数：每步保留旧值的 $$\mu$$，再混入当前值的 $$1 - \mu$$。$$\theta_{\text{EMA}}$$ 相当于最近约 $$1/(1 - \mu)$$ 步参数的平均，抹平了 SGD 噪声带来的抖动。扩散模型几乎都用 EMA 权重做采样，效果明显好于最后一步的原始权重。
+其中 $$\theta$$ 是优化器刚更新完的当前参数，$$\theta_{\text{EMA}}$$ 是另存的平滑参数（训练开始时复制一份 $$\theta$$），$$\mu$$ 是衰减系数：每步保留旧值的 $$\mu$$，再混入当前值的 $$1 - \mu$$。$$\theta_{\text{EMA}}$$ 相当于最近约 $$1/(1 - \mu)$$ 步参数的平均，抹平了 SGD 噪声带来的抖动：把递推展开，$$k$$ 步之前的参数的权重是 $$(1 - \mu)\mu^k$$，按等比数列衰减，所有权重加起来是 1；由 $$\mu^{1/(1-\mu)} \approx e^{-1}$$，权重降到最新一步的 $$1/e$$ 大约需要 $$1/(1 - \mu)$$ 步，$$\mu = 0.999$$ 时就是最近约 1000 步。扩散模型几乎都用 EMA 权重做采样，效果明显好于最后一步的原始权重。
 
 ```python
 ema = copy.deepcopy(model).eval().requires_grad_(False)
@@ -1142,7 +1205,7 @@ def ema_update(ema, model, mu=0.999):
         pe.mul_(mu).add_(pm, alpha=1 - mu)
 ```
 
-### 7.4 小实验：三种优化器
+#### 3.2.4 小实验：三种优化器
 
 在一个三分类的二维螺旋数据集上，用 4 层带残差的 MLP 比较 SGD、SGD + 动量和 Adam，各训练 1500 步（batch 128）。
 
@@ -1153,11 +1216,11 @@ def ema_update(ema, model, mu=0.999):
 
 这个结果说明的是：在小而简单的问题上，各优化器差别不大，**调对学习率比选哪个优化器更重要**。Adam 的优势主要在于对学习率不那么敏感、不同参数的梯度尺度差异很大时（例如 Transformer 的嵌入层和注意力层）依然稳定，这正是大模型都用 AdamW 的原因。
 
-## 8. 正则化与 train / eval 模式
+### 3.3 正则化与 train / eval 模式
 
 训练的目的不是在训练集上取得低损失，而是让模型在没见过的数据上也表现好。本节先说明过拟合是什么，再介绍防止过拟合的各种方法（统称正则化）：L2 / L1 正则、dropout 和其他常用手段，最后说明 dropout 等层为什么要区分训练模式和推理模式。
 
-### 8.1 欠拟合、过拟合与泛化
+#### 3.3.1 欠拟合、过拟合与泛化
 
 模型在训练集上的误差叫**训练误差**，在没参与训练的新数据上的误差叫**泛化误差**，实际中用验证集上的误差（**验证误差**）来估计它。两者对比，可以分出三种情况：
 
@@ -1169,12 +1232,12 @@ def ema_update(ema, model, mu=0.999):
 
 <figure>
 <img src="/deep-learning/assets/nn-basics/overfit.png" alt="9 次多项式拟合 10 个点：不加正则时剧烈震荡，λ 很小时贴近真实函数，λ 很大时几乎是一条直线">
-<figcaption>不加正则（λ = 0，橙色）的多项式穿过了每一个训练点，但在点之间剧烈震荡，这是过拟合；加一点 L2 正则（λ = 1e-6，蓝色；λ 是正则化强度，见第 8.2 节）后曲线接近真实函数；正则太强（λ = 1，绿色）时曲线几乎是平的，这是欠拟合。</figcaption>
+<figcaption>不加正则（λ = 0，橙色）的多项式穿过了每一个训练点，但在点之间剧烈震荡，这是过拟合；加一点 L2 正则（λ = 1e-6，蓝色；λ 是正则化强度，见第 3.3.2 节）后曲线接近真实函数；正则太强（λ = 1，绿色）时曲线几乎是平的，这是欠拟合。</figcaption>
 </figure>
 
-### 8.2 正则化：L2 与 L1
+#### 3.3.2 正则化：L2 与 L1
 
-**正则化**（regularization）泛指为了降低泛化误差（而不是训练误差）而对模型或训练过程所做的修改 [[1]](#ref-1)。注意它和[第 11 节](#11-归一化)的**归一化**（normalization）是两回事：归一化是网络里的一种层，把激活值调整到固定的均值和方差；正则化是防止过拟合的一类方法。两个词的中文都带“化”，英文完全不同。
+**正则化**（regularization）泛指为了降低泛化误差（而不是训练误差）而对模型或训练过程所做的修改 [[1]](#ref-1)。注意它和[第 4.3 节](#43-归一化)的**归一化**（normalization）是两回事：归一化是网络里的一种层，把激活值调整到固定的均值和方差；正则化是防止过拟合的一类方法。两个词的中文都带“化”，英文完全不同。
 
 最直接的正则化是在损失里加一项**惩罚项**，惩罚过大的参数：
 
@@ -1238,7 +1301,7 @@ $$
 \end{aligned}
 $$
 
-即“先把参数乘以 $$1 - \eta\lambda$$ 缩小一点，再正常走一步梯度”，这正是 weight decay（[式 (16)](#eq-16)）。所以对 SGD 来说两者完全等价。但对 Adam，加在梯度上的 $$\lambda\theta$$ 会和梯度一起被 $$\sqrt{\hat v}$$ 缩放，梯度大的参数反而衰减得少，两者不再等价，这就是 AdamW 把 weight decay 单独拿出来的原因（[第 7.1 节](#71-从-sgd-到-adamw)）。深度学习框架里通常不在损失里写 L2 项，而是在优化器里设 `weight_decay`。
+即“先把参数乘以 $$1 - \eta\lambda$$ 缩小一点，再正常走一步梯度”，这正是 weight decay（[式 (16)](#eq-16)）。所以对 SGD 来说两者完全等价。但对 Adam，加在梯度上的 $$\lambda\theta$$ 会和梯度一起被 $$\sqrt{\hat v}$$ 缩放，梯度大的参数反而衰减得少，两者不再等价，这就是 AdamW 把 weight decay 单独拿出来的原因（[第 3.2.1 节](#321-从-sgd-到-adamw)）。深度学习框架里通常不在损失里写 L2 项，而是在优化器里设 `weight_decay`。
 
 ```python
 # 用梯度下降时，L2 正则只是在梯度上多加一项 λθ；
@@ -1251,7 +1314,7 @@ step_wd = (1 - lr * lam) * theta - lr * g
 print(np.abs(step_l2 - step_wd).max())                  # 0
 ```
 
-### 8.3 Dropout
+#### 3.3.3 Dropout
 
 **Dropout** [[5]](#ref-5) 是专门用于神经网络的正则化方法：训练时，每次前向都随机“关掉”一部分神经元（把它们的输出置 0），每次关掉的是不同的一批。设某一层的输出（激活值）是向量 $$h$$，dropout 层的输出是
 
@@ -1269,6 +1332,139 @@ $$
 - $$m \odot h$$：逐元素相乘，即把 $$m_i = 0$$ 的位置置 0，其余保持不变。
 - $$1/(1 - p)$$：把保留下来的值放大，使输出的期望不变。
 - $$h'$$：dropout 的输出；$$\mathbb{E}[h']$$ 是对随机掩码 $$m$$ 求的期望（平均值）。每个元素的期望是 $$\mathbb{E}[h'_i] = (1 - p)\cdot\frac{h_i}{1 - p} + p \cdot 0 = h_i$$，所以 $$\mathbb{E}[h'] = h$$。
+
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 235" role="img" aria-label="dropout：训练时随机关掉部分神经元，推理时全部保留">
+  <defs><marker id="dp-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475467"/></marker></defs>
+  <text x="170" y="22" text-anchor="middle" font-weight="600">训练：每次前向随机关掉一部分</text>
+  <line x1="61" y1="69" x2="129" y2="52" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="61" y1="69" x2="129" y2="120" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="61" y1="69" x2="129" y2="188" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="61" y1="103" x2="129" y2="52" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="61" y1="103" x2="129" y2="120" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="61" y1="103" x2="129" y2="188" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="61" y1="137" x2="129" y2="52" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="61" y1="137" x2="129" y2="120" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="61" y1="137" x2="129" y2="188" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="61" y1="171" x2="129" y2="52" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="61" y1="171" x2="129" y2="120" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="61" y1="171" x2="129" y2="188" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="151" y1="52" x2="219" y2="86" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="151" y1="52" x2="219" y2="120" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="151" y1="52" x2="219" y2="188" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="151" y1="120" x2="219" y2="86" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="151" y1="120" x2="219" y2="120" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="151" y1="120" x2="219" y2="188" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="151" y1="188" x2="219" y2="86" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="151" y1="188" x2="219" y2="120" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="151" y1="188" x2="219" y2="188" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="241" y1="86" x2="309" y2="103" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="241" y1="86" x2="309" y2="137" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="241" y1="120" x2="309" y2="103" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="241" y1="120" x2="309" y2="137" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="241" y1="188" x2="309" y2="103" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="241" y1="188" x2="309" y2="137" stroke="#98a2b3" stroke-width="0.8"/>
+  <circle cx="50" cy="69" r="11" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.2"/>
+  <circle cx="50" cy="103" r="11" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.2"/>
+  <circle cx="50" cy="137" r="11" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.2"/>
+  <circle cx="50" cy="171" r="11" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.2"/>
+  <circle cx="140" cy="52" r="11" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <circle cx="140" cy="86" r="11" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <line x1="134" y1="80" x2="146" y2="92" stroke="#98a2b3" stroke-width="1.2"/>
+  <line x1="134" y1="92" x2="146" y2="80" stroke="#98a2b3" stroke-width="1.2"/>
+  <circle cx="140" cy="120" r="11" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <circle cx="140" cy="154" r="11" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <line x1="134" y1="148" x2="146" y2="160" stroke="#98a2b3" stroke-width="1.2"/>
+  <line x1="134" y1="160" x2="146" y2="148" stroke="#98a2b3" stroke-width="1.2"/>
+  <circle cx="140" cy="188" r="11" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <circle cx="230" cy="52" r="11" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <line x1="224" y1="46" x2="236" y2="58" stroke="#98a2b3" stroke-width="1.2"/>
+  <line x1="224" y1="58" x2="236" y2="46" stroke="#98a2b3" stroke-width="1.2"/>
+  <circle cx="230" cy="86" r="11" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <circle cx="230" cy="120" r="11" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <circle cx="230" cy="154" r="11" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <line x1="224" y1="148" x2="236" y2="160" stroke="#98a2b3" stroke-width="1.2"/>
+  <line x1="224" y1="160" x2="236" y2="148" stroke="#98a2b3" stroke-width="1.2"/>
+  <circle cx="230" cy="188" r="11" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <circle cx="320" cy="103" r="11" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1.2"/>
+  <circle cx="320" cy="137" r="11" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1.2"/>
+  <text x="570" y="22" text-anchor="middle" font-weight="600">推理：全部保留，不做缩放</text>
+  <line x1="461" y1="69" x2="529" y2="52" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="69" x2="529" y2="86" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="69" x2="529" y2="120" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="69" x2="529" y2="154" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="69" x2="529" y2="188" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="103" x2="529" y2="52" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="103" x2="529" y2="86" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="103" x2="529" y2="120" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="103" x2="529" y2="154" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="103" x2="529" y2="188" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="137" x2="529" y2="52" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="137" x2="529" y2="86" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="137" x2="529" y2="120" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="137" x2="529" y2="154" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="137" x2="529" y2="188" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="171" x2="529" y2="52" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="171" x2="529" y2="86" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="171" x2="529" y2="120" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="171" x2="529" y2="154" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="461" y1="171" x2="529" y2="188" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="52" x2="619" y2="52" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="52" x2="619" y2="86" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="52" x2="619" y2="120" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="52" x2="619" y2="154" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="52" x2="619" y2="188" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="86" x2="619" y2="52" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="86" x2="619" y2="86" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="86" x2="619" y2="120" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="86" x2="619" y2="154" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="86" x2="619" y2="188" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="120" x2="619" y2="52" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="120" x2="619" y2="86" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="120" x2="619" y2="120" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="120" x2="619" y2="154" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="120" x2="619" y2="188" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="154" x2="619" y2="52" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="154" x2="619" y2="86" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="154" x2="619" y2="120" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="154" x2="619" y2="154" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="154" x2="619" y2="188" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="188" x2="619" y2="52" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="188" x2="619" y2="86" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="188" x2="619" y2="120" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="188" x2="619" y2="154" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="551" y1="188" x2="619" y2="188" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="641" y1="52" x2="709" y2="103" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="641" y1="52" x2="709" y2="137" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="641" y1="86" x2="709" y2="103" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="641" y1="86" x2="709" y2="137" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="641" y1="120" x2="709" y2="103" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="641" y1="120" x2="709" y2="137" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="641" y1="154" x2="709" y2="103" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="641" y1="154" x2="709" y2="137" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="641" y1="188" x2="709" y2="103" stroke="#98a2b3" stroke-width="0.8"/>
+  <line x1="641" y1="188" x2="709" y2="137" stroke="#98a2b3" stroke-width="0.8"/>
+  <circle cx="450" cy="69" r="11" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.2"/>
+  <circle cx="450" cy="103" r="11" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.2"/>
+  <circle cx="450" cy="137" r="11" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.2"/>
+  <circle cx="450" cy="171" r="11" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.2"/>
+  <circle cx="540" cy="52" r="11" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <circle cx="540" cy="86" r="11" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <circle cx="540" cy="120" r="11" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <circle cx="540" cy="154" r="11" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <circle cx="540" cy="188" r="11" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <circle cx="630" cy="52" r="11" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <circle cx="630" cy="86" r="11" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <circle cx="630" cy="120" r="11" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <circle cx="630" cy="154" r="11" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <circle cx="630" cy="188" r="11" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <circle cx="720" cy="103" r="11" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1.2"/>
+  <circle cx="720" cy="137" r="11" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1.2"/>
+  <text x="170" y="222" text-anchor="middle" class="sm">被关掉的神经元输出为 0，其余的乘以 1/(1 − p)</text>
+  <text x="570" y="222" text-anchor="middle" class="sm">由于训练时已经放大过，两种模式输出的期望相同</text>
+</svg>
+<figcaption>dropout 作用在两个隐藏层上。训练时每次前向重新抽一次掩码，被关掉的神经元（灰色虚线圈）和它的连线都不起作用，下一次前向关掉的是另一批；推理时所有神经元都参与。</figcaption>
+</figure>
 
 推理时 dropout 什么都不做（$$h' = h$$）。因为训练时已经除以了 $$1 - p$$，两个阶段输出的期望一致，推理时不需要再做任何缩放（这种写法叫 inverted dropout，PyTorch 就是这样实现的）。
 
@@ -1298,7 +1494,7 @@ d.eval()
 print(d(ht).equal(ht), np.array_equal(dropout(h, 0.3, training=False), h))
 ```
 
-### 8.4 其他常用的正则化手段
+#### 3.3.4 其他常用的正则化手段
 
 除了上面两种，下面几种方法也属于正则化，它们都不改变网络结构，只改变数据或训练过程：
 
@@ -1307,17 +1503,21 @@ print(d(ht).equal(ht), np.array_equal(dropout(h, 0.3, training=False), h))
 - **标签平滑**：把 one-hot 目标换成“正确类别 $$1 - \varepsilon$$、其余平均分 $$\varepsilon$$”，防止模型过度自信，见[式 (7)](#eq-7)。
 - **增加数据**：最根本的办法。数据越多，过拟合越难发生，这也是大模型虽然参数极多、但在海量数据上很少严重过拟合的原因。
 
-### 8.5 train / eval 模式
+#### 3.3.5 train / eval 模式
 
-dropout 在训练和推理时的行为不同，BatchNorm 也是（[第 11.1 节](#111-四种归一化)）。PyTorch 用 `model.train()` 和 `model.eval()` 在两种模式之间切换：它们递归地设置每个子模块的 `training` 标志，dropout 等层据此决定怎样计算。
+dropout 在训练和推理时的行为不同，BatchNorm 也是（[第 4.3.1 节](#431-四种归一化)）。PyTorch 用 `model.train()` 和 `model.eval()` 在两种模式之间切换：它们递归地设置每个子模块的 `training` 标志，dropout 等层据此决定怎样计算。
 
-`model.train()` 和 `model.eval()` 切换的是这些层的行为，**和是否计算梯度无关**。推理时要同时写 `model.eval()` 和 `torch.no_grad()`，前者改变层的行为，后者关闭计算图（[第 5.2 节](#52-autograd-的几个行为)）。忘记 `model.eval()` 时，dropout 仍在随机丢弃，同一个输入每次的输出都不一样。
+`model.train()` 和 `model.eval()` 切换的是这些层的行为，**和是否计算梯度无关**。推理时要同时写 `model.eval()` 和 `torch.no_grad()`，前者改变层的行为，后者关闭计算图（[第 2.3.2 节](#232-autograd-的几个行为)）。忘记 `model.eval()` 时，dropout 仍在随机丢弃，同一个输入每次的输出都不一样。
 
-## 9. 卷积神经网络
+## 4. 常用网络结构
+
+前三章都用 MLP 举例。处理图像、序列和很深的网络时，需要更合适的结构。本章介绍本站各篇反复用到的几种：卷积（第 4.1 节）、残差连接（第 4.2 节）、归一化（第 4.3 节）、编码器-解码器与 U-Net（第 4.4 节），以及处理离散 token 和序列的 Embedding 与 RNN（第 4.5 节）。
+
+### 4.1 卷积神经网络
 
 **卷积神经网络**（CNN）是处理图像的标准结构，扩散模型的 U-Net、VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）和 GAN 都由卷积层搭成。本节介绍卷积层的计算和尺寸公式、下采样与感受野，以及用来放大特征图的转置卷积。
 
-### 9.1 卷积层
+#### 4.1.1 卷积层
 
 先说明两个词。图像在网络里是形状为 `(C, H, W)` 的数组：$$H \times W$$ 是空间尺寸，$$C$$ 是**通道**数，彩色图像的 R、G、B 就是 3 个通道。网络中间层输出的同样形状的数组叫**特征图**（feature map），它的每个通道可以看作一种特征（例如某个方向的边缘）在各个位置的响应强度。
 
@@ -1331,7 +1531,169 @@ $$
 
 其中 $$x$$ 是输入特征图，$$x_{c,a,b}$$ 是第 $$c$$ 个通道第 $$a$$ 行第 $$b$$ 列的值；$$y_{o,i,j}$$ 是输出第 $$o$$ 个通道在第 $$i$$ 行第 $$j$$ 列的值；$$W$$ 是卷积核，形状为 $$C_{\text{out}} \times C_{\text{in}} \times k \times k$$，$$W_{o,c,u,v}$$ 是第 $$o$$ 个核在输入通道 $$c$$、核内第 $$u$$ 行第 $$v$$ 列的权重；$$b_o$$ 是第 $$o$$ 个输出通道的偏置；$$u, v$$ 是核内的偏移；**stride** $$s$$ 是核每次滑动的步长，所以输出位置 $$(i, j)$$ 对应输入里从 $$(si, sj)$$ 开始的 $$k \times k$$ 区域。三重求和就是“把这个区域和核逐元素相乘再全部加起来”。（严格说这是互相关而不是数学上的卷积，后者要把核翻转；深度学习里统一叫卷积。）
 
-和全连接层相比，它有两个先验：**局部连接**（每个输出只看一小块邻域）和**权重共享**（所有位置用同一组核）。参数量是 $$C_{\text{out}}C_{\text{in}}k^2 + C_{\text{out}}$$，与图像大小无关。
+下图 (a) 是一个单通道的数值例子：4×4 的输入、3×3 的核，没有补零，stride 为 1。
+
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 285" role="img" aria-label="卷积的计算过程：3×3 的核在 4×4 的输入上滑动；以及补零和步长 2 的情形">
+  <defs><marker id="cv-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475467"/></marker></defs>
+  <text x="20" y="22" text-anchor="start" font-weight="600">(a) k = 3、s = 1、p = 0：4×4 → 2×2</text>
+  <rect x="20" y="45" width="30" height="30" rx="0" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="35" y="65" text-anchor="middle">1</text>
+  <rect x="50" y="45" width="30" height="30" rx="0" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="65" y="65" text-anchor="middle">2</text>
+  <rect x="80" y="45" width="30" height="30" rx="0" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="95" y="65" text-anchor="middle">0</text>
+  <rect x="110" y="45" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <text x="125" y="65" text-anchor="middle">1</text>
+  <rect x="20" y="75" width="30" height="30" rx="0" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="35" y="95" text-anchor="middle">0</text>
+  <rect x="50" y="75" width="30" height="30" rx="0" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="65" y="95" text-anchor="middle">1</text>
+  <rect x="80" y="75" width="30" height="30" rx="0" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="95" y="95" text-anchor="middle">3</text>
+  <rect x="110" y="75" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <text x="125" y="95" text-anchor="middle">1</text>
+  <rect x="20" y="105" width="30" height="30" rx="0" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="35" y="125" text-anchor="middle">2</text>
+  <rect x="50" y="105" width="30" height="30" rx="0" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="65" y="125" text-anchor="middle">1</text>
+  <rect x="80" y="105" width="30" height="30" rx="0" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="95" y="125" text-anchor="middle">0</text>
+  <rect x="110" y="105" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <text x="125" y="125" text-anchor="middle">2</text>
+  <rect x="20" y="135" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <text x="35" y="155" text-anchor="middle">1</text>
+  <rect x="50" y="135" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <text x="65" y="155" text-anchor="middle">0</text>
+  <rect x="80" y="135" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <text x="95" y="155" text-anchor="middle">1</text>
+  <rect x="110" y="135" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <text x="125" y="155" text-anchor="middle">3</text>
+  <text x="80" y="185" text-anchor="middle" class="sm">输入 x</text>
+  <text x="160" y="115" text-anchor="middle" style="font-size:24px">∗</text>
+  <rect x="180" y="60" width="30" height="30" rx="0" fill="#f8ece0" stroke="#b5651d" stroke-width="1"/>
+  <text x="195" y="80" text-anchor="middle">1</text>
+  <rect x="210" y="60" width="30" height="30" rx="0" fill="#f8ece0" stroke="#b5651d" stroke-width="1"/>
+  <text x="225" y="80" text-anchor="middle">0</text>
+  <rect x="240" y="60" width="30" height="30" rx="0" fill="#f8ece0" stroke="#b5651d" stroke-width="1"/>
+  <text x="255" y="80" text-anchor="middle">1</text>
+  <rect x="180" y="90" width="30" height="30" rx="0" fill="#f8ece0" stroke="#b5651d" stroke-width="1"/>
+  <text x="195" y="110" text-anchor="middle">0</text>
+  <rect x="210" y="90" width="30" height="30" rx="0" fill="#f8ece0" stroke="#b5651d" stroke-width="1"/>
+  <text x="225" y="110" text-anchor="middle">1</text>
+  <rect x="240" y="90" width="30" height="30" rx="0" fill="#f8ece0" stroke="#b5651d" stroke-width="1"/>
+  <text x="255" y="110" text-anchor="middle">0</text>
+  <rect x="180" y="120" width="30" height="30" rx="0" fill="#f8ece0" stroke="#b5651d" stroke-width="1"/>
+  <text x="195" y="140" text-anchor="middle">1</text>
+  <rect x="210" y="120" width="30" height="30" rx="0" fill="#f8ece0" stroke="#b5651d" stroke-width="1"/>
+  <text x="225" y="140" text-anchor="middle">0</text>
+  <rect x="240" y="120" width="30" height="30" rx="0" fill="#f8ece0" stroke="#b5651d" stroke-width="1"/>
+  <text x="255" y="140" text-anchor="middle">1</text>
+  <text x="225" y="185" text-anchor="middle" class="sm">卷积核 W</text>
+  <text x="285" y="110" text-anchor="middle">=</text>
+  <rect x="305" y="75" width="30" height="30" rx="0" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="320" y="95" text-anchor="middle">4</text>
+  <rect x="335" y="75" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <text x="350" y="95" text-anchor="middle">9</text>
+  <rect x="305" y="105" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <text x="320" y="125" text-anchor="middle">6</text>
+  <rect x="335" y="105" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <text x="350" y="125" text-anchor="middle">5</text>
+  <text x="335" y="185" text-anchor="middle" class="sm">输出 y</text>
+  <text x="20" y="215" text-anchor="start" class="sm">y<tspan dy="4" font-size="0.78em">00</tspan><tspan dy="-4">​</tspan> = 1·1 + 2·0 + 0·1 + 0·0 + 1·1 + 3·0 + 2·1 + 1·0 + 0·1 = 4</text>
+  <text x="20" y="235" text-anchor="start" class="sm">蓝色窗口每次右移或下移 1 格，得到下一个输出</text>
+  <text x="420" y="22" text-anchor="start" font-weight="600">(b) 补零 p = 1、步长 s = 2：4×4 → 2×2</text>
+  <rect x="420" y="64" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="435" y="84" text-anchor="middle" class="sm">0</text>
+  <rect x="450" y="64" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="465" y="84" text-anchor="middle" class="sm">0</text>
+  <rect x="480" y="64" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="495" y="84" text-anchor="middle" class="sm">0</text>
+  <rect x="510" y="64" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="525" y="84" text-anchor="middle" class="sm">0</text>
+  <rect x="540" y="64" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="555" y="84" text-anchor="middle" class="sm">0</text>
+  <rect x="570" y="64" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="585" y="84" text-anchor="middle" class="sm">0</text>
+  <rect x="420" y="94" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="435" y="114" text-anchor="middle" class="sm">0</text>
+  <rect x="450" y="94" width="30" height="30" rx="0" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="465" y="114" text-anchor="middle">1</text>
+  <rect x="480" y="94" width="30" height="30" rx="0" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="495" y="114" text-anchor="middle">2</text>
+  <rect x="510" y="94" width="30" height="30" rx="0" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="525" y="114" text-anchor="middle">0</text>
+  <rect x="540" y="94" width="30" height="30" rx="0" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="555" y="114" text-anchor="middle">1</text>
+  <rect x="570" y="94" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="585" y="114" text-anchor="middle" class="sm">0</text>
+  <rect x="420" y="124" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="435" y="144" text-anchor="middle" class="sm">0</text>
+  <rect x="450" y="124" width="30" height="30" rx="0" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="465" y="144" text-anchor="middle">0</text>
+  <rect x="480" y="124" width="30" height="30" rx="0" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="495" y="144" text-anchor="middle">1</text>
+  <rect x="510" y="124" width="30" height="30" rx="0" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="525" y="144" text-anchor="middle">3</text>
+  <rect x="540" y="124" width="30" height="30" rx="0" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="555" y="144" text-anchor="middle">1</text>
+  <rect x="570" y="124" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="585" y="144" text-anchor="middle" class="sm">0</text>
+  <rect x="420" y="154" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="435" y="174" text-anchor="middle" class="sm">0</text>
+  <rect x="450" y="154" width="30" height="30" rx="0" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="465" y="174" text-anchor="middle">2</text>
+  <rect x="480" y="154" width="30" height="30" rx="0" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="495" y="174" text-anchor="middle">1</text>
+  <rect x="510" y="154" width="30" height="30" rx="0" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="525" y="174" text-anchor="middle">0</text>
+  <rect x="540" y="154" width="30" height="30" rx="0" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="555" y="174" text-anchor="middle">2</text>
+  <rect x="570" y="154" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="585" y="174" text-anchor="middle" class="sm">0</text>
+  <rect x="420" y="184" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="435" y="204" text-anchor="middle" class="sm">0</text>
+  <rect x="450" y="184" width="30" height="30" rx="0" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="465" y="204" text-anchor="middle">1</text>
+  <rect x="480" y="184" width="30" height="30" rx="0" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="495" y="204" text-anchor="middle">0</text>
+  <rect x="510" y="184" width="30" height="30" rx="0" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="525" y="204" text-anchor="middle">1</text>
+  <rect x="540" y="184" width="30" height="30" rx="0" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="555" y="204" text-anchor="middle">3</text>
+  <rect x="570" y="184" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="585" y="204" text-anchor="middle" class="sm">0</text>
+  <rect x="420" y="214" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="435" y="234" text-anchor="middle" class="sm">0</text>
+  <rect x="450" y="214" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="465" y="234" text-anchor="middle" class="sm">0</text>
+  <rect x="480" y="214" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="495" y="234" text-anchor="middle" class="sm">0</text>
+  <rect x="510" y="214" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="525" y="234" text-anchor="middle" class="sm">0</text>
+  <rect x="540" y="214" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="555" y="234" text-anchor="middle" class="sm">0</text>
+  <rect x="570" y="214" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="585" y="234" text-anchor="middle" class="sm">0</text>
+  <rect x="420" y="64" width="90" height="90" fill="none" stroke="#2f5d8a" stroke-width="2.5"/>
+  <rect x="480" y="64" width="90" height="90" fill="none" stroke="#b5651d" stroke-width="2.5" stroke-dasharray="6 3"/>
+  <line x1="465" y1="57" x2="521" y2="57" stroke="#475467" stroke-width="1.3" marker-end="url(#cv-a)"/>
+  <text x="495" y="52" text-anchor="middle" class="sm">s = 2</text>
+  <rect x="640" y="109" width="30" height="30" rx="0" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="655" y="129" text-anchor="middle">2</text>
+  <rect x="670" y="109" width="30" height="30" rx="0" fill="#f8ece0" stroke="#b5651d" stroke-width="1"/>
+  <text x="685" y="129" text-anchor="middle">2</text>
+  <rect x="640" y="139" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <text x="655" y="159" text-anchor="middle">3</text>
+  <rect x="670" y="139" width="30" height="30" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <text x="685" y="159" text-anchor="middle">5</text>
+  <text x="670" y="204" text-anchor="middle" class="sm">输出</text>
+  <text x="420" y="272" text-anchor="start" class="sm">虚线格是补的 0；窗口每次移动 2 格，⌊(4 + 2 − 3)/2⌋ + 1 = 2</text>
+</svg>
+<figcaption>单通道卷积的计算。(a) 核和输入里蓝色的 3×3 窗口逐元素相乘再求和，得到输出左上角的 4；窗口滑到其他位置得到其余三个值。(b) 四周补一圈 0 再以步长 2 滑动，蓝色实线框和橙色虚线框是前两个窗口，输出尺寸由式 (21) 给出。多通道时，每个输出通道对所有输入通道各用一个 k×k 的核，把结果加在一起。</figcaption>
+</figure>
+
+和全连接层相比，它有两个先验：**局部连接**（每个输出只看一小块邻域）和**权重共享**（所有位置用同一组核）。参数量是 $$C_{\text{out}}C_{\text{in}}k^2 + C_{\text{out}}$$，与图像大小无关。例如把 $$3 \times 32 \times 32$$ 的图像变成 $$64 \times 32 \times 32$$ 的特征图，3×3 卷积只要 $$64 \cdot 3 \cdot 9 + 64 = 1792$$ 个参数；同样输入输出大小的全连接层要 $$3072 \times 65536 \approx 2 \times 10^8$$ 个。
 
 输出尺寸（每个空间维度）：
 
@@ -1350,7 +1712,7 @@ $$
 | $$k = 1$$ | 只在通道之间做线性组合，相当于对每个像素用同一个 `nn.Linear` | 改变通道数、残差的捷径分支 |
 | $$k = p,\ s = p$$ | 不重叠的 $$p \times p$$ 块 | ViT / DiT 的 patchify |
 
-**卷积就是矩阵乘法。** 把每个输出位置对应的 $$C_{\text{in}} \times k \times k$$ 个输入展开成一列（这一步叫 **im2col**，PyTorch 中是 `F.unfold`），卷积就变成核矩阵 `(C_out, C_in·k·k)` 乘以这些列。这也是 GPU 上实现卷积的一种方式。下面先按[式 (20)](#eq-20) 直接写四重循环，再写 im2col 版本，都和 `nn.Conv2d` 对照：
+**卷积就是矩阵乘法。** 把每个输出位置对应的 $$C_{\text{in}} \times k \times k$$ 个输入展开成一列（这一步叫 **im2col**，即 image to column，PyTorch 中是 `F.unfold`），卷积就变成核矩阵 `(C_out, C_in·k·k)` 乘以这些列。这也是 GPU 上实现卷积的一种方式。下面先按[式 (20)](#eq-20) 直接写四重循环，再写 im2col 版本，都和 `nn.Conv2d` 对照：
 
 ```python
 # ---------- NumPy：按式 (20) 直接写四重循环 ----------
@@ -1393,13 +1755,145 @@ print(np.abs(conv2d_im2col(x.numpy()[0], W, b, 2, 1) - y_pt).max())   # ~1e-7
 print(sum(p.numel() for p in conv.parameters()))   # 224 = 8·3·3·3 + 8
 ```
 
-### 9.2 下采样与感受野
+#### 4.1.2 下采样与感受野
 
 **下采样**指把特征图的空间尺寸变小，**感受野**指一个输出位置能“看到”的输入区域。两者决定了网络能利用多大范围的上下文。
 
 stride 为 2 的卷积或**池化**把空间尺寸减半。池化层没有参数：把特征图切成不重叠的 $$k \times k$$ 小块（常用 $$k = 2$$），每块只输出一个数，取最大值叫最大池化（max pooling），取平均值叫平均池化（average pooling）。
 
-感受野的大小可以逐层推算。堆叠 $$L$$ 个 $$3 \times 3$$、stride 1 的卷积，感受野是 $$2L + 1$$（3 层为 7）；每次下采样后，后续层的感受野按倍数增长（4 个 stride 2 的 $$3 \times 3$$ 卷积，感受野就达到 31）。这就是 U-Net 要先下采样再上采样的原因：在低分辨率层上，每个位置都能看到整张图的大范围上下文。
+感受野的大小可以逐层推算。记第 $$l$$ 层的核大小为 $$k_l$$、stride 为 $$s_l$$，$$r_l$$ 是经过前 $$l$$ 层后一个位置在输入上的感受野（$$r_0 = 1$$），则
+
+$$
+r_l = r_{l-1} + (k_l - 1)\prod_{i=1}^{l-1} s_i .
+$$
+
+原因是：第 $$l$$ 层的核比单个位置多看 $$k_l - 1$$ 个位置，而它的输入上相邻两个位置，在原始输入上相距前面各层 stride 的乘积。堆叠 $$L$$ 个 $$3 \times 3$$、stride 1 的卷积，每层加 2，感受野是 $$2L + 1$$（3 层为 7）；stride 为 2 时乘积每层翻倍，感受野按倍数增长：4 个 stride 2 的 $$3 \times 3$$ 卷积依次得到 $$3, 7, 15, 31$$。
+
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 225" role="img" aria-label="感受野随层数增长：stride 1 时线性增长，stride 2 时成倍增长">
+  <text x="20" y="22" text-anchor="start" font-weight="600">(a) 3 层 k = 3、s = 1</text>
+  <rect x="22" y="190" width="20" height="20" rx="3" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <rect x="46" y="190" width="20" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="70" y="190" width="20" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="94" y="190" width="20" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="118" y="190" width="20" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="142" y="190" width="20" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="166" y="190" width="20" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="190" y="190" width="20" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="214" y="190" width="20" height="20" rx="3" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <text x="244" y="204" text-anchor="start" class="sm">输入：7 个</text>
+  <rect x="46" y="140" width="20" height="20" rx="3" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <rect x="70" y="140" width="20" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="94" y="140" width="20" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="118" y="140" width="20" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="142" y="140" width="20" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="166" y="140" width="20" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="190" y="140" width="20" height="20" rx="3" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <text x="244" y="154" text-anchor="start" class="sm">第 1 层：5</text>
+  <rect x="70" y="90" width="20" height="20" rx="3" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <rect x="94" y="90" width="20" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="118" y="90" width="20" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="142" y="90" width="20" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="166" y="90" width="20" height="20" rx="3" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <text x="244" y="104" text-anchor="start" class="sm">第 2 层：3</text>
+  <rect x="118" y="40" width="20" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="244" y="54" text-anchor="start" class="sm">第 3 层：1</text>
+  <line x1="80" y1="160" x2="56" y2="190" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="80" y1="160" x2="80" y2="190" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="80" y1="160" x2="104" y2="190" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="104" y1="160" x2="80" y2="190" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="104" y1="160" x2="104" y2="190" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="104" y1="160" x2="128" y2="190" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="128" y1="160" x2="104" y2="190" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="128" y1="160" x2="128" y2="190" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="128" y1="160" x2="152" y2="190" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="152" y1="160" x2="128" y2="190" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="152" y1="160" x2="152" y2="190" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="152" y1="160" x2="176" y2="190" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="176" y1="160" x2="152" y2="190" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="176" y1="160" x2="176" y2="190" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="176" y1="160" x2="200" y2="190" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="104" y1="110" x2="80" y2="140" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="104" y1="110" x2="104" y2="140" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="104" y1="110" x2="128" y2="140" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="128" y1="110" x2="104" y2="140" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="128" y1="110" x2="128" y2="140" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="128" y1="110" x2="152" y2="140" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="152" y1="110" x2="128" y2="140" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="152" y1="110" x2="152" y2="140" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="152" y1="110" x2="176" y2="140" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="128" y1="60" x2="104" y2="90" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="128" y1="60" x2="128" y2="90" stroke="#2f5d8a" stroke-width="0.9"/>
+  <line x1="128" y1="60" x2="152" y2="90" stroke="#2f5d8a" stroke-width="0.9"/>
+  <text x="400" y="22" text-anchor="start" font-weight="600">(b) 3 层 k = 3、s = 2</text>
+  <rect x="402" y="190" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="419.5" y="190" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="437" y="190" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="454.5" y="190" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="472" y="190" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="489.5" y="190" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="507" y="190" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="524.5" y="190" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="542" y="190" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="559.5" y="190" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="577" y="190" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="594.5" y="190" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="612" y="190" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="629.5" y="190" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="647" y="190" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="670.5" y="204" text-anchor="start" class="sm">输入：15 个</text>
+  <rect x="419.5" y="140" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="454.5" y="140" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="489.5" y="140" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="524.5" y="140" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="559.5" y="140" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="594.5" y="140" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="629.5" y="140" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="670.5" y="154" text-anchor="start" class="sm">第 1 层：7</text>
+  <rect x="454.5" y="90" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="524.5" y="90" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="594.5" y="90" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="670.5" y="104" text-anchor="start" class="sm">第 2 层：3</text>
+  <rect x="524.5" y="40" width="13.5" height="20" rx="3" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <text x="670.5" y="54" text-anchor="start" class="sm">第 3 层：1</text>
+  <line x1="426.25" y1="160" x2="408.75" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="426.25" y1="160" x2="426.25" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="426.25" y1="160" x2="443.75" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="461.25" y1="160" x2="443.75" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="461.25" y1="160" x2="461.25" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="461.25" y1="160" x2="478.75" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="496.25" y1="160" x2="478.75" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="496.25" y1="160" x2="496.25" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="496.25" y1="160" x2="513.75" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="531.25" y1="160" x2="513.75" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="531.25" y1="160" x2="531.25" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="531.25" y1="160" x2="548.75" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="566.25" y1="160" x2="548.75" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="566.25" y1="160" x2="566.25" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="566.25" y1="160" x2="583.75" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="601.25" y1="160" x2="583.75" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="601.25" y1="160" x2="601.25" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="601.25" y1="160" x2="618.75" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="636.25" y1="160" x2="618.75" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="636.25" y1="160" x2="636.25" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="636.25" y1="160" x2="653.75" y2="190" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="461.25" y1="110" x2="426.25" y2="140" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="461.25" y1="110" x2="461.25" y2="140" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="461.25" y1="110" x2="496.25" y2="140" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="531.25" y1="110" x2="496.25" y2="140" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="531.25" y1="110" x2="531.25" y2="140" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="531.25" y1="110" x2="566.25" y2="140" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="601.25" y1="110" x2="566.25" y2="140" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="601.25" y1="110" x2="601.25" y2="140" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="601.25" y1="110" x2="636.25" y2="140" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="531.25" y1="60" x2="461.25" y2="90" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="531.25" y1="60" x2="531.25" y2="90" stroke="#2f5d8a" stroke-width="0.8"/>
+  <line x1="531.25" y1="60" x2="601.25" y2="90" stroke="#2f5d8a" stroke-width="0.8"/>
+</svg>
+<figcaption>一维示意的感受野（二维时每个方向都一样）。每个格子是一个位置，连线表示一个输出用到了下一层的哪 3 个位置。(a) stride 1 时，每多一层感受野两边各多 1 个，3 层是 7。(b) stride 2 时，上一层相邻两个位置在输入上相距越来越远（1、2、4 个位置），感受野按 3、7、15 成倍增长。右侧数字是顶层那个输出在每一层用到的位置数，最下面一行就是它的感受野。</figcaption>
+</figure>
+
+这就是 U-Net 要先下采样再上采样的原因：在低分辨率层上，每个位置都能看到整张图的大范围上下文。
 
 **分组卷积**（groups > 1）把通道分成若干组，组内做卷积、组间不连接，参数量和计算量按组数减少；每组一个通道就是 **depthwise 卷积**，MobileNet 等轻量网络大量使用。
 
@@ -1421,11 +1915,11 @@ print(np.abs(maxpool2d(x.numpy()[0]) - F.max_pool2d(x, 2).numpy()[0]).max())
 print(np.abs(avgpool2d(x.numpy()[0]) - F.avg_pool2d(x, 2).numpy()[0]).max())
 ```
 
-### 9.3 转置卷积
+#### 4.1.3 转置卷积
 
 U-Net 的解码器、VAE 和 GAN 的生成器都需要把特征图放大，常用**转置卷积**（transposed convolution，也常被叫作反卷积 deconvolution，但它并不是卷积的逆运算）。
 
-**它是什么。** 卷积是一个线性映射：把输入特征图拉平成向量 $$x$$、输出拉平成向量 $$y$$，就可以写成矩阵乘法 $$y = Cx$$，矩阵 $$C$$ 由卷积核的权重按位置排列而成（[第 9.1 节](#91-卷积层)的 im2col 就是在构造它）。转置卷积就是用这个矩阵的转置：$$x' = C^\top y$$。如果卷积把 $$n \times n$$ 映射到 $$m \times m$$，同参数的转置卷积就把 $$m \times m$$ 映射回 $$n \times n$$。它只恢复**形状**，不恢复数值：$$C^\top C \ne I$$。$$C^\top$$ 也正是卷积对输入求梯度时用的运算，所以转置卷积 = 卷积的反向传播。
+**它是什么。** 卷积是一个线性映射：把输入特征图拉平成向量 $$x$$、输出拉平成向量 $$y$$，就可以写成矩阵乘法 $$y = Cx$$，矩阵 $$C$$ 由卷积核的权重按位置排列而成（[第 4.1.1 节](#411-卷积层)的 im2col 就是在构造它）。转置卷积就是用这个矩阵的转置：$$x' = C^\top y$$。如果卷积把 $$n \times n$$ 映射到 $$m \times m$$，同参数的转置卷积就把 $$m \times m$$ 映射回 $$n \times n$$。它只恢复**形状**，不恢复数值：$$C^\top C \ne I$$。$$C^\top$$ 也正是卷积对输入求梯度时用的运算，所以转置卷积 = 卷积的反向传播。
 
 **直观的做法。** stride 为 $$s$$ 时，相当于先在输入的相邻像素之间插入 $$s - 1$$ 个 0，再在外圈补 $$k - 1 - p$$ 圈 0，然后做一次普通的 stride 1 卷积。所以转置卷积的 stride 表示“把输入撑开多少”，padding 越大输出反而越小，和普通卷积的含义正好相反 [[6]](#ref-6)。输出尺寸：
 
@@ -1443,11 +1937,265 @@ $$
 | 5×5 | 3 | 1 | 1 | 5×5 |
 | 2×2 | 3 | 2 | 0 | 5×5 |
 | 3×3 | 3 | 2 | 1 | 5×5 |
-| 16×16 | 4 | 2 | 1 | 32×32（U-Net、DCGAN 最常用的 2 倍放大） |
+| 16×16 | 4 | 2 | 1 | 32×32（U-Net、DCGAN（deep convolutional GAN）最常用的 2 倍放大） |
 
 这几种组合的动画演示见 [[6]](#ref-6)。
 
-**NumPy 实现。** 转置卷积还有一种更容易实现的等价看法：输入的每个像素把“自己的值 × 整个核”叠加到输出的一块 $$k \times k$$ 区域上，相邻像素对应的区域间隔 $$s$$，重叠的部分相加；最后从输出四周各裁掉 $$p$$ 圈。这正是卷积“每个输出收集一块输入”的反过程：
+**NumPy 实现。** 转置卷积还有一种更容易实现的等价看法：输入的每个像素把“自己的值 × 整个核”叠加到输出的一块 $$k \times k$$ 区域上，相邻像素对应的区域间隔 $$s$$，重叠的部分相加；最后从输出四周各裁掉 $$p$$ 圈。这正是卷积“每个输出收集一块输入”的反过程。下图用全 1 的输入和核把这个过程画了出来，也顺便说明了后面的棋盘格：
+
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 270" role="img" aria-label="转置卷积的叠加：每个输入像素把核盖到输出上，重叠处相加，k=3、s=2 时出现棋盘格">
+  <defs><marker id="tc-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475467"/></marker></defs>
+  <text x="69" y="50" text-anchor="middle" class="sm">输入 3×3</text>
+  <rect x="30" y="70" width="26" height="26" rx="0" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <rect x="56" y="70" width="26" height="26" rx="0" fill="#f8ece0" stroke="#b5651d" stroke-width="1"/>
+  <rect x="82" y="70" width="26" height="26" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <rect x="30" y="96" width="26" height="26" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <rect x="56" y="96" width="26" height="26" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <rect x="82" y="96" width="26" height="26" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <rect x="30" y="122" width="26" height="26" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <rect x="56" y="122" width="26" height="26" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <rect x="82" y="122" width="26" height="26" rx="0" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <line x1="123" y1="109" x2="190" y2="109" stroke="#475467" stroke-width="1.3" marker-end="url(#tc-a)"/>
+  <text x="150" y="79" text-anchor="middle" class="sm">每个输入像素</text>
+  <text x="150" y="95" text-anchor="middle" class="sm">× 3×3 的核</text>
+  <text x="150" y="131" text-anchor="middle" class="sm">落点间隔 s = 2</text>
+  <rect x="205" y="30" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="218" y="48" text-anchor="middle" class="sm">1</text>
+  <rect x="231" y="30" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="244" y="48" text-anchor="middle" class="sm">1</text>
+  <rect x="257" y="30" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="270" y="48" text-anchor="middle" class="sm">2</text>
+  <rect x="283" y="30" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="296" y="48" text-anchor="middle" class="sm">1</text>
+  <rect x="309" y="30" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="322" y="48" text-anchor="middle" class="sm">2</text>
+  <rect x="335" y="30" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="348" y="48" text-anchor="middle" class="sm">1</text>
+  <rect x="361" y="30" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="374" y="48" text-anchor="middle" class="sm">1</text>
+  <rect x="205" y="56" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="218" y="74" text-anchor="middle" class="sm">1</text>
+  <rect x="231" y="56" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="244" y="74" text-anchor="middle" class="sm">1</text>
+  <rect x="257" y="56" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="270" y="74" text-anchor="middle" class="sm">2</text>
+  <rect x="283" y="56" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="296" y="74" text-anchor="middle" class="sm">1</text>
+  <rect x="309" y="56" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="322" y="74" text-anchor="middle" class="sm">2</text>
+  <rect x="335" y="56" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="348" y="74" text-anchor="middle" class="sm">1</text>
+  <rect x="361" y="56" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="374" y="74" text-anchor="middle" class="sm">1</text>
+  <rect x="205" y="82" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="218" y="100" text-anchor="middle" class="sm">2</text>
+  <rect x="231" y="82" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="244" y="100" text-anchor="middle" class="sm">2</text>
+  <rect x="257" y="82" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="270" y="100" text-anchor="middle" class="sm">4</text>
+  <rect x="283" y="82" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="296" y="100" text-anchor="middle" class="sm">2</text>
+  <rect x="309" y="82" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="322" y="100" text-anchor="middle" class="sm">4</text>
+  <rect x="335" y="82" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="348" y="100" text-anchor="middle" class="sm">2</text>
+  <rect x="361" y="82" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="374" y="100" text-anchor="middle" class="sm">2</text>
+  <rect x="205" y="108" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="218" y="126" text-anchor="middle" class="sm">1</text>
+  <rect x="231" y="108" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="244" y="126" text-anchor="middle" class="sm">1</text>
+  <rect x="257" y="108" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="270" y="126" text-anchor="middle" class="sm">2</text>
+  <rect x="283" y="108" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="296" y="126" text-anchor="middle" class="sm">1</text>
+  <rect x="309" y="108" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="322" y="126" text-anchor="middle" class="sm">2</text>
+  <rect x="335" y="108" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="348" y="126" text-anchor="middle" class="sm">1</text>
+  <rect x="361" y="108" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="374" y="126" text-anchor="middle" class="sm">1</text>
+  <rect x="205" y="134" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="218" y="152" text-anchor="middle" class="sm">2</text>
+  <rect x="231" y="134" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="244" y="152" text-anchor="middle" class="sm">2</text>
+  <rect x="257" y="134" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="270" y="152" text-anchor="middle" class="sm">4</text>
+  <rect x="283" y="134" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="296" y="152" text-anchor="middle" class="sm">2</text>
+  <rect x="309" y="134" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="322" y="152" text-anchor="middle" class="sm">4</text>
+  <rect x="335" y="134" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="348" y="152" text-anchor="middle" class="sm">2</text>
+  <rect x="361" y="134" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="374" y="152" text-anchor="middle" class="sm">2</text>
+  <rect x="205" y="160" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="218" y="178" text-anchor="middle" class="sm">1</text>
+  <rect x="231" y="160" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="244" y="178" text-anchor="middle" class="sm">1</text>
+  <rect x="257" y="160" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="270" y="178" text-anchor="middle" class="sm">2</text>
+  <rect x="283" y="160" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="296" y="178" text-anchor="middle" class="sm">1</text>
+  <rect x="309" y="160" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="322" y="178" text-anchor="middle" class="sm">2</text>
+  <rect x="335" y="160" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="348" y="178" text-anchor="middle" class="sm">1</text>
+  <rect x="361" y="160" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="374" y="178" text-anchor="middle" class="sm">1</text>
+  <rect x="205" y="186" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="218" y="204" text-anchor="middle" class="sm">1</text>
+  <rect x="231" y="186" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="244" y="204" text-anchor="middle" class="sm">1</text>
+  <rect x="257" y="186" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="270" y="204" text-anchor="middle" class="sm">2</text>
+  <rect x="283" y="186" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="296" y="204" text-anchor="middle" class="sm">1</text>
+  <rect x="309" y="186" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="322" y="204" text-anchor="middle" class="sm">2</text>
+  <rect x="335" y="186" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="348" y="204" text-anchor="middle" class="sm">1</text>
+  <rect x="361" y="186" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="374" y="204" text-anchor="middle" class="sm">1</text>
+  <rect x="205" y="30" width="78" height="78" fill="none" stroke="#2f5d8a" stroke-width="2.5"/>
+  <rect x="257" y="30" width="78" height="78" fill="none" stroke="#b5651d" stroke-width="2.5" stroke-dasharray="6 3"/>
+  <text x="296" y="232" text-anchor="middle" class="sm">输出 7×7：每格被叠加的次数</text>
+  <text x="574" y="26" text-anchor="middle" class="sm">对比：k = 4、s = 2</text>
+  <rect x="470" y="36" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="483" y="54" text-anchor="middle" class="sm">1</text>
+  <rect x="496" y="36" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="509" y="54" text-anchor="middle" class="sm">1</text>
+  <rect x="522" y="36" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="535" y="54" text-anchor="middle" class="sm">2</text>
+  <rect x="548" y="36" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="561" y="54" text-anchor="middle" class="sm">2</text>
+  <rect x="574" y="36" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="587" y="54" text-anchor="middle" class="sm">2</text>
+  <rect x="600" y="36" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="613" y="54" text-anchor="middle" class="sm">2</text>
+  <rect x="626" y="36" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="639" y="54" text-anchor="middle" class="sm">1</text>
+  <rect x="652" y="36" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="665" y="54" text-anchor="middle" class="sm">1</text>
+  <rect x="470" y="62" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="483" y="80" text-anchor="middle" class="sm">1</text>
+  <rect x="496" y="62" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="509" y="80" text-anchor="middle" class="sm">1</text>
+  <rect x="522" y="62" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="535" y="80" text-anchor="middle" class="sm">2</text>
+  <rect x="548" y="62" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="561" y="80" text-anchor="middle" class="sm">2</text>
+  <rect x="574" y="62" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="587" y="80" text-anchor="middle" class="sm">2</text>
+  <rect x="600" y="62" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="613" y="80" text-anchor="middle" class="sm">2</text>
+  <rect x="626" y="62" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="639" y="80" text-anchor="middle" class="sm">1</text>
+  <rect x="652" y="62" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="665" y="80" text-anchor="middle" class="sm">1</text>
+  <rect x="470" y="88" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="483" y="106" text-anchor="middle" class="sm">2</text>
+  <rect x="496" y="88" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="509" y="106" text-anchor="middle" class="sm">2</text>
+  <rect x="522" y="88" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="535" y="106" text-anchor="middle" class="sm">4</text>
+  <rect x="548" y="88" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="561" y="106" text-anchor="middle" class="sm">4</text>
+  <rect x="574" y="88" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="587" y="106" text-anchor="middle" class="sm">4</text>
+  <rect x="600" y="88" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="613" y="106" text-anchor="middle" class="sm">4</text>
+  <rect x="626" y="88" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="639" y="106" text-anchor="middle" class="sm">2</text>
+  <rect x="652" y="88" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="665" y="106" text-anchor="middle" class="sm">2</text>
+  <rect x="470" y="114" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="483" y="132" text-anchor="middle" class="sm">2</text>
+  <rect x="496" y="114" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="509" y="132" text-anchor="middle" class="sm">2</text>
+  <rect x="522" y="114" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="535" y="132" text-anchor="middle" class="sm">4</text>
+  <rect x="548" y="114" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="561" y="132" text-anchor="middle" class="sm">4</text>
+  <rect x="574" y="114" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="587" y="132" text-anchor="middle" class="sm">4</text>
+  <rect x="600" y="114" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="613" y="132" text-anchor="middle" class="sm">4</text>
+  <rect x="626" y="114" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="639" y="132" text-anchor="middle" class="sm">2</text>
+  <rect x="652" y="114" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="665" y="132" text-anchor="middle" class="sm">2</text>
+  <rect x="470" y="140" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="483" y="158" text-anchor="middle" class="sm">2</text>
+  <rect x="496" y="140" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="509" y="158" text-anchor="middle" class="sm">2</text>
+  <rect x="522" y="140" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="535" y="158" text-anchor="middle" class="sm">4</text>
+  <rect x="548" y="140" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="561" y="158" text-anchor="middle" class="sm">4</text>
+  <rect x="574" y="140" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="587" y="158" text-anchor="middle" class="sm">4</text>
+  <rect x="600" y="140" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="613" y="158" text-anchor="middle" class="sm">4</text>
+  <rect x="626" y="140" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="639" y="158" text-anchor="middle" class="sm">2</text>
+  <rect x="652" y="140" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="665" y="158" text-anchor="middle" class="sm">2</text>
+  <rect x="470" y="166" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="483" y="184" text-anchor="middle" class="sm">2</text>
+  <rect x="496" y="166" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="509" y="184" text-anchor="middle" class="sm">2</text>
+  <rect x="522" y="166" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="535" y="184" text-anchor="middle" class="sm">4</text>
+  <rect x="548" y="166" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="561" y="184" text-anchor="middle" class="sm">4</text>
+  <rect x="574" y="166" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="587" y="184" text-anchor="middle" class="sm">4</text>
+  <rect x="600" y="166" width="26" height="26" fill="#9fbcd8" stroke="#98a2b3" stroke-width="1"/>
+  <text x="613" y="184" text-anchor="middle" class="sm">4</text>
+  <rect x="626" y="166" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="639" y="184" text-anchor="middle" class="sm">2</text>
+  <rect x="652" y="166" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="665" y="184" text-anchor="middle" class="sm">2</text>
+  <rect x="470" y="192" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="483" y="210" text-anchor="middle" class="sm">1</text>
+  <rect x="496" y="192" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="509" y="210" text-anchor="middle" class="sm">1</text>
+  <rect x="522" y="192" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="535" y="210" text-anchor="middle" class="sm">2</text>
+  <rect x="548" y="192" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="561" y="210" text-anchor="middle" class="sm">2</text>
+  <rect x="574" y="192" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="587" y="210" text-anchor="middle" class="sm">2</text>
+  <rect x="600" y="192" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="613" y="210" text-anchor="middle" class="sm">2</text>
+  <rect x="626" y="192" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="639" y="210" text-anchor="middle" class="sm">1</text>
+  <rect x="652" y="192" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="665" y="210" text-anchor="middle" class="sm">1</text>
+  <rect x="470" y="218" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="483" y="236" text-anchor="middle" class="sm">1</text>
+  <rect x="496" y="218" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="509" y="236" text-anchor="middle" class="sm">1</text>
+  <rect x="522" y="218" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="535" y="236" text-anchor="middle" class="sm">2</text>
+  <rect x="548" y="218" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="561" y="236" text-anchor="middle" class="sm">2</text>
+  <rect x="574" y="218" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="587" y="236" text-anchor="middle" class="sm">2</text>
+  <rect x="600" y="218" width="26" height="26" fill="#d5e2ef" stroke="#98a2b3" stroke-width="1"/>
+  <text x="613" y="236" text-anchor="middle" class="sm">2</text>
+  <rect x="626" y="218" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="639" y="236" text-anchor="middle" class="sm">1</text>
+  <rect x="652" y="218" width="26" height="26" fill="#ffffff" stroke="#98a2b3" stroke-width="1"/>
+  <text x="665" y="236" text-anchor="middle" class="sm">1</text>
+  <text x="574" y="264" text-anchor="middle" class="sm">内部每格都是 4，没有棋盘格</text>
+</svg>
+<figcaption>转置卷积的“叠加”看法（全 1 输入、全 1 核，不裁边）。左边每个输入像素把整个 3×3 核乘上自己的值，盖到输出的一块 3×3 区域上；相邻像素的落点间隔 s = 2，所以蓝色和橙色虚线两块区域重叠一列，重叠处相加。中间是每个输出格被叠加的次数：k = 3 不能被 s = 2 整除，次数在 1、2、4 之间交替，这就是棋盘格。右边 k = 4 时内部每格都被叠加 4 次，输出均匀。</figcaption>
+</figure>
+
+下面的代码按这个看法实现：
 
 ```python
 # ---------- NumPy：每个输入像素把"自己的值 × 核"叠加到输出的 k×k 区域 ----
@@ -1491,14 +2239,14 @@ print(x_rec.shape, ((x_rec - x).norm() / x.norm()))       # 形状恢复成 (1,3
 **棋盘格伪影** [[7]](#ref-7)。当 kernel 大小不能被 stride 整除时，输出中不同位置被叠加的次数不同：用全 1 的 3×3 核、stride 2 作用在全 1 的输入上，输出内部的值在 1、2、4 之间交替，形成棋盘格。kernel 为 4、stride 为 2 时每个内部位置都被叠加 4 次，输出均匀。网络可以学着去抵消这种不均匀，但很难完全消除，生成的图像上常能看到细小的网格纹理。常用的解决办法：
 
 1. 让 kernel 能被 stride 整除，例如 $$k = 4, s = 2$$；
-2. **先插值放大，再接普通卷积**（最近邻或双线性放大 + 3×3 卷积）。Stable Diffusion 的 U-Net 和 VAE 解码器都采用这种做法（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）。
+2. **先插值放大，再接普通卷积**（最近邻或双线性放大 + 3×3 卷积）。Stable Diffusion 的 U-Net 和 VAE 解码器都采用这种做法（见[Stable Diffusion 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）。
 
 <figure>
 <img src="/deep-learning/assets/nn-basics/checkerboard.png" alt="三种上采样方式作用在全 1 输入上的结果">
 <figcaption>三种 2 倍上采样作用在 6×6 的全 1 输入上（颜色越深数值越大）。k=3、s=2 的转置卷积出现 1、2、4 交替的棋盘格；k=4、s=2 内部均匀；最近邻放大加 3×3 卷积也均匀，只有边缘因 padding 不同。</figcaption>
 </figure>
 
-### 9.4 一维因果卷积与层级感受野
+#### 4.1.4 一维因果卷积与层级感受野
 
 卷积不止能用于图像。把序列看成 `(B, C, L)`（$$L$$ 是序列长度，$$C$$ 是通道，即每个位置的特征维度），沿 $$L$$ 滑动的一维卷积就是序列上的局部特征提取器。语言模型和音频生成要求**因果**：位置 $$t$$ 的输出不能依赖 $$t$$ 之后的输入。做法是**只在序列左侧补零** $$(k-1)\cdot d$$ 个位置（$$k$$ 是卷积核大小，$$d$$ 是膨胀率），这样输出长度不变，且每个输出只看当前及过去。
 
@@ -1508,7 +2256,129 @@ $$
 \text{RF}(L) = 1 + \sum_{l=1}^{L}(k-1)\,2^{l-1} = 2^L
 $$
 
-指数增长：$$L = 4$$ 层就能看到 16 个位置，10 层 1024 个，而参数量只随层数线性增长。与[第 9.2 节](#92-下采样与感受野)堆叠普通卷积感受野只线性增长（$$2L+1$$）相比，差别很明显；这种“一层合并一点”的树状结构，也是后面因果视频模型、音频模型中因果卷积的基础。
+指数增长：$$L = 4$$ 层就能看到 16 个位置，10 层 1024 个，而参数量只随层数线性增长。与[第 4.1.2 节](#412-下采样与感受野)堆叠普通卷积感受野只线性增长（$$2L+1$$）相比，差别很明显；这种“一层合并一点”的树状结构，也是后面因果视频模型、音频模型中因果卷积的基础。
+
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 235" role="img" aria-label="膨胀因果卷积：四层膨胀率 1、2、4、8，最后一个输出依赖前 16 个输入">
+  <text x="20" y="219" text-anchor="start" class="sm">输入</text>
+  <text x="20" y="174" text-anchor="start" class="sm">d = 1</text>
+  <text x="20" y="129" text-anchor="start" class="sm">d = 2</text>
+  <text x="20" y="84" text-anchor="start" class="sm">d = 4</text>
+  <text x="20" y="39" text-anchor="start" class="sm">d = 8</text>
+  <line x1="135" y1="177" x2="135" y2="208" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="135" y1="177" x2="95" y2="208" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="215" y1="177" x2="215" y2="208" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="215" y1="177" x2="175" y2="208" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="295" y1="177" x2="295" y2="208" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="295" y1="177" x2="255" y2="208" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="375" y1="177" x2="375" y2="208" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="375" y1="177" x2="335" y2="208" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="455" y1="177" x2="455" y2="208" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="455" y1="177" x2="415" y2="208" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="535" y1="177" x2="535" y2="208" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="535" y1="177" x2="495" y2="208" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="615" y1="177" x2="615" y2="208" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="615" y1="177" x2="575" y2="208" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="695" y1="177" x2="695" y2="208" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="695" y1="177" x2="655" y2="208" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="215" y1="132" x2="215" y2="163" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="215" y1="132" x2="135" y2="163" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="535" y1="132" x2="535" y2="163" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="535" y1="132" x2="455" y2="163" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="375" y1="132" x2="375" y2="163" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="375" y1="132" x2="295" y2="163" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="695" y1="132" x2="695" y2="163" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="695" y1="132" x2="615" y2="163" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="695" y1="87" x2="695" y2="118" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="695" y1="87" x2="535" y2="118" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="375" y1="87" x2="375" y2="118" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="375" y1="87" x2="215" y2="118" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="695" y1="42" x2="695" y2="73" stroke="#2f5d8a" stroke-width="1.1"/>
+  <line x1="695" y1="42" x2="375" y2="73" stroke="#2f5d8a" stroke-width="1.1"/>
+  <circle cx="95" cy="215" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="135" cy="215" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="175" cy="215" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="215" cy="215" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="255" cy="215" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="295" cy="215" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="335" cy="215" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="375" cy="215" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="415" cy="215" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="455" cy="215" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="495" cy="215" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="535" cy="215" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="575" cy="215" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="615" cy="215" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="655" cy="215" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="695" cy="215" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="95" cy="170" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="135" cy="170" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="175" cy="170" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="215" cy="170" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="255" cy="170" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="295" cy="170" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="335" cy="170" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="375" cy="170" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="415" cy="170" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="455" cy="170" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="495" cy="170" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="535" cy="170" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="575" cy="170" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="615" cy="170" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="655" cy="170" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="695" cy="170" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="95" cy="125" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="135" cy="125" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="175" cy="125" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="215" cy="125" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="255" cy="125" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="295" cy="125" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="335" cy="125" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="375" cy="125" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="415" cy="125" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="455" cy="125" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="495" cy="125" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="535" cy="125" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="575" cy="125" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="615" cy="125" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="655" cy="125" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="695" cy="125" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="95" cy="80" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="135" cy="80" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="175" cy="80" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="215" cy="80" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="255" cy="80" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="295" cy="80" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="335" cy="80" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="375" cy="80" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="415" cy="80" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="455" cy="80" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="495" cy="80" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="535" cy="80" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="575" cy="80" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="615" cy="80" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="655" cy="80" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="695" cy="80" r="7" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1"/>
+  <circle cx="95" cy="35" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="135" cy="35" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="175" cy="35" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="215" cy="35" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="255" cy="35" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="295" cy="35" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="335" cy="35" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="375" cy="35" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="415" cy="35" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="455" cy="35" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="495" cy="35" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="535" cy="35" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="575" cy="35" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="615" cy="35" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="655" cy="35" r="7" fill="#f2f4f7" stroke="#98a2b3" stroke-width="1"/>
+  <circle cx="695" cy="35" r="7" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1"/>
+  <text x="685" y="21" text-anchor="end" class="sm">当前位置的输出</text>
+</svg>
+<figcaption>四层膨胀因果卷积（核大小 2，膨胀率 1、2、4、8）。每个位置只连到当前位置和往左 d 个位置，从不连向右边，所以是因果的。绿色输出的依赖关系是一棵二叉树，正好覆盖最近的 2⁴ = 16 个输入，下方代码的梯度检查验证的就是这一点。</figcaption>
+</figure>
 
 ```python
 class CausalConv1d(nn.Module):
@@ -1533,7 +2403,7 @@ print(y.shape, nz.min().item(), nz.max().item(), len(nz))
 
 **工程上的经典坑：`nn.BatchNorm1d` 期望输入是 `(B, C, L)`，不是 `(B, L, C)`。** `nn.Embedding` 的输出是 `(B, L, C)`，进卷积前要 `transpose(1, 2)`；如果把 `(B, L, C)` 直接交给 `BatchNorm1d(C)`，它会把第 1 维（这里是 $$L$$）当成通道，通常会报形状不匹配（本例中 `running_mean should contain 32 elements not 16`）；更糟的是当 $$L$$ 恰好等于 $$C$$ 或用 `BatchNorm1d(L)` 时**不会报错**，却是在“每个位置”上、跨样本和通道统计，语义完全错了。训练时最好顺手打印每层输出的形状。
 
-## 10. 残差连接
+### 4.2 残差连接
 
 **残差连接**（residual connection，也叫 skip connection）是把一个模块的输入直接加到它的输出上。它是训练很深网络的关键，后面所有的 U-Net 和 Transformer 都由带残差连接的模块堆叠而成。本节说明它为什么有效，并用一个小实验对比有无残差和归一化的深层网络。
 
@@ -1547,6 +2417,42 @@ $$
 
 其中 $$x$$ 是模块的输入，$$F$$ 是残差分支（例如两层卷积或一个 MLP），$$F(x)$$ 必须和 $$x$$ 形状相同才能相加，$$y$$ 是模块的输出。
 
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 210" role="img" aria-label="残差块：输入经过残差分支 F 后与输入本身相加">
+  <defs><marker id="rs-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475467"/></marker><marker id="rs-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b5651d"/></marker></defs>
+  <text x="45" y="115" text-anchor="middle">x</text>
+  <line x1="58" y1="110" x2="128" y2="110" stroke="#475467" stroke-width="1.3" marker-end="url(#rs-a)"/>
+  <rect x="122" y="72" width="520" height="76" rx="10" fill="#efe8f6" stroke="#6a4c93" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="382" y="164" text-anchor="middle" class="sm">残差分支 F(x)：输出与 x 同形状</text>
+  <rect x="130" y="92" width="72" height="36" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <text x="166" y="115" text-anchor="middle">归一化</text>
+  <line x1="202" y1="110" x2="214" y2="110" stroke="#475467" stroke-width="1.3" marker-end="url(#rs-a)"/>
+  <rect x="215" y="92" width="72" height="36" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <text x="251" y="115" text-anchor="middle">激活</text>
+  <line x1="287" y1="110" x2="299" y2="110" stroke="#475467" stroke-width="1.3" marker-end="url(#rs-a)"/>
+  <rect x="300" y="92" width="72" height="36" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <text x="336" y="115" text-anchor="middle">卷积</text>
+  <line x1="372" y1="110" x2="384" y2="110" stroke="#475467" stroke-width="1.3" marker-end="url(#rs-a)"/>
+  <rect x="385" y="92" width="72" height="36" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <text x="421" y="115" text-anchor="middle">归一化</text>
+  <line x1="457" y1="110" x2="469" y2="110" stroke="#475467" stroke-width="1.3" marker-end="url(#rs-a)"/>
+  <rect x="470" y="92" width="72" height="36" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <text x="506" y="115" text-anchor="middle">激活</text>
+  <line x1="542" y1="110" x2="554" y2="110" stroke="#475467" stroke-width="1.3" marker-end="url(#rs-a)"/>
+  <rect x="555" y="92" width="72" height="36" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <text x="591" y="115" text-anchor="middle">卷积</text>
+  <line x1="627" y1="110" x2="676" y2="110" stroke="#475467" stroke-width="1.3" marker-end="url(#rs-a)"/>
+  <circle cx="690" cy="110" r="13" fill="#e5f1e7" stroke="#3f7a4f" stroke-width="1.2"/>
+  <text x="690" y="115" text-anchor="middle">+</text>
+  <line x1="703" y1="110" x2="735" y2="110" stroke="#475467" stroke-width="1.3" marker-end="url(#rs-a)"/>
+  <text x="748" y="115" text-anchor="middle">y</text>
+  <path d="M70,110 L70,28 L690,28 L690,95" fill="none" stroke="#b5651d" stroke-width="1.6" marker-end="url(#rs-o)"/>
+  <text x="380" y="22" text-anchor="middle" class="sm">恒等捷径：y = x + F(x)，反向时贡献 ∂y/∂x 中的 I</text>
+  <text x="382" y="195" text-anchor="middle" class="sm">通道数不同时，捷径上加一个 1×1 卷积把 x 的通道对齐</text>
+</svg>
+<figcaption>扩散模型 U-Net 里常见的残差块。紫色虚线框里是残差分支 F，橙色是恒等捷径；两者在绿色的加号处相加。由式 (24)，梯度既沿 F 传回，也沿捷径原样传回。</figcaption>
+</figure>
+
 对输入求导得到
 
 <span id="eq-24"></span>
@@ -1555,7 +2461,7 @@ $$
 \frac{\partial y}{\partial x} = I + \frac{\partial F}{\partial x}. \tag{24}
 $$
 
-其中 $$\partial F/\partial x$$ 是分支 $$F$$ 的雅可比矩阵，$$I$$ 是单位矩阵（对角线为 1、其余为 0，乘任何向量都不改变它），对应捷径 $$y = x$$ 那一项的导数。即使 $$F$$ 的梯度很小，恒等项 $$I$$ 也保证梯度能原样传回前面的层，梯度不再随深度连乘而消失（反向传播时残差支路与主干的梯度分叉和汇合实现见[手写 GPT-2 反向传播第 8 节](/deep-learning/gpt2-backprop/#8-残差和-embedding梯度的分叉与汇合)）。另一个角度：如果多出来的层没用，它只要学 $$F = 0$$ 就行，网络加深不会变差。ResNet 用它训练了 152 层的网络；之后所有的 U-Net 和 Transformer 都由残差块堆叠而成（Transformer 的 Add & Norm 结构见[Transformer 篇第 3.6 节](/deep-learning/transformer-study/#36-encoder-中注意力之后的操作)）。
+其中 $$\partial F/\partial x$$ 是分支 $$F$$ 的雅可比矩阵，$$I$$ 是单位矩阵（对角线为 1、其余为 0，乘任何向量都不改变它），对应捷径 $$y = x$$ 那一项的导数。即使 $$F$$ 的梯度很小，恒等项 $$I$$ 也保证梯度能原样传回前面的层，梯度不再随深度连乘而消失（反向传播时残差支路与主干的梯度分叉和汇合实现见[手写 GPT-2 反向传播第 8 节](/deep-learning/gpt2-backprop/#8-残差和-embedding梯度的分叉与汇合)）。另一个角度：如果多出来的层没用，它只要学 $$F = 0$$ 就行，网络加深不会变差。ResNet（residual network，残差网络）用它训练了 152 层的网络；之后所有的 U-Net 和 Transformer 都由残差块堆叠而成（Transformer 的 Add & Norm 结构见[Transformer 篇第 3.6 节](/deep-learning/transformer-study/#36-encoder-中注意力之后的操作)）。
 
 扩散模型 U-Net 里的 ResBlock 通常写成“归一化 → 激活 → 卷积”两次，再加上输入；输入和输出通道数不同时，捷径分支用 1×1 卷积对齐通道（[DDPM 第 6.3 节](/deep-learning/ddpm-from-scratch/#63-带时间条件的残差块timeresblock)）。
 
@@ -1577,11 +2483,11 @@ $$
 
 残差解决了“梯度传不回去”，但每一层的输出都直接加到主干上，32 层叠加后数值会越来越大；归一化把每个分支的输入拉回固定尺度，两者配合，网络才在任何深度下都稳定。
 
-## 11. 归一化
+### 4.3 归一化
 
 **归一化层**把每层的激活值重新调整到固定的均值和方差，防止数值在层层传递中越来越大或越来越小，让训练更稳定、可以用更大的学习率。本节比较四种常用的归一化，再介绍让条件信息控制网络每一层的条件归一化。
 
-### 11.1 四种归一化
+#### 4.3.1 四种归一化
 
 归一化层把一组数减去均值、除以标准差，再乘以可学习的缩放 $$\gamma$$、加上可学习的平移 $$\beta$$：
 
@@ -1603,7 +2509,7 @@ $$
 | BatchNorm | 每个通道，跨 `B, H, W` | — | 是 | 传统 CNN、DCGAN |
 | LayerNorm | 每个样本，跨 `C, H, W` | 每个 token，跨 `D` | 否 | Transformer、DiT |
 | GroupNorm | 每个样本的每组通道，跨 `C/G, H, W` | — | 否 | 扩散模型的 U-Net、VAE |
-| RMSNorm | — | 每个 token，只除以均方根，不减均值 | 否 | LLaMA 等 LLM、SD3 的 QK 归一化 |
+| RMSNorm | — | 每个 token，只除以均方根（root mean square，RMS），不减均值 | 否 | LLaMA 等 LLM、Stable Diffusion 3 中对注意力 query 和 key 的归一化 |
 
 下面的交互图把表中“统计范围”一列画了出来，另外加上了 InstanceNorm（每个样本的每个通道单独统计）。可以对照着看：LayerNorm 和 InstanceNorm 分别是 GroupNorm 在 $$G = 1$$ 和 $$G = C$$ 时的特例，只有 BatchNorm 的一组统计量跨越了不同的样本。
 
@@ -1618,15 +2524,38 @@ $$
 
 - 同一个 batch 内的样本被**耦合**起来，一个样本的输出依赖同批的其他样本。这带来一点噪声，起到隐式正则化的作用，但也是训练、推理行为不一致（`running_mean` / `running_var` 与 batch 统计量不同）、batch 太小时不稳定、不同样本之间“互相泄露”的根源；
 - 插入位置要对：线性层、卷积层之后、非线性之前最常见，并且它自带平移 $$\beta$$，前一层的偏置变得多余；
-- 维度要对：`nn.BatchNorm1d` 的输入是 `(B, C)` 或 `(B, C, L)`，序列模型里 `(B, L, C)` 的布局很容易用错（见[第 9.4 节](#94-一维因果卷积与层级感受野)）。
+- 维度要对：`nn.BatchNorm1d` 的输入是 `(B, C)` 或 `(B, C, L)`，序列模型里 `(B, L, C)` 的布局很容易用错（见[第 4.1.4 节](#414-一维因果卷积与层级感受野)）。
 
-**反向传播的闭式。** BatchNorm 的均值、方差都依赖整个 batch，反向时每个输入 $$x_i$$ 的梯度要把“直接路径”“经过均值的路径”“经过方差的路径”三项合并。对一个特征，设 batch 大小为 $$m$$，$$\hat x_i$$ 是标准化后的值，$$\partial\mathcal{L}/\partial\hat x_i$$ 简记为 $$g_i$$（再乘上 $$\gamma$$ 即得），则
+**反向传播的闭式。** BatchNorm 的均值、方差都依赖整个 batch，反向时每个输入 $$x_i$$ 的梯度要把“直接路径”“经过均值的路径”“经过方差的路径”三项合并。对一个特征，设 batch 大小为 $$m$$，$$\hat x_i$$ 是标准化后的值，$$g_i = \partial\mathcal{L}/\partial\hat x_i$$（由 $$y_i = \gamma\hat x_i + \beta$$，它等于 $$\gamma\,\partial\mathcal{L}/\partial y_i$$），$$\sigma^2$$ 是这个特征在 batch 上的方差，则
 
 $$
 \frac{\partial \mathcal{L}}{\partial x_i} = \frac{1}{m\sqrt{\sigma^2+\epsilon}}\Big(m\,g_i - \sum_j g_j - \hat x_i\sum_j g_j\hat x_j\Big).
 $$
 
 括号里三项分别对应直接路径、减去均值带来的修正、除以标准差带来的修正。结果是一个只需两个求和（$$\sum g_j$$、$$\sum g_j\hat x_j$$）的简洁形式，不需要把均值、方差的计算图一步步展开。它还说明了一个有意思的性质：括号内对 $$i$$ 求和为 0，所以 BatchNorm 的反向梯度在 batch 内的和恒为 0，与前向“去均值”呼应。
+
+<details class="callout" markdown="1">
+<summary markdown="span">推导：BatchNorm 反向传播的闭式</summary>
+
+记 $$\hat\sigma = \sqrt{\sigma^2 + \epsilon}$$，$$\hat x_j = (x_j - \mu)/\hat\sigma$$，其中 $$\mu = \frac1m\sum_k x_k$$，$$\sigma^2 = \frac1m\sum_k (x_k - \mu)^2$$。每个 $$\hat x_j$$ 都通过 $$\mu$$ 和 $$\hat\sigma$$ 依赖所有 $$x_i$$，所以 $$\partial\mathcal{L}/\partial x_i = \sum_j g_j\,\partial\hat x_j/\partial x_i$$。先求两个中间量的导数：
+
+$$
+\frac{\partial\mu}{\partial x_i} = \frac1m, \qquad
+\frac{\partial\sigma^2}{\partial x_i} = \frac2m(x_i - \mu), \qquad
+\frac{\partial\hat\sigma}{\partial x_i} = \frac{1}{2\hat\sigma}\cdot\frac{\partial\sigma^2}{\partial x_i} = \frac{\hat x_i}{m}.
+$$
+
+求 $$\sigma^2$$ 的导数时，经过 $$\mu$$ 的那一项是 $$-\frac2m\sum_k (x_k - \mu)\cdot\frac1m = 0$$，因为偏差之和为 0。再对 $$\hat x_j = (x_j - \mu)/\hat\sigma$$ 用商的求导法则（$$\delta_{ij}$$ 在 $$i = j$$ 时为 1，否则为 0）：
+
+$$
+\frac{\partial\hat x_j}{\partial x_i}
+= \frac{\delta_{ij} - \frac1m}{\hat\sigma} - \frac{x_j - \mu}{\hat\sigma^2}\cdot\frac{\hat x_i}{m}
+= \frac{1}{\hat\sigma}\Big(\delta_{ij} - \frac1m - \frac{\hat x_i\hat x_j}{m}\Big).
+$$
+
+乘以 $$g_j$$ 对 $$j$$ 求和，三项分别得到 $$g_i$$、$$-\frac1m\sum_j g_j$$、$$-\frac{\hat x_i}{m}\sum_j g_j\hat x_j$$，提出 $$\frac1m$$ 就是上面的闭式。对 $$i$$ 求和时，用 $$\sum_i\hat x_i = 0$$，括号内三项之和为 $$m\sum_j g_j - m\sum_j g_j - 0 = 0$$。
+
+</details>
 
 <details class="callout" markdown="1">
 <summary>直觉：BatchNorm 与 LayerNorm 对梯度流和尺度不变性的影响</summary>
@@ -1662,18 +2591,18 @@ x = torch.randn(8, 6, 5, 5) * 3 + 1
 def norm(x, dims):                                        # 在给定维度上标准化
     return (x - x.mean(dims, keepdim=True)) / (x.var(dims, unbiased=False, keepdim=True)
                                                + 1e-5).sqrt()
-print((norm(x, (0, 2, 3)) - nn.BatchNorm2d(6)(x)).abs().max())  # BN：跨 B,H,W
-# LN
+print((norm(x, (0, 2, 3)) - nn.BatchNorm2d(6)(x)).abs().max())  # BatchNorm：跨 B,H,W
+# LayerNorm：每个样本跨 C,H,W
 print((norm(x, (1, 2, 3)) - nn.LayerNorm([6, 5, 5],
                                          elementwise_affine=False)(x)).abs().max())
-g = norm(x.view(8, 2, 3, 5, 5), (2, 3, 4)).view_as(x)  # GN：2 组，每组 3 个通道
+g = norm(x.view(8, 2, 3, 5, 5), (2, 3, 4)).view_as(x)  # GroupNorm：2 组，每组 3 个通道
 print((g - nn.GroupNorm(2, 6, affine=False)(x)).abs().max())
 t = torch.randn(2, 7, 16)
 print((t / t.pow(2).mean(-1, keepdim=True).add(1e-6).sqrt()
        - nn.RMSNorm(16, eps=1e-6, elementwise_affine=False)(t)).abs().max())     # RMSNorm
 ```
 
-### 11.2 条件归一化
+#### 4.3.2 条件归一化
 
 **条件归一化**是归一化层的一个变体：把 $$\gamma$$、$$\beta$$ 从固定参数换成**由条件 $$c$$ 算出来的值**（通常用一个小 MLP），就能让条件（时间步、类别、风格等）控制网络的每一层：
 
@@ -1685,13 +2614,13 @@ $$
 
 其中 $$\hat x$$ 是[式 (25)](#eq-25) 标准化后的值，$$c$$ 是条件向量（如时间步的嵌入），$$\gamma(c)$$、$$\beta(c)$$ 是由 $$c$$ 经过一个小网络算出的缩放和平移，每个样本可以不同。
 
-这一招在生成模型里反复出现：风格迁移的 AdaIN、StyleGAN（$$c$$ 是风格向量）、扩散 U-Net 的时间步注入（有的实现用时间嵌入生成 GroupNorm 之后的 scale 和 shift）、[DiT](/deep-learning/dit/) 的 adaLN（$$c$$ 是时间和类别嵌入，见 [DiT 第 5.3 节](/deep-learning/dit/#53-adaln让条件控制每一层的归一化)）。
+这一招在生成模型里反复出现：风格迁移的 AdaIN（adaptive instance normalization）、StyleGAN（$$c$$ 是风格向量）、扩散 U-Net 的时间步注入（有的实现用时间嵌入生成 GroupNorm 之后的 scale 和 shift）、[DiT](/deep-learning/dit/) 的 adaLN（$$c$$ 是时间和类别嵌入，见 [DiT 第 5.3 节](/deep-learning/dit/#53-adaln让条件控制每一层的归一化)）。
 
-## 12. 编码器-解码器结构
+### 4.4 编码器-解码器结构
 
 **编码器-解码器**结构先把输入压缩成一个较小的中间表示，再从它恢复出输出。本节介绍最简单的 AutoEncoder（以及它和 PCA 的关系），和扩散模型的经典主干 U-Net。
 
-### 12.1 AutoEncoder
+#### 4.4.1 AutoEncoder
 
 **自编码器**（AutoEncoder）是一个学着“先压缩、再还原”自己输入的网络。它由编码器 $$z = f_\phi(x)$$ 和解码器 $$\hat x = g_\theta(z)$$ 组成，训练目标是重建输入：
 
@@ -1703,7 +2632,7 @@ $$
 
 其中 $$x$$ 是输入（例如一张图拉平的向量），$$f_\phi$$ 是编码器，下标 $$\phi$$ 表示它的参数；$$z$$ 是编码，也叫 latent（隐变量）；$$g_\theta$$ 是解码器，参数为 $$\theta$$；$$\hat x$$ 是重建结果；$$\lVert\cdot\rVert^2$$ 是各分量差的平方和。中间的 $$z$$ 维度远小于 $$x$$，网络被迫学到数据的压缩表示。它不需要标签，是无监督学习的一种。
 
-**和 PCA 的关系。** **PCA**（principal component analysis，主成分分析，完整推导与代码实现见[数学基础第 12.5 节](/deep-learning/math-foundation/#125-主成分分析pca)）是经典的线性降维方法：找出数据方差最大的 $$k$$ 个相互正交的方向（主成分），把数据投影到这些方向上，可以用矩阵的奇异值分解（SVD，见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)）直接算出。编码器、解码器都是**没有激活函数的线性层**、损失是 MSE 时，自编码器的最优解张成的子空间就是 PCA 的前 $$k$$ 个主成分，重建误差和 PCA 相同。加上非线性后，自编码器能学到弯曲的低维结构，PCA 不能。
+**和 PCA 的关系。** **PCA**（principal component analysis，主成分分析，完整推导与代码实现见[数学基础第 12.5 节](/deep-learning/math-foundation/#125-主成分分析pca)）是经典的线性降维方法：找出数据方差最大的 $$k$$ 个相互正交的方向（主成分），把数据投影到这些方向上，可以用矩阵的奇异值分解（singular value decomposition，SVD，见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)）直接算出。编码器、解码器都是**没有激活函数的线性层**、损失是 MSE 时，自编码器的最优解张成的子空间就是 PCA 的前 $$k$$ 个主成分，重建误差和 PCA 相同（证明见[生成模型概览第 5.3 节](/deep-learning/generative-models/#53-和-pca-的关系)）。加上非线性后，自编码器能学到弯曲的低维结构，PCA 不能。
 
 ```python
 # 20 维数据，内在 3 维
@@ -1720,9 +2649,9 @@ for _ in range(3000):
 print(pca_err, loss)  # 两者几乎相等（实验中 k=2：0.5034 vs 0.5035；k=3：0.00211 vs 0.00214）
 ```
 
-普通自编码器不约束 latent 的分布，随便取一个 $$z$$ 解码出来往往不是合理的图像，所以不能直接用来生成，原因和例子见[生成模型概览第 5.4 节](/deep-learning/generative-models/#54-为什么普通-autoencoder-不能直接生成)。[VAE](/deep-learning/generative-models-1-vae/) 给 $$z$$ 加上“接近标准高斯”的约束，解决了这个问题；[LDM](/deep-learning/latent-diffusion/) 则先训练一个自编码器做压缩，再在 $$z$$ 空间里训练扩散模型。
+普通自编码器不约束 latent 的分布，随便取一个 $$z$$ 解码出来往往不是合理的图像，所以不能直接用来生成，原因和例子见[生成模型概览第 5.4 节](/deep-learning/generative-models/#54-为什么普通-autoencoder-不能直接生成)。[VAE](/deep-learning/generative-models-1-vae/) 给 $$z$$ 加上“接近标准高斯”的约束，解决了这个问题；[LDM](/deep-learning/latent-diffusion/) 则先训练一个自编码器做压缩，再在 $$z$$ 空间里训练扩散模型。去噪自编码器、[MAE](/deep-learning/generative-models/#55-autoencoder-的变体和后续用途)（masked autoencoder，掩码自编码器）等变体和 latent 压缩器的用法见[生成模型概览第 5.5 节](/deep-learning/generative-models/#55-autoencoder-的变体和后续用途)。
 
-### 12.2 U-Net
+#### 4.4.2 U-Net
 
 U-Net [[11]](#ref-11) 是一个编码器-解码器，加上**跨层连接**（skip connection）：编码器每个分辨率的特征图，直接拼接（`torch.cat` 在通道维）到解码器同分辨率的位置。
 
@@ -1761,43 +2690,42 @@ U-Net [[11]](#ref-11) 是一个编码器-解码器，加上**跨层连接**（sk
 class TinyUNet(nn.Module):
     def __init__(self, c=16):
         super().__init__()
+        # 归一化都用不依赖 batch 的 GroupNorm，激活用 SiLU，和扩散模型的 U-Net 一致
+        # e1：k=3、p=1 保持 28×28，通道 1 → c
         self.e1  = nn.Sequential(nn.Conv2d(1, c, 3, padding=1), nn.GroupNorm(4, c),
                                  nn.SiLU())
+        # e2：stride 2 把尺寸减半到 14×14，通道翻倍
         self.e2  = nn.Sequential(nn.Conv2d(c, 2*c, 3, stride=2, padding=1),
                                  nn.GroupNorm(8, 2*c), nn.SiLU())
+        # mid：在低分辨率上继续卷积，感受野更大
         self.mid = nn.Sequential(nn.Conv2d(2*c, 2*c, 3, padding=1), nn.GroupNorm(8, 2*c),
                                  nn.SiLU())
-        self.up  = nn.ConvTranspose2d(2*c, c, 4, stride=2, padding=1)  # k=4, s=2：没有棋盘格
+        # up：k=4 能被 s=2 整除，没有棋盘格（第 4.1.3 节）；通道减半回 c
+        self.up  = nn.ConvTranspose2d(2*c, c, 4, stride=2, padding=1)
+        # d1 的输入是拼接后的 2c 个通道
         self.d1  = nn.Sequential(nn.Conv2d(2*c, c, 3, padding=1), nn.GroupNorm(4, c),
                                  nn.SiLU())
+        # out：1×1 卷积投影回 1 个通道，不加激活，输出可以是任意实数
         self.out = nn.Conv2d(c, 1, 1)
 
     def forward(self, x):                   # x: (B, 1, 28, 28)
-        h1 = self.e1(x)                     # (B, c, 28, 28)
+        h1 = self.e1(x)                     # (B, c, 28, 28)，留给跨层连接
         h = self.mid(self.e2(h1))           # (B, 2c, 14, 14)
         h = self.up(h)                      # (B, c, 28, 28)
-        h = torch.cat([h, h1], dim=1)       # 跨层连接：(B, 2c, 28, 28)
+        # 跨层连接：解码器的特征和编码器的高分辨率细节在通道维拼接，(B, 2c, 28, 28)
+        h = torch.cat([h, h1], dim=1)
         return self.out(self.d1(h))         # (B, 1, 28, 28)
 
 print(TinyUNet()(torch.randn(2, 1, 28, 28)).shape)   # torch.Size([2, 1, 28, 28])
 ```
 
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **编码器 `e1`、`e2` 与瓶颈 `mid`（第 4–9 行）**：`e1` 用 `k=3, p=1` 保持 $$28\times 28$$ 分辨率并把单通道扩到 `c`；`e2` 用 `stride=2` 把空间尺寸减半到 $$14\times 14$$、同时通道翻倍为 `2*c`；`mid` 在低分辨率瓶颈处继续提取大感受野语义。归一化统一用不依赖 batch 的 `GroupNorm` 配 `SiLU`，与现代扩散 U-Net 保持一致。
-- **上采样 `up` 与解码器 `d1`、`out`（第 10–13 行）**：`up` 使用 `ConvTranspose2d(2*c, c, 4, stride=2, padding=1)`，特意选 $$k=4, s=2$$（核大小可被步长整除）避免[第 9.3 节](#93-转置卷积)的棋盘格伪影，同时把通道减半回 `c`；因为马上要在通道维拼上编码器同分辨率的 `h1`，`d1` 的输入通道必须是 `2*c`；`out` 用 $$1\times 1$$ 卷积把 `c` 通道投影回目标单通道，且不加激活函数以保留任意实数输出范围。
-- **前向数据流与跨层连接（第 15–20 行）**：第 16 行把高分辨率特征 `h1` 缓存下来；第 17–18 行走完“下采样 → 瓶颈 → 上采样”恢复到 `(B, c, 28, 28)`；第 19 行通过 `torch.cat([h, h1], dim=1)` 在通道维把解码器的全局语义与编码器的高频细节拼接成 `(B, 2c, 28, 28)`，最后经 `d1` 融合、`out` 输出与输入同尺寸的 `(B, 1, 28, 28)`。
-
-</details>
-
 带时间嵌入和注意力的完整版本见 [DDPM 从零实现第 6 节](/deep-learning/ddpm-from-scratch/#6-噪声预测网络)，Stable Diffusion 1.5 的真实 U-Net 见 [Stable Diffusion 拆解第 6 节](/deep-learning/stable-diffusion/#6-u-net带时间和文本条件的去噪网络)和[第 7 节](/deep-learning/stable-diffusion/#7-精确的-sd-15-u-net逐模块实现)。
 
-## 13. 序列与嵌入
+### 4.5 序列与嵌入
 
 文本 token、类别标签这类离散的输入，要先变成向量才能送进网络；序列数据还需要能处理任意长度的结构。本节介绍 Embedding，以及 Transformer 出现之前处理序列的标准方法 RNN。
 
-### 13.1 Embedding
+#### 4.5.1 Embedding
 
 **Embedding**（嵌入）把每个离散的 id 映射成一个可学习的向量。`nn.Embedding(V, D)` 是一张 $$V \times D$$ 的表，输入整数 id，输出对应的那一行。它等价于“one-hot 向量乘以权重矩阵”，只是不用真的构造 one-hot：
 
@@ -1811,7 +2739,7 @@ $$
 
 文本的 token（见[Transformer 篇第 3.2.1 节](/deep-learning/transformer-study/#321-输入-embedding)）、扩散模型的类别标签都先经过 Embedding 变成向量。
 
-**为什么查表和 one-hot 乘矩阵是同一件事，以及它为什么能“学到几何”。** 这与[第 4.2 节](#42-交叉熵与-one-hot)的 bigram 单层网络是同一个观察：one-hot 输入的 $$x^\top W$$ 就是挑出 $$W$$ 的一行，所以 $$W$$ 的第 $$i$$ 行既可以看成“id 为 $$i$$ 的向量”，也可以看成“输入为 $$i$$ 时的权重”。反向传播时，只有被查到的那几行拿到梯度（one-hot 为 0 的位置乘出来的梯度为 0；重复出现的 id 需把多份梯度累加，见[手写 GPT-2 反向传播第 8 节](/deep-learning/gpt2-backprop/#8-残差和-embedding梯度的分叉与汇合)），所以一次更新只改动 batch 里出现过的 id；而且频繁出现的 id 更新得更多。
+**为什么查表和 one-hot 乘矩阵是同一件事，以及它为什么能“学到几何”。** 这与[第 2.2.2 节](#222-交叉熵与-one-hot)的 bigram 单层网络是同一个观察：one-hot 输入的 $$x^\top W$$ 就是挑出 $$W$$ 的一行，所以 $$W$$ 的第 $$i$$ 行既可以看成“id 为 $$i$$ 的向量”，也可以看成“输入为 $$i$$ 时的权重”。反向传播时，只有被查到的那几行拿到梯度（one-hot 为 0 的位置乘出来的梯度为 0；重复出现的 id 需把多份梯度累加，见[手写 GPT-2 反向传播第 8 节](/deep-learning/gpt2-backprop/#8-残差和-embedding梯度的分叉与汇合)），所以一次更新只改动 batch 里出现过的 id；而且频繁出现的 id 更新得更多。
 
 训练目标会让**上下文相似的 id 得到相似的向量**：如果两个字符经常出现在相似的前后文里（比如元音 a、e、i、o、u），为了让后面的预测损失更小，网络会把它们放在 embedding 空间里相近的位置，因为下游层对相近的输入给出相近的输出。Karpathy 在字符级模型里把 embedding 降到二维画图，元音、辅音、句点等符号会自然聚成几簇；词向量里“语义相近的词靠得近”也是同样的原因 [[14]](#ref-14)。这种几何结构不是人为规定的，而是“预测下一个符号”的训练目标逼出来的，也是后面 Transformer 里 token embedding 能迁移的基础。
 
@@ -1832,7 +2760,7 @@ print(np.abs(emb(torch.from_numpy(ids)).detach().numpy() - W[ids]).max())
 
 > **把上下文嵌入拼平时的 `view` 零拷贝 vs `cat` 拷贝**：如果一个窗口取了 $$T$$ 个 token，查表得到 `(B, T, D)`，想拼成 `(B, T*D)` 送进线性层，应优先写 `x.view(B, -1)`（或 `x.reshape(B, -1)`）而不是把 `T` 个切片 `torch.cat` 起来。PyTorch 张量底层都是一段连续的一维内存（`storage`），`view` 只改形状和步长（stride）元数据，**零内存拷贝**；而 `torch.cat` 会新分配一整块显存把数据复制一遍。只有张量经 `transpose` 等操作变成非连续（`is_contiguous() == False`）时，`view` 才会报错，此时用 `.contiguous().view(...)` 或 `.reshape(...)`。
 
-### 13.2 RNN
+#### 4.5.2 RNN
 
 **循环神经网络**（RNN）按时间步依次处理序列，用一个**隐状态** $$h_t$$ 记住到目前为止看过的内容。每一步用当前输入和上一步的隐状态算出新的隐状态：
 
@@ -1844,7 +2772,56 @@ $$
 
 其中 $$t = 1, 2, \dots, T$$ 是时间步（序列中的位置），$$T$$ 是序列长度；$$x_t \in \mathbb{R}^{d_x}$$ 是第 $$t$$ 步的输入（如一个词的嵌入）；$$h_t \in \mathbb{R}^{d_h}$$ 是第 $$t$$ 步的隐状态，$$h_0 = 0$$；$$W_{ih} \in \mathbb{R}^{d_h \times d_x}$$ 把输入映射到隐状态空间（下标 ih 表示 input→hidden），$$W_{hh} \in \mathbb{R}^{d_h \times d_h}$$ 把上一步的隐状态映射过来（hidden→hidden）；$$b$$ 是偏置；tanh 把结果限制在 (−1, 1)。
 
-所有时间步共享同一组权重。它的两个问题是：必须逐步计算，无法并行；信息要经过很多步的连乘才能传到远处，容易梯度消失，长距离依赖学不好（LSTM、GRU 用门控缓解了这一点）。Transformer 用注意力让任意两个位置直接交互，同时解决了这两个问题，见 [Transformer 第 1 节](/deep-learning/transformer-study/#1-背景从-rnn-seq2seq-到注意力)。
+<figure class="ddpm-fig">
+<svg viewBox="0 0 760 215" role="img" aria-label="RNN 沿时间展开：每一步用同一组权重，由上一步隐状态和当前输入算出新的隐状态">
+  <defs><marker id="rn-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475467"/></marker><marker id="rn-o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b5651d"/></marker></defs>
+  <text x="60" y="100" text-anchor="middle">h<tspan dy="4" font-size="0.78em">0</tspan><tspan dy="-4">​</tspan> = 0</text>
+  <rect x="130" y="73" width="80" height="44" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <text x="170" y="100" text-anchor="middle">tanh(·)</text>
+  <line x1="100" y1="95" x2="128" y2="95" stroke="#475467" stroke-width="1.3" marker-end="url(#rn-a)"/>
+  <text x="105" y="87" text-anchor="middle" class="sm">W<tspan dy="4" font-size="0.78em">hh</tspan><tspan dy="-4">​</tspan></text>
+  <line x1="170" y1="157" x2="170" y2="119" stroke="#475467" stroke-width="1.3" marker-end="url(#rn-a)"/>
+  <text x="170" y="173" text-anchor="middle">x<tspan dy="4" font-size="0.78em">1</tspan><tspan dy="-4">​</tspan></text>
+  <text x="188" y="142" text-anchor="start" class="sm">W<tspan dy="4" font-size="0.78em">ih</tspan><tspan dy="-4">​</tspan></text>
+  <line x1="210" y1="95" x2="212" y2="95" stroke="#475467" stroke-width="1.3" marker-end="url(#rn-a)"/>
+  <text x="230" y="100" text-anchor="middle">h<tspan dy="4" font-size="0.78em">1</tspan><tspan dy="-4">​</tspan></text>
+  <rect x="300" y="73" width="80" height="44" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <text x="340" y="100" text-anchor="middle">tanh(·)</text>
+  <line x1="248" y1="95" x2="298" y2="95" stroke="#475467" stroke-width="1.3" marker-end="url(#rn-a)"/>
+  <text x="275" y="87" text-anchor="middle" class="sm">W<tspan dy="4" font-size="0.78em">hh</tspan><tspan dy="-4">​</tspan></text>
+  <line x1="340" y1="157" x2="340" y2="119" stroke="#475467" stroke-width="1.3" marker-end="url(#rn-a)"/>
+  <text x="340" y="173" text-anchor="middle">x<tspan dy="4" font-size="0.78em">2</tspan><tspan dy="-4">​</tspan></text>
+  <text x="358" y="142" text-anchor="start" class="sm">W<tspan dy="4" font-size="0.78em">ih</tspan><tspan dy="-4">​</tspan></text>
+  <line x1="380" y1="95" x2="382" y2="95" stroke="#475467" stroke-width="1.3" marker-end="url(#rn-a)"/>
+  <text x="400" y="100" text-anchor="middle">h<tspan dy="4" font-size="0.78em">2</tspan><tspan dy="-4">​</tspan></text>
+  <rect x="470" y="73" width="80" height="44" rx="6" fill="#e6eef6" stroke="#2f5d8a" stroke-width="1.2"/>
+  <text x="510" y="100" text-anchor="middle">tanh(·)</text>
+  <line x1="418" y1="95" x2="468" y2="95" stroke="#475467" stroke-width="1.3" marker-end="url(#rn-a)"/>
+  <text x="445" y="87" text-anchor="middle" class="sm">W<tspan dy="4" font-size="0.78em">hh</tspan><tspan dy="-4">​</tspan></text>
+  <line x1="510" y1="157" x2="510" y2="119" stroke="#475467" stroke-width="1.3" marker-end="url(#rn-a)"/>
+  <text x="510" y="173" text-anchor="middle">x<tspan dy="4" font-size="0.78em">3</tspan><tspan dy="-4">​</tspan></text>
+  <text x="528" y="142" text-anchor="start" class="sm">W<tspan dy="4" font-size="0.78em">ih</tspan><tspan dy="-4">​</tspan></text>
+  <line x1="550" y1="95" x2="552" y2="95" stroke="#475467" stroke-width="1.3" marker-end="url(#rn-a)"/>
+  <text x="570" y="100" text-anchor="middle">h<tspan dy="4" font-size="0.78em">3</tspan><tspan dy="-4">​</tspan></text>
+  <text x="605" y="100" text-anchor="start">…</text>
+  <path d="M570,77 C570,28 230,28 230,77" fill="none" stroke="#b5651d" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#rn-o)"/>
+  <text x="400" y="30" text-anchor="middle" class="sm">反向：∂h<tspan dy="4" font-size="0.78em">3</tspan><tspan dy="-4">​</tspan>/∂h<tspan dy="4" font-size="0.78em">1</tspan><tspan dy="-4">​</tspan> = diag(1 − h<tspan dy="4" font-size="0.78em">3</tspan><tspan dy="-4">​</tspan><tspan dy="-5" font-size="0.78em">2</tspan><tspan dy="5">​</tspan>) W<tspan dy="4" font-size="0.78em">hh</tspan><tspan dy="-4">​</tspan> · diag(1 − h<tspan dy="4" font-size="0.78em">2</tspan><tspan dy="-4">​</tspan><tspan dy="-5" font-size="0.78em">2</tspan><tspan dy="5">​</tspan>) W<tspan dy="4" font-size="0.78em">hh</tspan><tspan dy="-4">​</tspan></text>
+  <text x="380" y="200" text-anchor="middle" class="sm">三个蓝框是同一个模块，共用同一组 W<tspan dy="4" font-size="0.78em">ih</tspan><tspan dy="-4">​</tspan>、W<tspan dy="4" font-size="0.78em">hh</tspan><tspan dy="-4">​</tspan>、b</text>
+</svg>
+<figcaption>把 RNN 沿时间展开，就是一个层数等于序列长度、每层共享权重的深网络。前向必须从左到右逐步计算；反向时梯度沿橙色虚线从后往前传，每经过一步就乘一次 W<sub>hh</sub> 和 tanh 的导数。</figcaption>
+</figure>
+
+所有时间步共享同一组权重。它的两个问题是：必须逐步计算，无法并行；信息要经过很多步的连乘才能传到远处，容易梯度消失，长距离依赖学不好（LSTM（long short-term memory，长短期记忆网络）、GRU（gated recurrent unit，门控循环单元）用门控缓解了这一点）。Transformer 用注意力让任意两个位置直接交互，同时解决了这两个问题，见 [Transformer 第 1 节](/deep-learning/transformer-study/#1-背景从-rnn-seq2seq-到注意力)。
+
+**为什么容易梯度消失。** 训练 RNN 时，把它沿时间展开成上图那样的深网络，再做普通的反向传播，这叫 BPTT（backpropagation through time，随时间反向传播）。由[式 (30)](#eq-30)，记 $$a_t = W_{ih}x_t + W_{hh}h_{t-1} + b$$，则 $$h_t = \tanh(a_t)$$，一步的雅可比是
+
+$$
+\frac{\partial h_t}{\partial h_{t-1}} = \operatorname{diag}\big(1 - h_t^2\big)\,W_{hh},
+\qquad
+\frac{\partial h_T}{\partial h_1} = \prod_{t=2}^{T}\operatorname{diag}\big(1 - h_t^2\big)\,W_{hh}.
+$$
+
+其中 $$\operatorname{diag}(1 - h_t^2)$$ 是对角线为 tanh 导数的对角矩阵，每个对角元都不超过 1。所以远处的梯度是同一个矩阵 $$W_{hh}$$ 的 $$T - 1$$ 次连乘：$$W_{hh}$$ 的最大奇异值（矩阵能把向量放大的最大倍数）小于 1 时，梯度随距离指数衰减；大于 1 时可能指数增长。这就是[第 2.3.3 节](#233-梯度消失与爆炸)的梯度消失和爆炸在序列上的样子，训练 RNN 时通常都要配合梯度裁剪。
 
 ```python
 # ---------- NumPy ----------
@@ -1868,17 +2845,17 @@ ours = rnn_forward(seq.numpy()[0], *P)
 print(np.abs(ours - out.detach().numpy()[0]).max())   # ~1e-7
 ```
 
-## 14. 一个完整的训练循环
+## 5. 训练循环
 
-前面各节分别介绍了模型、损失、反向传播和优化器，本节把它们组装成训练循环。先用 NumPy 和 PyTorch 各写一个最小的训练循环并逐步对照，再给出本站实验代码共同使用的完整模板。
+前面各章分别介绍了模型、损失、反向传播和优化器，本章把它们组装成训练循环。先用 NumPy 和 PyTorch 各写一个最小的训练循环并逐步对照，再给出本站实验代码共同使用的完整模板。
 
-### 14.1 最小的训练循环：NumPy 与 PyTorch 对照
+### 5.1 最小的训练循环：NumPy 与 PyTorch 对照
 
 任何训练循环都是同样的四步，重复很多次：
 
 1. **前向**：用当前参数算出预测和损失；
-2. **反向**：算出损失对每个参数的梯度（[第 5 节](#5-反向传播与-autograd)）；
-3. **更新**：优化器用梯度更新参数（[第 7 节](#7-优化器与学习率)）；
+2. **反向**：算出损失对每个参数的梯度（[第 2.3 节](#23-反向传播与-autograd)）；
+3. **更新**：优化器用梯度更新参数（[第 3.2 节](#32-优化器与学习率)）；
 4. **清零**：把梯度清零，准备下一步（NumPy 版每步重新计算梯度，不需要这一步；PyTorch 的梯度会累加，必须清零）。
 
 下面在一个三分类的二维螺旋数据集 [[12]](#ref-12) 上训练两层 MLP（隐藏层宽度 64，Kaiming 初始化）。为了让两边逐步可比，每一步都用全部 300 个样本（全量梯度下降），学习率固定为 0.5，训练 3000 步。NumPy 版手写反向传播和 SGD 更新，PyTorch 版从完全相同的初始参数出发，反向和更新交给 `loss.backward()` 和 `torch.optim.SGD`：
@@ -1912,7 +2889,7 @@ for step in range(steps):
     z = h @ W2 + b2
     p = softmax(z)
     losses_np.append(-np.log(p[np.arange(len(y)), y]).mean())   # 交叉熵
-    # 反向（第 5.1 节的表）
+    # 反向（第 2.3.1 节的表）
     dz = p.copy(); dz[np.arange(len(y)), y] -= 1; dz /= len(y)
     dh_pre = (dz @ W2.T) * (h_pre > 0)
     grads = [X.T @ dh_pre, dh_pre.sum(0), h.T @ dz, dz.sum(0)]
@@ -1943,7 +2920,7 @@ print(max(abs(a - b) for a, b in zip(losses_np, losses_pt)), acc_pt)
 
 两条损失曲线在每一步都相同（差别在 $$10^{-16}$$ 量级，是浮点舍入），最终训练准确率都是 100%。初始损失是 1.244，接近 $$\ln 3 \approx 1.10$$（三个类别等概率时的交叉熵）。初始的 logits 不完全为 0，预测不是严格的等概率，所以略高于 $$\ln 3$$，但相差不大，说明初始化合理。实际训练中每步只随机取一个 mini-batch，并且要在验证集上评估，这些都在下面的完整模板里。
 
-### 14.2 完整的训练循环模板
+### 5.2 完整的训练循环模板
 
 下面是本站各篇实验代码共同的骨架。和上面的最小循环相比，多了 mini-batch 数据加载、随机种子、AdamW、学习率调度、梯度裁剪、EMA、定期评估和保存 checkpoint（把模型和优化器的状态存到文件，中断后可以从这里继续训练）。
 
@@ -1964,7 +2941,7 @@ sched = torch.optim.lr_scheduler.LambdaLR(
 
 step = 0
 while step < total:
-    model.train()                                   # dropout、BN 进入训练模式
+    model.train()                                   # dropout、BatchNorm 进入训练模式
     for x, y in train_loader:
         x, y = x.to(device), y.to(device)
         loss = F.cross_entropy(model(x), y)
@@ -1993,13 +2970,13 @@ while step < total:
 
 - 忘记 `opt.zero_grad()`，梯度跨步累加，相当于学习率越来越大。
 - 评估时忘记 `model.eval()`，dropout 仍在随机丢弃、BatchNorm 用了评估数据的统计量，结果偏低且不稳定。
-- 张量和模型不在同一个设备上（`cuda` / `mps` / `cpu`）会直接报错；数据类型不一致（`float64` 的 numpy 数组转成张量后是 `float64`）也会报错或悄悄变慢。
+- 张量和模型不在同一个设备上（`cuda` / `mps` / `cpu`，其中 `mps` 是 Apple 芯片上的 Metal Performance Shaders 后端）会直接报错；数据类型不一致（`float64` 的 numpy 数组转成张量后是 `float64`）也会报错或悄悄变慢。
 - 学习率调度器的 `step()` 每个训练步调用一次还是每个 epoch 调用一次，要和调度函数的定义一致。
 - checkpoint 只存 `model.state_dict()` 而不存优化器状态，恢复训练时 Adam 的 $$m, v$$ 从 0 开始，相当于重新 warmup。
 
 多卡训练、混合精度、梯度累积见 [大规模训练](/deep-learning/large-scale-training/)。
 
-### 14.3 代码检查
+### 5.3 代码检查
 
 下面几条 `assert` 检查前文几个最容易写错的行为，运行时打印 `ok`。全文的数值结果和图可以用仓库里的 `code/foundations/nn_checks.py` 和 `code/foundations/nn_numpy.py` 复现。
 
@@ -2019,7 +2996,7 @@ assert torch.allclose(gn(xb)[:1], gn(xb[:1]), atol=1e-6)
 print("ok")
 ```
 
-## 15. 总结
+## 6. 总结
 
 | 主题 | 要点 | 在 PyTorch 中 |
 |---|---|---|
@@ -2032,22 +3009,22 @@ print("ok")
 | 训练诊断 | 初始损失应为 $$\ln V$$；看激活饱和比例；各层 `update/data` ≈ 1e-3 | `F.cross_entropy` 的第 0 步值；`p.grad.std() / p.data.std()` |
 | 优化器 | AdamW：自适应步长 + 解耦 weight decay | `torch.optim.AdamW` |
 | 学习率 | warmup + 余弦；用指数增长的学习率扫描定量级 | `LambdaLR` |
-| EMA | 参数滑动平均，扩散模型用它采样 | 见[第 7.3 节](#73-ema参数的滑动平均) |
+| EMA | 参数滑动平均，扩散模型用它采样 | 见[第 3.2.3 节](#323-ema参数的滑动平均) |
 | 过拟合 | 训练误差低、验证误差高；正则化强度在验证集上挑 | 划分训练集 / 验证集 |
 | 正则化 | L2（= SGD 的 weight decay）、L1、dropout、数据增强、早停 | `weight_decay=`、`nn.Dropout`；`model.eval()` 关闭 dropout |
-| 卷积 | 局部连接 + 权重共享；尺寸公式 | `nn.Conv2d` |
+| 卷积 | 局部连接 + 权重共享；尺寸公式；感受野 $$r_l = r_{l-1} + (k_l - 1)\prod_{i<l} s_i$$ | `nn.Conv2d` |
 | 转置卷积 | 卷积矩阵的转置，不是逆；注意棋盘格 | `nn.ConvTranspose2d(k=4, s=2, p=1)` 或插值 + 卷积 |
 | 残差 | $$y = x + F(x)$$，梯度有恒等通路 | 写在 `forward` 里 |
 | 序列卷积 | 因果卷积只在左侧补零；膨胀卷积感受野 $$2^L$$ | `nn.Conv1d` + `F.pad`；`BatchNorm1d` 要 `(B, C, L)` |
-| 归一化 | BN 跨 batch 且耦合样本；LN / GN / RMSNorm 不依赖 batch | `nn.GroupNorm`、`nn.LayerNorm`、`nn.RMSNorm` |
+| 归一化 | BatchNorm 跨 batch 且耦合样本；LayerNorm / GroupNorm / RMSNorm 不依赖 batch | `nn.GroupNorm`、`nn.LayerNorm`、`nn.RMSNorm` |
 | U-Net | 编码器 + 解码器 + 跨层拼接 | `torch.cat([h, skip], dim=1)` |
 | Embedding | one-hot 乘矩阵 = 查表 | `nn.Embedding` |
 
-## 16. 自检
+## 7. 自检
 
 1. 两个线性层之间如果不加激活函数，网络能表示什么样的函数？为什么？
 2. `F.cross_entropy` 应该传 softmax 之后的概率还是 logits？传错了会怎样？
-3. softmax 加交叉熵对 logits 的梯度是什么？第 5.1 节末尾手算的例子里，$$w = 0.5$$ 时损失对 $$w$$ 的梯度为什么是 $$-8$$？
+3. softmax 加交叉熵对 logits 的梯度是什么？第 2.3.1 节末尾手算的例子里，$$w = 0.5$$ 时损失对 $$w$$ 的梯度为什么是 $$-8$$？
 4. 连续调用两次 `loss.backward()` 而不清零，`.grad` 里是什么？训练循环里为什么每步要 `zero_grad()`？
 5. 权重方差取 $$1/d_{\text{in}}$$ 和 $$2/d_{\text{in}}$$ 分别适合什么激活函数？把所有层都初始化为 0 会怎样？
 6. [式 (14)](#eq-14) 的动量缓冲 $$m$$ 和 Adam 的一阶矩有什么区别？
@@ -2059,28 +3036,36 @@ print("ok")
 12. 普通 AutoEncoder 和 PCA 是什么关系？它为什么不能直接用来生成？
 13. 一个 27 类的分类网络刚初始化时，第 0 步的交叉熵应该是多少？如果看到 15，最可能是什么问题？怎么修？
 14. `log10(lr * grad.std() / data.std())` 在训练中通常应该在多少附近？某一层比其他层高一个数量级说明什么？
+15. 4 个 $$3 \times 3$$、stride 2 的卷积依次堆叠，最后一层的一个位置在输入上的感受野是多少？如果 stride 都是 1 呢？
+16. Adam 第 1 步如果不做偏差修正（$$\beta_1 = 0.9$$，$$\beta_2 = 0.999$$），更新量 $$m_1/\sqrt{v_1}$$ 是多少？修正后是多少？
+17. 为什么 BatchNorm 对输入的梯度在 batch 内的和恒为 0？
+18. 为什么 RNN 很难学到长距离依赖？和 $$W_{hh}$$ 有什么关系？
 
 <details markdown="1">
 <summary>参考答案</summary>
 
-1. 只能表示线性（仿射）函数：$$(xW_1)W_2 = x(W_1W_2)$$，多层线性层等价于一层（第 3.2 节）。
+1. 只能表示线性（仿射）函数：$$(xW_1)W_2 = x(W_1W_2)$$，多层线性层等价于一层（第 2.1.2 节）。
 2. 传 logits，函数内部会做数值稳定的 log-softmax。如果先做 softmax 再传进去，相当于做了两次 softmax，损失和梯度都不对，而且不会报错。
-3. 梯度是 $$(\operatorname{softmax}(z) - \text{onehot}(y))/B$$（第 5.1 节）。第 5.1 节末尾手算的例子里 $$\partial\mathcal{L}/\partial w = 2(wx - y)x = 2 \times (1 - 3) \times 2 = -8$$。
-4. 两次梯度之和，因为 `.grad` 是累加的。不清零的话每一步的梯度都叠加了之前所有步的梯度，更新方向和大小都错了（第 5.2 节）。
-5. $$1/d_{\text{in}}$$ 量级（Xavier）适合 tanh、sigmoid 和线性层；$$2/d_{\text{in}}$$（Kaiming）适合 ReLU，因为 ReLU 把一半的值置 0、方差减半。全部初始化为 0 时同一层的神经元梯度完全相同，永远一样，对称性无法打破（第 6 节）。
-6. [式 (14)](#eq-14) 没有 $$1 - \beta$$ 因子，是带衰减的累加，梯度不变时趋于 $$g/(1 - \beta)$$；Adam 的一阶矩是指数滑动平均，趋于 $$g$$。两者只差常数因子 $$1/(1 - \beta)$$（第 7.1 节）。
-7. SGD 下 L2 正则让梯度多出 $$\lambda\theta$$，一步更新等于先把参数乘以 $$1 - \eta\lambda$$ 再走梯度，正是 weight decay。Adam 会把加在梯度上的 $$\lambda\theta$$ 一起除以 $$\sqrt{\hat v}$$，梯度大的参数衰减得少，所以 AdamW 把 weight decay 单独做（第 8.2 节）。
-8. 为了让输出的期望不变：$$\mathbb{E}[h'_i] = (1 - p) \cdot h_i/(1 - p) = h_i$$。推理时它是恒等映射，不需要再缩放（第 8.3 节）。
-9. $$\lfloor(32 + 2 - 2 - 1)/2\rfloor + 1 = 16$$。转置卷积 $$k = 3$$、$$s = 2$$ 时 kernel 不能被 stride 整除，输出的不同位置被叠加的次数不同（1、2、4 交替），形成棋盘格（第 9.3 节）。
-10. 残差块的雅可比是 $$I + \partial F/\partial x$$，恒等项让梯度能原样传回前面的层。不加归一化时每层的输出都直接加到主干上，32 层叠加后数值越来越大，logits 很大，初始损失约 150（第 10 节）。
-11. BatchNorm 对每个通道跨 $$B, H, W$$ 统计；GroupNorm 对每个样本的每组通道跨 $$C/G, H, W$$ 统计，不依赖 batch。扩散模型的 batch 往往很小，而且每张图的噪声水平不同，混在一起统计没有意义（第 11.1 节）。
-12. 编码器、解码器都是线性层、损失是 MSE 时，最优解张成的子空间就是 PCA 的前 $$k$$ 个主成分。它不约束 latent 的分布，随便取一个 $$z$$ 解码出来往往不是合理的图像（第 12.1 节）。
-13. $$\ln 27 \approx 3.30$$。看到 15 说明初始 logits 极端，通常是输出层权重太大，网络一开始“自信地乱猜”，前几百步在把 logits 压回 0，损失曲线呈曲棍球杆形；把输出层权重乘 0.1 或 0.01、偏置置 0 即可（第 6.3 节）。
-14. 约 $$-3$$，即每步更新约为参数的千分之一。明显更低说明学习率偏小；明显更高（如 $$-1$$）说明偏大。某一层比其他层高或低一个数量级，说明该层的初始化缩放与其他层不一致，学习节奏不同步（第 6.3 节）。
+3. 梯度是 $$(\operatorname{softmax}(z) - \text{onehot}(y))/B$$（第 2.3.1 节）。第 2.3.1 节末尾手算的例子里 $$\partial\mathcal{L}/\partial w = 2(wx - y)x = 2 \times (1 - 3) \times 2 = -8$$。
+4. 两次梯度之和，因为 `.grad` 是累加的。不清零的话每一步的梯度都叠加了之前所有步的梯度，更新方向和大小都错了（第 2.3.2 节）。
+5. $$1/d_{\text{in}}$$ 量级（Xavier）适合 tanh、sigmoid 和线性层；$$2/d_{\text{in}}$$（Kaiming）适合 ReLU，因为 ReLU 把一半的值置 0、方差减半。全部初始化为 0 时同一层的神经元梯度完全相同，永远一样，对称性无法打破（第 3.1 节）。
+6. [式 (14)](#eq-14) 没有 $$1 - \beta$$ 因子，是带衰减的累加，梯度不变时趋于 $$g/(1 - \beta)$$；Adam 的一阶矩是指数滑动平均，趋于 $$g$$。两者只差常数因子 $$1/(1 - \beta)$$（第 3.2.1 节）。
+7. SGD 下 L2 正则让梯度多出 $$\lambda\theta$$，一步更新等于先把参数乘以 $$1 - \eta\lambda$$ 再走梯度，正是 weight decay。Adam 会把加在梯度上的 $$\lambda\theta$$ 一起除以 $$\sqrt{\hat v}$$，梯度大的参数衰减得少，所以 AdamW 把 weight decay 单独做（第 3.3.2 节）。
+8. 为了让输出的期望不变：$$\mathbb{E}[h'_i] = (1 - p) \cdot h_i/(1 - p) = h_i$$。推理时它是恒等映射，不需要再缩放（第 3.3.3 节）。
+9. $$\lfloor(32 + 2 - 2 - 1)/2\rfloor + 1 = 16$$。转置卷积 $$k = 3$$、$$s = 2$$ 时 kernel 不能被 stride 整除，输出的不同位置被叠加的次数不同（1、2、4 交替），形成棋盘格（第 4.1.3 节）。
+10. 残差块的雅可比是 $$I + \partial F/\partial x$$，恒等项让梯度能原样传回前面的层。不加归一化时每层的输出都直接加到主干上，32 层叠加后数值越来越大，logits 很大，初始损失约 150（第 4.2 节）。
+11. BatchNorm 对每个通道跨 $$B, H, W$$ 统计；GroupNorm 对每个样本的每组通道跨 $$C/G, H, W$$ 统计，不依赖 batch。扩散模型的 batch 往往很小，而且每张图的噪声水平不同，混在一起统计没有意义（第 4.3.1 节）。
+12. 编码器、解码器都是线性层、损失是 MSE 时，最优解张成的子空间就是 PCA 的前 $$k$$ 个主成分。它不约束 latent 的分布，随便取一个 $$z$$ 解码出来往往不是合理的图像（第 4.4.1 节）。
+13. $$\ln 27 \approx 3.30$$。看到 15 说明初始 logits 极端，通常是输出层权重太大，网络一开始“自信地乱猜”，前几百步在把 logits 压回 0，损失曲线呈曲棍球杆形；把输出层权重乘 0.1 或 0.01、偏置置 0 即可（第 3.1.3 节）。
+14. 约 $$-3$$，即每步更新约为参数的千分之一。明显更低说明学习率偏小；明显更高（如 $$-1$$）说明偏大。某一层比其他层高或低一个数量级，说明该层的初始化缩放与其他层不一致，学习节奏不同步（第 3.1.3 节）。
+15. 由 $$r_l = r_{l-1} + (k_l - 1)\prod_{i<l} s_i$$，依次是 3、7、15、31，所以是 31；stride 都是 1 时每层只加 2，是 $$2 \times 4 + 1 = 9$$（第 4.1.2 节）。
+16. $$m_1 = 0.1\,g$$，$$v_1 = 0.001\,g^2$$，$$m_1/\sqrt{v_1} = 0.1/\sqrt{0.001}\cdot\operatorname{sign}(g) \approx 3.16\operatorname{sign}(g)$$，第一步会走 $$3.16\eta$$ 那么远；修正后 $$\hat m_1 = g$$、$$\hat v_1 = g^2$$，更新量是 $$\operatorname{sign}(g)$$，步长正好是 $$\eta$$（第 3.2.1 节）。
+17. 由闭式 $$\partial\mathcal{L}/\partial x_i \propto m\,g_i - \sum_j g_j - \hat x_i\sum_j g_j\hat x_j$$，对 $$i$$ 求和得 $$m\sum g - m\sum g - \big(\sum_i \hat x_i\big)\sum_j g_j\hat x_j$$，而标准化后 $$\sum_i \hat x_i = 0$$，所以和为 0。直观上，前向减去了 batch 均值，所有输入同时加一个常数不改变输出，梯度在这个方向上的分量就是 0（第 4.3.1 节）。
+18. 沿时间展开后，$$\partial h_T/\partial h_1$$ 是 $$T - 1$$ 个 $$\operatorname{diag}(1 - h_t^2)\,W_{hh}$$ 的连乘，tanh 的导数不超过 1；$$W_{hh}$$ 的最大奇异值小于 1 时梯度随距离指数衰减，远处的输入几乎收不到梯度（第 4.5.2 节）。
 
 </details>
 
-## 17. 要点回顾
+## 8. 要点回顾
 
 - 本文的经典单元都给了 NumPy 实现：线性层、MLP、激活函数、softmax / log-softmax、交叉熵、BCE、手写反向传播与梯度检查、最小 autograd、梯度裁剪、初始化、SGD / AdamW、学习率调度、L2 正则、dropout、卷积（循环与 im2col）、池化、转置卷积、Embedding、RNN 和完整的训练循环，并都和 PyTorch 对照过。
 - PyTorch 的线性层权重形状是 `(d_out, d_in)`，计算 $$xW^\top + b$$；对任意前导维度都适用。
@@ -2090,6 +3075,7 @@ print("ok")
 - 初始化要保持各层激活值的方差；在已训练的网络上加新分支时，把分支的最后一层初始化为 0。
 - 训练前先做三件事：检查第 0 步损失是否 ≈ $$\ln V$$（太大就缩小输出层）；检查 tanh 激活是否饱和；检查各层 `log10(update/data)` 是否在 $$-3$$ 附近且各层一致。学习率先用指数增长的扫描定数量级。
 - bigram 计数表和“one-hot + 线性层 + softmax + 交叉熵”是同一个模型；交叉熵的 logits 梯度 $$p - y$$ 行和为 0；Embedding 查表就是 one-hot 乘矩阵。
+- 感受野逐层累加 $$(k_l - 1)$$ 乘以前面各层 stride 的乘积：stride 1 时线性增长，下采样后成倍增长。
 - 序列上的因果卷积只在左侧补零，膨胀卷积使感受野按 $$2^L$$ 增长；`BatchNorm1d` 的输入是 `(B, C, L)`。
 - AdamW 把 weight decay 从梯度里解耦出来；warmup + 余弦是最常用的学习率调度；扩散模型用 EMA 权重采样。
 - 转置卷积是卷积矩阵的转置，只恢复形状；kernel 不能被 stride 整除时会产生棋盘格，可改用 $$k = 4, s = 2$$ 或“插值 + 卷积”。

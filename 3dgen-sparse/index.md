@@ -178,7 +178,7 @@ $$
 它有两个用途：
 
 1. **缩短序列**：TRELLIS 的第二阶段生成模型先把 $$2^3$$ 的邻域打包成一个 token，序列长度大约变成四分之一，再进 Transformer（第 4.6 节）。
-2. **做无参数的捷径**：TRELLIS.2 的 VAE 在每次下采样时，除了卷积分支，还有一条“space-to-channel 再分组平均”的捷径（第 5.3 节），这是从图像自编码器（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)） DC-AE [[3]](#ref-3) 借来的。
+2. **做无参数的捷径**：TRELLIS.2 的 VAE 在每次下采样时，除了卷积分支，还有一条“space-to-channel 再分组平均”的捷径（第 5.3 节），这是从图像自编码器（见[神经网络基础第 4.4.1 节](/deep-learning/nn-basics/#441-autoencoder)） DC-AE [[3]](#ref-3) 借来的。
 
 第 8 节的实验验证了 space-to-channel 是无损的：圆环在 $$64^3$$ 下的 7664 个活跃体素打包成 1896 个 token，再拆回去，坐标和特征完全一致。
 
@@ -312,7 +312,7 @@ TRELLIS 在几何上也超过了专门做几何的 CLAY（vecset），外观上�
 2. 若干个 Transformer block，时间步用 adaLN 加门控调制，条件用交叉注意力；
 3. **稀疏卷积上采样**回原来的分辨率，和下采样之间有跳连。
 
-整体像一个“稀疏的 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)），中间是 Transformer”。条件编码器：图像用 DINOv2，文本用 CLIP（见[ViT 和 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）。
+整体像一个“稀疏的 U-Net（见[神经网络基础第 4.4.2 节](/deep-learning/nn-basics/#442-u-net)），中间是 Transformer”。条件编码器：图像用 DINOv2，文本用 CLIP（见[ViT 和 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）。
 
 两个阶段都用 rectified flow 训练（论文写作 $$x(t) = (1-t)x_0 + t\epsilon$$，和[Vecset 篇](/deep-learning/3dgen-vecset/#54-训练目标)的约定方向相反），时间步用 logit-normal 采样（附录）。推理用 50 步、CFG（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）强度 3，训练时以 0.1 的概率丢掉条件 [[1]](#ref-1)。论文的消融里，两个阶段把扩散换成 rectified flow 都有提升（第一阶段 FD$$_{\text{dinov2}}$$ 132.71 → 113.42，第二阶段 100.88 → 95.97，训练集上测）[[1]](#ref-1)。
 
@@ -383,7 +383,7 @@ O-Voxel 和 mesh 之间的转换又快又几乎无损，所以它既可以当训
 
 TRELLIS.2 的 VAE 叫 **SC-VAE**（sparse compression VAE），是一个全稀疏卷积的 U 形网络，没有 Transformer [[2]](#ref-2)。它要把 $$1024^3$$ 的 O-Voxel 压到 $$64^3$$ 的 latent，空间下采样 16 倍（4 次 2 倍下采样）。这么高的压缩倍数，靠普通的卷积编码器很难训好，SC-VAE 有三个设计。
 
-**稀疏残差（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)）自编码。** 这是从图像的 DC-AE [[3]](#ref-3) 借来的。下采样时，除了卷积分支，还有一条无参数的捷径：
+**稀疏残差（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-残差连接)）自编码。** 这是从图像的 DC-AE [[3]](#ref-3) 借来的。下采样时，除了卷积分支，还有一条无参数的捷径：
 
 <span id="eq-4"></span>
 
@@ -421,7 +421,7 @@ $$
 \mathcal L_1 = \lambda_v\lVert\hat v - v\rVert^2 + \lambda_\delta\,\mathrm{BCE}(\hat\delta, \delta) + \lambda_\rho\,\mathrm{BCE}(\hat\rho, \rho) + \lambda_{\text{mat}}\lVert\hat{\mathbf f}^{\text{mat}} - \mathbf f^{\text{mat}}\rVert_1 + \lambda_{\text{KL}}\mathcal L_{\text{KL}} \tag{6}
 $$
 
-对偶顶点用 MSE，边相交标志和剪枝掩码用二元交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)），材质用 L1。
+对偶顶点用 MSE，边相交标志和剪枝掩码用二元交叉熵（见[神经网络基础第 2.2.2 节](/deep-learning/nn-basics/#222-交叉熵与-one-hot)），材质用 L1。
 
 2. **高分辨率，加渲染损失**：在 $$\mathcal L_1$$ 之外，渲染掩码、深度、法线图，和真实的做 L1，法线再加 SSIM 和 LPIPS；材质也加感知损失。渲染时相机的近裁剪面设得很浅，可以“切开”表面，让网络也学到内部结构。
 
@@ -453,7 +453,7 @@ $$
 ### 5.7 数据和训练
 
 - **VAE**：TRELLIS-500K 中带 PBR 材质的子集（Objaverse-XL、ABO、HSSD），16 张 H100，batch 128 [[2]](#ref-2)。
-- **生成模型**：约 80 万个资产，加入了 TexVerse（一个带高质量 PBR 材质的数据集）；每个资产在 Blender 里用随机的视场角和光照渲染 16 个视角作为条件图像；32 张 H100，batch 256，AdamW（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)），学习率 1e-4 [[2]](#ref-2)。
+- **生成模型**：约 80 万个资产，加入了 TexVerse（一个带高质量 PBR 材质的数据集）；每个资产在 Blender 里用随机的视场角和光照渲染 16 个视角作为条件图像；32 张 H100，batch 256，AdamW（见[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)），学习率 1e-4 [[2]](#ref-2)。
 - 稀疏卷积用 Triton 自己实现，针对子流形卷积做了优化。
 
 ### 5.8 结果和局限

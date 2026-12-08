@@ -67,13 +67,13 @@ GAN（Generative Adversarial Network，生成对抗网络）[[1]](#ref-1) 用两
 
 ### 前置知识
 
-[第 1 节](#1-背景两人博弈)只需要知道生成模型想做什么、二分类器怎样用交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）训练；其余几项到推导和实现时才用到。
+[第 1 节](#1-背景两人博弈)只需要知道生成模型想做什么、二分类器怎样用交叉熵（见[神经网络基础第 2.2.2 节](/deep-learning/nn-basics/#222-交叉熵与-one-hot)）训练；其余几项到推导和实现时才用到。
 
 | 内容 | 用在哪里 | 详细讲解 |
 |---|---|---|
 | 生成模型要学什么、生成模型的分类（显式密度 vs 隐式） | [第 1 节](#1-背景两人博弈) | [生成模型概览第 3.3 节](/deep-learning/generative-models/#33-生成模型的分类) |
 | 交叉熵、KL 散度、JS 散度 | [第 3 节](#3-gan-原理和推导)的推导 | [数学基础第 7.1 节](/deep-learning/math-foundation/#71-熵和交叉熵)、[第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)、[第 7.3 节](/deep-learning/math-foundation/#73-js-散度) |
-| 卷积、转置卷积、BatchNorm | [第 4 节](#4-代码实现) DCGAN | [神经网络基础第 9 节](/deep-learning/nn-basics/#9-卷积神经网络)、[第 11 节](/deep-learning/nn-basics/#11-归一化) |
+| 卷积、转置卷积、BatchNorm | [第 4 节](#4-代码实现) DCGAN | [神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-卷积神经网络)、[第 4.3 节](/deep-learning/nn-basics/#43-归一化) |
 | VQ-VAE | [第 5.6 节](#56-vqgan) VQGAN | [VAE 与 VQ-VAE 第 7 节](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent) |
 
 ## 1. 背景：两人博弈
@@ -152,7 +152,7 @@ GAN 由生成器（Generator）和判别器（Discriminator）两个网络组成
 <figcaption>判别器的输入是来自数据集的真图和来自生成器的假图，输出真（1）或假（0）。图源：<a href="#ref-5">[5]</a>。</figcaption>
 </figure>
 
-**生成器**的输入是一个随机向量，输出一张图。它的结构和 AutoEncoder（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）中的 Decoder 几乎一样，区别在于训练方式：Decoder 靠重建 loss 训练，生成器则完全靠判别器给出的信号训练，它从来不直接看真实数据。VAE 的 Decoder 也是这样一个网络，它和 Encoder 一起用“重建 + KL”的 loss 训练（见 [VAE 篇](/deep-learning/generative-models-1-vae/)），每个训练样本都有一张原图可以逐像素对照；GAN 的生成器没有原图可对照，只能从判别器那里知道自己造的图“像不像真的”。
+**生成器**的输入是一个随机向量，输出一张图。它的结构和 AutoEncoder（见[神经网络基础第 4.4.1 节](/deep-learning/nn-basics/#441-autoencoder)）中的 Decoder 几乎一样，区别在于训练方式：Decoder 靠重建 loss 训练，生成器则完全靠判别器给出的信号训练，它从来不直接看真实数据。VAE 的 Decoder 也是这样一个网络，它和 Encoder 一起用“重建 + KL”的 loss 训练（见 [VAE 篇](/deep-learning/generative-models-1-vae/)），每个训练样本都有一张原图可以逐像素对照；GAN 的生成器没有原图可对照，只能从判别器那里知道自己造的图“像不像真的”。
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/gan-generator-noise-to-image.png" alt="生成器把随机向量映射成一张假图">
@@ -223,7 +223,7 @@ GAN 由生成器（Generator）和判别器（Discriminator）两个网络组成
 
 [第 1 节](#1-背景两人博弈)用博弈的语言介绍了 GAN，本节把它写成一个目标函数。具体来说：从随机噪声 $$z$$ 出发，生成器生成假数据 $$G(z)$$；判别器是一个二分类器，要把 $$G(z)$$ 分类为假（0），把真实数据 $$x$$ 分类为真（1）。
 
-判别器的训练目标就是普通的二分类交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）。对真实样本（标签 1），交叉熵是 $$-\log D(x)$$；对生成样本（标签 0），交叉熵是 $$-\log(1 - D(G(z)))$$。判别器要最小化交叉熵，等价于最大化
+判别器的训练目标就是普通的二分类交叉熵（见[神经网络基础第 2.2.2 节](/deep-learning/nn-basics/#222-交叉熵与-one-hot)）。对真实样本（标签 1），交叉熵是 $$-\log D(x)$$；对生成样本（标签 0），交叉熵是 $$-\log(1 - D(G(z)))$$。判别器要最小化交叉熵，等价于最大化
 
 <span id="eq-gan-1"></span>
 
@@ -533,8 +533,8 @@ for mu in (-2.0, 0.0, 1.0, 2.0):                         # 生成器输出的分
 
 DCGAN [[6]](#ref-6) 总结了稳定训练卷积 GAN 的架构准则：
 
-1. 不用池化层：判别器用步长卷积下采样，生成器用转置卷积（见[神经网络基础第 9.3 节](/deep-learning/nn-basics/#93-转置卷积)）上采样；
-2. 生成器和判别器都使用 BatchNorm（但生成器的输出层和判别器的输入层不用，见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）；
+1. 不用池化层：判别器用步长卷积下采样，生成器用转置卷积（见[神经网络基础第 4.1.3 节](/deep-learning/nn-basics/#413-转置卷积)）上采样；
+2. 生成器和判别器都使用 BatchNorm（但生成器的输出层和判别器的输入层不用，见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）；
 3. 深层网络去掉全连接隐层；
 4. 生成器除输出层外都用 ReLU，输出层用 Tanh（所以数据要归一化到 $$[-1, 1]$$）；
 5. 判别器全部使用 LeakyReLU。
@@ -664,7 +664,7 @@ optimizer_D.step()
 代码注意：
 
 - 用 BCELoss 计算判别器的输出和对应标签之间的 loss：生成样本的标签是 0，真实图像的标签是 1。
-- **计算判别器在生成样本上的 loss（`fake_loss`）时，要用 `gen_imgs.detach()`。** `gen_imgs` 是生成器的输出，梯度可以一路回传到生成器。训练判别器时生成器应当固定，所以要切断这条路径。`real_imgs` 不需要 `detach()`，因为它和生成器无关。这个细节很关键：如果不 detach，`d_loss.backward()` 会把梯度也算到生成器的参数上（方向是让生成器“更容易被识破”），虽然这里 `optimizer_D.step()` 不会更新生成器，但这些梯度会留在生成器参数的 `.grad` 里，并且多做了一次没用的反向传播（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）。
+- **计算判别器在生成样本上的 loss（`fake_loss`）时，要用 `gen_imgs.detach()`。** `gen_imgs` 是生成器的输出，梯度可以一路回传到生成器。训练判别器时生成器应当固定，所以要切断这条路径。`real_imgs` 不需要 `detach()`，因为它和生成器无关。这个细节很关键：如果不 detach，`d_loss.backward()` 会把梯度也算到生成器的参数上（方向是让生成器“更容易被识破”），虽然这里 `optimizer_D.step()` 不会更新生成器，但这些梯度会留在生成器参数的 `.grad` 里，并且多做了一次没用的反向传播（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)）。
 - 反过来，训练生成器时**不能** detach：`g_loss` 的梯度要经过判别器传回生成器。这一步也会在判别器的参数上留下梯度，所以下一次训练判别器前必须 `optimizer_D.zero_grad()`。
 - 判别器的最终 loss `d_loss` 是 `real_loss` 和 `fake_loss` 之和的一半。除以 2 只是让数值和生成器的 loss 处于同一量级，不影响最优解。
 - 这份代码先训练生成器、再训练判别器，和 [3.7 节](#37-总结gan-的训练算法)的算法顺序相反。两种顺序都可以，因为是交替进行的。
@@ -863,7 +863,7 @@ class CondDiscriminator(nn.Module):
 # logit_fake = D(G(z, y_fake).detach(), y_fake)
 ```
 
-后来更常用的是投影判别器（projection discriminator）：判别器最后的输出加上 $$\langle \text{embed}(y), \phi(x) \rangle$$，其中 $$\phi(x)$$ 是判别器倒数第二层的特征。生成器则常用条件 BatchNorm（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-条件归一化)），让 BN 的缩放和偏移由 $$y$$ 决定。
+后来更常用的是投影判别器（projection discriminator）：判别器最后的输出加上 $$\langle \text{embed}(y), \phi(x) \rangle$$，其中 $$\phi(x)$$ 是判别器倒数第二层的特征。生成器则常用条件 BatchNorm（见[神经网络基础第 4.3.2 节](/deep-learning/nn-basics/#432-条件归一化)），让 BN 的缩放和偏移由 $$y$$ 决定。
 
 ### 5.2 WGAN 和 WGAN-GP
 
@@ -968,7 +968,7 @@ def wgan_g_loss(D, x_fake):
 > **易错点**
 >
 > 1. **`create_graph=True`。** 梯度惩罚本身要对 critic 的参数求导，是“梯度的梯度”，必须保留计算图。
-> 2. **critic 里不要用 BatchNorm。** 梯度惩罚是对**每个样本**单独施加的，BatchNorm 让一个样本的输出依赖于同一 batch 的其他样本，破坏了这个前提。论文建议改用 LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）或不用归一化。
+> 2. **critic 里不要用 BatchNorm。** 梯度惩罚是对**每个样本**单独施加的，BatchNorm 让一个样本的输出依赖于同一 batch 的其他样本，破坏了这个前提。论文建议改用 LayerNorm（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）或不用归一化。
 > 3. **critic 最后不加 sigmoid，loss 里没有 log。**
 > 4. **`x_fake` 要 detach。** 训练 critic 时生成样本来自 `G(z).detach()`；插值点 `x_hat` 自己需要梯度（`requires_grad_(True)`）。
 > 5. **Adam 的 $$\beta_1$$ 取 0 到 0.5，并且 critic 多更新几步。** 动量太大在这种博弈中容易振荡。
@@ -1007,7 +1007,7 @@ def hinge_g_loss(logit_fake):
 
 ### 5.4 图像翻译：Pix2Pix、PatchGAN 和 CycleGAN
 
-**Pix2Pix** [[15]](#ref-15) 是条件 GAN 在“图像到图像”任务上的应用：输入一张图 $$y$$（例如边缘图、语义分割图、黑白照片），输出对应的另一张图 $$x$$（照片、彩色照片）。生成器是 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)），loss 是条件 GAN loss 加上 L1 重建：
+**Pix2Pix** [[15]](#ref-15) 是条件 GAN 在“图像到图像”任务上的应用：输入一张图 $$y$$（例如边缘图、语义分割图、黑白照片），输出对应的另一张图 $$x$$（照片、彩色照片）。生成器是 U-Net（见[神经网络基础第 4.4.2 节](/deep-learning/nn-basics/#442-u-net)），loss 是条件 GAN loss 加上 L1 重建：
 
 <span id="eq-gan-11"></span>
 
@@ -1034,7 +1034,7 @@ $$
 StyleGAN [[16]](#ref-16) 是生成高分辨率人脸等图像的代表性工作，主要改动在生成器的结构：
 
 1. **映射网络（mapping network）。** 一个 8 层 MLP 把 $$z \in \mathcal{Z}$$ 映射成中间向量 $$w \in \mathcal{W}$$。$$z$$ 必须服从固定的高斯分布，而 $$w$$ 的分布可以是任意形状，因此更容易“解耦”，即 $$w$$ 的不同方向对应不同的属性；
-2. **风格注入。** 生成器从一个**学到的常数张量**出发（而不是从 $$z$$ 出发），在每个分辨率上用 $$w$$ 经过仿射变换得到的“风格”去调制特征。第一版用 AdaIN（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-条件归一化)）：$$\operatorname{AdaIN}(h, w) = \gamma(w)\frac{h - \operatorname{mean}(h)}{\operatorname{std}(h)} + \beta(w)$$，即先把每个通道归一化，再用 $$w$$ 决定的缩放和偏移；StyleGAN2 改成直接调制卷积权重；
+2. **风格注入。** 生成器从一个**学到的常数张量**出发（而不是从 $$z$$ 出发），在每个分辨率上用 $$w$$ 经过仿射变换得到的“风格”去调制特征。第一版用 AdaIN（见[神经网络基础第 4.3.2 节](/deep-learning/nn-basics/#432-条件归一化)）：$$\operatorname{AdaIN}(h, w) = \gamma(w)\frac{h - \operatorname{mean}(h)}{\operatorname{std}(h)} + \beta(w)$$，即先把每个通道归一化，再用 $$w$$ 决定的缩放和偏移；StyleGAN2 改成直接调制卷积权重；
 3. **噪声输入。** 每一层加入逐像素的随机噪声，负责头发丝、毛孔这类随机细节；
 4. **风格混合和截断技巧。** 低分辨率层用一个 $$w$$、高分辨率层用另一个 $$w$$，可以分别控制姿态脸型和颜色细节；生成时把 $$w$$ 向平均值 $$\bar w$$ 拉近（$$w' = \bar w + \psi(w - \bar w)$$，$$\psi < 1$$），用多样性换质量。
 

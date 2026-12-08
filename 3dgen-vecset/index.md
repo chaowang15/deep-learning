@@ -60,7 +60,7 @@ description: "Post 3 of the 3D generation series: the vecset branch of native 3D
 
 ### 前置知识
 
-- **VAE 和 KL 正则**：编码器输出均值和方差、重参数化采样、KL 项把 latent 拉向标准正态，见 [VAE 篇](/deep-learning/generative-models-1-vae/)；LDM 里“KL-reg 的自编码器（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）”见[LDM 篇第 5.2 节](/deep-learning/latent-diffusion/#52-两种正则kl-reg-和-vq-reg)。vecset VAE 用的是同一套。
+- **VAE 和 KL 正则**：编码器输出均值和方差、重参数化采样、KL 项把 latent 拉向标准正态，见 [VAE 篇](/deep-learning/generative-models-1-vae/)；LDM 里“KL-reg 的自编码器（见[神经网络基础第 4.4.1 节](/deep-learning/nn-basics/#441-autoencoder)）”见[LDM 篇第 5.2 节](/deep-learning/latent-diffusion/#52-两种正则kl-reg-和-vq-reg)。vecset VAE 用的是同一套。
 - **注意力**：自注意力、交叉注意力和多头注意力见 [Transformer 篇](/deep-learning/transformer-study/)；本文第 3 节会从插值的角度重新推一遍交叉注意力。
 - **DiT 和 Flow Matching**：latent 上的生成模型是 DiT（见 [DiT 篇](/deep-learning/dit/)），训练目标多数是 rectified flow（见[Flow Matching 篇第 5 节](/deep-learning/flow-matching/#5-rectified-flow直线路径与-reflow)），logit-normal 时间采样和分辨率偏移见[Flow Matching 篇第 9 节](/deep-learning/flow-matching/#9-sd3-和-flux-里的-flow-matching)。
 - **从场到 mesh**：SDF、TSDF、occupancy 的区别，封闭化，表面点和查询点的采样，Marching Cubes，见[从场到 mesh 篇](/deep-learning/3dgen-mesh/)第 3、4、5 节。
@@ -224,7 +224,7 @@ $$
 \frac{\varphi(x, x_i)}{\sum_j \varphi(x, x_j)} = \mathrm{softmax}_i\Big(\frac{x^\top x_i}{\sigma^2} - \frac{\lVert x_i\rVert^2}{2\sigma^2}\Big) = \mathrm{softmax}_i\big(\tilde q(x)^\top \tilde k_i\big) \tag{5}
 $$
 
-其中 $$\tilde q(x) = (x,\ 1)$$，$$\tilde k_i = \big(x_i / \sigma^2,\ -\lVert x_i\rVert^2 / (2\sigma^2)\big)$$。也就是说，只要查询是坐标加一个常数 1，键是锚点坐标的一个简单函数，softmax（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）注意力就**完全等于**高斯核回归。在式 (3) 里，$$k(\mathbf f_i)$$ 是特征的线性映射，只要编码器把 $$x_i / \sigma^2$$ 和 $$-\lVert x_i\rVert^2/(2\sigma^2)$$ 存在 $$\mathbf f_i$$ 的某几个通道里，交叉注意力就能还原 3DILG。
+其中 $$\tilde q(x) = (x,\ 1)$$，$$\tilde k_i = \big(x_i / \sigma^2,\ -\lVert x_i\rVert^2 / (2\sigma^2)\big)$$。也就是说，只要查询是坐标加一个常数 1，键是锚点坐标的一个简单函数，softmax（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）注意力就**完全等于**高斯核回归。在式 (3) 里，$$k(\mathbf f_i)$$ 是特征的线性映射，只要编码器把 $$x_i / \sigma^2$$ 和 $$-\lVert x_i\rVert^2/(2\sigma^2)$$ 存在 $$\mathbf f_i$$ 的某几个通道里，交叉注意力就能还原 3DILG。
 
 反过来，交叉注意力能表示的东西比高斯核多得多：
 
@@ -425,7 +425,7 @@ Hunyuan3D 2.0 把第 2 段叫作 point perceiver：查询来自一个 $$H \times
 
 解码器输出什么场，决定了用什么损失、用什么阈值取 mesh。三种场的定义见[从场到 mesh 篇第 3 节](/deep-learning/3dgen-mesh/#3-三维形状的几种表示)，这里只看它们在 vecset VAE 里的用法。
 
-**Occupancy**（3DShape2VecSet、CLAY）。输出一个 logit，用二元交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）监督：
+**Occupancy**（3DShape2VecSet、CLAY）。输出一个 logit，用二元交叉熵（见[神经网络基础第 2.2.2 节](/deep-learning/nn-basics/#222-交叉熵与-one-hot)）监督：
 
 <span id="eq-11"></span>
 
@@ -549,7 +549,7 @@ VAE 训好之后，把训练集里每个形状都编码成 $$\mathbf z \in \math
 
 **(a) 自注意力加交叉注意力。** 每个 block 先对 latent token 做自注意力，再对图像特征做交叉注意力，最后是 MLP；时间步通过 adaLN 调制（见[DiT 篇第 5.3 节](/deep-learning/dit/#53-adaln让条件控制每一层的归一化)）。这是最直接的做法，和 Stable Diffusion（见[SD 篇第 1.2 节](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）的文本条件注入方式一样。3DShape2VecSet 的去噪网络就是这样，每层一个自注意力、一个交叉注意力 [[1]](#ref-1)；CLAY 的 DiT 也是“纯 Transformer 加交叉注意力”，文本条件来自 CLIP-ViT-L/14 [[2]](#ref-2)。
 
-**(b) 加上 U-ViT 式的长跳连。** U-ViT 是一个用 Transformer 做扩散的早期结构，特点是在 Transformer 的浅层和深层之间加长跳连。TripoSG 在 (a) 的基础上加了长跳连 [[6]](#ref-6)：一共 $$2N + 1$$ 个 block（$$N = 10$$，共 21 个），前 $$N$$ 个是“编码器”，中间 1 个，后 $$N$$ 个是“解码器”；编码器第 $$i$$ 个 block 的输出直接连到解码器的对应 block，和 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)）的跳连一样，只是没有上下采样。跳连的作用是让浅层的细节信息直接到达输出端，梯度也更容易回传。TripoSG 的时间步嵌入不走 adaLN，而是作为一个额外的 token 拼到 latent 序列前面，序列长度变成 $$M + 1$$。每个 block 有两个交叉注意力，分别看 DINOv2 的局部特征和 CLIP 的全局特征。Hunyuan3D 2.1 的形状模型也改成了这种结构：21 层，跳连用通道拼接实现，图像走交叉注意力 [[5]](#ref-5)。
+**(b) 加上 U-ViT 式的长跳连。** U-ViT 是一个用 Transformer 做扩散的早期结构，特点是在 Transformer 的浅层和深层之间加长跳连。TripoSG 在 (a) 的基础上加了长跳连 [[6]](#ref-6)：一共 $$2N + 1$$ 个 block（$$N = 10$$，共 21 个），前 $$N$$ 个是“编码器”，中间 1 个，后 $$N$$ 个是“解码器”；编码器第 $$i$$ 个 block 的输出直接连到解码器的对应 block，和 U-Net（见[神经网络基础第 4.4.2 节](/deep-learning/nn-basics/#442-u-net)）的跳连一样，只是没有上下采样。跳连的作用是让浅层的细节信息直接到达输出端，梯度也更容易回传。TripoSG 的时间步嵌入不走 adaLN，而是作为一个额外的 token 拼到 latent 序列前面，序列长度变成 $$M + 1$$。每个 block 有两个交叉注意力，分别看 DINOv2 的局部特征和 CLIP 的全局特征。Hunyuan3D 2.1 的形状模型也改成了这种结构：21 层，跳连用通道拼接实现，图像走交叉注意力 [[5]](#ref-5)。
 
 **(c) MMDiT 的双流和单流。** Hunyuan3D 2.0、Step1X-3D 和 Seed3D 都仿照图像模型 FLUX，用 MMDiT 的结构 [[4]](#ref-4) [[7]](#ref-7) [[8]](#ref-8)。它不用交叉注意力，而是把形状 token 和图像 token 放进同一个注意力里。这一结构本系列之前没有讲过，下一节单独展开。
 
@@ -896,7 +896,7 @@ VoxSet 保留了 vecset 的好处（每个 token 是一个自由的向量，编�
 | 解码器 | 3 层自注意力，然后查询点对 latent 做一次交叉注意力，MLP 输出 TSDF | 第 4.5 节 |
 | 损失 | TSDF 的 L1 + KL | 第 4.6 节 |
 
-训练 2000 步，批大小 32，每步从每个形状的 1024 个查询点里随机取 512 个；AdamW（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)），学习率 $$5 \times 10^{-4}$$，one-cycle 调度。所有设置的参数量都约为 102 万（可学习查询多 2048 个参数，$$C_0 = 32$$ 多约 9000 个），所以差别只来自 latent 的形状。
+训练 2000 步，批大小 32，每步从每个形状的 1024 个查询点里随机取 512 个；AdamW（见[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)），学习率 $$5 \times 10^{-4}$$，one-cycle 调度。所有设置的参数量都约为 102 万（可学习查询多 2048 个参数，$$C_0 = 32$$ 多约 9000 个），所以差别只来自 latent 的形状。
 
 **评价。** 在测试形状上用 $$96 \times 96$$ 的网格解码（编码时取均值，不采样）：
 

@@ -262,7 +262,7 @@ def sort_mesh(V, F):
 
 ### 3.2 训练和条件
 
-模型是一个标准的 decoder-only（见[LLM 基础第 5.1 节](/deep-learning/llm-basics/#51-从编码器-解码器到只有解码器)） Transformer（和 GPT 相同的结构），训练目标就是下一个 token 的交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）：
+模型是一个标准的 decoder-only（见[LLM 基础第 5.1 节](/deep-learning/llm-basics/#51-从编码器-解码器到只有解码器)） Transformer（和 GPT 相同的结构），训练目标就是下一个 token 的交叉熵（见[神经网络基础第 2.2.2 节](/deep-learning/nn-basics/#222-交叉熵与-one-hot)）：
 
 <span id="eq-4"></span>
 
@@ -543,7 +543,7 @@ UV 展开的基础（Jacobian、LSCM、接缝、图块、打包、烘焙）见 [
 
 ### 6.3 ARMO
 
-ARMO [[4]](#ref-4) 的特点是用一个“自回归自编码器（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）”把骨架压成固定大小的 latent，再用扩散模型从点云生成这个 latent。
+ARMO [[4]](#ref-4) 的特点是用一个“自回归自编码器（见[神经网络基础第 4.4.1 节](/deep-learning/nn-basics/#441-autoencoder)）”把骨架压成固定大小的 latent，再用扩散模型从点云生成这个 latent。
 
 **骨架的写法。** 关节坐标归一化到 $$[-1, 1]$$。每个关节写成 6 个 token：自己的 $$x, y, z$$ 和父关节的 $$x, y, z$$（根关节只有 3 个）。$$k$$ 个关节约 $$6k$$ 个 token。这种写法的好处是每条骨头（关节和父关节的连线）在序列里是一个完整的单元，解码时不需要再推断父子关系：把每 6 个 token 拆成两个点，用最近邻把父关节的坐标匹配到已有的关节上，就得到一棵树。
 

@@ -71,7 +71,7 @@ description: "How generative models are evaluated: Inception Score, FID, KID, im
 
 - **期望、协方差和高斯分布**：见[数学基础第 4 节](/deep-learning/math-foundation/#4-期望方差与协方差)和[第 5 节](/deep-learning/math-foundation/#5-高斯分布)。
 - **KL 散度**：见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)。
-- **softmax 和分类器**：见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)。
+- **softmax 和分类器**：见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)。
 - **Wasserstein 距离**：把一个分布“搬”成另一个分布的最小代价，见 [GAN 篇第 5.2 节](/deep-learning/generative-models-2-gan/#52-wgan-和-wgan-gp)。
 - **CLIP**：把图像和文本映射到同一个向量空间的双编码器，见 [ViT 与 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)。
 

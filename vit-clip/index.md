@@ -64,10 +64,10 @@ ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer�
 
 ### 前置知识
 
-- **Transformer encoder**：self-attention、多头注意力、LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）、残差（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)）和前馈网络。见 [Transformer](/deep-learning/transformer-study/)。ViT 只用 encoder；CLIP 的文本编码器也是 encoder 结构，但加了 causal mask（每个 token 只看自己和前面的 token，见[LLM 基础第 5.2 节](/deep-learning/llm-basics/#52-因果掩码)）。
+- **Transformer encoder**：self-attention、多头注意力、LayerNorm（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）、残差（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-残差连接)）和前馈网络。见 [Transformer](/deep-learning/transformer-study/)。ViT 只用 encoder；CLIP 的文本编码器也是 encoder 结构，但加了 causal mask（每个 token 只看自己和前面的 token，见[LLM 基础第 5.2 节](/deep-learning/llm-basics/#52-因果掩码)）。
 - **Patchify**：把 $$p \times p$$ 的小块展平再线性映射成一个 token，等价于核大小和步长都为 $$p$$ 的卷积。见 [DiT 第 4.1 节](/deep-learning/dit/#41-patchify)。
 - **CLIP 在生成模型里的位置**：SD 1.x 用 CLIP ViT-L/14 的文本编码器把 prompt 变成 $$77 \times 768$$ 的向量，见 [Stable Diffusion 拆解第 3 节](/deep-learning/stable-diffusion/#3-文本编码tokenizer--clip)；IP-Adapter 用 CLIP 图像编码器提取参考图特征，见 [IP-Adapter 第 4 节](/deep-learning/ip-adapter/#4-结构和公式)。本文讲这两个编码器是怎样训练出来的、为什么它们的向量“懂画面”。
-- **交叉熵**（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)、[数学基础第 7.1 节](/deep-learning/math-foundation/#71-熵和交叉熵)）**和 softmax**（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）：CLIP 的损失就是把相似度矩阵的每一行（和每一列）当作一个分类问题做交叉熵。
+- **交叉熵**（见[神经网络基础第 2.2.2 节](/deep-learning/nn-basics/#222-交叉熵与-one-hot)、[数学基础第 7.1 节](/deep-learning/math-foundation/#71-熵和交叉熵)）**和 softmax**（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）：CLIP 的损失就是把相似度矩阵的每一行（和每一列）当作一个分类问题做交叉熵。
 - **点积与余弦相似度**（见[数学基础第 12.1 节](/deep-learning/math-foundation/#121-形状点积与余弦相似度)）：将向量做 $$L_2$$ 归一化后再求点积，等价于余弦相似度，取值落在 $$[-1, 1]$$；CLIP 用它度量图文相似度，[第 5.2 节](#52-位置编码学到了什么)也用它分析位置编码学到的空间结构。
 
 ## 1. 背景
@@ -144,7 +144,7 @@ ViT 里几乎没有这些先验：只有切 patch 时用到了二维结构，位
 
 这带来了 ViT 论文最重要的实验结论 [[1]](#ref-1)：
 
-- **只在 ImageNet-1k（128 万张）上预训练**：ViT 不如同等规模的 ResNet（BiT），而且更大的 ViT-L 反而不如 ViT-B，说明数据不够时大模型会过拟合（见[神经网络基础第 8.1 节](/deep-learning/nn-basics/#81-欠拟合过拟合与泛化)）。
+- **只在 ImageNet-1k（128 万张）上预训练**：ViT 不如同等规模的 ResNet（BiT），而且更大的 ViT-L 反而不如 ViT-B，说明数据不够时大模型会过拟合（见[神经网络基础第 3.3.1 节](/deep-learning/nn-basics/#331-欠拟合过拟合与泛化)）。
 - **在 ImageNet-21k（1400 万张）上预训练**：两者相当。
 - **在 JFT-300M（3 亿张）上预训练**：ViT 超过 ResNet。ViT-H/14 在 ImageNet 上达到 88.55% 的 top-1，高于当时最好的 BiT-L（87.54%），而预训练计算量约为后者的四分之一（2.5k 对 9.9k TPUv3 核·天）。
 
@@ -154,7 +154,7 @@ ViT 里几乎没有这些先验：只有切 patch 时用到了二维结构，位
 
 ViT 的结论一度被理解为“ViT 必须用 3 亿张图预训练”。后续工作说明，问题主要出在训练方法上：
 
-- **DeiT** [[4]](#ref-4)：只用 ImageNet-1k，加上强数据增强（RandAugment、Mixup、CutMix、随机擦除）、更强的正则化（stochastic depth：训练时随机跳过整个残差分支，见[神经网络基础第 8.2 节](/deep-learning/nn-basics/#82-正则化l2-与-l1)）和更长的训练，ViT-B 达到 81.8%；再加上从 CNN 教师蒸馏，达到 83.4%，和同等规模的 CNN 相当。
+- **DeiT** [[4]](#ref-4)：只用 ImageNet-1k，加上强数据增强（RandAugment、Mixup、CutMix、随机擦除）、更强的正则化（stochastic depth：训练时随机跳过整个残差分支，见[神经网络基础第 3.3.2 节](/deep-learning/nn-basics/#332-正则化l2-与-l1)）和更长的训练，ViT-B 达到 81.8%；再加上从 CNN 教师蒸馏，达到 83.4%，和同等规模的 CNN 相当。
 - **分层 ViT**：Swin Transformer 等把局部窗口注意力和逐级下采样加回来，相当于重新引入一部分卷积的先验，更适合检测、分割这类需要多尺度特征的任务。
 - **自监督预训练**：MAE（遮住 75% 的 patch 让模型重建）、DINO / DINOv2（学生网络去匹配参数滑动平均得到的教师网络）让 ViT 不需要标注就能从大量图像中学到好的特征，见[第 6 节](#6-自监督视觉表征mae-与-dino)。
 
@@ -317,7 +317,7 @@ $$
 
 ### 3.2 Patch embedding
 
-“展平 $$p \times p \times C$$ 的块再乘矩阵 $$\mathbf{E}$$”和“核大小、步长都为 $$p$$ 的卷积”（卷积层定义见[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-卷积层)）是同一个运算：卷积核在每个不重叠的块上做一次点积，输出通道数就是 $$D$$。所有实现（包括 torchvision 和 OpenAI CLIP）都用卷积来写，因为它不需要手动 reshape。
+“展平 $$p \times p \times C$$ 的块再乘矩阵 $$\mathbf{E}$$”和“核大小、步长都为 $$p$$ 的卷积”（卷积层定义见[神经网络基础第 4.1.1 节](/deep-learning/nn-basics/#411-卷积层)）是同一个运算：卷积核在每个不重叠的块上做一次点积，输出通道数就是 $$D$$。所有实现（包括 torchvision 和 OpenAI CLIP）都用卷积来写，因为它不需要手动 reshape。
 
 ```python
 patch_embed = nn.Conv2d(in_ch, dim, kernel_size=patch, stride=patch)
@@ -380,9 +380,9 @@ def interpolate_pos(pos, new_grid):            # pos: (1, 1+g*g, D)
 
 ### 3.5 Transformer block
 
-ViT 的 block 是 **Pre-LN** 结构：LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）放在注意力和 MLP 之前，残差直接从输入连到输出。原始 Transformer（[Transformer 第 3.6 节](/deep-learning/transformer-study/#36-encoder-中注意力之后的操作)）是 Post-LN，LayerNorm 在残差相加之后。Pre-LN 的残差路径上没有归一化，梯度可以直接传到浅层，深层模型更容易训练，不需要很长的学习率 warmup（见[神经网络基础第 7.2 节](/deep-learning/nn-basics/#72-学习率调度)）。之后的 GPT-2、CLIP、DiT 都用 Pre-LN。
+ViT 的 block 是 **Pre-LN** 结构：LayerNorm（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）放在注意力和 MLP 之前，残差直接从输入连到输出。原始 Transformer（[Transformer 第 3.6 节](/deep-learning/transformer-study/#36-encoder-中注意力之后的操作)）是 Post-LN，LayerNorm 在残差相加之后。Pre-LN 的残差路径上没有归一化，梯度可以直接传到浅层，深层模型更容易训练，不需要很长的学习率 warmup（见[神经网络基础第 3.2.2 节](/deep-learning/nn-basics/#322-学习率调度)）。之后的 GPT-2、CLIP、DiT 都用 Pre-LN。
 
-MLP 是两层线性层，中间维度为 $$4D$$，激活函数为 GELU（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)）。注意力是标准的多头缩放点积注意力（见[Transformer 第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)与[第 3.5 节](/deep-learning/transformer-study/#35-多头注意力)）：
+MLP 是两层线性层，中间维度为 $$4D$$，激活函数为 GELU（见[神经网络基础第 2.1.3 节](/deep-learning/nn-basics/#213-常用激活函数)）。注意力是标准的多头缩放点积注意力（见[Transformer 第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)与[第 3.5 节](/deep-learning/transformer-study/#35-多头注意力)）：
 
 <span id="eq-2"></span>
 
@@ -644,7 +644,7 @@ $$
 \ell_{ij} = s \cdot \mathbf{u}_i^\top \mathbf{v}_j, \qquad s = 1/\tau \tag{3}
 $$
 
-损失把每一行和每一列各当作一个 $$B$$ 分类问题做交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）[[2]](#ref-2)：
+损失把每一行和每一列各当作一个 $$B$$ 分类问题做交叉熵（见[神经网络基础第 2.2.2 节](/deep-learning/nn-basics/#222-交叉熵与-one-hot)）[[2]](#ref-2)：
 
 <span id="eq-4"></span>
 
@@ -797,7 +797,7 @@ CLIP 论文发现提示的写法影响很大 [[2]](#ref-2)：
 
 - **CNN**：两个 $$3 \times 3$$ 卷积层（32、64 通道，各接 2 倍池化）加两层全连接，42 万参数，每张图约 400 万次乘加。
 - **ViT**：$$p = 4$$（$$7 \times 7 = 49$$ 个 patch token 加 [CLS]），$$D = 64$$，$$L = 6$$，4 个头，31 万参数，每张图约 1500 万次乘加。
-- **训练**：从 6 万张训练图中随机取 1k、6k、60k 张，两个模型都训练 2000 步，batch 128，AdamW（学习率 $$10^{-3}$$，权重衰减 0.05，100 步 warmup 后余弦衰减，见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)），数据增强为随机平移 2 像素和水平翻转。在完整的 1 万张测试集上评估。
+- **训练**：从 6 万张训练图中随机取 1k、6k、60k 张，两个模型都训练 2000 步，batch 128，AdamW（学习率 $$10^{-3}$$，权重衰减 0.05，100 步 warmup 后余弦衰减，见[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)），数据增强为随机平移 2 像素和水平翻转。在完整的 1 万张测试集上评估。
 
 ![数据量和准确率](/deep-learning/assets/vit-clip/data_size.png)
 
@@ -1057,7 +1057,7 @@ $$
 
 其中 $$P_s, P_t \in \mathbb{R}^K$$ 是学生和教师在 $$K$$ 个伪类别上的分布；$$\tau_s = 0.1$$ 是学生的温度；$$\tau_t$$ 是教师的温度，前 30 个 epoch 从 0.04 线性升到 0.07，始终比 $$\tau_s$$ 小；$$\mathbf{c} \in \mathbb{R}^K$$ 是**中心**，下面会讲。温度的作用和 CLIP 的 $$\tau$$（[第 4.4 节](#44-对称对比损失和可学习温度)）一样：$$\tau$$ 越小，分布越尖。
 
-损失是教师分布和学生分布的交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)），对所有“教师看全局视图 $$x$$、学生看另一个视图 $$x'$$”的组合求平均 [[8]](#ref-8)：
+损失是教师分布和学生分布的交叉熵（见[神经网络基础第 2.2.2 节](/deep-learning/nn-basics/#222-交叉熵与-one-hot)），对所有“教师看全局视图 $$x$$、学生看另一个视图 $$x'$$”的组合求平均 [[8]](#ref-8)：
 
 <span id="eq-7"></span>
 
@@ -1069,7 +1069,7 @@ $$
 
 #### 6.3.2 教师是学生的滑动平均
 
-教师没有自己的损失，它的参数是学生参数的**指数滑动平均**（EMA，见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-ema参数的滑动平均)），中心 $$\mathbf{c}$$ 也是教师输出的滑动平均：
+教师没有自己的损失，它的参数是学生参数的**指数滑动平均**（EMA，见[神经网络基础第 3.2.3 节](/deep-learning/nn-basics/#323-ema参数的滑动平均)），中心 $$\mathbf{c}$$ 也是教师输出的滑动平均：
 
 <span id="eq-8"></span>
 
