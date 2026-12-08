@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:51:00 -0800
-updated: 2026-12-08 09:55:00 -0800
+updated: 2026-12-08 10:15:00 -0800
 tags: [VAE, GAN, Diffusion]
 keywords: >-
   generative models, density estimation, maximum likelihood, KL divergence, taxonomy of generative models, explicit density, implicit density, autoregressive model, FVBN, PixelRNN, PixelCNN, masked convolution, blind spot, normalizing flow, AutoEncoder, reconstruction loss, binary cross-entropy, PCA, VAE, GAN, diffusion.
@@ -49,8 +49,8 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 |---|---|---|
 | [1](#1-背景) | 背景：生成模型要学什么、高维下难在哪里、后面各类方法各自在解决什么问题 | 对比分类与生成；既要能训练，又要能采样 |
 | [2](#2-符号约定) | 符号约定 | |
-| [3](#3-生成模型基础训练目标与分类) | 生成模型基础：一张图片的概率是什么（2×2 彩色图的例子）、最大似然与前向 KL 散度的等价推导、两像素数值示例，以及四大类方法分类对比 | 最大似然等价于最小化 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$；各类在似然与采样速度间取舍 |
-| [4](#4-自回归模型pixelrnn-与-pixelcnn) | 自回归模型：链式法则、PixelRNN、PixelCNN 的 masked convolution、代码和实验 | 似然精确；训练并行，生成串行 |
+| [3](#3-生成模型基础训练目标与分类) | 生成模型基础：一张图片的概率是什么（2×2 彩色图的例子）、最大似然与前向 KL 散度的等价推导和数值示例，以及四大类方法分类对比 | 最大似然等价于最小化 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$；各类在似然与采样速度间取舍 |
+| [4](#4-自回归模型pixelrnn-与-pixelcnn) | 自回归模型：链式法则和 2×2 例子的完整代码，换成 RNN（PixelRNN）和 masked convolution（PixelCNN）时代码改哪里，二值化 FashionMNIST 实验 | 似然精确；loss 是每个位置的交叉熵之和；训练并行，生成串行 |
 | [5](#5-autoencoder从压缩到生成的桥) | AutoEncoder：结构、重建损失、和 PCA 的关系、为什么不能直接生成 | 不约束 latent（隐变量）的分布，引出 VAE |
 | [6](#6-本站的生成模型文章) | 本站各类生成模型文章的导航 | |
 | [7](#7-总结)–[9](#9-要点回顾) | 总结、自检、要点回顾 | |
@@ -66,42 +66,27 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 
 ## 1. 背景
 
-分类模型学的是 $$p(y \mid x)$$：给一张图，说它是什么。生成模型学的是 $$p(x)$$ 本身：哪些图“常见”、哪些图“不可能”，学好之后再从中采样。最简单的情形是只有两个像素的二值图像：一共只有 4 种图，$$p(x)$$ 就是 4 个概率。
+分类模型学的是 $$p(y \mid x)$$：给一张图，说它是什么。生成模型学的是 $$p(x)$$ 本身：哪些图“常见”、哪些图“不可能”，学好之后再从中采样。举一个最小的例子：2×2 的小彩色图，每个像素只取红、绿、蓝、黄四种颜色之一，一共 $$4^4 = 256$$ 种图，$$p(x)$$ 就是这 256 种图各自的概率。假设数据里只有 4 种纯色图（四个像素同色），各占 1/4。下图对比了两种模型能学到什么，本文后面一直用这个例子（[第 3.1 节](#31-一张图片的概率是什么)把它写成数学，[第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)用代码实现）。
 
 <figure class="ddpm-fig">
-<svg viewBox="0 0 760 250" role="img" aria-label="两像素二值图像上的数据分布、独立像素模型和自回归模型">
-  <g font-size="12">
-    <text x="130" y="22" text-anchor="middle" class="lane">数据分布 p_data</text>
-    <text x="380" y="22" text-anchor="middle" class="lane">每个像素独立</text>
-    <text x="630" y="22" text-anchor="middle" class="lane">自回归 p(x₁) p(x₂ | x₁)</text>
-  </g>
-  <g fill="#2a6fdb">
-    <rect x="45" y="70" width="34" height="120"/><rect x="95" y="160" width="34" height="30"/><rect x="145" y="160" width="34" height="30"/><rect x="195" y="70" width="34" height="120"/>
-  </g>
-  <g fill="#e0662b">
-    <rect x="295" y="115" width="34" height="75"/><rect x="345" y="115" width="34" height="75"/><rect x="395" y="115" width="34" height="75"/><rect x="445" y="115" width="34" height="75"/>
-  </g>
-  <g fill="#12b76a">
-    <rect x="545" y="70" width="34" height="120"/><rect x="595" y="160" width="34" height="30"/><rect x="645" y="160" width="34" height="30"/><rect x="695" y="70" width="34" height="120"/>
-  </g>
-  <g stroke="#98a2b3"><path d="M35,190 L240,190"/><path d="M285,190 L490,190"/><path d="M535,190 L740,190"/></g>
-  <g text-anchor="middle" class="sm">
-    <text x="62" y="62">0.4</text><text x="112" y="152">0.1</text><text x="162" y="152">0.1</text><text x="212" y="62">0.4</text>
-    <text x="312" y="107">0.25</text><text x="362" y="107">0.25</text><text x="412" y="107">0.25</text><text x="462" y="107">0.25</text>
-    <text x="562" y="62">0.4</text><text x="612" y="152">0.1</text><text x="662" y="152">0.1</text><text x="712" y="62">0.4</text>
-  </g>
-  <g text-anchor="middle" font-family="Menlo,monospace" font-size="11">
-    <text x="62" y="206">00</text><text x="112" y="206">01</text><text x="162" y="206">10</text><text x="212" y="206">11</text>
-    <text x="312" y="206">00</text><text x="362" y="206">01</text><text x="412" y="206">10</text><text x="462" y="206">11</text>
-    <text x="562" y="206">00</text><text x="612" y="206">01</text><text x="662" y="206">10</text><text x="712" y="206">11</text>
-  </g>
-  <g text-anchor="middle" class="sm">
-    <text x="137" y="232">两个像素通常相同</text>
-    <text x="387" y="232">NLL 1.386：学不到“相同”这件事</text>
-    <text x="637" y="232">NLL 1.194：和数据分布完全一致</text>
-  </g>
+<svg viewBox="0 0 760 260" role="img" aria-label="2×2 四色纯色图上的数据分布、独立像素模型和自回归模型">
+  <text x="130" y="22" text-anchor="middle" class="lane">数据分布 p_data</text>
+  <rect x="27" y="137.5" width="30" height="32.5" fill="#2a6fdb"/><text x="42" y="131.5" text-anchor="middle" class="sm">0.25</text><rect x="31" y="178" width="11" height="11" fill="#e5484d"/><rect x="42" y="178" width="11" height="11" fill="#e5484d"/><rect x="31" y="189" width="11" height="11" fill="#e5484d"/><rect x="42" y="189" width="11" height="11" fill="#e5484d"/><rect x="69" y="137.5" width="30" height="32.5" fill="#2a6fdb"/><text x="84" y="131.5" text-anchor="middle" class="sm">0.25</text><rect x="73" y="178" width="11" height="11" fill="#30a46c"/><rect x="84" y="178" width="11" height="11" fill="#30a46c"/><rect x="73" y="189" width="11" height="11" fill="#30a46c"/><rect x="84" y="189" width="11" height="11" fill="#30a46c"/><rect x="111" y="137.5" width="30" height="32.5" fill="#2a6fdb"/><text x="126" y="131.5" text-anchor="middle" class="sm">0.25</text><rect x="115" y="178" width="11" height="11" fill="#3e63dd"/><rect x="126" y="178" width="11" height="11" fill="#3e63dd"/><rect x="115" y="189" width="11" height="11" fill="#3e63dd"/><rect x="126" y="189" width="11" height="11" fill="#3e63dd"/><rect x="153" y="137.5" width="30" height="32.5" fill="#2a6fdb"/><text x="168" y="131.5" text-anchor="middle" class="sm">0.25</text><rect x="157" y="178" width="11" height="11" fill="#f2c94c"/><rect x="168" y="178" width="11" height="11" fill="#f2c94c"/><rect x="157" y="189" width="11" height="11" fill="#f2c94c"/><rect x="168" y="189" width="11" height="11" fill="#f2c94c"/><rect x="195" y="168.5" width="30" height="1.5" fill="#2a6fdb"/><text x="210" y="162.5" text-anchor="middle" class="sm">0</text><rect x="199" y="178" width="11" height="11" fill="#e5484d"/><rect x="210" y="178" width="11" height="11" fill="#3e63dd"/><rect x="199" y="189" width="11" height="11" fill="#3e63dd"/><rect x="210" y="189" width="11" height="11" fill="#e5484d"/>
+  <path d="M19,170 L207,170" stroke="#98a2b3"/>
+  <text x="210" y="216" text-anchor="middle" class="sm">其余 252 种</text>
+  <text x="130" y="242" text-anchor="middle" class="sm">只有 4 种纯色图</text>
+  <text x="380" y="22" text-anchor="middle" class="lane">每个像素独立</text>
+  <rect x="277" y="168.5" width="30" height="1.5" fill="#e0662b"/><text x="292" y="162.5" text-anchor="middle" class="sm">1/256</text><rect x="281" y="178" width="11" height="11" fill="#e5484d"/><rect x="292" y="178" width="11" height="11" fill="#e5484d"/><rect x="281" y="189" width="11" height="11" fill="#e5484d"/><rect x="292" y="189" width="11" height="11" fill="#e5484d"/><rect x="319" y="168.5" width="30" height="1.5" fill="#e0662b"/><text x="334" y="162.5" text-anchor="middle" class="sm">1/256</text><rect x="323" y="178" width="11" height="11" fill="#30a46c"/><rect x="334" y="178" width="11" height="11" fill="#30a46c"/><rect x="323" y="189" width="11" height="11" fill="#30a46c"/><rect x="334" y="189" width="11" height="11" fill="#30a46c"/><rect x="361" y="168.5" width="30" height="1.5" fill="#e0662b"/><text x="376" y="162.5" text-anchor="middle" class="sm">1/256</text><rect x="365" y="178" width="11" height="11" fill="#3e63dd"/><rect x="376" y="178" width="11" height="11" fill="#3e63dd"/><rect x="365" y="189" width="11" height="11" fill="#3e63dd"/><rect x="376" y="189" width="11" height="11" fill="#3e63dd"/><rect x="403" y="168.5" width="30" height="1.5" fill="#e0662b"/><text x="418" y="162.5" text-anchor="middle" class="sm">1/256</text><rect x="407" y="178" width="11" height="11" fill="#f2c94c"/><rect x="418" y="178" width="11" height="11" fill="#f2c94c"/><rect x="407" y="189" width="11" height="11" fill="#f2c94c"/><rect x="418" y="189" width="11" height="11" fill="#f2c94c"/><rect x="445" y="42.0" width="30" height="128.0" fill="#e0662b"/><text x="460" y="36.0" text-anchor="middle" class="sm">0.984</text><rect x="449" y="178" width="11" height="11" fill="#e5484d"/><rect x="460" y="178" width="11" height="11" fill="#3e63dd"/><rect x="449" y="189" width="11" height="11" fill="#3e63dd"/><rect x="460" y="189" width="11" height="11" fill="#e5484d"/>
+  <path d="M269,170 L457,170" stroke="#98a2b3"/>
+  <text x="460" y="216" text-anchor="middle" class="sm">其余 252 种</text>
+  <text x="380" y="242" text-anchor="middle" class="sm">NLL 5.545：学不到“同色”</text>
+  <text x="630" y="22" text-anchor="middle" class="lane">自回归 p(c₁) p(c₂ | c₁) …</text>
+  <rect x="527" y="137.5" width="30" height="32.5" fill="#12b76a"/><text x="542" y="131.5" text-anchor="middle" class="sm">0.25</text><rect x="531" y="178" width="11" height="11" fill="#e5484d"/><rect x="542" y="178" width="11" height="11" fill="#e5484d"/><rect x="531" y="189" width="11" height="11" fill="#e5484d"/><rect x="542" y="189" width="11" height="11" fill="#e5484d"/><rect x="569" y="137.5" width="30" height="32.5" fill="#12b76a"/><text x="584" y="131.5" text-anchor="middle" class="sm">0.25</text><rect x="573" y="178" width="11" height="11" fill="#30a46c"/><rect x="584" y="178" width="11" height="11" fill="#30a46c"/><rect x="573" y="189" width="11" height="11" fill="#30a46c"/><rect x="584" y="189" width="11" height="11" fill="#30a46c"/><rect x="611" y="137.5" width="30" height="32.5" fill="#12b76a"/><text x="626" y="131.5" text-anchor="middle" class="sm">0.25</text><rect x="615" y="178" width="11" height="11" fill="#3e63dd"/><rect x="626" y="178" width="11" height="11" fill="#3e63dd"/><rect x="615" y="189" width="11" height="11" fill="#3e63dd"/><rect x="626" y="189" width="11" height="11" fill="#3e63dd"/><rect x="653" y="137.5" width="30" height="32.5" fill="#12b76a"/><text x="668" y="131.5" text-anchor="middle" class="sm">0.25</text><rect x="657" y="178" width="11" height="11" fill="#f2c94c"/><rect x="668" y="178" width="11" height="11" fill="#f2c94c"/><rect x="657" y="189" width="11" height="11" fill="#f2c94c"/><rect x="668" y="189" width="11" height="11" fill="#f2c94c"/><rect x="695" y="168.5" width="30" height="1.5" fill="#12b76a"/><text x="710" y="162.5" text-anchor="middle" class="sm">0</text><rect x="699" y="178" width="11" height="11" fill="#e5484d"/><rect x="710" y="178" width="11" height="11" fill="#3e63dd"/><rect x="699" y="189" width="11" height="11" fill="#3e63dd"/><rect x="710" y="189" width="11" height="11" fill="#e5484d"/>
+  <path d="M519,170 L707,170" stroke="#98a2b3"/>
+  <text x="710" y="216" text-anchor="middle" class="sm">其余 252 种</text>
+  <text x="630" y="242" text-anchor="middle" class="sm">NLL 1.386：和数据分布一致</text>
 </svg>
-<figcaption>两像素二值图像（横轴是 x₁x₂）。数据里两个像素通常相同。只学每个像素各自为 1 的概率（中），4 种图一样常见；用链式法则多学一个 p(x₂ | x₁)（右），就能完全还原数据分布。</figcaption>
+<figcaption>2×2 的小彩色图，每个像素取红、绿、蓝、黄之一，一共 4⁴ = 256 种图：4 种纯色图，252 种混色图（最右一列合在一起画，图标是其中一种）。数据里只有纯色图，各占 1/4（左）。只学每个像素各自是什么颜色（中），每个像素单看都对，但 256 种图一样常见，采样几乎都是混色图；用链式法则逐个学“这个像素在前面像素给定时是什么颜色”（右），就能完全还原数据分布。</figcaption>
 </figure>
 
 给定从某个未知分布 $$p_{\text{data}}$$ 中采出的训练数据，生成模型要学一个分布 $$p_\theta$$，让它尽可能接近 $$p_{\text{data}}$$ [[1]](#ref-1)。学好之后，从 $$p_\theta$$ 中采样就能得到新的数据。
@@ -129,7 +114,7 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 
 ## 2. 符号约定
 
-| 公式符号 | 含义 | 代码变量 | shape（[第 4.5 节](#45-实验二值化-fashionmnist)的实验） |
+| 公式符号 | 含义 | 代码变量 | shape（[第 4.4 节](#44-实验二值化-fashionmnist)的实验） |
 |---|---|---|---|
 | $$x = (x_1, \dots, x_n)$$ | 一个数据样本，例如一张图片的 $$n$$ 个像素 | `x` | `[B, 1, 28, 28]`，$$n = 784$$ |
 | $$x^{(j)}$$、$$N$$ | 第 $$j$$ 个训练样本、训练样本数 | — | — |
@@ -171,18 +156,18 @@ $$
 
 **为什么最大化训练图的概率能学到像样的图。** 总概率固定为 1，模型要让训练图的 $$p_\theta(x^{(j)})$$ 变大，就必须把概率从别的图那里挪过来。最大似然的结果是概率堆到训练数据所在的区域，噪点图分到的越来越少。[第 3.2 节](#32-训练目标最大似然与-kl-散度)会证明，这正是在最小化 $$p_{\text{data}}$$ 到 $$p_\theta$$ 的 KL 散度。
 
-**一个具体的例子。** 假设训练集里只有两种 2×2 图：四个像素全是红色 $$(255, 0, 0)$$，或者全是蓝色 $$(0, 0, 255)$$，各占一半。$$p_{\text{data}}$$ 在 $$2^{96}$$ 张图里只给这两张各 0.5，其余都是 0，它的熵是 $$\ln 2 = 0.693$$ nats。为了好算，下面只考虑每个像素是红还是蓝：记第 $$k$$ 个像素的颜色为 $$c_k \in \{\text{红}, \text{蓝}\}$$，$$k = 1, \dots, 4$$，每个 $$c_k$$ 决定 12 个数里的 3 个。
+**一个具体的例子。** 用[第 1 节](#1-背景)的例子：训练集里只有 4 种 2×2 图，四个像素全是红 $$(255, 0, 0)$$、全是绿 $$(0, 255, 0)$$、全是蓝 $$(0, 0, 255)$$ 或全是黄 $$(255, 255, 0)$$，各占 1/4。$$p_{\text{data}}$$ 在 $$2^{96}$$ 张图里只给这 4 张各 0.25，其余都是 0，它的熵是 $$\ln 4 = 1.386$$ nats。为了好算，下面只考虑每个像素是哪种颜色：记第 $$k$$ 个像素的颜色为 $$c_k \in \{\text{红}, \text{绿}, \text{蓝}, \text{黄}\}$$，$$k = 1, \dots, 4$$，每个 $$c_k$$ 决定 12 个数里的 3 个。四个像素的颜色组合一共 $$4^4 = 256$$ 种，其中 4 种是纯色图。
 
-- **模型 A：四个像素互相独立。** 数据里每个像素都是一半红、一半蓝，所以这个模型的最大似然解是每个像素为红的概率 0.5。全红图的概率是 $$0.5^4 = 1/16$$，全蓝图同样是 $$1/16$$，平均负对数似然是 $$-\ln\frac{1}{16} = 2.773$$ nats，比数据的熵高出 $$\ln 8 = 2.079$$ nats，这就是它和数据分布的 KL 散度。从它采样，只有 $$2/16$$ 的样本是全红或全蓝，其余 $$14/16$$ 是红蓝混杂的图，训练集里一张都没有。
+- **模型 A：四个像素互相独立。** 数据里每个像素取四种颜色的比例都是 1/4，所以这个模型的最大似然解是每个像素各自以 1/4 的概率取每种颜色。全红图的概率是 $$(1/4)^4 = 1/256$$，其他纯色图也一样，平均负对数似然是 $$\ln 256 = 5.545$$ nats，比数据的熵高出 $$\ln 64 = 4.159$$ nats，这就是它和数据分布的 KL 散度。从它采样，256 种组合一样常见，只有 $$4/256 = 1/64$$ 的样本是纯色图，其余都是混色图，训练集里一张都没有。
 - **模型 B：用链式法则。** 把联合概率精确地拆成一串条件概率：
 
   $$
   p(c_1, c_2, c_3, c_4) = p(c_1)\,p(c_2 \mid c_1)\,p(c_3 \mid c_1, c_2)\,p(c_4 \mid c_1, c_2, c_3).
   $$
 
-  最大似然学到 $$p(c_1 = \text{红}) = 0.5$$，后面每个像素“和前面同色”的条件概率都是 1。于是全红图的概率是 $$0.5 \times 1 \times 1 \times 1 = 0.5$$，和数据一致；平均负对数似然是 $$\ln 2 = 0.693$$ nats，正好等于数据的熵，KL 为 0。从它采样，只会得到全红或全蓝。
+  最大似然学到 $$p(c_1)$$ 对四种颜色各是 1/4，后面每个像素“和前面同色”的条件概率都是 1。于是全红图的概率是 $$\frac14 \times 1 \times 1 \times 1 = \frac14$$，和数据一致；平均负对数似然是 $$\ln 4 = 1.386$$ nats，正好等于数据的熵，KL 为 0。从它采样，只会得到纯色图。
 
-两个模型的差别在于有没有学像素之间的依赖：模型 A 的每个像素单看都对（一半红、一半蓝），但它不知道“四个像素同色”。这和[第 1 节](#1-背景)两像素图的例子是同一件事。[第 4.1 节](#41-链式法则把联合分布拆成条件分布)把模型 B 的做法推广到 12 个通道值，就是自回归模型。
+两个模型的差别在于有没有学像素之间的依赖：模型 A 的每个像素单看都对（四种颜色各 1/4），但它不知道“四个像素同色”。[第 4.1 节](#41-链式法则把联合分布拆成条件分布)把模型 B 的做法推广到 12 个通道值，并用代码实现，就是自回归模型。
 
 ### 3.2 训练目标：最大似然与 KL 散度
 
@@ -227,12 +212,12 @@ $$
 
 这里藏着一个很关键的性质：我们其实**根本不知道**真实分布 $$p_{\text{data}}(x)$$ 的具体概率值，但前向 KL 把未知的 $$\log p_{\text{data}}(x)$$ 甩进了常数项里，而期望 $$\mathbb{E}_{x\sim p_{\text{data}}}[\cdot]$$ 恰好能直接用训练样本平均来近似——这就是为什么只拿着一批样本，就能把模型分布往真实分布上推。更多关于 KL 散度非负性、以及前向 KL 与反向 KL 行为差异（覆盖模式 vs 锁定模式）的性质，见[数学基础第 7.2–7.3 节](/deep-learning/math-foundation/#73-前向-kl-与反向-kl)与[第 8 节](/deep-learning/math-foundation/#8-最大似然估计)。后面所有显式密度的模型（自回归模型、VAE、扩散模型）本质上都在优化 [式 (1)](#eq-1) 或它的下界。
 
-**数值示例：最大似然在比较什么。** 由上面的拆项，平均负对数似然（NLL，交叉熵）满足 $$\mathrm{NLL} = H(p_{\text{data}}) + \mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$：它以数据自身的熵为固定下界，高出下界的那部分恰好就是 KL 散度。看第 1 节两像素图的数据（00 和 11 各占 40%，01 和 10 各占 10%，数据熵 $$H(p_{\text{data}}) = -(2 \times 0.4\ln 0.4 + 2 \times 0.1\ln 0.1) = 1.194$$ nats）：
+**数值示例：最大似然在比较什么。** 由上面的拆项，平均负对数似然（NLL，交叉熵）满足 $$\mathrm{NLL} = H(p_{\text{data}}) + \mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$：它以数据自身的熵为固定下界，高出下界的那部分恰好就是 KL 散度。看[第 3.1 节](#31-一张图片的概率是什么)的 2×2 四色图，数据熵 $$H(p_{\text{data}}) = \ln 4 = 1.386$$ nats：
 
-- **每个像素独立**：每个像素为 1 的概率都是 0.5，每种图的概率都是 0.25，NLL $$= -\ln 0.25 = 1.386$$ nats（比下界高出 $$0.193$$ nats，这就是它与真实分布的 KL 散度）。从它采样，一半的样本是数据里少见的 01 或 10。
-- **自回归**：$$p(x_1 = 1) = 0.5$$，$$p(x_2 = 1 \mid x_1 = 0) = 0.2$$，$$p(x_2 = 1 \mid x_1 = 1) = 0.8$$，于是 $$p(00) = 0.5 \times 0.8 = 0.4$$，和数据一致。NLL $$= 1.194$$ nats，正好降到数据分布的熵，此时 $$\mathrm{KL} = 0$$，不可能再低。
+- **模型 A（每个像素独立）**：每张纯色图的概率是 $$1/256$$，NLL $$= \ln 256 = 5.545$$ nats，比下界高出 $$\ln 64 = 4.159$$ nats，这就是它与真实分布的 KL 散度。
+- **模型 B（自回归）**：每张纯色图的概率是 $$1/4$$，和数据一致，NLL $$= 1.386$$ nats，正好降到数据分布的熵，此时 $$\mathrm{KL} = 0$$，不可能再低。
 
-NLL 越低，模型越接近数据分布（[式 (2)](#eq-2)）。[第 4.5 节](#45-实验二值化-fashionmnist)在 784 个像素的图像上做的是同一件事：独立像素基线和 PixelCNN 的差别，就是“学没学像素之间的依赖”。
+NLL 越低，模型越接近数据分布（[式 (2)](#eq-2)）。[第 4.4 节](#44-实验二值化-fashionmnist)在 784 个像素的图像上做的是同一件事：独立像素基线和 PixelCNN 的差别，就是“学没学像素之间的依赖”。
 
 ### 3.3 生成模型的分类
 
@@ -341,9 +326,9 @@ $$
 
 #### 代码：2×2 彩色图上的完整流程
 
-下面把上面三件事写成一段完整、可以直接运行的代码，数据处理、网络、loss、训练、算概率和采样都在里面。为了看清每一步，网络用最简单的 MLP，不用卷积。完整脚本是 `code/pixelcnn/fvbn_2x2.py`，4 核 CPU 约 2 秒。
+下面把上面三件事写成一段完整、可以直接运行的代码，数据处理、网络、loss、训练、算概率和采样都在里面。为了看清每一步，网络用最简单的 MLP，不用卷积。完整脚本是 `code/pixelcnn/fvbn_2x2.py`，4 核 CPU 约 3 秒。
 
-**数据。** 5000 张 2×2 的纯色图，颜色从红、绿、蓝、黄里等概率选一种，4 个像素同色。数据分布只在 4 张图上各有 1/4 的概率，熵是 $$\ln 4 = 1.386$$ nats，这是平均 NLL 能达到的下限（[第 3.2 节](#32-训练目标最大似然与-kl-散度)）。每张图按扫描顺序展开成 12 个 0–255 的整数，就是[第 3.1 节](#31-一张图片的概率是什么)的 $$x = (x_1, \dots, x_{12})$$。
+**数据。** 就是[第 1 节](#1-背景)和[第 3.1 节](#31-一张图片的概率是什么)的例子：5000 张 2×2 的纯色图，颜色从红、绿、蓝、黄里等概率选一种，4 个像素同色。数据分布只在 4 张图上各有 1/4 的概率，熵是 $$\ln 4 = 1.386$$ nats，这是平均 NLL 能达到的下限（[第 3.2 节](#32-训练目标最大似然与-kl-散度)）。每张图按扫描顺序展开成 12 个 0–255 的整数，就是[第 3.1 节](#31-一张图片的概率是什么)的 $$x = (x_1, \dots, x_{12})$$。
 
 **一张图怎样变成 12 个分类样本。** 网络 $$f_\theta$$ 的输入有两部分：一是“前文”，即 12 个数除以 255，其中第 $$i$$ 个及之后的位置置 0；二是第 $$i$$ 个位置的 one-hot，告诉网络这次要预测哪一个数。只看前文分不清“这个数本来是 0”和“这个数还没看到、被置成了 0”，所以要把位置一起给进去。以全红图 $$x = (255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0)$$ 为例：
 
@@ -396,7 +381,7 @@ def nll(x):
 
 # ---------- 训练：最大似然 = 最小化平均 NLL ----------
 opt = torch.optim.Adam(net.parameters(), lr=3e-3)
-for step in range(301):
+for step in range(501):
     batch = x[torch.randint(0, len(x), (256,))]
     loss = nll(batch).mean()
     opt.zero_grad(); loss.backward(); opt.step()
@@ -406,9 +391,10 @@ for step in range(301):
 # ---------- 评估 ----------
 with torch.no_grad():
     print(f"model NLL {nll(x).mean():.3f}   data entropy ln 4 = {math.log(4):.3f}")
-    freq = torch.stack([(x == v).float().mean(0) for v in range(K)], 1)   # [12, 256]：每个位置的取值频率
-    ind = -torch.log(freq[torch.arange(D), x]).sum(1).mean()
-    print(f"independent-values baseline NLL {ind:.3f}")
+    c = (x.view(-1, 4, 1, 3) == palette).all(-1).float().argmax(-1)       # [N, 4]：每个像素的颜色编号
+    freq = torch.stack([(c == k).float().mean(0) for k in range(4)], 1)   # [4 个像素, 4 种颜色]
+    ind = -torch.log(freq[torch.arange(4), c]).sum(1).mean()
+    print(f"independent-pixels baseline NLL {ind:.3f}   ln 256 = {math.log(256):.3f}")
     red = palette[0].repeat(4)[None]                             # 全红图
     mixed = torch.cat([palette[0], palette[2], palette[0], palette[2]])[None]   # 左列红、右列蓝
     print(f"p(solid red) = {torch.exp(-nll(red)).item():.3f}   p(red/blue mix) = {torch.exp(-nll(mixed)).item():.1e}")
@@ -433,11 +419,11 @@ with torch.no_grad():
 - **第 21–26 行（`logits_all`）**：对一个 batch 的图，同时构造上表的 12 行。`(x / 255)[:, None, :]` 把每张图复制成 12 行，乘以 `visible` 后第 $$i$$ 行只剩前 $$i$$ 个数；`eye` 给每行拼上位置 one-hot；送进网络得到 `[B, 12, 256]`，第 $$i$$ 行就是 $$p_\theta(x_i \mid x_{<i})$$ 的 logits。
 - **第 29–32 行（`nll`，也就是 loss）**：把 `[B, 12, 256]` 的 logits 和 `[B, 12]` 的标签都摊平成 `B × 12` 个分类样本，逐个算交叉熵 $$-\log \operatorname{softmax}(\text{logits})_{x_i}$$，再按图把 12 个加起来，得到每张图的 $$-\log p_\theta(x)$$。
 - **第 36–42 行（训练）**：每步随机取 256 张图，loss 是它们 NLL 的平均，用 Adam 更新。这就是[式 (1)](#eq-1) 的最大似然。第 0 步的 NLL 约 66.4，接近 $$12 \ln 256 = 66.5$$：初始网络对 256 个值几乎一视同仁。
-- **第 46 行**：训练完的平均 NLL 是 1.399，几乎到了下限 $$\ln 4 = 1.386$$，说明模型基本学到了数据分布。
-- **第 47–49 行（对照）**：把 12 个数当成互相独立，每个位置只用取值频率，NLL 是 7.786。它对应第 3.1 节的“模型 A”：每个数单看都对，但不知道它们之间的关系。
-- **第 50–52 行（算一张图的概率）**：$$p_\theta(x) = \exp\big(-\mathrm{NLL}(x)\big)$$。全红图的概率约 0.249（真实值 0.25）；左列红、右列蓝的图在训练集里没有，概率只有 $$7 \times 10^{-11}$$。
-- **第 55–58 行（采样）**：从全 0 开始，第 $$i$$ 步用已经采出的前 $$i$$ 个数算出第 $$i$$ 行的 softmax，按这个分布采一个值写回 `s[:, i]`。`logits_all` 每次都算 12 行，但第 $$i$$ 行只看得到 `s` 的前 $$i$$ 个数，后面还没采的 0 不影响它。12 步必须一步接一步，这就是“生成是串行的”。
-- **第 59–60 行**：8 个样本都是 4 种颜色之一，并且 4 个像素同色。
+- **第 46 行**：训练完的平均 NLL 是 1.407，几乎到了下限 $$\ln 4 = 1.386$$，说明模型基本学到了数据分布。
+- **第 47–50 行（对照）**：[第 3.1 节](#31-一张图片的概率是什么)的模型 A：先把每个像素的 3 个通道值换成颜色编号 `c`，再让 4 个像素各自按训练集里的颜色频率独立取色，NLL 是 5.544，就是 $$\ln 256 = 5.545$$。每个像素单看都对，但不知道它们之间的关系。
+- **第 51–53 行（算一张图的概率）**：$$p_\theta(x) = \exp\big(-\mathrm{NLL}(x)\big)$$。全红图的概率约 0.234（真实值 0.25）；左列红、右列蓝的图在训练集里没有，概率只有约 $$3.5 \times 10^{-12}$$。
+- **第 57–60 行（采样）**：从全 0 开始，第 $$i$$ 步用已经采出的前 $$i$$ 个数算出第 $$i$$ 行的 softmax，按这个分布采一个值写回 `s[:, i]`。`logits_all` 每次都算 12 行，但第 $$i$$ 行只看得到 `s` 的前 $$i$$ 个数，后面还没采的 0 不影响它。12 步必须一步接一步，这就是“生成是串行的”。
+- **第 61–62 行**：8 个样本都是 4 种颜色之一，并且 4 个像素同色。
 
 </details>
 
@@ -448,14 +434,16 @@ step   0  NLL 66.427 nats / image
 step 100  NLL 1.771 nats / image
 step 200  NLL 1.421 nats / image
 step 300  NLL 1.394 nats / image
-model NLL 1.399   data entropy ln 4 = 1.386
-independent-values baseline NLL 7.786
-p(solid red) = 0.249   p(red/blue mix) = 6.9e-11
-[[255, 0, 0], [255, 0, 0], [0, 0, 255], [0, 255, 0], [0, 255, 0], [0, 0, 255], [0, 255, 0], [255, 0, 0]]
+step 400  NLL 1.396 nats / image
+step 500  NLL 1.393 nats / image
+model NLL 1.407   data entropy ln 4 = 1.386
+independent-pixels baseline NLL 5.544   ln 256 = 5.545
+p(solid red) = 0.234   p(red/blue mix) = 3.5e-12
+[[255, 0, 0], [0, 255, 0], [0, 0, 255], [0, 255, 0], [0, 0, 255], [255, 255, 0], [0, 0, 255], [255, 0, 0]]
 all 4 pixels equal: [True, True, True, True, True, True, True, True]
 ```
 
-这段代码为每张图显式地造了 12 份输入，12 个数还好；28×28 的图有 784 个数，要造 784 份，太浪费。后面的 PixelRNN 和 PixelCNN 做的是同一件事，只是换了实现：PixelCNN 把 `visible` 这个“只看前面”的约束直接做进卷积核（[第 4.3 节](#43-pixelcnn用-masked-convolution-并行训练)），一次前向就得到所有位置的 logits，loss 仍然是每个位置的交叉熵之和。
+这段代码为每张图显式地造了 12 份输入，12 个数还好；28×28 的图有 784 个数，就要造 784 份，太浪费。[第 4.2 节](#42-pixelrnn用-rnn-记住前面的像素)和[第 4.3 节](#43-pixelcnn用-masked-convolution-并行训练)只换掉 `logits_all` 的实现，分别用 RNN 和 masked convolution 来保证“第 $$i$$ 个输出只看 $$x_{<i}$$”；数据、`nll`、训练循环和采样循环都和上面一样。
 
 ### 4.2 PixelRNN：用 RNN 记住前面的像素
 
@@ -467,6 +455,31 @@ all 4 pixels equal: [True, True, True, True, True, True, True, True]
 </figure>
 
 问题在于 RNN 必须按顺序计算：即使训练时所有像素都已知，第 $$i$$ 个位置的隐状态也要等前 $$i-1$$ 个算完。一张 28×28 的图就要串行 784 步，训练和生成都很慢。
+
+#### 代码：把 MLP 换成 GRU
+
+在 [第 4.1 节](#41-链式法则把联合分布拆成条件分布)的 2×2 例子上，只把网络和 `logits_all` 换成一个 GRU（LSTM 的简化版，用法相同），其余代码不变（完整脚本是 `code/pixelcnn/fvbn_2x2_variants.py rnn`）：
+
+```python
+emb = nn.Embedding(K + 1, 32)                    # 256 个取值，外加一个起始符 START = 256
+rnn = nn.GRU(32, 128, batch_first=True)
+head = nn.Linear(128, K)
+params = [*emb.parameters(), *rnn.parameters(), *head.parameters()]   # 传给 Adam
+
+def logits_all(x):
+    start = torch.full((x.shape[0], 1), K)
+    inp = torch.cat([start, x[:, :-1]], dim=1)   # 右移一位：第 i 步读入 x_{i-1}，第 1 步读 START
+    h, _ = rnn(emb(inp))                         # [B, 12, 128]：第 i 步的隐状态只汇总了 x_<i
+    return head(h)                               # [B, 12, 256]
+```
+
+和 4.1 的 MLP 相比有三处不同：
+
+- **“只看前面”靠右移和顺序计算保证，不需要 `visible` 掩码。** 输入序列整体右移一位、开头补一个起始符，第 $$i$$ 步读到的是 $$x_{i-1}$$；RNN 的隐状态只能汇总已经读过的输入，所以第 $$i$$ 步的输出只依赖 $$x_{<i}$$。
+- **不需要位置 one-hot。** RNN 一步一步走，走到第几步本身就是位置信息。
+- **输入用 embedding，不再除以 255。** 每个取值当成一个类别，查表得到 32 维向量；和输出端的 256 类 softmax 对称。
+
+训练时 `logits_all` 仍然一次返回 12 个位置的 logits，`nll` 和训练循环完全不变；但 GRU 内部要按顺序走 12 步，这就是上面说的“训练也是串行的”。采样可以直接用 4.1 的循环，每一步把整段序列重新跑一遍；更省的写法是保留隐状态，每一步只喂一个新值。500 步训练后 NLL 是 1.398，采样出的 8 张图都是纯色图。
 
 ### 4.3 PixelCNN：用 masked convolution 并行训练
 
@@ -513,49 +526,45 @@ masked convolution 带来的关键好处是**训练可以并行**：训练时整
 <figcaption>PixelCNN 用卷积在当前像素之前的上下文区域（灰色区域，红色虚线是卷积窗口）上预测当前像素（黑色）。训练可以并行，生成依然要逐个像素。图源：CS231n [1]，原图出自 [3]。</figcaption>
 </figure>
 
-**盲区（blind spot）。** 叠加多层 mask B 卷积后，感受野并不能覆盖“之前的所有像素”：当前像素右上方有一块三角形区域永远看不到 [[4]](#ref-4)。[第 4.4 节](#44-代码实现)的检查里，位置 (14, 14) 之前有 406 个像素，7 层网络实际只看到其中的 159 个，一部分是感受野有限，一部分就是盲区。Gated PixelCNN [[4]](#ref-4) 把卷积拆成竖直和水平两个分支解决了盲区，并加入门控激活；PixelCNN++ [[5]](#ref-5) 又改用离散化的 logistic 混合分布作为输出、加入下采样和跨层连接，似然进一步提高。
+#### 代码：把 MLP 换成 masked convolution
 
-PixelRNN 和 PixelCNN 的优缺点可以总结如下 [[1]](#ref-1)：
-
-| 优点 | 缺点 | 常见的改进 |
-|---|---|---|
-| 能精确计算似然 $$p(x)$$；训练数据的似然可以直接作为评价指标；样本质量不错 | 生成是串行的，很慢 | 门控卷积、跨层连接、离散化 logistic 损失、多尺度、训练技巧，见 Gated PixelCNN [[4]](#ref-4) 和 PixelCNN++ [[5]](#ref-5) |
-
-### 4.4 代码实现
-
-#### 最小版本：两个像素
-
-先用[第 3.2 节](#32-训练目标最大似然与-kl-散度)的两像素例子写一个最小版本：用计数估计两个模型的参数（这就是这两个模型的最大似然解），再算 NLL、采样：
+还是 [第 4.1 节](#41-链式法则把联合分布拆成条件分布)的 2×2 例子，把 12 个数看成一条长度为 12 的一维序列，网络和 `logits_all` 换成一维的 masked convolution，其余代码不变（完整脚本是 `code/pixelcnn/fvbn_2x2_variants.py cnn`）：
 
 ```python
-import numpy as np
+class MaskedConv1d(nn.Conv1d):
+    """mask A：不看当前位置（第一层）；mask B：可以看当前位置（后面的层）。"""
+    def __init__(self, mask_type, cin, cout, k):
+        super().__init__(cin, cout, k, padding=k // 2)
+        mask = torch.ones(k)
+        mask[k // 2 + (mask_type == "B"):] = 0       # A：中心及右边置 0；B：只把中心右边置 0
+        self.register_buffer("mask", mask)
 
-rng = np.random.default_rng(0)
-imgs = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
-data = imgs[rng.choice(4, size=10_000, p=[0.4, 0.1, 0.1, 0.4])]   # 训练数据
+    def forward(self, h):
+        return F.conv1d(h, self.weight * self.mask, self.bias, padding=self.padding)
 
-# 模型 1：每个像素独立
-p1 = data.mean(0)                                                  # 每个像素为 1 的比例
-nll_ind = -np.mean(np.log(np.where(data, p1, 1 - p1)).sum(1))
+emb = nn.Embedding(K, 32)
+pos = nn.Parameter(torch.zeros(1, 32, D))         # 位置编码：卷积本身分不清当前是 R、G 还是 B
+net = nn.Sequential(MaskedConv1d("A", 32, 128, 23), nn.ReLU(),   # 23 = 左 11 + 中心 + 右 11
+                    MaskedConv1d("B", 128, 128, 3), nn.ReLU(), nn.Conv1d(128, K, 1))
+params = [*emb.parameters(), pos, *net.parameters()]
 
-# 模型 2：自回归，p(x1) p(x2 | x1)
-q1 = data[:, 0].mean()
-q2 = np.array([data[data[:, 0] == v, 1].mean() for v in (0, 1)])  # p(x2 = 1 | x1 = 0 / 1)
-px1 = np.where(data[:, 0], q1, 1 - q1)
-px2 = np.where(data[:, 1], q2[data[:, 0]], 1 - q2[data[:, 0]])
-nll_ar = -np.mean(np.log(px1 * px2))
-print(round(nll_ind, 3), round(nll_ar, 3))                         # 约 1.386 和 1.194
-
-x1 = rng.random(1000) < q1                                         # 自回归采样：先 x1，再 x2
-x2 = rng.random(1000) < q2[x1.astype(int)]
-print(np.mean(x1 == x2))  # 约 0.8：两个像素相同的比例和数据一致
+def logits_all(x):
+    h = emb(x).transpose(1, 2) + pos              # [B, 32, 12]：Conv1d 要求通道在第 2 维
+    return net(h).transpose(1, 2)                 # [B, 12, 256]：一次前向，第 i 列只依赖 x_<i
 ```
 
-像素多了以后，条件概率 $$p(x_i \mid x_{<i})$$ 没法再靠计数，于是用神经网络表示它，这就是[第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)的 PixelCNN。
+和 4.1 的 MLP 相比：
 
-#### PixelCNN
+- **`visible` 掩码挪进了卷积核。** 4.1 为每张图造 12 份输入、每份用 `visible` 的一行遮住后面的数；这里只送一份输入，卷积核里“当前位置之后”的权重固定为 0，一次前向就得到 12 个位置的 logits。这就是 PixelCNN 能并行训练的原因。
+- **第一层 mask A，后面 mask B。** 第一层的中心权重也置 0，第 $$i$$ 列的输出不含 $$x_i$$ 本身；之后各层的第 $$i$$ 列已经只含 $$x_{<i}$$ 的信息，可以看中心。脚本里有一个检查：改动 $$x_6, \dots, x_{12}$$，前 6 个位置的 logits 不变。
+- **位置编码。** 卷积在每个位置用同一组权重，分不清当前要预测的是 R、G 还是 B，所以给输入加一个可学习的位置向量 `pos`，作用和 4.1 的位置 one-hot 一样。
+- **感受野。** 第一层的核长 23，第 $$i$$ 列能看到左边全部 11 个位置。核短的时候要叠很多层才能看到很远的位置，这正是二维 PixelCNN 感受野有限、有盲区的来源（见下文）。
 
-下面是一个最小的 PixelCNN（完整代码见 code/pixelcnn/）。输入是二值图像，每个位置输出一个 logit，表示该像素为 1 的概率。
+500 步训练后 NLL 是 1.391，采样出的 8 张图都是纯色图。
+
+#### 图像上的 PixelCNN：二维 masked convolution
+
+真实的 PixelCNN 在二维图像上做同样的事：mask 保留当前像素上面的所有行和同一行左边的权重。下面是[第 4.4 节](#44-实验二值化-fashionmnist)实验用的网络（完整代码在 `code/pixelcnn/pixelcnn.py`），输入是二值图像，所以每个位置只输出一个 logit，表示这个像素为 1 的概率，loss 用 BCE：
 
 ```python
 class MaskedConv2d(nn.Conv2d):
@@ -586,38 +595,34 @@ class PixelCNN(nn.Module):
 def nll(model, x):                              # 训练：一次前向算出所有像素的条件概率
     return F.binary_cross_entropy_with_logits(model(x), x, reduction='sum') / x.shape[0]
 
-@torch.no_grad()
-def sample(model, n, H=28, W=28):               # 生成：H*W 次前向，逐个像素采样
-    x = torch.zeros(n, 1, H, W)
-    for i in range(H):
-        for j in range(W):
-            p = torch.sigmoid(model(x)[:, :, i, j])
-            x[:, :, i, j] = torch.bernoulli(p)
-    return x
 ```
 
-和公式的对应：
+和上面的一维版本相比，只有两处不同：
 
-| 公式 | 代码 | 说明 |
-|---|---|---|
-| $$p(x_i = 1 \mid x_{<i})$$ | `sigmoid(model(x))` | 一次前向得到所有位置的条件概率，位置 $$(i, j)$$ 取 `[:, :, i, j]` |
-| $$-\log p(x) = \sum_i -\log p(x_i \mid x_{<i})$$ | `nll()` | 用 `binary_cross_entropy_with_logits(..., reduction='sum')`。每个像素是一个伯努利分布，[BCE](/deep-learning/nn-basics/#43-bce-和回归损失) 就是它的负对数似然；对像素**求和**才是整张图的 NLL |
-| 只依赖 $$x_{<i}$$ | `weight * mask` | 每次前向都乘 mask，被 mask 的权重即使有梯度也不起作用 |
-| 按 [式 (3)](#eq-3) 的顺序采样 | `sample()` | 双重循环，每次只取第 $$(i, j)$$ 个位置的输出，其余位置的输出被丢弃 |
+- **mask 是二维的**：当前行中心（mask A）或中心右边（mask B）置 0，下面所有行置 0。最后的 1×1 卷积不跨位置，不需要 mask。
+- **输出是伯努利分布**：每个像素是 0 或 1，网络输出一个 logit，[BCE](/deep-learning/nn-basics/#43-bce-和回归损失) 就是它的负对数似然，`reduction='sum'` 对所有像素**求和**才是整张图的 NLL，再除以 batch 大小。采样仍然是 4.1 那样的循环，只是变成按行、列的双重循环，每次取第 $$(i, j)$$ 个位置的输出。
 
 几个容易出错的地方：
 
 - **第一层必须是 mask A。** 如果第一层也用 mask B，模型可以直接把输入的当前像素复制到输出，训练 loss 会迅速降到接近 0，但采样出来全是噪声。这是检查 PixelCNN 实现时最常见的 bug。
-- **用梯度检查因果性。** 对某个位置的输出求关于输入的梯度，梯度不为 0 的输入像素就是它依赖的像素。检查结果应当是：不依赖当前及之后的任何像素。对上面的网络（`check_mask.py`）：
+- **用梯度检查因果性。** 对某个位置的输出求关于输入的梯度，梯度不为 0 的输入像素就是它依赖的像素，结果应当是不依赖当前及之后的任何像素。对上面的网络（`code/pixelcnn/check_mask.py`）：
 
   ```text
   依赖当前或之后的像素: False
   实际看到的之前像素个数: 159 / 406
   ```
 
-- **生成时要用整张图做输入。** 采样第 $$(i, j)$$ 个像素时，后面还没采样的位置是 0，但因为 mask 的存在，它们不会影响位置 $$(i, j)$$ 的输出，所以可以直接把整张“写了一半”的图送进网络。代价是每一步都重新计算了整张图，这也是生成慢的原因之一。
+- **生成时可以用整张图做输入。** 后面还没采样的位置是 0，但因为 mask，它们不会影响当前位置的输出。代价是每一步都重新计算了整张图，这也是生成慢的原因之一。
 
-### 4.5 实验：二值化 FashionMNIST
+**盲区（blind spot）。** 叠加多层 mask B 卷积后，感受野并不能覆盖“之前的所有像素”：当前像素右上方有一块三角形区域永远看不到 [[4]](#ref-4)。上面的检查里，位置 (14, 14) 之前有 406 个像素，7 层网络实际只看到其中的 159 个，一部分是感受野有限，一部分就是盲区。Gated PixelCNN [[4]](#ref-4) 把卷积拆成竖直和水平两个分支解决了盲区，并加入门控激活；PixelCNN++ [[5]](#ref-5) 又改用离散化的 logistic 混合分布作为输出、加入下采样和跨层连接，似然进一步提高。
+
+PixelRNN 和 PixelCNN 的优缺点可以总结如下 [[1]](#ref-1)：
+
+| 优点 | 缺点 | 常见的改进 |
+|---|---|---|
+| 能精确计算似然 $$p(x)$$；训练数据的似然可以直接作为评价指标；样本质量不错 | 生成是串行的，很慢 | 门控卷积、跨层连接、离散化 logistic 损失、多尺度、训练技巧，见 Gated PixelCNN [[4]](#ref-4) 和 PixelCNN++ [[5]](#ref-5) |
+
+### 4.4 实验：二值化 FashionMNIST
 
 在二值化的 FashionMNIST（像素值大于 0.5 记为 1，否则为 0）上训练上面的 PixelCNN（64 通道，1 层 7×7 mask A + 6 层 3×3 mask B，约 23 万参数，Adam 学习率 $$10^{-3}$$，batch 128，3 个 epoch，4 核 CPU 约 12 分钟）。作为对照，再用一个最简单的基线：**每个像素独立**的伯努利分布，$$p(x) = \prod_i p_i^{x_i}(1-p_i)^{1-x_i}$$，$$p_i$$ 取训练集上像素 $$i$$ 为 1 的比例。
 
@@ -636,10 +641,10 @@ def sample(model, n, H=28, W=28):               # 生成：H*W 次前向，逐�
 几点观察：
 
 - **条件依赖带来的提升很大。** PixelCNN 的 NLL 从基线的 383.1 降到 111.4 nats / 图，降了约 70%。基线的每个像素只知道“这个位置平均有多大概率是 1”，PixelCNN 知道“左边和上面已经画了什么”，所以能把边缘延续下去、把大块区域填满。似然可以直接比较，正是显式密度模型的好处。
-- **样本的局部合理、全局较弱。** 这个网络只有 7 层，每个像素实际只看得到之前 406 个像素中的 159 个（[第 4.4 节](#44-代码实现)），再加上盲区，它很难把握“这是一件完整的衣服”这种全局结构。加深网络、使用 Gated PixelCNN [[4]](#ref-4) 去掉盲区、训练更久都能改善。
+- **样本的局部合理、全局较弱。** 这个网络只有 7 层，每个像素实际只看得到之前 406 个像素中的 159 个（[第 4.3 节](#43-pixelcnn用-masked-convolution-并行训练)的检查），再加上盲区，它很难把握“这是一件完整的衣服”这种全局结构。加深网络、使用 Gated PixelCNN [[4]](#ref-4) 去掉盲区、训练更久都能改善。
 - **生成很慢。** 采样 16 张 28×28 的图要做 784 次前向，用了 12.9 秒，而同一个网络对一个 batch 计算训练损失只需要一次前向。图像越大差距越大：一张 256×256 的彩色图有约 20 万个子像素，就要 20 万次前向。
 
-### 4.6 小结：自回归的思想在后面反复出现
+### 4.5 小结：自回归的思想在后面反复出现
 
 自回归模型的优点是似然精确、训练稳定（就是分类问题）；缺点是采样串行，图像越大越慢，而且像素的“先后顺序”是人为规定的。这个思想在后面多次出现：
 
@@ -747,7 +752,7 @@ AutoEncoder 可以很好地重建输入，包括训练集之外的输入。但�
 |---|---|---|
 | 训练目标 | 最大似然 [式 (1)](#eq-1)，等价于最小化 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$ [式 (2)](#eq-2) | 显式密度模型都在优化它或它的下界 |
 | 分类 | 显式精确 / 显式近似 / 隐式 / 学习向量场 | 各类在“似然能不能算”和“采样快不快”之间取舍 |
-| 自回归 | 链式法则 [式 (3)](#eq-3)，每一项是一个分类问题 | 似然精确；训练并行（masked convolution），生成串行 |
+| 自回归 | 链式法则 [式 (3)](#eq-3)，每一项是一个分类问题，loss 是交叉熵之和 | 2×2 四色图上 NLL 从独立像素的 5.545 降到约 1.39（下限 1.386）；似然精确；训练并行（masked convolution），生成串行 |
 | PixelCNN | 第一层 mask A，之后 mask B | 二值 FashionMNIST 上 NLL 从 383.1 降到 111.4 nats / 图；有盲区 |
 | AutoEncoder | Encoder + Decoder，BCE 或 MSE 重建 [式 (5)](#eq-5)、[式 (6)](#eq-6) | 线性时等价于 PCA；不约束 latent 分布，不能直接采样，引出 VAE |
 
@@ -755,7 +760,7 @@ AutoEncoder 可以很好地重建输入，包括训练集之外的输入。但�
 
 1. 一张 2×2 的 RGB 图对应多少种可能的取值？“这张图的概率是 $$10^{-6}$$”是什么意思？为什么从 $$p_{\text{data}}$$ 采样就相当于生成像样的图？
 2. 为什么最大化训练数据的对数似然等价于最小化 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$？
-3. 背景里两像素的例子，独立像素模型的 NLL 为什么不能低于 1.386？自回归模型的 NLL 为什么不能低于 1.194？
+3. 背景里 2×2 四色图的例子，独立像素模型的 NLL 为什么不能低于 5.545？自回归模型的 NLL 为什么不能低于 1.386？
 4. 链式法则 [式 (3)](#eq-3) 有没有做任何近似？自回归模型的“近似”发生在哪里？
 5. 显式密度、隐式密度、学习向量场三类模型各举一个例子，说明它们怎样训练、能不能算 $$p(x)$$。
 6. PixelCNN 的第一层如果也用 mask B，训练和采样会出现什么现象？
@@ -769,7 +774,7 @@ AutoEncoder 可以很好地重建输入，包括训练集之外的输入。但�
 
 1. $$256^{12} = 2^{96} \approx 7.9 \times 10^{28}$$ 种，每张图是 12 个 0–255 整数组成的一个点。概率 $$10^{-6}$$ 的意思是：从产生图片的过程里反复随机取图，平均一百万次里恰好取到这 12 个数一次，它衡量这张图有多常见。真实图片的概率集中在极少数像样的图上，噪点图的概率几乎为 0，所以按 $$p_{\text{data}}$$ 采样得到的几乎都是像样的图。
 2. $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta) = \mathbb{E}_{p_{\text{data}}}[\log p_{\text{data}}] - \mathbb{E}_{p_{\text{data}}}[\log p_\theta]$$，第一项和 $$\theta$$ 无关，所以最小化 KL 就是最大化 $$\mathbb{E}_{p_{\text{data}}}[\log p_\theta]$$；训练数据的平均对数似然是它的蒙特卡洛估计。
-3. 独立模型里每个像素为 1 的最优概率是 0.5，所以每种图的概率只能是 0.25，NLL 是 $$\ln 4 = 1.386$$。NLL 的下限是数据分布自己的熵（KL 为 0 时取到），这里是 1.194；自回归模型恰好能表示数据分布，所以取到这个下限。
+3. 独立模型里每个像素取每种颜色的最优概率都是 1/4（数据里每个像素的颜色比例），所以每张纯色图的概率只能是 $$(1/4)^4 = 1/256$$，NLL 是 $$\ln 256 = 5.545$$。NLL 的下限是数据分布自己的熵（KL 为 0 时取到），这里是 $$\ln 4 = 1.386$$；自回归模型恰好能表示数据分布，所以取到这个下限。
 4. 没有，任何分布都可以精确地这样分解。近似在于用一个参数有限的网络表示每个条件分布 $$p(x_i \mid x_{<i})$$，以及 PixelCNN 的感受野有限、有盲区，实际只用到了一部分 $$x_{<i}$$。
 5. 显式：PixelCNN（精确最大似然，能算 $$p(x)$$）、VAE（最大化 ELBO，只能算下界）。隐式：GAN（对抗训练，不能算 $$p(x)$$）。学习向量场：Flow Matching（回归速度场，可以借助 ODE 算似然，但很贵）。
 6. 第一层能看到当前像素，网络可以把输入直接复制到输出，训练损失很快接近 0；但采样时当前像素还没生成（是 0），模型从没学过真正的预测，采出来是噪声。
@@ -785,5 +790,5 @@ AutoEncoder 可以很好地重建输入，包括训练集之外的输入。但�
 - 一张图片是一组离散的数（2×2 RGB 图是 12 个 0–255 的整数），$$p(x)$$ 给每一组数一个概率，表示这张图有多常见；生成就是从这个分布中采样。
 - 生成模型学一个分布 $$p_\theta$$ 去逼近数据分布 $$p_{\text{data}}$$。最大似然 [式 (1)](#eq-1) 等价于最小化 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$ [式 (2)](#eq-2)。
 - 按“能否写出 $$p(x)$$”分类：显式精确（自回归、Normalizing Flow）、显式近似（VAE、DDPM，优化 ELBO）、隐式（GAN）、学习向量场（Score SDE、Flow Matching）。不同类别在“似然能否算”和“采样快不快”之间做取舍。
-- 自回归模型用链式法则 [式 (3)](#eq-3) 精确分解 $$p(x)$$，每一项是一个分类问题。PixelCNN 用 masked convolution（第一层 mask A，之后 mask B）做到并行训练，但生成仍然要逐像素串行。
+- 自回归模型用链式法则 [式 (3)](#eq-3) 精确分解 $$p(x)$$，每一项是一个分类问题，一张图的 loss 是所有位置交叉熵之和。MLP、RNN、masked convolution 只是“第 $$i$$ 个输出只看 $$x_{<i}$$”的三种实现。PixelCNN 用 masked convolution（第一层 mask A，之后 mask B）做到并行训练，但生成仍然要逐像素串行。
 - AutoEncoder 由 Encoder 和 Decoder 组成，用 BCE 或 MSE 重建输入，线性 AutoEncoder 的最优解就是 PCA。它不约束 latent 的分布，所以不能直接采样生成；VAE 正是为了解决这一点。

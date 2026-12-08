@@ -42,7 +42,7 @@ def nll(x):
 
 # ---------- training: maximise likelihood = minimise mean NLL ----------
 opt = torch.optim.Adam(net.parameters(), lr=3e-3)
-for step in range(301):
+for step in range(501):
     batch = x[torch.randint(0, len(x), (256,))]
     loss = nll(batch).mean()
     opt.zero_grad(); loss.backward(); opt.step()
@@ -52,9 +52,10 @@ for step in range(301):
 # ---------- evaluation ----------
 with torch.no_grad():
     print(f"model NLL {nll(x).mean():.3f}   data entropy ln 4 = {math.log(4):.3f}")
-    freq = torch.stack([(x == v).float().mean(0) for v in range(K)], 1)   # [12, 256] per-value marginals
-    ind = -torch.log(freq[torch.arange(D), x]).sum(1).mean()
-    print(f"independent-values baseline NLL {ind:.3f}")
+    c = (x.view(-1, 4, 1, 3) == palette).all(-1).float().argmax(-1)       # [N, 4] colour index of each pixel
+    freq = torch.stack([(c == k).float().mean(0) for k in range(4)], 1)   # [4 pixels, 4 colours]
+    ind = -torch.log(freq[torch.arange(4), c]).sum(1).mean()
+    print(f"independent-pixels baseline NLL {ind:.3f}   ln 256 = {math.log(256):.3f}")
     red = palette[0].repeat(4)[None]                              # solid red
     mixed = torch.cat([palette[0], palette[2], palette[0], palette[2]])[None]   # red / blue columns
     print(f"p(solid red) = {torch.exp(-nll(red)).item():.3f}   p(red/blue mix) = {torch.exp(-nll(mixed)).item():.1e}")

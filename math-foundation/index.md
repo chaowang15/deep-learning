@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:50:00 -0800
-updated: 2026-12-08 09:40:00 -0800
+updated: 2026-12-08 10:15:00 -0800
 tags: [Math]
 keywords: >-
   probability, Bayes rule, conditional expectation, Monte Carlo, importance sampling, self-normalized importance sampling, Gaussian distribution, reparameterization, conditional Gaussian, Schur complement, change of variables, Jacobian, entropy, cross entropy, KL divergence, maximum likelihood, Jensen inequality, ELBO, score function, Langevin dynamics, Tweedie formula, ODE, Euler method, trace, SVD, low rank, PCA, principal component analysis.
@@ -1492,7 +1492,7 @@ $$
 \end{aligned} \tag{26}
 $$
 
-**数值例子。** 用[生成模型概览第 1 节](/deep-learning/generative-models/#1-背景)的两像素二值图：真实分布是 00、11 各 0.4，01、10 各 0.1。设 10 个训练样本恰好是 00 四次、11 四次、01 和 10 各一次，模型给四种图的概率记作 $$q_{00}, q_{01}, q_{10}, q_{11}$$。按[式 (25a)](#eq-25a)，
+**数值例子。** 取只有两个像素的二值图，一共 4 种图：真实分布是 00、11 各 0.4，01、10 各 0.1。设 10 个训练样本恰好是 00 四次、11 四次、01 和 10 各一次，模型给四种图的概率记作 $$q_{00}, q_{01}, q_{10}, q_{11}$$。按[式 (25a)](#eq-25a)，
 
 $$
 \frac{1}{10}\big(4\log q_{00} + 4\log q_{11} + \log q_{01} + \log q_{10}\big)
