@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:51:00 -0800
-updated: 2026-12-06 20:45:00 -0800
+updated: 2026-12-07 16:20:00 -0800
 tags: [VAE, GAN, Diffusion]
 keywords: >-
   generative models, density estimation, maximum likelihood, KL divergence, taxonomy of generative models, explicit density, implicit density, autoregressive model, FVBN, PixelRNN, PixelCNN, masked convolution, blind spot, normalizing flow, AutoEncoder, reconstruction loss, binary cross-entropy, PCA, VAE, GAN, diffusion.
@@ -27,7 +27,7 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 
 **生成模型**（generative model）从一批训练数据中学习数据的分布，学好之后可以从这个分布中采样，得到训练集里没有、但看起来和训练数据“同一类”的新数据。本站后面的 VAE、GAN、扩散模型、Flow Matching，以及预测下一个 token 的 LLM，都是生成模型。
 
-本文是生成模型系列的第一篇：先说明生成模型要学什么、怎么衡量学得好不好（[第 1 节](#1-背景)），再把主要的几类生成模型放在一起分类、对比（[第 3 节](#3-生成模型的分类)）；然后详细讲第一类能精确计算似然的模型，自回归模型 PixelRNN 和 PixelCNN，附代码和实验（[第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)）；最后介绍 AutoEncoder，说明它为什么不能直接用来生成，从而引出下一篇的 VAE（[第 5 节](#5-autoencoder从压缩到生成的桥)）。
+本文是生成模型系列的第一篇：先直观介绍生成模型要做什么、难在哪里（[第 1 节](#1-背景)），再系统讲清生成模型的训练目标（最大似然与 KL 散度的等价推导）及几大类方法的分类与对比（[第 3 节](#3-生成模型基础训练目标与分类)）；然后详细讲第一类能精确计算似然的模型，自回归模型 PixelRNN 和 PixelCNN，附代码和实验（[第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)）；最后介绍 AutoEncoder，说明它为什么不能直接用来生成，从而引出下一篇的 VAE（[第 5 节](#5-autoencoder从压缩到生成的桥)）。
 
 ## 参考资料
 
@@ -47,9 +47,9 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 
 | 节 | 内容 | 要点 |
 |---|---|---|
-| [1](#1-背景) | 背景：生成模型学的是一个分布、怎么衡量学得好不好（最大似然和 KL 散度）、后面各类方法各自在解决什么问题 | 最大似然等价于最小化 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$ |
+| [1](#1-背景) | 背景：生成模型要学什么、高维下难在哪里、后面各类方法各自在解决什么问题 | 对比分类与生成；既要能训练，又要能采样 |
 | [2](#2-符号约定) | 符号约定 | |
-| [3](#3-生成模型的分类) | 分类：显式密度（精确 / 近似）、隐式密度、学习向量场；各类方法的对比 | 各类在“似然能不能算”和“采样快不快”之间取舍 |
+| [3](#3-生成模型基础训练目标与分类) | 生成模型基础：最大似然与前向 KL 散度的等价推导、两像素数值示例，以及四大类方法分类对比 | 最大似然等价于最小化 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$；各类在似然与采样速度间取舍 |
 | [4](#4-自回归模型pixelrnn-与-pixelcnn) | 自回归模型：链式法则、PixelRNN、PixelCNN 的 masked convolution、代码和实验 | 似然精确；训练并行，生成串行 |
 | [5](#5-autoencoder从压缩到生成的桥) | AutoEncoder：结构、重建损失、和 PCA 的关系、为什么不能直接生成 | 不约束 latent（隐变量）的分布，引出 VAE |
 | [6](#6-本站的生成模型文章) | 本站各类生成模型文章的导航 | |
@@ -60,7 +60,7 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 | 内容 | 用在哪里 | 详细讲解 |
 |---|---|---|
 | 条件概率、链式法则 | [第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)的分解 | [数学基础第 3.2 节](/deep-learning/math-foundation/#32-联合边缘和条件分布) |
-| 最大似然、KL 散度 | [第 1 节](#1-背景)的训练目标 | [数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)、[第 7.2 节](/deep-learning/math-foundation/#72-kl-散度) |
+| 最大似然、KL 散度 | [第 3.1 节](#31-训练目标最大似然与-kl-散度)的训练目标与等价推导 | [数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)、[第 7.2 节](/deep-learning/math-foundation/#72-kl-散度) |
 | 卷积、交叉熵、BCE | [第 4 节](#4-自回归模型pixelrnn-与-pixelcnn) PixelCNN、[第 5 节](#5-autoencoder从压缩到生成的桥)的重建损失 | [神经网络基础第 9 节](/deep-learning/nn-basics/#9-卷积神经网络)、[第 4.3 节](/deep-learning/nn-basics/#43-bce-和回归损失) |
 
 
@@ -111,50 +111,21 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 <figcaption>左边是训练数据，来自 p_data；右边是模型生成的样本，来自 p_model（即本文的 p_θ）。生成模型希望两者像是同一个分布。图源：CS231n [1]。</figcaption>
 </figure>
 
-**“接近”怎么衡量。** 最常用的是**最大似然估计**（MLE，见[数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)）：选让训练数据出现概率最大的参数：
+**难在哪里。** 以 28×28 的二值图为例，一张图有 $$2^{784}$$ 种可能的取值，不可能为每种取值单独存一个概率。生成模型要用一个参数有限的网络表示这个分布，并且要同时满足两个条件：
 
-<span id="eq-1"></span>
-
-$$
-\theta^* = \arg\max_\theta \sum_{j=1}^{N}\log p_\theta\big(x^{(j)}\big). \tag{1}
-$$
-
-数据足够多时，它等价于最小化真实分布到模型分布的 **KL 散度**（衡量两个分布差多少的量，见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）：
-
-<span id="eq-2"></span>
-
-$$
-\arg\max_\theta\ \mathbb{E}_{x\sim p_{\text{data}}}\big[\log p_\theta(x)\big] = \arg\min_\theta\ \mathrm{KL}\big(p_{\text{data}} \,\Vert\, p_\theta\big). \tag{2}
-$$
-
-所以“让模型给训练数据更高的概率”和“让模型分布贴近数据分布”是同一件事。后面所有显式密度的模型（自回归模型、VAE、扩散模型）本质上都在优化 [式 (1)](#eq-1) 或它的下界。
-
-**难在哪里。** 以 28×28 的二值图为例，一张图有 $$2^{784}$$ 种可能的取值，不可能为每种取值单独存一个概率。生成模型要用一个参数有限的网络表示这个分布，并且要满足两个条件：
-
-1. **能训练**：能算出 $$\log p_\theta(x)$$（或者它的近似、它的梯度），否则 [式 (1)](#eq-1) 没法优化；
-2. **能采样**：能从 $$p_\theta$$ 里高效地采出新样本。
-
-不同的生成模型，就是在这两个条件之间做了不同的取舍。下一节按这个角度给它们分类。
+1. **能训练**：有办法衡量模型分布和真实数据分布的差距并算出梯度（例如算出数据概率的对数或其近似）；
+2. **能采样**：能从学好的分布里高效地采出新样本。
 
 除了采样，生成模型还有两个常见用途：**估计密度**（判断一个样本在数据分布下是否“常见”，例如异常检测），以及**学表示**（训练好的 latent 可以作为特征用于下游任务）。
 
-**读完本章应该知道什么。** 生成模型要学的是 $$p_{\text{data}}$$，用最大似然训练，同时要能算 $$\log p_\theta(x)$$、能高效采样。后面各类方法就是围绕这两点各自取舍，各自在解决上一类方法留下的问题：
+**读完本章应该知道什么。** 生成模型要从数据里学出未知的数据分布，同时要兼顾“能训练”和“能高效采样”。后面各类方法就是围绕这两点各自取舍，解决上一类方法留下的问题：
 
-- **自回归模型**（[第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)）用链式法则把似然拆成精确可算的条件概率，解决“似然怎么算”，代价是采样串行、很慢；
+- **自回归模型**（[第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)）用链式法则把联合概率拆成精确可算的条件概率，解决“似然怎么算”，代价是采样串行、很慢；
 - **AutoEncoder**（[第 5 节](#5-autoencoder从压缩到生成的桥)）本身不能采样，但它的 latent 引出 **VAE**：用 ELBO（见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-证据下界-elbo)）近似似然，换来一次前向就能采样；
-- **GAN** 干脆不写出 $$p(x)$$，用对抗训练直接得到快速采样的生成器；
+- **GAN** 干脆不写出显式概率密度，用对抗训练直接得到快速采样的生成器；
 - **扩散模型**和 **Flow Matching** 用多步采样换来稳定的训练和高质量的样本。
 
-[第 3 节](#3-生成模型的分类)把它们放在一张分类图里对比，[第 6 节](#6-本站的生成模型文章)是各篇文章的导航。
-
-### 1.1 数值示例：最大似然在比较什么
-
-前面两像素图的数据里，00 和 11 各占 40%，01 和 10 各占 10%。用平均负对数似然（NLL，[式 (1)](#eq-1) 取负再除以样本数）比较两个模型：
-
-- **每个像素独立**：每个像素为 1 的概率都是 0.5，每种图的概率都是 0.25，NLL $$= -\ln 0.25 = 1.386$$ nats。从它采样，一半的样本是数据里少见的 01 或 10。
-- **自回归**：$$p(x_1 = 1) = 0.5$$，$$p(x_2 = 1 \mid x_1 = 0) = 0.2$$，$$p(x_2 = 1 \mid x_1 = 1) = 0.8$$，于是 $$p(00) = 0.5 \times 0.8 = 0.4$$，和数据一致。NLL $$= -(2 \times 0.4\ln 0.4 + 2 \times 0.1\ln 0.1) = 1.194$$ nats，等于数据分布自己的熵，不可能再低。
-
-NLL 越低，模型越接近数据分布（[式 (2)](#eq-2)）。[第 4.5 节](#45-实验二值化-fashionmnist)在 784 个像素的图像上做的是同一件事：独立像素基线和 PixelCNN 的差别，就是“学没学像素之间的依赖”。
+[第 3 节](#3-生成模型基础训练目标与分类)先正式推导生成模型的训练目标，再把这几类方法放在一张分类图里对比；[第 6 节](#6-本站的生成模型文章)是各篇文章的导航。
 
 ## 2. 符号约定
 
@@ -172,7 +143,56 @@ NLL 越低，模型越接近数据分布（[式 (2)](#eq-2)）。[第 4.5 节](#
 
 其中 $$B$$ 是 batch 大小。正文中“式 (n)”指本文第 n 个编号公式。
 
-## 3. 生成模型的分类
+## 3. 生成模型基础：训练目标与分类
+
+### 3.1 训练目标：最大似然与 KL 散度
+
+生成模型希望让模型分布 $$p_\theta$$ 尽可能接近真实数据分布 $$p_{\text{data}}$$。最常用的训练原则是**最大似然估计**（MLE，见[数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)）：选让训练数据 $$x^{(1)}, \dots, x^{(N)}$$ 出现概率最大的参数：
+
+<span id="eq-1"></span>
+
+$$
+\theta^* = \arg\max_\theta \sum_{j=1}^{N}\log p_\theta\big(x^{(j)}\big). \tag{1}
+$$
+
+**为什么数据足够多时，最大似然等价于最小化 KL 散度？** 把式 (1) 和前向 KL 散度（见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）的定义对齐，只需三步：
+
+1. **大数定律把样本平均变成期望。** 给目标乘以正数 $$\frac{1}{N}$$ 不改变最优解 $$\theta^*$$；因为训练样本是从 $$p_{\text{data}}$$ 独立同分布采出的，当 $$N \to \infty$$ 时，样本均值收敛到真实分布下的期望：
+
+$$
+\frac{1}{N}\sum_{j=1}^{N}\log p_\theta\big(x^{(j)}\big) \;\xrightarrow{N\to\infty}\; \mathbb{E}_{x\sim p_{\text{data}}}\big[\log p_\theta(x)\big].
+$$
+
+2. **展开前向 KL 散度的定义。** 用 $$\log\frac{a}{b} = \log a - \log b$$ 把 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$ 拆成两项：
+
+$$
+\begin{aligned}
+\mathrm{KL}\big(p_{\text{data}} \,\Vert\, p_\theta\big)
+&= \mathbb{E}_{x\sim p_{\text{data}}}\!\left[\log \frac{p_{\text{data}}(x)}{p_\theta(x)}\right] \\
+&= \underbrace{\mathbb{E}_{x\sim p_{\text{data}}}\big[\log p_{\text{data}}(x)\big]}_{-H(p_{\text{data}})，\text{与 }\theta\text{ 无关}} \;-\; \mathbb{E}_{x\sim p_{\text{data}}}\big[\log p_\theta(x)\big].
+\end{aligned}
+$$
+
+3. **消去与 $$\theta$$ 无关的常数项。** 第一项是真实数据分布的负熵 $$-H(p_{\text{data}})$$，不依赖模型参数 $$\theta$$（对 $$\theta$$ 求梯度为 0），因此最小化前向 KL 散度严格等价于最大化期望对数似然：
+
+<span id="eq-2"></span>
+
+$$
+\arg\min_\theta\ \mathrm{KL}\big(p_{\text{data}} \,\Vert\, p_\theta\big)
+= \arg\min_\theta\Big(-\mathbb{E}_{x\sim p_{\text{data}}}\big[\log p_\theta(x)\big]\Big)
+= \arg\max_\theta\ \mathbb{E}_{x\sim p_{\text{data}}}\big[\log p_\theta(x)\big]. \tag{2}
+$$
+
+这里藏着一个很关键的性质：我们其实**根本不知道**真实分布 $$p_{\text{data}}(x)$$ 的具体概率值，但前向 KL 把未知的 $$\log p_{\text{data}}(x)$$ 甩进了常数项里，而期望 $$\mathbb{E}_{x\sim p_{\text{data}}}[\cdot]$$ 恰好能直接用训练样本平均来近似——这就是为什么只拿着一批样本，就能把模型分布往真实分布上推。更多关于 KL 散度非负性、以及前向 KL 与反向 KL 行为差异（覆盖模式 vs 锁定模式）的性质，见[数学基础第 7.2–7.3 节](/deep-learning/math-foundation/#73-前向-kl-与反向-kl)与[第 8 节](/deep-learning/math-foundation/#8-最大似然估计)。后面所有显式密度的模型（自回归模型、VAE、扩散模型）本质上都在优化 [式 (1)](#eq-1) 或它的下界。
+
+**数值示例：最大似然在比较什么。** 由上面的拆项，平均负对数似然（NLL，交叉熵）满足 $$\mathrm{NLL} = H(p_{\text{data}}) + \mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$：它以数据自身的熵为固定下界，高出下界的那部分恰好就是 KL 散度。看第 1 节两像素图的数据（00 和 11 各占 40%，01 和 10 各占 10%，数据熵 $$H(p_{\text{data}}) = -(2 \times 0.4\ln 0.4 + 2 \times 0.1\ln 0.1) = 1.194$$ nats）：
+
+- **每个像素独立**：每个像素为 1 的概率都是 0.5，每种图的概率都是 0.25，NLL $$= -\ln 0.25 = 1.386$$ nats（比下界高出 $$0.192$$ nats，这就是它与真实分布的 KL 散度）。从它采样，一半的样本是数据里少见的 01 或 10。
+- **自回归**：$$p(x_1 = 1) = 0.5$$，$$p(x_2 = 1 \mid x_1 = 0) = 0.2$$，$$p(x_2 = 1 \mid x_1 = 1) = 0.8$$，于是 $$p(00) = 0.5 \times 0.8 = 0.4$$，和数据一致。NLL $$= 1.194$$ nats，正好降到数据分布的熵，此时 $$\mathrm{KL} = 0$$，不可能再低。
+
+NLL 越低，模型越接近数据分布（[式 (2)](#eq-2)）。[第 4.5 节](#45-实验二值化-fashionmnist)在 784 个像素的图像上做的是同一件事：独立像素基线和 PixelCNN 的差别，就是“学没学像素之间的依赖”。
+
+### 3.2 生成模型的分类
 
 Goodfellow 的教程 [[2]](#ref-2) 按“是否显式写出 $$p_\theta(x)$$”把生成模型分成两大类。下图在原分类的基础上加入了之后出现的扩散模型和 Flow Matching：
 
@@ -328,7 +348,7 @@ PixelRNN 和 PixelCNN 的优缺点可以总结如下 [[1]](#ref-1)：
 
 #### 最小版本：两个像素
 
-先用[第 1.1 节](#11-数值示例最大似然在比较什么)的两像素例子写一个最小版本：用计数估计两个模型的参数（这就是这两个模型的最大似然解），再算 NLL、采样：
+先用[第 3.1 节](#31-训练目标最大似然与-kl-散度)的两像素例子写一个最小版本：用计数估计两个模型的参数（这就是这两个模型的最大似然解），再算 NLL、采样：
 
 ```python
 import numpy as np

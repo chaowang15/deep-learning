@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:50:00 -0800
-updated: 2026-12-06 20:45:00 -0800
+updated: 2026-12-07 16:20:00 -0800
 tags: [Math]
 keywords: >-
   probability, Bayes rule, conditional expectation, Monte Carlo, Gaussian distribution, reparameterization, change of variables, Jacobian, entropy, cross entropy, KL divergence, maximum likelihood, Jensen inequality, ELBO, score function, Langevin dynamics, Tweedie formula, ODE, Euler method, trace, SVD, low rank, PCA, principal component analysis.
@@ -1181,13 +1181,21 @@ $$
 \theta^* = \arg\max_\theta \sum_{i=1}^{n}\log p_\theta(x_i). \tag{25}
 $$
 
-**MLE 等价于最小化前向 KL。** $$n \to \infty$$ 时，平均对数似然趋于数据分布下的期望：
+**MLE 等价于最小化前向 KL。** 给式 (25) 乘以 $$\frac{1}{n}$$ 不改变最优解；当样本数 $$n \to \infty$$ 时，由大数定律，样本平均对数似然收敛到真实分布下的期望：
 
 $$
-\frac1n\sum_{i=1}^{n}\log p_\theta(x_i) \;\to\; \mathbb{E}_{x \sim p_{\text{data}}}[\log p_\theta(x)] = -H(p_{\text{data}}, p_\theta).
+\frac1n\sum_{i=1}^{n}\log p_\theta(x_i) \;\xrightarrow{n\to\infty}\; \mathbb{E}_{x \sim p_{\text{data}}}[\log p_\theta(x)] = -H(p_{\text{data}}, p_\theta).
 $$
 
-再由 [式 (20)](#eq-20)，$$H(p_{\text{data}})$$ 与 $$\theta$$ 无关，于是
+另一方面，把前向 KL 散度按定义拆成两项（即 [式 (20)](#eq-20)）：
+
+$$
+\mathrm{KL}(p_{\text{data}} \,\Vert\, p_\theta)
+= \mathbb{E}_{x \sim p_{\text{data}}}\!\left[\log\frac{p_{\text{data}}(x)}{p_\theta(x)}\right]
+= \underbrace{\mathbb{E}_{x \sim p_{\text{data}}}[\log p_{\text{data}}(x)]}_{-H(p_{\text{data}})，\text{与 }\theta\text{ 无关}} - \mathbb{E}_{x \sim p_{\text{data}}}[\log p_\theta(x)].
+$$
+
+第一项只依赖未知的真实分布、对 $$\theta$$ 是常数（求导为 0），因此最大化期望对数似然与最小化前向 KL 散度严格等价：
 
 <span id="eq-26"></span>
 
@@ -1198,6 +1206,8 @@ $$
 &= \arg\min_\theta \mathrm{KL}(p_{\text{data}} \,\Vert\, p_\theta). \tag{26}
 \end{aligned}
 $$
+
+这也解释了为什么即使不知道 $$p_{\text{data}}(x)$$ 的解析表达式，只凭训练集采样就能最小化它到 $$p_\theta$$ 的前向 KL 散度：未知项被隔离成了常数。
 
 常用损失都是某个分布假设下的负对数似然：
 
