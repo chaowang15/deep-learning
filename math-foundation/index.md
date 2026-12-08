@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:50:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-08 09:40:00 -0800
 tags: [Math]
 keywords: >-
   probability, Bayes rule, conditional expectation, Monte Carlo, importance sampling, self-normalized importance sampling, Gaussian distribution, reparameterization, conditional Gaussian, Schur complement, change of variables, Jacobian, entropy, cross entropy, KL divergence, maximum likelihood, Jensen inequality, ELBO, score function, Langevin dynamics, Tweedie formula, ODE, Euler method, trace, SVD, low rank, PCA, principal component analysis.
@@ -38,7 +38,7 @@ description: "The math behind the generative-model posts: probability, expectati
 | [5. 高斯分布](#5-高斯分布) | 重参数化、独立相加、配方、高维球壳、联合高斯的条件分布 | 线性变换、相加、相乘、取条件后仍是高斯 | [DDPM 第 5 节的前向加噪](/deep-learning/ddpm-from-scratch/#5-前向加噪forward-process)、[扩散原理第 4.3 节的后验](/deep-learning/diffusion-study/#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差)、[Flow Matching 第 7.1 节的闭式速度场](/deep-learning/flow-matching/#71-最小版本一维高斯) |
 | [6. 变量替换](#6-变量替换与-jacobian) | Jacobian 行列式 | 密度要除以体积放大的倍数 | Normalizing Flow、[Flow Matching 第 3.2 节的连续性方程](/deep-learning/flow-matching/#32-连续性方程) |
 | [7. 信息论](#7-信息论熵交叉熵与-kl-散度) | 熵、交叉熵、KL、前向与反向 KL、JS 散度 | KL 非负、不对称；前向覆盖，反向锁峰 | [VAE 第 4.2 节的 KL 项](/deep-learning/generative-models-1-vae/#42-vae-损失的计算)、[GAN 第 3.4 节的 JS 散度](/deep-learning/generative-models-2-gan/#34-全局最优生成器的目标是-js-散度)、[实时视频扩散的 DMD](/deep-learning/fast-video-diffusion/) |
-| [8. 最大似然](#8-最大似然估计) | MLE 与 KL、MSE、交叉熵的关系 | 常用损失都是负对数似然 | 几乎所有训练目标 |
+| [8. 最大似然](#8-最大似然估计) | MLE 的定义；经验分布和大数定律怎样把它连到前向 KL；MSE、交叉熵的来历 | 常用损失都是负对数似然 | 几乎所有训练目标 |
 | [9. Jensen 与 ELBO](#9-jensen-不等式与-elbo) | latent 变量模型的下界 | 对数似然 = ELBO + KL | [VAE 第 4.1 节](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo)、[扩散原理第 4.2 节](/deep-learning/diffusion-study/#42-证据下界-elbo) |
 | [10. Score 函数](#10-score-函数) | score、Langevin 采样、Tweedie 公式 | 预测噪声等价于估计 score | 扩散模型的 score 视角、DMD |
 | [11. ODE 数值解](#11-ode-与数值解法) | Euler、Heun、SDE | 1 阶和 2 阶方法的误差差别 | [DDIM 第 4.2 节](/deep-learning/ddim/#42-确定性-ddim-是一个-ode-的-euler-法)、[Flow Matching 第 7.3 节](/deep-learning/flow-matching/#73-采样eulerheun-和-cfg) 的采样器 |
@@ -1395,7 +1395,9 @@ $$
 
 ## 8. 最大似然估计
 
-有了数据和一个带参数的模型，如何选择参数？最常用的原则是**最大似然估计**（MLE）：选让观测数据出现概率最大的参数。本节说明它和 KL 散度的关系，以及常见的损失函数都是它的特例。
+有了数据和一个带参数的模型，如何选择参数？最常用的原则是**最大似然估计**（MLE）：选让观测数据出现概率最大的参数。本节先给出定义（8.1），再一步步推导它为什么等价于最小化前向 KL 散度（8.2），最后说明常见的损失函数都是它的特例（8.3）。
+
+### 8.1 定义
 
 给定独立同分布的数据 $$x_1, \dots, x_n$$ 和模型 $$p_\theta(x)$$，所有数据的联合概率是各自概率的连乘 $$\prod_{i=1}^n p_\theta(x_i)$$。由于 $$\log$$ 严格单调递增，最大化连乘等价于最大化它的对数（同时把连乘化为连加，避免大量小于 1 的概率相乘导致数值下溢）：
 
@@ -1405,13 +1407,72 @@ $$
 \theta^* = \arg\max_\theta \sum_{i=1}^{n}\log p_\theta(x_i). \tag{25}
 $$
 
-**MLE 等价于最小化前向 KL。** 给式 (25) 乘以 $$\frac{1}{n}$$ 不改变最优解；当样本数 $$n \to \infty$$ 时，由大数定律，样本平均对数似然收敛到真实分布下的期望：
+### 8.2 MLE 等价于最小化前向 KL
+
+[式 (25)](#eq-25) 是对训练样本求和，KL 散度是对分布求期望，两者看起来不是一回事。把它们连起来要四步：先把求和换成平均；再把平均按取值分组，写成“按频率加权”的求和；然后认出这正是一个交叉熵；最后用大数定律把频率换成真实概率。
+
+**第 1 步：把和换成平均。** 给目标乘以正数 $$\frac1n$$，每个 $$\theta$$ 的目标值按同一个比例缩小，谁大谁小不变，所以最优解不变：
 
 $$
-\frac1n\sum_{i=1}^{n}\log p_\theta(x_i) \;\xrightarrow{n\to\infty}\; \mathbb{E}_{x \sim p_{\text{data}}}[\log p_\theta(x)] = -H(p_{\text{data}}, p_\theta).
+\arg\max_\theta \sum_{i=1}^{n}\log p_\theta(x_i) = \arg\max_\theta \frac1n\sum_{i=1}^{n}\log p_\theta(x_i).
 $$
 
-另一方面，把前向 KL 散度按定义拆成两项（即 [式 (20)](#eq-20)）：
+平均对数似然和样本数无关，不同大小的数据集可以直接比较。
+
+**第 2 步：按取值分组。** 先看 $$x$$ 只取有限个值的情形，图片的像素值就是这样（见[生成模型概览第 3.1 节](/deep-learning/generative-models/#31-一张图片的概率是什么)）。样本里会有重复的值：记值 $$x$$ 在 $$n$$ 个样本里出现了 $$n_x$$ 次，$$\sum_x n_x = n$$。把相同的项合并：
+
+<span id="eq-25a"></span>
+
+$$
+\begin{aligned}
+\frac1n\sum_{i=1}^{n}\log p_\theta(x_i)
+&= \frac1n\sum_{x} n_x\log p_\theta(x) \\
+&= \sum_{x}\hat p_{\text{data}}(x)\log p_\theta(x),
+\end{aligned} \tag{25a}
+$$
+
+其中 $$\hat p_{\text{data}}(x) = n_x / n$$。左边对样本求和，中间和右边对所有可能的取值求和，没出现过的值 $$n_x = 0$$，不贡献。这一步只是重新分组，严格相等。$$\hat p_{\text{data}}$$ 叫**经验分布**（empirical distribution）：每个值的概率就是它在样本里出现的频率。它非负、总和为 1，是一个真正的概率分布。
+
+**第 3 步：认出交叉熵。** 对照[式 (19)](#eq-19)，[式 (25a)](#eq-25a) 的右边正是 $$-H(\hat p_{\text{data}}, p_\theta)$$。再用[式 (20)](#eq-20) 把交叉熵拆成熵加 KL：$$H(\hat p_{\text{data}}, p_\theta) = H(\hat p_{\text{data}}) + \mathrm{KL}(\hat p_{\text{data}} \,\Vert\, p_\theta)$$，其中 $$H(\hat p_{\text{data}})$$ 只由样本决定，与 $$\theta$$ 无关。于是
+
+<span id="eq-25b"></span>
+
+$$
+\begin{aligned}
+\theta^*
+&= \arg\max_\theta \sum_x \hat p_{\text{data}}(x)\log p_\theta(x) \\
+&= \arg\min_\theta H(\hat p_{\text{data}}, p_\theta) \\
+&= \arg\min_\theta \mathrm{KL}(\hat p_{\text{data}} \,\Vert\, p_\theta).
+\end{aligned} \tag{25b}
+$$
+
+这个结论对有限的 $$n$$ 就精确成立，没有用到任何极限：**最大似然就是让模型分布尽量接近经验分布**。
+
+**第 4 步：大数定律把经验分布换成真实分布。** 经验分布只是真实分布的近似，样本越多越准。对一个固定的值 $$x$$，定义指示变量 $$\mathbb{1}[x_i = x]$$：第 $$i$$ 个样本等于 $$x$$ 时为 1，否则为 0。频率就是这些指示变量的平均：
+
+$$
+\hat p_{\text{data}}(x) = \frac{n_x}{n} = \frac1n\sum_{i=1}^{n}\mathbb{1}[x_i = x].
+$$
+
+样本 $$x_i$$ 独立地从 $$p_{\text{data}}$$ 中采出，所以每个指示变量是一次伯努利试验，均值是 $$p_{\text{data}}(x)$$，方差是 $$p_{\text{data}}(x)\big(1 - p_{\text{data}}(x)\big)$$。按[第 4.4 节](#44-蒙特卡洛估计)的推导，它们的平均 $$\hat p_{\text{data}}(x)$$ 的期望就是 $$p_{\text{data}}(x)$$，方差是 $$p_{\text{data}}(x)\big(1 - p_{\text{data}}(x)\big)/n$$，随 $$n$$ 增大趋于 0，也就是 $$\hat p_{\text{data}}(x)$$ 越来越集中在 $$p_{\text{data}}(x)$$ 附近。这就是**大数定律**：独立同分布的随机变量，样本平均收敛到期望，
+
+$$
+\hat p_{\text{data}}(x) \xrightarrow{n\to\infty} p_{\text{data}}(x).
+$$
+
+代回[式 (25a)](#eq-25a)：
+
+$$
+\begin{aligned}
+\frac1n\sum_{i=1}^{n}\log p_\theta(x_i) &= \sum_x \hat p_{\text{data}}(x)\log p_\theta(x) \\
+&\xrightarrow{n\to\infty} \sum_x p_{\text{data}}(x)\log p_\theta(x) \\
+&= \mathbb{E}_{x \sim p_{\text{data}}}[\log p_\theta(x)] = -H(p_{\text{data}}, p_\theta).
+\end{aligned}
+$$
+
+期望的定义本来就是“按真实概率加权的平均”，样本平均是“按样本频率加权的平均”，频率趋于概率，两者也就趋于一致。$$x$$ 取连续值时，样本几乎不会重复，没法按取值分组，但结论相同：$$\log p_\theta(x_1), \dots, \log p_\theta(x_n)$$ 本身就是一组独立同分布的随机变量，它们的平均直接按大数定律收敛到期望，这正是[式 (10)](#eq-10) 的蒙特卡洛估计。
+
+**把真实分布下的期望和 KL 连起来。** 对真实分布重复第 3 步，按定义把前向 KL 散度拆成两项（即[式 (20)](#eq-20)）：
 
 $$
 \mathrm{KL}(p_{\text{data}} \,\Vert\, p_\theta)
@@ -1431,9 +1492,50 @@ $$
 \end{aligned} \tag{26}
 $$
 
+**数值例子。** 用[生成模型概览第 1 节](/deep-learning/generative-models/#1-背景)的两像素二值图：真实分布是 00、11 各 0.4，01、10 各 0.1。设 10 个训练样本恰好是 00 四次、11 四次、01 和 10 各一次，模型给四种图的概率记作 $$q_{00}, q_{01}, q_{10}, q_{11}$$。按[式 (25a)](#eq-25a)，
+
+$$
+\frac{1}{10}\big(4\log q_{00} + 4\log q_{11} + \log q_{01} + \log q_{10}\big)
+= 0.4\log q_{00} + 0.4\log q_{11} + 0.1\log q_{01} + 0.1\log q_{10}.
+$$
+
+右边的系数就是经验分布 $$\hat p_{\text{data}}$$。这 10 个样本的频率恰好等于真实概率；一般不会恰好相等，但样本越多越接近。
+
+- **每个像素独立、为 1 的概率都是 0.5**：四个 $$q$$ 都是 0.25，平均对数似然是 $$\ln 0.25 = -1.386$$ nats。经验分布的熵是 $$H(\hat p_{\text{data}}) = -(2\times 0.4\ln 0.4 + 2\times 0.1\ln 0.1) = 1.194$$ nats，所以 $$\mathrm{KL}(\hat p_{\text{data}} \,\Vert\, q) = 1.3863 - 1.1936 = 0.193$$ nats。
+- **$$q = \hat p_{\text{data}}$$**：平均对数似然是 $$-1.194$$ nats，KL 为 0，在所有模型里最大。
+
+**两点推论。**
+
+1. **最优解在哪里。** KL 非负，只在两个分布相等时为 0（[第 7.2.1 节](#721-定义与基本性质)）。所以模型足够灵活、数据足够多时，MLE 的解就是 $$p_\theta = p_{\text{data}}$$。
+2. **有限数据下会过拟合。** 由[式 (25b)](#eq-25b)，有限数据时 MLE 追的是经验分布 $$\hat p_{\text{data}}$$，不是 $$p_{\text{data}}$$。如果模型灵活到能任意分配概率，最优解就是 $$p_\theta = \hat p_{\text{data}}$$：概率全部放在训练样本上，没见过的值概率为 0。对生成模型来说，这就是“背下训练集”，采样只能复现训练图。实际中靠有限的模型容量、网络结构带来的平滑性和正则化，模型才会把概率分给训练样本附近、没见过的值。
+
 这也解释了为什么即使不知道 $$p_{\text{data}}(x)$$ 的解析表达式，只凭训练集采样就能最小化它到 $$p_\theta$$ 的前向 KL 散度：未知项被隔离成了常数。
 
-常用损失都是某个分布假设下的负对数似然：
+#### 代码验证：平均对数似然等于经验分布下的负交叉熵
+
+```python
+torch.manual_seed(0)
+p_data = torch.tensor([0.4, 0.1, 0.1, 0.4]); q = torch.tensor([0.5, 0.1, 0.1, 0.3])  # 00 01 10 11
+for n in [10, 1_000, 100_000]:
+    x = torch.multinomial(p_data, n, replacement=True)
+    p_hat = torch.bincount(x, minlength=4) / n
+    print(n, q.log()[x].mean(), (p_hat * q.log()).sum())   # 两列相等：-1.270、-1.221、-1.218
+print((p_data * q.log()).sum())                             # 极限 -1.219
+```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 1–2 行**：四种两像素图按 00、01、10、11 编号，`p_data` 是真实分布，`q` 是一个随意取的模型分布。
+- **第 4 行**：从 `p_data` 中采 `n` 个样本，`x` 是每个样本的编号。
+- **第 5 行**：数每个编号出现的次数再除以 `n`，得到经验分布 $$\hat p_{\text{data}}$$。
+- **第 6 行**：第一列直接对样本求平均对数似然，第二列按[式 (25a)](#eq-25a) 用频率加权求和，两者在每个 `n` 下都相等（第 2 步是严格的）；随着 `n` 增大，它们趋于最后一行的期望 $$\sum_x p_{\text{data}}(x)\log q(x)$$（第 4 步）。
+
+</details>
+
+### 8.3 常用损失都是负对数似然
+
+把网络的输出看成某个分布的参数，这个分布下的负对数似然就是常用的损失：
 
 | 假设模型输出的分布 | 负对数似然（去掉常数） | 对应的损失 |
 |---|---|---|
@@ -2219,6 +2321,7 @@ print("ok")
 11. Euler 法和 Heun 法的阶数分别是多少？步数从 16 增加到 32，两者的误差大约各变成原来的几分之一？
 12. $$\operatorname{tr}(ABC) = \operatorname{tr}(BCA)$$ 一定成立吗？$$\operatorname{tr}(ABC) = \operatorname{tr}(ACB)$$ 呢？
 13. $$(x, y)$$ 联合高斯，$$\operatorname{Var}(x) = 4$$，$$\operatorname{Var}(y) = 1$$，$$\operatorname{Cov}(x, y) = 1.6$$。观测到 $$y$$ 之后，$$x$$ 的条件方差是多少？观测到 $$y = 0$$ 和 $$y = 3$$ 时，条件分布有什么区别？
+14. 训练集只有 $$n$$ 个样本时，最大似然精确地在最小化哪个 KL 散度？如果模型可以任意分配概率，最优解是什么？这对生成模型意味着什么？
 
 <details markdown="1">
 <summary>参考答案</summary>
@@ -2236,6 +2339,7 @@ print("ok")
 11. Euler 是 1 阶，Heun 是 2 阶。步数翻倍、步长减半时，Euler 的误差约变为 1/2，Heun 约变为 1/4。
 12. 第一个一定成立，迹对循环置换不变；第二个一般不成立，因为 $$ACB$$ 不是 $$ABC$$ 的循环置换。
 13. 由[式 (16a)](#eq-16a)，条件方差是 $$4 - 1.6^2 / 1 = 1.44$$，即 $$(1 - \rho^2) \times 4$$，其中 $$\rho = 1.6 / (2 \times 1) = 0.8$$，比边缘方差 4 小。条件方差与观测值无关，所以 $$y = 0$$ 和 $$y = 3$$ 时方差都是 1.44；区别只在条件均值 $$\mu_x + 1.6\,(y - \mu_y)$$，它随 $$y$$ 线性变化。
+14. 由[式 (25b)](#eq-25b)，有限样本时 MLE 精确地最小化 $$\mathrm{KL}(\hat p_{\text{data}} \Vert p_\theta)$$，$$\hat p_{\text{data}}$$ 是样本频率构成的经验分布；只有 $$n \to \infty$$ 时，大数定律才把它换成 $$p_{\text{data}}$$。模型能任意分配概率时，最优解是 $$p_\theta = \hat p_{\text{data}}$$，概率全放在训练样本上，生成模型只会复现训练集；能生成新样本，靠的是模型容量有限和网络结构带来的平滑性。
 
 </details>
 
@@ -2249,6 +2353,7 @@ print("ok")
 - 联合高斯的条件分布仍是高斯：条件均值是对 $$y$$ 的线性回归，条件协方差是舒尔补 $$\Sigma_{xx} - \Sigma_{xy}\Sigma_{yy}^{-1}\Sigma_{yx}$$，与观测值无关、不超过边缘协方差（[式 (16a)](#eq-16a)）。
 - 变量替换时，密度要除以 Jacobian 行列式的绝对值（[式 (17)](#eq-17)）。
 - 最小化交叉熵、最小化前向 KL、最大似然三者等价；前向 KL 覆盖所有峰，反向 KL 锁定一个峰。
+- 平均对数似然按取值分组就是 $$\sum_x \hat p_{\text{data}}(x)\log p_\theta(x)$$：有限样本时 MLE 精确地最小化到经验分布的 KL，大数定律再让经验分布趋于真实分布。
 - 对数似然等于 ELBO 加上一个非负的 KL（[式 (28)](#eq-28)），近似后验等于真实后验时取等号。
 - Score 与归一化常数无关；由 Tweedie 公式，噪声预测网络乘以 $$-1/\sigma_t$$ 就是 score（[式 (34)](#eq-34)）。
 - Euler 是 1 阶、Heun 是 2 阶，步数翻倍时误差分别减半和降为四分之一。

@@ -198,6 +198,16 @@ logits = torch.randn(10); target = torch.randint(0, 2, (10,)).float()
 pp = torch.sigmoid(logits)
 bce_manual = -(target * pp.log() + (1 - target) * (1 - pp).log()).mean()
 close(bce_manual, torch.nn.functional.binary_cross_entropy_with_logits(logits, target), 1e-6, "BCE = -Bernoulli log-lik")
+# average log-lik = -H(p_hat, q) exactly (eq 25a); -> E_p_data[log q] as n grows; KL numbers of the two-pixel example
+p_d = torch.tensor([0.4, 0.1, 0.1, 0.4]); q = torch.tensor([0.5, 0.1, 0.1, 0.3]); g = torch.Generator().manual_seed(0)
+for n in [10, 1_000, 100_000]:
+    x = torch.multinomial(p_d, n, replacement=True, generator=g)
+    p_hat = torch.bincount(x, minlength=4) / n
+    close(q.log()[x].mean(), (p_hat * q.log()).sum(), 1e-5, f"avg log-lik = sum p_hat log q (n={n})")
+close((p_hat * q.log()).sum(), (p_d * q.log()).sum(), 1e-2, "-> E_p_data[log q] (n=1e5)")
+H = -(p_d * p_d.log()).sum()
+close(H, 1.194, 1e-3, "H(p_data) two-pixel")
+close(-torch.log(torch.tensor(0.25)) - H, 0.193, 1e-3, "KL(p_data || uniform) two-pixel")
 
 # ---------- 7. Jensen / ELBO ----------
 # toy latent model: z~N(0,1), x|z ~ N(z, 0.5^2) -> p(x)=N(0, 1.25). posterior N(0.8x, 0.2)
