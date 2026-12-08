@@ -7,7 +7,7 @@
 ## 1. 仓库全景与当前状态（截至 2026-12-03）
 
 - **仓库路径**：`/Users/chaowang/Develop/deep-learning`（分支 `main`，远端 `origin/main` 已同步）
-- **在线站点**：Jekyll 静态站（`baseurl: "/deep-learning"`），11 大分类、**57 篇公开中文文章**（含 25 篇英文版，英文翻译当前整体暂缓），全站 `linkcheck` **0 坏链**。
+- **在线站点**：Jekyll 静态站（`baseurl: "/deep-learning"`），12 大分类、**57 篇公开中文文章**（含 25 篇英文版，英文翻译当前整体暂缓），全站 `linkcheck` **0 坏链**。
 - **分类结构**（定义在 `_data/series.yml`）：
   1. 专题指南（`path-realtime-avatar`）
   2. 基础（`math-foundation`, `nn-basics`, `glossary`）
@@ -16,11 +16,11 @@
   5. Transformer（`transformer-study`, `vit-clip`）
   6. Latent 扩散与主干网络（`latent-diffusion`, `stable-diffusion`, `dit`）
   7. 微调与控制（`lora`, `controlnet`, `t2i-adapter`, `ip-adapter`）
-  8. 视频与数字人（`video-dit-vae`, `fast-video-diffusion`, `muse-realtime-avatar`, `realtime-avatar-open-arch`, `streaming-avatar-from-scratch`, `video-distillation-from-scratch`, `audio-driven-lipsync`, `personal-avatar-finetuning`, `avatar-data-and-finetune-pipeline`, `upper-body-hand-avatar`, `realtime-avatar-system`）
-  9. LLM（`llm-basics`, `gpt2-from-scratch`, `gpt2-backprop`, `gpt2-to-llama`, `sft-dpo`, `grpo`, `moe`, `llava`）
-  10. 三维视觉（`3d-basics`, `uv-texture`, `3d-animation`, `nerf`, `3dgs`, `triplane`）
-  11. 三维生成（`3dgen-overview`, `3dgen-mesh`, `3dgen-vecset`, `3dgen-sparse`, `3dgen-texture-mv`, `3dgen-pbr`, `3dgen-assets`）
-  12. 工程专题（`large-scale-training`, `efficient-inference`）
+  8. LLM（`llm-basics`, `gpt2-from-scratch`, `gpt2-backprop`, `gpt2-to-llama`, `sft-dpo`, `grpo`, `moe`, `llava`）
+  9. 三维视觉（`3d-basics`, `uv-texture`, `3d-animation`, `nerf`, `3dgs`, `triplane`）
+  10. 三维生成（`3dgen-overview`, `3dgen-mesh`, `3dgen-vecset`, `3dgen-sparse`, `3dgen-texture-mv`, `3dgen-pbr`, `3dgen-assets`）
+  11. 工程专题（`large-scale-training`, `efficient-inference`）
+  12. 视频与数字人（`video-dit-vae`, `fast-video-diffusion`, `muse-realtime-avatar`, `realtime-avatar-open-arch`, `streaming-avatar-from-scratch`, `video-distillation-from-scratch`, `audio-driven-lipsync`, `personal-avatar-finetuning`, `avatar-data-and-finetune-pipeline`, `upper-body-hand-avatar`, `realtime-avatar-system`）；放在最后，因为它依赖 LLM 一类的 RoPE / KV Cache、三维视觉和工程专题
 - **重要里程碑已完成**：
   - 全部 P0 GPU 实验（NeRF、3DGS 含 `aliasing` 超采样对照、Triplane、IP-Adapter 解耦 vs 拼接）均已跑完、验收并回填进文章（`GPU_RUNNER_HANDOFF.md` 已清零 P0）；
   - `fast-video-diffusion`、`efficient-inference`、`large-scale-training`、`gpt2-backprop` 及 3D 架构 SVG 已完成补强；
