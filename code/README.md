@@ -42,7 +42,7 @@
 | 数学基础、神经网络基础 | [`foundations/`](foundations/) | `math_checks.py`、`nn_checks.py`、`nn_numpy.py`（NumPy 与 PyTorch 对照） | 几秒 |
 | DDPM 从零实现 | [`diffusion/`](diffusion/) | `src/`、`notebooks/00–05`、`pytest` | 训练约 25 分钟 |
 | DDIM | [`diffusion/`](diffusion/) | `src/sample.py`（`sample_ddim`、`ddim_invert`）、`tests/test_sample.py` | 几秒（画图脚本未保留） |
-| 生成模型概览 | [`pixelcnn/`](pixelcnn/) | `fvbn_2x2.py`（第 4.1 节的 2×2 小例子）、`fvbn_2x2_variants.py rnn / cnn`（第 4.2、4.3 节）、`check_mask.py`、`pixelcnn_exp.py`（数据同 `vae/`） | 小例子几秒到十几秒；实验约 12 分钟 |
+| 生成模型概览 | [`pixelcnn/`](pixelcnn/) | `fvbn_2x2.py`（第 4.1 节的 2×2 小例子）、`fvbn_2x2_variants.py rnn / cnn`（第 4.2、4.3 节）、`ae_2x2.py`（第 5.4 节）、`check_mask.py`、`pixelcnn_exp.py`（数据同 `vae/`） | 小例子几秒到十几秒；实验约 12 分钟 |
 | VAE / VQ-VAE | [`vae/`](vae/) | `vae_exp.py`、`vae_sigma.py`、`vqvae_exp.py` | 约 22 分钟 |
 | GAN | [`gan/`](gan/) | `toy_exp.py`、`mnist_gan.py`、`vqgan.py` | 约 12 分钟 |
 | Flow Matching | [`flow/`](flow/) | `toy_exp.py`、`fmnist_fm.py` | 约 20 分钟 |

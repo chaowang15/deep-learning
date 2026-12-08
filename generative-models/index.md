@@ -1,11 +1,11 @@
 ---
 date: 2026-11-04 21:51:00 -0800
-updated: 2026-12-08 10:15:00 -0800
+updated: 2026-12-08 11:50:00 -0800
 tags: [VAE, GAN, Diffusion]
 keywords: >-
-  generative models, density estimation, maximum likelihood, KL divergence, taxonomy of generative models, explicit density, implicit density, autoregressive model, FVBN, PixelRNN, PixelCNN, masked convolution, blind spot, normalizing flow, AutoEncoder, reconstruction loss, binary cross-entropy, PCA, VAE, GAN, diffusion.
+  generative models, density estimation, maximum likelihood, KL divergence, taxonomy of generative models, explicit density, implicit density, autoregressive model, FVBN, PixelRNN, PixelCNN, masked convolution, blind spot, normalizing flow, AutoEncoder, reconstruction loss, binary cross-entropy, PCA, Eckart-Young, denoising autoencoder, score, MAE, VAE, GAN, diffusion.
 summary: >-
-  生成模型系列的第一篇：生成模型要学什么（数据分布、最大似然与 KL 散度），按"显式密度 / 隐式密度 / 学习向量场"给自回归模型、Normalizing Flow、VAE、GAN、扩散模型和 Flow Matching 分类并对比。然后详细讲第一类可以精确计算似然的模型：从链式法则到 PixelRNN、PixelCNN 的 masked convolution，附代码和二值化 FashionMNIST 上的实验。最后介绍 AutoEncoder 的结构、重建损失和它与 PCA 的关系，说明它为什么不能直接生成，引出 VAE。
+  生成模型系列的第一篇：生成模型要学什么（数据分布、最大似然与 KL 散度），按"显式密度 / 隐式密度 / 学习向量场"给自回归模型、Normalizing Flow、VAE、GAN、扩散模型和 Flow Matching 分类并对比。然后详细讲第一类可以精确计算似然的模型：从链式法则到 PixelRNN、PixelCNN 的 masked convolution，附代码和二值化 FashionMNIST 上的实验。最后介绍 AutoEncoder 的结构、重建损失和它与 PCA 的关系，用同一个小例子说明它为什么不能直接生成，引出 VAE，并说明去噪 AutoEncoder 和扩散模型的联系。
 layout: note
 title: "生成模型概览：分类、自回归模型与 AutoEncoder"
 description: "What generative models learn (maximum likelihood and KL), a taxonomy comparing autoregressive models, normalizing flows, VAE, GAN, diffusion and flow matching, PixelRNN and PixelCNN with masked convolution code and an experiment, and the AutoEncoder as the bridge to VAE."
@@ -31,7 +31,7 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 
 ## 参考资料
 
-本文的分类和 PixelRNN / PixelCNN 部分主要参考 Stanford CS231n 的生成模型一讲 [1] 和 Goodfellow 的 GAN 教程 [2]，PixelCNN 的细节参考原论文 [3][4][5]，AutoEncoder 部分参考 [6][7][8]。正文中用 [n] 标注具体出处。
+本文的分类和 PixelRNN / PixelCNN 部分主要参考 Stanford CS231n 的生成模型一讲 [1] 和 Goodfellow 的 GAN 教程 [2]，PixelCNN 的细节参考原论文 [3][4][5]，AutoEncoder 部分参考 [6][7][8][10][11]。正文中用 [n] 标注具体出处。
 
 - <a id="ref-1"></a>**[1] Stanford CS231n Lecture 12: Generative Models**：[视频（从 VAE 之前的部分开始）](https://youtu.be/5WoItGTWV54?t=26m32s)，[课件](http://cs231n.stanford.edu/slides/2021/lecture_12.pdf)。本文第 1、4、5 节的几张图来自这份课件。
 - <a id="ref-2"></a>**[2] 生成模型的分类**：Goodfellow. *NIPS 2016 Tutorial: Generative Adversarial Networks*. [arxiv.org/abs/1701.00160](https://arxiv.org/abs/1701.00160)。第 3 节“显式 / 隐式密度”的分类树出自这里。
@@ -42,6 +42,8 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 - <a id="ref-7"></a>**[7] 深度 AutoEncoder**：Hinton, Salakhutdinov. *Reducing the Dimensionality of Data with Neural Networks*. Science 2006. [doi.org/10.1126/science.1127647](https://doi.org/10.1126/science.1127647)。[第 5.3 节](#53-和-pca-的关系)和 PCA 的对比图出自这篇。
 - <a id="ref-8"></a>**[8] 图解 AutoEncoder 的博客**：Naresh Nagabushan. *A Wizard's Guide to Adversarial Autoencoders: Part 1, Autoencoder?* [towardsdatascience.com](https://towardsdatascience.com/a-wizards-guide-to-adversarial-autoencoders-part-1-autoencoder-d9a5f8795af4)；同一作者的另一篇 [Auto-Encoder: What Is It? And What Is It Used For?](https://towardsdatascience.com/auto-encoder-what-is-it-and-what-is-it-used-for-part-1-3e5c6f017726)。[第 5.1 节](#51-结构编码器和解码器)的结构图来自这里。
 - <a id="ref-9"></a>**[9] Normalizing Flow**：Dinh, Sohl-Dickstein, Bengio. *Density Estimation using Real NVP*. ICLR 2017. [arxiv.org/abs/1605.08803](https://arxiv.org/abs/1605.08803)；Kingma, Dhariwal. *Glow*. NeurIPS 2018. [arxiv.org/abs/1807.03039](https://arxiv.org/abs/1807.03039)。
+- <a id="ref-10"></a>**[10] 去噪 AutoEncoder**：Vincent, Larochelle, Bengio, Manzagol. *Extracting and Composing Robust Features with Denoising Autoencoders*. ICML 2008. [doi.org/10.1145/1390156.1390294](https://doi.org/10.1145/1390156.1390294)。
+- <a id="ref-11"></a>**[11] 去噪 AutoEncoder 与 score**：Vincent. *A Connection Between Score Matching and Denoising Autoencoders*. Neural Computation, 2011. [doi.org/10.1162/NECO_a_00142](https://doi.org/10.1162/NECO_a_00142)。[第 5.5 节](#55-autoencoder-的变体和后续用途)的推导出自这篇。
 
 ## 0. 全文路线
 
@@ -51,7 +53,7 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 | [2](#2-符号约定) | 符号约定 | |
 | [3](#3-生成模型基础训练目标与分类) | 生成模型基础：一张图片的概率是什么（2×2 彩色图的例子）、最大似然与前向 KL 散度的等价推导和数值示例，以及四大类方法分类对比 | 最大似然等价于最小化 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$；各类在似然与采样速度间取舍 |
 | [4](#4-自回归模型pixelrnn-与-pixelcnn) | 自回归模型：链式法则和 2×2 例子的完整代码，换成 RNN（PixelRNN）和 masked convolution（PixelCNN）时代码改哪里，二值化 FashionMNIST 实验 | 似然精确；loss 是每个位置的交叉熵之和；训练并行，生成串行 |
-| [5](#5-autoencoder从压缩到生成的桥) | AutoEncoder：结构、重建损失、和 PCA 的关系、为什么不能直接生成 | 不约束 latent（隐变量）的分布，引出 VAE |
+| [5](#5-autoencoder从压缩到生成的桥) | AutoEncoder：结构、重建损失作为负对数似然的推导、线性时等价于 PCA 的证明、2×2 例子上的 latent 空白，以及去噪 AutoEncoder 和 score 的联系 | 不约束 latent（隐变量）的分布，引出 VAE；去噪 AutoEncoder 通向扩散模型 |
 | [6](#6-本站的生成模型文章) | 本站各类生成模型文章的导航 | |
 | [7](#7-总结)–[9](#9-要点回顾) | 总结、自检、要点回顾 | |
 
@@ -86,7 +88,7 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
   <text x="710" y="216" text-anchor="middle" class="sm">其余 252 种</text>
   <text x="630" y="242" text-anchor="middle" class="sm">NLL 1.386：和数据分布一致</text>
 </svg>
-<figcaption>2×2 的小彩色图，每个像素取红、绿、蓝、黄之一，一共 4⁴ = 256 种图：4 种纯色图，252 种混色图（最右一列合在一起画，图标是其中一种）。数据里只有纯色图，各占 1/4（左）。只学每个像素各自是什么颜色（中），每个像素单看都对，但 256 种图一样常见，采样几乎都是混色图；用链式法则逐个学“这个像素在前面像素给定时是什么颜色”（右），就能完全还原数据分布。</figcaption>
+<figcaption>2×2 的小彩色图，每个像素取红、绿、蓝、黄之一，一共 4⁴ = 256 种图：4 种纯色图，252 种混色图（最右一列合在一起画，图标是其中一种）。数据里只有纯色图，各占 1/4（左）。只学每个像素各自是什么颜色（中），每个像素单看都对，但 256 种图一样常见，采样几乎都是混色图；用链式法则逐个学“这个像素在前面像素给定时是什么颜色”（右），就能完全还原数据分布。图中的 NLL 是 negative log-likelihood（负对数似然），即 −ln p_θ(x) 在数据上的平均，越小说明模型给真实数据的概率越大，定义见<a href="#32-训练目标最大似然与-kl-散度">第 3.2 节</a>。</figcaption>
 </figure>
 
 给定从某个未知分布 $$p_{\text{data}}$$ 中采出的训练数据，生成模型要学一个分布 $$p_\theta$$，让它尽可能接近 $$p_{\text{data}}$$ [[1]](#ref-1)。学好之后，从 $$p_\theta$$ 中采样就能得到新的数据。
@@ -212,7 +214,7 @@ $$
 
 这里藏着一个很关键的性质：我们其实**根本不知道**真实分布 $$p_{\text{data}}(x)$$ 的具体概率值，但前向 KL 把未知的 $$\log p_{\text{data}}(x)$$ 甩进了常数项里，而期望 $$\mathbb{E}_{x\sim p_{\text{data}}}[\cdot]$$ 恰好能直接用训练样本平均来近似——这就是为什么只拿着一批样本，就能把模型分布往真实分布上推。更多关于 KL 散度非负性、以及前向 KL 与反向 KL 行为差异（覆盖模式 vs 锁定模式）的性质，见[数学基础第 7.2–7.3 节](/deep-learning/math-foundation/#73-前向-kl-与反向-kl)与[第 8 节](/deep-learning/math-foundation/#8-最大似然估计)。后面所有显式密度的模型（自回归模型、VAE、扩散模型）本质上都在优化 [式 (1)](#eq-1) 或它的下界。
 
-**数值示例：最大似然在比较什么。** 由上面的拆项，平均负对数似然（NLL，交叉熵）满足 $$\mathrm{NLL} = H(p_{\text{data}}) + \mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$：它以数据自身的熵为固定下界，高出下界的那部分恰好就是 KL 散度。看[第 3.1 节](#31-一张图片的概率是什么)的 2×2 四色图，数据熵 $$H(p_{\text{data}}) = \ln 4 = 1.386$$ nats：
+**数值示例：最大似然在比较什么。** 由上面的拆项，平均负对数似然（NLL，negative log-likelihood，也就是交叉熵）满足 $$\mathrm{NLL} = H(p_{\text{data}}) + \mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$：它以数据自身的熵为固定下界，高出下界的那部分恰好就是 KL 散度。看[第 3.1 节](#31-一张图片的概率是什么)的 2×2 四色图，数据熵 $$H(p_{\text{data}}) = \ln 4 = 1.386$$ nats：
 
 - **模型 A（每个像素独立）**：每张纯色图的概率是 $$1/256$$，NLL $$= \ln 256 = 5.545$$ nats，比下界高出 $$\ln 64 = 4.159$$ nats，这就是它与真实分布的 KL 散度。
 - **模型 B（自回归）**：每张纯色图的概率是 $$1/4$$，和数据一致，NLL $$= 1.386$$ nats，正好降到数据分布的熵，此时 $$\mathrm{KL} = 0$$，不可能再低。
@@ -351,22 +353,33 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 torch.manual_seed(0)
-D, K = 12, 256                                                   # 每张图 12 个数，每个数 256 类
+# 每张图 12 个数（4 个像素 × 3 个通道），每个数 256 类。
+# 代码里位置从 0 编号：正文的 x_1, ..., x_12 对应 x[:, 0] 到 x[:, 11]。
+D, K = 12, 256
 
 # ---------- 数据：uint8 图片 [N, 2, 2, 3] -> 整数向量 [N, 12] ----------
+# 每张图从 4 种颜色里随机选一种，expand 铺满 2×2。
 palette = torch.tensor([[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]])
 colour = torch.randint(0, 4, (5000,))
 imgs = palette[colour][:, None, None, :].expand(-1, 2, 2, -1)    # [N, 2, 2, 3]，4 个像素同色
-x = imgs.reshape(-1, D)                                          # 逐像素扫描，像素内按 R、G、B
+# 按“左上、右上、左下、右下，像素内 R、G、B”展开。这就是全部的数据处理：
+# 标签就是 0–255 的整数类别，不做归一化。
+x = imgs.reshape(-1, D)                                          # [N, 12]
 
 # ---------- 模型：f_θ(x_<i, i) -> x_i 的 256 个 logits ----------
+# 输入 24 维 = 12 维前文 + 12 维位置 one-hot；12 个条件分布共用这一个网络，靠位置区分。
 net = nn.Sequential(nn.Linear(2 * D, 128), nn.ReLU(), nn.Linear(128, 128), nn.ReLU(), nn.Linear(128, K))
 eye = torch.eye(D)
-visible = torch.tril(torch.ones(D, D), diagonal=-1)              # 第 i 行：位置 < i 为 1
+# 严格下三角：第 i 行在位置 0, ..., i-1 上是 1，决定预测第 i 个数时能看到哪些数。
+visible = torch.tril(torch.ones(D, D), diagonal=-1)
 
 
 def logits_all(x):
-    """[B, 12] 整数图片 -> [B, 12, 256]：一次算出所有 i 的 p(x_i | x_<i) 的 logits。"""
+    """[B, 12] 整数图片 -> [B, 12, 256]：一次算出所有 i 的 p(x_i | x_<i) 的 logits。
+
+    对整个 batch 同时构造上表的 12 行：每张图复制成 12 行，第 i 行只留前 i 个数，
+    再拼上位置 one-hot。第 i 行的输入里没有 x_i 本身，网络不能“抄答案”。
+    """
     B = x.shape[0]
     ctx = (x.float() / 255)[:, None, :] * visible                # [B, 12, 12]：第 i 行只留 x_<i
     pos = eye.expand(B, D, D)                                    # [B, 12, 12]：第 i 行是 one-hot(i)
@@ -374,12 +387,17 @@ def logits_all(x):
 
 
 def nll(x):
-    """每张图的负对数似然 -log p(x) = 12 个交叉熵之和，单位 nats。"""
+    """每张图的负对数似然 -log p(x) = 12 个交叉熵之和，单位 nats。
+
+    把 logits 和标签摊平成 B × 12 个普通的 256 类分类样本，逐个算
+    -log softmax(logits)[x_i]，再按图把 12 个加起来。
+    """
     lg = logits_all(x)
     return F.cross_entropy(lg.reshape(-1, K), x.reshape(-1), reduction="none").view(-1, D).sum(1)
 
 
-# ---------- 训练：最大似然 = 最小化平均 NLL ----------
+# ---------- 训练：最大似然（式 (1)）= 最小化平均 NLL ----------
+# 第 0 步 NLL 约 66.4 ≈ 12 ln 256 = 66.5：初始网络对 256 个值几乎一视同仁。
 opt = torch.optim.Adam(net.parameters(), lr=3e-3)
 for step in range(501):
     batch = x[torch.randint(0, len(x), (256,))]
@@ -390,42 +408,34 @@ for step in range(501):
 
 # ---------- 评估 ----------
 with torch.no_grad():
+    # 训练完约 1.407，几乎到了下限 ln 4 = 1.386：基本学到了数据分布。
     print(f"model NLL {nll(x).mean():.3f}   data entropy ln 4 = {math.log(4):.3f}")
+    # 对照：第 3.1 节的模型 A。先把每个像素换成颜色编号 c，
+    # 再让 4 个像素各自按训练集里的颜色频率独立取色。NLL ≈ ln 256 = 5.545：
+    # 每个像素单看都对，但不知道像素之间的关系。
     c = (x.view(-1, 4, 1, 3) == palette).all(-1).float().argmax(-1)       # [N, 4]：每个像素的颜色编号
     freq = torch.stack([(c == k).float().mean(0) for k in range(4)], 1)   # [4 个像素, 4 种颜色]
     ind = -torch.log(freq[torch.arange(4), c]).sum(1).mean()
     print(f"independent-pixels baseline NLL {ind:.3f}   ln 256 = {math.log(256):.3f}")
-    red = palette[0].repeat(4)[None]                             # 全红图
-    mixed = torch.cat([palette[0], palette[2], palette[0], palette[2]])[None]   # 左列红、右列蓝
+    # 一张图的概率 p(x) = exp(-NLL(x))：全红图约 0.234（真实值 0.25）；
+    # 左列红、右列蓝的图训练集里没有，概率只有约 3.5e-12。
+    red = palette[0].repeat(4)[None]
+    mixed = torch.cat([palette[0], palette[2], palette[0], palette[2]])[None]
     print(f"p(solid red) = {torch.exp(-nll(red)).item():.3f}   p(red/blue mix) = {torch.exp(-nll(mixed)).item():.1e}")
 
 # ---------- 采样：一个数一个数地生成 ----------
+# 从全 0 开始，第 i 步用已采出的前 i 个数算第 i 行的 softmax，采一个值写回 s[:, i]。
+# logits_all 每次都算 12 行，但第 i 行只看得到 s 的前 i 个数，后面还没采的 0 不影响它。
+# 12 步必须一步接一步，这就是“生成是串行的”。
 with torch.no_grad():
     s = torch.zeros(8, D, dtype=torch.long)
     for i in range(D):
-        p = F.softmax(logits_all(s)[:, i], dim=-1)               # 第 i 行只看得到 s 的前 i 个数
+        p = F.softmax(logits_all(s)[:, i], dim=-1)
         s[:, i] = torch.multinomial(p, 1).squeeze(1)
+    # 8 个样本都应是 4 种颜色之一，并且 4 个像素同色。
     print(s.view(8, 4, 3)[:, 0].tolist())                        # 每个样本左上角像素的颜色
     print("all 4 pixels equal:", (s.view(8, 4, 3) == s.view(8, 4, 3)[:, :1]).all(dim=(1, 2)).tolist())
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 7 行**：`D = 12` 是每张图的数值个数（4 个像素 × 3 个通道），`K = 256` 是每个数的类别数。代码里位置从 0 开始编号，正文的 $$x_1, \dots, x_{12}$$ 对应 `x[:, 0]` 到 `x[:, 11]`。
-- **第 10–13 行（数据）**：`palette` 是 4 种颜色；每张图随机选一种，`expand` 铺满 2×2，得到 `[5000, 2, 2, 3]` 的图片。`reshape(-1, 12)` 按“左上、右上、左下、右下，每个像素内 R、G、B”的顺序展开成 `[5000, 12]` 的整数矩阵 `x`。这就是全部的数据处理：没有归一化成浮点标签，标签就是 0–255 的整数类别。
-- **第 16 行（网络）**：两层隐藏层的 MLP，输入 24 维（12 维前文 + 12 维位置），输出 256 个 logits。12 个条件分布共用这一个网络，靠位置 one-hot 区分。
-- **第 18 行**：`visible` 是 12×12 的严格下三角矩阵，第 $$i$$ 行在位置 $$0, \dots, i-1$$ 上是 1，其余为 0；它决定了预测第 $$i$$ 个数时能看到哪些数。
-- **第 21–26 行（`logits_all`）**：对一个 batch 的图，同时构造上表的 12 行。`(x / 255)[:, None, :]` 把每张图复制成 12 行，乘以 `visible` 后第 $$i$$ 行只剩前 $$i$$ 个数；`eye` 给每行拼上位置 one-hot；送进网络得到 `[B, 12, 256]`，第 $$i$$ 行就是 $$p_\theta(x_i \mid x_{<i})$$ 的 logits。
-- **第 29–32 行（`nll`，也就是 loss）**：把 `[B, 12, 256]` 的 logits 和 `[B, 12]` 的标签都摊平成 `B × 12` 个分类样本，逐个算交叉熵 $$-\log \operatorname{softmax}(\text{logits})_{x_i}$$，再按图把 12 个加起来，得到每张图的 $$-\log p_\theta(x)$$。
-- **第 36–42 行（训练）**：每步随机取 256 张图，loss 是它们 NLL 的平均，用 Adam 更新。这就是[式 (1)](#eq-1) 的最大似然。第 0 步的 NLL 约 66.4，接近 $$12 \ln 256 = 66.5$$：初始网络对 256 个值几乎一视同仁。
-- **第 46 行**：训练完的平均 NLL 是 1.407，几乎到了下限 $$\ln 4 = 1.386$$，说明模型基本学到了数据分布。
-- **第 47–50 行（对照）**：[第 3.1 节](#31-一张图片的概率是什么)的模型 A：先把每个像素的 3 个通道值换成颜色编号 `c`，再让 4 个像素各自按训练集里的颜色频率独立取色，NLL 是 5.544，就是 $$\ln 256 = 5.545$$。每个像素单看都对，但不知道它们之间的关系。
-- **第 51–53 行（算一张图的概率）**：$$p_\theta(x) = \exp\big(-\mathrm{NLL}(x)\big)$$。全红图的概率约 0.234（真实值 0.25）；左列红、右列蓝的图在训练集里没有，概率只有约 $$3.5 \times 10^{-12}$$。
-- **第 57–60 行（采样）**：从全 0 开始，第 $$i$$ 步用已经采出的前 $$i$$ 个数算出第 $$i$$ 行的 softmax，按这个分布采一个值写回 `s[:, i]`。`logits_all` 每次都算 12 行，但第 $$i$$ 行只看得到 `s` 的前 $$i$$ 个数，后面还没采的 0 不影响它。12 步必须一步接一步，这就是“生成是串行的”。
-- **第 61–62 行**：8 个样本都是 4 种颜色之一，并且 4 个像素同色。
-
-</details>
 
 运行结果：
 
@@ -676,7 +686,15 @@ $$
 z = f_\phi(x), \qquad \hat x = g_\theta(z) = g_\theta\big(f_\phi(x)\big). \tag{4}
 $$
 
-因为 $$z$$ 的维度比 $$x$$ 小得多（例如下图中 784 → 2），网络无法简单地“复制”输入，只能学会保留数据中最重要的信息。
+训练就是在训练集 $$\{x^{(1)}, \dots, x^{(N)}\}$$ 上最小化平均重建损失，Encoder 和 Decoder 一起用梯度下降更新：
+
+$$
+\min_{\phi, \theta} \; \frac{1}{N} \sum_{j=1}^{N} \ell\Big(x^{(j)}, \; g_\theta\big(f_\phi(x^{(j)})\big)\Big),
+$$
+
+其中 $$\ell$$ 衡量重建结果和输入差多少，两种常用选法见[第 5.2 节](#52-重建损失)。
+
+因为 $$z$$ 的维度比 $$x$$ 小得多（例如下图中 784 → 2），网络无法简单地“复制”输入，只能学会保留数据中最重要的信息。这个“瓶颈”是必需的：如果 $$z$$ 的维度不小于 $$x$$，Encoder 和 Decoder 可以都学成恒等映射，重建损失为 0，但什么也没学到。要么让 $$z$$ 比 $$x$$ 小，要么像[第 5.5 节](#55-autoencoder-的变体和后续用途)的去噪 AutoEncoder 那样给任务加难度。
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/mlp-autoencoder-784-2.png" alt="一个 MLP AutoEncoder：784 → 1000 → 1000 → 2 → 1000 → 1000 → 784">
@@ -705,11 +723,42 @@ $$
 \ell(x, \hat x) = \frac{1}{2}\sum_k (\hat x_k - x_k)^2. \tag{6}
 $$
 
-这两种损失都可以看成负对数似然：BCE 对应“每个像素服从以 $$\hat x_k$$ 为参数的伯努利分布”，MSE 对应“每个像素服从以 $$\hat x_k$$ 为均值的高斯分布”。这个视角在 VAE 里非常重要，它决定了重建项和 KL 项之间的比例，见 [VAE 与 VQ-VAE 第 4.2 节](/deep-learning/generative-models-1-vae/#42-vae-损失的计算)。
+**两种损失都是负对数似然。** 把 Decoder 的输出 $$\hat x = g_\theta(z)$$ 看成一个分布 $$p_\theta(x \mid z)$$ 的参数，并假设给定 $$z$$ 后各个像素互相独立：
+
+$$
+p_\theta(x \mid z) = \prod_k p_\theta(x_k \mid z).
+$$
+
+二值像素用伯努利分布，$$p_\theta(x_k \mid z) = \hat x_k^{\,x_k}(1 - \hat x_k)^{1 - x_k}$$（$$x_k = 1$$ 时是 $$\hat x_k$$，$$x_k = 0$$ 时是 $$1 - \hat x_k$$）。取负对数：
+
+$$
+-\log p_\theta(x \mid z) = -\sum_k \Big[x_k \log \hat x_k + (1 - x_k) \log (1 - \hat x_k)\Big],
+$$
+
+正是[式 (5)](#eq-5)。连续像素用方差固定为 $$\sigma^2$$ 的高斯分布，$$p_\theta(x_k \mid z) = \mathcal{N}(x_k; \hat x_k, \sigma^2)$$。设一共 $$d$$ 个像素，取负对数：
+
+$$
+-\log p_\theta(x \mid z) = \frac{1}{2\sigma^2} \sum_k (x_k - \hat x_k)^2 + \frac{d}{2} \log (2\pi\sigma^2).
+$$
+
+第二项和网络参数无关；$$\sigma = 1$$ 时第一项就是[式 (6)](#eq-6)。对普通 AutoEncoder 来说 $$\sigma$$ 取多少无所谓，它只把损失整体放缩，相当于换了学习率。但在 VAE 里，重建项旁边还有一个 KL 项，$$\sigma$$ 决定了两项之间的比例，取错会让结果完全不同，见 [VAE 与 VQ-VAE 第 4.2 节](/deep-learning/generative-models-1-vae/#42-vae-损失的计算)。
+
+和[第 3.1 节](#31-一张图片的概率是什么)对照：“给定 $$z$$ 后像素独立”就是那里的“每个像素独立”模型，只是每个像素的分布参数由 $$z$$ 决定。像素之间的关系（例如 4 个像素同色）全部要靠 $$z$$ 来传递。第 4 节的自回归模型是另一条路：不引入 $$z$$，直接用链式法则写出像素之间的依赖。
 
 ### 5.3 和 PCA 的关系
 
-**PCA**（主成分分析，完整推导与代码实现见[数学基础第 12.5 节](/deep-learning/math-foundation/#125-主成分分析pca)）把数据投影到方差最大的 $$k$$ 个方向上，是最经典的线性降维方法。可以证明：如果 AutoEncoder 的编码器和解码器**都是线性的**、损失用 MSE，那么它的最优解张成的子空间就是 PCA 的前 $$k$$ 个主成分 [[6]](#ref-6)（数值验证见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）。加入非线性激活之后，AutoEncoder 可以学到弯曲的低维结构，在同样的维度下重建得更好：
+**PCA**（主成分分析，完整推导与代码实现见[数学基础第 12.5 节](/deep-learning/math-foundation/#125-主成分分析pca)）把数据投影到方差最大的 $$k$$ 个方向上，是最经典的线性降维方法。可以证明：如果 AutoEncoder 的编码器和解码器**都是线性的**、损失用 MSE，那么它的最优解张成的子空间就是 PCA 的前 $$k$$ 个主成分 [[6]](#ref-6)（数值验证见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）。
+
+**推导。** 设数据已经减去均值，排成 $$N \times d$$ 的矩阵 $$X$$（每行一个样本）。线性的 Encoder 和 Decoder 是 $$z = W_e x$$、$$\hat x = W_d z$$，其中 $$W_e$$ 是 $$k \times d$$，$$W_d$$ 是 $$d \times k$$。整个数据集的重建是 $$\hat X = X W_e^\top W_d^\top$$，MSE 损失是 $$\lVert X - \hat X \rVert_F^2$$（$$\lVert \cdot \rVert_F$$ 是所有元素平方和再开方）。
+
+1. $$\hat X$$ 是 $$X W_e^\top$$（$$N \times k$$）乘 $$W_d^\top$$（$$k \times d$$），所以秩不超过 $$k$$。
+2. 由 Eckart–Young 定理（见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)），在所有秩不超过 $$k$$ 的矩阵里，离 $$X$$ 最近的是截断 SVD：设 $$X = U S V^\top$$，$$V_k$$ 是 $$V$$ 的前 $$k$$ 列（也就是前 $$k$$ 个主成分方向），则最优的近似是 $$X V_k V_k^\top$$，误差是被丢掉的奇异值的平方和 $$\sum_{j > k} s_j^2$$。
+3. 这个最优值可以取到：令 $$W_e = V_k^\top$$、$$W_d = V_k$$，就有 $$\hat X = X V_k V_k^\top$$。这正是 PCA：投影到前 $$k$$ 个主成分，再映射回原空间。
+4. 反过来，任何最优解都满足 $$\hat X = X V_k V_k^\top$$（假设 $$s_k > s_{k+1}$$，最优近似唯一）。$$\hat X$$ 的每一行都是 $$W_d$$ 各列的线性组合，而 $$X V_k V_k^\top$$ 的行恰好铺满前 $$k$$ 个主成分张成的 $$k$$ 维子空间，所以 $$W_d$$ 的 $$k$$ 列张成的也正是这个子空间。
+
+最优解并不唯一：对任意可逆的 $$k \times k$$ 矩阵 $$A$$，把 $$W_e$$ 换成 $$A W_e$$、$$W_d$$ 换成 $$W_d A^{-1}$$，重建结果不变。所以线性 AutoEncoder 学到的是**和 PCA 相同的子空间**，但 latent 的每一维不一定正好是某个主成分，也不一定互相正交。
+
+加入非线性激活之后，AutoEncoder 可以学到弯曲的低维结构，在同样的维度下重建得更好：
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/autoencoder-vs-pca-mnist.png" alt="MNIST 上 30 维深度 AutoEncoder、logistic PCA 和 PCA 的重建对比">
@@ -732,7 +781,114 @@ AutoEncoder 可以很好地重建输入，包括训练集之外的输入。但�
 
 换句话说，AutoEncoder 只学了 Decoder（相当于 $$p(x \mid z)$$），没有学 latent 的分布 $$p(z)$$，所以写不出 $$p(x)$$，也没法采样。
 
+#### 代码：在 2×2 四色图上看 latent 的空白
+
+还是[第 4.1 节](#41-链式法则把联合分布拆成条件分布)的数据：5000 张 2×2 纯色图，颜色从红、绿、蓝、黄里等概率选一种。这次把 12 个数除以 255 当成连续值，用 MSE 训练一个 12 → 2 → 12 的 AutoEncoder，再看看随便取一个 $$z$$ 能解码出什么。完整脚本是 `code/pixelcnn/ae_2x2.py`，CPU 约 2 秒。
+
+```python
+import torch
+import torch.nn as nn
+
+torch.manual_seed(0)
+
+# ---------- 数据：和 4.1 相同的图，缩放到 [0, 1] ----------
+palette = torch.tensor([[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]]).float() / 255
+colour = torch.randint(0, 4, (5000,))
+x = palette[colour].repeat(1, 4)                                  # [N, 12]，4 个像素同色
+
+# ---------- 模型：12 -> 2 -> 12，最后一层 sigmoid 把输出限制在 (0, 1) ----------
+enc = nn.Sequential(nn.Linear(12, 64), nn.ReLU(), nn.Linear(64, 2))
+dec = nn.Sequential(nn.Linear(2, 64), nn.ReLU(), nn.Linear(64, 12), nn.Sigmoid())
+opt = torch.optim.Adam([*enc.parameters(), *dec.parameters()], lr=3e-3)
+
+# ---------- 训练：只要求“编码再解码能还原”，即式 (6) ----------
+for step in range(1001):
+    batch = x[torch.randint(0, len(x), (256,))]
+    loss = 0.5 * ((dec(enc(batch)) - batch) ** 2).sum(1).mean()
+    opt.zero_grad(); loss.backward(); opt.step()
+    if step % 250 == 0:
+        print(f"step {step:4d}  recon loss {loss.item():.5f}")
+
+
+def is_valid(img, tol=0.1):
+    """4 个像素都离同一种颜色足够近（每个通道差小于 0.1，约 25 / 255），才算一张“合理”的图。"""
+    px = img.view(-1, 4, 1, 3)
+    close = ((px - palette).abs().amax(-1) < tol).all(1)          # [B, 4 种颜色]
+    return close.any(-1)
+
+
+with torch.no_grad():
+    # 4 种图各自的 latent。训练集里只有 4 种不同的图，所以 5000 个 latent 只占 4 个点。
+    codes = enc(palette.repeat(1, 4))
+    for name, z in zip(["red", "green", "blue", "yellow"], codes):
+        print(f"z({name:6s}) = ({z[0]:6.2f}, {z[1]:6.2f})")
+    print(f"distinct training codes: {torch.unique(enc(x).round(decimals=4), dim=0).shape[0]}")
+
+    # 不知道 latent 的分布，只能猜一个：从标准高斯采样，或者在 4 个点围成的矩形里均匀采样。
+    z_prior = torch.randn(10000, 2)
+    lo, hi = codes.min(0).values, codes.max(0).values
+    z_box = lo + (hi - lo) * torch.rand(10000, 2)
+    print(f"valid images, z ~ N(0, I):         {is_valid(dec(z_prior)).float().mean():.1%}")
+    print(f"valid images, z uniform in the box: {is_valid(dec(z_box)).float().mean():.1%}")
+
+    # 红和蓝两个 latent 的中点：落在两点之间的空白处。
+    mid = dec((codes[0] + codes[2])[None] / 2).view(4, 3) * 255
+    print("decode midpoint of red and blue:", mid.round().int().tolist())
+```
+
+运行结果：
+
+```text
+step    0  recon loss 1.52052
+step  250  recon loss 0.00009
+step  500  recon loss 0.00003
+step  750  recon loss 0.00001
+step 1000  recon loss 0.00001
+z(red   ) = (  3.28,   3.90)
+z(green ) = ( -3.88,   1.65)
+z(blue  ) = (  2.24,  -2.97)
+z(yellow) = ( -1.16,   6.29)
+distinct training codes: 4
+valid images, z ~ N(0, I):         17.7%
+valid images, z uniform in the box: 49.1%
+decode midpoint of red and blue: [[160, 0, 169], [154, 0, 157], [146, 0, 117], [147, 0, 170]]
+```
+
+结果正好对应上面两个问题：
+
+- **重建是完美的。** 重建损失降到 $$10^{-5}$$，4 种图都能原样还原。只看重建，这个 AutoEncoder 没有任何问题。
+- **latent 只占 4 个点，位置也是任意的。** 5000 张训练图的 latent 只有 4 个不同的值，散在离原点好几个单位远的地方（黄色在 $$(-1.16, 6.29)$$）；换一个随机种子，4 个点又会落到别处。平面上其余的地方，Decoder 从来没有被训练过。
+- **随便取 $$z$$ 多半解码不出合理的图。** 从 $$\mathcal N(0, I)$$ 采样，只有 17.7% 解码成 4 种纯色图之一；即使知道 4 个点的范围、在它们围成的矩形里均匀采样，也只有一半。红和蓝中点解码出的是一张紫色调的图，4 个像素还各不相同，数据里根本没有这样的图。
+
+对比[第 4.1 节](#41-链式法则把联合分布拆成条件分布)：同样的数据，自回归模型采出的 8 张图全部是纯色图，因为它学的就是 $$p(x)$$ 本身。AutoEncoder 学会了压缩和还原，却没有学到“该从哪里取 $$z$$”。
+
 **VAE** 的做法是给 latent 加上约束：让编码出来的 latent 分布接近一个已知的先验（标准高斯 $$\mathcal{N}(0, I)$$），这样生成时直接从标准高斯中采样 $$z$$ 再解码即可。为了做到这一点，VAE 把 Encoder 的输出改成一个分布，训练目标变成 ELBO。详见下一篇 [VAE 与 VQ-VAE](/deep-learning/generative-models-1-vae/)，其中[第 1 节](/deep-learning/generative-models-1-vae/#1-背景latent-空间的空白)用例子展示了普通 AutoEncoder latent 空间的问题。
+
+### 5.5 AutoEncoder 的变体和后续用途
+
+AutoEncoder 本身不能生成，但“编码再解码”的结构和“从损坏的输入还原”的训练方式，在后面的生成模型里反复出现。
+
+**去噪 AutoEncoder（denoising AutoEncoder，DAE）** [[10]](#ref-10)。输入不再是原图，而是加了噪声的 $$\tilde x = x + \sigma \epsilon$$（$$\epsilon \sim \mathcal N(0, I)$$），目标仍然是干净的 $$x$$：
+
+<span id="eq-7"></span>
+
+$$
+\min_r \; \mathbb{E}_{x \sim p_{\text{data}}, \, \epsilon} \Big[\big\lVert r(\tilde x) - x \big\rVert^2\Big]. \tag{7}
+$$
+
+这里 $$r$$ 是整个“编码再解码”的网络。即使 latent 不比输入小，网络也不能学成恒等映射，因为输入和目标不一样。它和生成模型的联系可以直接推出来：
+
+1. MSE 的最优解是条件期望（[数学基础第 4.3 节](/deep-learning/math-foundation/#43-条件期望)）：$$r^*(\tilde x) = \mathbb{E}[x \mid \tilde x]$$，即“看到这张带噪的图，干净的图平均是什么样”。
+2. 由 Tweedie 公式（[数学基础第 10.4 节](/deep-learning/math-foundation/#104-tweedie-公式预测噪声等价于估计-score)），$$\mathbb{E}[x \mid \tilde x] = \tilde x + \sigma^2 \nabla_{\tilde x} \log p_\sigma(\tilde x)$$，其中 $$p_\sigma$$ 是加噪后数据的分布。
+3. 所以 $$\big(r^*(\tilde x) - \tilde x\big) / \sigma^2 = \nabla_{\tilde x} \log p_\sigma(\tilde x)$$：训练好的去噪 AutoEncoder 指向的方向，就是加噪数据分布的 score（对数密度的梯度）[[11]](#ref-11)。
+
+score 知道“往哪个方向走概率变大”，有了它就能用 Langevin 采样从噪声一步步走到数据。这就是去噪 score matching（[Score SDE 第 3.2 节](/deep-learning/score-sde/#32-去噪-score-matching)），DDPM 预测噪声的训练目标也是同一件事（[扩散模型原理](/deep-learning/diffusion-study/)）。可以说，扩散模型就是在许多个噪声级别上训练的去噪 AutoEncoder。
+
+**换一种损坏方式。** 不加噪声，而是遮住输入的一部分再还原，就是 MAE（masked AutoEncoder）：把图像切成 patch，遮住 75% 再重建，用来做自监督预训练，见 [ViT 与 CLIP 第 6.2 节](/deep-learning/vit-clip/#62-mae遮住大部分-patch-再重建)。BERT 遮住一部分 token 再预测，也是同样的思路。
+
+**当压缩器用。** 在 latent 上做生成，比在像素上便宜得多。Stable Diffusion 先训练一个 AutoEncoder，把 512×512×3 的图压成 64×64×4 的 latent，再在 latent 里训练扩散模型；为了让 latent 不要太“散”，这个 AutoEncoder 加了一个很弱的 KL 项或者向量量化，见 [Latent Diffusion 第 5 节](/deep-learning/latent-diffusion/#5-第一阶段感知压缩的自编码器)。[VQ-VAE](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent) 把 latent 变成离散 token，再用一个自回归模型学 token 的分布，正好把第 4 节和第 5 节结合在一起。
+
+这些做法有一个共同点：AutoEncoder 负责压缩和还原，另一个模型负责学 latent 或噪声的分布。VAE 则把两件事放进同一个模型、同一个训练目标里，见下一篇。
 
 ## 6. 本站的生成模型文章
 
@@ -754,7 +910,8 @@ AutoEncoder 可以很好地重建输入，包括训练集之外的输入。但�
 | 分类 | 显式精确 / 显式近似 / 隐式 / 学习向量场 | 各类在“似然能不能算”和“采样快不快”之间取舍 |
 | 自回归 | 链式法则 [式 (3)](#eq-3)，每一项是一个分类问题，loss 是交叉熵之和 | 2×2 四色图上 NLL 从独立像素的 5.545 降到约 1.39（下限 1.386）；似然精确；训练并行（masked convolution），生成串行 |
 | PixelCNN | 第一层 mask A，之后 mask B | 二值 FashionMNIST 上 NLL 从 383.1 降到 111.4 nats / 图；有盲区 |
-| AutoEncoder | Encoder + Decoder，BCE 或 MSE 重建 [式 (5)](#eq-5)、[式 (6)](#eq-6) | 线性时等价于 PCA；不约束 latent 分布，不能直接采样，引出 VAE |
+| AutoEncoder | Encoder + Decoder，BCE 或 MSE 重建 [式 (5)](#eq-5)、[式 (6)](#eq-6) | 线性时等价于 PCA；2×2 例子上 latent 只占 4 个点，随机 $$z$$ 只有 17.7% 解码成合理的图，引出 VAE |
+| 去噪 AutoEncoder | 从 $$x + \sigma\epsilon$$ 还原 $$x$$ [式 (7)](#eq-7) | 最优解减去输入就是 score 乘 $$\sigma^2$$，通向扩散模型 |
 
 ## 8. 自检
 
@@ -768,6 +925,8 @@ AutoEncoder 可以很好地重建输入，包括训练集之外的输入。但�
 8. 什么是盲区？Gated PixelCNN 怎样解决它？
 9. BCE 和 MSE 两种重建损失分别对应什么样的概率假设？
 10. 普通 AutoEncoder 为什么不能直接用来生成？VAE 改了什么？
+11. 线性 AutoEncoder 的最优解和 PCA 是什么关系？它学到的 latent 每一维一定是主成分吗？
+12. 去噪 AutoEncoder 的最优解是什么？它和 score、扩散模型有什么关系？
 
 <details markdown="1">
 <summary>参考答案</summary>
@@ -782,6 +941,8 @@ AutoEncoder 可以很好地重建输入，包括训练集之外的输入。但�
 8. 叠加多层 3×3 的 mask B 卷积后，当前像素右上方有一块三角形区域永远进不了感受野。Gated PixelCNN 把卷积拆成竖直和水平两个分支：竖直分支看上面所有行，水平分支看当前行左边，合起来没有盲区。
 9. BCE 对应每个像素服从以 $$\hat x_k$$ 为参数的伯努利分布；MSE 对应每个像素服从以 $$\hat x_k$$ 为均值、方差固定的高斯分布。两者都是负对数似然。
 10. 它只学了从 latent 到数据的映射，没有学 latent 的分布：训练数据的 latent 可能挤在几个小区域里，随便取一个 latent 很可能落在 Decoder 没见过的地方。VAE 让 Encoder 输出一个分布，并用 KL 项把它拉向标准高斯，生成时从标准高斯采样即可。
+11. 最优的重建是截断 SVD $$X V_k V_k^\top$$，所以 Decoder 的列张成的就是前 $$k$$ 个主成分的子空间，误差和 PCA 相同。但 latent 不一定是主成分本身：对任意可逆矩阵 $$A$$，$$(A W_e, W_d A^{-1})$$ 的重建完全一样，latent 只确定到一个可逆线性变换。
+12. MSE 的最优解是条件期望 $$\mathbb{E}[x \mid \tilde x]$$；由 Tweedie 公式它等于 $$\tilde x + \sigma^2 \nabla \log p_\sigma(\tilde x)$$，所以 $$(r^*(\tilde x) - \tilde x) / \sigma^2$$ 就是加噪数据分布的 score。在多个噪声级别上训练去噪网络、再用 score 一步步去噪，就是去噪 score matching 和扩散模型。
 
 </details>
 
@@ -791,4 +952,5 @@ AutoEncoder 可以很好地重建输入，包括训练集之外的输入。但�
 - 生成模型学一个分布 $$p_\theta$$ 去逼近数据分布 $$p_{\text{data}}$$。最大似然 [式 (1)](#eq-1) 等价于最小化 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$ [式 (2)](#eq-2)。
 - 按“能否写出 $$p(x)$$”分类：显式精确（自回归、Normalizing Flow）、显式近似（VAE、DDPM，优化 ELBO）、隐式（GAN）、学习向量场（Score SDE、Flow Matching）。不同类别在“似然能否算”和“采样快不快”之间做取舍。
 - 自回归模型用链式法则 [式 (3)](#eq-3) 精确分解 $$p(x)$$，每一项是一个分类问题，一张图的 loss 是所有位置交叉熵之和。MLP、RNN、masked convolution 只是“第 $$i$$ 个输出只看 $$x_{<i}$$”的三种实现。PixelCNN 用 masked convolution（第一层 mask A，之后 mask B）做到并行训练，但生成仍然要逐像素串行。
-- AutoEncoder 由 Encoder 和 Decoder 组成，用 BCE 或 MSE 重建输入，线性 AutoEncoder 的最优解就是 PCA。它不约束 latent 的分布，所以不能直接采样生成；VAE 正是为了解决这一点。
+- AutoEncoder 由 Encoder 和 Decoder 组成，用 BCE 或 MSE 重建输入，两者分别是伯努利和高斯假设下的负对数似然；线性 AutoEncoder 的最优解就是 PCA 的子空间。它不约束 latent 的分布，所以不能直接采样生成：2×2 例子上训练数据的 latent 只占 4 个点，随机取 $$z$$ 多半解码不出合理的图。VAE 正是为了解决这一点。
+- 去噪 AutoEncoder 从加噪的输入还原原图，最优解给出加噪数据分布的 score；在多个噪声级别上做这件事，就是扩散模型。AutoEncoder 也常用作压缩器，让扩散模型或自回归模型在 latent 上工作。
