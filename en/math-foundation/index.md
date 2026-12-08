@@ -1,5 +1,6 @@
 ---
 date: 2026-11-04 21:50:00 -0800
+updated: 2026-12-07 16:30:00 -0800
 tags: [Math]
 keywords: >-
   probability, Bayes rule, conditional expectation, Monte Carlo, Gaussian distribution, reparameterization, change of variables, Jacobian, entropy, cross entropy, KL divergence, maximum likelihood, Jensen inequality, ELBO, score function, Langevin dynamics, Tweedie formula, ODE, Euler method, trace, SVD, low rank.
@@ -715,6 +716,11 @@ Because KL is asymmetric, it makes a big difference which distribution goes firs
 <figure>
 <img src="/deep-learning/assets/math-foundation/kl-forward-reverse-en.png" alt="Fitting a bimodal distribution with a single Gaussian under forward KL and under reverse KL">
 <figcaption>Fitting a bimodal distribution p with a single Gaussian. The forward KL solution (solid line) has mean 0 and standard deviation 2.57 and covers both peaks; the reverse KL solution (dashed line) has mean 2.50 and standard deviation 0.60 and sticks to a single peak.</figcaption>
+</figure>
+
+<figure class="viz-figure">
+<div class="viz" data-viz="kl"><p class="viz-fallback">This is an interactive figure comparing forward KL and reverse KL; JavaScript must be enabled to display it. See the static figure above for the two optima.</p></div>
+<figcaption>Interactive comparison of forward KL (mode covering) and reverse KL (mode seeking): switch target presets, adjust the single Gaussian q(x) = N(μ, σ²) with the sliders or by dragging horizontally on the chart, or run gradient descent for either direction.</figcaption>
 </figure>
 
 ### 7.4 KL between two Gaussians

@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:50:00 -0800
-updated: 2026-12-07 16:20:00 -0800
+updated: 2026-12-07 16:30:00 -0800
 tags: [Math]
 keywords: >-
   probability, Bayes rule, conditional expectation, Monte Carlo, Gaussian distribution, reparameterization, change of variables, Jacobian, entropy, cross entropy, KL divergence, maximum likelihood, Jensen inequality, ELBO, score function, Langevin dynamics, Tweedie formula, ODE, Euler method, trace, SVD, low rank, PCA, principal component analysis.
@@ -969,7 +969,7 @@ print(p_formula, p_true)                           # 都是 0.2039
 
 ## 7. 信息论：熵、交叉熵与 KL 散度
 
-训练生成模型，本质上是让模型分布 $$q$$ 接近数据分布 $$p$$，这需要一个衡量“两个分布差多少”的量，信息论提供了这类工具。本节从熵讲起（7.1），引出最常用的 KL 散度（7.2）及其两个方向的区别（7.3），推导两个高斯之间 KL 的闭式解（7.4），最后介绍 JS 散度（7.5），原始 GAN 的训练目标就与它有关（见[GAN 篇第 3 节](/deep-learning/generative-models-2-gan/#3-gan-原理和推导)）。
+训练生成模型，本质上是让模型分布 $$q$$ 接近数据分布 $$p$$，这需要一个衡量“两个分布差多少”的量，信息论提供了这类工具。本节从熵讲起（7.1），再集中讲最常用的 KL 散度（7.2：定义与性质、前向与反向 KL 的差异、两个高斯之间的闭式解），最后介绍对称有界的 JS 散度（7.3），原始 GAN 的训练目标就与它有关（见[GAN 篇第 3 节](/deep-learning/generative-models-2-gan/#3-gan-原理和推导)）。
 
 ### 7.1 熵和交叉熵
 
@@ -1022,6 +1022,8 @@ $$
 
 ### 7.2 KL 散度
 
+#### 7.2.1 定义与基本性质
+
 **KL 散度**衡量用 $$q$$ 近似 $$p$$ 时多付出的信息量 [[7]](#ref-7)，它等于交叉熵减去熵：
 
 <span id="eq-20"></span>
@@ -1036,7 +1038,7 @@ $$
 2. **不对称**：一般 $$\mathrm{KL}(p \,\Vert\, q) \ne \mathrm{KL}(q \,\Vert\, p)$$，所以它不是距离。
 3. **与交叉熵只差一个常数**：$$H(p)$$ 由数据决定，和模型无关。所以最小化交叉熵 $$H(p, q)$$ 和最小化 $$\mathrm{KL}(p \,\Vert\, q)$$ 是一回事。
 
-#### 代码验证：熵、交叉熵与 KL 散度的关系及不对称性
+**代码验证：熵、交叉熵与 KL 散度的关系及不对称性**
 
 ```python
 p = torch.tensor([0.5, 0.25, 0.25]); q = torch.tensor([0.4, 0.4, 0.2])
@@ -1055,19 +1057,23 @@ print(KL, (q * (q / p).log()).sum())               # 0.0499 vs 0.0541，不对�
 
 </details>
 
-### 7.3 前向 KL 与反向 KL
+<span id="73-前向-kl-与反向-kl"></span>
+
+#### 7.2.2 前向 KL 与反向 KL
 
 由于 KL 不对称，“用 $$q$$ 拟合 $$p$$”时把哪个分布放在前面，结果会完全不同。用一个简单的分布 $$q$$（例如单个高斯）去拟合复杂的 $$p$$（例如双峰）时：
 
 - **前向 KL** $$\mathrm{KL}(p \,\Vert\, q)$$：期望在 $$p$$ 下取。凡是 $$p > 0$$ 而 $$q \approx 0$$ 的地方，$$\log(p/q)$$ 会非常大，所以 $$q$$ 必须**覆盖** $$p$$ 的所有区域（mode covering），结果是一个很宽、横跨两个峰的高斯。最大似然训练就是在最小化前向 KL（[第 8 节](#8-最大似然估计)）。
 - **反向 KL** $$\mathrm{KL}(q \,\Vert\, p)$$：期望在 $$q$$ 下取。$$q$$ 只要在自己有质量的地方和 $$p$$ 吻合就行，可以完全忽略 $$p$$ 的其他峰，结果是**锁定**其中一个峰（mode seeking）。VAE 的变分推断、[实时视频扩散](/deep-learning/fast-video-diffusion/) 中的 DMD 最小化的都是反向 KL，后者因此生成清晰但多样性偏低。
 
-<figure>
-<img src="/deep-learning/assets/math-foundation/kl-forward-reverse.png" alt="用一个高斯分别按前向 KL 和反向 KL 拟合双峰分布">
-<figcaption>用一个高斯拟合双峰分布 p。前向 KL 的解（实线）均值 0、标准差 2.57，覆盖两个峰；反向 KL 的解（虚线）均值 2.50、标准差 0.60，只贴住一个峰。</figcaption>
+<figure class="viz-figure">
+<div class="viz" data-viz="kl"><p class="viz-fallback">这里是一个前向 KL 与反向 KL 的交互对比图，需要启用 JavaScript 才能显示。静态对比结论见上方正文。</p></div>
+<figcaption>交互式对比前向 KL（mode covering）与反向 KL（mode seeking）：切换目标分布预设、拖动滑块或在图上左右拖动调节单高斯 q(x) = N(μ, σ²)，也可以点击按钮观察梯度下降分别收敛到两个方向的最优解。</figcaption>
 </figure>
 
-### 7.4 两个高斯之间的 KL
+<span id="74-两个高斯之间的-kl"></span>
+
+#### 7.2.3 两个高斯之间的 KL
 
 VAE 的正则项、扩散模型 ELBO 中的每一项，都是两个高斯之间的 KL。它有闭式解，下面分一维和多维推导。
 
@@ -1135,7 +1141,7 @@ $$
 \mathrm{KL} = \frac12\sum_{j=1}^{d}\big(\mu_j^2 + \sigma_j^2 - 1 - \log\sigma_j^2\big). \tag{23}
 $$
 
-#### 代码验证：高斯 KL 闭式解与 PyTorch 内置计算对比
+**代码验证：高斯 KL 闭式解与 PyTorch 内置计算对比**
 
 ```python
 D = torch.distributions
@@ -1157,7 +1163,9 @@ print(kl_vae, kl_torch)   # 都是 0.7113
 
 </details>
 
-### 7.5 JS 散度
+<span id="75-js-散度"></span>
+
+### 7.3 JS 散度
 
 KL 不对称，并且两个分布不重叠时会变成无穷大。JS 散度把两个分布都和它们的平均 $$m = \frac12(p + q)$$ 比较，得到一个对称、有界的量：
 
