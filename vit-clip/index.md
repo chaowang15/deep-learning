@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 03:33:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-07 16:30:00 -0800
 tags: [Transformer, ViT, CLIP, Multimodal]
 keywords: >-
   ViT, Vision Transformer, patch embedding, CLIP, contrastive learning, InfoNCE, zero-shot classification, SigLIP, PyTorch.
@@ -57,7 +57,8 @@ ViT 把图像切成 patch，每个 patch 当作一个 token 送进 Transformer�
 - **Transformer encoder**：self-attention、多头注意力、LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）、残差（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)）和前馈网络。见 [Transformer](/deep-learning/transformer-study/)。ViT 只用 encoder；CLIP 的文本编码器也是 encoder 结构，但加了 causal mask（每个 token 只看自己和前面的 token，见[LLM 基础第 5.2 节](/deep-learning/llm-basics/#52-因果掩码)）。
 - **Patchify**：把 $$p \times p$$ 的小块展平再线性映射成一个 token，等价于核大小和步长都为 $$p$$ 的卷积。见 [DiT 第 4.1 节](/deep-learning/dit/#41-patchify)。
 - **CLIP 在生成模型里的位置**：SD 1.x 用 CLIP ViT-L/14 的文本编码器把 prompt 变成 $$77 \times 768$$ 的向量，见 [Stable Diffusion 拆解第 3 节](/deep-learning/stable-diffusion/#3-文本编码tokenizer--clip)；IP-Adapter 用 CLIP 图像编码器提取参考图特征，见 [IP-Adapter 第 4 节](/deep-learning/ip-adapter/#4-结构和公式)。本文讲这两个编码器是怎样训练出来的、为什么它们的向量“懂画面”。
-- **交叉熵**（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）**和 softmax**（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）：CLIP 的损失就是把相似度矩阵的每一行（和每一列）当作一个分类问题做交叉熵。
+- **交叉熵**（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)、[数学基础第 7.1 节](/deep-learning/math-foundation/#71-熵和交叉熵)）**和 softmax**（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）：CLIP 的损失就是把相似度矩阵的每一行（和每一列）当作一个分类问题做交叉熵。
+- **点积与余弦相似度**（见[数学基础第 12.1 节](/deep-learning/math-foundation/#121-形状点积与余弦相似度)）：将向量做 $$L_2$$ 归一化后再求点积，等价于余弦相似度，取值落在 $$[-1, 1]$$；CLIP 用它度量图文相似度，[第 5.2 节](#52-位置编码学到了什么)也用它分析位置编码学到的空间结构。
 
 ## 1. 背景
 本节介绍 ViT 和 CLIP 各自要解决的问题和做法。熟悉这两个模型的读者可以直接阅读[第 0 节](#0-全文路线)，从[第 2 节](#2-符号约定)的符号约定开始。
@@ -291,26 +292,51 @@ CLIP 的价值很大一部分体现在“被别的模型拿来用”：
 
 用公式写，ViT 的前向过程是 [[1]](#ref-1)：
 
+<span id="eq-1"></span>
+
 $$
 \begin{aligned}
 \mathbf{z}_0 &= [\,\mathbf{x}_{\text{cls}};\ \mathbf{x}_p^1 \mathbf{E};\ \mathbf{x}_p^2 \mathbf{E};\ \cdots;\ \mathbf{x}_p^N \mathbf{E}\,] + \mathbf{E}_{\text{pos}}, & \mathbf{E} &\in \mathbb{R}^{(p^2 C) \times D},\ \mathbf{E}_{\text{pos}} \in \mathbb{R}^{(1+N) \times D} \\
 \mathbf{z}'_\ell &= \mathrm{MSA}(\mathrm{LN}(\mathbf{z}_{\ell-1})) + \mathbf{z}_{\ell-1}, & \ell &= 1, \dots, L \\
 \mathbf{z}_\ell &= \mathrm{MLP}(\mathrm{LN}(\mathbf{z}'_\ell)) + \mathbf{z}'_\ell, & \ell &= 1, \dots, L \\
 \mathbf{y} &= \mathrm{LN}(\mathbf{z}_L^0)
-\end{aligned}
+\end{aligned} \tag{1}
 $$
 
 其中 $$\mathbf{x}_p^i \in \mathbb{R}^{p^2 C}$$ 是第 $$i$$ 个 patch 展平后的向量，$$\mathbf{z}_L^0$$ 是最后一层 [CLS] 位置的输出，分类头是作用在 $$\mathbf{y}$$ 上的线性层（预训练时论文用一个隐藏层的 MLP，微调时换成单个线性层）。
 
 ### 3.2 Patch embedding
 
-“展平 $$p \times p \times C$$ 的块再乘矩阵 $$\mathbf{E}$$”和“核大小、步长都为 $$p$$ 的卷积”是同一个运算：卷积核在每个不重叠的块上做一次点积，输出通道数就是 $$D$$。所有实现（包括 torchvision 和 OpenAI CLIP）都用卷积来写，因为它不需要手动 reshape。
+“展平 $$p \times p \times C$$ 的块再乘矩阵 $$\mathbf{E}$$”和“核大小、步长都为 $$p$$ 的卷积”（卷积层定义见[神经网络基础第 9.1 节](/deep-learning/nn-basics/#91-卷积层)）是同一个运算：卷积核在每个不重叠的块上做一次点积，输出通道数就是 $$D$$。所有实现（包括 torchvision 和 OpenAI CLIP）都用卷积来写，因为它不需要手动 reshape。
 
 ```python
 patch_embed = nn.Conv2d(in_ch, dim, kernel_size=patch, stride=patch)
 x = patch_embed(img)                 # (B, D, H/p, W/p)
 x = x.flatten(2).transpose(1, 2)     # (B, N, D)，按行优先顺序排列 patch
 ```
+
+<details class="callout" markdown="1">
+<summary markdown="span">深入一问：为什么 <code>Conv2d(C, D, kernel_size=p, stride=p)</code> 与“展平 patch + <code>Linear</code>”严格等价？</summary>
+
+设单张输入图像为 $$\mathbf{X} \in \mathbb{R}^{C \times H \times W}$$（假设 $$p$$ 整除 $$H, W$$），切成 $$g_h \times g_w = (H/p) \times (W/p)$$ 个互不重叠的 $$p \times p$$ 小块。对于网格坐标 $$(r, c)$$ 处的第 $$i = r g_w + c$$ 个 patch，其像素切片为 $$X_{k,\, rp+u,\, cp+v}$$（$$0 \le k < C,\ 0 \le u, v < p$$）。
+
+对核大小与步长均为 $$p$$、权重为 $$\mathbf{W} \in \mathbb{R}^{D \times C \times p \times p}$$、偏置为 $$\mathbf{b} \in \mathbb{R}^{D}$$ 的二维卷积，第 $$d$$ 个输出通道在 $$(r, c)$$ 处的值为：
+
+$$
+\begin{aligned}
+(\mathrm{Conv2d}(\mathbf{X}))_{d,\, r,\, c}
+&= b_d + \sum_{k=0}^{C-1} \sum_{u=0}^{p-1} \sum_{v=0}^{p-1} W_{d, k, u, v}\, X_{k,\, rp+u,\, cp+v} \\
+&= b_d + \big\langle \mathrm{vec}(\mathbf{W}_d),\, \mathbf{x}_p^{(r, c)} \big\rangle \\
+&= \big(\mathbf{x}_p^{(r, c)} \mathbf{E} + \mathbf{b}\big)_d,
+\end{aligned}
+$$
+
+其中 $$\mathbf{x}_p^{(r, c)} \in \mathbb{R}^{p^2 C}$$ 是按相同下标顺序 $$(k, u, v)$$ 展平后的 patch 向量，$$\mathbf{E} \in \mathbb{R}^{(p^2 C) \times D}$$ 的第 $$d$$ 列就是展平后的第 $$d$$ 个卷积核 $$\mathrm{vec}(\mathbf{W}_d)$$。
+
+- **为什么步长必须等于 $$p$$**：当 `stride = p = kernel_size` 时，卷积窗口刚好步进一整块，相邻窗口零重叠，每个像素恰好落入唯一一个 patch，对应式 [(1)](#eq-1) 中把图像切块再逐块投影的操作。
+- **参数量与数值完全一致**：两者都包含 $$D \cdot p^2 C$$ 个权重（加偏置时多 $$D$$ 个参数）；把 `Conv2d` 的权重 `reshape(D, -1)` 赋给 `nn.Linear(p*p*C, D)` 后，前向输出逐元素相等。工程上用 `Conv2d` 可以避免显式 `unfold`/复制显存，并直接调用底层优化的卷积算子。
+
+</details>
 
 > **易错点：patch 的排列顺序。** `flatten(2)` 按行优先展开，第 $$i$$ 个 token 对应第 $$i // (W/p)$$ 行、第 $$i \bmod (W/p)$$ 列的 patch。位置编码、可视化和插值都依赖这个顺序，自己 reshape 时顺序搞错，模型照样能训练（位置编码会学成另一种排列），但加载别人的预训练权重时就对不上了。
 
@@ -344,12 +370,14 @@ def interpolate_pos(pos, new_grid):            # pos: (1, 1+g*g, D)
 
 ### 3.5 Transformer block
 
-ViT 的 block 是 **Pre-LN** 结构：LayerNorm 放在注意力和 MLP 之前，残差直接从输入连到输出。原始 Transformer（[Transformer 第 3.6 节](/deep-learning/transformer-study/#36-encoder-中注意力之后的操作)）是 Post-LN，LayerNorm 在残差相加之后。Pre-LN 的残差路径上没有归一化，梯度可以直接传到浅层，深层模型更容易训练，不需要很长的学习率 warmup（见[神经网络基础第 7.2 节](/deep-learning/nn-basics/#72-学习率调度)）。之后的 GPT-2、CLIP、DiT 都用 Pre-LN。
+ViT 的 block 是 **Pre-LN** 结构：LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）放在注意力和 MLP 之前，残差直接从输入连到输出。原始 Transformer（[Transformer 第 3.6 节](/deep-learning/transformer-study/#36-encoder-中注意力之后的操作)）是 Post-LN，LayerNorm 在残差相加之后。Pre-LN 的残差路径上没有归一化，梯度可以直接传到浅层，深层模型更容易训练，不需要很长的学习率 warmup（见[神经网络基础第 7.2 节](/deep-learning/nn-basics/#72-学习率调度)）。之后的 GPT-2、CLIP、DiT 都用 Pre-LN。
 
-MLP 是两层线性层，中间维度为 $$4D$$，激活函数为 GELU（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)）。注意力是标准的多头缩放点积注意力：
+MLP 是两层线性层，中间维度为 $$4D$$，激活函数为 GELU（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)）。注意力是标准的多头缩放点积注意力（见[Transformer 第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)与[第 3.5 节](/deep-learning/transformer-study/#35-多头注意力)）：
+
+<span id="eq-2"></span>
 
 $$
-\mathrm{Attn}(\mathbf{Q}, \mathbf{K}, \mathbf{V}) = \mathrm{softmax}\!\left(\frac{\mathbf{Q}\mathbf{K}^\top}{\sqrt{d_h}}\right)\mathbf{V}, \qquad d_h = D/h
+\mathrm{Attn}(\mathbf{Q}, \mathbf{K}, \mathbf{V}) = \mathrm{softmax}\!\left(\frac{\mathbf{Q}\mathbf{K}^\top}{\sqrt{d_h}}\right)\mathbf{V}, \qquad d_h = D/h \tag{2}
 $$
 
 ```python
@@ -381,6 +409,17 @@ class Block(nn.Module):
         x = x + self.attn(self.ln1(x), mask)
         return x + self.mlp(self.ln2(x))
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **`Attention.__init__`**：`self.qkv = nn.Linear(dim, 3 * dim)` 把 $$\mathbf{W}_Q, \mathbf{W}_K, \mathbf{W}_V$$ 合并成一次矩阵乘法，减少 kernel 启动开销；`self.proj` 是拼接多头后的输出投影 $$\mathbf{W}_O$$。
+- **`q, k, v = ...`**：`self.qkv(x)` 输出 `(B, N, 3D)`，先 `reshape(B, N, 3, h, d_h)` 拆出 3 份和 $$h$$ 个头，再 `permute(2, 0, 3, 1, 4)` 把维度 `3` 提到最前、把头维度 `h` 换到序列维度 `N` 之前，解包得到三个 `(B, h, N, d_h)` 张量，正好匹配 PyTorch 底层注意力算子的输入布局。
+- **`F.scaled_dot_product_attention`**：直接计算式 [(2)](#eq-2) 的缩放点积注意力（自动按 $$1/\sqrt{d_h}$$ 缩放，并在支持的硬件上启用 FlashAttention）；传入布尔型 `attn_mask` 时，`True` 表示允许关注、`False` 表示屏蔽。
+- **`x.transpose(1, 2).reshape(B, N, D)`**：把 `(B, h, N, d_h)` 先转置为 `(B, N, h, d_h)` 再合并后两维，等价于将 $$h$$ 个头的输出沿通道维拼接后送入 `self.proj`。
+- **`Block.forward`**：严格对应式 [(1)](#eq-1) 的两步 Pre-LN 残差更新——先对输入做 `ln1` 再送入自注意力并与原输入 `x` 相加，再做 `ln2` 送入两层 MLP（隐层宽度 `int(dim * mlp_ratio) = 4D`）并加回残差。
+
+</details>
 
 `mask` 参数 ViT 用不到，留给[第 4 节](#4-clip) CLIP 的文本编码器（causal mask）。
 
@@ -434,6 +473,17 @@ class ViT(nn.Module):
             x = b(x)
         return self.head(self.ln(x)[:, 0])                                # 用 [CLS] 分类
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **`self.n` 与 `self.patch_embed`**：按 `img // patch` 算出每边网格数并平方得到 patch 总数 $$N$$；`nn.Conv2d(in_ch, dim, patch, stride=patch)` 一次完成切块与线性投影，输出 `(B, D, H/p, W/p)`。
+- **`self.cls` 与 `self.pos`**：`cls` 是形状 `(1, 1, D)` 的全零初始化可学习参数；`pos` 是 `(1, N+1, D)` 的小高斯噪声（标准差 `0.02`），覆盖 `[CLS]` 和全部 $$N$$ 个 patch 位置。
+- **`self.patch_embed(x).flatten(2).transpose(1, 2)`**：`flatten(2)` 将后两个空间维 `(H/p, W/p)` 按行优先展平成长度 $$N$$ 的一维序列 `(B, D, N)`，`transpose(1, 2)` 交换维度得到 Transformer 所需的 `(B, N, D)`。
+- **`torch.cat([self.cls.expand(len(x), -1, -1), x], 1) + self.pos`**：`expand` 在 batch 维按步长 0 广播（不额外拷贝显存），拼在索引 0 处形成 `(B, 1+N, D)`，再广播加上位置编码 `self.pos`，得到式 [(1)](#eq-1) 中的 $$\mathbf{z}_0$$。
+- **`self.head(self.ln(x)[:, 0])`**：经过 $$L$$ 个 Pre-LN `Block` 后，先过末端 `LayerNorm`（`eps=1e-6` 与 torchvision 对齐），再通过 `[:, 0]` 取出 `[CLS]` 对应的 $$\mathbf{y} = \mathrm{LN}(\mathbf{z}_L^0)$$ 送入分类头输出 `(B, n_classes)` logits。
+
+</details>
 
 完整代码在 `code/vitclip/vit.py`。为了确认实现正确，`check_vit.py` 把 torchvision 的 `vit_b_16`（随机初始化）的权重逐层复制到上面的模型里，在同一个随机输入上比较输出：
 
@@ -576,16 +626,20 @@ class TextEncoder(nn.Module):
 
 ### 4.4 对称对比损失和可学习温度
 
-一个 batch 有 $$B$$ 对图文。把两个编码器的输出归一化为单位向量 $$\mathbf{u}_i, \mathbf{v}_j$$，相似度矩阵为
+一个 batch 有 $$B$$ 对图文。把两个编码器的输出归一化为单位向量 $$\mathbf{u}_i, \mathbf{v}_j$$（点积即余弦相似度，见[数学基础第 12.1 节](/deep-learning/math-foundation/#121-形状点积与余弦相似度)），缩放后的相似度矩阵（logits）为
+
+<span id="eq-3"></span>
 
 $$
-\ell_{ij} = s \cdot \mathbf{u}_i^\top \mathbf{v}_j, \qquad s = 1/\tau
+\ell_{ij} = s \cdot \mathbf{u}_i^\top \mathbf{v}_j, \qquad s = 1/\tau \tag{3}
 $$
 
-损失把每一行和每一列各当作一个 $$B$$ 分类问题 [[2]](#ref-2)：
+损失把每一行和每一列各当作一个 $$B$$ 分类问题做交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）[[2]](#ref-2)：
+
+<span id="eq-4"></span>
 
 $$
-\mathcal{L} = \frac{1}{2}\left[\frac{1}{B}\sum_{i=1}^{B} -\log \frac{e^{\ell_{ii}}}{\sum_{j} e^{\ell_{ij}}} \;+\; \frac{1}{B}\sum_{j=1}^{B} -\log \frac{e^{\ell_{jj}}}{\sum_{i} e^{\ell_{ij}}}\right]
+\mathcal{L} = \frac{1}{2}\left[\frac{1}{B}\sum_{i=1}^{B} -\log \frac{e^{\ell_{ii}}}{\sum_{j=1}^{B} e^{\ell_{ij}}} \;+\; \frac{1}{B}\sum_{j=1}^{B} -\log \frac{e^{\ell_{jj}}}{\sum_{i=1}^{B} e^{\ell_{ij}}}\right] \tag{4}
 $$
 
 第一项是“图找文”：第 $$i$$ 张图要在 $$B$$ 段文字中认出第 $$i$$ 段；第二项是“文找图”。这种损失叫 InfoNCE（或 multi-class N-pair loss）。
@@ -609,6 +663,17 @@ def clip_loss(logits):
     return (F.cross_entropy(logits, y) + F.cross_entropy(logits.t(), y)) / 2
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **`self.logit_scale`**：存储对数尺度的温度倒数 $$t = \log(1/\tau)$$（`init_temp=0.07` 对应初始 $$t \approx 2.659$$、$$s = e^t \approx 14.3$$），保证优化过程中取指数后 $$s$$ 恒大于 0。
+- **`F.normalize(..., dim=-1)`**：沿嵌入维 $$E$$ 做 $$L_2$$ 归一化，使 $$\lVert\mathbf{u}_i\rVert_2 = \lVert\mathbf{v}_j\rVert_2 = 1$$；这样矩阵乘 `u @ v.t()` 的第 $$(i, j)$$ 项恰好是余弦相似度 $$\mathbf{u}_i^\top \mathbf{v}_j \in [-1, 1]$$。
+- **`s = self.logit_scale.exp().clamp(max=100)`**：还原缩放因子 $$s = 1/\tau$$ 并按 CLIP 论文截断到上限 100（对应 $$\tau \ge 0.01$$），防止 logits 过尖导致梯度爆炸；最终返回 `(B, B)` 的相似度 logits 矩阵，对应式 [(3)](#eq-3)。
+- **`y = torch.arange(len(logits), device=logits.device)`**：构造对角线标签 `[0, 1, ..., B-1]`——第 $$i$$ 行的正样本在第 $$i$$ 列，第 $$j$$ 列的正样本在第 $$j$$ 行。
+- **`(F.cross_entropy(logits, y) + F.cross_entropy(logits.t(), y)) / 2`**：`F.cross_entropy` 对每行做 log-softmax 后取目标位置负对数概率求平均；第一项是图找文（按行），对 `logits.t()` 做同样的交叉熵就是文找图（按列），两者平均严格对应式 [(4)](#eq-4)。
+
+</details>
+
 | 公式 | 代码 |
 |---|---|
 | $$\mathbf{u}_i = f_{\text{img}}(x_i) / \lVert f_{\text{img}}(x_i) \rVert$$ | `F.normalize(self.image(imgs), dim=-1)` |
@@ -618,6 +683,32 @@ def clip_loss(logits):
 | 列方向交叉熵（文找图） | `F.cross_entropy(logits.t(), y)` |
 
 **温度为什么要学、为什么要设上限。** 归一化之后点积只在 $$[-1, 1]$$ 之间。如果 $$s = 1$$，logit 的差别最多是 2，softmax 几乎是均匀分布，损失下不去（本节末尾手算一遍的例子里，损失是 0.95 而不是 0.08）。$$s$$ 越大，softmax 越“尖”，模型越关注最难区分的负样本。CLIP 把 $$\log s$$ 作为可学习参数，初始 $$\tau = 0.07$$（$$s \approx 14.3$$），训练中 $$s$$ 会一路增大；为了防止训练不稳定，$$s$$ 被限制在 100 以内 [[2]](#ref-2)。官方的 CLIP 模型训练结束时 $$s$$ 都到了 100。参数化成 $$\log s$$ 而不是 $$s$$，保证了 $$s$$ 始终为正，并且乘性的变化在对数空间里是加性的，更容易优化。
+
+<details class="callout" markdown="1">
+<summary markdown="span">深入一问：可学习温度 $$\tau$$（$$s = e^t = 1/\tau$$）怎样控制 logits 尖锐度与难负样本的梯度权重？</summary>
+
+记第 $$i$$ 张图与第 $$j$$ 段文字的余弦相似度为 $$c_{ij} = \mathbf{u}_i^\top \mathbf{v}_j \in [-1, 1]$$，缩放后的 logit 为 $$\ell_{ij} = s\,c_{ij} = e^t c_{ij}$$，行方向 softmax 概率为 $$p_{ij} = \frac{e^{s c_{ij}}}{\sum_{k=1}^{B} e^{s c_{ik}}}$$。考察式 [(4)](#eq-4) 中第 $$i$$ 行的损失 $$\mathcal{L}_i = -\log p_{ii} = -s c_{ii} + \log \sum_{k=1}^{B} e^{s c_{ik}}$$，对 $$c_{ij}$$ 和图像向量 $$\mathbf{u}_i$$ 求偏导：
+
+$$
+\begin{aligned}
+\frac{\partial \mathcal{L}_i}{\partial c_{ii}} &= -s\,(1 - p_{ii}) = -s \sum_{j \ne i} p_{ij}, \\
+\frac{\partial \mathcal{L}_i}{\partial c_{ij}} &= s\,p_{ij} \qquad (j \ne i), \\
+\frac{\partial \mathcal{L}_i}{\partial \mathbf{u}_i} &= s \sum_{j \ne i} p_{ij}\,(\mathbf{v}_j - \mathbf{v}_i).
+\end{aligned}
+$$
+
+（文找图的列方向梯度完全对称，只需交换 $$\mathbf{u}$$ 与 $$\mathbf{v}$$。）由此直接看出温度 $$s = 1/\tau$$ 对梯度的两个核心作用：
+
+- **自动调节难负样本的相对权重**：任意两个负样本 $$j_1, j_2 \ne i$$ 的梯度大小之比为
+
+  $$
+  \frac{\lvert \partial \mathcal{L}_i / \partial c_{i j_1} \rvert}{\lvert \partial \mathcal{L}_i / \partial c_{i j_2} \rvert} = \frac{p_{i j_1}}{p_{i j_2}} = \exp\!\big(s\,(c_{i j_1} - c_{i j_2})\big).
+  $$
+
+  当 $$s$$ 较小（$$\tau$$ 较大）时，$$\exp(s(c_{i j_1} - c_{i j_2})) \approx 1$$，所有负样本几乎平分梯度，模型把大量更新浪费在本来就毫不相关的“简单负样本”上；当 $$s$$ 增大（$$\tau$$ 减小）时，指数项急剧放大相似度差值，权重 $$p_{ij}$$ 高度集中到与 $$\mathbf{u}_i$$ 最相似的少数**难负样本**（hard negatives）上，梯度近似只把 $$\mathbf{u}_i$$ 推离最难区分的 $$\mathbf{v}_j$$、拉向正样本 $$\mathbf{v}_i$$。
+- **为什么要参数化为 $$t = \log s$$ 并截断 $$s \le 100$$**：一是 $$s = e^t$$ 自动保证正值，且对 $$t$$ 的梯度 $$\frac{\partial \mathcal{L}_i}{\partial t} = s\left(\sum_{j=1}^B p_{ij} c_{ij} - c_{ii}\right)$$ 天然带有一个与 $$s$$ 成比例的步长缩放；二是随着 $$s$$ 变大，梯度幅值被整体放大 $$s$$ 倍，一旦 batch 中出现噪声配对或语义相近的“假负样本”，单对样本就会产生极大的尖锐梯度（$$s \to \infty$$ 时 log-sum-exp 退化为不可微的硬 $$\max$$），导致训练振荡发散。把 $$s$$ 截断在 100（$$\tau \ge 0.01$$）正是在“足够聚焦难负样本”与“数值稳定”之间的工程折中。
+
+</details>
 
 **batch 大小为什么重要。** 每张图的负样本数是 $$B-1$$。负样本越多，任务越难，学到的表示越细。CLIP 用了 $$B = 32768$$：相似度矩阵有 10 亿个元素，需要把各个 GPU 上的向量收集到一起（all-gather）再算。这是 CLIP 训练代价高的主要原因之一，也是 SigLIP 要解决的问题（[第 6 节](#6-后续发展)）。
 
@@ -718,7 +809,7 @@ CLIP 论文发现提示的写法影响很大 [[2]](#ref-2)：
 
 ### 5.2 位置编码学到了什么
 
-取[第 5.1 节](#51-vit-和-cnn数据量的影响)在 60k 张图上训练的 ViT，计算 49 个 patch 位置编码两两之间的余弦相似度。下图第 $$r$$ 行第 $$c$$ 列的小图，画的是位置 $$(r, c)$$ 的编码和所有 49 个位置的相似度（亮表示相似）：
+取[第 5.1 节](#51-vit-和-cnn数据量的影响)在 60k 张图上训练的 ViT，计算 49 个 patch 位置编码两两之间的余弦相似度（见[数学基础第 12.1 节](/deep-learning/math-foundation/#121-形状点积与余弦相似度)）。下图第 $$r$$ 行第 $$c$$ 列的小图，画的是位置 $$(r, c)$$ 的编码和所有 49 个位置的相似度（亮表示相似）：
 
 ![位置编码的相似度](/deep-learning/assets/vit-clip/pos_embed_sim.png)
 
@@ -803,15 +894,17 @@ CLIP 论文发现提示的写法影响很大 [[2]](#ref-2)：
 
 **SigLIP 的 sigmoid 损失。** softmax 对比损失要对整行、整列做归一化，必须先把整个 batch 的相似度矩阵算出来。SigLIP 把每一对 $$(i, j)$$ 当作独立的二分类问题：“这对图文是不是配对的” [[6]](#ref-6)：
 
+<span id="eq-5"></span>
+
 $$
-\mathcal{L} = -\frac{1}{B}\sum_{i=1}^{B}\sum_{j=1}^{B} \log \sigma\big(z_{ij}\,(s\, \mathbf{u}_i^\top \mathbf{v}_j + b)\big), \qquad z_{ij} = \begin{cases} 1 & i = j \\ -1 & i \ne j \end{cases}
+\mathcal{L} = -\frac{1}{B}\sum_{i=1}^{B}\sum_{j=1}^{B} \log \sigma\big(z_{ij}\,(s\, \mathbf{u}_i^\top \mathbf{v}_j + b)\big), \qquad z_{ij} = \begin{cases} 1 & i = j \\ -1 & i \ne j \end{cases} \tag{5}
 $$
 
 $$b$$ 是一个可学习的偏置，初始化为 $$-10$$，因为负样本远多于正样本，开始时要让模型倾向于“不配对”。每一项只和一对样本有关，可以在设备之间分块计算，不需要 all-gather 整个矩阵；在小 batch 下效果明显好于 softmax 损失，batch 超过约 3.2 万后两者差别不大。SigLIP 的图像编码器后来被 PaliGemma 等多模态模型使用。
 
 **CLIP 在生成模型里的具体用法**（补充[第 1.2 节](#12-为什么要有-clip)的表格）：
 
-- **SD 1.x**：OpenAI CLIP ViT-L/14 的文本编码器，取最后一层 $$77 \times 768$$ 的逐 token 输出。
+- **SD 1.x**：OpenAI CLIP ViT-L/14 的文本编码器，取最后一层 $$77 \times 768$$ 的逐 token 输出（见[Stable Diffusion 拆解第 3.4 节](/deep-learning/stable-diffusion/#34-clip-文本编码器保留全部-77-个向量)）。
 - **SD 2.x**：换成 OpenCLIP ViT-H/14 的文本编码器，取倒数第二层输出（$$77 \times 1024$$）。
 - **SDXL**：CLIP ViT-L 和 OpenCLIP ViT-bigG 两个文本编码器的倒数第二层输出在通道维拼接（$$768 + 1280 = 2048$$），bigG 的 pooled 向量额外加到时间嵌入上。
 - **SD3、FLUX**：CLIP 的 pooled 向量作为全局条件（通过 adaLN，类似 [DiT](/deep-learning/dit/) 的类别嵌入），逐 token 的文本主要来自 T5-XXL 这样的纯语言模型，因为 CLIP 的文本编码器在长 prompt 和复杂组合关系上较弱。

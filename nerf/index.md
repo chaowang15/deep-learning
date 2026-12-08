@@ -1,5 +1,6 @@
 ---
 date: 2026-12-01 00:51:00 -0800
+updated: 2026-12-07 16:30:00 -0800
 tags: [NeRF, 3D]
 keywords: >-
   NeRF, neural radiance field, novel view synthesis, volume rendering, volume density, transmittance, Beer-Lambert, emission-absorption model, alpha compositing, over operator, quadrature, piecewise constant, expected depth, accumulated opacity, white background, positional encoding, Fourier features, spectral bias, neural tangent kernel, coordinate-based MLP, skip connection, view-dependent color, stratified sampling, hierarchical sampling, coarse-to-fine, importance sampling, inverse transform sampling, inverse CDF, near and far bounds, NDC, mip-NeRF, mip-NeRF 360, Instant-NGP, multiresolution hash encoding, Plenoxels, 3D Gaussian Splatting, nerf-pytorch, nerfstudio, PyTorch.
@@ -60,10 +61,10 @@ NeRF 之后三维视觉的很多工作，包括本系列后面要讲的 [3D Gaus
 
 ### 前置知识
 
-- **相机和射线**：内参、外参（相机到世界的变换 $$T_{\text{c2w}}$$）、OpenCV 相机约定，以及怎样从像素 $$(u, v)$$ 生成一条世界坐标系下的射线 $$o + t\,d$$，见[三维基础篇第 6.4 节](/deep-learning/3d-basics/#64-从像素到射线)。本文直接使用那里的 `pixel_rays`，不再重讲。
+- **相机、射线与三维表示**：内参、外参（相机到世界的变换 $$T_{\text{c2w}}$$）、OpenCV 相机约定，以及怎样从像素 $$(u, v)$$ 生成一条世界坐标系下的射线 $$o + t\,d$$，见[三维基础篇第 6.4 节](/deep-learning/3d-basics/#64-从像素到射线)；隐式场与体素、点云、网格等表示的横向对比见[三维基础篇第 7 节](/deep-learning/3d-basics/#7-三维场景的几种表示)。本文直接使用那里的 `pixel_rays`，不再重讲。
 - **MLP 和训练循环**：见[神经网络基础第 3 节](/deep-learning/nn-basics/#3-mlp-与激活函数)和[第 14 节](/deep-learning/nn-basics/#14-一个完整的训练循环)。NeRF 的网络就是一个带跳连的 MLP，训练就是普通的 Adam 加 MSE 损失。
 - **正弦位置编码**：Transformer 用不同频率的 sin、cos 给每个 token 的位置编码，见 [Transformer 篇第 3.2.2 节](/deep-learning/transformer-study/#322-位置编码)。NeRF 用同样的函数编码连续坐标，但目的不同（[第 5 节](#5-位置编码)）。
-- **概率密度和累积分布函数**：见[数学基础第 3.1 节](/deep-learning/math-foundation/#31-概率质量概率密度和累积分布)。粗到细采样要从一个分段常数的密度里抽样（[第 6.2 节](#62-粗到细逆-cdf-采样)）。
+- **概率密度、期望与一阶 ODE**：见[数学基础第 3.1 节](/deep-learning/math-foundation/#31-概率质量概率密度和累积分布)、[第 4.1 节](/deep-learning/math-foundation/#41-期望)和[第 11.1 节](/deep-learning/math-foundation/#111-ode)。体渲染要解透射率的一阶线性微分方程并求颜色期望（[第 4 节](#4-体渲染)），粗到细采样要从一个分段常数的密度里做逆 CDF 抽样（[第 6.2 节](#62-粗到细逆-cdf-采样)）。
 
 ## 1. 背景
 
@@ -237,7 +238,7 @@ $$
 
 ## 4. 体渲染
 
-本节推导 NeRF 的渲染公式。它来自图形学里渲染烟雾、云这类“参与介质”（participating media）的**吸收-发射模型**[[2]](#ref-2)。推导分三步：先定义透射率并解出它，再写出连续的渲染积分，最后假设每段内密度和颜色不变，把积分精确地算出来，得到可以在代码里用的离散公式。下一篇 [3D Gaussian Splatting 篇](/deep-learning/3dgs/)用的 alpha 合成也是这个公式。
+本节推导 NeRF 的渲染公式。它来自图形学里渲染烟雾、云这类“参与介质”（participating media）的**吸收-发射模型**[[2]](#ref-2)。推导分三步：先定义透射率并解出它，再写出连续的渲染积分，最后假设每段内密度和颜色不变，把积分精确地算出来，得到可以在代码里用的离散公式。下一篇 [3D Gaussian Splatting 篇第 5.1 节](/deep-learning/3dgs/#51-排序和-alpha-合成)用的 alpha 合成也是这个公式。
 
 ### 4.1 密度和透射率
 
@@ -249,7 +250,7 @@ $$
 T(t + \mathrm dt) = T(t)\,\big(1 - \sigma(r(t))\,\mathrm dt\big)
 $$
 
-移项、令 $$\mathrm dt \to 0$$，得到一个一阶线性微分方程：
+移项、令 $$\mathrm dt \to 0$$，得到一个一阶线性微分方程（参见[数学基础第 11.1 节](/deep-learning/math-foundation/#111-ode)）：
 
 <span id="eq-2"></span>
 
@@ -303,9 +304,11 @@ $$
 **第 $$i$$ 段内部。** 对 $$t \in [t_i, t_{i+1}]$$，$$T(t) = T_i\,e^{-\sigma_i (t - t_i)}$$。这一段对 [式 (4)](#eq-4) 的贡献是
 
 $$
+\begin{aligned}
 \int_{t_i}^{t_{i+1}} T_i\,e^{-\sigma_i (t - t_i)}\,\sigma_i\,c_i\,\mathrm dt
-= T_i\,c_i\,\Big[-e^{-\sigma_i (t - t_i)}\Big]_{t_i}^{t_{i+1}}
-= T_i\,\big(1 - e^{-\sigma_i \delta_i}\big)\,c_i
+&= T_i\,c_i\,\Big[-e^{-\sigma_i (t - t_i)}\Big]_{t_i}^{t_{i+1}} \\
+&= T_i\,\big(1 - e^{-\sigma_i \delta_i}\big)\,c_i
+\end{aligned}
 $$
 
 把各段加起来，就得到 NeRF 的离散渲染公式 [[1]](#ref-1)：
@@ -313,11 +316,45 @@ $$
 <span id="eq-5"></span>
 
 $$
-\hat C(r) = \sum_{i=1}^{N} T_i\,\alpha_i\,c_i \;+\; T_{N+1}\,c_{\text{bg}},
-\qquad \alpha_i = 1 - e^{-\sigma_i \delta_i},
-\qquad T_i = \exp\Big(-\sum_{j<i} \sigma_j \delta_j\Big) = \prod_{j<i} (1 - \alpha_j)
+\begin{aligned}
+\hat C(r) &= \sum_{i=1}^{N} T_i\,\alpha_i\,c_i \;+\; T_{N+1}\,c_{\text{bg}}, \\
+\alpha_i &= 1 - e^{-\sigma_i \delta_i}, \qquad
+T_i = \exp\Big(-\sum_{j<i} \sigma_j \delta_j\Big) = \prod_{j<i} (1 - \alpha_j)
+\end{aligned}
 \tag{5}
 $$
+
+<details class="callout" markdown="1">
+<summary markdown="span">推导深挖：为什么分段常数求积得到 $$\alpha_i = 1 - e^{-\sigma_i\delta_i}$$，而不是朴素矩形法 $$\sigma_i\delta_i$$？</summary>
+
+如果对连续积分 [式 (4)](#eq-4) 直接套用朴素矩形求积（把每个区间内的 $$T(t)$$ 也当成常数 $$T_i$$），第 $$i$$ 段贡献会写成 $$T_i\,\sigma_i\delta_i\,c_i$$。但这会立刻出问题：当 $$\sigma_i\delta_i > 1$$（例如碰到高密度表面或段长 $$\delta_i$$ 较大）时，单段“不透明度”就会大于 1，导致权重之和 $$\sum_i w_i > 1$$，甚至出现负透射率，彻底破坏概率解释。
+
+NeRF 采用的是**分段常数介质上的解析积分**：仅假设每段内 $$\sigma(r(t)) \equiv \sigma_i$$、$$c(r(t), d) \equiv c_i$$ 为常数，而让段内的透射率 $$T(t)$$ 继续按指数衰减，从而精确积分出每一段的贡献：
+
+$$
+\begin{aligned}
+C(r)
+&= \sum_{i=1}^{N} \int_{t_i}^{t_{i+1}} T(t)\,\sigma_i\,c_i\,\mathrm dt + T(t_{N+1})\,c_{\text{bg}} \\
+&= \sum_{i=1}^{N} T_i\,c_i \int_{0}^{\delta_i} \sigma_i\,e^{-\sigma_i u}\,\mathrm du + T_{N+1}\,c_{\text{bg}} \\
+&= \sum_{i=1}^{N} T_i\,\big(1 - e^{-\sigma_i\delta_i}\big)\,c_i + T_{N+1}\,c_{\text{bg}},
+\end{aligned}
+$$
+
+其中每段起点的透射率同样由分段常数精确给出：
+
+$$
+\begin{aligned}
+T_i
+= \exp\Big(-\sum_{j=1}^{i-1}\int_{t_j}^{t_{j+1}}\sigma_j\,\mathrm ds\Big)
+= \exp\Big(-\sum_{j=1}^{i-1}\sigma_j\delta_j\Big)
+= \prod_{j=1}^{i-1} e^{-\sigma_j\delta_j}
+= \prod_{j=1}^{i-1}(1 - \alpha_j).
+\end{aligned}
+$$
+
+可以看到：当 $$\sigma_i\delta_i \ll 1$$ 时，泰勒展开 $$1 - e^{-\sigma_i\delta_i} \approx \sigma_i\delta_i$$，两种写法趋于一致；而当 $$\sigma_i\delta_i$$ 很大时，$$1 - e^{-\sigma_i\delta_i}$$ 自动饱和到 1，保证 $$\alpha_i \in [0, 1)$$、$$T_{i+1} = T_i(1 - \alpha_i) \ge 0$$ 且 $$\sum_{i=1}^N T_i\alpha_i + T_{N+1} = 1$$ 严格守恒。
+
+</details>
 
 $$\alpha_i$$ 是第 $$i$$ 段的**不透明度**：光进入这一段后被挡住的比例。$$T_i$$ 的第二种写法来自 $$e^{-\sum a_j} = \prod e^{-a_j}$$ 和 $$e^{-\sigma_j\delta_j} = 1 - \alpha_j$$。两种写法数学上相同，代码里用哪种都可以：本文的实现用累加再取指数，nerf-pytorch 用累乘 `cumprod`。
 
@@ -346,13 +383,15 @@ $$
 **这就是 alpha 合成。** 图形学里把一层层半透明的图层叠起来，用的是 Porter 和 Duff 的 “over” 运算：前面一层的颜色是 $$c_1$$、不透明度 $$\alpha_1$$，盖在后面的结果 $$C_{\text{后}}$$ 上，合成结果是 $$\alpha_1 c_1 + (1 - \alpha_1) C_{\text{后}}$$。把 $$N$$ 层从前往后依次展开：
 
 $$
-\alpha_1 c_1 + (1-\alpha_1)\Big(\alpha_2 c_2 + (1-\alpha_2)\big(\alpha_3 c_3 + \cdots\big)\Big)
-= \sum_i \Big(\prod_{j<i}(1 - \alpha_j)\Big)\alpha_i\,c_i
+\begin{aligned}
+&\alpha_1 c_1 + (1-\alpha_1)\Big(\alpha_2 c_2 + (1-\alpha_2)\big(\alpha_3 c_3 + \cdots\big)\Big) \\
+&= \sum_{i=1}^{N} \Big(\prod_{j<i}(1 - \alpha_j)\Big)\alpha_i\,c_i
+\end{aligned}
 $$
 
 正是 [式 (5)](#eq-5)。所以 NeRF 的体渲染就是“沿射线把每一段当成一张半透明的图层，从前往后做 alpha 合成”，每层的不透明度由密度和段长决定。实现时也可以从前往后逐层累加，维护一个当前的透射率 $$T$$：$$C \mathrel{+}= T\alpha_i c_i$$，$$T \mathrel{*}= 1 - \alpha_i$$。$$T$$ 小到可以忽略时就提前停止，这叫**提前终止**（early ray termination），后面的点反正看不见。
 
-[3D Gaussian Splatting 篇](/deep-learning/3dgs/)用的就是这个公式：每个像素上，按深度排好序的高斯各提供一个颜色和一个 $$\alpha$$，再按 [式 (6)](#eq-6) 从前往后合成。区别只在 $$\alpha$$ 的来源：NeRF 由射线上采样点的密度和段长算出，3D Gaussian Splatting 由投影到图像上的二维高斯在该像素处的取值乘以一个学出来的不透明度得到。
+[3D Gaussian Splatting 篇第 5.1 节](/deep-learning/3dgs/#51-排序和-alpha-合成)用的就是这个公式：每个像素上，按深度排好序的高斯各提供一个颜色和一个 $$\alpha$$，再按 [式 (6)](#eq-6) 从前往后合成。区别只在 $$\alpha$$ 的来源：NeRF 由射线上采样点的密度和段长算出，3D Gaussian Splatting 由投影到图像上的二维高斯在该像素处的取值乘以一个学出来的不透明度得到。
 
 ### 4.5 深度、不透明度和背景
 
@@ -406,6 +445,32 @@ $$
 \tag{8}
 $$
 
+<details class="callout" markdown="1">
+<summary markdown="span">推导展开：如何从 [式 (5)](#eq-5) 对 $$\sigma_i$$ 求导得到 [式 (8)](#eq-8)？</summary>
+
+记 $$\tau_i = \sigma_i\delta_i$$，则 $$\partial \tau_i/\partial \sigma_i = \delta_i$$。检查 [式 (5)](#eq-5) 中所有含 $$\tau_i$$ 的项：
+
+- **第 $$i$$ 段自身**：$$w_i = T_i(1 - e^{-\tau_i})$$，且 $$T_i$$ 只依赖 $$j < i$$，因此
+  $$
+  \frac{\partial w_i}{\partial \tau_i} = T_i\,e^{-\tau_i} = T_i(1 - \alpha_i) = T_{i+1}.
+  $$
+- **所有后续段 $$k > i$$ 及背景项**：$$T_k = \exp(-\sum_{j<k}\tau_j)$$ 里都含有一项 $$-\tau_i$$，故 $$\partial T_k/\partial \tau_i = -T_k$$，从而 $$\partial w_k/\partial \tau_i = -w_k$$ 且 $$\partial T_{N+1}/\partial \tau_i = -T_{N+1}$$。
+
+把两部分合起来并乘以 $$\partial \tau_i/\partial \sigma_i = \delta_i$$：
+
+$$
+\begin{aligned}
+\frac{\partial \hat C}{\partial \sigma_i}
+&= \delta_i\Big(\frac{\partial w_i}{\partial \tau_i}\,c_i + \sum_{k>i}\frac{\partial w_k}{\partial \tau_i}\,c_k + \frac{\partial T_{N+1}}{\partial \tau_i}\,c_{\text{bg}}\Big) \\
+&= \delta_i\Big(T_{i+1}\,c_i - \sum_{k>i} w_k\,c_k - T_{N+1}\,c_{\text{bg}}\Big)
+= \delta_i\big(T_{i+1}\,c_i - C_{>i}\big).
+\end{aligned}
+$$
+
+若把 $$C_{>i}$$ 写成 $$T_{i+1}\,\hat C_{\text{后}}$$（其中 $$\hat C_{\text{后}}$$ 是把第 $$i$$ 段之后单独当成一整条射线渲染出的颜色），上式还可进一步化为 $$\delta_i\,T_{i+1}(c_i - \hat C_{\text{后}})$$：梯度方向完全由“这里自己的颜色 $$c_i$$”与“它挡住的后面颜色 $$\hat C_{\text{后}}$$”之差决定，且自动被 $$T_{i+1}$$ 加权（已经被前面完全遮挡的点梯度自然趋零）。
+
+</details>
+
 含义很直观：在第 $$i$$ 段多放一点密度，会让一部分光停在这里显示 $$c_i$$，同时挡住后面的所有东西。如果 $$c_i$$ 比“后面看到的颜色”更接近照片，梯度就会增加这里的密度，否则减少。表面就是这样一点点“长”出来的。
 
 ## 5. 位置编码
@@ -432,6 +497,38 @@ $$
 对 $$x$$ 的三个分量和 $$d$$ 的三个分量分别做。频率按 2 的幂增长，最高频率是 $$2^{L-1}\pi$$。论文的公式里只有正弦和余弦；官方代码和本文的实现还把原坐标 $$p$$ 本身也拼在前面，所以维数是 $$3 + 3 \times 2L$$：$$L = 10$$ 时 63 维，$$L = 4$$ 时 27 维，就是[第 3.2 节](#32-网络结构)图里的数字。
 
 为什么有用：坐标稍微一变，$$\sin(2^9 \pi p)$$ 就变化很大。对网络来说，原本在 $$p$$ 上的高频函数，在编码后的特征上变成了一个“简单”的函数，比如把几个高频分量线性组合起来就能表示一条锐利的边。网络仍然偏好特征空间里的平滑函数，但特征空间里的平滑函数，换回坐标空间就可以很尖锐。Tancik 等人 [[4]](#ref-4) 把这种映射推广为**傅里叶特征**（Fourier features），并证明它把 NTK 变成了一个带宽可调的平稳核：频率越高，能表示的细节越细。
+
+<details class="callout" markdown="1">
+<summary>直觉与 NTK 视角：位置编码为何能克服 MLP 的频谱偏置？</summary>
+
+把坐标直接喂给宽 ReLU MLP 时，梯度下降在函数空间中的演化可由**神经正切核**（Neural Tangent Kernel, NTK）$$K_{\text{MLP}}(x, x')$$ 刻画 [[4]](#ref-4)。将训练误差分解到核的特征函数 $$\{v_m\}$$ 上，第 $$m$$ 个频率分量的残差随训练步数 $$t$$ 按指数衰减：
+
+$$
+\begin{aligned}
+\text{残差}_m(t) \approx e^{-\eta \lambda_m t}\,\text{残差}_m(0),
+\end{aligned}
+$$
+
+其中 $$\lambda_m$$ 是对应的核特征值。对于普通坐标输入的 ReLU MLP，$$K_{\text{MLP}}(x, x')$$ 在低维输入空间里极其平滑，特征值 $$\lambda_m$$ 随频率按高次幂迅速衰减——低频分量（$$\lambda_m$$ 大）几步就收敛，高频纹理和锐利边缘（$$\lambda_m$$ 极小）几乎原地不动，这就是**频谱偏置**。
+
+加上位置编码 [式 (9)](#eq-9) 后，两个输入点编码向量的内积（以一维标量 $$p, p'$$ 为例）利用三角恒等式 $$\sin a\sin b + \cos a\cos b = \cos(a - b)$$ 恰好化简为：
+
+$$
+\begin{aligned}
+\gamma(p)^\top \gamma(p')
+&= \sum_{k=0}^{L-1}\Big(\sin(2^k\pi p)\sin(2^k\pi p') + \cos(2^k\pi p)\cos(2^k\pi p')\Big) \\
+&= \sum_{k=0}^{L-1}\cos\big(2^k\pi (p - p')\big).
+\end{aligned}
+$$
+
+这个式子揭示了两件关键的事：
+
+1. **复合核变成平移不变（平稳）核**：内积只依赖差值 $$p - p'$$，不再依赖绝对位置；MLP 的 NTK 与 $$\gamma$$ 复合后变成 $$K_{\text{NTK}}(\gamma(p), \gamma(p')) = h_{\text{NTK}}\big(\gamma(p)^\top \gamma(p')\big)$$，在空间各处具有一致的分辨率。
+2. **带宽由 $$L$$ 直接抬高**：内积的频谱直接在 $$2^0\pi, \dots, 2^{L-1}\pi$$ 处注入了显著能量，把高频模式对应的 $$\lambda_m$$ 抬升了几个数量级，梯度下降因此能在几千步内快速拟合棋盘格边缘、细柱子等高频细节。
+
+反过来，如果 $$L$$ 选得远高于采样数据本身能约束的奈奎斯特频率，高频特征值过大又会让核在训练点之间变得过于“尖锐”（插值带宽过窄），从而在留出像素或新视角上产生高频振铃——这正是 [第 9.5 节](#95-位置编码的二维实验) 二维实验里 $$L \ge 6$$ 时留出 PSNR 暴跌的根本原因。
+
+</details>
 
 和 Transformer 的正弦位置编码（见 [Transformer 篇第 3.2.2 节](/deep-learning/transformer-study/#322-位置编码)）对比：
 
@@ -611,6 +708,17 @@ def posenc(x, L):
     return torch.cat([x, enc], -1)
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3–4 行**：当 `L == 0` 时直接返回原坐标 `x`，对应消融实验里“无位置编码（`no_pe`）”的对照组，无需额外分支修改网络代码。
+- **第 5 行**：生成长度为 `L` 的频率向量 $$2^k\pi$$（$$k = 0, \dots, L-1$$），显式对齐 `x.dtype` 与 `x.device`，避免 CPU/GPU 或半精度不匹配。
+- **第 6 行**：利用广播将 `x` 扩为 `(..., 1, 3)`、`freqs` 扩为 `(L, 1)`，相乘得到所有频率与 3 个坐标分量的乘积 `xf`，形状 `(..., L, 3)`，一次向量化完成而不用 Python 循环。
+- **第 7 行**：对 `xf` 分别取 `sin`、`cos` 并在最后一维拼接得到 `(..., L, 6)`，再 `flatten(-2)` 展平最后两维成 `(..., 6L)`。
+- **第 8 行**：把原始坐标 `x` 拼在编码特征最前面，总输出维数为 $$3 + 6L$$（例如 $$L=10$$ 时 63 维，$$L=4$$ 时 27 维）。
+
+</details>
+
 `L = 0` 时直接返回原坐标，就是“无位置编码”的对照。
 
 ### 8.2 网络
@@ -676,6 +784,18 @@ def volume_render(sigma, rgb, t, white_bkgd=True):
     return color, depth, acc, w
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 5–9 行（`stratified`）**：`edges` 把 `[NEAR, FAR]` 均匀切出 `n + 1` 个端点，`lo, hi` 分别是每个子区间的左右端点；训练时（`perturb=True`）在每段内独立抽 $$u \sim \mathcal U[0, 1]$$ 实现 [式 (10)](#eq-10) 的分层采样，评测时取 `0.5` 即各段中点以保证结果确定。
+- **第 13 行（`delta`）**：沿射线维用 `torch.diff` 计算相邻采样点间距 $$\delta_i = t_{i+1} - t_i$$，通过 `append=FAR` 把最后一段封口到远平面 `FAR`（与 [式 (4)](#eq-4) 的 $$[t_n, t_f]$$ 一致）。
+- **第 14–15 行（`tau`, `alpha`）**：算出每段的光学厚度 $$\tau_i = \sigma_i\delta_i$$ 与不透明度 $$\alpha_i = 1 - e^{-\tau_i}$$，保证任意非负 $$\sigma_i$$ 和不等段长 $$\delta_i$$ 下均有 $$\alpha_i \in [0, 1)$$。
+- **第 16 行（`T`）**：`torch.cumsum(tau, -1) - tau` 一步得到**不含当前段**的前缀和 $$\sum_{j<i}\tau_j$$，再取 `exp(-...)` 即透射率 $$T_i$$，既省去右移拼接，又避免 `cumprod(1 - alpha)` 在接近 0 时的数值下溢。
+- **第 17–19 行（`w`, `acc`, `color`）**：按 [式 (6)](#eq-6) 计算每点权重 $$w_i = T_i\alpha_i$$、累计不透明度 $$A = \sum_i w_i$$，并对各点颜色加权求和得到前景颜色。
+- **第 20–22 行（背景与深度）**：剩余透射率 $$T_{N+1} = 1 - A$$ 是穿透整个场景看到背景的概率；`white_bkgd=True` 时加上 $$(1 - A) \cdot (1, 1, 1)$$，期望深度 `depth` 按 [式 (7)](#eq-7) 把背景记在远平面 `FAR` 处。
+
+</details>
+
 `torch.cumsum(tau, -1) - tau` 是“不含自己的前缀和” $$\sum_{j<i} \tau_j$$，比先 `cumsum` 再右移一位少一次拼接。用累加再取指数和背景代码里的 `cumprod` 写法数学上相同；`cumprod` 写法在 $$1 - \alpha$$ 很接近 0 时可能下溢，nerf-pytorch 给每项加了 $$10^{-10}$$。
 
 ### 8.4 逆 CDF 采样
@@ -698,6 +818,17 @@ def sample_pdf(t, w, n, perturb=True):
     frac = (u - c0) / (c1 - c0).clamp(min=1e-8)                         # 区间内线性插值
     return b0 + frac * (b1 - b0)
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3–4 行**：用相邻粗采样点的中点 `mids`（共 $$N - 1$$ 个点）围出 $$N - 2$$ 个完整区间，去掉首尾两个半区间的权重 `w[:, 1:-1]`，并加 `1e-5` 防止全零权重除零，同时给低权重区域保留极小采样概率。
+- **第 5–6 行**：将权重归一化为离散概率 `pdf`，再用 `cumsum` 并在最左侧拼 0 得到分段线性 CDF（共 $$N - 1$$ 个节点，与 `mids` 一一对应，满足 $$F_0 = 0, F_{N-2} = 1$$）。
+- **第 7–9 行**：训练时抽均匀随机数 $$u \sim \mathcal U[0, 1]$$，评测时在 $$[0, 1]$$ 上等间距取点；`u.contiguous()` 确保内存连续，避免 `torch.searchsorted` 在 `expand` 视图上触发性能警告或报错。
+- **第 10 行**：`searchsorted(cdf, u, right=True)` 用二分查找定位第一个严格大于 $$u$$ 的下标 $$k$$（即 $$F_{k-1} \le u < F_k$$），`clamp(1, N-2)` 兜底处理 $$u = 0$$ 或 $$u = 1$$ 的边界情况。
+- **第 11–14 行**：用 `gather` 取出对应区间的 CDF 端点 $$(F_{k-1}, F_k)$$ 与位置端点 $$(b_{k-1}, b_k)$$，按 [式 (11)](#eq-11) 做区间内线性插值；分母 `clamp(min=1e-8)` 防止零宽概率台阶导致 `NaN`。
+
+</details>
 
 `searchsorted(..., right=True)` 返回第一个大于 $$u$$ 的 CDF 下标 $$k$$，于是 $$F_{k-1} \le u < F_k$$。`clamp` 处理 $$u$$ 恰好等于 0 或 1 的边界。
 
@@ -736,7 +867,7 @@ class Renderer(nn.Module):
 训练循环（[式 (12)](#eq-12)，用均值代替求和，只差一个常数倍）：
 
 ```python
-rays = [pixel_rays(K, c, W, H) for c in tr["poses"]]          # 三维基础篇第 5.4 节
+rays = [pixel_rays(K, c, W, H) for c in tr["poses"]]          # 三维基础篇第 6.4 节
 O = torch.stack([r[0] for r in rays]).reshape(-1, 3).float().to(device)   # 所有训练射线
 D = torch.stack([r[1] for r in rays]).reshape(-1, 3).float().to(device)
 C = tr["images"].reshape(-1, 3).to(device)                    # 它们的像素颜色
@@ -919,7 +1050,7 @@ NeRF 每个像素只发一条无限细的射线，但一个像素在场景里覆
 
 NeRF 慢的根本原因是每次查询都要过一个 8 层 256 宽的 MLP，每个像素要查几百次。后续工作把大部分“记忆”从 MLP 挪到显式的数据结构里，查表、插值比矩阵乘法便宜得多：
 
-- **Plenoxels** [[8]](#ref-8) 干脆不用神经网络：场景存成稀疏的三维体素网格，每个体素存一个密度和一组球谐系数（表示随方向变化的颜色），渲染时对射线上的点做三线性插值，再用同样的体渲染公式。在单张 GPU 上一个有界场景约 11 分钟就能优化完，比 NeRF 快两个数量级以上，质量相当。
+- **Plenoxels** [[8]](#ref-8) 干脆不用神经网络（见[Triplane 篇第 3.3 节](/deep-learning/triplane/#33-plenoxels没有神经网络的辐射场)）：场景存成稀疏的三维体素网格，每个体素存一个密度和一组球谐系数（表示随方向变化的颜色），渲染时对射线上的点做三线性插值，再用同样的体渲染公式。在单张 GPU 上一个有界场景约 11 分钟就能优化完，比 NeRF 快两个数量级以上，质量相当。
 - **Instant-NGP** [[7]](#ref-7) 用**多分辨率哈希编码**（见[Triplane 篇第 4 节](/deep-learning/triplane/#4-多分辨率哈希编码instant-ngp)）代替位置编码：在多个分辨率的网格上，每个网格顶点的可训练特征向量存在一张固定大小的哈希表里，查询时在每个分辨率上插值出一个特征，拼起来输入一个很小的 MLP。配合 CUDA 实现，NeRF 的训练从一两天缩短到几秒到几分钟，渲染 1920×1080 只要几十毫秒。
 
 这些方法都是本文的体渲染加上一个不同的场表示。[Triplane 篇](/deep-learning/triplane/)专门讲体素、哈希网格和 Triplane 这类显式与混合表示。
@@ -928,7 +1059,7 @@ NeRF 慢的根本原因是每次查询都要过一个 8 层 256 宽的 MLP，每
 
 即使加速到分钟级，体渲染这一类方法仍然有一个结构上的代价：渲染每个像素都要沿射线逐点采样，大部分采样点落在空气里，计算量和“射线数 × 每条射线的点数”成正比，难以在高分辨率下做到实时。几何也是隐式的，藏在密度场里，要编辑、要导出网格都不方便。
 
-3D Gaussian Splatting [[11]](#ref-11) 换了一个思路：场景直接用几百万个三维高斯表示，每个高斯有位置、形状（旋转和缩放）、不透明度和颜色。渲染时不再沿射线采样，而是把每个高斯投影（splat）到图像上，按深度排序后用 [式 (6)](#eq-6) 做 alpha 合成。只有真正有东西的地方才有高斯，空气不花任何计算，投影和排序又非常适合 GPU 的光栅化流水线，在 1080p 下可以做到每秒 30 帧以上的实时渲染，质量和 mip-NeRF 360 相当 [[11]](#ref-11)。它保留了 NeRF 的两样东西：可微渲染加照片监督的训练方式，以及本文第 3 节的合成公式。下一篇 [3D Gaussian Splatting 篇](/deep-learning/3dgs/)会详细讲它。
+3D Gaussian Splatting [[11]](#ref-11) 换了一个思路：场景直接用几百万个三维高斯表示，每个高斯有位置、形状（旋转和缩放）、不透明度和颜色。渲染时不再沿射线采样，而是把每个高斯投影（splat）到图像上，按深度排序后用 [式 (6)](#eq-6) 做 alpha 合成。只有真正有东西的地方才有高斯，空气不花任何计算，投影和排序又非常适合 GPU 的光栅化流水线，在 1080p 下可以做到每秒 30 帧以上的实时渲染，质量和 mip-NeRF 360 相当 [[11]](#ref-11)。它保留了 NeRF 的两样东西：可微渲染加照片监督的训练方式，以及本文[第 4 节](#4-体渲染)的合成公式。下一篇 [3D Gaussian Splatting 篇](/deep-learning/3dgs/)会详细讲它。
 
 ## 11. 总结
 

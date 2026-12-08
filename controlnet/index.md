@@ -1,6 +1,6 @@
 ---
 date: 2026-11-27 00:05:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-07 16:30:00 -0800
 tags: [Diffusion, ControlNet, Control, Stable Diffusion]
 keywords: >-
   ControlNet, spatial conditioning, zero convolution, trainable copy, frozen U-Net, Canny edge, depth, pose, segmentation, control scale, classifier-free guidance, guess mode, Multi-ControlNet, Stable Diffusion 1.5, diffusers, PyTorch.
@@ -61,10 +61,10 @@ description: "How ControlNet adds edge, depth and pose control to a frozen diffu
 | 12–14 | 总结、自检、要点回顾 | |
 
 ### 前置知识
-- **扩散模型的训练和采样**：预测噪声的 MSE、DDIM 采样、CFG，见 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/)和 [DDIM 篇](/deep-learning/ddim/)。
-- **U-Net 和 skip 连接**：编码器各层的特征通过 skip 送到解码器，ControlNet 的残差就加在这些 skip 上，见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)。
-- **Stable Diffusion**：latent 空间里的文生图 U-Net，见 [Stable Diffusion 篇](/deep-learning/stable-diffusion/)和 [Latent Diffusion 篇](/deep-learning/latent-diffusion/)。
-- **反向传播**：一层的权重梯度等于输出梯度乘以输入，见[神经网络基础](/deep-learning/nn-basics/)。
+- **扩散模型的训练和采样**：预测噪声的 MSE、DDIM 采样、CFG，见 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/)（特别是[第 7 节训练](/deep-learning/ddpm-from-scratch/#7-训练)和[第 10.2 节 CFG](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）和 [DDIM 篇](/deep-learning/ddim/)。
+- **U-Net 和 skip 连接**：编码器各层的特征通过 skip 送到解码器，ControlNet 的残差就加在这些 skip 上，见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)和[第 10 节残差连接](/deep-learning/nn-basics/#10-残差连接)。
+- **Stable Diffusion 与条件注入**：latent 空间里的文生图 U-Net、时间步注入与 cross-attention 文本条件注入，见 [Stable Diffusion 篇](/deep-learning/stable-diffusion/)（尤其是[第 6.5 节 Spatial cross-attention](/deep-learning/stable-diffusion/#65-spatial-cross-attention把文本注入特征图)和[第 7 节 SD 1.5 U-Net](/deep-learning/stable-diffusion/#7-精确的-sd-15-u-net逐模块实现)）以及 [Latent Diffusion 篇第 8 节](/deep-learning/latent-diffusion/#8-条件机制cross-attention-和拼接)。
+- **反向传播与零初始化**：一层的权重梯度等于输出梯度乘以输入，见[神经网络基础第 5.1 节](/deep-learning/nn-basics/#51-计算图和链式法则)；把新增分支初始化为 0 让模型从恒等映射起步的通用思路，见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-零初始化让新模块从什么都不做开始)和 [LoRA 篇第 4 节](/deep-learning/lora/#4-lora-的公式)。
 
 ## 1. 背景
 
@@ -180,8 +180,10 @@ ControlNet 的目标是：**原模型的能力一点不丢，同时学会听条�
 
 把网络里的一个模块（例如一组 ResBlock）记作 $$\mathcal{F}(\cdot;\Theta)$$，输入特征 $$x$$，输出 $$y = \mathcal{F}(x;\Theta)$$。ControlNet 对它做三件事：冻结 $$\Theta$$；复制一份参数 $$\Theta_c$$ 作为可训练拷贝；新增两个零卷积 $$\mathcal{Z}(\cdot;\Theta_{z1})$$、$$\mathcal{Z}(\cdot;\Theta_{z2})$$。输出变成 [[1]](#ref-1)：
 
+<span id="eq-1"></span>
+
 $$
-y_c = \mathcal{F}(x;\Theta) + \mathcal{Z}\Big(\mathcal{F}\big(x + \mathcal{Z}(c;\Theta_{z1});\ \Theta_c\big);\ \Theta_{z2}\Big)
+y_c = \mathcal{F}(x;\Theta) + \mathcal{Z}\Big(\mathcal{F}\big(x + \mathcal{Z}(c;\Theta_{z1});\ \Theta_c\big);\ \Theta_{z2}\Big) \tag{1}
 $$
 
 - 第一项：冻结的原模块，原样保留；
@@ -246,15 +248,21 @@ $$
 
 写成公式：设冻结 U-Net 的第 $$i$$ 条 skip 是 $$h_i$$、中间层输出是 $$h_{\text{mid}}$$，ControlNet 输出残差 $$r_1, \dots, r_{12}, r_{\text{mid}}$$，则解码器看到的是
 
+<span id="eq-2"></span>
+
 $$
-\tilde h_i = h_i + s \cdot r_i\quad (i = 1, \dots, 12),\qquad
-\tilde h_{\text{mid}} = h_{\text{mid}} + s \cdot r_{\text{mid}}
+\begin{aligned}
+\tilde h_i &= h_i + s \cdot r_i \quad (i = 1, \dots, 12), \\
+\tilde h_{\text{mid}} &= h_{\text{mid}} + s \cdot r_{\text{mid}}
+\end{aligned} \tag{2}
 $$
 
 其他一切照旧：训练目标还是预测噪声的 MSE，采样器还是 DDPM（见[扩散模型原理篇的整体结构](/deep-learning/diffusion-study/#11-扩散模型在做什么)）/ DDIM（见[DDIM 篇第 3 节](/deep-learning/ddim/#3-构造能跳步的反向过程)）/ DPM-Solver，**ControlNet 只改变“噪声预测网络”这个黑盒内部的计算**。
 
+<span id="eq-3"></span>
+
 $$
-\mathcal{L} = \mathbb{E}_{z_0,\,t,\,c_{\text{text}},\,c_{\text{f}},\,\epsilon}\Big[\big\lVert \epsilon - \epsilon_\theta(z_t,\ t,\ c_{\text{text}},\ c_{\text{f}})\big\rVert_2^2\Big]
+\mathcal{L} = \mathbb{E}_{z_0,\,t,\,c_{\text{text}},\,c_{\text{f}},\,\epsilon}\Big[\big\lVert \epsilon - \epsilon_\theta(z_t,\ t,\ c_{\text{text}},\ c_{\text{f}})\big\rVert_2^2\Big] \tag{3}
 $$
 
 > **易错点**
@@ -273,16 +281,20 @@ $$
 
 原模型的输出被打乱，训练的前一段时间要先花在“把这些随机扰动消掉”上，而且大梯度会一路传回拷贝，把从原模型继承来的好权重也搅乱。零初始化保证起点就是原模型，训练只在它的基础上一点点加控制。[6.2 节](#62-零初始化-vs-随机初始化)的实验会直接对比两种初始化。
 
-零初始化不是数学上的必需品：任何“新增路径初始输出为 0”的设计都能达到同样目的，例如零初始化的标量门控、LoRA（见[LoRA 篇第 4 节](/deep-learning/lora/#4-lora-的公式)）里把 $$B$$ 矩阵初始化为 0。关键是那个性质，不是卷积本身。
+零初始化不是数学上的必需品：任何“新增路径初始输出为 0”的设计都能达到同样目的（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-零初始化让新模块从什么都不做开始)），例如零初始化的标量门控、LoRA（见[LoRA 篇第 4 节](/deep-learning/lora/#4-lora-的公式)）里把 $$B$$ 矩阵初始化为 0。关键是那个性质，不是卷积本身。
 
 ### 4.4 全零的权重为什么还能学
 
-一个自然的疑问是：权重全为 0 时，梯度是否也为 0，导致参数无法更新？看一个 1×1 卷积（就是逐位置的线性层）$$y = W x + b$$，链式法则给出
+一个自然的疑问是：权重全为 0 时，梯度是否也为 0，导致参数无法更新？看一个 1×1 卷积（就是逐位置的线性层）$$y = W x + b$$，链式法则（见[神经网络基础第 5.1 节](/deep-learning/nn-basics/#51-计算图和链式法则)）给出
+
+<span id="eq-4"></span>
 
 $$
-\frac{\partial \mathcal{L}}{\partial W} = \frac{\partial \mathcal{L}}{\partial y}\, x^\top,\qquad
-\frac{\partial \mathcal{L}}{\partial b} = \frac{\partial \mathcal{L}}{\partial y},\qquad
-\frac{\partial \mathcal{L}}{\partial x} = W^\top \frac{\partial \mathcal{L}}{\partial y}
+\begin{aligned}
+\frac{\partial \mathcal{L}}{\partial W} &= \frac{\partial \mathcal{L}}{\partial y}\, x^\top, \\
+\frac{\partial \mathcal{L}}{\partial b} &= \frac{\partial \mathcal{L}}{\partial y}, \\
+\frac{\partial \mathcal{L}}{\partial x} &= W^\top \frac{\partial \mathcal{L}}{\partial y}
+\end{aligned} \tag{4}
 $$
 
 - $$\partial\mathcal{L}/\partial W$$ 只取决于输入 $$x$$ 和上游梯度，和 $$W$$ 本身无关。$$x$$ 是拷贝输出的特征，不为 0，所以**零卷积在第一步就有梯度**，一步之后就不再是 0。
@@ -293,6 +305,56 @@ $$
 1. 第 1 步只有输出端的零卷积在动；
 2. 它们变成非零之后，第 2 步梯度流进拷贝；输入端零卷积的输入是条件特征（不为 0），所以它也在第 2 步开始动；
 3. 条件编码器在输入端零卷积**前面**，要等输入端零卷积变成非零，第 3 步才拿到梯度。
+
+<details class="callout" markdown="1">
+<summary markdown="span">完整推导：Zero Convolution 的前向恒等性与三步破冰（为什么不会死锁）</summary>
+
+把[式 (1)](#eq-1)里的单块 ControlNet 拆成四步中间变量（1×1 卷积在每个空间位置上是独立的线性变换，多位置只需对空间维度求和，这里写出单位置形式）：
+
+$$
+\begin{aligned}
+z_1 &= \mathcal{Z}(c;\Theta_{z1}) = W_1 c + b_1, \\
+u &= x + z_1, \\
+h &= \mathcal{F}(u;\Theta_c), \\
+y_c &= \mathcal{F}(x;\Theta) + \mathcal{Z}(h;\Theta_{z2}) = \mathcal{F}(x;\Theta) + W_2 h + b_2.
+\end{aligned}
+$$
+
+**1. 第 0 步前向严格等于原预训练分支。** 初始时 $$W_1 = 0,\, b_1 = 0,\, W_2 = 0,\, b_2 = 0$$，且 $$\Theta_c^{(0)} = \Theta$$。逐式代入：
+
+$$
+\begin{aligned}
+z_1^{(0)} &= 0, \qquad u^{(0)} = x, \qquad h^{(0)} = \mathcal{F}(x;\Theta_c^{(0)}) = \mathcal{F}(x;\Theta), \\
+y_c^{(0)} &= \mathcal{F}(x;\Theta) + 0 \cdot h^{(0)} + 0 = \mathcal{F}(x;\Theta).
+\end{aligned}
+$$
+
+这不仅保证网络输出与原模型逐位相同，还保证拷贝接收到的输入 $$u^{(0)} = x$$ 是干净的预训练分布，因而输出特征 $$h^{(0)}$$ **非零且各通道互不相同**。
+
+**2. 第 0 步反向：输入梯度为 0，但权重梯度非零。** 记上游传到 $$y_c$$ 的梯度为 $$g = \partial\mathcal{L}/\partial y_c$$（去噪训练中预测噪声与真实噪声有误差，一般 $$g \neq 0$$）。对输出端零卷积套用[式 (4)](#eq-4)：
+
+$$
+\begin{aligned}
+\frac{\partial \mathcal{L}}{\partial W_2}\Big\rvert_{t=0} &= g\,(h^{(0)})^\top \neq 0, \qquad
+\frac{\partial \mathcal{L}}{\partial b_2}\Big\rvert_{t=0} = g \neq 0, \\
+\frac{\partial \mathcal{L}}{\partial h}\Big\rvert_{t=0} &= (W_2^{(0)})^\top g = 0.
+\end{aligned}
+$$
+
+虽然回传给拷贝的梯度 $$\partial\mathcal{L}/\partial h = 0$$，但 $$\partial\mathcal{L}/\partial W_2$$ **不乘 $$W_2$$**，只取决于非零的 $$g$$ 和非零的特征 $$h^{(0)}$$。于是第 1 次优化器更新（以步长 $$\eta$$ 的 SGD 为例）立刻把输出零卷积推离 0：
+
+$$
+\begin{aligned}
+W_2^{(1)} &= W_2^{(0)} - \eta\, g\,(h^{(0)})^\top = -\eta\, g\,(h^{(0)})^\top \neq 0, \\
+b_2^{(1)} &= -\eta\, g \neq 0.
+\end{aligned}
+$$
+
+**3. 为什么不会像“全零初始化 MLP”那样对称死锁？** 普通多层网络若所有层全零初始化，隐藏层输出 $$h = 0$$，导致每一层权重梯度 $$g h^\top = 0$$，彻底学不动。这里零卷积吃的是**预训练拷贝**产出的非零特征 $$h^{(0)}$$，各通道数值互异，所以 $$W_2^{(1)}$$ 在第 1 步就打破了对称。
+
+**4. 第 2、3 步接力启动。** 一旦 $$W_2^{(1)} \neq 0$$，第 2 步反向时 $$\partial\mathcal{L}/\partial h = (W_2^{(1)})^\top g \neq 0$$，梯度顺利进入拷贝 $$\Theta_c$$，并沿残差加法 $$u = x + z_1$$ 传到输入端零卷积：$$\partial\mathcal{L}/\partial W_1 = (\partial\mathcal{L}/\partial u)\,c^\top \neq 0$$，更新后 $$W_1^{(2)} \neq 0$$；第 3 步梯度再穿过 $$W_1^{(2)}$$，条件编码器开始学习。这与 [LoRA 篇第 4 节](/deep-learning/lora/#4-lora-的公式)中 $$B = 0$$、$$A \neq 0$$ 的两步启动是同一原理。
+
+</details>
 
 [5.4 节](#54-训练一步)的代码检查了第 1 步，[第 5 节开头的最小版本](#5-最小实现tiny-controlnet)能看到第 2 步。
 
@@ -450,11 +512,23 @@ class TinyControlNet(nn.Module):
         return b.output(b.decoder(h, time_emb))                      # ε̂，[B, C, H, W]
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2–6 行（先复制、再冻结）**：先实例化 `TinyControlBranch(base_unet, ...)`，内部用 `copy.deepcopy` 拷贝前半段权重；再对 `base_unet` 调 `requires_grad_(False).eval()`。若顺序颠倒，`deepcopy` 会把 `requires_grad=False` 一并带进控制分支，导致拷贝完全不更新。
+- **第 8–11 行（重写 `train()`）**：PyTorch 的 `model.train()` 会递归把所有子模块切到训练模式。这里在 `super().train(mode)` 后强制 `self.base.eval()`，确保冻结主干里的 Dropout / BatchNorm 统计量不被训练模式扰动。
+- **第 14 行**：调用可训练分支，得到两条初始全为 0 的控制残差 `r_skip`（`[B, c, H, W]`）和 `r_mid`（`[B, 2c, H/2, W/2]`）。
+- **第 15–18 行**：手动展开冻结主干 `self.base` 的编码器与中间层前向。注意这里**不能**包进 `torch.no_grad()`，否则后续经过 `decoder` 的计算图会断开，梯度无法回传到 `r_skip` 与 `r_mid`。
+- **第 19–20 行**：对应[式 (2)](#eq-2)，把两条残差乘上 `control_scale` 加到中间层输出 `h` 和跳连特征 `skip` 上，且不修改编码器主路径。
+- **第 21–22 行**：将上采样特征与注入残差后的 `skip` 沿通道维拼接，送入冻结的 `decoder` 与 `output` 得到最终噪声预测 $$\hat\epsilon$$。
+
+</details>
+
 > **易错点**
 >
 > 1. **先 `deepcopy` 再冻结。** `copy.deepcopy` 会把 `requires_grad` 一起复制。如果先对 base 调 `requires_grad_(False)`，再复制，拷贝出来的 encoder、down、bottleneck 也全是冻结的，真正在训练的只剩条件编码器和零卷积，ControlNet 退化成一个很弱的适配器。**这个错误不会报错**，loss 也会下降，只是控制效果差很多。建好之后用 `sum(p.numel() for p in model.parameters() if p.requires_grad)` 核对一下可训练参数量。
 > 2. **冻结 ≠ `torch.no_grad()`。** 冻结 U-Net 的前向不能整体包在 `no_grad` 里：残差 $$r$$ 要经过冻结的 decoder 才影响 loss，梯度必须从 loss 穿过 decoder 传回 $$r$$。只有和残差无关的计算（VAE 编码、文本编码）可以放进 `no_grad`。
-> 3. **`model.train()` 会把冻结的 base 也切到训练模式。** 如果 base 里有 Dropout 或 BatchNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)），冻结的模型在训练时就会表现得和原模型不一样。重写 `train()`，让 base 始终 `eval()`。
+> 3. **`model.train()` 会把冻结的 base 也切到训练模式。** 如果 base 里有 Dropout 或 BatchNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)与[第 8.5 节](/deep-learning/nn-basics/#85-train--eval-模式)），冻结的模型在训练时就会表现得和原模型不一样。重写 `train()`，让 base 始终 `eval()`。
 > 4. **拷贝要有自己的时间 MLP。** 手绘图里两边共用一个冻结的时间编码，也能工作；但 SD 上的 ControlNet 复制的是整个前半段，包括时间嵌入层，拷贝可以学自己的时间响应。
 
 ### 5.4 训练一步
@@ -670,6 +744,19 @@ class SD15ControlNet(nn.Module):
         return down_residuals, mid_residual
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 4–8 行（复制前半段）**：用 `copy.deepcopy` 从预训练 `unet` 独立复制 `time_mlp`、`conv_in`、`down_blocks` 和 `mid_block`，不复制 `up_blocks` 与 `conv_out`。拷贝保留预训练权重作为起点，同时拥有独立参数空间。
+- **第 10 行（条件编码器）**：`ControlNetConditioningEmbedding` 在像素空间把 `[B, 3, 512, 512]` 的条件图经 3 次 `stride=2` 下采样压到 `[B, 320, 64, 64]`，最后一层是 3×3 零卷积，保证初始输出恒为 0。
+- **第 12–14 行（12 + 1 个零卷积）**：`skip_channels = [320]*4 + [640]*3 + [1280]*5` 与 SD 1.5 U-Net 编码器压栈的 12 条 skip 通道数严格对齐（`conv_in` 1 条 + 4 个 DownBlock 共 11 条）；再加上 `mid_zero_conv(1280)`，合共 13 个 1×1 零卷积。
+- **第 17–19 行（时间步广播与编码）**：将标量或一维 `timesteps` 规范成 `[B]` 并生成正弦时间嵌入，通过拷贝自己的 `time_mlp` 投影，使控制分支可以学出与原 U-Net 不同的时间响应。
+- **第 21 行（输入端注入）**：`self.conv_in(sample) + self.cond_embedding(cond)` 实现[式 (1)](#eq-1)里的 $$x + \mathcal{Z}(c;\Theta_{z1})$$；初始时后一项为 0，进入拷贝编码器的特征与原 U-Net 完全一致。
+- **第 22–26 行（收集 skip 并传入文本条件）**：`skips` 先存入融合条件后的 `conv_in` 输出，再依次穿过 4 个 `down_blocks` 和 `mid_block`。注意 `encoder_hidden_states` 同样送进拷贝里的 cross-attention，使残差同时感知文本语义与空间条件。
+- **第 28–30 行（零卷积 + 缩放）**：12 条 skip 和 `mid_block` 输出分别经过对应的零卷积并乘上 `scale`，返回 `down_residuals` 与 `mid_residual`，等待按[式 (2)](#eq-2)加回冻结 U-Net。
+
+</details>
+
 冻结的 U-Net 只需要在前向里多两处加法。Diffusers 的 `UNet2DConditionModel` 就是用 `down_block_additional_residuals` 和 `mid_block_additional_residual` 两个参数接收它们：
 
 ```python
@@ -726,7 +813,7 @@ print(same)                                  # True：第 0 步和原 U-Net 完�
 > **易错点**
 >
 > 1. **条件图不进 VAE。** 条件图直接以像素形式（`[0, 1]`）进入 ControlNet 自己的条件编码器；只有目标图像要经过 VAE 编码成 latent。尺寸必须正好是 latent 的 8 倍，否则加到 `conv_in` 输出上时对不齐。
-> 2. **ControlNet 也看文本。** 拷贝里的 cross-attention（见[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)）照样接收 `encoder_hidden_states`。所以同一张边缘图，prompt 不同，残差也不同。
+> 2. **ControlNet 也看文本。** 拷贝里的 cross-attention（见[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)和[SD 篇第 6.5 节](/deep-learning/stable-diffusion/#65-spatial-cross-attention把文本注入特征图)）照样接收 `encoder_hidden_states`。所以同一张边缘图，prompt 不同，残差也不同。
 > 3. **残差的个数、顺序、通道、分辨率必须和 U-Net 的 skip 一一对应。** 想换一个层数或通道不同的 base（例如 SDXL），ControlNet 必须从那个 base 重新复制、重新训练，不能只改 ControlNet 的配置。SD 1.5 的 ControlNet 也不能直接接到 SD 2.x 上（文本维度从 768 变成 1024）。
 > 4. **最低分辨率的 DownBlock 4 没有 attention，它的两个残差也来自 ResBlock**，这和 base U-Net 完全一致，因为拷贝就是照着它复制的。
 
@@ -741,15 +828,17 @@ print(same)                                  # True：第 0 步和原 U-Net 完�
 
 两者同时使用时，默认做法是**有条件和无条件两次 U-Net 前向都加上同一份控制残差**：
 
+<span id="eq-5"></span>
+
 $$
-\hat\epsilon = \epsilon_\theta(z_t, t, c_{\text{neg}}, c_{\text{f}}) + w\,\big(\epsilon_\theta(z_t, t, c_{\text{text}}, c_{\text{f}}) - \epsilon_\theta(z_t, t, c_{\text{neg}}, c_{\text{f}})\big)
+\hat\epsilon = \epsilon_\theta(z_t, t, c_{\text{neg}}, c_{\text{f}}) + w\,\big(\epsilon_\theta(z_t, t, c_{\text{text}}, c_{\text{f}}) - \epsilon_\theta(z_t, t, c_{\text{neg}}, c_{\text{f}})\big) \tag{5}
 $$
 
 于是条件图同时影响两个分支，CFG（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）放大的只是“文本带来的差异”，空间结构由两边共同的残差决定。
 
 ### 8.2 Guess mode：没有 prompt 时怎么办
 
-如果完全不给 prompt（只给条件图），上式两个分支的文本都是空串，CFG 无从放大，ControlNet 也失去了文本提示。论文给的方案（Diffusers 里叫 `guess_mode=True`）是：
+如果完全不给 prompt（只给条件图），[式 (5)](#eq-5)两个分支的文本都是空串，CFG 无从放大，ControlNet 也失去了文本提示。论文给的方案（Diffusers 里叫 `guess_mode=True`）是：
 
 1. **只给有条件分支加残差**，无条件分支不加，这样 CFG 放大的就是“条件图带来的差异”；
 2. 但这样放大太猛，于是**按分辨率给残差加权**：越浅（分辨率越高）的残差权重越小。论文的权重是 $$w_i = 64 / h_i$$ 的思路（$$h_i$$ 是该层的边长）；Diffusers 的实现是从 0.1 到 1.0 按对数均匀分布的 13 个系数，依次乘到 12 个 skip 残差和中间层残差上。
@@ -763,6 +852,24 @@ scales = torch.logspace(-1, 0, 13)          # [0.1, 0.12, ..., 1.0]
 ```
 
 这时 ControlNet 要自己从条件图“猜”出内容（例如从一张房间的深度图猜出这是卧室），所以叫 guess mode。
+
+<details class="callout" markdown="1">
+<summary markdown="span">直觉推导：常规 CFG 为何两边都加残差，而 Guess Mode 只加一边还要衰减浅层？</summary>
+
+把常规模式（[式 (5)](#eq-5)）与 Guess Mode 的噪声预测并排对照，差异一目了然：
+
+$$
+\begin{aligned}
+\hat\epsilon_{\text{std}} &= \epsilon_\theta(z_t, t, c_{\text{neg}}, c_{\text{f}}) + w\,\Big(\epsilon_\theta(z_t, t, c_{\text{text}}, c_{\text{f}}) - \epsilon_\theta(z_t, t, c_{\text{neg}}, c_{\text{f}})\Big), \\
+\hat\epsilon_{\text{guess}} &= \epsilon_\theta(z_t, t, \varnothing, \varnothing) + w\,\Big(\epsilon_\theta(z_t, t, \varnothing, c_{\text{f}}) - \epsilon_\theta(z_t, t, \varnothing, \varnothing)\Big).
+\end{aligned}
+$$
+
+- **常规模式（正交解耦）**：括号内的两项都带同一份条件图 $$c_{\text{f}}$$，相减后空间约束的公共基线抵消，CFG 系数 $$w$$ 放大的纯粹是**给定布局下文本带来的语义增量**，因此 $$w$$（管文本）与 $$s$$（管结构）互不干扰。
+- **空 prompt 的退化**：一旦 $$c_{\text{text}} = c_{\text{neg}} = \varnothing$$，常规模式括号内恒为 $$0$$，CFG 彻底失效，单靠未放大的条件预测很难从稀疏线稿“脑补”出丰富语义。
+- **Guess Mode 的权衡**：去掉无条件分支里的残差后，CFG 改为放大**条件图 $$c_{\text{f}}$$ 相对纯无条件生成的差异**，把语义推理能力拉了回来；但 $$w \approx 7.5$$ 同样会把高频 skip 残差放大 7.5 倍，导致画面过度锐化、出现“描边感”。用 `torch.logspace(-1, 0, 13)` 把浅层高分辨率（64×64）残差压到 $$0.1$$、深层低分辨率（8×8）保持 $$1.0$$，就能在保留高层语义“猜测”的同时避免浅层边缘过冲。
+
+</details>
 
 ### 8.3 只在一段时间步里施加控制
 
@@ -778,9 +885,13 @@ def control_scale_at(step_index, num_steps, scale, start=0.0, end=1.0):
 
 同时用姿态、深度、边缘时，每种条件用自己的 ControlNet，**同一位置的残差加权求和**后再加回 U-Net：
 
+<span id="eq-6"></span>
+
 $$
-\tilde h_i = h_i + \sum_k s_k\, r_i^{(k)},\qquad
-\tilde h_{\text{mid}} = h_{\text{mid}} + \sum_k s_k\, r_{\text{mid}}^{(k)}
+\begin{aligned}
+\tilde h_i &= h_i + \sum_k s_k\, r_i^{(k)}, \\
+\tilde h_{\text{mid}} &= h_{\text{mid}} + \sum_k s_k\, r_{\text{mid}}^{(k)}
+\end{aligned} \tag{6}
 $$
 
 ```python
@@ -882,6 +993,18 @@ def controlnet_sd_training_step(batch, vae, text_encoder, unet, controlnet,
     return F.mse_loss(pred.float(), noise.float())                   # SD 1.5 是 ε-prediction
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 5 行（权重初始化）**：`ControlNetModel.from_unet(unet)` 会自动深拷贝 `unet` 的前半段并零初始化 13 个零卷积与条件编码器末层，省去手动对齐通道和先复制后冻结的样板代码。
+- **第 15–18 行（冻结编码放进 `no_grad`）**：VAE 编码目标图像和 CLIP 编码文本都**不依赖** `controlnet` 的输出，包进 `torch.no_grad()` 可以省掉这两大模块的中间激活显存；注意 `latents` 必须乘上 `vae.config.scaling_factor`（SD 1.5 为 `0.18215`），把 latent 方差拉回约 1。
+- **第 20–23 行（前向加噪）**：采样高斯噪声与随机时间步 `t`，调用 `noise_scheduler.add_noise` 一步算出带噪 latent `z_t`。
+- **第 25–27 行（ControlNet 前向）**：同时喂入带噪 latent `noisy`、时间步 `t`、文本特征 `text` 和范围为 $$[0, 1]$$ 的像素空间条件图 `conditioning_pixel_values`，产出 12 条 `down_res` 和 1 条 `mid_res`。
+- **第 28–30 行（冻结 U-Net 前向）**：`unet` 参数虽已 `requires_grad_(False)`，但这里**绝不能**加 `torch.no_grad()`——梯度必须穿过冻结的 U-Net 解码器流回 `down_res` 与 `mid_res`，再更新 `controlnet`。
+- **第 31 行（损失计算）**：对应[式 (3)](#eq-3)的噪声 MSE。混合精度训练时 `pred` 可能是 fp16/bf16，显式转成 `.float()` 在 fp32 下算 MSE 更稳，避免平方溢出或下溢。
+
+</details>
+
 完整训练（多卡、混合精度、梯度累积、断点续训、验证）建议直接用 Diffusers 官方的 ControlNet 训练脚本，它的核心就是上面这一步。
 
 > **易错点**
@@ -890,7 +1013,7 @@ def controlnet_sd_training_step(batch, vae, text_encoder, unet, controlnet,
 > 2. **训练时随机把一部分 caption 换成空串。** 论文用的比例是 50%（官方脚本里是 `--proportion_empty_prompts`）。这会逼 ControlNet 只靠条件图也能理解画面内容，推理时对 prompt 不完整、不准确更鲁棒，也让 guess mode 成为可能。
 > 3. **“突然收敛”。** 论文观察到模型不是逐渐学会听条件图的，而是在某一步（通常不到 1 万步）突然开始遵守条件图，之前生成的图看上去和条件图无关（[6.1 节](#61-突然收敛)在小模型上复现了这个现象）。所以训练前期看不到效果不要急着调参，用固定的验证条件图和种子定期出图观察。
 > 4. **学习率要小。** 拷贝是从好权重开始的，论文和官方脚本用 $$10^{-5}$$ 左右；太大会把继承来的特征很快破坏掉。
-> 5. **显存。** ControlNet 有 3.6 亿可训练参数，AdamW 还要为每个参数存两份状态。显存不够时依次考虑：梯度检查点、梯度累积（见[大规模训练第 3.3 节](/deep-learning/large-scale-training/#33-梯度累积)）、混合精度（见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)）、8-bit Adam、更小的 batch。
+> 5. **显存。** ControlNet 有 3.6 亿可训练参数，AdamW 还要为每个参数存两份状态。显存不够时依次考虑：梯度检查点（见[大规模训练第 3.4 节](/deep-learning/large-scale-training/#34-激活重计算)）、梯度累积（见[大规模训练第 3.3 节](/deep-learning/large-scale-training/#33-梯度累积)）、混合精度（见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)）、8-bit Adam、更小的 batch。
 
 ## 10. 不同的条件图
 
@@ -943,9 +1066,9 @@ def segmentation_condition(labels, num_classes, size):
 | 方法 | 条件 | 注入方式 | 特点 |
 |---|---|---|---|
 | ControlNet | 空间条件图 | 复制前半个 U-Net，13 个零卷积残差 | 控制最强；参数和推理开销最大（+42% 参数，每步多半个 U-Net） |
-| T2I-Adapter | 空间条件图 | 一个小卷积网络产生多尺度特征，加到 U-Net 编码器上 | 约 7700 万参数；特征和时间步无关，整条采样链只算一次 |
-| ControlNet-XS、ControlLoRA | 空间条件图 | 更小的控制分支，或在拷贝上用 LoRA | 用少得多的参数接近 ControlNet 的效果 |
-| IP-Adapter | 参考图像（风格、身份） | 新增一组 cross-attention 读图像特征，和文本的 cross-attention 并联 | 管“像什么”，不管像素对齐的结构；可以和 ControlNet 同时用 |
+| [T2I-Adapter](/deep-learning/t2i-adapter/) | 空间条件图 | 一个小卷积网络产生多尺度特征，加到 U-Net 编码器上 | 约 7700 万参数；特征和时间步无关，整条采样链只算一次 |
+| ControlNet-XS、ControlLoRA | 空间条件图 | 更小的控制分支，或在拷贝上用 [LoRA](/deep-learning/lora/#4-lora-的公式) | 用少得多的参数接近 ControlNet 的效果 |
+| [IP-Adapter](/deep-learning/ip-adapter/) | 参考图像（风格、身份） | 新增一组 cross-attention 读图像特征，和文本的 cross-attention 并联 | 管“像什么”，不管像素对齐的结构；可以和 ControlNet 同时用 |
 | Uni-ControlNet、ControlNet-Union | 多种条件 | 一个网络同时接收多种条件 | 省掉“每种条件一个模型” |
 
 ## 12. 总结

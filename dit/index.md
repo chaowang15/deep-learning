@@ -1,5 +1,6 @@
 ---
 date: 2026-11-28 02:10:00 -0800
+updated: 2026-12-07 16:30:00 -0800
 tags: [Diffusion, DiT, ViT, Transformer]
 keywords: >-
   DiT, Diffusion Transformer, Scalable Diffusion Models with Transformers, ViT, patchify, unpatchify, 2D sin-cos position embedding, adaLN, adaLN-Zero, in-context conditioning, cross-attention, Gflops, scaling, latent diffusion, learned sigma, SiT, PixArt-alpha, MM-DiT, SD3, FLUX, Sora, PyTorch.
@@ -58,9 +59,10 @@ DiT（Diffusion Transformer，Peebles 和 Xie，2023）[[1]](#ref-1) 把 U-Net �
 下面列出读本文需要的前置知识。
 
 - **Transformer**：self-attention、多头注意力、LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）、残差（见[神经网络基础第 10 节](/deep-learning/nn-basics/#10-残差连接)）和前馈网络。见 [Transformer](/deep-learning/transformer-study/)。DiT 只用到 encoder 部分（没有 causal mask，也没有 decoder）。
+- **ViT 与 Patch Embedding**：把图像切成 $$p \times p$$ 小块并线性投影为 token 序列的做法来自 ViT，见 [ViT 与 CLIP 篇第 3.2 节](/deep-learning/vit-clip/#32-patch-embedding)。
 - **U-Net 主干**：时间嵌入、ResBlock、下采样/上采样、skip connection、cross-attention。见 [Stable Diffusion 拆解第 6 节](/deep-learning/stable-diffusion/#6-u-net带时间和文本条件的去噪网络)、[第 7 节](/deep-learning/stable-diffusion/#7-精确的-sd-15-u-net逐模块实现)和 [DDPM 第 6 节](/deep-learning/ddpm-from-scratch/#6-噪声预测网络)。
 - **latent 空间**：自编码器（见[神经网络基础第 12.1 节](/deep-learning/nn-basics/#121-autoencoder)）把 $$256 \times 256 \times 3$$ 的图像压成 $$32 \times 32 \times 4$$ 的 latent，扩散在 latent 里进行。见 [LDM](/deep-learning/latent-diffusion/)。
-- **训练目标**：DiT 论文用 DDPM（预测噪声 $$\epsilon$$，外加学习方差），本文的实验用 [Flow Matching](/deep-learning/flow-matching/)（预测速度 $$\epsilon - z_0$$）。主干网络和训练目标是两件独立的事，[第 7 节](#7-训练和采样)会说明换目标时网络只需改输出通道数。
+- **训练目标与 CFG**：DiT 论文用 DDPM（预测噪声 $$\epsilon$$，外加学习方差）并配合 classifier-free guidance（见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)），本文的实验用 [Flow Matching](/deep-learning/flow-matching/)（预测速度 $$\epsilon - z_0$$）。主干网络和训练目标是两件独立的事，[第 7 节](#7-训练和采样)会说明换目标时网络只需改输出通道数。
 
 ## 1. 背景
 
@@ -104,7 +106,7 @@ U-Net 并不是一个“差”的结构，它适合图像有明确的原因：
 
 在 DiT 之前，Transformer 已经在其他领域显示出两个重要性质：
 
-- **可预测的缩放规律。** 语言模型的研究（Kaplan 等，2020）发现，测试损失随参数量、数据量和计算量按幂律平稳下降，可以用小模型的结果预测大模型的效果。这让“花更多算力换更好模型”变成一件可规划的事。
+- **可预测的缩放规律。** 语言模型的研究（Kaplan 等，2020；详见 [LLM 基础篇第 7.1 节](/deep-learning/llm-basics/#71-损失随规模按幂律下降)）发现，测试损失随参数量、数据量和计算量按幂律平稳下降，可以用小模型的结果预测大模型的效果。这让“花更多算力换更好模型”变成一件可规划的事。
 - **数据足够多时，可以不要归纳偏置。** ViT [[3]](#ref-3) 的实验很有代表性：只在 ImageNet（128 万张图）上训练时，ViT 不如同等规模的 ResNet；在 ImageNet-21k（1400 万张）上训练时两者相当；在 JFT-300M（3 亿张）上训练时，ViT 超过 ResNet。论文的解释是：卷积的归纳偏置在数据少时很有用，数据多时，Transformer 能直接从数据中学到这些规律，并且学到的比人为写进去的更灵活。
 
 此外，Transformer 的结构是**同一个 block 重复 $$L$$ 次**，所有层处理同样长度的 token 序列。放大模型只有三个旋钮：层数 $$L$$、维度 $$D$$、token 数 $$N$$（由 patch 大小决定），这让系统地研究缩放规律成为可能。
@@ -234,6 +236,7 @@ DiT 的输入部分直接来自 ViT [[3]](#ref-3)：把图像切成 $$p \times p
 
 把上面的流程图写成公式：
 
+<span id="eq-1"></span>
 $$
 \begin{aligned}
 h^{(0)} &= \mathrm{Patchify}(z_t) + E_{\text{pos}} &&\in \mathbb{R}^{N \times D} \\
@@ -263,10 +266,9 @@ def forward(self, z_t, t, y):
 
 ### 4.1 Patchify
 
-Patchify 把 latent 切成 $$p \times p$$ 的小块，每块变成一个 token。
+Patchify 把 latent 切成 $$p \times p$$ 的小块，每块变成一个 token（与 ViT 的 patch embedding 相同，见 [ViT 与 CLIP 篇第 3.2 节](/deep-learning/vit-clip/#32-patch-embedding)）。
 
 #### 最小例子：patchify 和 unpatchify
-
 
 Patchify 有两种等价写法：显式切块后做线性层，或者用一个 kernel 和 stride 都等于 $$p$$ 的卷积。下面验证两者相同，以及 unpatchify 能把 token 精确拼回原图：
 
@@ -295,6 +297,16 @@ img = torch.einsum("nhwpqc->nchpwq", x).reshape(B, C, h * p, h * p)
 print(torch.equal(img, z))                                   # True
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3–5 行（构造输入与卷积切块器）**：设输入 latent 为 `[B, 4, 32, 32]`、patch 边长 $$p = 2$$、token 宽度 $$D = 8$$；`Conv2d(C, D, kernel_size=p, stride=p)` 在不重叠的 $$p \times p$$ 窗口上滑窗，每个窗口直接输出一个 $$D$$ 维向量。
+- **第 8 行（卷积式 Patchify）**：`conv(z)` 输出 `[B, D, I/p, I/p]`；`.flatten(2)` 把后两个空间维按行优先拉平成 $$N = (I/p)^2$$，再用 `.transpose(1, 2)` 换到 Transformer 期望的 `[B, N, D]` 形状。
+- **第 11–15 行（等价线性层验证）**：把 `[B, C, I, I]` 拆成 `(B, C, h, p, h, p)`（其中 `h = I // p` 是每行/每列的 patch 数），经 `permute(0, 2, 4, 1, 3, 5)` 聚成每个 patch 内的 `C·p·p` 维向量，再与展平后的卷积核 `conv.weight.reshape(D, -1).T` 相乘并加偏置。结果与 `tok_conv` 数值一致，说明不重叠卷积就是逐 patch 共享权重的线性投影。
+- **第 19–22 行（Unpatchify 拼回原图）**：先将网络输出 `[B, N, p*p*C]` 还原为 6 维张量 `(B, h, h, p, p, C)`，分别对应 `(批, 块行, 块列, 块内行, 块内列, 通道)`；`torch.einsum("nhwpqc->nchpwq", x)` 把块行 `h` 与块内行 `p` 相邻、块列 `w` 与块内列 `q` 相邻，最后 `reshape(B, C, h * p, h * p)` 即可无损拼回 `[B, C, I, I]`。
+
+</details>
+
 注意两段代码里 token 内部的数值顺序不同：patchify 时卷积权重按 (通道, 块内行, 块内列) 排列，网络输出时按 (块内行, 块内列, 通道) 排列。只要 unpatchify 和最后一层的输出约定一致即可，网络会自己学会这个顺序。
 
 #### patch 大小 $$p$$ 的影响
@@ -309,12 +321,13 @@ patchify 就是一个 kernel 和 stride 都为 $$p$$ 的卷积，输出 $$[B, D,
 
 Transformer 的注意力对 token 顺序不敏感，必须加位置信息。DiT 用固定（不训练）的二维正弦编码：$$D$$ 维向量的前一半编码 token 所在的列，后一半编码所在的行，每一半都是 $$D/2$$ 维的一维 sin-cos 编码。和代码一致，一维编码把所有 sin 放在前一段、所有 cos 放在后一段：
 
+<span id="eq-2"></span>
 $$
-\mathrm{PE}_{1D}(m) = \big[\sin(m\,\omega_0), \dots, \sin(m\,\omega_{D/4-1}),\ \cos(m\,\omega_0), \dots, \cos(m\,\omega_{D/4-1})\big] \in \mathbb{R}^{D/2},\qquad \omega_i = 10000^{-i/(D/4)}
-$$
-
-$$
-\mathrm{PE}(r, c) = \big[\mathrm{PE}_{1D}(c),\ \mathrm{PE}_{1D}(r)\big] \in \mathbb{R}^{D}
+\begin{aligned}
+\mathrm{PE}_{1D}(m) &= \big[\sin(m\,\omega_0), \dots, \sin(m\,\omega_{D/4-1}),\ \cos(m\,\omega_0), \dots, \cos(m\,\omega_{D/4-1})\big] \in \mathbb{R}^{D/2},\quad \omega_i = 10000^{-i/(D/4)} \\
+\mathrm{PE}(r, c) &= \big[\mathrm{PE}_{1D}(c),\ \mathrm{PE}_{1D}(r)\big] \in \mathbb{R}^{D}
+\end{aligned}
+\tag{2}
 $$
 
 其中 $$r, c$$ 是 token 所在的行号和列号。Transformer 原论文把 sin 和 cos 交错排列（第 $$2i$$ 维是 sin、第 $$2i+1$$ 维是 cos），和这里的拼接只差一个固定的维度置换，效果相同。
@@ -432,11 +445,12 @@ class LabelEmbedder(nn.Module):
 
 ### 5.3 adaLN：让条件控制每一层的归一化
 
-普通 LayerNorm 对每个 token 的 $$D$$ 维向量做标准化，再乘一个可学习的缩放、加一个可学习的平移，这两个参数对所有输入都一样。**adaLN**（adaptive LayerNorm）把它们换成由条件回归出来的值：
+普通 LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）对每个 token 的 $$D$$ 维向量做标准化，再乘一个可学习的缩放、加一个可学习的平移，这两个参数对所有输入都一样。**adaLN**（adaptive LayerNorm，属于条件归一化，见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-条件归一化)）把它们换成由条件回归出来的值：
 
+<span id="eq-3"></span>
 $$
 \mathrm{adaLN}(h, c) = \mathrm{LN}(h)\odot\big(1 + \gamma(c)\big) + \beta(c),\qquad \big[\beta(c), \gamma(c)\big] = W\,\mathrm{SiLU}(c) + b
-\tag{2}
+\tag{3}
 $$
 
 其中 $$\mathrm{LN}$$ 不带可学习参数（`elementwise_affine=False`），$$\gamma(c), \beta(c) \in \mathbb{R}^D$$ 对同一张图的所有 token 相同。这个思路来自风格迁移和 StyleGAN 里的 AdaIN（见[GAN 篇第 5.5 节](/deep-learning/generative-models-2-gan/#55-stylegan)）以及 FiLM，也和 U-Net 里“把时间嵌入投影后加到特征上”（[DDPM 篇第 6.3 节](/deep-learning/ddpm-from-scratch/#63-带时间条件的残差块timeresblock)）是同一类做法：**条件通过逐通道的缩放和平移改变整层的特征分布**。
@@ -447,27 +461,48 @@ $$
 
 adaLN-Zero 在每个残差分支的输出上再乘一个门控 $$\alpha(c)$$，一个 block 的完整计算是：
 
+<span id="eq-4"></span>
 $$
 \begin{aligned}
 h &\leftarrow h + \alpha_1(c) \odot \mathrm{Attn}\big(\mathrm{LN}(h)\odot(1 + \gamma_1(c)) + \beta_1(c)\big) \\
 h &\leftarrow h + \alpha_2(c) \odot \mathrm{MLP}\big(\mathrm{LN}(h)\odot(1 + \gamma_2(c)) + \beta_2(c)\big)
 \end{aligned}
-\tag{3}
+\tag{4}
 $$
 
 六个向量 $$\beta_1, \gamma_1, \alpha_1, \beta_2, \gamma_2, \alpha_2$$ 由同一个线性层一次算出（$$D \to 6D$$），**这个线性层的权重和偏置全部初始化为 0**。于是在训练开始时：
 
+<span id="eq-5"></span>
 $$
-\alpha_1 = \alpha_2 = 0 \ \Rightarrow\ h \leftarrow h + 0,\qquad \text{每个 block 都是恒等映射}
+\alpha_1(c) = \alpha_2(c) = 0 \ \Rightarrow\ h^{(\ell)} = h^{(\ell-1)} + 0 = h^{(\ell-1)},\qquad \text{每个 block 都是恒等映射}
+\tag{5}
 $$
 
 整个网络在初始时等价于“patchify → 直接 final layer”，而 final layer 的输出线性层也初始化为 0，所以**初始输出恰好为 0**。
 
 为什么这样好？
 
-- **深层网络更容易训练。** 残差网络在初始时如果每个分支都输出 0，信号和梯度都能无损地穿过所有层，训练初期不会因为几十层随机变换的叠加而不稳定。这和 ResNet 训练中把每个残差块最后一个 BN 的缩放初始化为 0（zero-γ）、以及 [ControlNet](/deep-learning/controlnet/) 的零卷积是同一个思路。
+- **深层网络更容易训练。** 残差网络在初始时如果每个分支都输出 0，信号和梯度都能无损地穿过所有层，训练初期不会因为几十层随机变换的叠加而不稳定。这和 ResNet 训练中把每个残差块最后一个 BN 的缩放初始化为 0（zero-γ，见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-零初始化让新模块从什么都不做开始)）、以及 [ControlNet 第 4.3 节](/deep-learning/controlnet/#43-为什么要零初始化)的零卷积是同一个思路。
 - **门控本身也受条件控制。** $$\alpha(c)$$ 随时间和类别变化，网络可以学到“在某些时间步，某一层的注意力分支更重要”。
 - **零初始化不会让训练卡住。** 门控线性层的权重为 0 时，它对自身权重的梯度是 $$\partial \mathcal{L} / \partial \alpha \cdot \mathrm{SiLU}(c)^\top$$，只要传到 $$\alpha$$ 的梯度不为 0，它就不为 0。第一步时最后的输出层也是 0，梯度还传不进各个 block；第一步只更新输出层，从第二步起门控就开始离开 0，各分支逐渐起作用（[第 5.9 节](#59-代码检查)的第 5 项验证了这一点）。[第 8.3 节](#83-门控学到了什么)测量了训练后门控的大小。
+
+<details class="callout" markdown="1">
+<summary>推导与直觉：为什么 adaLN-Zero 的零初始化能稳定深层 Transformer 训练，且不会卡在零梯度？</summary>
+
+把第 $$\ell$$ 个子层（注意力或 MLP）的残差更新简记为 $$h^{(\ell)} = h^{(\ell-1)} + \alpha_\ell(c) \odot F_\ell\big(h^{(\ell-1)}, c\big)$$，其中 $$\alpha_\ell(c) = W_{\alpha,\ell}\,\mathrm{SiLU}(c) + b_{\alpha,\ell}$$。将所有 $$W_{\alpha,\ell}, b_{\alpha,\ell}$$ 初始化为 0 后，前向与反向同时具备两个理想性质：
+
+1. **前向方差不漂移、反向 Jacobian 严格为单位阵**：在训练第 0 步，由[式 (5)](#eq-5) 知每个 block 都是恒等映射，因此无论堆叠多少层（如 DiT-XL 的 $$L = 28$$ 层），前向特征方差既不会逐层放大也不会衰减；同时，任意第 $$\ell$$ 层到顶层 $$h^{(L)}$$ 的反向链式求导为
+   $$
+   \frac{\partial h^{(L)}}{\partial h^{(\ell)}} = \prod_{k=\ell+1}^{L}\!\left(I + \operatorname{diag}\!\big(\alpha_k(c)\big)\,\frac{\partial F_k}{\partial h^{(k-1)}}\right) \xrightarrow{\alpha_k = 0} I
+   $$
+   梯度跨层传递的放大系数严格等于 1，从根源上避免了深层 Transformer 初期梯度爆炸或消失——这也是 DiT 论文可以**完全省去学习率 warmup** 的核心原因。
+2. **为什么不会像“全零网络”那样对称卡死**：记传到第 $$\ell$$ 层输出的上游梯度为 $$g_\ell = \partial \mathcal{L} / \partial h^{(\ell)}$$，则对门控线性层权重 $$W_{\alpha,\ell}$$ 的梯度为
+   $$
+   \frac{\partial \mathcal{L}}{\partial W_{\alpha,\ell}} = \Big(g_\ell \odot F_\ell\big(h^{(\ell-1)}, c\big)\Big)\,\mathrm{SiLU}(c)^\top
+   $$
+   该梯度只依赖于非零分支输出 $$F_\ell$$（注意力和 MLP 本身采用 Xavier 初始化，输出非零）、条件特征 $$\mathrm{SiLU}(c)$$ 与上游梯度 $$g_\ell$$，**不依赖 $$W_{\alpha,\ell}$$ 自身的值**。唯一短暂为零的时刻是第 1 步：`final_layer.linear` 的权重也为 0，导致 $$g_L = 0$$，该步只更新 `final_layer.linear`；从第 2 步起 $$g_L \neq 0$$，且因 Jacobian 为 $$I$$，所有层的 $$g_\ell = g_L \neq 0$$，各层门控立刻获得非零梯度并从恒等映射平滑“打开”。
+
+</details>
 
 ### 5.5 代码：DiT block
 
@@ -478,7 +513,7 @@ def modulate(x, shift, scale):
 
 
 class DiTBlock(nn.Module):
-    """adaLN-Zero block，式 (3)。x: [B, N, D]，c: [B, D]。"""
+    """adaLN-Zero block，式 (4)。x: [B, N, D]，c: [B, D]。"""
     def __init__(self, D, heads, mlp_ratio=4.0):
         super().__init__()
         # 不带 γ、β，由 adaLN 提供
@@ -492,11 +527,20 @@ class DiTBlock(nn.Module):
     def forward(self, x, c):
         shift1, scale1, gate1, shift2, scale2, gate2 = self.adaLN_modulation(c).chunk(6,
                                                                                       dim=1)
-        # 式 (3) 第一行、第二行
+        # 式 (4) 第一行、第二行
         x = x + gate1.unsqueeze(1) * self.attn(modulate(self.norm1(x), shift1, scale1))
         x = x + gate2.unsqueeze(1) * self.mlp(modulate(self.norm2(x), shift2, scale2))
         return x
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **`modulate`（第 1–3 行）**：实现[式 (3)](#eq-3) 的逐通道仿射调制。`shift` 与 `scale` 的形状是 `[B, D]`，通过 `.unsqueeze(1)` 扩成 `[B, 1, D]` 后广播到全部 $$N$$ 个 token；写成 `1 + scale` 而非 `scale`，保证零初始化时 `scale = 0` 恰好退化为恒等映射。
+- **`DiTBlock.__init__`（第 8–16 行）**：两个 `LayerNorm` 均关闭可学习仿射参数（`elementwise_affine=False`），把缩放和平移完全交给条件分支；`adaLN_modulation` 用 `SiLU` 加单层 `Linear(D, 6 * D)` 一次性把条件向量 $$c$$ 映射到注意力与 MLP 两个子层所需的 6 组调制向量。
+- **`DiTBlock.forward`（第 18–24 行）**：先把 `[B, 6D]` 沿特征维 `.chunk(6, dim=1)` 拆成 `shift1, scale1, gate1, shift2, scale2, gate2`（顺序与官方权重一致）；随后按[式 (4)](#eq-4) 依次执行“归一化 → adaLN 调制 → 注意力/MLP → 乘门控 `gate.unsqueeze(1)` → 加残差”。初始时 `gate1 = gate2 = 0`，两步残差分支都被关掉，直接返回输入 `x`。
+
+</details>
 
 `Attention` 和 `Mlp` 就是 Transformer 篇里的标准模块（这里用 `F.scaled_dot_product_attention` 实现注意力，MLP 的激活用 tanh 近似的 GELU，和官方代码一致）：
 
@@ -598,6 +642,15 @@ class DiT(nn.Module):
     # forward 见第 3 节，unpatchify 见第 5.6 节
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **模型组件构建（第 2–19 行）**：`out_channels` 根据 `learn_sigma` 决定是 $$2C$$（同时预测噪声 $$\epsilon$$ 与方差 $$\Sigma$$）还是 $$C$$（如 Flow Matching 只预测速度）；`x_embedder` 用 `kernel_size=stride=patch_size` 的卷积做 patchify；`pos_embed` 通过 `register_buffer` 注册为非参数缓冲张量，既不参与梯度更新，又能随 `.to(device)` 自动迁移设备；主体是 `depth` 个同构的 `DiTBlock`，最后接 `FinalLayer`。
+- **通用与嵌入层初始化（第 21–31 行）**：先对全网 `nn.Linear` 统一做 Xavier 均匀初始化、偏置置零；`x_embedder` 虽然是 `Conv2d`，但在数学上等价于逐 patch 线性层，因此将其卷积核 `view(D, -1)` 后按线性层同样做 Xavier 初始化；类别嵌入表 `y_embedder.table` 与时间嵌入 MLP 的两层权重按标准差 `0.02` 的正态分布初始化（与官方代码逐项对齐）。
+- **三处零初始化（第 32–38 行）**：必须放在通用初始化**之后**执行，否则会被覆盖。分别把每个 `DiTBlock` 的 `adaLN_modulation[-1]`、`final_layer.adaLN_modulation[-1]` 以及 `final_layer.linear` 的权重与偏置全部置零，从而同时保证“每个 block 初始为恒等映射（[式 (5)](#eq-5)）”且“网络初始输出严格为 0”。
+
+</details>
+
 实验代码里的版本多一个 `cond_mode` 参数，用来切换[第 5.2 节](#52-四种注入方式)的四种 block；默认的 `adaln_zero` 和上面完全相同。
 
 > **易错点**
@@ -616,7 +669,7 @@ class DiT(nn.Module):
 | 2 | Patchify：卷积 $$k = s = p$$，拉平 | `[B, 256, 1152]` |
 | 3 | 加固定的二维 sin-cos 位置编码 | `[B, 256, 1152]` |
 | 4 | $$c = \mathrm{Emb}_t(t) + \mathrm{Emb}_y(y)$$ | `[B, 1152]` |
-| 5 | 28 个 adaLN-Zero block，式 (3) | `[B, 256, 1152]` |
+| 5 | 28 个 adaLN-Zero block，[式 (4)](#eq-4) | `[B, 256, 1152]` |
 | 6 | Final layer：adaLN + Linear | `[B, 256, 32]` |
 | 7 | Unpatchify | `[B, 8, 32, 32]`：$$\epsilon$$ 和方差各 4 个通道 |
 
@@ -700,9 +753,37 @@ print(fc.get_total_flops() / 2 / 1e9)                            # 118.6（G 乘
 
 如果改用 $$p = 4$$，token 数变成 64，计算量降到约 1/4（29.1 GFLOPs），参数量几乎不变：patch 大小只影响输入、输出两个线性层。
 
+<details class="callout" markdown="1">
+<summary>推导：DiT 的 Gflops 如何随 patch 大小 $$p$$ 与序列长度 $$N$$ 缩放（线性项 vs 二次项）</summary>
+
+记每张 latent 的空间边长为 $$I$$，patch 边长为 $$p$$，则序列长度为 $$N = (I/p)^2 \propto p^{-2}$$——**$$p$$ 每减半，$$N$$ 严格变为 4 倍**。下面逐项统计单个 DiT block（宽度 $$D$$、MLP 扩张比 4）一次前向的乘加次数（MACs，与论文的 Gflops 及 `FlopCounterMode / 2` 口径一致）：
+
+$$
+\begin{aligned}
+\text{QKV 与输出投影（}4\text{ 个 }D\times D\text{ 线性层）} &: 4 N D^2 \\
+\text{多头注意力（}QK^\top\text{ 与 }\mathrm{softmax}(\cdot)V\text{）} &: 2 N^2 D \\
+\text{两层 MLP（}D \to 4D \to D\text{）} &: 8 N D^2 \\
+\text{adaLN-Zero 调制（每图一次 }D \to 6D\text{）} &: 6 D^2 \\
+\hline
+\text{单层合计 }\mathrm{MACs}_{\text{block}} &= 12 N D^2 + 2 N^2 D + 6 D^2
+\end{aligned}
+$$
+
+将 DiT-XL（$$L = 28,\ D = 1152,\ I = 32$$）的三种 patch 大小代入，可以看到线性项 $$12 N D^2$$ 与二次项 $$2 N^2 D$$ 各自的占比：
+
+- **$$p = 8 \Rightarrow N = 16$$**：每层 $$12 N D^2 \approx 0.255\,\text{G}$$，$$2 N^2 D \approx 0.0006\,\text{G}$$，28 层合计约 $$7.36\,\text{G}$$（实测 7.39 GFLOPs）；
+- **$$p = 4 \Rightarrow N = 64$$**：每层 $$12 N D^2 \approx 1.019\,\text{G}$$，$$2 N^2 D \approx 0.0094\,\text{G}$$，28 层合计约 $$29.0\,\text{G}$$（实测 29.04 GFLOPs）；
+- **$$p = 2 \Rightarrow N = 256$$**：每层 $$12 N D^2 \approx 4.077\,\text{G}$$，$$2 N^2 D \approx 0.151\,\text{G}$$，28 层合计约 $$118.6\,\text{G}$$（实测 118.62 GFLOPs）。
+
+这揭示了两个直觉上容易忽略的事实：
+1. **中短序列（$$N \ll 6D$$）下总 Gflops 近似按 $$N \propto p^{-2}$$ 线性缩放**：在 DiT-XL/2 中 $$N = 256$$ 仍远小于 $$6D = 6912$$，因此投影与 MLP 的 $$12 N D^2$$ 占绝对主导，$$p$$ 每减半总计算量正好翻约 4 倍（$$7.39 \to 29.04 \to 118.62$$）。
+2. **长序列（$$N \gtrsim 6D$$）下二次注意力项接管，按 $$N^2 \propto p^{-4}$$ 爆炸**：一旦把分辨率放大到高像素图像，或扩展到视频的时空 patch（$$N$$ 动辄数万），$$2 N^2 D$$ 会迅速超过线性项成为瓶颈——这也正是 DiT 必须在 latent 空间工作，以及后续高分辨率图像/视频 DiT 必须引入 FlashAttention、序列并行与稀疏注意力的根本原因。
+
+</details>
+
 ### 6.2 缩放规律
 
-论文在 ImageNet 256×256 上训练了全部 12 个模型，得到三个结论 [[1]](#ref-1)：
+论文在 ImageNet 256×256 上训练了全部 12 个模型，得到与语言模型 [Scaling Law（LLM 基础篇第 7 节）](/deep-learning/llm-basics/#7-scaling-law模型和数据该多大)一脉相承的三个结论 [[1]](#ref-1)：
 
 1. **加大模型、减小 patch 都让 FID 稳定下降**，在整个训练过程中都是如此，没有出现饱和。
 2. **决定效果的是计算量，而不是参数量。** 12 个模型的 FID 和 Gflops 强相关；DiT-XL/8 参数最多，但 Gflops 只有 7.4，效果反而不如参数量小得多的 DiT-B/2。
@@ -719,7 +800,7 @@ DiT 本身只是一个网络结构，训练方式完全沿用已有的做法 [[1
 - **latent**：用 Stable Diffusion 的自编码器，256 图像编码成 $$32 \times 32 \times 4$$，乘以缩放因子 0.18215（见 [SD 篇第 4.2 节](/deep-learning/stable-diffusion/#42-scaling-factor)）。
 - **扩散过程**：DDPM，$$T = 1000$$，线性 $$\beta$$ 调度（$$10^{-4}$$ 到 $$0.02$$）；网络预测噪声 $$\epsilon$$，同时按 Improved DDPM 的做法**学习方差**：输出的后 $$C$$ 个通道 $$v$$ 在两个可选方差之间插值，$$\Sigma_\theta = \exp\big(v \log\beta_t + (1-v)\log\tilde\beta_t\big)$$，用变分下界的那一项训练。所以输出通道是 $$2C = 8$$。
 - **优化**：AdamW（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)），学习率 $$10^{-4}$$ 恒定，无 weight decay，无 warmup（见[神经网络基础第 7.2 节](/deep-learning/nn-basics/#72-学习率调度)），batch 256，EMA（见[神经网络基础第 7.3 节](/deep-learning/nn-basics/#73-ema参数的滑动平均)）衰减 0.9999；数据增强只有水平翻转。论文特别指出：不需要学习率 warmup 和额外的正则化，训练就很稳定，这在很大程度上归功于 adaLN-Zero 的初始化。
-- **采样**：250 步 DDPM，CFG。
+- **采样**：250 步 DDPM，CFG（见 [DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）。
 
 ### 7.2 换成 Flow Matching
 
@@ -859,11 +940,15 @@ DiT 之后，几乎所有大规模图像和视频生成模型都改用 Transform
 
 **为什么文本条件不再用 adaLN。** 类别只是一个向量，adaLN 把它压成每层的缩放、平移很合适；文本是一串（几十到几百个）token，压成一个向量会丢掉大部分信息。所以文生图的 DiT 通常保留 adaLN 只注入时间（和一个池化后的全局文本向量），而用 cross-attention（PixArt-α）或联合注意力（MM-DiT）读取完整的文本 token 序列。
 
-**MM-DiT 的联合注意力**（SD3）可以写成：文本 token $$h_{\text{txt}}$$ 和图像 token $$h_{\text{img}}$$ 各自用自己的权重算 $$Q, K, V$$，再沿序列维拼接后做一次注意力，结果切开后各自经过自己的 MLP：
+**MM-DiT 的联合注意力**（SD3，双流与单流结构的细节也可见 [Vecset 路线第 5.3 节](/deep-learning/3dgen-vecset/#53-mmdit双流和单流)）可以写成：文本 token $$h_{\text{txt}}$$ 和图像 token $$h_{\text{img}}$$ 各自用自己的权重算 $$Q, K, V$$，再沿序列维拼接后做一次注意力，结果切开后各自经过自己的 MLP：
 
+<span id="eq-6"></span>
 $$
-[Q; K; V] = \big[\,W^{\text{txt}}_{qkv} h_{\text{txt}}\ \big\|\ W^{\text{img}}_{qkv} h_{\text{img}}\,\big],\qquad
-\mathrm{Attn} = \mathrm{softmax}\!\Big(\frac{QK^\top}{\sqrt{d_h}}\Big)V
+\begin{aligned}
+[Q; K; V] &= \big[\,W^{\text{txt}}_{qkv} h_{\text{txt}}\ \big\|\ W^{\text{img}}_{qkv} h_{\text{img}}\,\big] \\
+\mathrm{Attn} &= \mathrm{softmax}\!\Big(\frac{QK^\top}{\sqrt{d_h}}\Big)V
+\end{aligned}
+\tag{6}
 $$
 
 这样文本和图像可以双向交流（cross-attention 只能图像读文本），同时两种模态的表示又不必共用一套权重。
