@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:51:00 -0800
-updated: 2026-12-08 11:50:00 -0800
+updated: 2026-12-08 16:10:00 -0800
 tags: [VAE, GAN, Diffusion]
 keywords: >-
   generative models, density estimation, maximum likelihood, KL divergence, taxonomy of generative models, explicit density, implicit density, autoregressive model, FVBN, PixelRNN, PixelCNN, masked convolution, blind spot, normalizing flow, AutoEncoder, reconstruction loss, binary cross-entropy, PCA, Eckart-Young, denoising autoencoder, score, MAE, VAE, GAN, diffusion.
@@ -185,32 +185,34 @@ $$
 
 1. **样本平均按取值分组，再由大数定律变成期望。** 给目标乘以正数 $$\frac{1}{N}$$ 不改变最优解 $$\theta^*$$。把重复的样本合并：记值 $$x$$ 在训练集里出现了 $$N_x$$ 次，平均对数似然就是按频率加权的求和。训练样本独立同分布地从 $$p_{\text{data}}$$ 中采出，由大数定律，频率 $$N_x / N$$ 随 $$N \to \infty$$ 收敛到概率 $$p_{\text{data}}(x)$$（每一步的细节见[数学基础第 8.2 节](/deep-learning/math-foundation/#82-mle-等价于最小化前向-kl)）：
 
-$$
-\begin{aligned}
-\frac{1}{N}\sum_{j=1}^{N}\log p_\theta\big(x^{(j)}\big) &= \sum_{x}\frac{N_x}{N}\log p_\theta(x) \\
-&\xrightarrow{N\to\infty} \sum_{x} p_{\text{data}}(x)\log p_\theta(x) = \mathbb{E}_{x\sim p_{\text{data}}}\big[\log p_\theta(x)\big].
-\end{aligned}
-$$
+   $$
+   \begin{aligned}
+   \frac{1}{N}\sum_{j=1}^{N}\log p_\theta\big(x^{(j)}\big) &= \sum_{x}\frac{N_x}{N}\log p_\theta(x) \\
+   &\xrightarrow{N\to\infty} \sum_{x} p_{\text{data}}(x)\log p_\theta(x) = \mathbb{E}_{x\sim p_{\text{data}}}\big[\log p_\theta(x)\big].
+   \end{aligned}
+   $$
 
 2. **展开前向 KL 散度的定义。** 用 $$\log\frac{a}{b} = \log a - \log b$$ 把 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$ 拆成两项：
 
-$$
-\begin{aligned}
-\mathrm{KL}\big(p_{\text{data}} \,\Vert\, p_\theta\big)
-&= \mathbb{E}_{x\sim p_{\text{data}}}\!\left[\log \frac{p_{\text{data}}(x)}{p_\theta(x)}\right] \\
-&= \underbrace{\mathbb{E}_{x\sim p_{\text{data}}}\big[\log p_{\text{data}}(x)\big]}_{-H(p_{\text{data}})，\text{与 }\theta\text{ 无关}} \;-\; \mathbb{E}_{x\sim p_{\text{data}}}\big[\log p_\theta(x)\big].
-\end{aligned}
-$$
+   $$
+   \begin{aligned}
+   \mathrm{KL}\big(p_{\text{data}} \,\Vert\, p_\theta\big)
+   &= \mathbb{E}_{x\sim p_{\text{data}}}\!\left[\log \frac{p_{\text{data}}(x)}{p_\theta(x)}\right] \\
+   &= \underbrace{\mathbb{E}_{x\sim p_{\text{data}}}\big[\log p_{\text{data}}(x)\big]}_{-H(p_{\text{data}})，\text{与 }\theta\text{ 无关}} \;-\; \mathbb{E}_{x\sim p_{\text{data}}}\big[\log p_\theta(x)\big].
+   \end{aligned}
+   $$
 
 3. **消去与 $$\theta$$ 无关的常数项。** 第一项是真实数据分布的负熵 $$-H(p_{\text{data}})$$，不依赖模型参数 $$\theta$$（对 $$\theta$$ 求梯度为 0），因此最小化前向 KL 散度严格等价于最大化期望对数似然：
 
-<span id="eq-2"></span>
+   <span id="eq-2"></span>
 
-$$
-\arg\min_\theta\ \mathrm{KL}\big(p_{\text{data}} \,\Vert\, p_\theta\big)
-= \arg\min_\theta\Big(-\mathbb{E}_{x\sim p_{\text{data}}}\big[\log p_\theta(x)\big]\Big)
-= \arg\max_\theta\ \mathbb{E}_{x\sim p_{\text{data}}}\big[\log p_\theta(x)\big]. \tag{2}
-$$
+   $$
+   \begin{aligned}
+   \arg\min_\theta\ \mathrm{KL}\big(p_{\text{data}} \,\Vert\, p_\theta\big)
+   &= \arg\min_\theta\Big(-\mathbb{E}_{x\sim p_{\text{data}}}\big[\log p_\theta(x)\big]\Big) \\
+   &= \arg\max_\theta\ \mathbb{E}_{x\sim p_{\text{data}}}\big[\log p_\theta(x)\big].
+   \end{aligned} \tag{2}
+   $$
 
 这里藏着一个很关键的性质：我们其实**根本不知道**真实分布 $$p_{\text{data}}(x)$$ 的具体概率值，但前向 KL 把未知的 $$\log p_{\text{data}}(x)$$ 甩进了常数项里，而期望 $$\mathbb{E}_{x\sim p_{\text{data}}}[\cdot]$$ 恰好能直接用训练样本平均来近似——这就是为什么只拿着一批样本，就能把模型分布往真实分布上推。更多关于 KL 散度非负性、以及前向 KL 与反向 KL 行为差异（覆盖模式 vs 锁定模式）的性质，见[数学基础第 7.2–7.3 节](/deep-learning/math-foundation/#73-前向-kl-与反向-kl)与[第 8 节](/deep-learning/math-foundation/#8-最大似然估计)。后面所有显式密度的模型（自回归模型、VAE、扩散模型）本质上都在优化 [式 (1)](#eq-1) 或它的下界。
 
@@ -352,64 +354,77 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-torch.manual_seed(0)
 # 每张图 12 个数（4 个像素 × 3 个通道），每个数 256 类。
 # 代码里位置从 0 编号：正文的 x_1, ..., x_12 对应 x[:, 0] 到 x[:, 11]。
 D, K = 12, 256
-
-# ---------- 数据：uint8 图片 [N, 2, 2, 3] -> 整数向量 [N, 12] ----------
-# 每张图从 4 种颜色里随机选一种，expand 铺满 2×2。
 palette = torch.tensor([[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]])
-colour = torch.randint(0, 4, (5000,))
-imgs = palette[colour][:, None, None, :].expand(-1, 2, 2, -1)    # [N, 2, 2, 3]，4 个像素同色
-# 按“左上、右上、左下、右下，像素内 R、G、B”展开。这就是全部的数据处理：
-# 标签就是 0–255 的整数类别，不做归一化。
-x = imgs.reshape(-1, D)                                          # [N, 12]
-
-# ---------- 模型：f_θ(x_<i, i) -> x_i 的 256 个 logits ----------
-# 输入 24 维 = 12 维前文 + 12 维位置 one-hot；12 个条件分布共用这一个网络，靠位置区分。
-net = nn.Sequential(nn.Linear(2 * D, 128), nn.ReLU(), nn.Linear(128, 128), nn.ReLU(), nn.Linear(128, K))
-eye = torch.eye(D)
 # 严格下三角：第 i 行在位置 0, ..., i-1 上是 1，决定预测第 i 个数时能看到哪些数。
 visible = torch.tril(torch.ones(D, D), diagonal=-1)
+eye = torch.eye(D)
 
 
-def logits_all(x):
-    """[B, 12] 整数图片 -> [B, 12, 256]：一次算出所有 i 的 p(x_i | x_<i) 的 logits。
+def make_data(n=5000):
+    """uint8 图片 [n, 2, 2, 3] -> 整数向量 [n, 12]。
 
-    对整个 batch 同时构造上表的 12 行：每张图复制成 12 行，第 i 行只留前 i 个数，
-    再拼上位置 one-hot。第 i 行的输入里没有 x_i 本身，网络不能“抄答案”。
+    每张图从 4 种颜色里随机选一种，expand 铺满 2×2，再按“左上、右上、左下、右下，
+    像素内 R、G、B”展开。这就是全部的数据处理：标签就是 0–255 的整数类别，不做归一化。
     """
-    B = x.shape[0]
-    ctx = (x.float() / 255)[:, None, :] * visible                # [B, 12, 12]：第 i 行只留 x_<i
-    pos = eye.expand(B, D, D)                                    # [B, 12, 12]：第 i 行是 one-hot(i)
-    return net(torch.cat([ctx, pos], dim=-1))                    # [B, 12, 256]
+    colour = torch.randint(0, 4, (n,))
+    imgs = palette[colour][:, None, None, :].expand(-1, 2, 2, -1)    # [n, 2, 2, 3]，4 个像素同色
+    return imgs.reshape(-1, D)                                       # [n, 12]
 
 
-def nll(x):
+class MLPModel(nn.Module):
+    """f_θ(x_<i, i) -> x_i 的 256 个 logits。
+
+    输入 24 维 = 12 维前文 + 12 维位置 one-hot；12 个条件分布共用这一个网络，靠位置区分。
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.net = nn.Sequential(nn.Linear(2 * D, 128), nn.ReLU(),
+                                 nn.Linear(128, 128), nn.ReLU(), nn.Linear(128, K))
+
+    def forward(self, x):
+        """[B, 12] 整数图片 -> [B, 12, 256]：一次算出所有 i 的 p(x_i | x_<i) 的 logits。
+
+        对整个 batch 同时构造上表的 12 行：每张图复制成 12 行，第 i 行只留前 i 个数，
+        再拼上位置 one-hot。第 i 行的输入里没有 x_i 本身，网络不能“抄答案”。
+        """
+        B = x.shape[0]
+        ctx = (x.float() / 255)[:, None, :] * visible                # [B, 12, 12]：第 i 行只留 x_<i
+        pos = eye.expand(B, D, D)                                    # [B, 12, 12]：第 i 行是 one-hot(i)
+        return self.net(torch.cat([ctx, pos], dim=-1))               # [B, 12, 256]
+
+
+def nll(model, x):
     """每张图的负对数似然 -log p(x) = 12 个交叉熵之和，单位 nats。
 
     把 logits 和标签摊平成 B × 12 个普通的 256 类分类样本，逐个算
     -log softmax(logits)[x_i]，再按图把 12 个加起来。
     """
-    lg = logits_all(x)
+    lg = model(x)
     return F.cross_entropy(lg.reshape(-1, K), x.reshape(-1), reduction="none").view(-1, D).sum(1)
 
 
-# ---------- 训练：最大似然（式 (1)）= 最小化平均 NLL ----------
-# 第 0 步 NLL 约 66.4 ≈ 12 ln 256 = 66.5：初始网络对 256 个值几乎一视同仁。
-opt = torch.optim.Adam(net.parameters(), lr=3e-3)
-for step in range(501):
-    batch = x[torch.randint(0, len(x), (256,))]
-    loss = nll(batch).mean()
-    opt.zero_grad(); loss.backward(); opt.step()
-    if step % 100 == 0:
-        print(f"step {step:3d}  NLL {loss.item():.3f} nats / image")
+def train(model, x, steps=501, batch_size=256, lr=3e-3):
+    """最大似然（式 (1)）= 最小化平均 NLL。
 
-# ---------- 评估 ----------
-with torch.no_grad():
+    第 0 步 NLL 约 66.4 ≈ 12 ln 256 = 66.5：初始网络对 256 个值几乎一视同仁。
+    """
+    opt = torch.optim.Adam(model.parameters(), lr=lr)
+    for step in range(steps):
+        batch = x[torch.randint(0, len(x), (batch_size,))]
+        loss = nll(model, batch).mean()
+        opt.zero_grad(); loss.backward(); opt.step()
+        if step % 100 == 0:
+            print(f"step {step:3d}  NLL {loss.item():.3f} nats / image")
+
+
+@torch.no_grad()
+def evaluate(model, x):
     # 训练完约 1.407，几乎到了下限 ln 4 = 1.386：基本学到了数据分布。
-    print(f"model NLL {nll(x).mean():.3f}   data entropy ln 4 = {math.log(4):.3f}")
+    print(f"model NLL {nll(model, x).mean():.3f}   data entropy ln 4 = {math.log(4):.3f}")
     # 对照：第 3.1 节的模型 A。先把每个像素换成颜色编号 c，
     # 再让 4 个像素各自按训练集里的颜色频率独立取色。NLL ≈ ln 256 = 5.545：
     # 每个像素单看都对，但不知道像素之间的关系。
@@ -421,20 +436,39 @@ with torch.no_grad():
     # 左列红、右列蓝的图训练集里没有，概率只有约 3.5e-12。
     red = palette[0].repeat(4)[None]
     mixed = torch.cat([palette[0], palette[2], palette[0], palette[2]])[None]
-    print(f"p(solid red) = {torch.exp(-nll(red)).item():.3f}   p(red/blue mix) = {torch.exp(-nll(mixed)).item():.1e}")
+    print(f"p(solid red) = {torch.exp(-nll(model, red)).item():.3f}   "
+          f"p(red/blue mix) = {torch.exp(-nll(model, mixed)).item():.1e}")
 
-# ---------- 采样：一个数一个数地生成 ----------
-# 从全 0 开始，第 i 步用已采出的前 i 个数算第 i 行的 softmax，采一个值写回 s[:, i]。
-# logits_all 每次都算 12 行，但第 i 行只看得到 s 的前 i 个数，后面还没采的 0 不影响它。
-# 12 步必须一步接一步，这就是“生成是串行的”。
-with torch.no_grad():
-    s = torch.zeros(8, D, dtype=torch.long)
+
+@torch.no_grad()
+def sample(model, n=8):
+    """一个数一个数地生成。
+
+    从全 0 开始，第 i 步用已采出的前 i 个数算第 i 行的 softmax，采一个值写回 s[:, i]。
+    模型每次都算 12 行，但第 i 行只看得到 s 的前 i 个数，后面还没采的 0 不影响它。
+    12 步必须一步接一步，这就是“生成是串行的”。
+    """
+    s = torch.zeros(n, D, dtype=torch.long)
     for i in range(D):
-        p = F.softmax(logits_all(s)[:, i], dim=-1)
+        p = F.softmax(model(s)[:, i], dim=-1)
         s[:, i] = torch.multinomial(p, 1).squeeze(1)
+    return s
+
+
+def main():
+    torch.manual_seed(0)
+    x = make_data()
+    model = MLPModel()
+    train(model, x)
+    evaluate(model, x)
+    s = sample(model).view(-1, 4, 3)
     # 8 个样本都应是 4 种颜色之一，并且 4 个像素同色。
-    print(s.view(8, 4, 3)[:, 0].tolist())                        # 每个样本左上角像素的颜色
-    print("all 4 pixels equal:", (s.view(8, 4, 3) == s.view(8, 4, 3)[:, :1]).all(dim=(1, 2)).tolist())
+    print(s[:, 0].tolist())                                          # 每个样本左上角像素的颜色
+    print("all 4 pixels equal:", (s == s[:, :1]).all(dim=(1, 2)).tolist())
+
+
+if __name__ == "__main__":
+    main()
 ```
 
 运行结果：
@@ -453,7 +487,7 @@ p(solid red) = 0.234   p(red/blue mix) = 3.5e-12
 all 4 pixels equal: [True, True, True, True, True, True, True, True]
 ```
 
-这段代码为每张图显式地造了 12 份输入，12 个数还好；28×28 的图有 784 个数，就要造 784 份，太浪费。[第 4.2 节](#42-pixelrnn用-rnn-记住前面的像素)和[第 4.3 节](#43-pixelcnn用-masked-convolution-并行训练)只换掉 `logits_all` 的实现，分别用 RNN 和 masked convolution 来保证“第 $$i$$ 个输出只看 $$x_{<i}$$”；数据、`nll`、训练循环和采样循环都和上面一样。
+这段代码为每张图显式地造了 12 份输入，12 个数还好；28×28 的图有 784 个数，就要造 784 份，太浪费。[第 4.2 节](#42-pixelrnn用-rnn-记住前面的像素)和[第 4.3 节](#43-pixelcnn用-masked-convolution-并行训练)只换掉模型类（`MLPModel` 的 `forward`），分别用 RNN 和 masked convolution 来保证“第 $$i$$ 个输出只看 $$x_{<i}$$”；`make_data`、`nll`、`train`、`evaluate` 和 `sample` 都和上面一样。
 
 ### 4.2 PixelRNN：用 RNN 记住前面的像素
 
@@ -468,19 +502,21 @@ all 4 pixels equal: [True, True, True, True, True, True, True, True]
 
 #### 代码：把 MLP 换成 GRU
 
-在 [第 4.1 节](#41-链式法则把联合分布拆成条件分布)的 2×2 例子上，只把网络和 `logits_all` 换成一个 GRU（LSTM 的简化版，用法相同），其余代码不变（完整脚本是 `code/pixelcnn/fvbn_2x2_variants.py rnn`）：
+在 [第 4.1 节](#41-链式法则把联合分布拆成条件分布)的 2×2 例子上，只把 `MLPModel` 换成一个 GRU（LSTM 的简化版，用法相同），其余代码不变（完整脚本是 `code/pixelcnn/fvbn_2x2_variants.py rnn`）：
 
 ```python
-emb = nn.Embedding(K + 1, 32)                    # 256 个取值，外加一个起始符 START = 256
-rnn = nn.GRU(32, 128, batch_first=True)
-head = nn.Linear(128, K)
-params = [*emb.parameters(), *rnn.parameters(), *head.parameters()]   # 传给 Adam
+class GRUModel(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.emb = nn.Embedding(K + 1, 32)           # 256 个取值，外加一个起始符 START = 256
+        self.rnn = nn.GRU(32, 128, batch_first=True)
+        self.head = nn.Linear(128, K)
 
-def logits_all(x):
-    start = torch.full((x.shape[0], 1), K)
-    inp = torch.cat([start, x[:, :-1]], dim=1)   # 右移一位：第 i 步读入 x_{i-1}，第 1 步读 START
-    h, _ = rnn(emb(inp))                         # [B, 12, 128]：第 i 步的隐状态只汇总了 x_<i
-    return head(h)                               # [B, 12, 256]
+    def forward(self, x):                            # [B, 12] -> [B, 12, 256]
+        start = torch.full((x.shape[0], 1), K)
+        inp = torch.cat([start, x[:, :-1]], dim=1)   # 右移一位：第 i 步读入 x_{i-1}，第 1 步读 START
+        h, _ = self.rnn(self.emb(inp))               # [B, 12, 128]：第 i 步的隐状态只汇总了 x_<i
+        return self.head(h)                          # [B, 12, 256]
 ```
 
 和 4.1 的 MLP 相比有三处不同：
@@ -489,7 +525,7 @@ def logits_all(x):
 - **不需要位置 one-hot。** RNN 一步一步走，走到第几步本身就是位置信息。
 - **输入用 embedding，不再除以 255。** 每个取值当成一个类别，查表得到 32 维向量；和输出端的 256 类 softmax 对称。
 
-训练时 `logits_all` 仍然一次返回 12 个位置的 logits，`nll` 和训练循环完全不变；但 GRU 内部要按顺序走 12 步，这就是上面说的“训练也是串行的”。采样可以直接用 4.1 的循环，每一步把整段序列重新跑一遍；更省的写法是保留隐状态，每一步只喂一个新值。500 步训练后 NLL 是 1.398，采样出的 8 张图都是纯色图。
+训练时 `forward` 仍然一次返回 12 个位置的 logits，`nll` 和 `train` 完全不变；但 GRU 内部要按顺序走 12 步，这就是上面说的“训练也是串行的”。采样可以直接用 4.1 的 `sample`，每一步把整段序列重新跑一遍；更省的写法是保留隐状态，每一步只喂一个新值。500 步训练后 NLL 是 1.398，采样出的 8 张图都是纯色图。
 
 ### 4.3 PixelCNN：用 masked convolution 并行训练
 
@@ -538,7 +574,7 @@ masked convolution 带来的关键好处是**训练可以并行**：训练时整
 
 #### 代码：把 MLP 换成 masked convolution
 
-还是 [第 4.1 节](#41-链式法则把联合分布拆成条件分布)的 2×2 例子，把 12 个数看成一条长度为 12 的一维序列，网络和 `logits_all` 换成一维的 masked convolution，其余代码不变（完整脚本是 `code/pixelcnn/fvbn_2x2_variants.py cnn`）：
+还是 [第 4.1 节](#41-链式法则把联合分布拆成条件分布)的 2×2 例子，把 12 个数看成一条长度为 12 的一维序列，把 `MLPModel` 换成一维的 masked convolution，其余代码不变（完整脚本是 `code/pixelcnn/fvbn_2x2_variants.py cnn`）：
 
 ```python
 class MaskedConv1d(nn.Conv1d):
@@ -552,22 +588,25 @@ class MaskedConv1d(nn.Conv1d):
     def forward(self, h):
         return F.conv1d(h, self.weight * self.mask, self.bias, padding=self.padding)
 
-emb = nn.Embedding(K, 32)
-pos = nn.Parameter(torch.zeros(1, 32, D))         # 位置编码：卷积本身分不清当前是 R、G 还是 B
-net = nn.Sequential(MaskedConv1d("A", 32, 128, 23), nn.ReLU(),   # 23 = 左 11 + 中心 + 右 11
-                    MaskedConv1d("B", 128, 128, 3), nn.ReLU(), nn.Conv1d(128, K, 1))
-params = [*emb.parameters(), pos, *net.parameters()]
 
-def logits_all(x):
-    h = emb(x).transpose(1, 2) + pos              # [B, 32, 12]：Conv1d 要求通道在第 2 维
-    return net(h).transpose(1, 2)                 # [B, 12, 256]：一次前向，第 i 列只依赖 x_<i
+class CNNModel(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.emb = nn.Embedding(K, 32)
+        self.pos = nn.Parameter(torch.zeros(1, 32, D))   # 位置编码：卷积本身分不清当前是 R、G 还是 B
+        self.net = nn.Sequential(MaskedConv1d("A", 32, 128, 23), nn.ReLU(),   # 23 = 左 11 + 中心 + 右 11
+                                 MaskedConv1d("B", 128, 128, 3), nn.ReLU(), nn.Conv1d(128, K, 1))
+
+    def forward(self, x):                            # [B, 12] -> [B, 12, 256]
+        h = self.emb(x).transpose(1, 2) + self.pos   # [B, 32, 12]：Conv1d 要求通道在第 2 维
+        return self.net(h).transpose(1, 2)           # [B, 12, 256]：一次前向，第 i 列只依赖 x_<i
 ```
 
 和 4.1 的 MLP 相比：
 
 - **`visible` 掩码挪进了卷积核。** 4.1 为每张图造 12 份输入、每份用 `visible` 的一行遮住后面的数；这里只送一份输入，卷积核里“当前位置之后”的权重固定为 0，一次前向就得到 12 个位置的 logits。这就是 PixelCNN 能并行训练的原因。
 - **第一层 mask A，后面 mask B。** 第一层的中心权重也置 0，第 $$i$$ 列的输出不含 $$x_i$$ 本身；之后各层的第 $$i$$ 列已经只含 $$x_{<i}$$ 的信息，可以看中心。脚本里有一个检查：改动 $$x_6, \dots, x_{12}$$，前 6 个位置的 logits 不变。
-- **位置编码。** 卷积在每个位置用同一组权重，分不清当前要预测的是 R、G 还是 B，所以给输入加一个可学习的位置向量 `pos`，作用和 4.1 的位置 one-hot 一样。
+- **位置编码。** 卷积在每个位置用同一组权重，分不清当前要预测的是 R、G 还是 B，所以给输入加一个可学习的位置向量 `self.pos`，作用和 4.1 的位置 one-hot 一样。
 - **感受野。** 第一层的核长 23，第 $$i$$ 列能看到左边全部 11 个位置。核短的时候要叠很多层才能看到很远的位置，这正是二维 PixelCNN 感受野有限、有盲区的来源（见下文）。
 
 500 步训练后 NLL 是 1.391，采样出的 8 张图都是纯色图。
@@ -605,12 +644,20 @@ class PixelCNN(nn.Module):
 def nll(model, x):                              # 训练：一次前向算出所有像素的条件概率
     return F.binary_cross_entropy_with_logits(model(x), x, reduction='sum') / x.shape[0]
 
+@torch.no_grad()
+def sample(model, n, H=28, W=28):               # 生成：H*W 次前向，逐个像素采样
+    x = torch.zeros(n, 1, H, W)
+    for i in range(H):
+        for j in range(W):
+            p = torch.sigmoid(model(x)[:, :, i, j])
+            x[:, :, i, j] = torch.bernoulli(p)
+    return x
 ```
 
 和上面的一维版本相比，只有两处不同：
 
 - **mask 是二维的**：当前行中心（mask A）或中心右边（mask B）置 0，下面所有行置 0。最后的 1×1 卷积不跨位置，不需要 mask。
-- **输出是伯努利分布**：每个像素是 0 或 1，网络输出一个 logit，[BCE](/deep-learning/nn-basics/#223-bce-和回归损失) 就是它的负对数似然，`reduction='sum'` 对所有像素**求和**才是整张图的 NLL，再除以 batch 大小。采样仍然是 4.1 那样的循环，只是变成按行、列的双重循环，每次取第 $$(i, j)$$ 个位置的输出。
+- **输出是伯努利分布**：每个像素是 0 或 1，网络输出一个 logit，[BCE](/deep-learning/nn-basics/#223-bce-和回归损失) 就是它的负对数似然，`reduction='sum'` 对所有像素**求和**才是整张图的 NLL，再除以 batch 大小。采样（`sample`）仍然是 4.1 那样的循环，只是变成按行、列的双重循环，每次取第 $$(i, j)$$ 个位置的输出。
 
 几个容易出错的地方：
 
@@ -789,25 +836,36 @@ AutoEncoder 可以很好地重建输入，包括训练集之外的输入。但�
 import torch
 import torch.nn as nn
 
-torch.manual_seed(0)
-
-# ---------- 数据：和 4.1 相同的图，缩放到 [0, 1] ----------
 palette = torch.tensor([[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]]).float() / 255
-colour = torch.randint(0, 4, (5000,))
-x = palette[colour].repeat(1, 4)                                  # [N, 12]，4 个像素同色
 
-# ---------- 模型：12 -> 2 -> 12，最后一层 sigmoid 把输出限制在 (0, 1) ----------
-enc = nn.Sequential(nn.Linear(12, 64), nn.ReLU(), nn.Linear(64, 2))
-dec = nn.Sequential(nn.Linear(2, 64), nn.ReLU(), nn.Linear(64, 12), nn.Sigmoid())
-opt = torch.optim.Adam([*enc.parameters(), *dec.parameters()], lr=3e-3)
 
-# ---------- 训练：只要求“编码再解码能还原”，即式 (6) ----------
-for step in range(1001):
-    batch = x[torch.randint(0, len(x), (256,))]
-    loss = 0.5 * ((dec(enc(batch)) - batch) ** 2).sum(1).mean()
-    opt.zero_grad(); loss.backward(); opt.step()
-    if step % 250 == 0:
-        print(f"step {step:4d}  recon loss {loss.item():.5f}")
+def make_data(n=5000):
+    """和 4.1 相同的图，缩放到 [0, 1]：[n, 12]，4 个像素同色。"""
+    colour = torch.randint(0, 4, (n,))
+    return palette[colour].repeat(1, 4)
+
+
+class AutoEncoder(nn.Module):
+    """12 -> 2 -> 12，最后一层 sigmoid 把输出限制在 (0, 1)。"""
+
+    def __init__(self):
+        super().__init__()
+        self.enc = nn.Sequential(nn.Linear(12, 64), nn.ReLU(), nn.Linear(64, 2))
+        self.dec = nn.Sequential(nn.Linear(2, 64), nn.ReLU(), nn.Linear(64, 12), nn.Sigmoid())
+
+    def forward(self, x):
+        return self.dec(self.enc(x))
+
+
+def train(model, x, steps=1001, batch_size=256, lr=3e-3):
+    """只要求“编码再解码能还原”，即式 (6)。"""
+    opt = torch.optim.Adam(model.parameters(), lr=lr)
+    for step in range(steps):
+        batch = x[torch.randint(0, len(x), (batch_size,))]
+        loss = 0.5 * ((model(batch) - batch) ** 2).sum(1).mean()
+        opt.zero_grad(); loss.backward(); opt.step()
+        if step % 250 == 0:
+            print(f"step {step:4d}  recon loss {loss.item():.5f}")
 
 
 def is_valid(img, tol=0.1):
@@ -817,23 +875,36 @@ def is_valid(img, tol=0.1):
     return close.any(-1)
 
 
-with torch.no_grad():
+@torch.no_grad()
+def inspect_latent(model, x):
     # 4 种图各自的 latent。训练集里只有 4 种不同的图，所以 5000 个 latent 只占 4 个点。
-    codes = enc(palette.repeat(1, 4))
+    codes = model.enc(palette.repeat(1, 4))
     for name, z in zip(["red", "green", "blue", "yellow"], codes):
         print(f"z({name:6s}) = ({z[0]:6.2f}, {z[1]:6.2f})")
-    print(f"distinct training codes: {torch.unique(enc(x).round(decimals=4), dim=0).shape[0]}")
+    print(f"distinct training codes: {torch.unique(model.enc(x).round(decimals=4), dim=0).shape[0]}")
 
     # 不知道 latent 的分布，只能猜一个：从标准高斯采样，或者在 4 个点围成的矩形里均匀采样。
     z_prior = torch.randn(10000, 2)
     lo, hi = codes.min(0).values, codes.max(0).values
     z_box = lo + (hi - lo) * torch.rand(10000, 2)
-    print(f"valid images, z ~ N(0, I):         {is_valid(dec(z_prior)).float().mean():.1%}")
-    print(f"valid images, z uniform in the box: {is_valid(dec(z_box)).float().mean():.1%}")
+    print(f"valid images, z ~ N(0, I):         {is_valid(model.dec(z_prior)).float().mean():.1%}")
+    print(f"valid images, z uniform in the box: {is_valid(model.dec(z_box)).float().mean():.1%}")
 
     # 红和蓝两个 latent 的中点：落在两点之间的空白处。
-    mid = dec((codes[0] + codes[2])[None] / 2).view(4, 3) * 255
+    mid = model.dec((codes[0] + codes[2])[None] / 2).view(4, 3) * 255
     print("decode midpoint of red and blue:", mid.round().int().tolist())
+
+
+def main():
+    torch.manual_seed(0)
+    x = make_data()
+    model = AutoEncoder()
+    train(model, x)
+    inspect_latent(model, x)
+
+
+if __name__ == "__main__":
+    main()
 ```
 
 运行结果：
