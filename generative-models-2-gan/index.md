@@ -1,5 +1,6 @@
 ---
 date: 2026-11-04 21:53:00 -0800
+updated: 2026-12-08 01:15:00 -0800
 tags: [GAN]
 keywords: >-
   GAN, minimax objective, optimal discriminator, Jensen-Shannon divergence, non-saturating loss, mode collapse, DCGAN, conditional GAN, WGAN, WGAN-GP, spectral normalization, hinge loss, PatchGAN, Pix2Pix, CycleGAN, StyleGAN, VQGAN.
@@ -70,8 +71,8 @@ GAN（Generative Adversarial Network，生成对抗网络）[[1]](#ref-1) 用两
 
 | 内容 | 用在哪里 | 详细讲解 |
 |---|---|---|
-| 生成模型要学什么、生成模型的分类（显式密度 vs 隐式） | [第 1 节](#1-背景两人博弈) | [生成模型概览](/deep-learning/generative-models/) |
-| 交叉熵、KL 散度、JS 散度 | [第 3 节](#3-gan-原理和推导)的推导 | [数学基础第 7 节](/deep-learning/math-foundation/#7-信息论熵交叉熵与-kl-散度) |
+| 生成模型要学什么、生成模型的分类（显式密度 vs 隐式） | [第 1 节](#1-背景两人博弈) | [生成模型概览第 3.2 节](/deep-learning/generative-models/#32-生成模型的分类) |
+| 交叉熵、KL 散度、JS 散度 | [第 3 节](#3-gan-原理和推导)的推导 | [数学基础第 7.1 节](/deep-learning/math-foundation/#71-熵和交叉熵)、[第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)、[第 7.3 节](/deep-learning/math-foundation/#73-js-散度) |
 | 卷积、转置卷积、BatchNorm | [第 4 节](#4-代码实现) DCGAN | [神经网络基础第 9 节](/deep-learning/nn-basics/#9-卷积神经网络)、[第 11 节](/deep-learning/nn-basics/#11-归一化) |
 | VQ-VAE | [第 5.6 节](#56-vqgan) VQGAN | [VAE 与 VQ-VAE 第 7 节](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent) |
 
@@ -292,7 +293,7 @@ $$
 - $$p_{\text{data}}(x) = 0.3$$、$$p_g(x) = 0.1$$：$$D^* = 0.3 / 0.4 = 0.75$$，这里真实数据更多，判别器倾向判真；
 - $$p_{\text{data}}(x) = p_g(x)$$：$$D^* = 0.5$$，判别器只能猜。
 
-生成器的目标是让所有 $$x$$ 上都 $$p_g = p_{\text{data}}$$，此时 $$D^* \equiv 0.5$$。[第 3.4 节](#34-全局最优生成器的目标是-js-散度)会把 $$D^*$$ 代回价值函数，得到 $$-\log 4 + 2\,\mathrm{JS}(p_{\text{data}} \Vert p_g)$$（JS 散度见[数学基础第 7.5 节](/deep-learning/math-foundation/#75-js-散度)），它在两个分布相同时取最小值 $$-\log 4 \approx -1.386$$。
+生成器的目标是让所有 $$x$$ 上都 $$p_g = p_{\text{data}}$$，此时 $$D^* \equiv 0.5$$。[第 3.4 节](#34-全局最优生成器的目标是-js-散度)会把 $$D^*$$ 代回价值函数，得到 $$-\log 4 + 2\,\mathrm{JS}(p_{\text{data}} \Vert p_g)$$（JS 散度见[数学基础第 7.3 节](/deep-learning/math-foundation/#73-js-散度)），它在两个分布相同时取最小值 $$-\log 4 \approx -1.386$$。
 
 ### 3.4 全局最优：生成器的目标是 JS 散度
 
@@ -311,13 +312,32 @@ C(G) &= \mathbb{E}_{x \sim p_{\text{data}}}\left[\log\frac{p_{\text{data}}(x)}{m
 \end{aligned}
 $$
 
-两个 KL 之和正好是 **Jensen-Shannon 散度**（JS 散度）的 2 倍。JS 散度（见[数学基础第 7.5 节](/deep-learning/math-foundation/#75-js-散度)）的定义是 $$\mathrm{JS}(p \Vert q) = \frac12 \mathrm{KL}(p \Vert m) + \frac12 \mathrm{KL}(q \Vert m)$$，它是对称的，取值在 $$[0, \log 2]$$ 之间，当且仅当 $$p = q$$ 时为 0。于是（论文 Theorem 1）[[1]](#ref-1)：
+两个 KL 之和正好是 **Jensen-Shannon 散度**（JS 散度）的 2 倍。JS 散度（见[数学基础第 7.3 节](/deep-learning/math-foundation/#73-js-散度)）的定义是 $$\mathrm{JS}(p \Vert q) = \frac12 \mathrm{KL}(p \Vert m) + \frac12 \mathrm{KL}(q \Vert m)$$，它是对称的，取值在 $$[0, \log 2]$$ 之间，当且仅当 $$p = q$$ 时为 0。于是（论文 Theorem 1）[[1]](#ref-1)：
 
 <span id="eq-gan-4"></span>
 
 $$
 C(G) = -\log 4 + 2\cdot \mathrm{JS}\big(p_{\text{data}} \,\Vert\, p_g\big) \tag{4}
 $$
+
+<details class="callout" markdown="1">
+<summary markdown="span">延伸推导：代入最优判别器 $$D^*(x)$$ 后为何严格得到 $$2\,\mathrm{JS}(p_{\text{data}} \,\Vert\, p_g) - \log 4$$</summary>
+
+把[式 (3)](#eq-gan-3)中的 $$D^*_G(x) = \frac{p_{\text{data}}(x)}{p_{\text{data}}(x) + p_g(x)}$$ 与 $$1 - D^*_G(x) = \frac{p_g(x)}{p_{\text{data}}(x) + p_g(x)}$$ 代入积分形式的 $$V(D, G)$$，令混合分布 $$m(x) = \frac{1}{2}\big(p_{\text{data}}(x) + p_g(x)\big)$$，有 $$p_{\text{data}}(x) + p_g(x) = 2m(x)$$。利用 $$\int p_{\text{data}}(x)\,dx = \int p_g(x)\,dx = 1$$（并沿用信息论约定 $$0\log 0 = 0$$ 处理某一分布密度为 0 的区域）：
+
+$$
+\begin{aligned}
+C(G) &= \int p_{\text{data}}(x)\log\frac{p_{\text{data}}(x)}{2m(x)}\,dx + \int p_g(x)\log\frac{p_g(x)}{2m(x)}\,dx \\
+&= \int p_{\text{data}}(x)\left(\log\frac{p_{\text{data}}(x)}{m(x)} - \log 2\right)dx + \int p_g(x)\left(\log\frac{p_g(x)}{m(x)} - \log 2\right)dx \\
+&= -\log 2\int p_{\text{data}}(x)\,dx - \log 2\int p_g(x)\,dx + \mathrm{KL}\big(p_{\text{data}} \,\Vert\, m\big) + \mathrm{KL}\big(p_g \,\Vert\, m\big) \\
+&= -2\log 2 + 2\cdot\frac{1}{2}\Big[\mathrm{KL}\big(p_{\text{data}} \,\Vert\, m\big) + \mathrm{KL}\big(p_g \,\Vert\, m\big)\Big] \\
+&= 2\,\mathrm{JS}\big(p_{\text{data}} \,\Vert\, p_g\big) - \log 4
+\end{aligned}
+$$
+
+由 KL 散度的非负性（见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)），$$\mathrm{KL}(p_{\text{data}} \,\Vert\, m) \ge 0$$ 且 $$\mathrm{KL}(p_g \,\Vert\, m) \ge 0$$，两者同时取 0 当且仅当几乎处处 $$p_{\text{data}} = m = p_g$$。因此 $$C(G)$$ 的唯一全局最小值是 $$-\log 4$$，此时必有 $$p_g = p_{\text{data}}$$ 与 $$D^*_G(x) \equiv \frac{1}{2}$$。
+
+</details>
 
 结论：
 
@@ -390,8 +410,13 @@ print(V, -np.log(4) + 2 * jsd)              # -0.9433 -0.9433，两者相等
 
 **用 logit 看得更清楚。** 判别器最后一层通常是 sigmoid：$$D = \sigma(a)$$，$$a$$ 是 logit。利用 $$\sigma'(a) = \sigma(a)(1 - \sigma(a))$$，两种生成器 loss 对 logit 的梯度分别是：
 
+<span id="eq-gan-5"></span>
+
 $$
-\frac{\partial}{\partial a}\log\big(1 - \sigma(a)\big) = -\sigma(a) = -D, \qquad\qquad \frac{\partial}{\partial a}\Big(-\log \sigma(a)\Big) = -\big(1 - \sigma(a)\big) = -(1 - D)
+\begin{aligned}
+\frac{\partial}{\partial a}\log\big(1 - \sigma(a)\big) &= -\sigma(a) = -D, \\
+\frac{\partial}{\partial a}\Big(-\log \sigma(a)\Big) &= -\big(1 - \sigma(a)\big) = -(1 - D)
+\end{aligned} \tag{5}
 $$
 
 | | 生成器最小化 | 对 logit 的梯度 | $$D(G(z)) \approx 0$$ 时（训练初期） | $$D(G(z)) \approx 1$$ 时 |
@@ -401,7 +426,34 @@ $$
 
 梯度的方向相同（都是让 logit 增大），大小正好反过来。non-saturating 版本在样本差时给出最强的信号，这正是我们想要的，所以它是实践中的标准做法。在代码里，它就是“把生成样本的标签设为 1，计算 BCE”（[4.3 节](#43-一个最简单的-gan逐行解读)）。
 
-需要注意的是，换了生成器 loss 之后，[3.4 节](#34-全局最优生成器的目标是-js-散度)“最小化 JS 散度”的结论不再严格成立。Arjovsky 和 Bottou [[7]](#ref-7) 证明，在判别器最优时，non-saturating loss 的梯度对应于最小化 $$\mathrm{KL}(p_g \Vert p_{\text{data}}) - 2\,\mathrm{JS}(p_{\text{data}} \Vert p_g)$$。其中 $$\mathrm{KL}(p_g \Vert p_{\text{data}})$$ 对“生成了数据中没有的样本”惩罚很重，对“漏掉了数据中的某些模式”惩罚很轻。这是 GAN 容易出现模式坍缩（[3.8 节](#38-训练中的难点)）的一个解释。
+<details class="callout" markdown="1">
+<summary markdown="span">延伸推导：Non-saturating loss $$-\log D(G(z))$$ 缓解梯度消失的原理及其隐含散度</summary>
+
+设判别器在生成样本 $$x = G(z)$$ 处输出的 logit 为 $$a = a(G(z))$$，则 $$D(G(z)) = \sigma(a)$$。由链式法则把[式 (5)](#eq-gan-5)传回生成器参数 $$\theta_g$$：
+
+$$
+\begin{aligned}
+\nabla_{\theta_g}\log\big(1 - D(G(z))\big) &= \frac{-1}{1 - \sigma(a)}\cdot \sigma(a)\big(1 - \sigma(a)\big)\,\nabla_{\theta_g} a(G(z)) = -D(G(z))\,\nabla_{\theta_g} a(G(z)), \\
+\nabla_{\theta_g}\big(-\log D(G(z))\big) &= \frac{-1}{\sigma(a)}\cdot \sigma(a)\big(1 - \sigma(a)\big)\,\nabla_{\theta_g} a(G(z)) = -\big(1 - D(G(z))\big)\,\nabla_{\theta_g} a(G(z))
+\end{aligned}
+$$
+
+训练初期判别器轻易识破假图，$$a \ll 0$$ 且 $$D(G(z)) = \sigma(a) \approx 0$$：原始 loss 中 $$1 - \sigma(a)$$ 恰好被约掉，只剩趋近 0 的因子 $$-D(G(z))$$，导致梯度消失；换成 $$-\log D(G(z))$$ 后，被约掉的是 $$\sigma(a)$$，留下的因子 $$-\big(1 - D(G(z))\big) \approx -1$$，只要判别器的 logit 梯度 $$\nabla_{\theta_g} a(G(z))$$ 不为零，生成器就能获得稳定的更新信号。
+
+另一方面，在判别器达到最优 $$D = D^*$$（[式 (3)](#eq-gan-3)）时，注意到 $$\log\frac{p_{\text{data}}(x)}{p_g(x)} = \log\frac{D^*(x)}{1 - D^*(x)}$$，因此：
+
+$$
+\begin{aligned}
+\mathrm{KL}\big(p_g \,\Vert\, p_{\text{data}}\big) &= \mathbb{E}_{x \sim p_g}\!\left[\log\frac{p_g(x)}{p_{\text{data}}(x)}\right] = \mathbb{E}_{x \sim p_g}\!\left[\log\frac{1 - D^*(x)}{D^*(x)}\right] \\
+&= \mathbb{E}_{x \sim p_g}\big[\log(1 - D^*(x))\big] + \mathbb{E}_{x \sim p_g}\big[-\log D^*(x)\big]
+\end{aligned}
+$$
+
+移项并将 $$\mathbb{E}_{x \sim p_g}[\log(1 - D^*(x))]$$ 用[式 (4)](#eq-gan-4)写成 $$2\,\mathrm{JS}(p_{\text{data}} \,\Vert\, p_g) - \log 4 - \mathbb{E}_{x \sim p_{\text{data}}}[\log D^*(x)]$$（最后一项不直接依赖 $$\theta_g$$），于是固定 $$D^*$$ 对 $$\theta_g$$ 求梯度时，non-saturating loss 对应的有效目标正是 $$\mathrm{KL}(p_g \,\Vert\, p_{\text{data}}) - 2\,\mathrm{JS}(p_{\text{data}} \,\Vert\, p_g)$$ [[7]](#ref-7)。其中反向 KL（见[数学基础第 7.2.2 节](/deep-learning/math-foundation/#722-前向-kl-与反向-kl)）具有“寻峰（mode-seeking）”特性，促使生成器宁可漏掉部分模式也不愿落到低密度区，且负号项 $$-2\,\mathrm{JS}$$ 甚至会放大梯度方差，这从理论上解释了为何它更容易触发模式坍缩。
+
+</details>
+
+需要注意的是，换了生成器 loss 之后，[3.4 节](#34-全局最优生成器的目标是-js-散度)“最小化 JS 散度”的结论不再严格成立。Arjovsky 和 Bottou [[7]](#ref-7) 证明，在判别器最优时，non-saturating loss 的梯度对应于最小化 $$\mathrm{KL}(p_g \Vert p_{\text{data}}) - 2\,\mathrm{JS}(p_{\text{data}} \Vert p_g)$$。其中反向 KL $$\mathrm{KL}(p_g \Vert p_{\text{data}})$$（见[数学基础第 7.2.2 节](/deep-learning/math-foundation/#722-前向-kl-与反向-kl)）对“生成了数据中没有的样本”惩罚很重，对“漏掉了数据中的某些模式”惩罚很轻。这是 GAN 容易出现模式坍缩（[3.8 节](#38-训练中的难点)）的一个解释。
 
 ### 3.7 总结：GAN 的训练算法
 
@@ -441,7 +493,7 @@ print((x ** 2 + y ** 2) ** 0.5)            # 1.39：一直绕圈，既不发散�
 
 GAN 的交替训练就是第二种。实际中的 loss 曲线因此经常上下振荡，不像普通监督学习那样单调下降，**loss 的大小也不能说明生成质量的好坏**。
 
-**（4）难以评价。** GAN 没有似然，不能像 VAE 那样用测试集上的 ELBO（见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-证据下界-elbo)）来比较模型。常用的指标是 FID（见[评测指标篇第 5 节](/deep-learning/metrics/#5-fid)）[[18]](#ref-18)：用预训练的 Inception 网络提取真实图像和生成图像的特征，各自拟合一个高斯分布，计算两个高斯之间的 Fréchet 距离，越小越好。FID 同时反映了样本质量和多样性。
+**（4）难以评价。** GAN 没有似然，不能像 VAE 那样用测试集上的 ELBO（见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-证据下界-elbo)）来比较模型。常用的指标是 [FID（评测指标篇第 5 节）](/deep-learning/metrics/#5-fid) [[18]](#ref-18) 和早期的 [Inception Score（第 4 节）](/deep-learning/metrics/#4-inception-score)：FID 用预训练的 Inception 网络提取真实图像和生成图像的特征，各自拟合一个高斯分布，计算两个高斯之间的 Fréchet 距离，越小越好，同时反映了样本质量和多样性；若要单独拆分“逼真度”与“覆盖度（是否模式坍缩）”，还会配合[精确率与召回率（第 7 节）](/deep-learning/metrics/#7-精确率与召回率)。
 
 ## 4. 代码实现
 
@@ -470,7 +522,7 @@ for mu in (-2.0, 0.0, 1.0, 2.0):                         # 生成器输出的分
           f"-log4+2JSD={-np.log(4) + 2 * jsd:7.4f}  D*(2)={d2:.3f}")
 ```
 
-输出里两列完全相等，$$\mu = 2$$ 时取到 $$-1.3863$$，$$D^*(2) = 0.5$$。注意 $$\mu = -2$$ 时价值已经接近 0（JS 散度接近上限 $$\log 2$$），继续把 $$\mu$$ 往左移，它几乎不再变化：两个分布几乎不重叠时，JS 散度（见[数学基础第 7.5 节](/deep-learning/math-foundation/#75-js-散度)）给不出“往哪边走”的信号。这就是[第 3.8 节](#38-训练中的难点)的训练难点和 [WGAN](#52-wgan-和-wgan-gp) 的出发点。
+输出里两列完全相等，$$\mu = 2$$ 时取到 $$-1.3863$$，$$D^*(2) = 0.5$$。注意 $$\mu = -2$$ 时价值已经接近 0（JS 散度接近上限 $$\log 2$$），继续把 $$\mu$$ 往左移，它几乎不再变化：两个分布几乎不重叠时，JS 散度（见[数学基础第 7.3 节](/deep-learning/math-foundation/#73-js-散度)）给不出“往哪边走”的信号。这就是[第 3.8 节](#38-训练中的难点)的训练难点和 [WGAN](#52-wgan-和-wgan-gp) 的出发点。
 
 ### 4.2 架构技巧
 
@@ -660,6 +712,18 @@ with torch.no_grad():
     samples = G(torch.randn(64, 100))          # [-1, 1]；显示前 (samples + 1) / 2
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **`weights_init` 与 `betas=(0.5, 0.999)`**：遵循 DCGAN 准则，将卷积/线性层权重初始化为 $$\mathcal{N}(0, 0.02^2)$$、BatchNorm 缩放权重初始化为 $$\mathcal{N}(1, 0.02^2)$$，并把 Adam 一阶动量 $$\beta_1$$ 从 0.9 降到 0.5，减缓对抗博弈中的梯度过冲与振荡。
+- **`fake = G(torch.randn(B, 100))`**：先采样一批标准正态噪声并前向生成假图 `fake`，其计算图连着 `G` 的参数，供后续两步分别使用。
+- **`logit_real, logit_fake = D(x), D(fake.detach())`**：判别器步只更新 `D`，对 `fake` 调用 `.detach()` 切断通往 `G` 的反向传播路径，避免浪费算力并防止在 `G` 上累加错误方向的梯度。
+- **`F.binary_cross_entropy_with_logits(...)`**：在 logit 空间内把 sigmoid 与对数合并计算，数值上等价于 $$-\log D(x) - \log(1 - D(G(z)))$$，即[式 (1)](#eq-gan-1)的相反数，避免了 `Sigmoid + BCELoss` 在极端 logit 处触发 $$\log 0$$ 的数值下溢。
+- **`logit_gen = D(fake)` 与 `torch.ones_like(logit_gen)`**：生成器步必须用刚更新过的 `D` 重新前向且**不** detach，标签设为 1 对应 non-saturating loss $$-\log D(G(z))$$（[式 (5)](#eq-gan-5)），梯度穿过 `D` 传回 `G`。
+- **`G.eval()` 与 `torch.no_grad()`**：采样时切到推理模式，使 `BatchNorm` 使用训练期统计的全局均值和方差，避免单张或小 batch 生成受同批其他样本干扰，同时关闭计算图节省显存。
+
+</details>
+
 > **易错点**
 >
 > 1. **用 logit + `binary_cross_entropy_with_logits`，不要 Sigmoid + `BCELoss`。** 判别器很自信时 sigmoid 输出会变成精确的 0 或 1，`BCELoss` 里的 $$\log 0$$ 会被截断，梯度随之消失或变成 NaN。`with_logits` 版本把 sigmoid 和 log 合并计算（$$-\log\sigma(a) = \operatorname{softplus}(-a)$$），数值上是稳定的。
@@ -707,6 +771,17 @@ class DCDiscriminator(nn.Module):
         return self.net(x)                                               # [B, 1]
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **`self.fc`（`100 -> 2 * ch * 7 * 7`）**：先把一维噪声向量 $$z$$ 线性投影并配合 `BatchNorm1d + ReLU`，在 `forward` 里 `view(-1, 2 * self.ch, 7, 7)` 重塑为 $$7 \times 7$$ 空间特征图，作为转置卷积上采样的起点。
+- **`nn.ConvTranspose2d(..., 4, 2, 1, bias=False)`**：按转置卷积尺寸公式 $$H_{\text{out}} = (H_{\text{in}} - 1)s - 2p + k = 2H_{\text{in}}$$，两层依次把空间分辨率从 $$7 \times 7 \to 14 \times 14 \to 28 \times 28$$ 精确翻倍；紧跟 `BatchNorm2d` 的层设 `bias=False` 以省去会被 BN 减均值抵消的冗余偏置。
+- **生成器末尾 `nn.Tanh()`（不加 BN）**：把输出像素值压缩到 $$[-1, 1]$$，与归一化后的真实图像值域严格对齐；若输出层前加 BN 会限制输出动态范围并引入振荡。
+- **`DCDiscriminator` 输入层不加 BN、全层 `LeakyReLU(0.2)`**：在输入层加 BN 会抹平真假图像的一阶/二阶全局统计差异；`LeakyReLU(0.2)` 保证负半轴仍有 $$0.2$$ 的斜率，防止判别器梯度在反向传回生成器时被 ReLU 截断为 0。
+- **`nn.Linear(2 * ch * 7 * 7, 1)`（无 `Sigmoid`）**：判别器直接输出实数 logit $$a(x)$$，交给外层的 `binary_cross_entropy_with_logits` 统一完成数值稳定的概率与对数计算。
+
+</details>
+
 `ConvTranspose2d(k=4, s=2, p=1)` 正好把边长放大 2 倍，`Conv2d(k=4, s=2, p=1)` 正好缩小 2 倍，两者一一对应。后面紧跟 BatchNorm 的卷积层不需要 bias，因为 BatchNorm 会减去均值，bias 被抵消。
 
 ### 4.6 实验
@@ -750,8 +825,10 @@ GAN 的后续工作非常多（[[19]](#ref-19) 收集了数百种），这里按
 
 原始 GAN 无法控制生成哪一类。条件 GAN [[11]](#ref-11) 把条件 $$y$$（类别、文本、另一张图……）同时输入生成器和判别器：
 
+<span id="eq-gan-6"></span>
+
 $$
-\min_G\max_D\ \mathbb{E}_{x, y}\big[\log D(x \mid y)\big] + \mathbb{E}_{z, y}\big[\log\big(1 - D(G(z \mid y) \mid y)\big)\big]
+\min_G\max_D\ \mathbb{E}_{x, y}\big[\log D(x \mid y)\big] + \mathbb{E}_{z, y}\big[\log\big(1 - D(G(z \mid y) \mid y)\big)\big] \tag{6}
 $$
 
 判别器要判断的变成了“$$x$$ 是否是**符合条件 $$y$$** 的真实数据”，所以生成器不但要生成真实的图，还要生成**和 $$y$$ 匹配**的图。最简单的实现是把类别的嵌入拼接到输入上：
@@ -786,7 +863,7 @@ class CondDiscriminator(nn.Module):
 # logit_fake = D(G(z, y_fake).detach(), y_fake)
 ```
 
-后来更常用的是投影判别器（projection discriminator）：判别器最后的输出加上 $$\langle \text{embed}(y), \phi(x) \rangle$$，其中 $$\phi(x)$$ 是判别器倒数第二层的特征。生成器则常用条件 BatchNorm，让 BN 的缩放和偏移由 $$y$$ 决定。
+后来更常用的是投影判别器（projection discriminator）：判别器最后的输出加上 $$\langle \text{embed}(y), \phi(x) \rangle$$，其中 $$\phi(x)$$ 是判别器倒数第二层的特征。生成器则常用条件 BatchNorm（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-条件归一化)），让 BN 的缩放和偏移由 $$y$$ 决定。
 
 ### 5.2 WGAN 和 WGAN-GP
 
@@ -794,22 +871,54 @@ class CondDiscriminator(nn.Module):
 
 **Wasserstein 距离。** WGAN 改用 Wasserstein-1 距离（又叫推土机距离，Earth Mover's distance）：
 
+<span id="eq-gan-7"></span>
+
 $$
-W(p_{\text{data}}, p_g) = \inf_{\gamma \in \Pi(p_{\text{data}}, p_g)} \mathbb{E}_{(x, y) \sim \gamma}\big[\lVert x - y \rVert\big]
+W(p_{\text{data}}, p_g) = \inf_{\gamma \in \Pi(p_{\text{data}}, p_g)} \mathbb{E}_{(x, y) \sim \gamma}\big[\lVert x - y \rVert\big] \tag{7}
 $$
 
 $$\Pi$$ 是所有边缘分布分别为 $$p_{\text{data}}$$ 和 $$p_g$$ 的联合分布。直观地说，把 $$p_g$$ 看成一堆土，$$p_{\text{data}}$$ 看成要填的坑，$$\gamma$$ 是一种搬运方案，$$W$$ 就是最省力的方案要搬的“土量 × 距离”。上面的例子里 $$W = \lvert\theta\rvert$$，它随 $$\theta$$ 连续变化，处处有梯度。
 
-**对偶形式。** 上面的定义无法直接计算。根据 Kantorovich-Rubinstein 对偶：
+<details class="callout" markdown="1">
+<summary markdown="span">延伸推导：为何支撑集不重叠时 JS 散度恒为 $$\log 2$$ 导致梯度消失，而 Wasserstein 距离仍提供线性梯度</summary>
+
+考虑二维平面上的两条平行线段：真实分布 $$p_{\text{data}}$$ 均匀分布在 $$\{0\} \times [0, 1]$$ 上，生成分布 $$p_\theta$$ 均匀分布在 $$\{\theta\} \times [0, 1]$$ 上。记两者的混合分布 $$m = \frac{1}{2}(p_{\text{data}} + p_\theta)$$。
+
+- **JS 散度（突变且梯度为 0）**：当 $$\theta \ne 0$$ 时，$$p_{\text{data}}$$ 与 $$p_\theta$$ 的支撑集完全不相交。在 $$p_{\text{data}} > 0$$ 处有 $$p_\theta = 0$$、$$m = \frac{1}{2}p_{\text{data}}$$，在 $$p_\theta > 0$$ 处有 $$p_{\text{data}} = 0$$、$$m = \frac{1}{2}p_\theta$$，代入[数学基础第 7.3 节](/deep-learning/math-foundation/#73-js-散度)的 JS 定义得：
 
 $$
-W(p_{\text{data}}, p_g) = \sup_{\lVert f \rVert_L \le 1}\ \mathbb{E}_{x \sim p_{\text{data}}}\big[f(x)\big] - \mathbb{E}_{x \sim p_g}\big[f(x)\big]
+\begin{aligned}
+\mathrm{JS}\big(p_{\text{data}} \,\Vert\, p_\theta\big) &= \frac{1}{2}\mathbb{E}_{x \sim p_{\text{data}}}\!\left[\log\frac{p_{\text{data}}(x)}{\frac{1}{2}p_{\text{data}}(x)}\right] + \frac{1}{2}\mathbb{E}_{x \sim p_\theta}\!\left[\log\frac{p_\theta(x)}{\frac{1}{2}p_\theta(x)}\right] \\
+&= \frac{1}{2}\log 2 + \frac{1}{2}\log 2 = \begin{cases} \log 2, & \theta \ne 0, \\ 0, & \theta = 0. \end{cases}
+\end{aligned}
+$$
+
+JS 散度在 $$\theta = 0$$ 处不连续，而在所有 $$\theta \ne 0$$ 处恒为常数 $$\log 2$$，导致 $$\frac{\partial}{\partial \theta}\mathrm{JS}(p_{\text{data}} \,\Vert\, p_\theta) = 0$$——无论 $$\theta$$ 是 $$0.01$$ 还是 $$100$$，梯度都彻底消失。
+
+- **Wasserstein-1 距离（连续且提供恒定线性梯度）**：由[式 (7)](#eq-gan-7)，任何把 $$\{0\}\times[0, 1]$$ 搬运到 $$\{\theta\}\times[0, 1]$$ 的联合方案 $$\gamma$$，其每对点的欧氏距离均满足 $$\lVert (0, u) - (\theta, v) \rVert_2 = \sqrt{\theta^2 + (u - v)^2} \ge \lvert\theta\rvert$$；取水平平移耦合 $$v = u$$ 时等号严格成立，因此：
+
+$$
+W\big(p_{\text{data}}, p_\theta\big) = \lvert\theta\rvert, \qquad \frac{\partial}{\partial \theta}W\big(p_{\text{data}}, p_\theta\big) = \operatorname{sign}(\theta) \in \{-1, +1\}\quad (\theta \ne 0)
+$$
+
+即使两个分布完全不重叠，Wasserstein 距离也随 $$\theta$$ 线性变化，处处给出指向真实分布的非零梯度。
+
+</details>
+
+**对偶形式。** 上面的定义无法直接计算。根据 Kantorovich-Rubinstein 对偶：
+
+<span id="eq-gan-8"></span>
+
+$$
+W(p_{\text{data}}, p_g) = \sup_{\lVert f \rVert_L \le 1}\ \mathbb{E}_{x \sim p_{\text{data}}}\big[f(x)\big] - \mathbb{E}_{x \sim p_g}\big[f(x)\big] \tag{8}
 $$
 
 其中 $$\lVert f \rVert_L \le 1$$ 表示 $$f$$ 是 1-Lipschitz 函数，即 $$\lvert f(x_1) - f(x_2) \rvert \le \lVert x_1 - x_2 \rVert$$。把 $$f$$ 用一个神经网络 $$D$$ 表示，就得到 WGAN 的目标：
 
+<span id="eq-gan-9"></span>
+
 $$
-\min_G\ \max_{D:\ 1\text{-Lipschitz}}\ \mathbb{E}_{x \sim p_{\text{data}}}\big[D(x)\big] - \mathbb{E}_{z \sim p_z}\big[D(G(z))\big]
+\min_G\ \max_{D:\ 1\text{-Lipschitz}}\ \mathbb{E}_{x \sim p_{\text{data}}}\big[D(x)\big] - \mathbb{E}_{z \sim p_z}\big[D(G(z))\big] \tag{9}
 $$
 
 这里的 $$D$$ 不再是分类器，输出不经过 sigmoid、没有 log，是一个任意实数的“打分”，所以论文改称它为 critic（评论家）。critic 训练得越好，它给出的值越接近真实的 Wasserstein 距离，因此 **WGAN 的 critic loss 和生成质量相关**，可以用来监控训练，这是原始 GAN 做不到的。
@@ -818,8 +927,10 @@ $$
 
 WGAN-GP [[13]](#ref-13) 改用**梯度惩罚**（gradient penalty）。可以证明，最优 critic 在 $$p_{\text{data}}$$ 和 $$p_g$$ 之间（按最优搬运方案配对的点的连线上）梯度的模恰好为 1。于是在真实样本和生成样本的随机插值点上，惩罚梯度的模偏离 1：
 
+<span id="eq-gan-10"></span>
+
 $$
-L_D = \underbrace{\mathbb{E}_{\tilde x \sim p_g}\big[D(\tilde x)\big] - \mathbb{E}_{x \sim p_{\text{data}}}\big[D(x)\big]}_{\text{原 critic loss}} + \lambda\, \mathbb{E}_{\hat x}\Big[\big(\lVert \nabla_{\hat x} D(\hat x) \rVert_2 - 1\big)^2\Big], \qquad \hat x = \epsilon x + (1 - \epsilon)\tilde x,\ \ \epsilon \sim U[0, 1]
+L_D = \underbrace{\mathbb{E}_{\tilde x \sim p_g}\big[D(\tilde x)\big] - \mathbb{E}_{x \sim p_{\text{data}}}\big[D(x)\big]}_{\text{原 critic loss}} + \lambda\, \mathbb{E}_{\hat x}\Big[\big(\lVert \nabla_{\hat x} D(\hat x) \rVert_2 - 1\big)^2\Big], \qquad \hat x = \epsilon x + (1 - \epsilon)\tilde x,\ \ \epsilon \sim U[0, 1] \tag{10}
 $$
 
 论文取 $$\lambda = 10$$。生成器的 loss 是 $$L_G = -\mathbb{E}_z\big[D(G(z))\big]$$。代码（[4.6 节](#46-实验)实验二用的就是这段）：
@@ -841,6 +952,18 @@ def wgan_g_loss(D, x_fake):
 # 训练：每更新 1 次生成器，更新 n_critic = 5 次 critic
 # 本文实验用 Adam(lr=1e-4, betas=(0.5, 0.9))；论文默认 lr=1e-4, betas=(0.0, 0.9)
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **`loss = D(x_fake).mean() - D(x_real).mean()`**：最小化该项等价于最大化[式 (9)](#eq-gan-9)中的 $$\mathbb{E}_{p_{\text{data}}}[D(x)] - \mathbb{E}_{p_g}[D(\tilde x)]$$，即拉大真实样本与生成样本之间的 critic 打分差。
+- **`eps = torch.rand(x_real.shape[0], *([1] * (x_real.dim() - 1)))`**：为 batch 中每个样本独立采样标量 $$\epsilon \sim U[0, 1]$$，并用若干个 1 填充后续维度（如图像为 `[B, 1, 1, 1]`、二维点为 `[B, 1]`），以便按样本广播构造插值点 $$\hat x$$。
+- **`x_hat = (eps * x_real + (1 - eps) * x_fake).requires_grad_(True)`**：在真假样本连线上线性插值，并显式开启对输入 `x_hat` 的梯度追踪，为求 $$\nabla_{\hat x} D(\hat x)$$ 做准备（注意 `x_fake` 传入前已 detach）。
+- **`torch.autograd.grad(D(x_hat).sum(), x_hat, create_graph=True)[0]`**：因为 batch 内各样本相互独立（critic 不含 BatchNorm），对 `D(x_hat).sum()` 求导等价于对每个样本分别求 $$\nabla_{\hat x_i} D(\hat x_i)$$；`create_graph=True` 保留二阶计算图，使外层 `loss.backward()` 能把梯度惩罚的梯度继续传到 critic 参数上。
+- **`gp = ((grad.flatten(1).norm(dim=1) - 1) ** 2).mean()`**：把每个样本的输入梯度展平为一维向量后算 L2 范数 $$\lVert\nabla_{\hat x} D(\hat x)\rVert_2$$，惩罚其偏离 1 的平方并取 batch 平均，对应[式 (10)](#eq-gan-10)的惩罚项。
+- **`wgan_g_loss` 返回 `-D(x_fake).mean()`**：固定 critic 时，最小化 $$-\mathbb{E}_z[D(G(z))]$$ 等价于最大化生成样本在 critic 下的打分，推动 $$p_g$$ 沿 Wasserstein 梯度向 $$p_{\text{data}}$$ 靠拢。
+
+</details>
 
 > **易错点**
 >
@@ -886,8 +1009,10 @@ def hinge_g_loss(logit_fake):
 
 **Pix2Pix** [[15]](#ref-15) 是条件 GAN 在“图像到图像”任务上的应用：输入一张图 $$y$$（例如边缘图、语义分割图、黑白照片），输出对应的另一张图 $$x$$（照片、彩色照片）。生成器是 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)），loss 是条件 GAN loss 加上 L1 重建：
 
+<span id="eq-gan-11"></span>
+
 $$
-G^* = \arg\min_G\max_D\ \mathcal{L}_{\text{cGAN}}(G, D) + \lambda\,\mathbb{E}_{x, y}\big[\lVert x - G(y) \rVert_1\big], \qquad \lambda = 100
+G^* = \arg\min_G\max_D\ \mathcal{L}_{\text{cGAN}}(G, D) + \lambda\,\mathbb{E}_{x, y}\big[\lVert x - G(y) \rVert_1\big], \qquad \lambda = 100 \tag{11}
 $$
 
 两项分工明确：L1 负责低频（整体的颜色和结构对不对），但单独用 L1 结果会很模糊（它倾向于输出所有可能结果的中位数）；GAN loss 负责高频（纹理、边缘是否清晰）。
@@ -896,8 +1021,10 @@ $$
 
 **CycleGAN** [[15]](#ref-15) 解决没有成对数据的情况（例如马 ↔ 斑马、照片 ↔ 莫奈画）。它训练两个生成器 $$G: X \to Y$$、$$F: Y \to X$$ 和两个判别器，再加上**循环一致性**约束：转过去再转回来要还原，
 
+<span id="eq-gan-12"></span>
+
 $$
-\mathcal{L}_{\text{cyc}} = \mathbb{E}_x\big[\lVert F(G(x)) - x \rVert_1\big] + \mathbb{E}_y\big[\lVert G(F(y)) - y \rVert_1\big]
+\mathcal{L}_{\text{cyc}} = \mathbb{E}_x\big[\lVert F(G(x)) - x \rVert_1\big] + \mathbb{E}_y\big[\lVert G(F(y)) - y \rVert_1\big] \tag{12}
 $$
 
 没有这一项，生成器只要生成任意一张“像斑马”的图就能骗过判别器，和输入的马没有关系。
@@ -907,7 +1034,7 @@ $$
 StyleGAN [[16]](#ref-16) 是生成高分辨率人脸等图像的代表性工作，主要改动在生成器的结构：
 
 1. **映射网络（mapping network）。** 一个 8 层 MLP 把 $$z \in \mathcal{Z}$$ 映射成中间向量 $$w \in \mathcal{W}$$。$$z$$ 必须服从固定的高斯分布，而 $$w$$ 的分布可以是任意形状，因此更容易“解耦”，即 $$w$$ 的不同方向对应不同的属性；
-2. **风格注入。** 生成器从一个**学到的常数张量**出发（而不是从 $$z$$ 出发），在每个分辨率上用 $$w$$ 经过仿射变换得到的“风格”去调制特征。第一版用 AdaIN：$$\operatorname{AdaIN}(h, w) = \gamma(w)\frac{h - \operatorname{mean}(h)}{\operatorname{std}(h)} + \beta(w)$$，即先把每个通道归一化，再用 $$w$$ 决定的缩放和偏移；StyleGAN2 改成直接调制卷积权重；
+2. **风格注入。** 生成器从一个**学到的常数张量**出发（而不是从 $$z$$ 出发），在每个分辨率上用 $$w$$ 经过仿射变换得到的“风格”去调制特征。第一版用 AdaIN（见[神经网络基础第 11.2 节](/deep-learning/nn-basics/#112-条件归一化)）：$$\operatorname{AdaIN}(h, w) = \gamma(w)\frac{h - \operatorname{mean}(h)}{\operatorname{std}(h)} + \beta(w)$$，即先把每个通道归一化，再用 $$w$$ 决定的缩放和偏移；StyleGAN2 改成直接调制卷积权重；
 3. **噪声输入。** 每一层加入逐像素的随机噪声，负责头发丝、毛孔这类随机细节；
 4. **风格混合和截断技巧。** 低分辨率层用一个 $$w$$、高分辨率层用另一个 $$w$$，可以分别控制姿态脸型和颜色细节；生成时把 $$w$$ 向平均值 $$\bar w$$ 拉近（$$w' = \bar w + \psi(w - \bar w)$$，$$\psi < 1$$），用多样性换质量。
 
@@ -915,20 +1042,24 @@ StyleGAN [[16]](#ref-16) 是生成高分辨率人脸等图像的代表性工作�
 
 ### 5.6 VQGAN
 
-VQGAN [[17]](#ref-17) 把 GAN 用在了 [VQ-VAE](/deep-learning/generative-models-1-vae/) 的训练上，目标是一个**压缩率很高、但重建依然清晰**的图像 tokenizer。它分两个阶段：
+VQGAN [[17]](#ref-17) 把 GAN 用在了 [VQ-VAE（VAE 篇第 7 节）](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent)的训练上，目标是一个**压缩率很高、但重建依然清晰**的图像 tokenizer。它分两个阶段：
 
 **第一阶段：训练带对抗 loss 的 VQ-VAE。** 结构和 VQ-VAE 相同（Encoder、码本、Decoder），loss 增加了两项：
 
+<span id="eq-gan-13"></span>
+
 $$
-\mathcal{L} = \underbrace{\lVert x - \hat x \rVert_1 + \mathcal{L}_{\text{LPIPS}}(x, \hat x)}_{\text{重建 + 感知}} + \underbrace{\lVert \operatorname{sg}[z_e] - z_q \rVert^2 + \beta\lVert z_e - \operatorname{sg}[z_q] \rVert^2}_{\text{VQ（同 VQ-VAE）}} + \lambda\,\mathcal{L}_{\text{GAN}}(\hat x)
+\mathcal{L} = \underbrace{\lVert x - \hat x \rVert_1 + \mathcal{L}_{\text{LPIPS}}(x, \hat x)}_{\text{重建 + 感知}} + \underbrace{\lVert \operatorname{sg}[z_e] - z_q \rVert^2 + \beta\lVert z_e - \operatorname{sg}[z_q] \rVert^2}_{\text{VQ（同 VQ-VAE）}} + \lambda\,\mathcal{L}_{\text{GAN}}(\hat x) \tag{13}
 $$
 
 - **感知损失（LPIPS）**：在预训练 VGG 网络的特征空间里比较 $$x$$ 和 $$\hat x$$，比像素误差更符合人眼感受；
 - **对抗损失**：PatchGAN 判别器（[5.4 节](#54-图像翻译pix2pixpatchgan-和-cyclegan)）+ hinge loss，逼 Decoder 生成清晰的纹理，而不是 L1/L2 带来的模糊；
 - **自适应权重 $$\lambda$$**：对抗 loss 和重建 loss 的梯度大小可能相差很多，固定权重很难调。VQGAN 让两者在 Decoder **最后一层** $$G_L$$ 上的梯度大小相当：
 
+<span id="eq-gan-14"></span>
+
 $$
-\lambda = \frac{\lVert \nabla_{G_L}\mathcal{L}_{\text{rec}} \rVert}{\lVert \nabla_{G_L}\mathcal{L}_{\text{GAN}} \rVert + \delta}, \qquad \delta = 10^{-4}
+\lambda = \frac{\lVert \nabla_{G_L}\mathcal{L}_{\text{rec}} \rVert}{\lVert \nabla_{G_L}\mathcal{L}_{\text{GAN}} \rVert + \delta}, \qquad \delta = 10^{-4} \tag{14}
 $$
 
 - **延迟启动判别器**：先只用重建和 VQ loss 训练若干步（官方代码中的 `disc_start`），等重建大致可用了再加入对抗 loss，否则判别器一开始就轻易获胜，干扰 Decoder 的学习。

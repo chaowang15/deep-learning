@@ -1,5 +1,6 @@
 ---
 date: 2026-11-28 10:52:00 -0800
+updated: 2026-12-08 01:20:00 -0800
 tags: [KV Cache, FlashAttention, Quantization, LLM, Systems, Transformer]
 keywords: >-
   LLM inference, KV cache, prefill, decode, memory-bound, roofline, MQA, GQA, FlashAttention, online softmax, continuous batching, PagedAttention, vLLM, quantization, GPTQ, AWQ, speculative decoding, diffusion inference.
@@ -77,7 +78,7 @@ description: "How trained large models are served efficiently: prefill and decod
 
 ### 1.1 自回归生成的两个阶段
 
-语言模型生成文本时，一次只能生成一个 token：把已有的序列送进模型，得到下一个 token 的概率分布，采样出一个 token，接到序列后面，再重复。用户发来一段 1000 个 token 的 prompt，要模型回答 500 个 token，推理分成两个阶段：
+语言模型生成文本时，一次只能生成一个 token（[LLM 基础第 6.1 节](/deep-learning/llm-basics/#61-自回归生成)）：把已有的序列送进模型，得到下一个 token 的概率分布，采样出一个 token，接到序列后面，再重复。用户发来一段 1000 个 token 的 prompt，要模型回答 500 个 token，推理分成两个阶段：
 
 1. **prefill（预填充）**：把 1000 个 token 的 prompt 一次性送进模型，算出第一个输出 token。这一步和训练时的前向类似，所有 token 并行计算，矩阵乘法很大，**算力是瓶颈**。
 2. **decode（解码）**：之后每一步只新增 1 个 token，要做 500 步。每一步的矩阵乘法只有一行（batch 为 1 时），计算量很小，但模型的全部权重都要从显存里读一遍，**显存带宽是瓶颈**。
@@ -86,12 +87,48 @@ description: "How trained large models are served efficiently: prefill and decod
 
 以 7B 模型、bf16、batch 为 1 为例，生成一个 token：
 
-- **计算量**：约 $$2N = 1.4 \times 10^{10}$$ 次浮点运算（每个参数一次乘法一次加法）。A100 算力 312 TFLOPS，只需约 0.045 毫秒。
+- **计算量**：约 $$2N = 1.4 \times 10^{10}$$ 次浮点运算（每个参数一次乘法一次加法，见[LLM 基础第 5.4 节](/deep-learning/llm-basics/#54-参数量和计算量)）。A100 算力 312 TFLOPS，只需约 0.045 毫秒。
 - **读显存**：全部权重 14 GB 都要读一遍。A100 显存带宽约 2 TB/s，至少需要 7 毫秒。
 
 读数据的时间是计算时间的 150 多倍，GPU 绝大部分时间在等数据。所以单个请求的生成速度上限约为每秒 140 个 token，和算力几乎无关。
 
-更一般地，用**算术强度**（每从显存读 1 字节，做多少次浮点运算）来判断瓶颈。A100 的“平衡点”是 $$312 \times 10^{12} / (2 \times 10^{12}) \approx 156$$ FLOPs/字节：算术强度高于它，算力是瓶颈；低于它，带宽是瓶颈。decode 时，一个 bf16 权重（2 字节）被 batch 里的 $$B$$ 个 token 各用一次（$$2B$$ 次运算），算术强度约为 $$B$$。batch 为 1 时强度约为 1，远低于 156。
+更一般地，用 Roofline 模型里的**算术强度**（arithmetic intensity，每从显存读 1 字节，做多少次浮点运算）与硬件**脊点**（ridge point，算力与显存带宽之比）来判断瓶颈：
+
+<span id="eq-1"></span>
+
+$$
+\begin{aligned}
+I_{\text{op}} &= \frac{\text{FLOPs}}{\text{Bytes}}, \qquad
+I_{\text{ridge}} = \frac{\text{Peak FLOPs/s}}{\text{HBM Bandwidth}}, \\
+I_{\text{decode}}(B) &\approx \frac{2 N B}{2 N} = B \quad \text{（bf16 权重，忽略 KV Cache 时）}
+\end{aligned}
+\tag{1}
+$$
+
+对 A100 而言，脊点 $$I_{\text{ridge}} = 312 \times 10^{12} / (2 \times 10^{12}) \approx 156$$ FLOPs/字节：算术强度高于它，算力是瓶颈；低于它，带宽是瓶颈。按[式 (1)](#eq-1)，decode 时一个 bf16 权重（2 字节）被 batch 里的 $$B$$ 个 token 各用一次（$$2B$$ 次运算），算术强度约为 $$B$$；batch 为 1 时强度约为 1，远低于 156。
+
+<details class="callout" markdown="1">
+<summary markdown="span">深入一问：为什么 prefill 是 Compute-bound，而 decode（$$B=1$$）几乎一定是 Memory-bound？</summary>
+
+按 Roofline 模型，实际可达算力受算力上限与带宽上限两者中较小者制约：
+
+$$
+\text{Achievable FLOPs/s} = \min\!\Big(\text{Peak FLOPs/s},\; I_{\text{op}} \cdot \text{HBM Bandwidth}\Big).
+$$
+
+比较同一批 bf16 权重（共 $$2N$$ 字节）在两个阶段中被复用的次数：
+
+- **prefill 阶段**（batch 为 $$B$$、prompt 长度为 $$T_p$$）：一次前向并行处理 $$M = B T_p$$ 个 token，每个 2 字节的权重参与 $$2M$$ 次浮点运算，忽略激活与注意力读写时，矩阵乘法的算术强度为
+
+  $$
+  I_{\text{prefill}} \approx \frac{2 N \cdot (B T_p)}{2 N} = B T_p.
+  $$
+
+  即便单请求（$$B = 1$$）、$$T_p = 1000$$，$$I_{\text{prefill}} \approx 1000 \gg I_{\text{ridge}} \approx 156$$ FLOPs/字节，落在 Roofline 的平顶区，Tensor Core 接近满载（**Compute-bound**）。
+- **decode 阶段**（单步只新增 1 个 token）：同一批权重只被 $$M = B$$ 个新 token 复用，算术强度退化为 $$I_{\text{decode}} \approx \frac{2B}{2} = B$$ FLOPs/字节。当 $$B = 1$$ 时，$$I_{\text{decode}} \approx 1 \ll 156$$，落在 Roofline 的斜坡区，实际算力利用率只有 $$1 / 156 \approx 0.64\%$$（**Memory-bound**）；如果再把每步读取 KV Cache 的字节数算进分母，算术强度还会进一步下降。
+- **由此推出两个工程推论**：（1）增大 batch $$B$$ 能把 $$I_{\text{decode}}$$ 线性推向脊点 $$I_{\text{ridge}}$$，直到受限于 KV Cache 显存或读缓存带宽；（2）把权重从 16 位量化到 4 位，相当于把分母从 $$2$$ 字节降到 $$0.5$$ 字节，同等 $$B$$ 下算术强度提高 4 倍（$$I_{\text{decode}} \approx 4B$$），在带宽受限区直接换来近 4 倍提速。
+
+</details>
 
 这个分析决定了推理优化的大方向：
 
@@ -141,11 +178,14 @@ description: "How trained large models are served efficiently: prefill and decod
 
 KV Cache 的原理和实现在[从 GPT-2 到 Llama 第 7 节](/deep-learning/gpt2-to-llama/#7-kv-cache-和-gqa)讲过，这里只回顾结论。decode 的第 $$t$$ 步，新 token 的 query $$q_t$$ 要和前面所有 token 的 key、value 做注意力：
 
+<span id="eq-2"></span>
+
 $$
 o_t = \mathrm{softmax}\!\left(\frac{q_t\,[k_1, \dots, k_t]^\top}{\sqrt{d_h}}\right)[v_1, \dots, v_t]
+\tag{2}
 $$
 
-因为有因果掩码，$$k_1, \dots, k_{t-1}$$ 和 $$v_1, \dots, v_{t-1}$$ 在之前的步骤里已经算过，而且之后不会再变。把每一层算过的 K、V 存起来，每一步只为新 token 算 Q、K、V，生成 $$n$$ 个 token 的前向就从 $$O(n^2)$$ 个 token 降到 $$O(n)$$ 个。代价是两件事，也是本节和[第 5 节](#5-批处理和显存管理)关心的：缓存要占显存，而且 decode 的每一步都要把整个缓存从显存读一遍。
+因为有因果掩码（[LLM 基础第 5.2 节](/deep-learning/llm-basics/#52-因果掩码)），$$k_1, \dots, k_{t-1}$$ 和 $$v_1, \dots, v_{t-1}$$ 在之前的步骤里已经算过，而且之后不会再变。把每一层算过的 K、V 存起来，每一步只为新 token 算 Q、K、V，生成 $$n$$ 个 token 的前向就从 $$O(n^2)$$ 个 token 降到 $$O(n)$$ 个。代价是两件事，也是本节和[第 5 节](#5-批处理和显存管理)关心的：缓存要占显存，而且 decode 的每一步都要把整个缓存从显存读一遍。
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 280" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="KV Cache：prefill 一次算出 prompt 所有 token 的 K、V 并存入缓存；decode 每步只算新 token，把它的 K、V 追加到缓存">
@@ -179,20 +219,20 @@ $$
 
 ### 3.2 实现
 
-prefill 填满缓存、decode 每步追加一个 token，掩码按右下角对齐（$$T_{\text{new}} \times S$$ 的下三角，对角线偏移 $$S - T_{\text{new}}$$），RoPE 用新 token 在整条序列里的绝对位置 `start_pos`：这些细节和两个最常见的错误见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)。本文的 `kv_cache.py` 用一个随机初始化的 2 层小模型做贪心解码 200 步，有缓存和没缓存生成的 token 完全相同，CPU 上用时从 0.45 秒降到 0.13 秒。序列越长，差距越大。
+prefill 填满缓存、decode 每步追加一个 token，掩码按右下角对齐（$$T_{\text{new}} \times S$$ 的下三角，对角线偏移 $$S - T_{\text{new}}$$），RoPE（[从 GPT-2 到 Llama 第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)）用新 token 在整条序列里的绝对位置 `start_pos`：这些细节和两个最常见的错误见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)。本文的 `kv_cache.py` 用一个随机初始化的 2 层小模型做贪心解码 200 步，有缓存和没缓存生成的 token 完全相同，CPU 上用时从 0.45 秒降到 0.13 秒。序列越长，差距越大。
 
 ### 3.3 KV Cache 的显存，以及 MQA、GQA、MLA
 
 KV Cache 的大小为
 
-<span id="eq-1"></span>
+<span id="eq-3"></span>
 
 $$
 \text{KV Cache（字节）} = 2 \times L \times h_{kv} \times d_h \times T \times B \times \text{每个数的字节数}
-\tag{1}
+\tag{3}
 $$
 
-它随序列长度 $$T$$ 和并发请求数 $$B$$ 线性增长。按[式 (1)](#eq-1)，bf16 下：
+它随序列长度 $$T$$ 和并发请求数 $$B$$ 线性增长。按[式 (3)](#eq-3)，bf16 下：
 
 | 模型 | $$L$$ | $$h$$ | $$h_{kv}$$ | $$d_h$$ | 每个 token | 4096 个 token × 32 个请求 |
 |---|---|---|---|---|---|---|
@@ -305,10 +345,15 @@ FlashAttention [[1]](#ref-1) 的做法是**分块**：把 $$K, V$$ 切成小块�
 
 难点在 softmax：它要对整行求最大值和求和，而分块时一次只看到一行的一部分。解决办法是**在线 softmax**：对每一行维护三个量，到目前为止的最大值 $$m$$、分母 $$l = \sum e^{s_j - m}$$、未归一化的输出 $$o = \sum e^{s_j - m} v_j$$。读入新的一块分数后，如果最大值变成了 $$m'$$，之前累积的 $$l$$ 和 $$o$$ 只要乘以 $$e^{m - m'}$$ 就能换成以 $$m'$$ 为基准：
 
+<span id="eq-4"></span>
+
 $$
-m' = \max(m, \max_j s_j), \quad
-l' = e^{m - m'}\,l + \sum_j e^{s_j - m'}, \quad
-o' = e^{m - m'}\,o + \sum_j e^{s_j - m'}\,v_j
+\begin{aligned}
+m' &= \max\!\big(m,\, \max_j s_j\big), \\
+l' &= e^{m - m'}\,l + \sum_j e^{s_j - m'}, \\
+o' &= e^{m - m'}\,o + \sum_j e^{s_j - m'}\,v_j
+\end{aligned}
+\tag{4}
 $$
 
 所有块处理完后，$$o / l$$ 就是精确的注意力输出。这不是近似，结果和标准注意力完全相同（只差浮点舍入）。下面的代码就是这个过程（`flash_online_softmax.py`）：
@@ -334,9 +379,20 @@ for j in range(0, N, Bc):                 # 每次只处理一块 K、V
 print((o / l - ref).abs().max().item())   # 5e-07
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3–5 行**：构造序列长度 `N = 256`、头维度 `d = 64`、K/V 块大小 `Bc = 32` 的随机 `q, k, v`，并用标准缩放点积注意力算出参考输出 `ref`（显式物化 $$N \times N$$ 分数与概率矩阵）。
+- **第 7–9 行**：为每一行初始化在线 softmax 的三个运行统计量：未归一化输出 `o`（全 0）、历史行最大值 `m`（$$-\infty$$，确保第一块能自然接管最大值）和归一化分母 `l`（全 0）。
+- **第 10–12 行**：沿序列维按步长 `Bc` 遍历 K、V 块，只计算当前块的局部注意力分数 `s`（形状 `(N, Bc)`），再按 [式 (4)](#eq-4) 第一行求新旧最大值的逐行极大值 `m_new`。
+- **第 13–17 行**：`p = torch.exp(s - m_new)` 计算当前块在 `m_new` 基准下的未归一化权重；`scale = torch.exp(m - m_new)` 把先前累积的 `l` 和 `o` 从旧基准 `m` 重缩放到 `m_new`（因为 $$e^{s - m} \cdot e^{m - m'} = e^{s - m'}$$），再累加当前块的分母和与加权值 `p @ v[j:j + Bc]`，最后更新 `m = m_new`。
+- **第 18 行**：所有块归约完成后只需做一次除法 `o / l` 即得精确注意力输出，与标准实现的最大绝对误差在 FP32 舍入量级（约 $$5 \times 10^{-7}$$）。
+
+</details>
+
 ### 4.4 效果和后续版本
 
-- **显存**：不再存 $$T \times T$$ 的矩阵，注意力的额外显存从 $$O(T^2)$$ 降到 $$O(T)$$。按 `code/systems/bench_figs.py` 实测（$$H=32, B=1$$），序列长度到 16K 时标准注意力在 HBM 中落盘 $$S, P$$ 需要 **34.4 GB**，而 FlashAttention 仅需保存行统计量 $$m, l$$ 约 **4.2 MB**（减少 **8,192 倍**）；在 $$N=256\text{–}2048$$ 上实测分块在线 softmax 与标准 softmax 的最大绝对误差不超过 **$$5.07 \times 10^{-7}$$**（FP32 舍入量级，见[第 6.2 节](#62-对称量化)图 (a)）。训练时反向需要的注意力矩阵，用保存下来的 $$m$$、$$l$$ 在反向时按块重新计算（又一次“用计算换显存”，但因为少读写 HBM，总体反而更快）。
+- **显存**：不再存 $$T \times T$$ 的矩阵，注意力的额外显存从 $$O(T^2)$$ 降到 $$O(T)$$。按 `code/systems/bench_figs.py` 实测（$$H=32, B=1$$），序列长度到 16K 时标准注意力在 HBM 中落盘 $$S, P$$ 需要 **34.4 GB**，而 FlashAttention 仅需保存行统计量 $$m, l$$ 约 **4.2 MB**（减少 **8,192 倍**）；在 $$N=256\text{–}2048$$ 上实测分块在线 softmax 与标准 softmax 的最大绝对误差不超过 **$$5.07 \times 10^{-7}$$**（FP32 舍入量级，见[第 6.2 节](#62-对称量化)图 (a)）。训练时反向需要的注意力矩阵，用保存下来的 $$m$$、$$l$$ 在反向时按块重新计算（又一次“用计算换显存”，见[大规模训练第 3.4 节](/deep-learning/large-scale-training/#34-激活重计算)，但因为少读写 HBM，总体反而更快）。
 - **速度**：FlashAttention 论文报告 GPT-2（序列长度 1K）训练提速 3 倍，BERT-large 端到端提速 15% [[1]](#ref-1)。
 - **FlashAttention-2**（2023）改进了并行方式和工作划分，速度约为第一版的 2 倍；**FlashAttention-3**（2024）针对 H100 的异步执行和 FP8 做了优化。
 - PyTorch 的 `F.scaled_dot_product_attention` 在条件满足时会自动调用 FlashAttention 类的实现。
@@ -414,11 +470,34 @@ decode 卡在读权重上（背景一节）。权重从 bf16（2 字节）变成
 
 ### 6.2 对称量化
 
-最简单的 int8 量化：对权重矩阵的每一行（每个输出通道）找出最大绝对值，按它缩放到 $$[-127, 127]$$ 再取整：
+最简单的 int8 对称量化：对权重矩阵的每一行（每个输出通道）找出最大绝对值，按它缩放到 $$[-127, 127]$$ 再取整，反量化时再乘回缩放因子 $$s_i$$：
+
+<span id="eq-5"></span>
 
 $$
-\text{scale} = \frac{\max_j |W_{ij}|}{127}, \qquad W^{q}_{ij} = \mathrm{round}\!\left(\frac{W_{ij}}{\text{scale}}\right), \qquad \hat W_{ij} = W^{q}_{ij} \cdot \text{scale}
+\begin{aligned}
+s_i &= \frac{\max_j \lvert W_{ij}\rvert}{127}, \\
+W^{q}_{ij} &= \mathrm{clamp}\!\left(\mathrm{round}\!\left(\frac{W_{ij}}{s_i}\right),\, -127,\, 127\right), \\
+\hat{W}_{ij} &= W^{q}_{ij} \cdot s_i
+\end{aligned}
+\tag{5}
 $$
+
+如果数值分布明显不关于 0 对称（例如部分激活值或低比特分组权重），则会改用**非对称量化**（asymmetric quantization），引入整数零点 $$z_i$$ 把区间 $$[\min_j W_{ij},\, \max_j W_{ij}]$$ 线性映射到无符号整数范围 $$[0,\, 2^b - 1]$$（$$b$$ 为位宽）：
+
+<span id="eq-6"></span>
+
+$$
+\begin{aligned}
+s_i &= \frac{\max_j W_{ij} - \min_j W_{ij}}{2^b - 1}, \qquad
+z_i = \mathrm{round}\!\left(-\frac{\min_j W_{ij}}{s_i}\right), \\
+W^{q}_{ij} &= \mathrm{clamp}\!\left(\mathrm{round}\!\left(\frac{W_{ij}}{s_i}\right) + z_i,\, 0,\, 2^b - 1\right), \qquad
+\hat{W}_{ij} = (W^{q}_{ij} - z_i) \cdot s_i
+\end{aligned}
+\tag{6}
+$$
+
+非对称量化多存一个零点 $$z_i$$，但能更充分地利用 $$2^b$$ 个离散刻度；对称量化相当于 $$z_i = 0$$，反量化只需一次乘法，kernel 更简洁。下面的 PyTorch 代码按[式 (5)](#eq-5)演示逐通道对称量化，并对照注入单个离群值后的逐张量量化：
 
 ```python
 import torch
@@ -438,6 +517,16 @@ y2 = x @ (torch.round(W2 / s2).clamp(-127, 127) * s2).T
 print(((y2 - x @ W2.T).norm() / (x @ W2.T).norm()).item())   # 0.56：误差变得很大
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3–4 行**：按线性层常见初始化尺度（标准差 0.02）生成 `4096 × 4096` 权重矩阵 `W`（行对应输出通道、列对应输入通道），以及 batch 为 8 的输入激活 `x`。
+- **第 6–8 行**：严格实现 [式 (5)](#eq-5)：`amax(dim=1, keepdim=True)` 为每个输出通道单独求 $$\max_j \lvert W_{ij}\rvert$$ 并除以 127 得到 `scale`；`W / scale` 四舍五入并截断到 $$[-127, 127]$$ 存入 `int8`；计算前再乘回 `scale` 反量化成浮点权重 `W_dq`。
+- **第 9–10 行**：分别用原始权重和反量化权重计算线性层输出 `y`、`y_q`，用 Frobenius 范数比 $$\Vert y_q - y \Vert_F / \Vert y \Vert_F$$ 度量相对误差，结果不到 1%。
+- **第 12–15 行**：在 `W2[0, 0]` 注入一个比常规权重（约 0.02）大 250 倍的离群值 `5.0`，并改用全矩阵共享的单个 `s2` 做 per-tensor 量化；此时 $$s_2 \approx 5.0 / 127 \approx 0.039$$，导致大量正常权重四舍五入为 0，输出相对误差飙升至 56%。
+
+</details>
+
 完整的脚本在 `quant_int8.py`（对应定量实验在 `code/systems/bench_figs.py`）。第二个例子说明了量化的核心困难：**离群值**。只要有一个数特别大，scale 就被拉大，其他所有数都被量化得很粗（大部分直接变成 0）。所以实际量化都是按通道、甚至按更小的组（如每 128 个数一个 scale）来做。
 
 <figure class="ddpm-fig">
@@ -452,6 +541,7 @@ print(((y2 - x @ W2.T).norm() / (x @ W2.T).norm()).item())   # 0.56：误差变�
 - **AWQ** [[6]](#ref-6)：观察到只有约 1% 的权重通道（对应激活值较大的输入通道）对效果影响最大。量化前把这些通道乘以一个大于 1 的系数（同时把对应的激活值除以同样的系数，乘积不变），让它们的相对量化误差变小。不需要反向传播（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)），泛化性好。
 - **FP8**：H100 支持 FP8 矩阵乘法，权重和激活值都可以用 8 位浮点，训练和推理都能用，比 int8 更容易保持精度。
 - **KV Cache 量化**：把缓存的 K、V 也量化到 8 位或 4 位，直接减少长上下文时的显存和读取量。
+- **量化与微调结合（QLoRA）**：4 位权重量化不只用于推理——把冻结的底模以 4-bit NormalFloat（NF4）加双重量化存进显存、前向按块反量化回 bf16，再只训练 16 位的低秩适配器，就能在单卡上微调超大模型（公式与机制见[LoRA 篇第 11 节](/deep-learning/lora/#11-常见变体)）。
 
 > **易错点：量化不一定变快。** 仅权重量化在 decode（带宽瓶颈）时效果明显；但在 prefill 或大 batch（算力瓶颈）时，反量化的额外计算可能抵消掉收益，甚至变慢。是否加速要看具体的 batch 大小和 kernel 实现。
 
@@ -473,10 +563,57 @@ decode 每步只生成一个 token，而大模型读一遍权重的时间几乎�
 
 接受和拒绝的规则保证了最终的输出**和直接用大模型采样的分布完全相同**，不是近似。设大模型在某个位置的分布是 $$p$$，草稿模型是 $$q$$，草稿给出的 token 是 $$x \sim q$$：
 
-- 以概率 $$\min\!\left(1, \dfrac{p(x)}{q(x)}\right)$$ 接受 $$x$$；
-- 如果拒绝，从 $$\dfrac{\max(p - q, 0)}{\sum \max(p - q, 0)}$$ 中重新采样。
+<span id="eq-7"></span>
 
-可以证明，这样得到的 token 恰好服从 $$p$$：对每个 $$x$$，“草稿给出 $$x$$ 并被接受”的概率是 $$q(x)\min(1, p(x)/q(x)) = \min(q(x), p(x))$$，“拒绝后重采到 $$x$$”的概率正好补上 $$p(x) - \min(q(x), p(x))$$。接受率为 $$\sum_x \min(p(x), q(x)) = 1 - \mathrm{TV}(p, q)$$，草稿模型越接近大模型，接受率越高。
+$$
+\begin{aligned}
+a(x) &= \min\!\left(1,\, \frac{p(x)}{q(x)}\right) &&\text{（接受草稿 } x \text{ 的概率）}, \\
+r(x) &= \frac{\max\!\big(p(x) - q(x),\, 0\big)}{\sum_{y} \max\!\big(p(y) - q(y),\, 0\big)} &&\text{（拒绝后重采样的修正分布）}
+\end{aligned}
+\tag{7}
+$$
+
+- 以概率 $$a(x)$$ 接受 $$x$$；
+- 如果拒绝，从修正分布 $$r(x)$$ 中重新采样。
+
+按[式 (7)](#eq-7)得到的 token 恰好服从 $$p$$，且单步接受率为 $$\beta = \sum_x \min(p(x), q(x)) = 1 - \mathrm{TV}(p, q)$$（$$\mathrm{TV}$$ 为全变差距离），草稿模型越接近大模型，接受率越高。
+
+<details class="callout" markdown="1">
+<summary markdown="span">严谨证明：为什么经过“接受 / 拒绝重采样”后，输出分布严格等于目标模型 $$p(x)$$？</summary>
+
+把最终输出 token 记为随机变量 $$X$$，分“直接接受”和“拒绝后重采样”两个互斥事件计算 $$P(X = x)$$：
+
+1. **草稿抽到 $$x$$ 且被接受的概率**：
+   $$
+   P(\text{accept } x) = q(x)\,\min\!\left(1,\, \frac{p(x)}{q(x)}\right) = \min\!\big(p(x),\, q(x)\big).
+   $$
+   （若 $$q(x) = 0$$，该项自然为 0。）
+2. **总接受率 $$\beta$$ 与总拒绝率 $$1 - \beta$$**：对所有词表元素 $$y$$ 求和，并利用 $$\sum_y p(y) = 1$$ 与恒等式 $$p(y) - \min(p(y), q(y)) = \max(p(y) - q(y), 0)$$：
+   $$
+   \begin{aligned}
+   \beta &= \sum_{y} \min\!\big(p(y),\, q(y)\big), \\
+   1 - \beta &= \sum_{y} \Big(p(y) - \min\!\big(p(y),\, q(y)\big)\Big)
+              = \sum_{y} \max\!\big(p(y) - q(y),\, 0\big).
+   \end{aligned}
+   $$
+   注意 $$\sum_y \max(p(y) - q(y), 0) = \frac{1}{2}\sum_y \lvert p(y) - q(y)\rvert = \mathrm{TV}(p, q)$$，因此总接受率恰为 $$\beta = 1 - \mathrm{TV}(p, q)$$。
+3. **发生拒绝且从 $$r$$ 中重采到 $$x$$ 的概率**：$$1 - \beta$$ 正好与[式 (7)](#eq-7)中 $$r(x)$$ 的归一化分母消掉：
+   $$
+   P(\text{reject and resample } x) = (1 - \beta)\,r(x) = \max\!\big(p(x) - q(x),\, 0\big).
+   $$
+4. **两条路径相加得到边际分布**：
+   $$
+   \begin{aligned}
+   P(X = x) &= P(\text{accept } x) + P(\text{reject and resample } x) \\
+            &= \min\!\big(p(x),\, q(x)\big) + \max\!\big(p(x) - q(x),\, 0\big) \\
+            &= p(x).
+   \end{aligned}
+   $$
+   逐情况验证最后一步：若 $$p(x) \ge q(x)$$，则 $$q(x) + (p(x) - q(x)) = p(x)$$；若 $$p(x) < q(x)$$，则 $$p(x) + 0 = p(x)$$。
+
+因此，无论草稿分布 $$q$$ 与 $$p$$ 相差多大，输出分布都**严格无损**地等于目标模型 $$p$$；草稿质量只决定接受率 $$\beta = 1 - \mathrm{TV}(p, q)$$（从而决定加速比），不会引入任何分布偏差。
+
+</details>
 
 用蒙特卡洛（见[数学基础第 4.4 节](/deep-learning/math-foundation/#44-蒙特卡洛估计)）验证（`speculative.py`）：
 
@@ -499,11 +636,31 @@ print(np.bincount([o[0] for o in out], minlength=5) / len(out))
 print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700 0.7：接受率
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3–4 行**：在 5 个 token 的玩具词表上设定目标分布 `p` 与故意偏离较大的草稿分布 `q`，用来验证即便 `q` 很不准也不会改变最终采样分布。
+- **第 6–9 行**：`one_step()` 先从草稿分布 `q` 采样候选 `x`，再生成 $$[0, 1)$$ 均匀随机数并与 [式 (7)](#eq-7) 的接受概率 $$\min(1, p(x)/q(x))$$ 比较；命中则直接返回 `(x, True)`。
+- **第 10–11 行**：若被拒绝，计算残差正部 `np.maximum(p - q, 0)` 并归一化得到修正分布 `r`，从中重采样一个 token 返回 `(x_new, False)`。
+- **第 13–16 行**：重复 20 万次蒙特卡洛试验，统计输出 token 的经验频率（与 `p` 完全一致），并把经验接受率与理论值 $$1 - \mathrm{TV}(p, q) = 1 - \frac{1}{2}\sum_x \lvert p(x) - q(x)\rvert = 0.7$$ 对照。
+
+</details>
+
 即使草稿模型很不准，输出分布也和目标模型一样，只是接受率低、加速少。
 
 ### 7.3 加速比和变体
 
-设每个候选被接受的概率约为 $$\alpha$$，一轮平均生成 $$\frac{1 - \alpha^{k+1}}{1 - \alpha}$$ 个 token [[3]](#ref-3)。$$\alpha = 0.8$$、$$k = 4$$ 时约为 3.4 个。若计入草稿模型单步相对大模型的延迟比 $$c = t_{\text{draft}}/t_{\text{target}}$$，有效加速比为 $$\frac{1 - \alpha^{k+1}}{(1 - \alpha)(1 + c k)}$$。扣掉草稿模型的开销，实际加速通常在 2–3 倍。Leviathan 等人在 T5-XXL 上报告了 2–3 倍的加速，DeepMind 同期的工作 [[7]](#ref-7) 在 Chinchilla（见[LLM 基础第 7.2 节](/deep-learning/llm-basics/#72-chinchilla算力最优的配比)）70B 上报告了 2–2.5 倍。
+设每个候选被接受的概率约为 $$\alpha$$，草稿模型单步相对大模型的延迟比为 $$c = t_{\text{draft}}/t_{\text{target}}$$，则一轮平均生成的 token 数与有效加速比为 [[3]](#ref-3)：
+
+<span id="eq-8"></span>
+
+$$
+\mathbb{E}[\text{每轮生成 token 数}] = \frac{1 - \alpha^{k+1}}{1 - \alpha}, \qquad
+\text{有效加速比} = \frac{1 - \alpha^{k+1}}{(1 - \alpha)(1 + c k)}
+\tag{8}
+$$
+
+按[式 (8)](#eq-8)，$$\alpha = 0.8$$、$$k = 4$$ 时每轮平均生成约 3.4 个 token。扣掉草稿模型的开销，实际加速通常在 2–3 倍。Leviathan 等人在 T5-XXL 上报告了 2–3 倍的加速，DeepMind 同期的工作 [[7]](#ref-7) 在 Chinchilla（见[LLM 基础第 7.2 节](/deep-learning/llm-basics/#72-chinchilla算力最优的配比)）70B 上报告了 2–2.5 倍。
 
 <figure class="ddpm-fig">
 <img src="/deep-learning/assets/efficient-inference/kv_and_speculative.png" alt="左：7B/70B 模型 MHA 与 GQA 在 1K–128K 上下文下的 KV Cache 显存占用；右：投机解码理论与蒙特卡洛实测加速比随接受率 alpha 和草稿步数 K 的变化" style="width:100%;height:auto;display:block;max-width:760px;margin:0 auto">

@@ -1,6 +1,6 @@
 ---
 date: 2026-12-01 01:05:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-08 01:25:00 -0800
 tags: [Skinning, Animation, 3D]
 keywords: >-
   3D character animation, skeletal animation, skeleton, rig, joint, bone, joint hierarchy, local transform, global transform, forward kinematics, rest pose, bind pose, T-pose, A-pose, inverse bind matrix, skinning, linear blend skinning, LBS, skin weights, partition of unity, four influences per vertex, weight painting, heat diffusion, Pinocchio, bounded biharmonic weights, skinning decomposition, SSDR, candy-wrapper artifact, volume loss, dual quaternion skinning, DQS, dual quaternion, bulging, center of rotation skinning, normal transformation, inverse transpose, blend shapes, morph targets, pose space deformation, corrective shapes, SMPL, pose blend shapes, shape blend shapes, joint regressor, keyframe animation, animation curves, Hermite, Bezier, ease in ease out, slerp, animation blending, additive animation, root motion, inverse kinematics, two-bone IK, pole vector, law of cosines, CCD, FABRIK, Jacobian transpose, pseudoinverse, damped least squares, joint limits, motion retargeting, bone mapping, foot sliding, foot IK, BVH, motion capture, glTF skin, inverseBindMatrices, JOINTS_0, WEIGHTS_0, FBX, GPU skinning, vertex shader, secondary motion, neural avatar, NumPy.
@@ -301,6 +301,16 @@ $$
         return G
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3–4 行**：当不传入动画旋转 `rot` 时，用 `np.tile(np.eye(3), (len(self), 1, 1))` 为全部 $$K$$ 个关节生成单位旋转矩阵，此时 `fk()` 算出的就是绑定姿态的全局变换 $$B_j$$。
+- **第 5 行**：调用 `self.local_transforms(rot, root_t)` 按 [式 (1)](#eq-1) 组装所有关节的 $$4\times 4$$ 局部变换矩阵 `L`（形状 `(..., K, 4, 4)`），内部会把绑定局部旋转 `rest_rot` 与动画旋转 `rot` 相乘并填上固定的骨头偏移 `offsets`（以及根平移 `root_t`）。
+- **第 6 行**：预分配与 `L` 同形状的全局变换数组 `G`，支持前置任意批量维（例如多帧动画 `(T, K, 4, 4)` 一次并行算完）。
+- **第 7–8 行**：按 `self.parents` 从 0 到 $$K-1$$ 遍历。因为骨架数组已按“父关节编号小于子关节”的拓扑顺序排列，计算关节 `j` 时父关节 `G[..., p, :, :]` 必然已就绪：根关节（`p < 0`）直接取 `L[..., j, :, :]`，其余关节执行矩阵乘法 `G[..., p, :, :] @ L[..., j, :, :]`，与 [式 (2)](#eq-2) 的 $$G_j = G_{p(j)} L_j$$ 严格对应。
+
+</details>
+
 `local_transforms` 按 [式 (1)](#eq-1) 拼出 $$L_j$$：旋转是“绑定姿态下的局部旋转”乘上“动画给的旋转”`rot[j]`（第 3.5 节解释为什么要分开这两部分），平移是固定的 `offsets[j]`，根关节再加上 `root_t`。完整的 `Skeleton` 类见 `rig.py`。
 
 **FK 为什么要按层级累乘，而不是每个关节直接存全局变换？** 因为动画描述的是“相对父关节转了多少”：肘关节弯 30° 是相对上臂说的，不管上臂此刻指向哪里。如果直接存全局旋转，抬一下肩膀就得改肩膀以下所有关节的数据，插值、混合、retargeting 也都会出问题（第 9.3 节）。
@@ -483,6 +493,17 @@ v_lbs = sum(w[j] * (M[j] @ v) for j in range(2))   # 线性混合蒙皮
 print("LBS:", v_lbs[:2].round(3), "到肘部的距离", np.linalg.norm(v_lbs[:2] - [2, 0]).round(3))
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3–9 行**：构造二维旋转矩阵 `rot(deg)` 与 $$3\times 3$$ 齐次刚体变换矩阵 `T(R, t)`（对应三维 $$4\times 4$$ 齐次矩阵的二维版本，见[三维基础篇第 3.3 节](/deep-learning/3d-basics/#33-刚体变换和齐次坐标)）。
+- **第 12–13 行**：定义两根骨头的局部变换：`L_bind` 中上臂在原点、前臂相对上臂平移 `(2, 0)`；`L_pose` 只在肘关节（关节 1）加上 90° 逆时针旋转。
+- **第 15–16 行**：两骨头版本的正向运动学 `fk`，按 [式 (2)](#eq-2) 得到上臂全局变换 `L[0]` 与前臂全局变换 `L[0] @ L[1]`。
+- **第 18–19 行**：分别算出绑定姿态 `B` 与当前姿态 `G`，再按 [式 (4)](#eq-4) 组装蒙皮矩阵 $$M_j = G_j B_j^{-1}$$。这一步把“模型空间绑定坐标 → 关节局部坐标 → 当前模型空间坐标”合并成一个 $$3\times 3$$ 矩阵。
+- **第 21–26 行**：取肘部正上方的齐次顶点 `v = [2.0, 0.5, 1.0]`，分别打印它刚性跟随两根骨头后的位置 `[2.0, 0.5]` 与 `[1.5, 0.0]`，再按权重 `[0.5, 0.5]` 做线性加权（[式 (5)](#eq-5)），得到 `[1.75, 0.25]`——到肘部 `(2, 0)` 的距离从 `0.5` 缩为 `0.354`，直观复现了弯曲塌陷。
+
+</details>
+
 ```text
 只跟骨头 0: [2.  0.5]
 只跟骨头 1: [1.5 0. ]
@@ -526,7 +547,7 @@ n' \propto A_i^{-\top}\, n
 \tag{7}
 $$
 
-推导：切向量 $$u$$（表面上两点之差）按 $$A u$$ 变换；变换后的法向量 $$n'$$ 要和所有变换后的切向量垂直，$$n'^\top A u = 0$$。取 $$n' = A^{-\top} n$$，则 $$n'^\top A u = n^\top A^{-1} A u = n^\top u = 0$$。乘完要重新归一化。第 6 节的代码检查里有一个例子：沿 x 轴拉长 3 倍时，按点的方式变换法向量，结果不再垂直于表面；按 [式 (7)](#eq-7) 变换则仍然垂直。实际的游戏引擎常常直接用 $$A_i$$ 变换法向量再归一化，权重平滑、混合矩阵接近旋转时误差很小，换来少一次求逆。
+推导：切向量 $$u$$（表面上两点之差）按 $$A u$$ 变换；变换后的法向量 $$n'$$ 要和所有变换后的切向量垂直，$$n'^\top A u = 0$$。取 $$n' = A^{-\top} n$$，则 $$n'^\top A u = n^\top A^{-1} A u = n^\top u = 0$$。乘完要重新归一化。第 6 节的代码检查里有一个例子：沿 x 轴拉长 3 倍时，按点的方式变换法向量，结果不再垂直于表面；按 [式 (7)](#eq-7) 变换则仍然垂直。实际的游戏引擎常常直接用 $$A_i$$ 变换法向量再归一化，权重平滑、混合矩阵接近旋转时误差很小，换来少一次求逆；如果网格还贴了切线空间法线贴图，切向量按 $$A_i$$ 变换、法向量按 $$A_i^{-\top}$$ 变换后再重构局部标架（见[UV 与贴图篇第 6.4 节](/deep-learning/uv-texture/#64-切线空间)）。
 
 ### 4.6 数值示例：两根骨头的手臂
 
@@ -787,6 +808,50 @@ def dqs(V, W, M):
     return np.einsum("nab,nb->na", T[:, :3, :3], V) + T[:, :3, 3]
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3 行**：调用 `dq_from_T(M)`，按 [式 (9)](#eq-9) 把 $$K$$ 个 $$4\times 4$$ 蒙皮矩阵批量转为单位对偶四元数的实部 `qr` 与对偶部 `qd`，形状均为 `(K, 4)`。
+- **第 6–8 行**：处理四元数的对径等价性（$$\hat q$$ 与 $$-\hat q$$ 表示同一个刚体变换）。第 6 行用 `W.argmax(1)` 为每个顶点选出权重最大的基准骨头 `piv`；第 7 行通过内积 `np.einsum("nc,jc->nj", piv, qr)` 判断其余骨头与基准骨头是否在同一半球；第 8 行把恰好正交（内积为 0）的符号置为 `+1`，防止权重被乘零丢弃。
+- **第 9–10 行**：把带符号的权重 `ws = W * sign` 分别乘到 `qr` 和 `qd` 上，得到每个顶点的未归一化混合对偶四元数 `br, bd`（对应 [式 (10)](#eq-10) 的 $$\hat b_i = \sum_j w_{ij}\hat q_j$$）。
+- **第 11 行**：`dq_to_T(br, bd)` 对 `(br, bd)` 除以实部范数 $$\lVert b_r \rVert$$ 并按 $$t = 2 q_d q_r^*$$ 恢复出每个顶点专属的严格刚体变换矩阵 `T`（形状 `(N, 4, 4)`）。
+- **第 12 行**：把每个顶点的旋转 `T[:, :3, :3]` 与平移 `T[:, :3, 3]` 作用到绑定姿态坐标 `V` 上，得到变形后的顶点位置。
+
+</details>
+
+<details class="callout" markdown="1">
+<summary markdown="span">推导深挖：LBS 糖果纸塌陷效应 vs DQS 对偶四元数保刚体</summary>
+
+把第 6.2 节的等权重情形推广到任意权重 $$w \in [0, 1]$$：设两根骨头共享位于原点的关节，相对变换分别为 $$I$$ 与绕单位轴 $$n$$ 旋转 $$\varphi$$ 的 $$R(\varphi)$$。
+
+**1. LBS 为何必然塌陷。** 混合矩阵 $$A(w) = (1-w)I + w R(\varphi)$$ 在垂直于 $$n$$ 的平面内等价于乘以复数 $$(1-w) + w e^{i\varphi}$$，其模长为
+
+$$
+\begin{aligned}
+\lvert (1-w) + w e^{i\varphi} \rvert
+&= \sqrt{(1-w)^2 + w^2 + 2w(1-w)\cos\varphi} \\
+&= \sqrt{1 - 4w(1-w)\sin^2\frac{\varphi}{2}} \le 1.
+\end{aligned}
+$$
+
+只要 $$0 < w < 1$$ 且 $$\varphi \ne 0$$，该因子严格小于 $$1$$；当 $$w = \tfrac{1}{2}$$ 时达到极小值 $$\cos(\varphi/2)$$，$$\varphi = \pi$$ 时缩为零——沿轴扭转时整圈截面坍缩为轴上一点（糖纸扭曲），垂直于轴弯曲时关节内侧被压扁（弯曲塌陷）。
+
+**2. DQS 为何严格保刚体。** 设两根骨头的单位对偶四元数经符号对齐后满足 $$q_{r,0}\cdot q_{r,1} \ge 0$$，线性混合 $$\hat b = (1-w)\hat q_0 + w\hat q_1 = b_r + \varepsilon b_d$$ 后除以对偶范数 $$\lVert \hat b \rVert = \lVert b_r \rVert + \varepsilon \frac{b_r \cdot b_d}{\lVert b_r \rVert}$$（利用 $$\varepsilon^2 = 0$$ 的对偶数求逆公式 $$(a+\varepsilon b)^{-1} = a^{-1} - \varepsilon b a^{-2}$$）：
+
+$$
+\hat q = \frac{\hat b}{\lVert \hat b \rVert} = \underbrace{\frac{b_r}{\lVert b_r \rVert}}_{q_r} + \varepsilon \underbrace{\left(\frac{b_d}{\lVert b_r \rVert} - \frac{b_r \cdot b_d}{\lVert b_r \rVert^3}\, b_r\right)}_{q_d}.
+$$
+
+直接验证可得 $$\lVert q_r \rVert = 1$$ 且 $$q_r \cdot q_d = \frac{b_r\cdot b_d}{\lVert b_r\rVert^2} - \frac{(b_r\cdot b_d)\lVert b_r\rVert^2}{\lVert b_r\rVert^4} = 0$$，因此 $$\hat q$$ 严格落在单位对偶四元数流形（即 $$SE(3)$$）上，对应的矩阵满足 $$R^\top R = I,\ \det R = 1$$，**没有任何缩放或剪切**。回到上面绕原点旋转的例子：$$\hat q_0 = (1, 0)$$，$$\hat q_1 = (\cos\tfrac{\varphi}{2}, \sin\tfrac{\varphi}{2}\,n)$$，归一化后恰好是绕同一轴 $$n$$ 旋转角度
+
+$$
+\theta(w) = 2\operatorname{atan2}\!\left(w\sin\frac{\varphi}{2},\ (1-w) + w\cos\frac{\varphi}{2}\right)
+$$
+
+的纯旋转，顶点严格停留在半径不变的圆弧上（$$w=\tfrac{1}{2}$$ 时 $$\theta = \varphi/2$$，与[第 4.6 节](#46-数值示例两根骨头的手臂)的弧中点完全一致）。
+
+</details>
+
 [第 4.6 节](#46-数值示例两根骨头的手臂)的数值例子用 DQS 算：两根骨头的变换分别是“不动”和“绕肘关节转 90°”，各一半的混合是“绕肘关节转 45°”，顶点到 $$(1.646, 0.354)$$，到肘关节的距离仍是 0.5。
 
 ### 6.5 DQS 的问题和其他修法
@@ -897,9 +962,25 @@ v = \bar v + \sum_{k} \alpha_k\, \Delta_k
 \tag{11}
 $$
 
-$$\alpha_k$$ 通常在 $$[0, 1]$$ 之间，就是动画曲线要控制的量。面部动画几乎都用 blend shape，因为表情没有自然的“骨头”可以驱动；苹果 ARKit 的面部追踪输出 52 个 blend shape 系数，很多数字人系统直接用它驱动面部。glTF 里叫 morph targets，动画通道可以直接驱动它们的权重 [[13]](#ref-13)。
+$$\alpha_k$$ 通常在 $$[0, 1]$$ 之间，就是动画曲线要控制的量。面部动画几乎都用 blend shape，因为表情没有自然的“骨头”可以驱动；苹果 ARKit 的面部追踪输出 52 个 blend shape 系数，很多数字人系统直接用它驱动面部（结合语音驱动嘴型与协同发音的问题，见[音频驱动与口型同步篇第 1.1 节](/deep-learning/audio-driven-lipsync/#11-让嘴跟着声音动为什么不简单)与[第 7.1 节](/deep-learning/audio-driven-lipsync/#71-嘴先于声音动)）。glTF 里叫 morph targets，动画通道可以直接驱动它们的权重 [[13]](#ref-13)。
 
 blend shape 和蒙皮是互补的：前者是任意的、但固定的形状变化，后者是随姿态变化的、但只能是骨头的刚体运动。一个角色通常两者都有：先在绑定姿态下叠加 blend shape，再做蒙皮。
+
+<details class="callout" markdown="1">
+<summary markdown="span">推导深挖：Blendshape / FLAME 表情解耦的直觉</summary>
+
+为什么人脸参数化模型（如 FLAME）要把“长相”“表情”“下巴/脖子转动”拆成三套独立参数，而不是把所有面部变化都塞进一张大 PCA 表里？
+
+1. **直线弦 vs 圆弧旋转**：如果用纯 blend shape $$\alpha\,\Delta_{\text{jaw}}$$ 表示张嘴，下巴上的顶点只会沿闭嘴到张嘴的**直线弦**移动；在 $$\alpha = 0.5$$ 的半张状态，下巴会明显向内缩（与第 6.2 节 LBS 塌陷是同一个几何根源）。因此 FLAME 把颈部、下巴、左右眼球等大角度刚体转动交给 5 关节的骨骼 LBS（姿态参数 $$\theta$$），只让**非刚性的肌肉形变**（挑眉、眯眼、嘴角拉伸）留在表情基 $$B_E(\psi) = \sum_k \psi_k E_k$$ 里。
+2. **在规范空间叠加，实现跨身份迁移**：FLAME 的前向过程写成
+
+$$
+M_{\text{FLAME}}(\beta, \psi, \theta) = \mathrm{LBS}\big(\bar T + B_S(\beta) + B_E(\psi) + B_P(\theta),\ J(\beta),\ \theta,\ \mathcal W\big).
+$$
+
+因为身份形状 $$B_S(\beta)$$ 与表情位移 $$B_E(\psi)$$ 都在中性的规范空间（rest pose）里线性相加，之后再由同一套关节变换 $$\theta$$ 做 LBS 带动，同一组表情系数 $$\psi$$（或 ARKit 的 52 维权重）可以直接迁移到不同脸型 $$\beta$$ 和不同头部朝向 $$\theta$$ 上，而不会把“张三的脸型”混进“微笑”里，也不会让微笑把转头带偏。
+
+</details>
 
 ### 8.2 姿态相关的修正形变
 
@@ -923,6 +1004,17 @@ M(\beta, \theta) = \mathrm{LBS}\big(\bar T + B_S(\beta) + B_P(\theta),\ J(\beta)
 $$
 
 论文的式 (2)–(4) 就是本文的 [式 (5)](#eq-5) 和 [式 (2)](#eq-2)：$$G_k'(\theta, J) = G_k(\theta, J)\, G_k(\theta^*, J)^{-1}$$，正是 $$M_j = G_j B_j^{-1}$$。
+
+<details class="callout" markdown="1">
+<summary markdown="span">推导深挖：SMPL 姿态校正项 $$B_P(\theta)$$ 为何用旋转矩阵差值而非轴角线性叠加？</summary>
+
+SMPL 的姿态输入 $$\theta \in \mathbb R^{72}$$ 本身是 24 个关节的轴角，但姿态 blend shape $$B_P(\theta) = \sum_{n=1}^{207} \big(R_n(\theta) - R_n(\theta^*)\big) P_n$$ 却先把 23 个非根关节转成 $$3\times 3$$ 旋转矩阵再减去单位矩阵，用 207 维特征做线性组合，而不是直接写 $$\sum_k \theta_k P_k$$。背后有三个关键原因：
+
+1. **避免轴角的周期性与对径跳变**：轴角 $$\omega \in \mathbb R^3$$ 在转角 $$\lVert \omega \rVert = \pi$$ 处有对径不连续（$$\pi n$$ 与 $$-\pi n$$ 表示同一个旋转），绕同一轴多转 $$2\pi$$ 数值变了但姿态未变；若对 $$\omega$$ 直接线性叠加，大角度弯曲时会出现网格跳变。而旋转矩阵 $$R(\theta_k) \in SO(3)$$ 与三维旋转一一对应且处处光滑（见[三维基础篇第 4.4 节](/deep-learning/3d-basics/#44-6d-表示和表示的连续性)关于旋转表示连续性的讨论）。
+2. **与 LBS 塌陷的解析形式对齐**：由 [式 (8)](#eq-8) 可知，LBS 在关节处的体积塌陷幅度正比于 $$1 - \cos(\varphi/2)$$ 或 $$1 - \cos\varphi$$（关于转角 $$\varphi$$ 的**偶函数**），而皮肤单侧褶皱与肌肉鼓起同时包含 $$\sin\varphi$$（**奇函数**）。由 Rodrigues 公式 $$R(\varphi, n) = I + \sin\varphi\,[n]_\times + (1 - \cos\varphi)\,[n]_\times^2$$ 可见，$$R(\theta_k) - I$$ 的 9 个元素天然是 $$\sin\varphi$$ 与 $$1 - \cos\varphi$$ 的线性组合——只需一个线性层就能同时补偿偶对称的体积塌陷与奇对称的软组织隆起；若只用轴角 $$\varphi$$ 的线性项，甚至无法在 $$+\varphi$$ 与 $$-\varphi$$ 两个方向上同时向外“鼓回”塌陷的体积。
+3. **在 T-pose 处严格归零、解耦体型与姿态**：减去休息姿态 $$R(\theta^*) = I$$ 保证了 $$\theta = \theta^*$$ 时 $$B_P(\theta^*) = 0$$，因此 T-pose 下的静态体型完全由 $$B_S(\beta)$$ 承担，动态形变完全由 $$B_P(\theta)$$ 承担，从扫描数据拟合两套基时互不抢占自由度。
+
+</details>
 
 <figure class="an-fig">
 <svg viewBox="0 0 780 170" role="img" aria-label="SMPL 的流程：模板加形状和姿态修正，关节位置由形状决定，最后用 LBS 摆姿态">
@@ -1487,8 +1579,8 @@ v_normal = normalize(mat3(skin) * a_normal);      // 近似：不求逆转置
 这套经典管线正在和神经网络结合，本文的内容是这些方法共同的“坐标系”：
 
 - **学习绑骨和权重**：RigNet [[16]](#ref-16) 用图神经网络从网格直接预测骨架和蒙皮权重，替代第 5 节的手工或几何方法。
-- **神经网络 avatar**：以 SMPL（第 8.3 节）为骨架，在 T-pose 空间里用网络或三维高斯表示外观和衣服，用 LBS（权重常从 SMPL 的最近顶点继承，或者一起学）摆到任意姿态，再渲染；姿态相关的褶皱由一个以 $$\theta$$ 为条件的网络预测，相当于学出来的修正形变（第 8.2 节）。
-- **动作生成**：用扩散模型或 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）生成关节旋转序列，例如 MDM [[17]](#ref-17) 从文本生成动作。生成的仍是本文的局部旋转（常用 6D 表示）和根轨迹，之后同样要做 FK、蒙皮、脚接触修正和 retargeting。
+- **神经网络 avatar**：以 SMPL（第 8.3 节）为骨架，在 T-pose 空间里用网络或三维高斯表示外观和衣服，用 LBS（权重常从 SMPL 的最近顶点继承，或者一起学）摆到任意姿态，再渲染；姿态相关的褶皱由一个以 $$\theta$$ 为条件的网络预测，相当于学出来的修正形变（第 8.2 节）。面向说话数字人时，面部与嘴型驱动常接在 blend shape / FLAME 或音频条件分支上（见[音频驱动与口型同步篇第 1.2 节](/deep-learning/audio-driven-lipsync/#12-两条路线)），而扩展到半身与手部时，手部高自由度骨骼姿态的控制与稳定性成为核心难点（见[半身与手部数字人篇第 3.1 节](/deep-learning/upper-body-hand-avatar/#31-自由度)）。
+- **动作生成**：用扩散模型或 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）生成关节旋转序列，例如 MDM [[17]](#ref-17) 从文本生成动作，或从语音先生成半身与手势骨架序列再驱动渲染（见[半身与手部数字人篇第 6.2 节](/deep-learning/upper-body-hand-avatar/#62-第一阶段音频到手势)）。生成的仍是本文的局部旋转（常用 6D 表示）和根轨迹，之后同样要做 FK、蒙皮、脚接触修正和 retargeting。
 
 本系列接下来讲三维场景的表示：[NeRF](/deep-learning/nerf/)、[3D Gaussian Splatting](/deep-learning/3dgs/) 和 [Triplane](/deep-learning/triplane/)。把它们放进 SMPL 的 T-pose 空间、再用本文的 LBS 驱动，就是高斯 avatar 这类可驱动数字人的基本做法（见[3D Gaussian Splatting 篇第 9.5 节](/deep-learning/3dgs/#95-数字人高斯-avatar)）。
 

@@ -1,6 +1,6 @@
 ---
 date: 2026-12-01 06:22:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-08 01:25:00 -0800
 tags: [3DGS, 3D]
 keywords: >-
   3D Gaussian Splatting, 3DGS, Gaussian splatting, point-based rendering, splatting, EWA splatting, EWA volume splatting, surface splatting, anisotropic Gaussian, covariance matrix, positive semi-definite, rotation and scaling, quaternion, log scale, opacity, sigmoid, spherical harmonics, view-dependent color, projection, Jacobian, local affine approximation, 2D covariance, low-pass filter, conic, alpha blending, front-to-back compositing, early termination, tile-based rasterization, radix sort, CUDA, backward pass, transmittance, structure from motion, COLMAP, SfM initialization, random initialization, L1 loss, D-SSIM, SSIM, adaptive density control, densification, clone, split, pruning, opacity reset, view-space positional gradient, learning rate schedule, diff-gaussian-rasterization, gsplat, Mip-Splatting, 2D Gaussian Splatting, Compact 3DGS, LightGaussian, vector quantization, dynamic 3D Gaussians, 4D Gaussian Splatting, Gaussian avatars, GaussianAvatars, FLAME, SMPL, linear blend skinning, HUGS, DreamGaussian, LGM, NeRF, PyTorch.
@@ -71,7 +71,7 @@ description: "3D Gaussian Splatting from scratch: anisotropic 3D Gaussians with 
 ### 前置知识
 
 - **体渲染和 alpha 合成**：沿射线把一串半透明的“层”从前往后叠加，像素颜色 $$\sum_i T_i\alpha_i c_i$$，透射率 $$T_i = \prod_{j<i}(1-\alpha_j)$$。推导见 [NeRF 篇第 4 节](/deep-learning/nerf/#4-体渲染)，特别是[第 4.4 节](/deep-learning/nerf/#44-权重和-alpha-合成)的权重和 alpha 合成、[第 4.6 节](/deep-learning/nerf/#46-梯度)的梯度。本文直接使用这些结论，不再重讲。
-- **旋转、四元数和相机**：旋转矩阵、单位四元数 $$q = (w, x, y, z)$$ 和它到旋转矩阵的公式见[三维基础篇第 4.3 节](/deep-learning/3d-basics/#43-四元数)；相机内参 $$K$$、世界到相机的外参 $$T_{\text{w2c}}$$ 和投影公式见[第 6.1–6.3 节](/deep-learning/3d-basics/#63-完整的投影)。本文沿用那里的 OpenCV 相机约定（x 向右、y 向下、z 向前）和像素中心在 $$i + 0.5$$ 的约定。
+- **旋转、四元数和相机**：旋转矩阵、单位四元数 $$q = (w, x, y, z)$$ 和它到旋转矩阵的公式见[三维基础篇第 4.3 节](/deep-learning/3d-basics/#43-四元数)；相机内参 $$K$$、世界到相机的外参 $$T_{\text{w2c}}$$ 和投影公式见[第 6.1–6.3 节](/deep-learning/3d-basics/#63-完整的投影)。本文沿用那里的 [OpenCV 相机约定](/deep-learning/3d-basics/#65-坐标约定opencv-和-opengl)（x 向右、y 向下、z 向前）和像素中心在 $$i + 0.5$$ 的约定。
 - **多元高斯分布和协方差**：均值、协方差矩阵的含义见[数学基础第 4.2 节](/deep-learning/math-foundation/#42-方差和协方差)和[第 5.1 节](/deep-learning/math-foundation/#51-定义)。本文用到一条性质：随机向量 $$X$$ 的协方差是 $$\Sigma$$ 时，$$AX + b$$ 的协方差是 $$A\Sigma A^\top$$。
 - **Jacobian**：多元函数的一阶偏导矩阵，见[数学基础第 6 节](/deep-learning/math-foundation/#6-变量替换与-jacobian)。透视投影是非线性的，3DGS 用它在每个高斯中心处的 Jacobian 做局部线性近似（[第 4.2 节](#42-透视投影的局部线性化)）。
 
@@ -212,6 +212,32 @@ $$
 
 而且 $$\Sigma R = RS^2$$，即 $$R$$ 的三列是 $$\Sigma$$ 的特征向量，特征值是 $$s_1^2, s_2^2, s_3^2$$。所以 $$s_i$$ 正是椭球沿第 $$i$$ 根主轴的标准差，$$R$$ 的第 $$i$$ 列是这根主轴的方向（[三维基础篇第 3.2 节](/deep-learning/3d-basics/#32-旋转矩阵)：“看列就知道坐标轴转到了哪里”）。只要 $$s_i > 0$$，$$\Sigma$$ 就是正定的。反过来，任何正定矩阵都可以做特征分解写成这个形式，所以表达能力没有损失。
 
+<details class="callout" markdown="1">
+<summary markdown="span">推导深挖：为什么直接优化 $$\Sigma$$ 的 6 个上三角元素会破坏半正定性，而 $$\Sigma = R S S^\top R^\top$$ 允许无约束梯度下降？</summary>
+
+所有 $$3\times 3$$ 对称正定矩阵构成一个开凸锥 $$\mathbb{S}^3_{++}$$，它的边界是最小特征值 $$\lambda_{\min}(\Sigma) = 0$$（即 $$\det \Sigma = 0$$）的奇异矩阵集合。如果直接把上三角的 6 个元素当作自由参数做梯度下降 $$\Sigma^{(t+1)} = \Sigma^{(t)} - \eta \nabla_\Sigma \mathcal L$$，没有任何机制阻止一步更新跨过边界：只要某个方向的特征值变成负数 $$\lambda_k < 0$$，沿对应特征向量 $$u_k$$ 就会有 $$u_k^\top \Sigma^{-1} u_k = \lambda_k^{-1} < 0$$，导致二次型
+
+$$
+-\frac{1}{2}(x - \mu)^\top \Sigma^{-1}(x - \mu) > 0,
+$$
+
+高斯函数 $$G(x)$$ 反而随着离中心越远而指数爆炸，不再是局部化的椭球；投影后的二维协方差也可能失去正定性，求逆得到双曲线或 `NaN`。若要在每步梯度下降后把 $$\Sigma$$ 投影回 $$\mathbb{S}^3_{++}$$，则需对几百万个高斯逐一做特征分解并截断负特征值，既昂贵又破坏优化器动量。
+
+换成 [式 (2)](#eq-2) 后，记 $$R = [r_1, r_2, r_3] \in SO(3)$$ 为由归一化四元数 $$q / \lVert q \rVert$$ 构造的正交矩阵，$$s_k = e^{\hat s_k} > 0$$，对任意非零向量 $$v \in \mathbb{R}^3$$：
+
+$$
+\begin{aligned}
+v^\top \Sigma v
+&= v^\top R S S^\top R^\top v \\
+&= \lVert S^\top R^\top v \rVert^2 \\
+&= \sum_{k=1}^{3} e^{2\hat s_k} (r_k^\top v)^2 > 0.
+\end{aligned}
+$$
+
+因为 $$R$$ 正交，$$v \ne 0$$ 意味着三个内积 $$r_k^\top v$$ 不全为零，而 $$e^{2\hat s_k}$$ 严格为正，所以无论梯度下降把 $$(q, \hat s) \in (\mathbb{R}^4 \setminus \{0\}) \times \mathbb{R}^3$$ 更新到哪里，$$\Sigma$$ 都**自动严格正定**。反之，任意对称正定矩阵都可做特征分解 $$\Sigma = Q \Lambda Q^\top$$（若 $$\det Q = -1$$，将一列取反即得 $$R \in SO(3)$$，$$\hat s_k = \tfrac{1}{2}\ln \lambda_k$$），因此该映射是到 $$\mathbb{S}^3_{++}$$ 的满射，没有损失任何表达能力。相比同样无约束的 Cholesky 分解 $$\Sigma = L L^\top$$，$$R S S^\top R^\top$$ 把朝向和三轴尺度完全解耦，各向同性初始化、按最大轴长判定分裂/剪枝都更加直接。
+
+</details>
+
 **四元数表示旋转。** $$R$$ 用一个四元数 $$q = (w, x, y, z)$$ 表示，按[三维基础篇的式 (10)](/deep-learning/3d-basics/#43-四元数) 转成矩阵。存储的 $$q$$ 是 4 个没有约束的数，每次用之前先除以长度：$$R(q/\lVert q\rVert)$$。这样梯度下降可以随便更新这 4 个数，结果总是合法的旋转。[三维基础篇第 8 节](/deep-learning/3d-basics/#8-实验神经网络应该输出哪种旋转表示)说过，四元数不适合当神经网络的**输出**；这里四元数是被直接优化的**参数**，每个高斯只在自己当前的值附近小步移动，没有“用一个连续函数拟合所有旋转”的问题。官方代码和本文都用实部在前的 $$(w, x, y, z)$$。
 
 **对数尺度。** 尺度必须为正，所以存的是 $$\hat s = \ln s$$，用的时候取 $$s = e^{\hat s}$$ [[1]](#ref-1)。另一个好处是尺度的变化范围很大（远处的大背景高斯和近处的细节高斯差几个数量级），在对数空间里同样大小的一步对应同样比例的缩放，学习率好设。
@@ -259,6 +285,31 @@ $$
 
 为什么用球谐而不是一个小 MLP：球谐的求值只是几十次乘加，可以和光栅化一起放在 CUDA 里算；它是带限的（最高只到 3 阶），天然是一个平滑的函数，不容易过拟合个别照片（见[神经网络基础第 8.1 节](/deep-learning/nn-basics/#81-欠拟合过拟合与泛化)），这一点和 NeRF 方向编码只用 $$L = 4$$ 个频率是同一个考虑（[NeRF 篇第 5.3 节](/deep-learning/nerf/#53-l-怎样选)）。
 
+<details class="callout" markdown="1">
+<summary markdown="span">直觉深挖：为什么只用低阶球谐（$$\ell \le 3$$，每通道 16 个系数）就能表达光滑的视角相关高光？</summary>
+
+球谐函数 $$Y_{\ell m}(d)$$ 是单位球面 $$S^2$$ 上拉普拉斯算子的特征函数（$$\Delta_{S^2} Y_{\ell m} = -\ell(\ell+1)\,Y_{\ell m}$$），这与圆周上的傅里叶基 $$e^{i k \theta}$$ 完全类比：阶数 $$\ell$$ 直接衡量球面上的**角频率**。截断到最高阶 $$L$$ 时，每通道需要的基函数个数为
+
+$$
+\begin{aligned}
+K(L)
+&= \sum_{\ell=0}^{L} (2\ell + 1) \\
+&= 1 + 3 + 5 + \cdots + (2L + 1) \\
+&= (L + 1)^2.
+\end{aligned}
+$$
+
+取 $$L = 3$$ 时每通道恰好有 $$4^2 = 16$$ 个系数（RGB 三通道共 48 个）。在物理着色里，这 4 个频带已经覆盖了自然场景中绝大多数光滑的外观变化：
+
+- **$$\ell = 0$$（1 项）**：常数项，给出与视角无关的漫反射基色；
+- **$$\ell = 1$$（3 项）**：一次线性项，表示从某一侧照亮、另一侧变暗的方向性明暗梯度；
+- **$$\ell = 2$$（5 项）**：二次项，可近似宽阔的镜面瓣和环境光遮蔽（经典图形学结论指出，前 3 阶 $$\ell \le 2$$ 已能捕获约 99% 的朗伯漫反射辐照度能量）；
+- **$$\ell = 3$$（7 项）**：三次多项式，能表达角宽度在 $$45^\circ\text{–}60^\circ$$ 左右的光滑高光（如塑料、陶瓷、皮肤、粗糙金属的 Blinn-Phong 高光）。
+
+如果把阶数继续提高到 $$L = 5, 6$$ 去拟合锐利的镜面反射，参数量按 $$(L+1)^2$$ 平方增长（每高斯要上百个系数），不仅显存和带宽飙升，在训练视角稀疏的地方还极易过拟合单张照片、在新视角下出现彩色伪影。因此 3DGS 选定 $$L = 3$$ 作为表达力、存储和泛化之间的甜点，并配合每 1000 步升一阶的日程，确保低频漫反射先稳定收敛，再逐步解锁高光细节。
+
+</details>
+
 ### 3.5 一个高斯的全部参数
 
 | 参数 | 个数 | 激活 / 处理 | 作用 |
@@ -267,7 +318,7 @@ $$
 | 四元数 $$q$$ | 4 | 除以长度 | 旋转 |
 | 对数尺度 $$\hat s$$ | 3 | $$\exp$$ | 三个主轴的标准差 |
 | 不透明度 logit $$\hat o$$ | 1 | sigmoid | 中心处的不透明度 |
-| 球谐系数 $$k_{\ell m}$$ | 48 | 式 (4)，加 0.5 截负 | 随视角变化的颜色 |
+| 球谐系数 $$k_{\ell m}$$ | 48 | [式 (4)](#eq-4)，加 0.5 截负 | 随视角变化的颜色 |
 | **合计** | **59** | | |
 
 一个场景通常有几十万到几百万个高斯：论文里合成场景训练完是 20 万到 50 万个，真实场景的模型在 Mip-NeRF 360 数据集上平均占 734 MB [[1]](#ref-1)，按每个高斯 59 个 float32（236 字节）粗略折算约三百万个。这是 3DGS 的一个代价：比 NeRF（几 MB 的网络权重）大两个数量级，[第 9.3 节](#93-压缩)的压缩方法就是针对这一点。
@@ -318,6 +369,33 @@ $$
 
 第一列说明：在中心附近沿相机 x 轴移动一个单位，图像上移动 $$f_x/z$$ 个像素，越远移动得越少（近大远小）。第三列说明：沿视线方向前后移动时，不在光轴上的点（$$x \ne 0$$）在图像上会朝中心或远离中心滑动。
 
+<details class="callout" markdown="1">
+<summary markdown="span">推导深挖：EWA Splatting 局部仿射雅可比 $$J$$ 的一阶泰勒展开，以及透视投影为何只在近轴局部保持高斯形状</summary>
+
+设高斯中心在相机坐标系下为 $$t = (x, y, z)^\top$$，高斯内部一点的偏移为 $$\Delta = (\Delta_x, \Delta_y, \Delta_z)^\top$$。对透视投影 [式 (5)](#eq-5) 的第一个分量 $$u(t + \Delta) = f_x \frac{x + \Delta_x}{z + \Delta_z} + c_x$$，当 $$\lvert \Delta_z \rvert < z$$ 时将 $$\frac{1}{1 + \Delta_z/z}$$ 按几何级数展开：
+
+$$
+\begin{aligned}
+u(t + \Delta)
+&= c_x + f_x \frac{x + \Delta_x}{z}\,\frac{1}{1 + \Delta_z / z} \\
+&= c_x + f_x \frac{x + \Delta_x}{z}\Big(1 - \frac{\Delta_z}{z} + \frac{\Delta_z^2}{z^2} - \cdots\Big) \\
+&= \underbrace{f_x\frac{x}{z} + c_x}_{u(t)}
+  + \underbrace{\frac{f_x}{z}\,\Delta_x - \frac{f_x x}{z^2}\,\Delta_z}_{\text{一阶线性项}}
+  + \underbrace{f_x\Big(-\frac{\Delta_x\Delta_z}{z^2} + \frac{x\,\Delta_z^2}{z^3}\Big) + O\Big(\Big(\frac{\Delta_z}{z}\Big)^3\Big)}_{\text{二阶及高阶非线性余项 } R_2}.
+\end{aligned}
+$$
+
+同理展开 $$v(t + \Delta)$$，把一阶线性项写成矩阵乘法就是 [式 (6)](#eq-6) 中的雅可比 $$J$$。若忽略余项 $$R_2$$，则相机坐标系下的随机向量 $$X_{\text{cam}} \sim \mathcal{N}(t, \Sigma_{\text{cam}})$$ 经过仿射变换 $$\phi(t) + J(X_{\text{cam}} - t)$$ 后，按多元高斯的仿射不变性（见[数学基础第 4.2 节](/deep-learning/math-foundation/#42-方差和协方差)与[第 5.1 节](/deep-learning/math-foundation/#51-定义)）**严格仍是二维高斯**，均值为 $$\phi(t)$$、协方差为 $$J\Sigma_{\text{cam}} J^\top = JW\Sigma W^\top J^\top$$。
+
+而透视投影为什么**只在近轴且局部**才近似保持高斯形状，直接看余项 $$R_2$$ 的结构就能明白：把一阶项作为基准，二阶项的相对大小由两个无量纲量控制：
+
+1. **相对深度跨度 $$\lvert \Delta_z \rvert / z$$**：高斯越大、或离相机越近，前后两侧的放大倍率差异越剧烈，投影轮廓出现明显的梯形/偏斜畸变，均值也会向近端偏移；
+2. **离轴角正切 $$\lvert x / z \rvert$$ 与 $$\lvert y / z \rvert$$**：在广角镜头边缘，$$x/z$$ 很大，$$R_2$$ 中的 $$\frac{x\,\Delta_z^2}{z^3}$$ 项被放大，即使高斯不大也会在图像边缘被过度拉伸。
+
+只有当 $$\lvert \Delta_z \rvert \ll z$$（局部小高斯）且 $$\lvert x/z \rvert, \lvert y/z \rvert$$ 较小（近轴区域）时，$$R_2$$ 才可忽略，投影足迹才能被二维高斯椭圆准确刻画。这也解释了为什么官方代码要在视野外把 $$x/z, y/z$$ 截断在 $$1.3\tan(\text{fov}/2)$$ 以内，以及下文蒙特卡洛实验里大而近的高斯会出现 7.6% 的协方差误差和 1.85 像素的均值偏移。
+
+</details>
+
 这个近似只在高斯中心附近准确。高斯越小、离相机越远、越靠近光轴，二阶项越小，近似越好。[第 7.7 节](#77-代码检查)的检查用蒙特卡洛（见[数学基础第 4.4 节](/deep-learning/math-foundation/#44-蒙特卡洛估计)）定量地看了这一点：从三维高斯里抽 20 万个点，逐点精确投影，再算这些像素坐标的经验协方差，和线性化的结果比较。最长轴 0.02（投影后约 1 个像素）时相对误差 0.17%，0.3（约 19 个像素）时 7.6%，而且样本的均值也偏离了 $$\phi(\mu)$$ 约 1.9 个像素。实际场景里绝大多数高斯在图像上只有几个像素大，近似足够好；离相机很近的大高斯会有可见的误差，这是 3DGS 的已知局限之一。
 
 <figure class="gs-fig">
@@ -340,7 +418,7 @@ $$
 
 $$J$$ 是 $$2\times3$$ 的，$$\Sigma'$$ 是 $$2\times2$$ 的。论文和 EWA 原文把 $$J$$ 写成 $$3\times3$$（第三行对应深度），算出 $$3\times3$$ 的矩阵后**去掉第三行第三列**，结果和这里的写法完全相同。
 
-去掉第三行第三列为什么是对的：多元高斯的**边缘分布**就是去掉对应的行和列。去掉深度那一维，等于把三维高斯沿视线方向积分掉，剩下的是它在图像平面上的“投影足迹”。EWA volume splatting [[2]](#ref-2) 正是这样定义一个体积核在屏幕上的贡献：沿射线积分。在局部线性近似下，所有射线都平行于中心那条，积分就是精确的边缘化。这也是为什么 3DGS 的高斯可以看成“体积”的：它在图像上的样子就是它沿视线方向的总量。
+去掉第三行第三列为什么是对的：多元高斯的**边缘分布**（见[数学基础第 3.2 节](/deep-learning/math-foundation/#32-联合边缘和条件分布)）就是去掉对应的行和列。去掉深度那一维，等于把三维高斯沿视线方向积分掉，剩下的是它在图像平面上的“投影足迹”。EWA volume splatting [[2]](#ref-2) 正是这样定义一个体积核在屏幕上的贡献：沿射线积分。在局部线性近似下，所有射线都平行于中心那条，积分就是精确的边缘化。这也是为什么 3DGS 的高斯可以看成“体积”的：它在图像上的样子就是它沿视线方向的总量。
 
 ### 4.4 低通滤波
 
@@ -353,7 +431,7 @@ $$
 \tag{8}
 $$
 
-代码注释的说法是“每个高斯至少一个像素宽”。它来自 EWA splatting 的**重采样滤波器** [[2]](#ref-2)[[3]](#ref-3)：图像是在离散的像素上采样的，频率高于像素间距的信号会造成锯齿；正确的做法是在采样前先和一个低通滤波器（这里是方差 0.3、标准差约 0.55 像素的二维高斯）卷积。两个高斯卷积的结果仍是高斯，协方差相加，所以就是 [式 (8)](#eq-8)。效果是：投影后不到一个像素的极小高斯被“撑大”到一个像素左右，不会在两个像素之间闪烁或完全漏掉。
+代码注释的说法是“每个高斯至少一个像素宽”。它来自 EWA splatting 的**重采样滤波器** [[2]](#ref-2)[[3]](#ref-3)：图像是在离散的像素上采样的，频率高于像素间距的信号会造成锯齿；正确的做法是在采样前先和一个低通滤波器（这里是方差 0.3、标准差约 0.55 像素的二维高斯）卷积。两个高斯卷积的结果仍是高斯，协方差相加（见[数学基础第 5.4 节](/deep-learning/math-foundation/#54-独立高斯相加)），所以就是 [式 (8)](#eq-8)。效果是：投影后不到一个像素的极小高斯被“撑大”到一个像素左右，不会在两个像素之间闪烁或完全漏掉。
 
 需要注意，这一步只改了形状，没有相应地降低不透明度，所以小高斯被撑大后挡住的光变多了。训练和测试的分辨率、相机距离一致时，优化会自动补偿这一点；拉远相机或降低分辨率渲染时，高斯在图像上变小，0.3 的影响变大，画面会变粗、变亮。[第 9.1 节](#91-抗锯齿mip-splatting)的 Mip-Splatting 就是从这里改进的。
 
@@ -722,6 +800,18 @@ def project(means, covs, K, w2c, W, H, near=0.2, eps2d=0.3):
     return uv, cov2d, z, z > near
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2–4 行（世界到相机）**：从外参矩阵 `w2c` 拆出旋转 `Rw`（即正文里的 $$W$$）和平移 `tw`，通过 `means @ Rw.T + tw` 批量把 $$(N, 3)$$ 的世界坐标中心变换到相机坐标系，再拆出 `(x, y, z)`。
+- **第 5–7 行（透视投影）**：先把深度 `z` 钳制到 `near`（默认 `0.2`）以上避免除零或反向投影产生 `NaN`（真正处于近平面后的高斯由返回值第 4 项 `z > near` 剔除），随后按 [式 (5)](#eq-5) 算出像素坐标 `uv`。
+- **第 10–11 行（视场边界截断）**：`0.5 * W / fx` 与 `0.5 * H / fy` 分别是半视场角正切 $$\tan(\text{fov}_x/2)$$ 和 $$\tan(\text{fov}_y/2)$$；把 $$x/z$$、$$y/z$$ 钳制在 $$1.3$$ 倍以内再乘回 `zc` 得到 `tx, ty`，防止视野远外的高斯在计算雅可比第三列时把协方差拉爆。
+- **第 12–14 行（局部仿射雅可比 $$J$$）**：按 [式 (6)](#eq-6) 把 6 个偏导项拼成 `(N, 6)` 后 `reshape` 为 `(N, 2, 3)` 的批量雅可比矩阵 `J`。
+- **第 15–17 行（二维协方差与低通滤波）**：合并世界到相机的旋转得到 `JW = J @ Rw`，按 [式 (7)](#eq-7) 计算 `JW @ covs @ JW.transpose(-1, -2)`，再按 [式 (8)](#eq-8) 给对角线加上 `eps2d * I`（默认 `0.3`），保证极小高斯至少约 1 像素宽且矩阵严格正定。
+- **第 18 行（返回值）**：返回二维中心 `uv`、二维协方差 `cov2d`、用于深度排序的 `z` 以及近平面剔除掩码 `z > near`。
+
+</details>
+
 `0.5 * W / fx` 是 $$\tan(\text{fov}_x/2)$$（主点在图像中心时）。返回的最后一项是“在近平面之前”的掩码，后面的光栅化只用这些高斯。
 
 ### 7.3 光栅化器
@@ -749,6 +839,17 @@ def _blend(pix, uv, conic, opacity, feats, bg, eps_alpha, max_alpha, t_min):
     out = w @ feats + T_incl[:, -1:] * bg                           # (P, C)
     return out, 1 - T_incl[:, -1]
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3–6 行（二维高斯求值与 $$\alpha$$）**：广播计算 `P` 个像素到 `N` 个高斯中心的偏移 `d`，利用对称逆协方差 `conic` 的三个独立分量 `(a, b, c)` 展开二次型 `power`，按 [式 (9)](#eq-9) 乘上 `opacity` 得到 `(P, N)` 的不透明度矩阵 `alpha`。
+- **第 7–10 行（数值截断与稀疏跳过）**：`alpha.clamp(max=max_alpha)` 把上限锁在 `0.99`，保证反向传播中 $$1 - \alpha$$ 远离 0；小于 `eps_alpha`（$$1/255$$）的极小贡献直接清零，与官方 CUDA 光栅化器保持一致。
+- **第 11–14 行（提前终止）**：在 `torch.no_grad()` 下先算一遍透射率累乘，得到每个像素上首次跌破 `t_min`（$$10^{-4}$$）之前的前缀掩码 `keep`，将后续高斯的 `alpha` 置零，等价于 CUDA 循环里的 early termination。
+- **第 15–17 行（透射率与混合权重）**：对过滤后的 `alpha` 重新沿深度维做 `cumprod(1 - alpha, 1)` 得到 $$T_{i+1}$$，右移一位并在首列补 1 得到 $$T_i = \prod_{j<i}(1 - \alpha_j)$$，两者相乘即混合权重 `w = T * alpha`。
+- **第 18–19 行（颜色合成与累计不透明度）**：矩阵乘法 `w @ feats` 一次性完成所有像素的前景加权求和，加上穿透全部高斯的剩余透射率乘背景 `T_incl[:, -1:] * bg` 即 [式 (10)](#eq-10)；第二返回值 `1 - T_incl[:, -1]` 是像素总不透明度。
+
+</details>
 
 几点说明：
 
@@ -790,7 +891,18 @@ drop = ...   # 被分裂的原高斯、不透明度 < 0.005 的、（3000 步后
 opt.keep(~drop)
 ```
 
-采样偏移 `R @ (ε * s)` 就是从 $$\mathcal N(0, \Sigma)$$ 采样：$$\Sigma = (RS)(RS)^\top$$，所以 $$RS\epsilon$$（$$\epsilon$$ 是标准正态）的协方差正是 $$\Sigma$$。梯度统计在 `accumulate` 里累计：取 `means2d.grad`，乘以 $$(w/2, h/2)$$ 换算成 NDC 单位后取范数，只加到这一步可见的高斯上。
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 1–4 行（判定克隆与分裂）**：将累计的视图空间 NDC 位置梯度范数除以可见步数得到 `avg`，筛出超过阈值 `0.0002` 的高梯度高斯 `high`；再按最长轴尺度是否超过 `percent_dense * extent`（默认场景半径的 1%）拆分为欠重建的小高斯 `clone` 与过重建的大高斯 `split`。
+- **第 5 行（克隆）**：把 `clone` 掩码选出的所有参数字典字段原样复制成 `new`；后续训练中原始高斯带有历史 Adam 动量、新高斯动量为零，且深度排序一前一后，两者会自动分开。
+- **第 6–8 行（分裂采样偏移）**：把待分裂高斯的尺度 `s` 与旋转矩阵 `R` 各重复 2 份（一分为二），用标准正态噪声乘以尺度再左乘旋转矩阵 `R @ (ε * s)`，即按[重参数化](/deep-learning/math-foundation/#53-重参数化)从原高斯分布 $$\mathcal N(0, \Sigma)$$ 中采样两个新中心的偏移 `offs`。
+- **第 9–11 行（构造分裂新高斯）**：复制原高斯的全部属性，把中心加上随机偏移 `offs`，并把对数尺度更新为 `log(s / 1.6)`（尺度缩小为原来的 $$1/1.6$$），保持整体覆盖体积大致不变而局部更精细。
+- **第 12–14 行（同步优化器与剪枝）**：先调用 `opt.append` 把克隆和分裂出的新高斯拼进参数张量，同时给 `GaussianAdam` 补零对齐一、二阶矩状态；再构造 `drop` 掩码（含已分裂的原高斯、几乎透明以及过大的高斯），调用 `opt.keep(~drop)` 同步删去参数与对应优化器状态行。
+
+</details>
+
+采样偏移 `R @ (ε * s)` 就是从 $$\mathcal N(0, \Sigma)$$ 采样（见[数学基础第 5.3 节](/deep-learning/math-foundation/#53-重参数化)）：$$\Sigma = (RS)(RS)^\top$$，所以 $$RS\epsilon$$（$$\epsilon$$ 是标准正态）的协方差正是 $$\Sigma$$。梯度统计在 `accumulate` 里累计：取 `means2d.grad`，乘以 $$(w/2, h/2)$$ 换算成 NDC 单位后取范数，只加到这一步可见的高斯上。
 
 纯 PyTorch 后端还多了一条：高斯个数有上限（默认 2 万），超过上限时只增密梯度最大的那些。CUDA 后端没有这个限制。
 
@@ -1041,7 +1153,7 @@ all checks passed
 
 ### 9.6 生成
 
-高斯也被用作三维生成的输出表示。DreamGaussian [[20]](#ref-20) 用二维扩散模型的分数蒸馏采样（SDS，见[三维生成全景篇第 3.2 节](/deep-learning/3dgen-overview/#32-sds-的推导)）直接优化一组三维高斯，配合逐步增密，几分钟内从一张图或一段文字得到一个三维物体，再提取网格并精修纹理。LGM [[21]](#ref-21) 走前馈路线：先用多视角扩散模型（见[三维生成全景篇第 4 节](/deep-learning/3dgen-overview/#4-路线二多视角扩散)）生成物体的几张多视角图像，再用一个 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)）从这些图像**直接预测**每个像素对应一个高斯的参数，一次前向传播（几秒）就得到整个物体的高斯表示，不需要逐个物体优化。
+高斯也被用作三维生成的输出表示。DreamGaussian [[20]](#ref-20) 用二维扩散模型的分数蒸馏采样（SDS，见[三维生成全景篇第 3.2 节](/deep-learning/3dgen-overview/#32-sds-的推导)）直接优化一组三维高斯，配合逐步增密，几分钟内从一张图或一段文字得到一个三维物体，再提取网格并精修纹理。LGM [[21]](#ref-21)（另见[三维生成全景篇第 5.3 节](/deep-learning/3dgen-overview/#53-lgm多视角到-3d-高斯)）走前馈路线：先用多视角扩散模型（见[三维生成全景篇第 4 节](/deep-learning/3dgen-overview/#4-路线二多视角扩散)）生成物体的几张多视角图像，再用一个 U-Net（见[神经网络基础第 12.2 节](/deep-learning/nn-basics/#122-u-net)）从这些图像**直接预测**每个像素对应一个高斯的参数，一次前向传播（几秒）就得到整个物体的高斯表示，不需要逐个物体优化。
 
 ### 9.7 下一篇
 

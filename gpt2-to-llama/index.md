@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 01:08:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-08 01:20:00 -0800
 tags: [Transformer, GPT, Llama, KV Cache, LLM]
 keywords: >-
   Llama, Llama 2, Llama 3, GPT-2, modern LLM architecture, RMSNorm, LayerNorm, RoPE, rotary position embedding, relative position, rope theta, SwiGLU, GLU, SiLU, gated MLP, grouped-query attention, GQA, multi-query attention, MQA, KV cache, prefill, decode, no bias, SmolLM2, Hugging Face LlamaForCausalLM, length extrapolation, PyTorch.
@@ -75,7 +75,7 @@ GPT-2 之后，GPT-3（2020）几乎没改结构，只是放大。改动来自�
 
 ### 1.2 推理成本和 KV Cache
 
-Llama 的另一个出发点是**推理成本**。Chinchilla（DeepMind 2022 年关于模型和数据配比的研究）的结论是“给定训练算力，模型参数和数据量应按约 1:20 分配”（[LLM 基础第 7 节](/deep-learning/llm-basics/#7-scaling-law模型和数据该多大)），但模型训练一次、要被调用无数次，小模型推理更便宜。Llama 因此用远超 Chinchilla 比例的数据训练较小的模型：7B 模型训练了 1 万亿 token，Llama 3 的 8B 模型训练了超过 15 万亿 token。推理成本成为主要矛盾之后，KV Cache 的大小就很重要（推理为什么受显存限制，见[高效推理篇的背景部分](/deep-learning/efficient-inference/#12-为什么-decode-卡在显存带宽上)），这是 GQA 出现的原因。
+Llama 的另一个出发点是**推理成本**。Chinchilla（DeepMind 2022 年关于模型和数据配比的研究）的结论是“给定训练算力，模型参数和数据量应按约 1:20 分配”（[LLM 基础第 7 节](/deep-learning/llm-basics/#7-scaling-law模型和数据该多大)），但模型训练一次、要被调用无数次，小模型推理更便宜（见[LLM 基础第 7.3 节](/deep-learning/llm-basics/#73-推理成本改变了配比)）。Llama 因此用远超 Chinchilla 比例的数据训练较小的模型：7B 模型训练了 1 万亿 token，Llama 3 的 8B 模型训练了超过 15 万亿 token。推理成本成为主要矛盾之后，KV Cache 的大小就很重要（推理为什么受显存限制，见[高效推理篇的背景部分](/deep-learning/efficient-inference/#12-为什么-decode-卡在显存带宽上)），这是 GQA 出现的原因。
 
 ### 1.3 几代模型的配置
 
@@ -235,6 +235,16 @@ class RMSNorm(nn.Module):
         return self.weight * x.to(dtype)
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2–5 行**：保存防止除零的常数 `eps`，并把可学习缩放向量 `weight`（即 [式 (2)](#eq-2) 中的 $$g \in \mathbb{R}^d$$）初始化为全 1；与 LayerNorm 不同，这里没有任何偏置项 `bias`。
+- **第 7–9 行**：记录原始精度 `dtype`（训练和推理时通常是 bf16 或 fp16），再调用 `x.float()` 把张量升到 fp32，避免 $$d$$ 个平方项在低精度下累加产生显著舍入误差或溢出。
+- **第 10 行**：`x.pow(2).mean(-1, keepdim=True)` 沿最后一个特征维求均方 $$\frac{1}{d}\sum_{j=1}^{d} x_j^2$$，`keepdim=True` 保持 `[B, T, 1]` 以便广播；`torch.rsqrt(...)` 一步算出倒数平方根 $$1 / \sqrt{\cdot + \epsilon}$$，比先开方再做除法更快且数值更稳。
+- **第 11 行**：把归一化结果转回原始精度 `x.to(dtype)`，再与 `[d]` 形状的 `self.weight` 逐维广播相乘输出。
+
+</details>
+
 > **易错点**
 >
 > 1. **在 fp32 里算平方和。** bf16（16 位浮点，混合精度训练和推理的常用格式，见[大规模训练篇第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)）的尾数只有 8 位二进制（7 位显式 + 1 位隐含），约合 2 到 3 位十进制有效数字，$$d = 4096$$ 个平方相加误差明显；Hugging Face 和 Meta 的实现都先转成 fp32，归一化后再转回去。
@@ -245,7 +255,7 @@ class RMSNorm(nn.Module):
 
 ### 5.1 学出来的位置表有什么问题
 
-GPT-2 给每个位置学一个向量 $$W_P[m]$$，加到 token embedding 上（[GPT-2 式 (1)](/deep-learning/gpt2-from-scratch/#eq-1)）。它有两个问题：
+GPT-2 给每个位置学一个向量 $$W_P[m]$$，加到 token embedding 上（[GPT-2 式 (1)](/deep-learning/gpt2-from-scratch/#eq-1)；原始 Transformer 用正弦绝对位置编码，见[Transformer 篇第 3.2.2 节](/deep-learning/transformer-study/#322-位置编码)）。它有两个问题：
 
 1. **长度固定。** 表只有 1024 行，位置 1024 及以后没有向量可用，模型根本不能处理更长的输入。
 2. **编码的是绝对位置。** 但语言里重要的往往是相对位置：“前一个词是什么”比“这是第 517 个词”有用得多。用绝对位置时，“相隔 3 个词”这个关系在每个位置都要重新学一遍。
@@ -377,6 +387,16 @@ def apply_rope(x, cos, sin):                              # x: [B, h, T, hd]
     return x * cos + rotate_half(x) * sin                 # 式 (5)
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 1–3 行**：按 [式 (4)](#eq-4) 在 fp32 中生成 `hd / 2` 个递减角频率 `inv_freq`，其中 `torch.arange(0, head_dim, 2)` 给出 $$2i = 0, 2, \dots, d_h - 2$$，除以 `head_dim` 即指数 $$-2i / d_h$$。
+- **第 4–6 行**：`pos` 从 `start` 到 `start + T - 1` 列出当前步的绝对位置（训练和 prefill 时 `start = 0`，decode 阶段 `start` 为已有缓存长度）；`torch.outer(pos, inv_freq)` 计算外积得到 `[T, hd/2]` 的转角矩阵 $$m\omega_i$$；`torch.cat([ang, ang], dim=-1)` 把转角拼成 `[T, hd]`，使第 $$i$$ 维和第 $$i + d_h/2$$ 维共享同一个角，最后返回 `cos`、`sin` 表。
+- **第 9–11 行**：`rotate_half` 沿最后一维把 `x` 均分为前一半 `x1` 和后一半 `x2`，拼成 `[-x2, x1]`；这样第 $$i$$ 维变成 $$-x_{i+d_h/2}$$，第 $$i + d_h/2$$ 维变成 $$x_i$$。
+- **第 13–14 行**：`x * cos + rotate_half(x) * sin` 精确实现 [式 (5)](#eq-5)：前半段得 $$x_1\cos\phi - x_2\sin\phi$$，后半段得 $$x_2\cos\phi + x_1\sin\phi$$，等价于对每一对 $$(x_i, x_{i+d_h/2})$$ 施加二维旋转矩阵，且 `cos`、`sin` 的 `[T, hd]` 会自动向 `x` 的 `[B, h, T, hd]` 广播。
+
+</details>
+
 这里第 $$i$$ 维和第 $$i + d_h/2$$ 维配成一对，是 Hugging Face 的写法。Meta 的原始代码和 RoFormer 论文把**相邻的**第 $$2i$$ 和 $$2i+1$$ 维配成一对（用复数乘法实现）。两种配对在数学上等价，只是维度的排列不同；Hugging Face 在转换 Meta 的权重时，把 $$W_Q$$、$$W_K$$ 的行重新排列过，所以每份权重必须配它自己的写法。
 
 在注意力里，分头之后、算内积之前，旋转 Q 和 K：
@@ -393,6 +413,40 @@ q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)              # v 不旋�
 最慢那一对的周期约为 $$2\pi\theta$$ 个位置。$$\theta = 10000$$ 时约 6 万，对 2K 到 4K 的上下文足够；Llama 3 要支持更长的上下文，把 $$\theta$$ 提高到 500000，让慢的那几对转得更慢，在很长的距离上转角仍然能区分。要把训练好的模型扩展到更长的上下文，常用的办法也是调整这些频率（位置插值、NTK 缩放、YaRN 等，都是按不同规则把频率调慢，让训练时见过的转角范围覆盖更长的距离），再用长文本继续训练一小段；Llama 3.1 用这类方法把上下文扩展到了 128K。
 
 RoPE 虽然能算出任意位置的旋转，但**模型没有在超过训练长度的位置上训练过**，直接用更长的输入效果会变差，[第 9.2 节](#92-长度外推)的实验能看到这一点。“能运行”和“能外推”是两回事。
+
+<details class="callout" markdown="1">
+<summary markdown="span">深入一问：RoPE 用复数/旋转矩阵如何严格导出相对位置 $$m - n$$，以及长上下文外推时调大 $$\theta$$ / NTK-aware scaling 的几何直觉是什么？</summary>
+
+把查询 $$q$$ 与键 $$k$$ 的第 $$i$$ 对二维分量写成复数 $$z_q^{(i)} = q_a^{(i)} + \mathrm{i}\, q_b^{(i)}$$、$$z_k^{(i)} = k_a^{(i)} + \mathrm{i}\, k_b^{(i)}$$。在复平面上逆时针旋转 $$m\omega_i$$ 弧度就是乘以单位复数 $$e^{\mathrm{i} m \omega_i}$$，于是旋转后的实内积可以逐对展开为：
+
+$$
+\begin{aligned}
+\langle R_{m,\omega_i} q^{(i)},\; R_{n,\omega_i} k^{(i)} \rangle
+&= \mathrm{Re}\!\left[\big(z_q^{(i)} e^{\mathrm{i} m\omega_i}\big)\,\overline{\big(z_k^{(i)} e^{\mathrm{i} n\omega_i}\big)}\right] \\
+&= \mathrm{Re}\!\left[z_q^{(i)} \overline{z_k^{(i)}}\, e^{\mathrm{i}(m - n)\omega_i}\right] \\
+&= \big(q^{(i)}\big)^\top R_{(n - m),\omega_i}\, k^{(i)}.
+\end{aligned}
+$$
+
+对全部 $$i = 0, \dots, d_h/2 - 1$$ 求和后，整条头的注意力分数 $$\tilde q_m^\top \tilde k_n$$ **严格只依赖相对位置 $$m - n$$**（与 [式 (3)](#eq-3) 的矩阵推导等价）。同时，由于 $$\lvert e^{\mathrm{i} m\omega_i}\rvert = 1$$（对应实矩阵 $$R_m$$ 正交），旋转严格保长：$$\Vert \tilde q_m \Vert_2 = \Vert q \Vert_2$$、$$\Vert \tilde k_n \Vert_2 = \Vert k \Vert_2$$，不会改变 token 表示的范数。
+
+再看长上下文外推的几何直觉。第 $$i$$ 对维度的波长为 $$\lambda_i = 2\pi / \omega_i = 2\pi \theta^{2i/d_h}$$。若想把上下文从训练长度 $$L_{\text{train}}$$ 扩到 $$L_{\text{new}} = s \cdot L_{\text{train}}$$：
+
+- **线性位置插值（PI）**把所有位置统一除以 $$s$$（等价于所有 $$\omega_i \mapsto \omega_i / s$$），虽然所有转角都落回训练区间内，但高频对（$$i \approx 0$$，类似“秒针”）的相邻位置角距也被压扁 $$s$$ 倍，导致局部相对顺序变模糊。
+- **调大基频 $$\theta$$ / NTK-aware scaling** 则改为把基数放缩为 $$\theta' = \theta \cdot s^{d_h / (d_h - 2)}$$（Llama 3 直接将 $$\theta$$ 从 $$10000$$ 提到 $$500000$$ 也是同一思路）。代回 [式 (4)](#eq-4)：
+
+$$
+\begin{aligned}
+\omega'_i
+&= (\theta')^{-2i/d_h}
+= \theta^{-2i/d_h} \cdot s^{-\frac{2i}{d_h - 2}}
+= \omega_i \cdot s^{-\frac{2i}{d_h - 2}}.
+\end{aligned}
+$$
+
+看两端的极限行为：对最快的第 $$0$$ 对（$$i = 0$$），缩放系数为 $$s^0 = 1$$，高频“秒针”完全不变，保留了对相邻 token 的分辨力；对最慢的第 $$d_h/2 - 1$$ 对，缩放系数恰好为 $$s^{-1}$$，与线性插值一致，把“时针”拉慢 $$s$$ 倍以免在更长距离上转过头产生相位混叠；中间各对则按对数尺度平滑过渡。YaRN 等方法进一步把频率分成“不缩、平滑过渡、线性插值”三段，本质上都是在**保住高频局部精度**与**拉长低频波长**之间做折中。
+
+</details>
 
 > **易错点**
 >
@@ -414,7 +468,33 @@ $$
 \tag{6}
 $$
 
-**隐藏宽度为什么是 $$8d/3$$。** GLU 有三个矩阵，GPT-2 的 MLP 只有两个。为了参数量不变，把隐藏宽度从 $$4d$$ 缩到 $$\frac{2}{3}\cdot 4d = \frac{8d}{3}$$：$$3 \cdot d \cdot \frac{8d}{3} = 8d^2 = 2 \cdot d \cdot 4d$$。Llama 再把它向上取整到 256 的倍数：$$d = 4096$$ 时 $$\frac{8}{3}\cdot 4096 = 10923$$，取整为 11008（Llama 2 7B）；Llama 3 又乘了 1.3 的系数，得到 14336。
+**隐藏宽度为什么是 $$8d/3$$。** GLU 有三个矩阵，GPT-2 的 MLP（见[GPT-2 篇第 5.1 节](/deep-learning/gpt2-from-scratch/#51-mlp)）只有两个。为了参数量不变，把隐藏宽度从 $$4d$$ 缩到 $$\frac{2}{3}\cdot 4d = \frac{8d}{3}$$：$$3 \cdot d \cdot \frac{8d}{3} = 8d^2 = 2 \cdot d \cdot 4d$$。Llama 再把它向上取整到 256 的倍数：$$d = 4096$$ 时 $$\frac{8}{3}\cdot 4096 = 10923$$，取整为 11008（Llama 2 7B）；Llama 3 又乘了 1.3 的系数，得到 14336。
+
+<details class="callout" markdown="1">
+<summary markdown="span">深入一问：SwiGLU 把隐藏宽度缩到 $$\frac{8}{3}d$$，为什么能同时让总参数量与前向计算量都和标准 $$4d$$ MLP 等价？</summary>
+
+忽略偏置，标准两矩阵 GELU MLP 的权重为 $$W_1 \in \mathbb{R}^{4d \times d}$$ 与 $$W_2 \in \mathbb{R}^{d \times 4d}$$；SwiGLU（[式 (6)](#eq-6)）的三个权重矩阵为 $$W_{\text{gate}}, W_{\text{up}} \in \mathbb{R}^{d_{ff} \times d}$$ 与 $$W_{\text{down}} \in \mathbb{R}^{d \times d_{ff}}$$。按 [LLM 基础第 5.4 节](/deep-learning/llm-basics/#54-参数量和计算量)的口径，每个矩阵权重在单 token 前向中贡献 1 次乘加（即 2 次浮点运算），因此两者的参数量 $$N$$ 与单 token 前向矩阵乘计算量 $$\mathrm{FLOPs}$$ 分别为：
+
+$$
+\begin{aligned}
+N_{\text{MLP}} &= 2 \cdot d \cdot (4d) = 8d^2, &
+\mathrm{FLOPs}_{\text{MLP}} &= 2\, N_{\text{MLP}} = 16d^2, \\
+N_{\text{SwiGLU}} &= 3 \cdot d \cdot d_{ff}, &
+\mathrm{FLOPs}_{\text{SwiGLU}} &= 2\, N_{\text{SwiGLU}} = 6\, d\, d_{ff}.
+\end{aligned}
+$$
+
+令 $$N_{\text{SwiGLU}} = N_{\text{MLP}}$$，立得：
+
+$$
+\begin{aligned}
+3\, d\, d_{ff} = 8d^2 \implies d_{ff} = \frac{8}{3}\, d,
+\end{aligned}
+$$
+
+此时 $$\mathrm{FLOPs}_{\text{SwiGLU}} = 6\, d \cdot \frac{8}{3} d = 16d^2 = \mathrm{FLOPs}_{\text{MLP}}$$，**参数量与主导计算量同步等价**（逐元素的 `silu` 与乘法仅占 $$O(d_{ff})$$，相对 $$O(d\,d_{ff})$$ 的矩阵乘可忽略）。工程上再向上取整到 256 的倍数，是为了对齐 GPU Tensor Core 的分块尺寸；而 Llama 3 在用 GQA 省下部分 K、V 投影参数后，把一部分参数预算补回 MLP，因此将 `ffn_hidden` 放大到 14336。顺便一提，稀疏混合专家模型（MoE）里的每个“专家”同样常采用 SwiGLU 结构，只需把 Llama `Block` 中的单个 `MLP` 替换成路由器和多个 SwiGLU 专家即可（见[MoE 篇第 3.1 节](/deep-learning/moe/#31-专家)和[第 6.4 节](/deep-learning/moe/#64-放进-llama)）。
+
+</details>
 
 ```python
 class MLP(nn.Module):
@@ -472,6 +552,16 @@ def forward(self, x, cos, sin, start_pos=0, use_cache=False):
         mask = torch.ones(T, S, dtype=torch.bool).tril(S - T)
         y = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3–9 行**：当 `use_cache=True` 时，若 `start_pos == 0`（一次新生成的 prefill 阶段），直接把当前算出的 `k`、`v` 写入缓存，清掉上一次请求的残留；否则（decode 阶段）沿序列维 `dim=2` 把新 token 的 `k`、`v` 拼接到历史缓存末尾，随后令 `k, v` 指向完整缓存 `[B, h_kv, start_pos + T, hd]`（注意缓存发生在 GQA 复制之前，只存 $$h_{kv}$$ 个头）。
+- **第 10 行**：取完整键/值长度 `S = k.shape[2]`；在省略号处若 `h_kv < h`，再按 [第 7.2 节](#72-mhamqagqa) 用 `repeat_interleave` 把 `k`、`v` 扩展到 $$h$$ 个头。
+- **第 12–13 行**：训练或 prefill 时查询数等于键数（$$T = S$$），直接启用 `is_causal=True` 让 PyTorch 调用融合的因果 FlashAttention kernel，无需在显存里显式构造掩码矩阵。
+- **第 14–16 行**：当 $$T < S$$（decode 阶段，包括单步 $$T=1$$ 或投机解码等多 token 验证场景），构造 $$T \times S$$ 布尔矩阵并用 `.tril(S - T)` 将主对角线右移 $$S - T$$ 列，使第 $$t$$ 个新查询恰能看到所有位置 $$\le S - T + t$$ 的历史与当前键，传入 `attn_mask=mask` 完成注意力计算。
+
+</details>
 
 代码里有三处要和缓存对齐：
 
@@ -549,7 +639,40 @@ k = k.repeat_interleave(rep, dim=1)           # [B, h_kv, S, hd] -> [B, h, S, hd
 v = v.repeat_interleave(rep, dim=1)
 ```
 
-复制只发生在计算时，缓存里存的仍然是 $$h_{kv}$$ 个头。高效的推理 kernel（如 FlashAttention，见[高效推理篇第 4 节](/deep-learning/efficient-inference/#4-flashattention)）直接按组索引，连这次复制都省掉。从已有的 MHA 模型得到 GQA 模型，GQA 论文的做法是把同一组的 K、V 投影矩阵取平均，再用约 5% 的原始训练量继续训练。
+复制只发生在计算时，缓存里存的仍然是 $$h_{kv}$$ 个头。高效的推理 kernel（如 FlashAttention，见[高效推理篇第 4 节](/deep-learning/efficient-inference/#4-flashattention)）直接按组索引，连这次复制都省掉。从已有的 MHA 模型得到 GQA 模型，GQA 论文的做法是把同一组的 K、V 投影矩阵取平均，再用约 5% 的原始训练量继续训练。更进一步把 K、V 压进低秩潜空间的 MLA 见[高效推理篇第 3.3 节](/deep-learning/efficient-inference/#33-kv-cache-的显存以及-mqagqamla)。
+
+<details class="callout" markdown="1">
+<summary markdown="span">深入一问：GQA 对 KV Cache 显存占用与 decode 阶段算术强度的精确缩放比是多少？</summary>
+
+记每组共用同一份 K、V 的查询头数为分组因子 $$g = h / h_{kv}$$（MHA 为 $$g = 1$$，Llama 3 8B 为 $$g = 32 / 8 = 4$$，MQA 为 $$g = h$$），每个数值占 $$b$$ 字节（bf16 下 $$b = 2$$）。
+
+1. **KV Cache 显存与单步访存量严格缩为 $$1/g$$**：对 batch 大小 $$B$$、已缓存长度 $$S$$ 的请求，由 [式 (7)](#eq-7) 直接可得：
+
+$$
+\begin{aligned}
+M_{\text{KV}}^{\text{GQA}}
+&= 2\, B\, S\, L\, h_{kv}\, d_h\, b
+= \frac{1}{g}\, M_{\text{KV}}^{\text{MHA}}.
+\end{aligned}
+$$
+
+2. **decode 阶段注意力的算术强度严格提升 $$g$$ 倍**：在单步 decode（$$T = 1$$）里，单层单条序列的所有 $$h$$ 个查询头都要和长度为 $$S$$ 的缓存算 $$q_t K^\top$$ 与 $$P V$$，因此总矩阵乘计算量**完全不变**，而从 HBM 读入缓存的字节数下降 $$g$$ 倍：
+
+$$
+\begin{aligned}
+\mathrm{FLOPs}_{\text{attn}} &= 2\,(h\, S\, d_h) + 2\,(h\, S\, d_h) = 4\, h\, S\, d_h, \\
+\mathrm{Bytes}_{\text{KV}} &= 2\, h_{kv}\, S\, d_h\, b = \frac{2}{g}\, h\, S\, d_h\, b, \\
+\mathrm{AI}_{\text{attn}}^{\text{GQA}}
+&= \frac{\mathrm{FLOPs}_{\text{attn}}}{\mathrm{Bytes}_{\text{KV}}}
+= \frac{4\, h\, S\, d_h}{\frac{2}{g}\, h\, S\, d_h\, b}
+= \frac{2g}{b}
+= g \cdot \mathrm{AI}_{\text{attn}}^{\text{MHA}}.
+\end{aligned}
+$$
+
+在 bf16（$$b = 2$$）下，MHA 的 decode 注意力算术强度只有 $$1\ \text{FLOP/Byte}$$，远远低于现代 GPU 数百 $$\text{FLOP/Byte}$$ 的计算/带宽拐点，严重受显存带宽限制（见[高效推理篇第 1.2 节](/deep-learning/efficient-inference/#12-为什么-decode-卡在显存带宽上)）。Llama 3 8B 取 $$g = 4$$ 后，不仅把单条序列的缓存占满量压低 $$4\times$$（同等显存下可承载 $$4\times$$ 更大的并发 batch），同时把每读一份 K、V 复用的计算量提高到 $$4\ \text{FLOP/Byte}$$。注意：这一带宽收益要求底层 kernel 直接按组复用片上 SRAM 中的 K、V，而不是像教学代码那样在显存里用 `repeat_interleave` 真的复制一份。
+
+</details>
 
 > **易错点**
 >
@@ -560,8 +683,8 @@ v = v.repeat_interleave(rep, dim=1)
 ### 8.1 其余的小改动
 
 - **去掉偏置。** 所有线性层都没有偏置，RMSNorm 也没有。偏置在大模型里作用很小：每个子层的输入都先经过归一化，输出又加回宽度上千的残差流，一个常数平移很容易被其他参数吸收。PaLM 报告去掉偏置让大模型训练更稳定，参数也少一点。
-- **输出层是否和 embedding 共享。** Llama 的 7B 及以上不共享（词表 128K 时，共享能省的参数只占总量的 6%，不共享更灵活）；SmolLM2 这类小模型仍然共享，因为 embedding 占小模型参数的比例很大（SmolLM2-135M 里约 21%）。
-- **词表变大。** Llama 1/2 用 32000 的 SentencePiece BPE（Google 的分词库，直接在原始文本上训练 BPE，不需要先按空格切词，见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-bpe-的训练)），Llama 3 换成 128256 的 tiktoken 式 BPE（tiktoken 见 [GPT-2 篇第 8.2 节](/deep-learning/gpt2-from-scratch/#82-分词用-gpt-2-自己的分词器)），同样的文本 token 数更少，多语言更好。
+- **输出层是否和 embedding 共享。** Llama 的 7B 及以上不共享（词表 128K 时，共享能省的参数只占总量的 6%，不共享更灵活）；SmolLM2 这类小模型仍然共享（见 [GPT-2 篇第 6.1 节](/deep-learning/gpt2-from-scratch/#61-embedding权重共享和前向)），因为 embedding 占小模型参数的比例很大（SmolLM2-135M 里约 21%）。
+- **词表变大。** Llama 1/2 用 32000 的 SentencePiece BPE（Google 的分词库，直接在原始文本上训练 BPE，不需要先按空格切词，见[LLM 基础第 4.2 节](/deep-learning/llm-basics/#42-bpe-的训练)），Llama 3 换成 128256 的 tiktoken 式 BPE（tiktoken 见 [GPT-2 篇第 8.2 节](/deep-learning/gpt2-from-scratch/#82-分词用-gpt-2-自己的分词器)，两种分词器的差异对比见[LLM 基础第 4.5 节](/deep-learning/llm-basics/#45-特殊-token模型词表扩展与-sentencepiece-的差异)），同样的文本 token 数更少，多语言更好。
 - **上下文变长**：2048（Llama 1）、4096（Llama 2）、8192（Llama 3）、128K（Llama 3.1）。
 - **训练配方基本不变**：AdamW（[神经网络基础第 7 节](/deep-learning/nn-basics/#7-优化器与学习率)）$$(0.9, 0.95)$$、权重衰减 0.1、预热加余弦、梯度裁剪 1.0，和 [GPT-2 篇第 9.1 节](/deep-learning/gpt2-from-scratch/#91-训练配方)相同。
 

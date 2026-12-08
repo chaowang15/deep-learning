@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 11:18:00 -0800
-updated: 2026-12-06 20:45:00 -0800
+updated: 2026-12-08 01:15:00 -0800
 tags: [Neural Networks]
 keywords: >-
   neural network basics, NumPy from scratch, MLP, activation functions, ReLU, GELU, SiLU, GLU, softmax, cross entropy, BCE, one-hot, label smoothing, backpropagation, autograd, micrograd, gradient check, initialization, Xavier, Kaiming, SGD, momentum, Adam, AdamW, warmup, cosine schedule, EMA, learning rate range test, initial loss check, update to data ratio, dead neurons, causal convolution, bigram, nn-zero-to-hero, overfitting, regularization, L2 regularization, L1 regularization, dropout, weight decay, convolution, im2col, pooling, receptive field, transposed convolution, checkerboard artifacts, ResNet, residual connection, BatchNorm, LayerNorm, GroupNorm, RMSNorm, adaptive normalization, AutoEncoder, PCA, U-Net, embedding, RNN, PyTorch training loop.
@@ -353,7 +353,7 @@ $$
 \tilde y = (1 - \varepsilon)\cdot\text{onehot}(y) + \varepsilon/K, \tag{7}
 $$
 
-其中 $$\varepsilon$$ 是一个小的超参数（常用 0.1），$$\tilde y$$ 是平滑后的目标分布（长度为 $$K$$ 的向量），$$\varepsilon/K$$ 加到每个分量上。即正确类别分走 $$1-\varepsilon$$，其余 $$\varepsilon$$ 平均分给所有类别（正确类别也分到一份 $$\varepsilon/K$$），防止模型对训练标签过度自信。此时损失是 $$-\sum_k \tilde y_k \log\operatorname{softmax}(z)_k$$，$$\varepsilon = 0$$ 时退化成式 (6)。
+其中 $$\varepsilon$$ 是一个小的超参数（常用 0.1），$$\tilde y$$ 是平滑后的目标分布（长度为 $$K$$ 的向量），$$\varepsilon/K$$ 加到每个分量上。即正确类别分走 $$1-\varepsilon$$，其余 $$\varepsilon$$ 平均分给所有类别（正确类别也分到一份 $$\varepsilon/K$$），防止模型对训练标签过度自信（在 Transformer 机器翻译中的实际用法见[Transformer 篇第 3.10.1 节](/deep-learning/transformer-study/#3101-label-smoothing-损失)）。此时损失是 $$-\sum_k \tilde y_k \log\operatorname{softmax}(z)_k$$，$$\varepsilon = 0$$ 时退化成[式 (6)](#eq-6)。
 
 ```python
 # ---------- NumPy ----------
@@ -419,7 +419,7 @@ $$
 
 其中 $$z$$ 是这个输出的 logit（一个实数），$$\hat p \in (0, 1)$$ 是预测“是”的概率，$$y \in \{0, 1\}$$ 是真实答案。$$y = 1$$ 时损失是 $$-\log\hat p$$，$$y = 0$$ 时是 $$-\log(1 - \hat p)$$，相当于只有两个类别的交叉熵。
 
-GAN 的判别器损失就是 BCE（见[GAN 篇第 3 节](/deep-learning/generative-models-2-gan/#3-gan-原理和推导)）。应当用 `F.binary_cross_entropy_with_logits(logits, y)`：它把 sigmoid 和 log 合并计算，在 logits 很大时依然准确。把 $$\hat p = 1/(1 + e^{-z})$$ 代入式 (8) 化简，可以得到一个不会溢出的等价形式：
+GAN 的判别器损失就是 BCE（见[GAN 篇第 3 节](/deep-learning/generative-models-2-gan/#3-gan-原理和推导)）。应当用 `F.binary_cross_entropy_with_logits(logits, y)`：它把 sigmoid 和 log 合并计算，在 logits 很大时依然准确。把 $$\hat p = 1/(1 + e^{-z})$$ 代入[式 (8)](#eq-8) 化简，可以得到一个不会溢出的等价形式：
 
 $$
 \mathcal{L}_{\text{BCE}} = \max(z, 0) - z\,y + \log\big(1 + e^{-\lvert z\rvert}\big),
@@ -481,12 +481,15 @@ $$
 <span id="eq-10"></span>
 
 $$
-h_{\text{pre}} = xW_1 + b_1,\quad h = \operatorname{ReLU}(h_{\text{pre}}),\quad z = hW_2 + b_2,\quad \mathcal{L} = \frac1B\sum_{i=1}^{B} \operatorname{CE}(z_i, y_i). \tag{10}
+\begin{aligned}
+h_{\text{pre}} &= xW_1 + b_1, & h &= \operatorname{ReLU}(h_{\text{pre}}), \\
+z &= hW_2 + b_2, & \mathcal{L} &= \frac{1}{B}\sum_{i=1}^{B} \operatorname{CE}(z_i, y_i).
+\end{aligned} \tag{10}
 $$
 
 其中 $$x \in \mathbb{R}^{B \times d_{\text{in}}}$$ 是一个 batch 的输入，$$y_i$$ 是第 $$i$$ 个样本的类别；$$W_1 \in \mathbb{R}^{d_{\text{in}} \times d_{\text{hid}}}$$、$$b_1 \in \mathbb{R}^{d_{\text{hid}}}$$ 是第一层，$$d_{\text{hid}}$$ 是隐藏层宽度（代码里是 `H`）；$$h_{\text{pre}}$$ 是激活之前的值（pre-activation），$$h$$ 是激活之后的隐藏层，形状都是 $$B \times d_{\text{hid}}$$；$$W_2 \in \mathbb{R}^{d_{\text{hid}} \times K}$$、$$b_2 \in \mathbb{R}^{K}$$ 是第二层，$$z \in \mathbb{R}^{B \times K}$$ 是 logits，$$z_i$$ 是它的第 $$i$$ 行；$$\operatorname{CE}(z_i, y_i)$$ 是单个样本的交叉熵，即[式 (6)](#eq-6)。
 
-按链式法则从后往前，得到各个梯度。第一行最关键：对单个样本，记 $$p = \operatorname{softmax}(z_i)$$，把式 (6) 写成 $$-z_{i,y_i} + \log\sum_j e^{z_{ij}}$$ 后对 $$z_{ik}$$ 求导，得到 $$p_k - \mathbb{1}[k = y_i]$$，即“预测概率减去 one-hot 标签”；再除以 $$B$$ 是因为损失对 batch 取了平均。
+按链式法则从后往前，得到各个梯度（完整 Transformer 每一层的手写反向传播与缓存接口见[手写 GPT-2 反向传播第 3 节](/deep-learning/gpt2-backprop/#3-每一层的接口前向存缓存反向收梯度)与[第 4 节](/deep-learning/gpt2-backprop/#4-softmax--交叉熵)）。第一行最关键：对单个样本，记 $$p = \operatorname{softmax}(z_i)$$，把[式 (6)](#eq-6) 写成 $$-z_{i,y_i} + \log\sum_j e^{z_{ij}}$$ 后对 $$z_{ik}$$ 求导，得到 $$p_k - \mathbb{1}[k = y_i]$$，即“预测概率减去 one-hot 标签”；再除以 $$B$$ 是因为损失对 batch 取了平均。
 
 | 梯度 | 公式 | 说明 |
 |---|---|---|
@@ -544,6 +547,17 @@ F.cross_entropy(h @ P[2] + P[3], torch.tensor(y)).backward()
 # 输出：~1e-17
 print(max(np.abs(g - p.grad.numpy()).max() for g, p in zip(grads, P)))
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 1–5 行（数据与参数准备）**：用默认 `float64` 构造形状 `(8, 5)` 的输入 `x`、整数标签 `y` 和两层 MLP 权重 `W1, b1, W2, b2`。使用双精度浮点是为了在后面的有限差分梯度检查中压低数值舍入误差。
+- **第 8–14 行（前向计算）**：严格按[式 (10)](#eq-10) 计算 `h_pre → h → z → p → loss`。`p[np.arange(B), y]` 用花式索引取出每个样本真实类别的预测概率，再取负对数均值得到交叉熵损失。
+- **第 15–22 行（手写反向传播）**：第 16 行算出 logits 梯度 `dz = (p - onehot(y)) / B`（先复制 `p` 避免原地改写，再把真实类别位置减 1 并除以 `B`）；第 18–21 行按“矩阵乘法看维度对齐、前向广播处反向求和”依次回传到 `dW2, db2, dh, dh_pre, dW1, db1`，其中 `(h_pre > 0)` 就是 ReLU 的局部导数掩码 $$\mathbb{1}[h_{\text{pre}} > 0]$$。
+- **第 26–34 行（中心有限差分检查）**：对 `W1` 的每个元素单独加减 $$\epsilon = 10^{-5}$$ 各跑一次前向，用 $$\big(\mathcal{L}(\theta_i + \epsilon) - \mathcal{L}(\theta_i - \epsilon)\big)/(2\epsilon)$$ 近似偏导；中心差分的截断误差是 $$O(\epsilon^2)$$，与手写解析梯度最大误差在 $$10^{-10}$$ 量级。
+- **第 36–41 行（PyTorch autograd 对照）**：把同一批 `float64` 数组包装成 `requires_grad=True` 的叶子张量，调用 `F.cross_entropy(...).backward()` 后逐参数比对 `.grad`，最大误差在 $$10^{-17}$$ 量级，验证解析公式完全精确。
+
+</details>
 
 #### 数值示例：手算一步梯度下降
 
@@ -792,12 +806,42 @@ $$
 \operatorname{Var}(y_i) = \sum_{j=1}^{d_{\text{in}}} \operatorname{Var}(W_{ij}x_j) = d_{\text{in}}\,s^2\,v. \tag{12}
 $$
 
-第一个等号用到“独立随机量之和的方差等于方差之和”，第二个等号用到“两个独立、均值为 0 的随机量之积的方差等于方差之积”。可见每经过一层，方差乘以 $$d_{\text{in}}\,s^2$$。要让信号在层与层之间既不放大也不缩小，需要 $$d_{\text{in}}\,s^2 \approx 1$$（再考虑激活函数的影响）。两种常用的初始化就是按这个思路定出权重方差（$$d_{\text{in}}$$、$$d_{\text{out}}$$ 是这一层的输入、输出维度，也叫 fan-in、fan-out）：
+第一个等号用到“独立随机量之和的方差等于方差之和”，第二个等号用到“两个独立、均值为 0 的随机量之积的方差等于方差之积”（方差的基本运算性质见[数学基础第 4.2 节](/deep-learning/math-foundation/#42-方差和协方差)）。可见每经过一层，方差乘以 $$d_{\text{in}}\,s^2$$。要让信号在层与层之间既不放大也不缩小，需要 $$d_{\text{in}}\,s^2 \approx 1$$（再考虑激活函数的影响）。两种常用的初始化就是按这个思路定出权重方差（$$d_{\text{in}}$$、$$d_{\text{out}}$$ 是这一层的输入、输出维度，也叫 fan-in、fan-out）：
 
 | 方法 | 权重方差 | 适用 |
 |---|---|---|
 | Xavier（Glorot）[[3]](#ref-3) | $$\frac{2}{d_{\text{in}} + d_{\text{out}}}$$ | tanh、sigmoid、线性 |
 | Kaiming（He）[[3]](#ref-3) | $$\frac{2}{d_{\text{in}}}$$ | ReLU（ReLU 把一半的值置 0，方差减半，所以分子是 2） |
+
+<details class="callout" markdown="1">
+<summary markdown="span">核心推导：He / Kaiming 初始化为何对 ReLU 取方差 $$2 / d_{\text{in}}$$？</summary>
+
+设第 $$\ell$$ 层的线性输出为 $$y_\ell = W_\ell x_\ell$$（偏置初始化为 0），其中输入 $$x_\ell = \operatorname{ReLU}(y_{\ell-1})$$ 是上一层经过 ReLU 后的激活。注意 $$x_\ell \ge 0$$，它的均值**不再为 0**，不能直接套用“零均值独立变量乘积的方差等于方差之积”，而要改用二阶矩：因为 $$W_{\ell,ij}$$ 均值为 0 且与 $$x_{\ell,j}$$ 独立，有 $$\mathbb{E}[W_{\ell,ij} x_{\ell,j}] = 0$$，于是
+
+$$
+\begin{aligned}
+\operatorname{Var}(y_{\ell,i})
+&= \sum_{j=1}^{d_{\text{in}}} \operatorname{Var}(W_{\ell,ij} x_{\ell,j})
+ = \sum_{j=1}^{d_{\text{in}}} \mathbb{E}\big[W_{\ell,ij}^2 x_{\ell,j}^2\big] \\
+&= d_{\text{in}}\,\operatorname{Var}(W_{\ell,ij})\,\mathbb{E}\big[x_{\ell,j}^2\big].
+\end{aligned}
+$$
+
+若上一层权重 $$W_{\ell-1}$$ 服从关于 0 对称的分布且偏置为 0，则 $$y_{\ell-1,j}$$ 关于 0 对称且均值为 0。ReLU 把负半轴全部置 0、正半轴原样保留，因此 $$x_{\ell,j}^2 = \max(0, y_{\ell-1,j})^2$$ 的期望恰好只保留了原来二阶矩的一半：
+
+$$
+\begin{aligned}
+\mathbb{E}\big[x_{\ell,j}^2\big]
+&= \frac{1}{2}\,\mathbb{E}\big[y_{\ell-1,j}^2\big]
+ = \frac{1}{2}\,\operatorname{Var}(y_{\ell-1,j}), \\
+\operatorname{Var}(y_{\ell,i})
+&= \left(\frac{1}{2}\,d_{\text{in}}\,s^2\right)\operatorname{Var}(y_{\ell-1,j}).
+\end{aligned}
+$$
+
+令层间方差保持不变，即 $$\frac{1}{2}\,d_{\text{in}}\,s^2 = 1$$，就得到前向方差保持条件 $$s^2 = 2 / d_{\text{in}}$$（同理，令反向梯度方差不变得到 $$s^2 = 2 / d_{\text{out}}$$）。如果把 Xavier 的 $$s^2 = 2 / (d_{\text{in}} + d_{\text{out}}) = 1/d$$ 用在 ReLU 网络里，每层方差都会乘以 $$1/2$$，经过 30 层后标准差缩小约 $$2^{-15} \approx 3 \times 10^{-5}$$——这正是下面 30 层实验表里 Xavier 配 ReLU 得到 `2e-5` 的直接原因。
+
+</details>
 
 `nn.Linear` 和 `nn.Conv2d` 的默认初始化是一种均匀分布的 Kaiming 变体，大多数情况下不需要手动改。
 
@@ -843,8 +887,8 @@ print(nn.init.kaiming_normal_(w, nonlinearity="relu").std().item(),
 
 在已经训练好的网络上加一个新分支时，常把**分支的最后一层初始化为 0**，于是训练开始时新分支的输出为 0，整个网络和原来完全一样，训练从一个已知良好的起点出发。本站的几个例子：
 
-- [DiT](/deep-learning/dit/) 的 adaLN-Zero：每个 block 的门控系数初始化为 0，block 一开始是恒等映射。
-- [ControlNet](/deep-learning/controlnet/) 的零卷积：控制分支一开始对冻结的 U-Net 没有任何影响。
+- [DiT 第 5.4 节](/deep-learning/dit/#54-adaln-zero每个-block-从恒等映射开始)的 adaLN-Zero：每个 block 的门控系数初始化为 0，block 一开始是恒等映射。
+- [ControlNet 第 4.3 节](/deep-learning/controlnet/#43-为什么要零初始化)的零卷积：控制分支一开始对冻结的 U-Net 没有任何影响。
 - [LoRA](/deep-learning/lora/) 的 $$B = 0$$：$$\Delta W = BA$$ 一开始为 0。
 
 注意不能把**所有**层都初始化为 0：同一层的神经元（每个输出分量）会得到完全相同的梯度，更新后仍然相同，永远保持一样，相当于整层只有一个神经元，这叫对称性无法打破。随机初始化的作用之一就是让每个神经元一开始各不相同。上面几个例子都只对最后一层置零，前面的层仍是随机初始化，所以梯度可以流动，见 [ControlNet 第 4.4 节](/deep-learning/controlnet/#44-全零的权重为什么还能学)。
@@ -869,7 +913,7 @@ $$
 \frac{\partial t}{\partial u} = 1 - t^2 .
 $$
 
-激活落到 $$\pm 1$$ 附近时 $$1 - t^2 \approx 0$$，梯度被乘上一个接近 0 的数，这一层学不动，这叫**饱和**。如果某个神经元对几乎所有样本都饱和（把“样本 × 神经元”的饱和情况画成黑白矩阵，就是一整列全白），它的参数几乎收不到梯度，叫**死神经元**。下图 (b) 在 6 层、宽度 100 的 tanh 网络的最后一层比较两种初始化：权重过大时（权重标准差放大 8 倍，再加较大的偏置）83% 的激活值落在 $$|t| > 0.97$$ 里，32% 的神经元对 90% 以上的样本都饱和，平均 $$1 - t^2$$ 只有 0.082；用 tanh 的 Kaiming 增益（$$5/3$$）时，激活分布铺满整个区间，饱和只占 6%，没有死神经元，平均 $$1 - t^2$$ 是 0.568。直方图呈 U 形（两端堆积）就是警告信号。
+激活落到 $$\pm 1$$ 附近时 $$1 - t^2 \approx 0$$，梯度被乘上一个接近 0 的数，这一层学不动，这叫**饱和**。如果某个神经元对几乎所有样本都饱和（把“样本 × 神经元”的饱和情况画成黑白矩阵，就是一整列全白），它的参数几乎收不到梯度，叫**死神经元**。下图 (b) 在 6 层、宽度 100 的 tanh 网络的最后一层比较两种初始化：权重过大时（权重标准差放大 8 倍，再加较大的偏置）83% 的激活值落在 $$\lvert t\rvert > 0.97$$ 里，32% 的神经元对 90% 以上的样本都饱和，平均 $$1 - t^2$$ 只有 0.082；用 tanh 的 Kaiming 增益（$$5/3$$）时，激活分布铺满整个区间，饱和只占 6%，没有死神经元，平均 $$1 - t^2$$ 是 0.568。直方图呈 U 形（两端堆积）就是警告信号。
 
 **③ 逐层梯度分布与 `update/data`。** 光看激活还不够，还要看**参数更新相对参数本身有多大**。对每个权重矩阵，计算
 
@@ -916,10 +960,13 @@ $$
 <span id="eq-14"></span>
 
 $$
-m \leftarrow \beta m + g, \qquad \theta \leftarrow \theta - \eta\,m. \tag{14}
+\begin{aligned}
+m &\leftarrow \beta m + g, \\
+\theta &\leftarrow \theta - \eta\,m.
+\end{aligned} \tag{14}
 $$
 
-其中 $$m$$ 叫**动量缓冲**（与 $$\theta$$ 同形状，初始为 0），它累积了过去各步的梯度，越早的梯度权重越小；$$\beta \in [0, 1)$$ 是动量系数，常用 0.9，$$\beta = 0$$ 时就是普通 SGD。梯度方向在各步之间来回变化时，正负相互抵消；方向一致时不断累加，步子越走越大。式 (14) 是 PyTorch `torch.optim.SGD` 的写法，$$g$$ 前面没有 $$1 - \beta$$，所以 $$m$$ 是带衰减的累加而不是平均：梯度一直为 $$g$$ 时，$$m$$ 趋于 $$g/(1 - \beta)$$（$$\beta = 0.9$$ 时是 $$10g$$）。它和下面 Adam 的一阶矩（指数滑动平均）只差一个常数因子 $$1/(1 - \beta)$$，这个因子相当于并进了学习率。
+其中 $$m$$ 叫**动量缓冲**（与 $$\theta$$ 同形状，初始为 0），它累积了过去各步的梯度，越早的梯度权重越小；$$\beta \in [0, 1)$$ 是动量系数，常用 0.9，$$\beta = 0$$ 时就是普通 SGD。梯度方向在各步之间来回变化时，正负相互抵消；方向一致时不断累加，步子越走越大。[式 (14)](#eq-14) 是 PyTorch `torch.optim.SGD` 的写法，$$g$$ 前面没有 $$1 - \beta$$，所以 $$m$$ 是带衰减的累加而不是平均：梯度一直为 $$g$$ 时，$$m$$ 趋于 $$g/(1 - \beta)$$（$$\beta = 0.9$$ 时是 $$10g$$）。它和下面 Adam 的一阶矩（指数滑动平均）只差一个常数因子 $$1/(1 - \beta)$$，这个因子相当于并进了学习率。
 
 **Adam** [[4]](#ref-4) 同时维护梯度的一阶矩 $$m$$ 和二阶矩 $$v$$，每个参数的步长按自己梯度的大小自适应缩放：
 
@@ -946,6 +993,28 @@ $$
 $$
 
 其中 $$\lambda$$ 是 weight decay 系数（常用 0.01 到 0.1），每步把参数缩小为原来的 $$1 - \eta\lambda$$ 倍。weight decay 和“L2 正则”的关系见[第 8.2 节](#82-正则化l2-与-l1)。
+
+<details class="callout" markdown="1">
+<summary>核心推导：AdamW 为何必须把 weight decay 与自适应学习率解耦？</summary>
+
+把 L2 正则项 $$\tfrac{\lambda}{2}\lVert\theta\rVert^2$$ 直接加进损失里（**Adam + L2**）时，进入 Adam 的梯度变成 $$g_t^{\text{L2}} = g_t + \lambda\theta_t$$。把一阶矩拆成数据梯度和正则项两部分的滑动平均（记 $$\tilde\theta_t$$ 为 $$\theta$$ 的滑动平均，暂略去偏差修正因子），单步更新写成
+
+$$
+\begin{aligned}
+\text{Adam + L2：}\quad \theta_{t+1}
+&= \theta_t - \eta\,\frac{m_t + \lambda\tilde\theta_t}{\sqrt{v_t^{\text{L2}}} + \epsilon}
+ = \theta_t - \underbrace{\frac{\eta\lambda}{\sqrt{v_t^{\text{L2}}} + \epsilon}}_{\text{随历史梯度变化的衰减率}}\tilde\theta_t - \eta\,\frac{m_t}{\sqrt{v_t^{\text{L2}}} + \epsilon}, \\
+\text{AdamW：}\quad \theta_{t+1}
+&= (1 - \eta\lambda)\,\theta_t - \eta\,\frac{\hat m_t}{\sqrt{\hat v_t} + \epsilon}.
+\end{aligned}
+$$
+
+两者的关键差异就在衰减系数里多出来的分母 $$\sqrt{v_t^{\text{L2}}} + \epsilon$$：
+
+1. **衰减力度被梯度尺度扭曲**：历史梯度大的参数（$$\sqrt{v_{t,i}}$$ 大），L2 惩罚反而被缩得很小；历史梯度小的参数（$$\sqrt{v_{t,i}}$$ 小），反而承受远超预期的衰减。这违背了“对所有权重施加统一收缩”的正则初衷。
+2. **超参数 $$\eta$$ 与 $$\lambda$$ 耦合**：在 AdamW 中，每个参数每步都精确按统一比例 $$1 - \eta\lambda$$ 收缩，与各自的梯度尺度无关，调节学习率调度 $$\eta(s)$$ 和正则强度 $$\lambda$$ 时彼此干扰小得多，因此在 Transformer 与扩散模型上泛化明显更稳 [[4]](#ref-4)。
+
+</details>
 
 这是现在训练 Transformer 和扩散模型的默认优化器。Adam 为每个参数多存 $$m$$、$$v$$ 两份状态，这是大模型优化器状态占显存的主要原因（[大规模训练第 3.1 节](/deep-learning/large-scale-training/#31-显存账本)）。
 
@@ -995,6 +1064,16 @@ for ours, make_theirs in pairs:
     # 输出：~1e-16
     print(type(ours).__name__, np.abs(theta - p.detach().numpy()).max())
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **`SGD`（第 2–8 行）**：实现 PyTorch 默认的无阻尼动量（[式 (14)](#eq-14)）。`self.m` 初始为标量 `0.0`，第一次执行 `self.beta * self.m + g` 时自动广播成与梯度 `g` 同形状的数组；随后沿 `-self.lr * self.m` 更新参数。
+- **`AdamW.__init__`（第 10–16 行）**：保存学习率 `lr`、一二阶衰减系数 `(b1, b2)`、数值稳定项 `eps` 和解耦权重衰减 `wd`，并把矩估计 `m, v` 与步数计数器 `t` 归零。
+- **`AdamW.step`（第 17–27 行）**：第 18 行步数加 1；第 20 行**先于自适应梯度步**直接按[式 (16)](#eq-16) 执行解耦衰减 `theta = theta - lr * wd * theta`（权重衰减不进入 `m` 和 `v`）；第 22–24 行更新一阶矩 `m` 与逐元素平方二阶矩 `v`；第 25–26 行除以 $$1 - \beta_1^t$$、$$1 - \beta_2^t$$ 消除冷启动偏置；第 27 行按[式 (15)](#eq-15) 做自适应步长更新。
+- **数值对照（第 30–42 行）**：把同一串 20 步随机梯度分别喂给手写类与 `torch.optim.SGD` / `torch.optim.AdamW`，20 步累计误差仅在 `float64` 舍入级别（$$\sim 10^{-16}$$），说明每一步的更新顺序与官方实现完全一致。
+
+</details>
 
 ### 7.2 学习率调度
 
@@ -1153,7 +1232,10 @@ for lam in [0, 1e-6, 1e-4, 1e-2, 1]:
 **L2 正则与 weight decay。** 用梯度下降训练时，L2 正则让梯度多出 $$\lambda\theta$$，SGD 的一步变成
 
 $$
-\theta \leftarrow \theta - \eta\,(g + \lambda\theta) = (1 - \eta\lambda)\,\theta - \eta\,g,
+\begin{aligned}
+\theta &\leftarrow \theta - \eta\,(g + \lambda\theta) \\
+       &= (1 - \eta\lambda)\,\theta - \eta\,g,
+\end{aligned}
 $$
 
 即“先把参数乘以 $$1 - \eta\lambda$$ 缩小一点，再正常走一步梯度”，这正是 weight decay（[式 (16)](#eq-16)）。所以对 SGD 来说两者完全等价。但对 Adam，加在梯度上的 $$\lambda\theta$$ 会和梯度一起被 $$\sqrt{\hat v}$$ 缩放，梯度大的参数反而衰减得少，两者不再等价，这就是 AdamW 把 weight decay 单独拿出来的原因（[第 7.1 节](#71-从-sgd-到-adamw)）。深度学习框架里通常不在损失里写 L2 项，而是在优化器里设 `weight_decay`。
@@ -1268,7 +1350,7 @@ $$
 | $$k = 1$$ | 只在通道之间做线性组合，相当于对每个像素用同一个 `nn.Linear` | 改变通道数、残差的捷径分支 |
 | $$k = p,\ s = p$$ | 不重叠的 $$p \times p$$ 块 | ViT / DiT 的 patchify |
 
-**卷积就是矩阵乘法。** 把每个输出位置对应的 $$C_{\text{in}} \times k \times k$$ 个输入展开成一列（这一步叫 **im2col**，PyTorch 中是 `F.unfold`），卷积就变成核矩阵 `(C_out, C_in·k·k)` 乘以这些列。这也是 GPU 上实现卷积的一种方式。下面先按式 (20) 直接写四重循环，再写 im2col 版本，都和 `nn.Conv2d` 对照：
+**卷积就是矩阵乘法。** 把每个输出位置对应的 $$C_{\text{in}} \times k \times k$$ 个输入展开成一列（这一步叫 **im2col**，PyTorch 中是 `F.unfold`），卷积就变成核矩阵 `(C_out, C_in·k·k)` 乘以这些列。这也是 GPU 上实现卷积的一种方式。下面先按[式 (20)](#eq-20) 直接写四重循环，再写 im2col 版本，都和 `nn.Conv2d` 对照：
 
 ```python
 # ---------- NumPy：按式 (20) 直接写四重循环 ----------
@@ -1473,7 +1555,7 @@ $$
 \frac{\partial y}{\partial x} = I + \frac{\partial F}{\partial x}. \tag{24}
 $$
 
-其中 $$\partial F/\partial x$$ 是分支 $$F$$ 的雅可比矩阵，$$I$$ 是单位矩阵（对角线为 1、其余为 0，乘任何向量都不改变它），对应捷径 $$y = x$$ 那一项的导数。即使 $$F$$ 的梯度很小，恒等项 $$I$$ 也保证梯度能原样传回前面的层，梯度不再随深度连乘而消失。另一个角度：如果多出来的层没用，它只要学 $$F = 0$$ 就行，网络加深不会变差。ResNet 用它训练了 152 层的网络；之后所有的 U-Net 和 Transformer 都由残差块堆叠而成。
+其中 $$\partial F/\partial x$$ 是分支 $$F$$ 的雅可比矩阵，$$I$$ 是单位矩阵（对角线为 1、其余为 0，乘任何向量都不改变它），对应捷径 $$y = x$$ 那一项的导数。即使 $$F$$ 的梯度很小，恒等项 $$I$$ 也保证梯度能原样传回前面的层，梯度不再随深度连乘而消失（反向传播时残差支路与主干的梯度分叉和汇合实现见[手写 GPT-2 反向传播第 8 节](/deep-learning/gpt2-backprop/#8-残差和-embedding梯度的分叉与汇合)）。另一个角度：如果多出来的层没用，它只要学 $$F = 0$$ 就行，网络加深不会变差。ResNet 用它训练了 152 层的网络；之后所有的 U-Net 和 Transformer 都由残差块堆叠而成（Transformer 的 Add & Norm 结构见[Transformer 篇第 3.6 节](/deep-learning/transformer-study/#36-encoder-中注意力之后的操作)）。
 
 扩散模型 U-Net 里的 ResBlock 通常写成“归一化 → 激活 → 卷积”两次，再加上输入；输入和输出通道数不同时，捷径分支用 1×1 卷积对齐通道（[DDPM 第 6.3 节](/deep-learning/ddpm-from-scratch/#63-带时间条件的残差块timeresblock)）。
 
@@ -1506,7 +1588,10 @@ $$
 <span id="eq-25"></span>
 
 $$
-\hat x = \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}}, \qquad y = \gamma\,\hat x + \beta. \tag{25}
+\begin{aligned}
+\hat x &= \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}}, \\
+y &= \gamma\,\hat x + \beta.
+\end{aligned} \tag{25}
 $$
 
 其中 $$x$$ 是参与统计的一组数中的一个；$$\mu$$ 和 $$\sigma^2$$ 是这组数的均值和方差；$$\epsilon$$ 是防止除以 0 的小常数（常用 1e-5）；$$\hat x$$ 是标准化后的值，这组数的均值变成 0、方差变成 1；$$\gamma$$、$$\beta$$ 是可学习的参数（每个通道或每个特征维各一个，初始为 1 和 0），让网络在需要时把尺度和偏移再调回来。这里的 $$\beta$$ 与 Adam 的 $$\beta_1, \beta_2$$ 无关。
@@ -1542,6 +1627,25 @@ $$
 $$
 
 括号里三项分别对应直接路径、减去均值带来的修正、除以标准差带来的修正。结果是一个只需两个求和（$$\sum g_j$$、$$\sum g_j\hat x_j$$）的简洁形式，不需要把均值、方差的计算图一步步展开。它还说明了一个有意思的性质：括号内对 $$i$$ 求和为 0，所以 BatchNorm 的反向梯度在 batch 内的和恒为 0，与前向“去均值”呼应。
+
+<details class="callout" markdown="1">
+<summary>深入直觉：BatchNorm 与 LayerNorm 对梯度流和尺度不变性的影响</summary>
+
+归一化层不仅能稳住前向激活的均值和方差，更重要的是改变了**权重的尺度不变性**与**反向梯度流**：
+
+1. **尺度不变性带来自动步长调节**：忽略极小项 $$\epsilon$$，把线性层权重放大 $$\alpha > 0$$ 倍（$$W \to \alpha W$$）会使预激活 $$x \to \alpha x$$、$$\mu \to \alpha\mu$$、$$\sigma \to \alpha\sigma$$，标准化输出 $$\hat x(\alpha W) = \hat x(W)$$ 完全不变。对等式两边求导可得
+   $$
+   \begin{aligned}
+   \hat x(\alpha W) &= \hat x(W) \\
+   \Longrightarrow\quad \frac{\partial \mathcal{L}}{\partial (\alpha W)} &= \frac{1}{\alpha}\,\frac{\partial \mathcal{L}}{\partial W}.
+   \end{aligned}
+   $$
+   也就是说，权重范数越大，收到的梯度反而按 $$1/\alpha$$ 自动缩小；权重范数越小，梯度反而放大。这相当于给每层装了一个“自动阻尼器”，让训练对学习率和初始化尺度都钝感得多。
+2. **BatchNorm 与 LayerNorm 的差异在“耦合维度”**：
+   - **BatchNorm** 沿 batch 统计，对**每个输出通道的权重行** $$W_{o,:} \to \alpha_o W_{o,:}$$ 都独立具有尺度不变性，且反向梯度在 batch 维上满足 $$\sum_{i=1}^m \partial\mathcal{L}/\partial x_i = 0$$。但代价是样本间梯度互相耦合：小 batch 或扩散模型（同一 batch 内不同样本噪声水平差异极大）下，跨样本统计会引入有害噪声。
+   - **LayerNorm** 沿特征维 $$D$$ 统计，对**整层权重矩阵** $$W \to \alpha W$$ 具有尺度不变性，前向与反向均保持样本间、token 间完全独立；其反向梯度与上面的闭式同构（同样减去均值并扣掉沿 $$\hat x$$ 方向的投影，只是求和从 batch 维换成特征维 $$D$$），完整推导与手写实现见[手写 GPT-2 反向传播第 6 节](/deep-learning/gpt2-backprop/#6-layernorm)。
+
+</details>
 
 **RMSNorm** 去掉了减均值这一步，只除以均方根（root mean square；它的动机、数值细节和在 Llama 里的实现见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rmsnorm)）：
 
@@ -1678,6 +1782,15 @@ class TinyUNet(nn.Module):
 print(TinyUNet()(torch.randn(2, 1, 28, 28)).shape)   # torch.Size([2, 1, 28, 28])
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **编码器 `e1`、`e2` 与瓶颈 `mid`（第 4–9 行）**：`e1` 用 `k=3, p=1` 保持 $$28\times 28$$ 分辨率并把单通道扩到 `c`；`e2` 用 `stride=2` 把空间尺寸减半到 $$14\times 14$$、同时通道翻倍为 `2*c`；`mid` 在低分辨率瓶颈处继续提取大感受野语义。归一化统一用不依赖 batch 的 `GroupNorm` 配 `SiLU`，与现代扩散 U-Net 保持一致。
+- **上采样 `up` 与解码器 `d1`、`out`（第 10–13 行）**：`up` 使用 `ConvTranspose2d(2*c, c, 4, stride=2, padding=1)`，特意选 $$k=4, s=2$$（核大小可被步长整除）避免[第 9.3 节](#93-转置卷积)的棋盘格伪影，同时把通道减半回 `c`；因为马上要在通道维拼上编码器同分辨率的 `h1`，`d1` 的输入通道必须是 `2*c`；`out` 用 $$1\times 1$$ 卷积把 `c` 通道投影回目标单通道，且不加激活函数以保留任意实数输出范围。
+- **前向数据流与跨层连接（第 15–20 行）**：第 16 行把高分辨率特征 `h1` 缓存下来；第 17–18 行走完“下采样 → 瓶颈 → 上采样”恢复到 `(B, c, 28, 28)`；第 19 行通过 `torch.cat([h, h1], dim=1)` 在通道维把解码器的全局语义与编码器的高频细节拼接成 `(B, 2c, 28, 28)`，最后经 `d1` 融合、`out` 输出与输入同尺寸的 `(B, 1, 28, 28)`。
+
+</details>
+
 带时间嵌入和注意力的完整版本见 [DDPM 从零实现第 6 节](/deep-learning/ddpm-from-scratch/#6-噪声预测网络)，Stable Diffusion 1.5 的真实 U-Net 见 [Stable Diffusion 拆解第 6 节](/deep-learning/stable-diffusion/#6-u-net带时间和文本条件的去噪网络)和[第 7 节](/deep-learning/stable-diffusion/#7-精确的-sd-15-u-net逐模块实现)。
 
 ## 13. 序列与嵌入
@@ -1696,9 +1809,9 @@ $$
 
 其中 $$i \in \{0, \dots, V-1\}$$ 是输入的 id，$$V$$ 是 id 的总数（例如词表大小），$$D$$ 是向量维度；$$W \in \mathbb{R}^{V \times D}$$ 是可学习的嵌入表；$$\text{onehot}(i)$$ 是长度为 $$V$$、第 $$i$$ 位为 1 的向量；$$W_{i,:}$$ 表示 $$W$$ 的第 $$i$$ 行。一个 one-hot 向量乘矩阵，结果就是把那一行挑出来。
 
-文本的 token、扩散模型的类别标签都先经过 Embedding 变成向量。
+文本的 token（见[Transformer 篇第 3.2.1 节](/deep-learning/transformer-study/#321-输入-embedding)）、扩散模型的类别标签都先经过 Embedding 变成向量。
 
-**为什么查表和 one-hot 乘矩阵是同一件事，以及它为什么能“学到几何”。** 这与[第 4.2 节](#42-交叉熵与-one-hot)的 bigram 单层网络是同一个观察：one-hot 输入的 $$x^\top W$$ 就是挑出 $$W$$ 的一行，所以 $$W$$ 的第 $$i$$ 行既可以看成“id 为 $$i$$ 的向量”，也可以看成“输入为 $$i$$ 时的权重”。反向传播时，只有被查到的那几行拿到梯度（one-hot 为 0 的位置乘出来的梯度为 0），所以一次更新只改动 batch 里出现过的 id；而且频繁出现的 id 更新得更多。
+**为什么查表和 one-hot 乘矩阵是同一件事，以及它为什么能“学到几何”。** 这与[第 4.2 节](#42-交叉熵与-one-hot)的 bigram 单层网络是同一个观察：one-hot 输入的 $$x^\top W$$ 就是挑出 $$W$$ 的一行，所以 $$W$$ 的第 $$i$$ 行既可以看成“id 为 $$i$$ 的向量”，也可以看成“输入为 $$i$$ 时的权重”。反向传播时，只有被查到的那几行拿到梯度（one-hot 为 0 的位置乘出来的梯度为 0；重复出现的 id 需把多份梯度累加，见[手写 GPT-2 反向传播第 8 节](/deep-learning/gpt2-backprop/#8-残差和-embedding梯度的分叉与汇合)），所以一次更新只改动 batch 里出现过的 id；而且频繁出现的 id 更新得更多。
 
 训练目标会让**上下文相似的 id 得到相似的向量**：如果两个字符经常出现在相似的前后文里（比如元音 a、e、i、o、u），为了让后面的预测损失更小，网络会把它们放在 embedding 空间里相近的位置，因为下游层对相近的输入给出相近的输出。Karpathy 在字符级模型里把 embedding 降到二维画图，元音、辅音、句点等符号会自然聚成几簇；词向量里“语义相近的词靠得近”也是同样的原因 [[14]](#ref-14)。这种几何结构不是人为规定的，而是“预测下一个符号”的训练目标逼出来的，也是后面 Transformer 里 token embedding 能迁移的基础。
 
@@ -1937,7 +2050,7 @@ print("ok")
 3. softmax 加交叉熵对 logits 的梯度是什么？第 5.1 节末尾手算的例子里，$$w = 0.5$$ 时损失对 $$w$$ 的梯度为什么是 $$-8$$？
 4. 连续调用两次 `loss.backward()` 而不清零，`.grad` 里是什么？训练循环里为什么每步要 `zero_grad()`？
 5. 权重方差取 $$1/d_{\text{in}}$$ 和 $$2/d_{\text{in}}$$ 分别适合什么激活函数？把所有层都初始化为 0 会怎样？
-6. 式 (14) 的动量缓冲 $$m$$ 和 Adam 的一阶矩有什么区别？
+6. [式 (14)](#eq-14) 的动量缓冲 $$m$$ 和 Adam 的一阶矩有什么区别？
 7. 对 SGD，L2 正则和 weight decay 为什么等价？对 Adam 为什么不等价？
 8. dropout 训练时为什么要把保留的值除以 $$1 - p$$？推理时它做什么？
 9. 一个 stride 2、$$k = 3$$、$$p = 1$$ 的卷积作用在 $$32 \times 32$$ 的输入上，输出尺寸是多少？转置卷积用 $$k = 3$$、$$s = 2$$ 为什么会出现棋盘格？
@@ -1955,7 +2068,7 @@ print("ok")
 3. 梯度是 $$(\operatorname{softmax}(z) - \text{onehot}(y))/B$$（第 5.1 节）。第 5.1 节末尾手算的例子里 $$\partial\mathcal{L}/\partial w = 2(wx - y)x = 2 \times (1 - 3) \times 2 = -8$$。
 4. 两次梯度之和，因为 `.grad` 是累加的。不清零的话每一步的梯度都叠加了之前所有步的梯度，更新方向和大小都错了（第 5.2 节）。
 5. $$1/d_{\text{in}}$$ 量级（Xavier）适合 tanh、sigmoid 和线性层；$$2/d_{\text{in}}$$（Kaiming）适合 ReLU，因为 ReLU 把一半的值置 0、方差减半。全部初始化为 0 时同一层的神经元梯度完全相同，永远一样，对称性无法打破（第 6 节）。
-6. 式 (14) 没有 $$1 - \beta$$ 因子，是带衰减的累加，梯度不变时趋于 $$g/(1 - \beta)$$；Adam 的一阶矩是指数滑动平均，趋于 $$g$$。两者只差常数因子 $$1/(1 - \beta)$$（第 7.1 节）。
+6. [式 (14)](#eq-14) 没有 $$1 - \beta$$ 因子，是带衰减的累加，梯度不变时趋于 $$g/(1 - \beta)$$；Adam 的一阶矩是指数滑动平均，趋于 $$g$$。两者只差常数因子 $$1/(1 - \beta)$$（第 7.1 节）。
 7. SGD 下 L2 正则让梯度多出 $$\lambda\theta$$，一步更新等于先把参数乘以 $$1 - \eta\lambda$$ 再走梯度，正是 weight decay。Adam 会把加在梯度上的 $$\lambda\theta$$ 一起除以 $$\sqrt{\hat v}$$，梯度大的参数衰减得少，所以 AdamW 把 weight decay 单独做（第 8.2 节）。
 8. 为了让输出的期望不变：$$\mathbb{E}[h'_i] = (1 - p) \cdot h_i/(1 - p) = h_i$$。推理时它是恒等映射，不需要再缩放（第 8.3 节）。
 9. $$\lfloor(32 + 2 - 2 - 1)/2\rfloor + 1 = 16$$。转置卷积 $$k = 3$$、$$s = 2$$ 时 kernel 不能被 stride 整除，输出的不同位置被叠加的次数不同（1、2、4 交替），形成棋盘格（第 9.3 节）。

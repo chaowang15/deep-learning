@@ -1,5 +1,6 @@
 ---
 date: 2026-12-02 17:10:00 -0800
+updated: 2026-12-08 01:25:00 -0800
 tags: [Video, VAE, DiT, Transformer]
 keywords: >-
   video foundation model, Wan 2.1, Wan-VAE, Movie Gen, TAE, CogVideoX, Open-Sora, causal 3D VAE, CausalConv3d, causal convolution, feature cache, streaming decoding, 1+4k frames, temporal compression, 3D patchify, unpatchify, RoPE3D, 3D RoPE, rotary position embedding, d_t d_h d_w split, 44/42/42, relative position invariance, video DiT, 3D full attention, adaLN-Zero, QK-Norm, RMSNorm, SwiGLU, Flow Matching, Euler sampler, token count, attention FLOPs, PyTorch.
@@ -61,10 +62,10 @@ description: "From 2D to video foundation models, module by module: causal 3D co
 ### 前置知识
 
 - **DiT**：patchify、adaLN-Zero、unpatchify。见 [DiT 篇第 4 节](/deep-learning/dit/#4-patchify-与位置编码)和[第 5.4 节](/deep-learning/dit/#54-adaln-zero每个-block-从恒等映射开始)。
-- **潜空间与 VAE**：见 [VAE 篇](/deep-learning/generative-models-1-vae/)和 [LDM 篇](/deep-learning/latent-diffusion/)。
-- **Flow Matching**：$$t=0$$ 是数据、$$t=1$$ 是噪声，目标是速度 $$\epsilon - x_0$$。见 [Flow Matching 篇](/deep-learning/flow-matching/)。
+- **潜空间与 VAE**：见 [VAE 篇](/deep-learning/generative-models-1-vae/)和 [LDM 篇第 5 节](/deep-learning/latent-diffusion/#5-第一阶段感知压缩的自编码器)、[第 6 节](/deep-learning/latent-diffusion/#6-压缩倍数-f-怎么选)。
+- **Flow Matching**：$$t=0$$ 是数据、$$t=1$$ 是噪声，目标是速度 $$\epsilon - x_0$$。见 [Flow Matching 篇第 4 节](/deep-learning/flow-matching/#4-flow-matching)和[第 9.1 节](/deep-learning/flow-matching/#91-logit-normal-时间采样)。
 - **RoPE 和 SwiGLU**：见 [Llama 篇第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)和[第 6 节](/deep-learning/gpt2-to-llama/#6-swiglu)。
-- **因果视频扩散**：本文的因果 VAE 为流式生成服务，生成端的因果注意力见[快速视频扩散篇第 6 节](/deep-learning/fast-video-diffusion/#6-因果视频扩散diffusion-forcing-与-causvid)。
+- **因果视频扩散与实时流式系统**：本文的因果 VAE 为流式生成服务，生成端的因果注意力见[快速视频扩散篇第 6 节](/deep-learning/fast-video-diffusion/#6-因果视频扩散diffusion-forcing-与-causvid)，端到端实时数字人中的视频 VAE 与 DiT 落地见 [Muse 实时数字人篇第 4.1 节](/deep-learning/muse-realtime-avatar/#41-视频-vae把像素压到-latent)与[第 6 节](/deep-learning/muse-realtime-avatar/#6-因果分块kv-cache-与-memory-aware-位置编码)。
 
 ## 1. 背景
 
@@ -90,14 +91,25 @@ $$N_{\text{lat}} = 32 \times \frac{56}{2} \times \frac{96}{2} = 32 \times 28 \ti
 
 token 数正好差 $$43{,}008{,}000 / 43{,}008 = 1000$$ 倍。
 
-**注意力 FLOPs。** 一层自注意力里，$$QK^\top$$ 和 $$AV$$ 各是一个 $$N \times N \times d$$ 的矩阵乘，共 $$2 \times 2N^2 d = 4N^2 d$$ FLOPs（一次乘加算 2 FLOPs，忽略 softmax）。取 $$d = 1536$$（Wan 2.1 1.3B 的 hidden size）：
+**注意力 FLOPs：3D 全注意力 vs 时空分解注意力。** 设 patch 后的 latent 网格为 $$(T_g, H_g, W_g)$$，总 token 数 $$N = T_g H_g W_g$$，隐藏宽度为 $$D$$。一层自注意力里，$$QK^\top$$ 和 $$AV$$ 各是一个 $$N \times N \times D$$ 的矩阵乘，共 $$2 \times 2N^2 D = 4N^2 D$$ FLOPs（一次乘加算 2 FLOPs，忽略 softmax）；若改用“先帧内空间注意力、再逐位置时间注意力”的时空分解注意力（Spatial-Temporal Factorized Attention），单层注意力 FLOPs 对比如下：
 
-| 空间 | $$N$$ | 单层注意力 FLOPs $$4N^2 d$$ |
+<span id="eq-1"></span>
+
+$$
+\begin{aligned}
+\mathrm{FLOPs}_{\text{3D-Full}} &= 4 (T_g H_g W_g)^2 D = 4 T_g^2 (H_g W_g)^2 D, \\
+\mathrm{FLOPs}_{\text{Factorized}} &= 4 T_g (H_g W_g)^2 D + 4 (H_g W_g) T_g^2 D = 4 T_g H_g W_g (H_g W_g + T_g) D.
+\end{aligned} \tag{1}
+$$
+
+取 $$D = 1536$$（Wan 2.1 1.3B 的 hidden size），对比像素空间与压缩 latent 空间的 3D 全注意力：
+
+| 空间 | $$N$$ | 单层注意力 FLOPs $$4N^2 D$$ |
 |---|---|---|
 | 像素空间 | 43,008,000 | $$1.14 \times 10^{19}$$（约 1140 万 TFLOPs） |
 | latent + patch | 43,008 | $$1.14 \times 10^{13}$$（约 11.4 TFLOPs） |
 
-$$N$$ 缩小 $$1000$$ 倍，$$N^2$$ 就缩小 $$10^6$$ 倍：单层注意力从几乎不可能，变成现代加速器上以秒计的量级。再乘上层数（1.3B 版本是 30 层）和训练步数，压缩仍然是决定能不能训练的第一个因素。作为对照，同一模型 480p（$$480 \times 832$$）、81 帧的设置，latent 为 $$21 \times 60 \times 104$$，patch 后 $$21 \times 30 \times 52 = 32{,}760$$ 个 token，也是同一个量级。
+$$N$$ 缩小 $$1000$$ 倍，$$N^2$$ 就缩小 $$10^6$$ 倍：单层注意力从几乎不可能，变成现代加速器上以秒计的量级（完整的实时推理算力账见[快速视频扩散篇第 1.1 节](/deep-learning/fast-video-diffusion/#11-为什么实时视频难一笔算力账)，图像侧像素 vs latent 的压缩分析见 [LDM 篇第 3.1 节](/deep-learning/latent-diffusion/#31-算力花在哪了)）。再乘上层数（1.3B 版本是 30 层）和训练步数，压缩仍然是决定能不能训练的第一个因素。作为对照，同一模型 480p（$$480 \times 832$$）、81 帧的设置，latent 为 $$21 \times 60 \times 104$$，patch 后 $$21 \times 30 \times 52 = 32{,}760$$ 个 token，也是同一个量级。
 
 顺带一个观察：在 latent 空间，4.3 万个 token 的 $$N^2$$ 仍有 $$1.8 \times 10^9$$ 项，**FlashAttention（见[高效推理第 4 节](/deep-learning/efficient-inference/#4-flashattention)）类 kernel 是必需的**；这也是为什么视频 DiT 普遍用全注意力而不是把时间和空间拆开：序列长度虽长，但已经在可算的范围内。
 
@@ -179,7 +191,11 @@ $$y_t = \sum_{j=-1}^{1} W_j\, x_{t+j}$$
 
 让输出 $$t$$ 只依赖输入 $$\le t$$：
 
-$$y_t = \sum_{j=0}^{k_t-1} W_j\, x_{t-j}, \qquad x_{s<0} = 0$$
+<span id="eq-2"></span>
+
+$$
+y_t = \sum_{j=0}^{k_t-1} W_j\, x_{t-j}, \qquad x_{s<0} = 0 \tag{2}
+$$
 
 实现上，时间维在**左边**补 $$k_t-1$$ 帧零、右边不补；高度和宽度照旧对称补 $$\lfloor k/2 \rfloor$$。输入 $$T$$ 帧，输出仍是 $$T$$ 帧。下图（图 2）左上是普通卷积的时间窗口，中间是因果卷积，下方是缓存机制。
 
@@ -266,6 +282,16 @@ class CausalConv3d(nn.Module):
         return self.conv(F.pad(x, self.sp_pad))
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **`__init__`（第 5–11 行）**：断言 `stride[0] == 1` 把时间下采样解耦到 `Down`；`self.sp_pad` 只保留空间四边的对称填充 `(W_l, W_r, H_l, H_r)`，底层 `nn.Conv3d` 自身不设 `padding`，确保时间维的填充完全由 `forward` 控制。
+- **`reset`（第 13–14 行）**：在开启一段新视频的流式推理前清空 `self.cache`，避免不同序列之间的历史帧串味。
+- **`forward` 流式分支（第 18–22 行）**：当 `self.kt > 1` 且 `stream=True` 时，首块进入前用 `x.new_zeros(..., self.kt - 1, ...)` 初始化零缓存，与[式 (2)](#eq-2) 的 $$x_{s<0}=0$$ 边界条件严格等价；拼接 `torch.cat([self.cache, x], dim=2)` 后再取尾部 `x[:, :, -(self.kt - 1):]` 更新缓存，即使当前块只有 1 帧（短于 $$k_t - 1$$）也能正确滚动。
+- **`forward` 整段分支与卷积调用（第 23–25 行）**：`stream=False` 时用 `F.pad(x, (0, 0, 0, 0, self.kt - 1, 0))` 仅在时间轴左侧补 $$k_t - 1$$ 帧零；随后统一补空间边缘并送入同一个 `self.conv`，保证整段与流式在算术上逐元素等价。
+
+</details>
+
 `F.pad` 的参数顺序是从最后一维往前：`(W_left, W_right, H_left, H_right, T_left, T_right)`，所以整段前向里的 `(0,0,0,0,kt-1,0)` 就是“只在时间左边补 $$k_t-1$$”。整段和流式两条路径走**同一个** `self.conv`，区别只在“左边那 $$k_t-1$$ 帧从哪来”：零，还是缓存。
 
 ### 3.5 代码检查
@@ -294,7 +320,11 @@ def test_causal_conv():
 
 视频有 $$T = 1 + 4k$$ 帧，latent 有 $$T_{\text{lat}} = 1 + k$$ 帧，时间压缩比是 $$4\times$$（$$k$$ 很大时），分组是：
 
-$$\underbrace{\{x_0\}}_{z_0}\ \underbrace{\{x_1,\dots,x_4\}}_{z_1}\ \underbrace{\{x_5,\dots,x_8\}}_{z_2}\ \cdots$$
+<span id="eq-3"></span>
+
+$$
+T_{\text{lat}} = 1 + \frac{T - 1}{4}, \qquad \underbrace{\{x_0\}}_{z_0}\ \underbrace{\{x_1,\dots,x_4\}}_{z_1}\ \underbrace{\{x_5,\dots,x_8\}}_{z_2}\ \cdots \tag{3}
+$$
 
 两个原因：
 
@@ -302,6 +332,19 @@ $$\underbrace{\{x_0\}}_{z_0}\ \underbrace{\{x_1,\dots,x_4\}}_{z_1}\ \underbrace{
 2. **其余每 4 帧一组便于流式块解码。** 每个 latent 帧恰好对应 4 个像素帧，解码时来一个 latent 帧就能吐出 4 帧；第一块比较特殊，来 $$j$$ 个 latent 帧吐出 $$1 + 4(j-1)$$ 帧。
 
 Wan-VAE、Movie Gen 的 TAE 和 CogVideoX 的 VAE 都采用首帧特殊处理加因果卷积 [[1]](#ref-1)[[2]](#ref-2)[[3]](#ref-3)。
+
+<details class="callout" markdown="1">
+<summary>推导与直觉：为什么 Causal 3D Conv + 首帧单独编码 $$1 + (T-1)/4$$ 能同时实现图文共享 latent 与流式分块解码？</summary>
+
+1. **为什么普通 $$4\times$$ 下采样做不到图文同分布**：若直接用两级对称 stride-2 时间卷积把 $$T \to T/2 \to T/4$$，单张图像（$$T = 1$$）必须复制成 4 帧才能过网络，此时时间卷积看到的是“4 帧零运动静止画面”，其统计分布与真实视频中“连续运动的 4 帧”不同；且若卷积不满足因果性，后续帧会反向污染首帧的隐表示。
+2. **$$1 + (T-1)/4$$ 的递推不变性**：把每级时间 $$2\times$$ 下采样定义为“保留首帧、其余两两配对”，即 $$T \mapsto 1 + (T - 1)/2$$。连续应用两次恰好得到[式 (3)](#eq-3)：
+   $$
+   1 + 4k \;\longrightarrow\; 1 + 2k \;\longrightarrow\; 1 + k = 1 + \frac{T - 1}{4}
+   $$
+   当 $$k = 0$$（单张图像 $$T = 1$$）时，所有因果卷积[式 (2)](#eq-2) 的左侧均为零填充，时间维卷积核自然退化为 $$j = 0$$ 的纯空间切片；视频 VAE 无需任何分支切换就精确退化为 [LDM 篇第 5 节](/deep-learning/latent-diffusion/#5-第一阶段感知压缩的自编码器)的 2D 图像 VAE，图像与视频首帧严格共享同一套权重与 latent 分布。
+3. **恒定显存的流式分块解码**：因果卷积 + 仅跨通道的 `ChannelRMSNorm` 保证了“当前块的输出只依赖当前块与各层保存的最近 $$k_t - 1$$ 帧边界缓存”。解码端首块输入 $$j$$ 个 latent 帧吐出 $$1 + 4(j-1)$$ 帧，此后每到来 $$\Delta T_{\text{lat}}$$ 个 latent 帧固定吐出 $$4\Delta T_{\text{lat}}$$ 帧，峰值激活显存仅与块长 $$O(\Delta T_{\text{lat}})$$ 成正比而与总视频时长 $$T$$ 无关——这也是 [Muse 实时数字人篇第 4.1 节](/deep-learning/muse-realtime-avatar/#41-视频-vae把像素压到-latent)能把视频流无限接下去解码的数学前提。
+
+</details>
 
 <figure class="vd-fig">
 <svg viewBox="0 0 780 360" role="img" aria-label="1+4k causal 3D VAE chunk encode decode">
@@ -523,9 +566,13 @@ def test_vae():
 
 ## 5. 3D Patchify 与 Unpatchify
 
-latent 是 `(B,C,T,H,W)`，Transformer 吃 `(B,N,D)`。3D patchify 把每个 $$p_t \times p_h \times p_w$$ 的小立方体展平成一个 token：
+latent 是 `(B,C,T,H,W)`，Transformer 吃 `(B,N,D)`。3D patchify（2D 版本见 [DiT 篇第 4.1 节](/deep-learning/dit/#41-patchify)）把每个 $$p_t \times p_h \times p_w$$ 的小立方体展平成一个 token：
 
-$$N = \frac{T}{p_t}\cdot\frac{H}{p_h}\cdot\frac{W}{p_w},\qquad \text{token 维度} = C\,p_t p_h p_w \xrightarrow{\ \text{Linear}\ } D$$
+<span id="eq-4"></span>
+
+$$
+N = \frac{T}{p_t}\cdot\frac{H}{p_h}\cdot\frac{W}{p_w},\qquad \text{token 维度} = C\,p_t p_h p_w \xrightarrow{\ \text{Linear}\ } D \tag{4}
+$$
 
 Wan 取 $$(p_t,p_h,p_w) = (1,2,2)$$ [[1]](#ref-1)：时间上不再合并（VAE 已经压了 4 倍），空间上再合并 $$2\times2$$。token 的顺序是 **t 主序**（先遍历时间，再高，再宽），后面 RoPE 的坐标必须和这个顺序严格一致。
 
@@ -558,7 +605,11 @@ def grid_pos(T, H, W):  # (N,3) integer (t,h,w) coordinates, t-major, same order
 
 RoPE [[5]](#ref-5) 把 Q、K 的每两个维度看成一个复数（二维向量），按位置 $$p$$ 旋转角度 $$p\,\omega_i$$：
 
-$$R(p\omega_i) = \begin{pmatrix}\cos p\omega_i & -\sin p\omega_i\\ \sin p\omega_i & \cos p\omega_i\end{pmatrix},\qquad \omega_i = \theta^{-2i/d}$$
+<span id="eq-5"></span>
+
+$$
+R(p\omega_i) = \begin{pmatrix}\cos p\omega_i & -\sin p\omega_i\\ \sin p\omega_i & \cos p\omega_i\end{pmatrix},\qquad \omega_i = \theta^{-2i/d} \tag{5}
+$$
 
 注意力 logit 为 $$\langle R(p)q,\ R(p')k\rangle = q^\top R(p)^\top R(p')\,k = q^\top R(p'-p)\,k$$：二维旋转 $$R$$ 是正交的，且 $$R(a)^\top R(b) = R(b-a)$$，所以**只依赖相对位移** $$p'-p$$。细节见 [Llama 篇第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)。
 
@@ -570,7 +621,11 @@ $$\tilde q = \big[\, R_{d_t}(t)\,q_{[0:d_t)},\ \ R_{d_h^{\text{rope}}}(h)\,q_{[d
 
 每段内部是普通的一维 RoPE，频率是 $$\omega^{(a)}_i = \theta^{-2i/d_a}$$（$$a \in \{t,h,w\}$$），段与段之间互不干扰。整体就是一个块对角的旋转，仍然是正交矩阵，所以：
 
-$$\langle \tilde q(p),\ \tilde k(p')\rangle = q^\top\,\mathrm{diag}\big(R_{d_t}(\Delta t),\,R_{d_h^{\text{rope}}}(\Delta h),\,R_{d_w}(\Delta w)\big)\,k,\quad \Delta = p'-p$$
+<span id="eq-6"></span>
+
+$$
+\langle \tilde q(p),\ \tilde k(p')\rangle = q^\top\,\mathrm{diag}\!\big(R_{d_t}(\Delta t),\,R_{d_h^{\text{rope}}}(\Delta h),\,R_{d_w}(\Delta w)\big)\,k,\qquad \Delta = p'-p \tag{6}
+$$
 
 **3D 相对位置不变性**：logit 只依赖 $$(\Delta t,\Delta h,\Delta w)$$。
 
@@ -584,6 +639,22 @@ $$\langle \tilde q(p),\ \tilde k(p')\rangle = q^\top\,\mathrm{diag}\big(R_{d_t}(
 - **高度 / 宽度轴** $$d=42$$：$$\omega_i = 10^{-4i/21}$$，$$i=0,\dots,20$$。$$\omega_1 = 0.645$$，$$\omega_2 = 0.416$$，……，$$\omega_{20} = 1.55\times10^{-4}$$。
 
 最快的一对（$$\omega_0=1$$）每移动一格转 1 弧度，大约 $$2\pi \approx 6.3$$ 格转一圈，用来区分相邻位置；最慢的一对周期是 $$2\pi/\omega_{21} \approx 4.1\times10^4$$ 格，在几十帧范围内几乎是常数，提供长程的粗位置。这和语言模型里 RoPE 的“高频看邻近、低频看全局”是同一回事。
+
+<details class="callout" markdown="1">
+<summary>推导与直觉：3D Full Attention $$O((T'H'W')^2)$$ 算力账单与 3D RoPE 频率轴分配直觉</summary>
+
+1. **3D 全注意力的 $$O((T'H'W')^2)$$ 算力账单为何值得付**：把第 1.2 节[式 (1)](#eq-1) 的网格记为 $$(T', H', W')$$，3D 全注意力与时空分解注意力的单层算力之比为
+   $$
+   \frac{\mathrm{FLOPs}_{\text{3D-Full}}}{\mathrm{FLOPs}_{\text{Factorized}}} = \frac{T' H' W'}{H' W' + T'}
+   $$
+   代入第 1.2 节的 125 帧 448×768 示例（$$T'=32, H'=28, W'=48, H'W'=1344$$），该比值高达 $$43{,}008 / (1344 + 32) \approx 31.3\times$$——只要空间 token 数 $$H'W' \gg T'$$，全注意力就几乎比分解注意力贵 $$T'$$ 倍（完整推理延迟分析见[快速视频扩散篇第 1.1 节](/deep-learning/fast-video-diffusion/#11-为什么实时视频难一笔算力账)）。但分解注意力里，一个快速移动的物体从 $$(t, h_1, w_1)$$ 跳到 $$(t+1, h_2, w_2)$$ 时，单层内没有直连边，必须经“空间注意力 → 时间注意力”两跳中转；3D 全注意力在任意 $$(\Delta t, \Delta h, \Delta w)$$ 之间都是一跳直达，大幅缓解大幅度运动下的形变与闪烁，而 FlashAttention 把显存从 $$O(N^2)$$ 压回 $$O(N)$$，使这笔 $$O((T'H'W')^2)$$ 算力在现代 GPU 上变得可承受。
+2. **为什么 3D RoPE 要按子空间拆轴（44/42/42），而不是展平成 1D RoPE**：若把三维网格直接按一维序列编号 $$n = t H' W' + h W' + w$$ 喂给 1D RoPE（见 [Llama 篇第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)），垂直相邻的两个 patch（$$\Delta h = 1, \Delta w = 0$$）在编号上会隔开 $$W'$$，且不同分辨率下 $$W'$$ 改变会导致位置语义错乱。按[式 (6)](#eq-6) 把 $$d_h$$ 拆成三个正交子空间后，内积精确拆成三轴相对位移的独立加和：
+   $$
+   \langle \tilde q(p), \tilde k(p') \rangle = q_t^\top R_{d_t}(\Delta t) k_t + q_h^\top R_{d_h^{\text{rope}}}(\Delta h) k_h + q_w^\top R_{d_w}(\Delta w) k_w
+   $$
+   三轴互不串扰且天然支持变分辨率、变时长。空间高宽对称因此均分 $$d_h^{\text{rope}} = d_w = 2\lfloor d_h / 6 \rfloor = 42$$，剩余维度归给时间轴 $$d_t = 44$$，让时间维多出一对频率（22 对 vs 21 对），在保持高频分辨相邻帧（$$\omega_0 = 1$$）与低频覆盖长程周期（$$2\pi/\omega_{\min} \approx 4.1\times 10^4$$）之间为长视频外推留出更密的频谱刻度。
+
+</details>
 
 ### 6.4 代码：`RoPE3D`
 
@@ -610,12 +681,14 @@ class RoPE3D(nn.Module):
         return torch.stack([x1 * cos - x2 * sin, x1 * sin + x2 * cos], -1).flatten(-2)
 ```
 
-逐行看：
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
 
-- `d_h = d_w = 2*(d_head//6)`，`d_t = d_head - d_h - d_w`：128 时得到 `(44,42,42)`。
-- `inv_*` 是各轴的频率表，形状 `(d_axis/2,)`，用 `double` 存，避免位置较大时 `cos/sin` 精度损失。
-- `angles`：`pos[:, :1] * inv_t` 是 `(N,1)×(22,) → (N,22)`，三段拼起来 `(N, 64)`，正好是 `d_head/2`。第 $$i$$ 个角度对应向量的第 $$(2i, 2i+1)$$ 维，所以前 22 对（前 44 维）由 t 驱动，接着 21 对（42 维）由 h 驱动，最后 21 对由 w 驱动。
-- `forward`：`x[..., 0::2]`、`x[..., 1::2]` 取每对的两个分量，按 $$\begin{pmatrix}\cos&-\sin\\\sin&\cos\end{pmatrix}$$ 旋转后再交错拼回，shape 不变。
+- **`__init__`（第 5–10 行）**：用 `2 * (d_head // 6)` 把空间两轴对齐到偶数（$$d_h = 128$$ 时为 42/42），余数全分给时间轴 `d_t`（44）；按[式 (5)](#eq-5) 为三轴分别预计算逆频率表 `inv_t/h/w`，并以 `float64` 注册为非持久化 buffer，避免长序列坐标放大时三角函数相位精度漂移。
+- **`angles`（第 12–14 行）**：把 `(N, 3)` 坐标拆成三列，分别与 `(d_t/2,)`、`(d_h/2,)`、`(d_w/2,)` 广播相乘后拼成 `(N, d_head/2)` 的角度表；前 22 对只受 $$t$$ 驱动，中间 21 对只受 $$h$$ 驱动，最后 21 对只受 $$w$$ 驱动。
+- **`forward`（第 16–20 行）**：先在 `float64` 下求 `cos`/`sin` 再转回 `x.dtype`；用切片 `x[..., 0::2]` 与 `x[..., 1::2]` 取出相邻维度对，按二维旋转矩阵 `x1 * cos - x2 * sin`、`x1 * sin + x2 * cos` 旋转后 `stack(..., -1).flatten(-2)` 交错还原为 `(B, heads, N, d_head)`，实现[式 (6)](#eq-6) 的块对角正交旋转。
+
+</details>
 
 ### 6.5 代码检查：3D 相对位置不变性
 
@@ -688,28 +761,36 @@ def test_rope3d():
 
 和 [DiT 篇第 5.4 节](/deep-learning/dit/#54-adaln-zero每个-block-从恒等映射开始)相同：条件向量 $$c$$ 经 `SiLU + Linear(D, 6D)` 得到 6 个 `(B,D)` 向量，每个 block 内：
 
+<span id="eq-7"></span>
+
 $$
 \begin{aligned}
 x &\leftarrow x + \gamma_1 \odot \mathrm{Attn}\big(\mathrm{LN}(x)\odot(1+\alpha_1) + \beta_1\big)\\
 x &\leftarrow x + \gamma_2 \odot \mathrm{FFN}\big(\mathrm{LN}(x)\odot(1+\alpha_2) + \beta_2\big)
-\end{aligned}
+\end{aligned} \tag{7}
 $$
 
 其中 $$(\beta_1,\alpha_1,\gamma_1,\beta_2,\alpha_2,\gamma_2)$$ 分别是 shift、scale、gate，这就是 “6 个调制参数”。线性层零初始化（见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-零初始化让新模块从什么都不做开始)），所以训练开始时 $$\gamma=0$$，两条支路都不输出，每个 block 是恒等映射，大深度也能稳定起步。
 
 ### 7.2 QK-Norm：为什么视频 DiT 普遍要加
 
-注意力 logit 是 $$q^\top k/\sqrt{d_h}$$，由 Cauchy–Schwarz 有 $$|q^\top k| \le \|q\|\|k\|$$。如果 $$q,k$$ 的范数在训练中不断增大，logit 就可以很大，softmax（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）趋向 one-hot（注意力熵坍缩），梯度几乎为 0 或出现数值溢出；视频 DiT 序列长（几万 token）、训练用 bf16（见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)），更容易触发。QK-Norm 在做点积之前对每个头的 $$q$$ 和 $$k$$ 做 RMSNorm，范数被可学习的权重 $$w_q,w_k$$ 限制住，logit 的上界由这两组权重而不是由线性层输出的范数决定，训练更稳定 [[7]](#ref-7)。Wan 2.1 和 SD3 都用了 QK 归一化 [[1]](#ref-1)。
+注意力 logit 是 $$q^\top k/\sqrt{d_h}$$，由 Cauchy–Schwarz 有 $$\lvert q^\top k \rvert \le \lVert q \rVert \lVert k \rVert$$。如果 $$q,k$$ 的范数在训练中不断增大，logit 就可以很大，softmax（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）趋向 one-hot（注意力熵坍缩），梯度几乎为 0 或出现数值溢出；视频 DiT 序列长（几万 token）、训练用 bf16（见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)），更容易触发。QK-Norm 在做点积之前对每个头的 $$q$$ 和 $$k$$ 做 RMSNorm，范数被可学习的权重 $$w_q,w_k$$ 限制住，logit 的上界由这两组权重而不是由线性层输出的范数决定，训练更稳定 [[7]](#ref-7)。Wan 2.1 和 SD3 都用了 QK 归一化 [[1]](#ref-1)。
 
 本文对**每个头**做 RMSNorm（维度 `d_head`）；Wan 的实现对整个 `D` 维 q、k 做 RMSNorm，两者作用相同，细节见第 9 节。QK-Norm 必须在 RoPE **之前**：旋转不改变范数，先归一化再旋转与先旋转再归一化等价，写成前者更直观。
 
 ### 7.3 3D 全注意力
 
-所有 $$N = T_g H_g W_g$$ 个 token 一起做注意力，没有时间和空间的拆分，也没有掩码（整段视频一次去噪）。时间、空间的区别只通过 `RoPE3D` 体现。为什么不用“空间注意力 + 时间注意力”交替？因为全注意力能一步直接建立任意两个时空位置之间的联系（运动的大范围对应），CogVideoX 的论文报告 3D 全注意力的运动一致性更好 [[3]](#ref-3)；代价是第 1.2 节算过的 $$N^2$$，所以必须用 FlashAttention 类 kernel，`F.scaled_dot_product_attention` 在 GPU 上会自动选用。
+所有 $$N = T_g H_g W_g$$ 个 token 一起做注意力，没有时间和空间的拆分，也没有掩码（整段视频一次去噪；若要像流式数字人那样逐块自回归生成，则需要把双向掩码换成块级因果掩码与 KV Cache，见[快速视频扩散篇第 6 节](/deep-learning/fast-video-diffusion/#6-因果视频扩散diffusion-forcing-与-causvid)及 [Muse 实时数字人篇第 4.4 节](/deep-learning/muse-realtime-avatar/#44-dit-block)）。时间、空间的区别只通过 `RoPE3D` 体现。为什么不用“空间注意力 + 时间注意力”交替？因为全注意力能一步直接建立任意两个时空位置之间的联系（运动的大范围对应），CogVideoX 的论文报告 3D 全注意力的运动一致性更好 [[3]](#ref-3)；代价是第 1.2 节算过的 $$N^2$$，所以必须用 FlashAttention 类 kernel，`F.scaled_dot_product_attention` 在 GPU 上会自动选用。
 
 ### 7.4 SwiGLU FFN
 
-$$\mathrm{FFN}(x) = W_2\big(\mathrm{SiLU}(W_1 x)\odot W_3 x\big)$$，隐层宽度取 $$\tfrac{8}{3}D$$ 使参数量与普通 $$4D$$ 的 GELU（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)）MLP 相当 [[8]](#ref-8)。
+<span id="eq-8"></span>
+
+$$
+\mathrm{FFN}(x) = W_2\big(\mathrm{SiLU}(W_1 x)\odot W_3 x\big) \tag{8}
+$$
+
+隐层宽度取 $$\tfrac{8}{3}D$$ 使参数量与普通 $$4D$$ 的 GELU（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)）MLP 相当 [[8]](#ref-8)（完整推导见 [Llama 篇第 6 节](/deep-learning/gpt2-to-llama/#6-swiglu)）。
 
 ### 7.5 代码
 
@@ -748,6 +829,16 @@ class VideoDiTBlock(nn.Module):
         h = self.n2(x) * (1 + c2) + s2
         return x + g2 * self.w2(F.silu(self.w1(h)) * self.w3(h))  # SwiGLU
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **`__init__`（第 2–12 行）**：两处 `LayerNorm` 均设 `elementwise_affine=False`，把仿射缩放和平移完全交给 `self.mod`；`self.qn, self.kn` 是作用在每头 `d_head` 维上的 `RMSNorm`；`self.mod[1]` 权重和偏置零初始化，确保训练起点满足 adaLN-Zero（见 [DiT 篇第 5.4 节](/deep-learning/dit/#54-adaln-zero每个-block-从恒等映射开始)）。
+- **adaLN 调制与 `qkv` 拆分（第 15–18 行）**：`self.mod(c).chunk(6, -1)` 产出 6 个 `(B, D)` 调制向量，经 `m[:, None]` 扩成 `(B, 1, D)` 以便沿 token 维 $$N$$ 广播；`qkv` 线性投影经 `reshape(B, N, 3, self.h, self.dh).permute(2, 0, 3, 1, 4)` 解包为 `(B, h, N, dh)` 的 `q, k, v`。
+- **QK-Norm → RoPE3D → 3D 全注意力（第 19–21 行）**：先对 `q, k` 做每头 RMSNorm 限制范数，再施加 `RoPE3D` 注入 $$(t, h, w)$$ 相对位置（`v` 不旋转）；调用 `F.scaled_dot_product_attention` 执行无掩码全注意力（GPU 上自动调度 FlashAttention），输出拼回 `(B, N, D)` 后按[式 (7)](#eq-7) 乘门控 `g1` 加残差。
+- **SwiGLU FFN 支路（第 22–23 行）**：经第二组调制 `(s2, c2)` 后按[式 (8)](#eq-8) 计算 `w2(silu(w1(h)) * w3(h))`，再乘门控 `g2` 加回残差流。
+
+</details>
 
 注意每个调制张量取 `m[:, None]` 变成 `(B,1,D)`，才能与 `x (B,N,D)` 广播；`self.qkv(h).reshape(B,N,3,heads,dh).permute(2,0,3,1,4)` 得到 `(3,B,heads,N,dh)`，解包后 q、k、v 各是 `(B,heads,N,dh)`，正好是 `RoPE3D.forward` 和 SDPA 想要的形状。
 
@@ -803,9 +894,13 @@ class MiniVideoDiT(nn.Module):
 
 沿用全站约定：$$t=0$$ 是数据，$$t=1$$ 是噪声：
 
-$$x_t = (1-t)\,x_0 + t\,\epsilon,\qquad v^\star = \epsilon - x_0,\qquad \mathcal L = \mathbb E\,\big\|v_\theta(x_t,t) - (\epsilon - x_0)\big\|^2$$
+<span id="eq-9"></span>
 
-采样是从 $$t=1$$ 到 $$t=0$$ 积分 $$\mathrm d x/\mathrm d t = v_\theta$$，Euler 一步为 $$x \leftarrow x - v_\theta(x,t)\,\Delta t$$。这里 $$x_0$$ 是 VAE 的 latent `(B,C,T,H,W)`，对视频而言除了时间维变长，训练目标与图像完全相同（见 [Flow Matching 篇](/deep-learning/flow-matching/)）。
+$$
+x_t = (1-t)\,x_0 + t\,\epsilon,\qquad v^\star = \epsilon - x_0,\qquad \mathcal L = \mathbb E\,\big\lVert v_\theta(x_t,t) - (\epsilon - x_0)\big\rVert^2 \tag{9}
+$$
+
+采样是从 $$t=1$$ 到 $$t=0$$ 积分 $$\mathrm d x/\mathrm d t = v_\theta$$，Euler 一步为 $$x \leftarrow x - v_\theta(x,t)\,\Delta t$$。这里 $$x_0$$ 是 VAE 的 latent `(B,C,T,H,W)`，对视频而言除了时间维变长，训练目标与图像完全相同（见 [Flow Matching 篇第 5.1 节](/deep-learning/flow-matching/#51-直线路径)与[第 7.3 节](/deep-learning/flow-matching/#73-采样eulerheun-和-cfg)）。
 
 ```python
 def flow_matching_loss(model, x0):  # t=0 data, t=1 noise: x_t=(1-t)x0+t*eps, target v=eps-x0
@@ -889,7 +984,7 @@ def test_dit():
 | 调制参数 | 每个 block 自己一份 `Linear(D,6D)` | 技术报告里说明时间嵌入投影在各 block 间共享、每个 block 只有各自的可学习偏置，以降低参数量 |
 | 条件 | 只有时间步 | 另有对文本（umT5）的 cross-attention |
 
-此外，Movie Gen 的 TAE 是 $$8\times8\times8$$ 压缩 [[2]](#ref-2)，CogVideoX 的 VAE 同样是 $$4\times8\times8$$ 压缩 [[3]](#ref-3)；压缩得越狠，DiT 上的 token 越少，但重建的细节上限越低，这是视频底座里最重要的权衡之一。
+此外，Movie Gen 的 TAE 是 $$8\times8\times8$$ 压缩 [[2]](#ref-2)，CogVideoX 的 VAE 同样是 $$4\times8\times8$$ 压缩 [[3]](#ref-3)；压缩得越狠，DiT 上的 token 越少，但重建的细节上限越低，这是视频底座里最重要的权衡之一（图像侧压缩倍数的系统对比见 [LDM 篇第 6 节](/deep-learning/latent-diffusion/#6-压缩倍数-f-怎么选)）。
 
 ## 10. 总结
 

@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 21:05:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-08 01:20:00 -0800
 tags: [Transformer, GPT, LLM]
 keywords: >-
   GPT-2, nanoGPT, build-nanogpt, llm.c, decoder-only Transformer, causal self-attention, scaled_dot_product_attention, multi-head attention, MLP, GELU tanh, pre-LN, LayerNorm, residual stream, weight tying, token embedding, position embedding, initialization, residual scaling, AdamW, weight decay groups, cosine learning rate, warmup, gradient clipping, dropout, Tiny Shakespeare, FineWeb-Edu, tiktoken, data loader, gradient accumulation, bf16, checkpoint, BPE, top-p, Hugging Face, Conv1D transpose, PyTorch, backpropagation, manual backward pass, LayerNorm backward, softmax Jacobian, vector-Jacobian product, gradient check, NumPy.
@@ -24,7 +24,7 @@ description: "GPT-2 from scratch in PyTorch: causal self-attention, MLP, pre-LN 
 
 [LLM 基础](/deep-learning/llm-basics/)讲了 LLM 的整体图景：预测下一个 token、BPE 分词、decoder-only Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）、解码策略。本文把其中的模型完整写出来。对象选的是 OpenAI 2019 年的 **GPT-2** [[1]](#ref-1)，原因有三：
 
-1. **它是现代 LLM 的骨架。** Llama、Qwen 等模型和它的主体结构相同，只替换了位置编码（见[Llama 篇第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)）、归一化、激活函数等几个组件。
+1. **它是现代 LLM 的骨架。** Llama、Qwen 等模型和它的主体结构相同，只替换了位置编码（见[Llama 篇第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)）、归一化（见[RMSNorm](/deep-learning/gpt2-to-llama/#4-rmsnorm)）、激活函数（见[SwiGLU](/deep-learning/gpt2-to-llama/#6-swiglu)）等几个组件。
 2. **权重是公开的。** 自己的实现可以加载官方权重，逐个数字地检验对不对。
 3. **有很好的复现资料。** Andrej Karpathy 的 nanoGPT [[3]](#ref-3)、build-nanogpt [[4]](#ref-4) 和 llm.c [[5]](#ref-5) 从零复现了 GPT-2，本文的代码结构和训练配方主要参考它们。
 
@@ -135,9 +135,11 @@ GPT-2 的前向只有四步：查 embedding，过 $$L$$ 个 block，最后一个
 <span id="eq-1"></span>
 
 $$
-x^{(0)} = W_E[x_{1:T}] + W_P[1{:}T],\qquad
-x^{(l)} = \mathrm{Block}_l\big(x^{(l-1)}\big),\qquad
-z = \mathrm{LN}_f\big(x^{(L)}\big)\,W_E^\top
+\begin{aligned}
+x^{(0)} &= W_E[x_{1:T}] + W_P[1{:}T], \\
+x^{(l)} &= \mathrm{Block}_l\big(x^{(l-1)}\big), \qquad l = 1, \dots, L, \\
+z &= \mathrm{LN}_f\big(x^{(L)}\big)\,W_E^\top
+\end{aligned}
 \tag{1}
 $$
 
@@ -239,19 +241,22 @@ print((y3[:, :, :-1] - y1[:, :, :-1]).abs().max())   # 0：前面的输出完全
 
 **注意力在做什么。** 注意力是 block 里唯一让不同位置交换信息的地方。每个位置 $$i$$ 由自己的向量算出三样东西：查询 $$q_i$$（“我在找什么信息”）、键 $$k_j$$（“我这里有什么信息”）和值 $$v_j$$（“如果你选中我，拿走的内容”）。位置 $$i$$ 用 $$q_i$$ 和每个位置的 $$k_j$$ 做内积，得到“相关程度”的分数，经 softmax（见[神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-logits-与-softmax)）变成加起来等于 1 的权重，再按权重把各位置的 $$v_j$$ 加权平均，作为自己的输出。例如读到 “The cat ... it” 里的 “it” 时，模型可以学会让它的查询和 “cat” 的键内积最大，从而把 “cat” 的信息搬过来。
 
-**因果掩码 $$M$$。** 语言模型预测 $$x_{t+1}$$ 时不能偷看后面的 token，所以位置 $$i$$ 只能关注 $$j \le i$$ 的位置。做法是在 softmax 之前给“未来”的分数加上 $$-\infty$$：$$M_{ij} = 0$$（$$j \le i$$），$$M_{ij} = -\infty$$（$$j > i$$）。$$e^{-\infty} = 0$$，这些位置的权重就严格为 0。$$T = 3$$ 时，第 1 行只看位置 1，第 2 行看 1、2，第 3 行看 1、2、3，分数矩阵的上三角被整个遮掉。
+**因果掩码 $$M$$。** 语言模型预测 $$x_{t+1}$$ 时不能偷看后面的 token，所以位置 $$i$$ 只能关注 $$j \le i$$ 的位置（原始 Decoder 掩码实现见[Transformer 篇第 3.8.2 节](/deep-learning/transformer-study/#382-第一个多头注意力带-mask-的自注意力)）。做法是在 softmax 之前给“未来”的分数加上 $$-\infty$$：$$M_{ij} = 0$$（$$j \le i$$），$$M_{ij} = -\infty$$（$$j > i$$）。$$e^{-\infty} = 0$$，这些位置的权重就严格为 0。$$T = 3$$ 时，第 1 行只看位置 1，第 2 行看 1、2，第 3 行看 1、2、3，分数矩阵的上三角被整个遮掉。
 
 **为什么要多个头。** 一个头只算出一组权重，只能表达一种“该关注谁”的模式。把宽度 $$d$$ 拆成 $$h$$ 个宽 $$d_h = d/h$$ 的头，每个头有自己的 Q、K、V，可以同时关注不同的东西：有的头看前一个 token，有的头找句子的主语，有的头对齐括号。拆分后总计算量和一个宽 $$d$$ 的头相同。
 
 **为什么除以 $$\sqrt{d_h}$$。** 两个 $$d_h$$ 维随机向量的内积，方差随 $$d_h$$ 线性增长。分数太大，softmax 会接近 one-hot，梯度几乎为零。除以 $$\sqrt{d_h}$$ 把分数的方差拉回 1 左右（推导见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）。
 
-**实现。** 注意力层先用**一个**线性层 `c_attn` 同时算出 Q、K、V（$$d \to 3d$$），再分成 $$h$$ 个头，每个头在维度 $$d_h$$ 上独立做带因果掩码的缩放点积注意力，最后拼接并用 `c_proj` 投影回 $$d$$：
+**实现。** 注意力层先用**一个**线性层 `c_attn` 同时算出 Q、K、V（$$d \to 3d$$），再分成 $$h$$ 个头，每个头在维度 $$d_h$$ 上独立做带因果掩码的缩放点积注意力，最后拼接并用 `c_proj` 投影回 $$d$$（其反向传播推导见[GPT-2 手写反向传播第 7 节](/deep-learning/gpt2-backprop/#7-因果自注意力)）：
 
 <span id="eq-2"></span>
 
 $$
-\mathrm{head}_i = \mathrm{softmax}\!\left(\frac{Q_i K_i^\top}{\sqrt{d_h}} + M\right)V_i,\qquad
-\mathrm{Attn}(x) = \big[\mathrm{head}_1; \dots; \mathrm{head}_h\big]\,W_O
+\begin{aligned}
+\mathrm{head}_i &= \mathrm{softmax}\!\left(\frac{Q_i K_i^\top}{\sqrt{d_h}} + M\right)V_i, \qquad
+M_{ij} = \begin{cases} 0, & j \le i, \\ -\infty, & j > i, \end{cases} \\
+\mathrm{Attn}(x) &= \big[\mathrm{head}_1; \dots; \mathrm{head}_h\big]\,W_O
+\end{aligned}
 \tag{2}
 $$
 
@@ -280,6 +285,17 @@ class CausalSelfAttention(nn.Module):
         return self.resid_drop(self.c_proj(y))
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 4–6 行**：`c_attn` 用一次 $$d \to 3d$$ 的矩阵乘法把 $$W_Q, W_K, W_V$$ 合并计算（比三个独立线性层少两次 kernel 启动，也与官方 checkpoint 参数名一致）；`c_proj` 对应 [式 (2)](#eq-2) 的输出投影 $$W_O$$，挂上自定义属性 `RESIDUAL_SCALE = True` 供第 7 节的 `_init_weights` 识别并做 $$1/\sqrt{2L}$$ 缩放。
+- **第 12–13 行**：输入 `x` 形状为 `[B, T, C]`（此处 $$C = d$$）。`self.c_attn(x)` 得到 `[B, T, 3C]`，沿最后一维 `split(self.n_embd, dim=2)` 均分成三个 `[B, T, C]` 张量 `q`、`k`、`v`。
+- **第 15–17 行**：先 `view(B, T, n_head, C // n_head)` 将宽度 $$C$$ 拆为 $$h$$ 个宽度 $$d_h$$ 的头，再 `transpose(1, 2)` 交换序列维与头维，得到 `[B, h, T, d_h]`，使后面的批矩阵乘法把 `B` 和 `h` 一并当作批量维并行处理。
+- **第 19–20 行**：调用 PyTorch 内置的 `F.scaled_dot_product_attention`，内部自动完成除以 $$\sqrt{d_h}$$、加上因果掩码 $$M$$、softmax 和乘以 `v`，在支持的 GPU 上会透明切换到 FlashAttention（见[高效推理篇第 4 节](/deep-learning/efficient-inference/#4-flashattention)）；注意按 `self.training` 手动控制注意力权重上的 `dropout_p`。
+- **第 21–22 行**：`transpose(1, 2)` 把头维换回倒数第二维，`contiguous()` 整理内存布局后 `view(B, T, C)` 拼接所有头，最后经输出投影 `c_proj` 和残差 dropout `resid_drop` 返回，准备加回残差流。
+
+</details>
+
 > **易错点**
 >
 > 1. **分头是 `view` 再 `transpose`，顺序不能反。** `c_attn` 的输出里，同一个头的 64 个维度是连续的，所以先 `view(B, T, h, C/h)` 切出头，再把头的维度换到前面。直接 `view(B, h, T, C/h)` 形状对，但每个“头”拿到的是错乱的数据。
@@ -293,11 +309,13 @@ class CausalSelfAttention(nn.Module):
 
 **MLP 的作用。** 注意力负责在位置之间搬运信息，但它本质上是对各位置 $$v_j$$ 的加权平均，对每个位置向量本身只做线性变换。MLP 对每个位置**独立地**做一次非线性变换（同一组参数用于所有位置），给模型提供“加工”信息的能力。一般认为模型记住的大量事实性知识，主要存在 MLP 的参数里：GPT-2 small 每个 block 的参数里，MLP 占三分之二（$$8d^2$$ 对注意力的 $$4d^2$$）。中间宽度取 $$4d$$ 是原始 Transformer 沿用下来的经验值，先升维再降维，让非线性在更宽的空间里起作用。
 
-**结构。** 两层全连接，中间宽 $$4d$$，激活函数是 GELU（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)）。GPT-2 当年用的是 GELU 的 tanh 近似，要加载官方权重就得用同一个：
+**结构。** 两层全连接，中间宽 $$4d$$，激活函数是 GELU（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-常用激活函数)，导数推导见[GPT-2 手写反向传播第 5 节](/deep-learning/gpt2-backprop/#5-gelu)）。GPT-2 当年用的是 GELU 的 tanh 近似，要加载官方权重就得用同一个：
 
 $$
-\mathrm{MLP}(x) = \mathrm{GELU}(x W_1 + b_1)\,W_2 + b_2,\qquad
-\mathrm{GELU}(u) \approx \tfrac{1}{2}u\Big(1 + \tanh\!\big(\sqrt{2/\pi}\,(u + 0.044715\,u^3)\big)\Big)
+\begin{aligned}
+\mathrm{MLP}(x) &= \mathrm{GELU}(x W_1 + b_1)\,W_2 + b_2, \\
+\mathrm{GELU}(u) &\approx \tfrac{1}{2}u\Big(1 + \tanh\!\big(\sqrt{2/\pi}\,(u + 0.044715\,u^3)\big)\Big)
+\end{aligned}
 $$
 
 ```python
@@ -319,8 +337,10 @@ class MLP(nn.Module):
 <span id="eq-3"></span>
 
 $$
-x \leftarrow x + \mathrm{Attn}\big(\mathrm{LN}_1(x)\big),\qquad
-x \leftarrow x + \mathrm{MLP}\big(\mathrm{LN}_2(x)\big)
+\begin{aligned}
+u^{(l)} &= x^{(l-1)} + \mathrm{Attn}\!\big(\mathrm{LN}_1(x^{(l-1)})\big), \\
+x^{(l)} &= u^{(l)} + \mathrm{MLP}\!\big(\mathrm{LN}_2(u^{(l)})\big)
+\end{aligned}
 \tag{3}
 $$
 
@@ -339,7 +359,7 @@ class Block(nn.Module):
         return x
 ```
 
-**残差流的视角。** 可以把残差流 $$x$$ 看成一条从输入贯穿到输出的“总线”：每个注意力层和 MLP 层读取总线（经过 LayerNorm），算出一个增量再加回去。注意力负责在**位置之间**搬运信息（这是唯一让不同 token 交流的地方），MLP 在**每个位置内部**做变换。梯度沿着总线上的加法直接传回第一层，这是深层 pre-LN Transformer 容易训练的原因。
+**残差流的视角。** 可以把残差流 $$x$$ 看成一条从输入贯穿到输出的“总线”：每个注意力层和 MLP 层读取总线（经过 LayerNorm，见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)与[GPT-2 手写反向传播第 6 节](/deep-learning/gpt2-backprop/#6-layernorm)），算出一个增量再加回去。注意力负责在**位置之间**搬运信息（这是唯一让不同 token 交流的地方），MLP 在**每个位置内部**做变换。梯度沿着总线上的加法直接传回第一层（梯度分叉与汇合推导见[GPT-2 手写反向传播第 8 节](/deep-learning/gpt2-backprop/#8-残差和-embedding梯度的分叉与汇合)），这是深层 pre-LN Transformer 容易训练的原因。
 
 ## 6. GPT 主体
 
@@ -347,9 +367,34 @@ class Block(nn.Module):
 
 **Embedding 是查表。** `nn.Embedding(V, d)` 就是一个 $$V \times d$$ 的矩阵，输入 token id $$j$$，输出第 $$j$$ 行（见[神经网络基础第 13.1 节](/deep-learning/nn-basics/#131-embedding)）。它等价于“one-hot 向量乘以矩阵”，但不需要真的构造 $$V$$ 维的 one-hot。这个矩阵是可训练的参数：训练之后，用法相近的 token 会得到相近的行向量。
 
-**位置 embedding。** 注意力对输入的顺序不敏感：把序列打乱，每个位置得到的加权平均不变（只是跟着换位置）。所以必须把“第几个位置”的信息加进去。原始 Transformer 用固定的正余弦函数；GPT-2 更简单，为 1024 个位置各学一个向量 `wpe`，和 token embedding 相加。代价是长度不能超过 1024，也不能外推到更长的序列；后来的 Llama 改用 RoPE 解决这个问题（[从 GPT-2 到 Llama 第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)）。
+**位置 embedding。** 注意力对输入的顺序不敏感：把序列打乱，每个位置得到的加权平均不变（只是跟着换位置）。所以必须把“第几个位置”的信息加进去。原始 Transformer 用固定的正余弦函数（见[Transformer 篇第 3.2.2 节](/deep-learning/transformer-study/#322-位置编码)）；GPT-2 更简单，为 1024 个位置各学一个向量 `wpe`，和 token embedding 相加。代价是长度不能超过 1024，也不能外推到更长的序列；后来的 Llama 改用 RoPE 解决这个问题（[从 GPT-2 到 Llama 第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)）。
 
-**为什么输入和输出可以共享一个矩阵。** 输入时，embedding 把 token 映射成向量；输出时，LM head 给每个 token 打分，分数是隐藏向量和该 token 那一行的内积。两者需要的都是“token 的语义向量”：意思相近的 token，输入时应该得到相近的向量，输出时也应该在相似的上下文里得到相近的分数。共享之后参数少了 3860 万，而且低频 token 的输入向量也能从输出端得到梯度。
+**为什么输入和输出可以共享一个矩阵。** 输入时，embedding 把 token 映射成向量；输出时，LM head 给每个 token 打分，分数是隐藏向量和该 token 那一行的内积。两者需要的都是“token 的语义向量”：意思相近的 token，输入时应该得到相近的向量，输出时也应该在相似的上下文里得到相近的分数。共享之后参数少了 3860 万，而且低频 token 的输入向量也能从输出端得到梯度。最终 LayerNorm 后的输出 $$\tilde{x}$$ 经共享矩阵 $$W_E^\top$$ 得到 logits，再与错位一位的目标 $$y_{1:T}$$ 计算平均交叉熵损失（反向传播推导见[GPT-2 手写反向传播第 4 节](/deep-learning/gpt2-backprop/#4-softmax--交叉熵)）：
+
+<span id="eq-4"></span>
+
+$$
+\begin{aligned}
+\tilde{x} &= \mathrm{LN}_f\big(x^{(L)}\big), \qquad z_t = \tilde{x}_t\,W_E^\top \in \mathbb{R}^V, \\
+\mathcal{L} &= -\frac{1}{T}\sum_{t=1}^{T}\log\frac{\exp(z_{t, y_t})}{\sum_{v=1}^{V}\exp(z_{t, v})}
+\end{aligned}
+\tag{4}
+$$
+
+<details class="callout" markdown="1">
+<summary markdown="span">深入一问：Weight Tying 共享 token embedding 与 LM head 权重，为什么既能省下 31% 参数，又能在表示空间上保持对称？</summary>
+
+1. **参数节省的精确账本**：token embedding 矩阵 $$W_E \in \mathbb{R}^{V \times d}$$ 在 GPT-2 small（$$V = 50257, d = 768$$）中共有 $$50257 \times 768 = 38{,}597{,}376$$ 个参数。若输入与输出各存一份，总参数量将从 $$124.4\text{M}$$ 暴涨至 $$163.0\text{M}$$；共享后直接省掉 3860 万参数，占总参数量的 **31%**，同时省去一份 FP32 权重、梯度和 AdamW 两阶矩（共 $$38.6\text{M} \times 16 \approx 618\text{ MB}$$ 显存）。
+2. **输入—输出表示空间的几何对称性**：输入端查表等价于用 one-hot 向量左乘 $$W_E$$，即 $$e_{x_t}^\top W_E = W_E[x_t]$$；输出端 [式 (4)](#eq-4) 对候选 token $$v$$ 的打分是内积 $$z_{t, v} = \tilde{x}_t^\top W_E[v]$$。共享 $$W_E$$ 强迫模型把“token 的输入表示”和“预测该 token 时上下文应指向的目标方向”落在**同一个 $$\mathbb{R}^d$$ 语义空间**内——两个可互换的近义词（如 `big` 与 `large`）既会在相似上下文中获得相近的输出内积，也会在作为输入时送入相近的向量。
+3. **梯度汇合与低频词受益**：由于同一个张量在计算图头尾各出现一次，反向传播时两条路径的梯度直接相加（见[GPT-2 手写反向传播第 8 节](/deep-learning/gpt2-backprop/#8-残差和-embedding梯度的分叉与汇合)）：
+
+   $$
+   \frac{\partial \mathcal{L}}{\partial W_E} = \left.\frac{\partial \mathcal{L}}{\partial W_E}\right\rvert_{\text{in}} + \left.\frac{\partial \mathcal{L}}{\partial W_E}\right\rvert_{\text{out}}.
+   $$
+
+   一个低频词 $$v$$ 即使在当前 batch 中**从未作为输入出现**（输入端梯度为 0），它仍然出现在每个位置 $$t$$ 的 softmax 分母 $$\sum_{u=1}^{V}\exp(z_{t,u})$$ 中，每一步都会从输出端收到“把它的行向量推离当前上下文 $$\tilde{x}_t$$”的负样本梯度，从而更快在表示空间里找到合适位置。
+
+</details>
 
 ```python
 @dataclass
@@ -391,6 +436,17 @@ class GPT(nn.Module):
         return logits, loss
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 1–9 行**：`GPTConfig` 用 `dataclass` 集中管理超参数，默认值正是 GPT-2 small（124M）；调整 `n_layer`、`n_head`、`n_embd` 即可切换 medium / large / XL 或第 12 节的小配置。
+- **第 14–21 行**：用 `nn.ModuleDict` 按 `transformer.{wte, wpe, drop, h, ln_f}` 组织子模块，键名与 Hugging Face 的 `GPT2LMHeadModel` 完全一致，为第 11 节按名字加载官方权重铺路。
+- **第 22–24 行**：`lm_head` 设 `bias=False` 以匹配 [式 (4)](#eq-4) 的无偏置投影 $$z_t = \tilde{x}_t W_E^\top$$；紧接着把 `wte.weight` 直接指向 `lm_head.weight`，使二者共享同一个 `nn.Parameter` 对象（反向传播时梯度自动累加到同一份内存）；最后 `self.apply(self._init_weights)` 递归初始化所有子模块（见第 7 节，因两者共享同一张量，初始化一次即可）。
+- **第 27–33 行**：校验序列长度 $$T \le T_{\max}$$ 后，在 `idx.device` 上生成位置索引 `0..T-1`，查表得到 `wte(idx)`（`[B, T, d]`）与 `wpe(pos)`（`[T, d]`，按广播规则沿 batch 维对齐）相加并做 dropout，依次穿过 `L` 个 pre-LN `Block`（[式 (3)](#eq-3)）。
+- **第 34–38 行**：经最终 LayerNorm `ln_f` 与 `lm_head` 得到 `[B, T, V]` 的 `logits`；仅当传入 `targets`（训练或评估）时，把 `[B, T, V]` 展平为 `[B*T, V]`、把 `targets` 展平为 `[B*T]` 计算 [式 (4)](#eq-4) 的平均交叉熵（用 `reshape` 而非 `view` 以兼容非连续切片）。
+
+</details>
+
 ### 6.2 参数量
 
 实例化 `GPT(GPTConfig())` 并数参数：
@@ -412,9 +468,55 @@ print(f"{n:,}")                                   # 124,439,808
 
 ### 7.1 std 0.02 和残差缩放
 
-GPT-2 的初始化规则：所有线性层和 embedding 的权重用 $$\mathcal{N}(0, 0.02^2)$$，偏置为 0；**写回残差流的两个投影层**（注意力和 MLP 里的 `c_proj`）的标准差再乘以 $$1/\sqrt{2L}$$。
+GPT-2 的初始化规则：所有线性层和 embedding 的权重用 $$\mathcal{N}(0, 0.02^2)$$，偏置为 0；**写回残差流的两个投影层**（注意力和 MLP 里的 `c_proj`）的标准差再乘以 $$1/\sqrt{2L}$$：
+
+<span id="eq-5"></span>
+
+$$
+\begin{aligned}
+W_{\text{base}} &\sim \mathcal{N}(0,\, 0.02^2), \qquad b = 0, \\
+W_{\text{proj}} &\sim \mathcal{N}\!\left(0,\, \left(\frac{0.02}{\sqrt{2L}}\right)^2\right)
+\end{aligned}
+\tag{5}
+$$
 
 **为什么要缩放。** 残差流是逐层累加的：$$x^{(L)} = x^{(0)} + \sum_{k=1}^{2L} f_k$$，每个 block 贡献两项。如果各项独立、方差都是 $$\sigma^2$$，累加后的方差是 $$2L\sigma^2$$，随层数线性增长。把每一项的标准差缩小 $$\sqrt{2L}$$ 倍，总方差就保持在 $$\sigma^2$$ 量级，和层数无关。
+
+<details class="callout" markdown="1">
+<summary markdown="span">推导：为什么残差投影层按 $$1/\sqrt{2L}$$ 缩放初始化，可以防止深层残差流方差随层数线性爆炸？</summary>
+
+把 [式 (3)](#eq-3) 沿 $$L$$ 个 block 展开，残差流在顶层的状态是初始嵌入与 $$2L$$ 个子层输出（$$L$$ 个注意力 + $$L$$ 个 MLP）之和：
+
+$$
+x^{(L)} = x^{(0)} + \sum_{k=1}^{2L} f_k, \qquad f_k = h_k\,W_{\text{proj}, k}.
+$$
+
+在初始化时刻，各层权重零均值且相互独立，子层输出 $$f_k$$ 近似零均值且彼此不相关。对任意一个坐标分量取方差（方差传播原理见[神经网络基础第 6.1 节](/deep-learning/nn-basics/#61-为什么方差很重要)）：
+
+$$
+\begin{aligned}
+\mathrm{Var}\!\big(x^{(L)}\big)
+&= \mathrm{Var}\!\big(x^{(0)}\big) + \sum_{k=1}^{2L} \mathrm{Var}(f_k) \\
+&= \mathrm{Var}\!\big(x^{(0)}\big) + \sum_{k=1}^{2L} d_{\text{in}, k}\,\mathrm{Var}(h_k)\,\mathrm{Var}\!\big(W_{\text{proj}, k}\big).
+\end{aligned}
+$$
+
+- **不缩放的情况**：若每个 `c_proj` 都按常数标准差 $$\sigma_0 = 0.02$$ 初始化，则每项贡献相近的方差 $$\mathrm{Var}(f_k) \approx \sigma^2$$，于是
+
+  $$
+  \mathrm{Var}\!\big(x^{(L)}\big) \approx \mathrm{Var}\!\big(x^{(0)}\big) + 2L\,\sigma^2.
+  $$
+
+  残差流的方差随深度 $$L$$ **线性增长**（标准差按 $$\sqrt{2L}$$ 增长）。以 GPT-2 XL（$$L = 48, 2L = 96$$）为例，顶层残差流的方差会被放大近两个数量级，导致深层残差分支在训练初期主导整条总线、浅层与深层的有效步长严重失衡。
+- **按 [式 (5)](#eq-5) 缩放 $$1/\sqrt{2L}$$ 之后**：令 $$\mathrm{Var}(W_{\text{proj}, k}) = \frac{\sigma_0^2}{2L}$$，则每项子层输出的方差缩小为原来的 $$\frac{1}{2L}$$，累加后深度因子恰好消掉：
+
+  $$
+  \mathrm{Var}\!\big(x^{(L)}\big) \approx \mathrm{Var}\!\big(x^{(0)}\big) + 2L \cdot \frac{\sigma^2}{2L} = \mathrm{Var}\!\big(x^{(0)}\big) + \sigma^2 = O(1).
+  $$
+
+  无论模型是 12 层还是 48 层，初始化时残差流的尺度都保持在常数 $$O(1)$$ 量级，训练一开始就能稳定启动。
+
+</details>
 
 ```python
 def _init_weights(self, m):
@@ -433,7 +535,7 @@ def _init_weights(self, m):
 
 ### 7.2 检查初始损失
 
-初始化后，模型对下一个 token 的预测应接近均匀分布，损失接近 $$\ln V$$：
+初始化后，模型对下一个 token 的预测应接近均匀分布，损失接近 $$\ln V$$（训练前初始损失诊断见[神经网络基础第 6.3 节](/deep-learning/nn-basics/#63-训练前的初始损失检查与训练中诊断)）：
 
 ```python
 idx = torch.randint(0, 50257, (4, 65))
@@ -618,6 +720,18 @@ GPT-2 论文没有给出完整的训练细节，常用的配方来自 GPT-3 论�
 | 梯度裁剪 | 全局范数 1.0 | 相同 |
 | dropout | 0（数据足够多） | 0.2（数据只有 41 万 token） |
 
+线性预热加余弦衰减的学习率调度公式为：
+
+<span id="eq-6"></span>
+
+$$
+\eta(t) = \begin{cases}
+\eta_{\max}\cdot\dfrac{t+1}{T_{\text{warmup}}}, & t < T_{\text{warmup}}, \\[6pt]
+\eta_{\min} + \dfrac{1}{2}(\eta_{\max} - \eta_{\min})\!\left(1 + \cos\!\left(\pi\cdot\dfrac{t - T_{\text{warmup}}}{T_{\text{total}} - T_{\text{warmup}}}\right)\right), & T_{\text{warmup}} \le t < T_{\text{total}}
+\end{cases}
+\tag{6}
+$$
+
 ```python
 def configure_optimizers(self, weight_decay, lr, betas=(0.9, 0.95)):
     params = [p for p in self.parameters() if p.requires_grad]
@@ -689,11 +803,11 @@ for step in range(start, max_steps + 1):
 
 逐项说明：
 
-**梯度累积。** 124M 的配方要求一步约 50 万个 token（$$2^{19} = 524{,}288$$），一张显卡一次放不下 $$512 \times 1024$$ 的 batch。做法是一次只算 $$B \times T$$ 个 token，连续算 `grad_accum` 次，梯度在 `.grad` 里累加，最后更新一次。因为 `F.cross_entropy` 对 batch 取平均，每次的损失要先除以 `grad_accum`，累加的结果才等于大 batch 的平均梯度。`train_checks.py` 在一个小 GPT 上验证了这一点：8 条序列一次算的梯度，和 4 个 2 条序列的小 batch 各除以 4 再累加的梯度，最大差 $$8 \times 10^{-9}$$（浮点误差）；忘了除以 4，梯度的范数正好是 4.000 倍。
+**梯度累积**（原理见[大规模训练篇第 3.3 节](/deep-learning/large-scale-training/#33-梯度累积)）。124M 的配方要求一步约 50 万个 token（$$2^{19} = 524{,}288$$），一张显卡一次放不下 $$512 \times 1024$$ 的 batch。做法是一次只算 $$B \times T$$ 个 token，连续算 `grad_accum` 次，梯度在 `.grad` 里累加，最后更新一次。因为 `F.cross_entropy` 对 batch 取平均，每次的损失要先除以 `grad_accum`，累加的结果才等于大 batch 的平均梯度。`train_checks.py` 在一个小 GPT 上验证了这一点：8 条序列一次算的梯度，和 4 个 2 条序列的小 batch 各除以 4 再累加的梯度，最大差 $$8 \times 10^{-9}$$（浮点误差）；忘了除以 4，梯度的范数正好是 4.000 倍。
 
 **混合精度。** `torch.autocast(dtype=torch.bfloat16)` 让矩阵乘法用 bf16 计算，参数、梯度和优化器状态仍然是 fp32。bf16 的指数位和 fp32 一样多，数值范围相同，小梯度不会像 fp16 那样下溢成零，所以不需要 fp16 训练时的 `GradScaler`。它只改变计算精度：在同一个小 GPT 上，fp32 的损失是 6.9517，bf16 autocast 是 6.9516。RTX 30 系列以后的显卡都支持 bf16。
 
-**评估。** 每隔 `eval_every` 步，在**固定的**一批验证 token 上算平均损失（每次都 `reset()` 到验证集开头），这样不同步数的验证损失可以直接比较。评估前 `model.eval()` 关掉 dropout，评估后 `model.train()` 打开。
+**评估。** 每隔 `eval_every` 步，在**固定的**一批验证 token 上算平均损失（每次都 `reset()` 到验证集开头），这样不同步数的验证损失可以直接比较。评估前 `model.eval()` 关掉 dropout，评估后 `model.train()` 打开（见[神经网络基础第 8.5 节](/deep-learning/nn-basics/#85-train--eval-模式)）。
 
 **生成。** 每隔 `sample_every` 步用固定的提示和随机种子生成一段文本。损失的数字很抽象，样本能直接看出模型学到了哪一步。比如 Tiny Shakespeare 上第 300 步的样本已经有“角色名、冒号、换行”的格式，但大多数词还拼不对。
 
@@ -775,7 +889,19 @@ def generate(self, idx, max_new_tokens, temperature=1.0, top_k=None, top_p=None)
     return idx
 ```
 
-各个解码策略的含义见 [LLM 基础第 6 节](/deep-learning/llm-basics/#6-生成解码策略)。这个实现每步都把整段前文重新算一遍，生成 $$n$$ 个 token 的计算量是 $$O(n^2)$$ 次 token 前向；实际系统用 KV Cache 把前文的 K、V 存起来，每步只算新 token，实现见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)。
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 1–3 行**：`@torch.no_grad()` 关闭梯度跟踪以省显存并加速推理；循环 `max_new_tokens` 步，每步自回归地追加 1 个新 token。
+- **第 4 行**：`idx[:, -self.cfg.block_size:]` 在上下文超过 $$T_{\max}$$（1024）时截断最早的 token，防止位置编码 `wpe` 越界；前向返回 `[B, T, V]` 的 `logits`（未传 `targets` 故损失为 `None`）。
+- **第 5 行**：只取最后一个位置 `logits[:, -1, :]`（形状 `[B, V]`），再除以 `temperature` 调节分布尖锐度（温度越低越接近贪心，越高越随机）。
+- **第 6–8 行**：若启用 `top_k`，用 `torch.topk` 找出第 $$k$$ 大的分数 `kth`（保留末尾维度便于广播），把所有低于 `kth` 的位置设为 $$-\infty$$，经下一行 `softmax` 后概率严格为 0。
+- **第 9–14 行**：若启用 `top_p`（核采样），先将概率降序排列得到排序值 `sp` 与原索引 `si`；`sp.cumsum(-1) - sp > top_p` 巧妙地**保留**使累积概率首次跨过 `top_p` 的那个边界 token，仅将它之后的长尾清零；再用 `scatter` 按原索引写回，并除以剩余概率之和重新归一化。
+- **第 15–16 行**：按最终分布 `probs` 用 `torch.multinomial(probs, 1)` 采样出 `[B, 1]` 的下一个 token id，沿序列维 `dim=1` 拼回 `idx`，进入下一步。
+
+</details>
+
+各个解码策略的含义见 [LLM 基础第 6 节](/deep-learning/llm-basics/#6-生成解码策略)。这个实现每步都把整段前文重新算一遍，生成 $$n$$ 个 token 的计算量是 $$O(n^2)$$ 次 token 前向；实际系统用 KV Cache 把前文的 K、V 存起来，每步只算新 token，实现见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)，系统级显存与吞吐分析见[高效推理篇第 3 节](/deep-learning/efficient-inference/#3-kv-cache)。
 
 ## 11. 加载官方权重
 
@@ -943,7 +1069,7 @@ python train_gpt2.py --data ../data/fineweb_gpt2 --preset gpt2-124m --B 8 --comp
 
 几点估算：
 
-1. **显存。** 参数、梯度和 AdamW 的两个矩都是 fp32，共 $$124\text{M} \times 16$$ 字节 ≈ 2 GB。激活值随 $$B$$ 线性增长。粗略估算：12 个 block 的激活在 $$B = 16$$ 时约 5 GB；logits 有 $$B \times T \times V = 16 \times 1024 \times 50304 \approx 8.2\times10^8$$ 个数，bf16 的 logits 本身按 2 字节算约 1.6 GB，计算交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）时转成 fp32 的副本按 4 字节算约 3.3 GB，反向时同样大小的 fp32 梯度又是约 3.3 GB，这几项共约 8 GB，合计约 13 GB，超过 3080 的显存。$$B = 8$$ 时约 7 GB，加上 2 GB 的状态，刚好放得下。放不下就用 `--B 4`，梯度累积的步数会自动加倍（$$B = 8$$ 时是 64，$$B = 4$$ 时是 128），每步的有效 batch 和训练结果都不变，只是更慢。
+1. **显存**（完整显存账本见[大规模训练篇第 3.1 节](/deep-learning/large-scale-training/#31-显存账本)）。参数、梯度和 AdamW 的两个矩都是 fp32，共 $$124\text{M} \times 16$$ 字节 ≈ 2 GB。激活值随 $$B$$ 线性增长。粗略估算：12 个 block 的激活在 $$B = 16$$ 时约 5 GB；logits 有 $$B \times T \times V = 16 \times 1024 \times 50304 \approx 8.2\times10^8$$ 个数，bf16 的 logits 本身按 2 字节算约 1.6 GB，计算交叉熵（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-交叉熵与-one-hot)）时转成 fp32 的副本按 4 字节算约 3.3 GB，反向时同样大小的 fp32 梯度又是约 3.3 GB，这几项共约 8 GB，合计约 13 GB，超过 3080 的显存。$$B = 8$$ 时约 7 GB，加上 2 GB 的状态，刚好放得下。放不下就用 `--B 4`，梯度累积的步数会自动加倍（$$B = 8$$ 时是 64，$$B = 4$$ 时是 128），每步的有效 batch 和训练结果都不变，只是更慢。
 2. **磁盘。** token 文件 100 亿 × 2 字节 = 20 GB，另外 Hugging Face 的下载缓存还要占几十 GB，分词完可以删掉。
 3. **时间。** 3080 的 bf16 算力约为 A100 的五分之一，按 8 张 A100 约 1.5 小时推算，一张 3080 跑完 100 亿 token 要两到三天。只跑十分之一（`--max_steps 1900`），几个小时就能得到一个能写出通顺英文的小模型。
 
@@ -957,10 +1083,10 @@ python train_gpt2.py --data ../data/fineweb_gpt2 --preset gpt2-124m --B 8 --comp
 | 注意力 | 一个 `c_attn` 算 Q、K、V；`view` 再 `transpose` 分头；`is_causal=True` | [式 (2)](#eq-2)；缩放 $$\sqrt{d_h}$$ |
 | MLP | $$d \to 4d \to d$$，GELU 的 tanh 近似 | |
 | Block | pre-LN，两条残差 | [式 (3)](#eq-3) |
-| 输出 | 最终 LayerNorm；`lm_head` 和 `wte` 共享权重 | 参数量 124,439,808 |
-| 初始化 | std 0.02；`c_proj` 再乘 $$1/\sqrt{2L}$$ | 初始损失约 $$\ln V = 10.8$$ |
+| 输出 | 最终 LayerNorm；`lm_head` 和 `wte` 共享权重 | [式 (4)](#eq-4)；参数量 124,439,808 |
+| 初始化 | std 0.02；`c_proj` 再乘 $$1/\sqrt{2L}$$ | [式 (5)](#eq-5)；初始损失约 $$\ln V = 10.8$$ |
 | 数据 | 文档前加 `<\|endoftext\|>`，拼成一条 token 流；uint16 分片；验证集不重叠；取 $$BT+1$$ 个 token 错开一位 | 100 亿 token = 20 GB |
-| 训练 | AdamW（0.9, 0.95），只衰减矩阵；预热 + 余弦；梯度裁剪 1.0 | $$C \approx 6ND$$ |
+| 训练 | AdamW（0.9, 0.95），只衰减矩阵；预热 + 余弦；梯度裁剪 1.0 | [式 (6)](#eq-6)；$$C \approx 6ND$$ |
 | 训练脚本 | 梯度累积（损失除以步数）、bf16 autocast、固定验证集评估、定期生成、checkpoint 存优化器和数据位置 | 每步 $$2^{19}$$ token |
 | 生成 | 截断到 $$T_{\max}$$，温度、top-k、top-p | |
 | 官方权重 | 四类 Conv1D 矩阵要转置；跳过掩码缓冲区 | |

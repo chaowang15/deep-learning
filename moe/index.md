@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 17:38:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-08 01:20:00 -0800
 tags: [MoE, Transformer, LLM]
 keywords: >-
   mixture of experts, MoE, sparse MoE, sparsely-gated MoE, conditional computation, router, gating network, top-k routing, top-1, top-2, Switch Transformer, GShard, ST-MoE, Mixtral 8x7B, DeepSeekMoE, DeepSeek-V3, fine-grained experts, shared experts, load balancing, auxiliary loss, router collapse, capacity factor, token dropping, router z-loss, auxiliary-loss-free load balancing, expert bias, total parameters, active parameters, expert parallelism, all-to-all, SwiGLU, Llama, Tiny Shakespeare, PyTorch.
@@ -159,11 +159,11 @@ MoE 并不是新想法。1991 年 Jacobs、Jordan、Nowlan、Hinton 提出“混
 | $$f_i$$ | 专家 $$i$$ 实际分到的分配比例 | `frac` | $$[E]$$ |
 | $$P_i$$ | 路由给专家 $$i$$ 的平均概率 | `P` | $$[E]$$ |
 | $$\alpha$$ | 辅助损失（[式 (3)](#eq-3)）的权重 | `aux_alpha` | 0.01 |
-| $$c_z$$ | router z-loss 的系数（ST-MoE 的记号） | `z_beta` | 本文实验为 0 |
-| $$b_i$$ | 无辅助损失均衡用的偏置 | `bias` | $$[E]$$ |
+| $$c_z$$ | router z-loss（[式 (5)](#eq-5)）的系数（ST-MoE 的记号） | `z_beta` | 本文实验为 0 |
+| $$b_i$$ | 无辅助损失均衡用的偏置（[式 (6)](#eq-6)–[(7)](#eq-7)） | `bias` | $$[E]$$ |
 | $$\gamma$$ | 偏置的更新步长 | `bias_gamma` / `self.gamma` | 0.001 |
 | $$c_i$$ | 专家 $$i$$ 这一步分到的分配数 | `counts` | $$[E]$$ |
-| $$C$$ | 每个专家的容量（最多处理多少个分配） | `cap` | |
+| $$C$$ | 每个专家的容量（[式 (4)](#eq-4)，最多处理多少个分配） | `cap` | |
 | $$K_s$$ | 共享专家的个数 | `n_shared` | |
 
 “分配”（assignment）指一个 (token, 专家) 对。每个 token 有 $$k$$ 个分配，一个 batch 共 $$Nk$$ 个。
@@ -174,7 +174,7 @@ MoE 层是对 FFN 的直接替换：输入、输出都是 $$[N, d]$$，放在注
 
 ### 3.1 专家
 
-每个专家就是一个普通的 FFN。Mixtral 的专家和 Llama 的 SwiGLU 完全相同：
+每个专家就是一个普通的[逐位置前馈网络](/deep-learning/transformer-study/#36-encoder-中注意力之后的操作)（FFN）。Mixtral 的专家和 Llama 的 [SwiGLU](/deep-learning/gpt2-to-llama/#6-swiglu) 完全相同：
 
 $$
 E_i(x) = W_{\text{down}}^{(i)}\Big(\operatorname{silu}\big(W_{\text{gate}}^{(i)} x\big) \odot W_{\text{up}}^{(i)} x\Big).
@@ -197,9 +197,11 @@ $$
 <span id="eq-2"></span>
 
 $$
-\mathcal T = \operatorname{TopK}(s, k), \qquad
-g_i = \frac{e^{s_i}}{\sum_{j \in \mathcal T} e^{s_j}}\ (i \in \mathcal T), \qquad
-y = \sum_{i \in \mathcal T} g_i\, E_i(x). \tag{2}
+\begin{aligned}
+\mathcal T &= \operatorname{TopK}(s, k), \\
+g_i &= \frac{e^{s_i}}{\sum_{j \in \mathcal T} e^{s_j}} \quad (i \in \mathcal T), \\
+y &= \sum_{i \in \mathcal T} g_i\, E_i(x).
+\end{aligned} \tag{2}
 $$
 
 门控值有几种常见的写法，区别在 softmax 和 top-k 谁先谁后、用 softmax 还是 sigmoid：
@@ -240,7 +242,7 @@ MoE 模型通常报两个参数量：
 - **总参数**（total）：所有专家加在一起，决定显存占用和模型“容量”。
 - **激活参数**（active）：一个 token 实际用到的参数，即注意力、embedding 等共用部分加上 $$k$$ 个专家，决定每个 token 的计算量。
 
-以 Mixtral 8x7B 为例（32 层，$$d = 4096$$，专家的隐藏层 14336，注意力是 32 个 query 头、8 个 KV 头的 GQA，词表 32000）：
+以 Mixtral 8x7B 为例（32 层，$$d = 4096$$，专家的隐藏层 14336，注意力是 32 个 query 头、8 个 KV 头的 [GQA](/deep-learning/gpt2-to-llama/#72-mhamqagqa)，词表 32000）：
 
 | 部分 | 每层参数 | 32 层合计 |
 |---|---|---|
@@ -274,9 +276,11 @@ Switch Transformer [[2]](#ref-2) 给每个 MoE 层加一个**负载均衡辅助�
 <span id="eq-3"></span>
 
 $$
-\mathcal L_{\text{aux}} = \alpha \cdot E \cdot \sum_{i=1}^{E} f_i\, P_i, \qquad
-f_i = \frac{\#\{\text{分给专家 } i \text{ 的分配}\}}{N k}, \qquad
-P_i = \frac{1}{N} \sum_{n=1}^{N} \operatorname{softmax}(s^{(n)})_i. \tag{3}
+\begin{aligned}
+\mathcal L_{\text{aux}} &= \alpha \cdot E \cdot \sum_{i=1}^{E} f_i\, P_i, \\
+f_i &= \frac{\#\{\text{分给专家 } i \text{ 的分配}\}}{N k}, \qquad
+P_i = \frac{1}{N} \sum_{n=1}^{N} \operatorname{softmax}(s^{(n)})_i.
+\end{aligned} \tag{3}
 $$
 
 - $$f_i$$ 是专家 $$i$$ **实际**分到的比例，由 top-k 的结果数出来，没有梯度。
@@ -287,26 +291,73 @@ $$
 
 梯度只经过 $$P_i$$：对专家 $$i$$ 的平均概率的梯度是 $$\alpha E f_i$$，正比于它当前的负载。负载越重的专家，它的概率被压得越狠。这就是“拿不可导的负载 $$f_i$$ 当权重，去推可导的概率 $$P_i$$”。
 
+<details class="callout" markdown="1">
+<summary markdown="span">完整推导：Switch 辅助损失为何在均匀分布时取最小值 α，以及不可微的 fᵢ 如何驱动路由均衡</summary>
+
+**1. 为何在 $$f_i = P_i = 1/E$$ 时取最小值 $$\alpha$$？**
+
+注意 $$f$$ 与 $$P$$ 并非两个互不相关的概率分布：它们由**同一组**路由分数 $$s^{(n)}$$ 产生，因此实际分配比例 $$f_i$$ 与平均路由概率 $$P_i$$ 高度同向（当路由坍塌到少数专家时，这些专家同时拥有高 $$f_i$$ 和高 $$P_i$$）。在 $$f_i \approx P_i$$（同向对齐）的情形下，由柯西–施瓦茨不等式及 $$\sum_{i=1}^{E} P_i = 1$$ 可得：
+
+$$
+\begin{aligned}
+1 = \left(\sum_{i=1}^{E} 1 \cdot P_i\right)^2
+&\le \left(\sum_{i=1}^{E} 1^2\right)\left(\sum_{i=1}^{E} P_i^2\right)
+= E \sum_{i=1}^{E} P_i^2 \\
+\Longrightarrow \quad \mathcal L_{\text{aux}}
+&= \alpha E \sum_{i=1}^{E} f_i\, P_i
+\approx \alpha E \sum_{i=1}^{E} P_i^2 \ge \alpha E \cdot \frac{1}{E} = \alpha.
+\end{aligned}
+$$
+
+等号成立当且仅当 $$P_1 = \dots = P_E = \frac{1}{E}$$（且 $$f_i = \frac{1}{E}$$），此时 $$\mathcal L_{\text{aux}} = \alpha$$。若只有 $$m < E$$ 个专家平分全部 token（$$f_i = P_i = 1/m$$，其余为 0），则 $$\mathcal L_{\text{aux}} = \frac{E}{m}\alpha > \alpha$$；极端坍塌到 1 个专家时损失高达 $$E\alpha$$。
+
+**2. $$f_i$$ 不可微，为何仍能给路由正确方向的梯度？**
+
+记第 $$n$$ 个 token 在全部 $$E$$ 个专家上的 softmax 概率为 $$p^{(n)} = \operatorname{softmax}(s^{(n)})$$。因为 top-k 计数 $$f_i$$ 几乎处处导数为 0（反向传播时视为常数），用 softmax 雅可比矩阵 $$\frac{\partial p_i^{(n)}}{\partial s_j^{(n)}} = p_i^{(n)}(\delta_{ij} - p_j^{(n)})$$ 对[式 (3)](#eq-3)求导：
+
+$$
+\begin{aligned}
+\frac{\partial \mathcal L_{\text{aux}}}{\partial s_j^{(n)}}
+&= \sum_{i=1}^{E} \frac{\partial \mathcal L_{\text{aux}}}{\partial P_i} \frac{\partial P_i}{\partial s_j^{(n)}}
+= \frac{\alpha E}{N} \sum_{i=1}^{E} f_i\, p_i^{(n)}(\delta_{ij} - p_j^{(n)}) \\
+&= \frac{\alpha E}{N}\, p_j^{(n)} \left(f_j - \sum_{i=1}^{E} f_i\, p_i^{(n)}\right).
+\end{aligned}
+$$
+
+记 $$\bar f^{(n)} = \sum_{i=1}^{E} f_i\, p_i^{(n)}$$ 为按该 token 当前路由概率加权的平均负载：
+
+- 若专家 $$j$$ **过载**（$$f_j > \bar f^{(n)}$$），则 $$\frac{\partial \mathcal L_{\text{aux}}}{\partial s_j^{(n)}} > 0$$，梯度下降会**压低** $$s_j^{(n)}$$，把 token 推离该专家；
+- 若专家 $$j$$ **欠载**（$$f_j < \bar f^{(n)}$$），则 $$\frac{\partial \mathcal L_{\text{aux}}}{\partial s_j^{(n)}} < 0$$，梯度下降会**抬高** $$s_j^{(n)}$$，把 token 拉向该专家；
+- 当实际分配完全均匀（$$f_1 = \dots = f_E = 1/E$$）时，$$f_j - \bar f^{(n)} = \frac{1}{E} - \frac{1}{E}\sum_{i=1}^{E} p_i^{(n)} = 0$$，辅助损失的梯度**自动归零**，不再干扰主语言模型损失。
+
+这也是 Switch 不直接最小化 $$\alpha E \sum_i P_i^2$$ 的原因：仅惩罚 $$P_i$$ 只能把软概率拉平，硬 top-k 仍可能集中落在少数专家上；乘上硬负载 $$f_i$$ 才能保证梯度只在**真实分配**均衡时消失。
+
+</details>
+
 辅助损失是一个折中：$$\alpha$$ 太小压不住坍塌，太大则会逼路由去平均分配、不管哪个专家更合适，伤害语言模型的损失本身。
 
 ### 4.3 容量因子和丢弃 token
 
 在多卡上，每个专家的输入 buffer 大小要事先定好，所以 GShard 和 Switch 给每个专家设一个**容量**：
 
+<span id="eq-4"></span>
+
 $$
-C = \text{capacity factor} \times \frac{N k}{E}.
+C = \text{capacity factor} \times \frac{N k}{E}. \tag{4}
 $$
 
 $$\tfrac{Nk}{E}$$ 是完全均匀时每个专家分到的分配数。容量因子取 1.0 到 1.25 时，超出容量的分配被**丢弃**（token dropping）：这个 token 在这个专家上不计算，只走残差连接，相当于这一层对它的这一部分输出是 0。容量因子越大，丢得越少，但空着的 buffer 越多，算力浪费越多。
 
-现在的实现常常不设容量、不丢弃 token（dropless），代价是要支持每个专家处理不定数量的 token（[第 6.3 节](#63-负载均衡)的“按专家排序”就是这样做的）。例如 Mixtral 论文 [[4]](#ref-4) 提到用 MegaBlocks [[9]](#ref-9) 的块稀疏矩阵乘法实现专家计算，MegaBlocks 本身就是按 dropless 设计的；DeepSeek-V3 报告训练时靠负载均衡做到不丢 token [[7]](#ref-7)。Mixtral 论文没有说明训练时是否丢弃 token。
+现在的实现常常不设容量、不丢弃 token（dropless），代价是要支持每个专家处理不定数量的 token（[第 6.2 节](#62-按专家分组计算)的“按专家排序”就是这样做的）。例如 Mixtral 论文 [[4]](#ref-4) 提到用 MegaBlocks [[9]](#ref-9) 的块稀疏矩阵乘法实现专家计算，MegaBlocks 本身就是按 dropless 设计的；DeepSeek-V3 报告训练时靠负载均衡做到不丢 token [[7]](#ref-7)。Mixtral 论文没有说明训练时是否丢弃 token。
 
 ### 4.4 router z-loss
 
 ST-MoE [[3]](#ref-3) 发现，大规模 MoE 的训练不稳定常常来自路由的 logits 越来越大：数值大时 softmax 和 bf16（见[大规模训练第 3.2 节](/deep-learning/large-scale-training/#32-混合精度)）的舍入误差都被放大。它加了一个惩罚 logits 大小的项：
 
+<span id="eq-5"></span>
+
 $$
-\mathcal L_z = c_z \cdot \frac{1}{N} \sum_{n=1}^{N} \Big(\log \sum_{i=1}^{E} e^{s^{(n)}_i}\Big)^2, \qquad c_z \approx 10^{-3}.
+\mathcal L_z = c_z \cdot \frac{1}{N} \sum_{n=1}^{N} \Big(\log \sum_{i=1}^{E} e^{s^{(n)}_i}\Big)^2, \qquad c_z \approx 10^{-3}. \tag{5}
 $$
 
 括号里的 $$\log\sum_i e^{s_i}$$ 叫 log-sum-exp，是 softmax 的分母取对数，可以看作“所有分数里最大值”的平滑版本：分数整体越大，它越大。对它的平方做惩罚，就是把路由的 logits 往 0 附近拉。它不直接管负载，只让分数保持在小的范围里。实现里的系数 $$c_z$$ 是 `z_beta` 参数，本文的实验没有开。
@@ -315,16 +366,18 @@ $$
 
 DeepSeek-V3 [[7]](#ref-7) 用了另一种做法 [[6]](#ref-6)：不加辅助损失，而是给每个专家一个偏置 $$b_i$$，**只在选专家时**加到分数上，算门控值时不用：
 
-<span id="eq-4"></span>
+<span id="eq-6"></span>
 
 $$
-\mathcal T = \operatorname{TopK}(s + b, k), \qquad g_i \text{ 仍按 } s_i \text{ 计算（式 (2)）}. \tag{4}
+\mathcal T = \operatorname{TopK}(s + b, k), \qquad g_i \text{ 仍按 } s_i \text{ 计算（式 (2)）}. \tag{6}
 $$
 
 每个训练步之后，按负载调整偏置：负载高于平均的专家偏置减小，低于平均的增大，
 
+<span id="eq-7"></span>
+
 $$
-b_i \leftarrow b_i + \gamma \cdot \operatorname{sign}(\bar c - c_i),
+b_i \leftarrow b_i + \gamma \cdot \operatorname{sign}(\bar c - c_i), \tag{7}
 $$
 
 $$c_i$$ 是专家 $$i$$ 这一步分到的分配数，$$\bar c$$ 是平均值，$$\gamma$$ 是更新速度（DeepSeek-V3 用 0.001）。$$\operatorname{sign}$$ 是符号函数，正数取 $$+1$$、负数取 $$-1$$，所以每步偏置只按固定步长 $$\gamma$$ 加或减，不看负载差了多少。
@@ -346,11 +399,48 @@ DeepSeekMoE [[5]](#ref-5) 在 Mixtral 式的“8 选 2”上做了两处改动�
 
 **共享专家**（shared experts）：拿出 $$K_s$$ 个专家，让**每个** token 都经过它们，不经过路由：
 
+<span id="eq-8"></span>
+
 $$
-y = \sum_{j=1}^{K_s} E^{\text{shared}}_j(x) + \sum_{i \in \mathcal T} g_i\, E_i(x).
+y = \sum_{j=1}^{K_s} E^{\text{shared}}_j(x) + \sum_{i \in \mathcal T} g_i\, E_i(x). \tag{8}
 $$
 
 动机是：有些知识（常见的语法、高频词的用法）每个 token 都需要。没有共享专家时，好几个路由专家都要各自学一遍这些公共知识，造成冗余。共享专家专门学公共部分，路由专家就可以只学各自擅长的部分。
+
+<details class="callout" markdown="1">
+<summary markdown="span">深度直觉：细粒度专家如何指数级放大组合空间，以及共享专家为何能消除路由冗余</summary>
+
+**1. 细粒度切分：总参数与激活算力严格不变，组合空间呈指数级膨胀**
+
+设粗粒度 MoE 有 $$E$$ 个隐藏层宽度为 $$d_{\text{ff}}$$ 的专家，每个 token 选 $$k$$ 个。将每个专家切成 $$m$$ 个宽度为 $$d_{\text{ff}}/m$$ 的小专家，同时每个 token 选 $$mk$$ 个：
+
+- 总 FFN 参数 $$\propto (mE)\cdot (d_{\text{ff}}/m) = E d_{\text{ff}}$$，**严格不变**；
+- 激活 FFN 参数与算力 $$\propto (mk)\cdot (d_{\text{ff}}/m) = k d_{\text{ff}}$$，**严格不变**；
+- 但每个 token 可选的子专家组合数从 $$\binom{E}{k}$$ 跃升为 $$\binom{mE}{mk}$$。按斯特林近似，记激活比例 $$p = k/E$$ 与二元熵 $$H(p) = -p\ln p - (1-p)\ln(1-p)$$：
+
+$$
+\log \binom{mE}{mk} \approx m E \cdot H\!\left(\frac{k}{E}\right),
+$$
+
+即组合数随细粒度倍数 $$m$$ 近似呈**指数增长**（大约变为原来的 $$m$$ 次方）：
+
+| 配置 | 路由专家数 / 选中数 | 组合表达空间 | 相对 8 选 2 的倍数 |
+|---|---|---|---|
+| Mixtral 8x7B | 8 选 2 | $$\binom{8}{2} = 28$$ | $$1\times$$ |
+| 细粒度 $$m=2$$ | 16 选 4 | $$\binom{16}{4} = 1{,}820$$ | $$65\times$$ |
+| DeepSeekMoE 16B（路由部分） | 64 选 6（+ 2 共享） | $$\binom{64}{6} \approx 7.5 \times 10^7$$ | $$2.7 \times 10^6\times$$ |
+| DeepSeekMoE 论文示例 | 64 选 8 | $$\binom{64}{8} \approx 4.4 \times 10^9$$ | $$1.6 \times 10^8\times$$ |
+| DeepSeek-V3（路由部分） | 256 选 8（+ 1 共享） | $$\binom{256}{8} \approx 4.3 \times 10^{14}$$ | $$1.5 \times 10^{13}\times$$ |
+
+粗粒度 8 选 2 时，每个专家被迫身兼多种职责；细粒度切分后，每个小专家只需聚焦更窄的功能子空间，token 通过灵活拼接 $$mk$$ 个小专家来表达复杂语义，知识专一化程度显著提高。
+
+**2. 共享专家：把“公共底座”从路由竞争中剥离，减少参数冗余**
+
+在自然语言中，标点、虚词、基础句法等通用模式几乎被每个 token 共享。若没有共享专家，路由会把不同 token 分到不同专家，导致**多个路由专家不得不各自重复学习一份相同的通用知识**，挤占了本可用于专长知识的容量。
+
+按[式 (8)](#eq-8)划出 $$K_s$$ 个常驻共享专家，并相应把路由激活数减为 $$mk - K_s$$（总参数与激活算力仍不变）：通用知识集中沉淀到共享专家中只存一份，路由专家则只需表达“跨 token 的差异部分”。虽然路由组合空间从 $$\binom{mE}{mk}$$ 略微变为 $$\binom{mE - K_s}{mk - K_s}$$（例如 $$\binom{64}{6} \approx 7.5 \times 10^7$$ 仍远超 $$\binom{8}{2}=28$$），却换来了更低的路由冗余和更稳定的表征底座。
+
+</details>
 
 <figure class="lm-fig">
 <svg viewBox="0 0 760 210" role="img" aria-label="三种专家划分：8 选 2，16 选 4 的细粒度专家，以及 15 选 3 加 1 个共享专家；激活的计算量相同">
@@ -444,12 +534,22 @@ print(torch.bincount(top_idx.flatten(), minlength=E).tolist())
 def route(self, x):
     """x: [N, d] -> 选中的专家 [N, k]，门控值 [N, k]，路由分数 [N, E]"""
     logits = self.router(x)                                          # 式 (1)：s = W_r x
-    # 式 (4)：偏置只用来选专家
+    # 式 (6)：偏置只用来选专家
     choose = logits + self.bias if self.balance == "bias" else logits
     idx = choose.topk(self.k, dim=-1).indices                        # T = TopK(s + b, k)
     gates = F.softmax(logits.gather(-1, idx), dim=-1)                # 式 (2)：门控值只用原始分数
     return idx, gates, logits
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3 行（线性打分）**：`self.router(x)` 计算路由 logits $$s = W_r x$$（[式 (1)](#eq-1)），形状为 `[N, E]`。
+- **第 4–6 行（Top-K 选专家）**：若采用无辅助损失偏置（`self.balance == "bias"`），将偏置 buffer `self.bias` 加到 `logits` 上构成 `choose`（[式 (6)](#eq-6)），再沿专家维做 `topk(self.k, dim=-1)` 取出前 $$k$$ 个专家下标 `idx`（形状 `[N, k]`）；偏置只影响“选谁”，不影响后续门控权重。
+- **第 7 行（选中专家内 softmax）**：用 `logits.gather(-1, idx)` 从**原始** `logits` 取出选中专家的分数并做 `softmax`，得到和为 1 的门控值 `gates`（[式 (2)](#eq-2)）；梯度正是通过这一步的 `gather` 与 `softmax` 反传到路由器权重。
+- **第 8 行（返回值）**：同时返回 `idx`、`gates` 与完整 `logits`，后者留给[第 6.3 节](#63-负载均衡)计算辅助损失和 router z-loss。
+
+</details>
 
 ### 6.2 按专家分组计算
 
@@ -514,6 +614,18 @@ def forward(self, x):
     ...
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2–5 行（展平与路由）**：将 `[B, T, d]` 展平为 `[N, d]`（$$N = B \times T$$），调用 `self.route(x)` 得到选中的专家下标 `idx`、门控值 `gates` 与原始 `logits`。
+- **第 8–10 行（步骤 ① 展开分配）**：把 $$N \times k$$ 个 `(token, 专家)` 分配拉平为长度为 $$Nk$$ 的一维张量；`repeat_interleave(self.k)` 把 token 下标重复 $$k$$ 次（`0, 0, ..., 1, 1, ...`）以对齐 `flat_e` 与 `flat_g`。
+- **第 12–14 行（步骤 ② 稳定排序与计数）**：按 `flat_e` 做 `argsort(stable=True)`，将分到同一专家的 token 聚成连续段且保持原顺序；`bincount(..., minlength=self.E)` 统计各专家分配数 $$c_i$$，避免末尾专家分到 0 个时张量长度不足 `self.E`。
+- **第 16–21 行（容量截断，可选）**：默认 `keep` 全为 `True`（dropless）；当设置了容量因子 `self.cf` 时，按[式 (4)](#eq-4)算出容量 `cap`，由 `start = cumsum(counts) - counts` 求各专家段起点，再算每个分配在所属专家段内的顺位 `rank`，只保留 `rank < cap` 的分配，超出部分直接丢弃（该分支输出为 0）。
+- **第 24–33 行（步骤 ③ ④ 分组前向与合并）**：`offs` 记录每个专家区间 `[a, b)` 的起止下标；跳过空专家后，对过滤后的 `x[tok]` 做一次批量前向 `self.experts[e](x[tok])`，将输出乘以广播门控 `g[:, None]`，再用 `y.index_add_(0, tok, ...)` 累加回对应 token 的输出位置（[式 (2)](#eq-2)）。
+- **第 34–35 行（共享专家）**：若配置了共享专家 `self.shared`（等价合并为 $$K_s$$ 倍隐藏宽度的单个 SwiGLU），对所有 token 直接前向并加到 `y` 上，实现[式 (8)](#eq-8)。
+
+</details>
+
 > **易错点**
 > 1. **合并用 `index_add_` 累加。** 一个 token 有 $$k$$ 个分配，分别落在 $$k$$ 个专家的段里，它的输出是这 $$k$$ 份结果之和。`index_add_` 在下标重复时会全部累加；而 `y[tok] += v` 在 `tok` 有重复时只加一次。这里每段内的下标不重复，逐段写 `+=` 也对，但把所有段拼成一次操作时（GPU 实现常这样做）就必须用 `index_add_` 或 `scatter_add_`。
 > 2. **门控值要乘在专家输出上，而不是输入上。** $$g_i E_i(x)$$ 和 $$E_i(g_i x)$$ 不一样（专家是非线性的），而且只有前者能让梯度正确地传到路由。
@@ -522,7 +634,7 @@ def forward(self, x):
 
 ### 6.3 负载均衡
 
-`forward` 的后半部分计算式 (3) 的辅助损失，并在训练时按式 (4) 更新偏置：
+`forward` 的后半部分计算[式 (3)](#eq-3)的辅助损失与[式 (5)](#eq-5)的 router z-loss，并在训练时按[式 (7)](#eq-7)更新偏置：
 
 ```python
     frac = counts.float() / (N * self.k)                             # f_i，没有梯度
@@ -530,13 +642,24 @@ def forward(self, x):
     if self.balance == "aux":
         P = F.softmax(logits, dim=-1).mean(0)  # P_i，在全部 E 个专家上 softmax
         aux = self.aux_alpha * self.E * (frac.detach() * P).sum()    # 式 (3)
-    if self.z_beta:                            # router z-loss（4.4 节）
+    if self.z_beta:                            # 式 (5)：router z-loss（4.4 节）
         aux = aux + self.z_beta * torch.logsumexp(logits, -1).pow(2).mean()
-    if self.balance == "bias" and self.training:  # 4.5 节：b_i += γ sign(c̄ - c_i)
+    if self.balance == "bias" and self.training:  # 式 (7)：b_i += γ sign(c̄ - c_i)
         with torch.no_grad():
             self.bias += self.gamma * torch.sign(counts.float().mean() - counts.float())
     return y.reshape(shape), aux
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 1–2 行（实际负载比例与损失初始化）**：由整数计数 `counts` 算出各专家的实际分配比例 $$f_i = c_i / (Nk)$$，并用 `x.new_zeros(())` 在同设备、同精度下初始化标量辅助损失 `aux`。
+- **第 3–5 行（Switch 辅助损失）**：在**全部** $$E$$ 个专家上对 `logits` 做 `softmax` 后沿 token 维取平均得到 $$P_i$$，按[式 (3)](#eq-3)计算 $$\alpha E \sum_i f_i P_i$$；`frac.detach()` 明确截断 $$f_i$$ 的梯度，只让梯度经 $$P_i$$ 反传给路由器。
+- **第 6–7 行（router z-loss）**：当 `z_beta > 0` 时，按[式 (5)](#eq-5)累加每个 token 的 $$\big(\log\sum_i e^{s_i}\big)^2$$ 均值，抑制路由 logits 漂移过大。
+- **第 8–10 行（无辅助损失偏置更新）**：仅在训练模式且 `torch.no_grad()` 上下文中按[式 (7)](#eq-7)原地更新 `self.bias`——欠载专家（$$\bar c - c_i > 0$$）加 $$\gamma$$，过载专家减 $$\gamma$$，全程不产生梯度。
+- **第 11 行（恢复形状）**：把展平的输出 `y` 还原为输入形状 `[B, T, d]`，与本层辅助损失 `aux` 一并返回。
+
+</details>
 
 偏置用 `register_buffer` 注册：它会跟着模型保存和加载，但不是参数，优化器不会更新它，也没有梯度。
 
@@ -658,15 +781,15 @@ MoE 15×128 top-3 + 1 共享和 MoE 8×256 top-2 的总参数、激活参数都�
 
 ### 8.1 专家并行和 all-to-all
 
-一个 MoE 模型的专家通常放不进一张卡。**专家并行**（expert parallelism）把不同的专家放在不同的卡上：每张卡先算自己那份 token 的路由，按第 6.2 节的方法排好序，然后用一次 all-to-all 把每段 token 发到对应专家所在的卡上（all-to-all 是一种集合通信：$$n$$ 张卡中，每张卡都给其余每张卡发一段不同的数据，同时也从每张卡收一段，好比 $$n$$ 个人互相交换信件）；专家算完，再用一次 all-to-all 发回原来的卡，合并成输出（见[大规模训练第 8.4 节](/deep-learning/large-scale-training/#84-序列并行和上下文并行)）。
+一个 MoE 模型的专家通常放不进一张卡。**专家并行**（expert parallelism）把不同的专家放在不同的卡上：每张卡先算自己那份 token 的路由，按[第 6.2 节](#62-按专家分组计算)的方法排好序，然后用一次 all-to-all 把每段 token 发到对应专家所在的卡上（all-to-all 是一种集合通信，见[大规模训练第 4.1 节](/deep-learning/large-scale-training/#41-集合通信)：$$n$$ 张卡中，每张卡都给其余每张卡发一段不同的数据，同时也从每张卡收一段，好比 $$n$$ 个人互相交换信件）；专家算完，再用一次 all-to-all 发回原来的卡，合并成输出（见[大规模训练第 8.4 节](/deep-learning/large-scale-training/#84-序列并行和上下文并行)）。
 
 每个 MoE 层前后各一次 all-to-all，通信量和 token 数成正比，往往是 MoE 训练的主要开销。这也是负载均衡在多卡上格外重要的原因：一个专家过载，它所在的卡最晚算完，所有卡都要等它。DeepSeek-V3 还限制每个 token 最多发往 4 个节点，减少跨节点的通信 [[7]](#ref-7)。
 
 ### 8.2 显存和推理
 
-MoE 省的是计算，不是显存：推理时所有专家都要装在显存里，因为下一个 token 可能用到任何一个。Mixtral 8x7B 的计算量和一个 13B 的稠密模型差不多，显存却要按 47B 准备（bf16 约 94 GB，即 87 GiB）。
+MoE 省的是计算，不是显存：推理时所有专家都要装在显存里，因为下一个 token 可能用到任何一个。Mixtral 8x7B 的计算量和一个 13B 的稠密模型差不多，显存却要按 47B 准备（bf16 约 94 GB，即 87 GiB；训练时再加上梯度和优化器状态，见[大规模训练第 3.1 节](/deep-learning/large-scale-training/#31-显存账本)；部署时常用[量化](/deep-learning/efficient-inference/#6-量化)来压缩专家权重的显存占用）。
 
-批量大小也会改变 MoE 的速度优势。生成时每步只有少数几个 token，几乎每个专家都至少被一个 token 选中，所有专家的权重都要从显存读一遍。这时速度受显存带宽限制（见[高效推理篇](/deep-learning/efficient-inference/#12-为什么-decode-卡在显存带宽上)），读的字节数接近总参数，而不是激活参数。只有 batch 足够大、每个专家分到很多 token 时，“只算激活参数”的优势才完全体现出来。
+批量大小也会改变 MoE 的速度优势。生成时每步只有少数几个 token，几乎每个专家都至少被一个 token 选中，所有专家的权重都要从显存读一遍。这时速度受显存带宽限制（见[高效推理篇第 1.2 节](/deep-learning/efficient-inference/#12-为什么-decode-卡在显存带宽上)），读的字节数接近总参数，而不是激活参数。只有[批处理](/deep-learning/efficient-inference/#51-为什么要批处理)的 batch 足够大、每个专家分到很多 token 时，“只算激活参数”的优势才完全体现出来。
 
 ### 8.3 训练稳定性和微调
 

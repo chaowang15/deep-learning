@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 20:31:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-08 01:15:00 -0800
 tags: [Transformer, GPT, Sampling, LLM]
 keywords: >-
   large language model, language modeling, next-token prediction, chain rule, cross-entropy, perplexity, bits per character, tokenization, BPE, byte-level BPE, UTF-8, GPT-2 regex, cl100k_base, special tokens, SentencePiece, SolidGoldMagikarp, minbpe, decoder-only Transformer, causal mask, pre-LN, weight tying, parameter count, FLOPs, 6ND, greedy decoding, beam search, temperature, top-k, top-p, nucleus sampling, scaling laws, Chinchilla, in-context learning, SFT, RLHF, reward model, PPO, DPO, n-gram.
@@ -155,7 +155,7 @@ $$
 
 ### 3.2 训练目标：交叉熵和困惑度
 
-最大似然就是最大化训练文本的对数概率。对 [式 (1)](#eq-1) 取负对数并对位置取平均：
+[最大似然](/deep-learning/math-foundation/#8-最大似然估计)就是最大化训练文本的对数概率。对 [式 (1)](#eq-1) 取负对数并对位置取平均：
 
 <span id="eq-2"></span>
 
@@ -164,7 +164,7 @@ $$
 \tag{2}
 $$
 
-每一项就是一个 $$V$$ 类分类问题的交叉熵：正确答案是真实的下一个 token。所以训练语言模型在代码上就是 `F.cross_entropy(logits, targets)`，和图像分类没有区别。
+每一项就是一个 $$V$$ 类分类问题的[交叉熵](/deep-learning/math-foundation/#71-熵和交叉熵)：正确答案是真实的下一个 token。所以训练语言模型在代码上就是 `F.cross_entropy(logits, targets)`，和图像分类没有区别。
 
 常用的两个派生指标：
 
@@ -178,6 +178,33 @@ $$
 
 - **困惑度**（perplexity，PPL）：等效的“每步候选个数”。
 - **每字符比特数**（bits per character，bpc）：把损失换算成比特，再除以字符数而不是 token 数。不同分词器的 token 长度不同，每 token 的损失不能直接比较，换算到每字符之后才可以比（[第 9 节](#9-实验tiny-shakespeare-上的分词和-n-gram-语言模型)）。
+
+<details class="callout" markdown="1">
+<summary markdown="span">深入一问：为什么 $$\mathrm{PPL} = \exp(\mathcal{L}_{\text{CE}})$$ 可以理解为“每步平均有效分支数”，以及为什么不能跨词表直接比较 PPL？</summary>
+
+把 [式 (2)](#eq-2) 代入 [式 (3)](#eq-3)，将指数与求和展开为连乘：
+
+$$
+\begin{aligned}
+\mathrm{PPL}
+&= \exp\!\left(-\frac{1}{T}\sum_{t=1}^{T}\log p_\theta(x_t \mid x_{<t})\right) \\
+&= \left(\prod_{t=1}^{T} p_\theta(x_t \mid x_{<t})\right)^{-1/T} \\
+&= \left(\prod_{t=1}^{T} \frac{1}{p_\theta(x_t \mid x_{<t})}\right)^{1/T}.
+\end{aligned}
+$$
+
+- **为什么是“有效分支数”**：如果模型在每一步都面对 $$K$$ 个等可能的候选（即每步概率 $$p_\theta(x_t \mid x_{<t}) = 1/K$$），代入上式恰好得到 $$\mathrm{PPL} = K$$。对一般分布而言，$$1 / p_\theta(x_t \mid x_{<t})$$ 是第 $$t$$ 步的“瞬时等效分支数”，而 $$\mathrm{PPL}$$ 正是全序列各步等效分支数的**几何平均**。从信息论（[数学基础第 7.1 节](/deep-learning/math-foundation/#71-熵和交叉熵)）看，交叉熵 $$\mathcal{L}$$ 度量平均每个 token 的信息量（nats），取指数 $$\exp(\mathcal{L})$$（若用 $$\log_2$$ 则是 $$2^{H_2}$$）恰好把对数尺度还原回“等价均匀状态数”。
+- **为什么不同词表大小不能直接横向比 PPL**：设同一段文本共 $$M$$ 个字符，分词器 A 把它切成 $$T_A$$ 个 token，分词器 B 把它切成 $$T_B$$ 个 token。即便两个模型对整段文本赋予**完全相同**的联合概率 $$p(\text{text})$$（压缩能力一模一样），两者的每 token 交叉熵分别是：
+
+  $$
+  \mathcal{L}_A = -\frac{1}{T_A}\log p(\text{text}),\qquad
+  \mathcal{L}_B = -\frac{1}{T_B}\log p(\text{text}),
+  $$
+
+  于是 $$\mathrm{PPL}_A = p(\text{text})^{-1/T_A}$$、$$\mathrm{PPL}_B = p(\text{text})^{-1/T_B}$$。词表更小、切分更细的模型（$$T_A > T_B$$）把同一份总负对数似然分摊到更多步上，每步 $$\mathcal{L}_A$$ 更小，$$\mathrm{PPL}_A$$ 就会**系统性偏低**。例如字符级模型每步只在几十个字符里猜，PPL 往往是个位数，但这绝不意味着它比词表 50257、PPL 为 20 的 GPT-2 更强。
+- **正确的跨分词器比法**：把分母换成与分词无关的物理单位，即每字符比特数 $$\mathrm{bpc}$$（[式 (3)](#eq-3)）或每字节比特数 $$\mathrm{bpb} = \frac{\mathcal{L}\cdot T}{\ln 2 \cdot (\text{UTF-8 字节数})}$$，它们衡量的都是压缩同一段原始文本所需的平均比特数。
+
+</details>
 
 #### 手算一遍
 
@@ -219,6 +246,16 @@ for _ in range(40):                                # 自回归生成：采样一
     x.append(torch.multinomial(P[x[-1]], 1, generator=g).item())
 print("".join(chars[i] for i in x))
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3–6 行**：从 `text` 提取所有去重并排序的字符构成词表 `chars`（大小 $$V$$），建立字符到编号的映射 `stoi`，再把整段文本转成 1D 整数张量 `ids`。
+- **第 8–11 行**：`counts = torch.ones(V, V)` 用全 1 初始化 $$V \times V$$ 计数矩阵（即拉普拉斯加 1 平滑，避免未见过的字符对概率为 0、取对数时出现 $$-\infty$$）。`ids[:-1]` 与 `ids[1:]` 错开一位，分别对应所有相邻转移 $$(x_t, x_{t+1})$$；`index_put_(..., accumulate=True)` 把每对相邻字符的出现次数累加到 `counts[a, b]`。随后按行归一化 `counts / counts.sum(1, keepdim=True)`，使每一行之和为 1，得到条件概率表 $$P[a, b] = p(b \mid a)$$。
+- **第 13–15 行**：用高级索引 `P[ids[:-1], ids[1:]]` 一次性取出文本中每个真实转移的预测概率，取负对数再求平均，直接对应 [式 (2)](#eq-2) 的交叉熵 `nll`；`nll.exp()` 对应 [式 (3)](#eq-3) 的困惑度，同时打印均匀基线 $$\ln V$$ 作为对照。
+- **第 17–21 行**：固定随机种子 `g`，以 `"h"` 为起点循环 40 步；每步用当前最后一个字符 `x[-1]` 查出条件分布 `P[x[-1]]`，由 `torch.multinomial(..., 1)` 按概率采一个字符编号并追加到序列末尾，最后把编号还原为字符串。
+
+</details>
 
 损失远低于均匀分布的 $$\ln V$$，生成的文本有局部的样子，但没有长程结构。把“查表”换成以整个前文为输入的 Transformer，就是 GPT。
 
@@ -320,6 +357,16 @@ def encode(chunk, merges):
 def decode(ids, vocab):
     return b"".join(vocab[i] for i in ids).decode("utf-8", errors="replace")
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3–10 行（`merge`）**：从左到右扫描元组 `ids`，每遇到相邻的 `(ids[i], ids[i + 1]) == pair`，就输出 `new_id` 并把指针前移两位（`i += 2`），否则原样保留当前 token 并前移一位（`i += 1`）。用 `i += 2` 保证非重叠替换（例如 `aaa` 合并 `aa` 时只合并前两个，得到 `(new_id, a)`，不会重复消费中间元素）。
+- **第 12–25 行（`train_bpe`）**：第 14 行把预切分后的片段编码为 UTF-8 字节元组并用 `Counter` 去重计数，避免对重复词重复统计；第 15 行初始化基础词表为 0–255 共 256 个单字节。主循环每轮分配一个新编号 `new_id`（从 256 递增到 `vocab_size - 1`）：第 17–20 行用 `zip(w, w[1:])` 遍历每个片段的所有相邻对，并按该片段在语料中的频次 `n` 加权累加到 `stats`；第 21–23 行选出频次最高的 `pair`，记录合并规则 `merges[pair] = new_id` 并把两个子 token 的字节拼接成新词条；第 24 行把所有片段中的 `pair` 替换为 `new_id` 进入下一轮。
+- **第 27–34 行（`encode`）**：把新片段先转成原始 UTF-8 字节序列，只要长度 $$\ge 2$$，就在当前所有相邻对里挑出**在 `merges` 中编号最小**（即训练时“出生最早”）的一对——`merges.get(p, float("inf"))` 把未出现在规则表中的对排到无穷大；若最小的对也不在 `merges` 中说明已无可合并对，跳出循环；否则用 `merge` 执行合并并继续。
+- **第 36–37 行（`decode`）**：先把所有 token 对应的字节串拼接成完整 `bytes`，再统一做 UTF-8 解码；`errors="replace"` 在模型生成了不合法的残缺字节序列时用替换符（U+FFFD）兜底，防止抛出 `UnicodeDecodeError`。
+
+</details>
 
 ### 4.3 字节级 BPE 和 GPT-2 的预切分
 
@@ -470,7 +517,7 @@ model.wte = new                                                  # lm_head 同�
 
 ### 5.2 因果掩码
 
-自注意力里，位置 $$i$$ 对位置 $$j$$ 的注意力分数是 $$q_i^\top k_j / \sqrt{d_h}$$（$$d_h = d/h$$ 是每个头的维度）。因果掩码把 $$j > i$$ 的分数设成 $$-\infty$$，softmax 之后权重为零：
+自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）里，位置 $$i$$ 对位置 $$j$$ 的注意力分数是 $$q_i^\top k_j / \sqrt{d_h}$$（$$d_h = d/h$$ 是每个头的维度）。因果掩码（见[Transformer 篇第 3.8.2 节](/deep-learning/transformer-study/#382-第一个多头注意力带-mask-的自注意力)和[GPT-2 篇第 4 节](/deep-learning/gpt2-from-scratch/#4-因果自注意力)）把 $$j > i$$ 的分数设成 $$-\infty$$，softmax 之后权重为零：
 
 <span id="eq-4"></span>
 
@@ -584,7 +631,7 @@ $$
 | GPT-2 XL | 2019 | 15.6 亿 | 48 | 1600 | 1024 | WebText 40GB |
 | GPT-3 | 2020 | 1750 亿 | 96 | 12288 | 2048 | 3000 亿 |
 
-GPT-2 的四个尺寸（1.24 亿、3.55 亿、7.74 亿、15.6 亿参数，精确计数见 [GPT-2 篇的背景部分](/deep-learning/gpt2-from-scratch/#12-gpt-2-是什么)）结构完全相同，只改 $$L$$、$$d$$、$$h$$。从 GPT-2 到现代的 Llama 等模型，主体结构没有变，改动集中在几个组件：RoPE 位置编码、RMSNorm、SwiGLU 激活、分组查询注意力（GQA），以及更长的上下文。这几项在[从 GPT-2 到 Llama](/deep-learning/gpt2-to-llama/)里逐个讲解和实现。
+GPT-2 的四个尺寸（1.24 亿、3.55 亿、7.74 亿、15.6 亿参数，精确计数见 [GPT-2 篇的背景部分](/deep-learning/gpt2-from-scratch/#12-gpt-2-是什么)）结构完全相同，只改 $$L$$、$$d$$、$$h$$。从 GPT-2 到现代的 Llama 等模型，主体结构没有变，改动集中在几个组件：[RoPE 位置编码](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)、[RMSNorm](/deep-learning/gpt2-to-llama/#4-rmsnorm)、[SwiGLU](/deep-learning/gpt2-to-llama/#6-swiglu) 激活、[分组查询注意力（GQA）](/deep-learning/gpt2-to-llama/#72-mhamqagqa)，以及更长的上下文。这几项在[从 GPT-2 到 Llama](/deep-learning/gpt2-to-llama/)里逐个讲解和实现。
 
 ## 6. 生成：解码策略
 
@@ -613,7 +660,20 @@ def generate(model, idx, max_new_tokens, temperature=1.0, top_k=None, top_p=None
     return idx
 ```
 
-每生成一个 token 都要把整段前文重新算一遍，大部分计算是重复的。实际系统用 **KV Cache** 把前文的 K、V 存下来，每步只算新 token，原理和实现见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)，显存和系统层面的优化见[高效推理篇第 3 节](/deep-learning/efficient-inference/#3-kv-cache)。
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 1 行**：`@torch.no_grad()` 关闭自动求导，推理时不保存中间激活图，显著降低显存占用并加快速度。
+- **第 4 行**：`idx[:, -T_max:]` 把输入裁到模型支持的最大上下文长度 $$T_{\max}$$ 以内（防止位置编码越界）；前向输出形状为 `[B, T, V]`，`[:, -1, :]` 只取最后一个时间步的 logits（形状 `[B, V]`），用来预测下一个 token。
+- **第 5 行**：把 logits 除以温度 `temperature`（对应 [式 (7)](#eq-7)）；$$\tau < 1$$ 放大 logits 差距使分布更尖，$$\tau > 1$$ 缩小差距使分布更平。
+- **第 6–8 行（Top-k 过滤）**：`torch.topk(logits, top_k).values[:, -1:]` 取出每个样本第 $$k$$ 大的 logit 值（保持 `[B, 1]` 以便广播），把所有严格小于该阈值的 logit 置为 $$-\infty$$；随后做 softmax 时它们的概率恰好变为 0。
+- **第 9 行**：`F.softmax(logits, dim=-1)` 在词表维上把截断并缩放后的 logits 归一化成概率分布 `probs`。
+- **第 10–15 行（Top-p / Nucleus 过滤）**：先按概率降序排列得到排序概率 `sp` 与原始下标 `si`；`sp.cumsum(-1) - sp` 计算的是**不含当前 token 在内、排在它前面的累计概率**，因此判断 `> top_p` 会保证即使第 1 个 token 的概率本身已超过 `top_p`，其前面累计为 0 也不会被删（至少保留 1 个 token）。把落出核集合的概率清零后，用 `scatter(-1, si, sp)` 按原始词表顺序写回，最后再除以剩余概率之和重新归一化。
+- **第 16–17 行**：`torch.multinomial(probs, 1)` 按最终分布为每个样本采出 1 个 token（形状 `[B, 1]`），并用 `torch.cat` 拼到序列末尾作为下一步的前文。
+
+</details>
+
+每生成一个 token 都要把整段前文重新算一遍，大部分计算是重复的（完整实现见[GPT-2 篇第 10 节](/deep-learning/gpt2-from-scratch/#10-生成)，prefill 与 decode 两个阶段的性能差异见[高效推理篇第 1.1 节](/deep-learning/efficient-inference/#11-自回归生成的两个阶段)）。实际系统用 **KV Cache** 把前文的 K、V 存下来，每步只算新 token，原理和实现见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)，显存和系统层面的优化见[高效推理篇第 3 节](/deep-learning/efficient-inference/#3-kv-cache)。
 
 ### 6.2 贪心和 beam search
 
@@ -678,6 +738,54 @@ $$
 N_{\text{opt}} \propto C^{0.5},\qquad D_{\text{opt}} \propto C^{0.5},\qquad D_{\text{opt}} \approx 20\,N_{\text{opt}}
 $$
 
+<details class="callout" markdown="1">
+<summary markdown="span">数学推导：从 Chinchilla 损失公式 $$L(N, D) = E + A/N^\alpha + B/D^\beta$$ 推出最优配比 $$N_{\text{opt}} \propto C^a,\ D_{\text{opt}} \propto C^b$$</summary>
+
+Chinchilla [[4]](#ref-4) 用如下参数化形式同时建模参数量 $$N$$ 和数据量 $$D$$ 对最终损失的贡献：
+
+$$
+L(N, D) = E + \frac{A}{N^\alpha} + \frac{B}{D^\beta},
+$$
+
+其中 $$E$$ 是自然语言的不可约熵下界，$$A/N^\alpha$$ 与 $$B/D^\beta$$ 分别刻画模型容量有限与训练 token 有限带来的超额损失（$$A, B, \alpha, \beta > 0$$）。在固定训练算力预算 $$C = 6ND$$（[式 (6)](#eq-6)）的约束下最小化 $$L(N, D)$$，构造拉格朗日函数：
+
+$$
+\mathcal{J}(N, D, \lambda) = E + \frac{A}{N^\alpha} + \frac{B}{D^\beta} + \lambda\,(6ND - C).
+$$
+
+分别对 $$N$$ 和 $$D$$ 求偏导并令其为 0：
+
+$$
+\begin{aligned}
+\frac{\partial \mathcal{J}}{\partial N} &= -\alpha A N^{-\alpha - 1} + 6\lambda D = 0
+\implies 6\lambda ND = \alpha A N^{-\alpha}, \\
+\frac{\partial \mathcal{J}}{\partial D} &= -\beta B D^{-\beta - 1} + 6\lambda N = 0
+\implies 6\lambda ND = \beta B D^{-\beta}.
+\end{aligned}
+$$
+
+两式左边同为 $$6\lambda ND = \lambda C$$，说明最优点处“加大模型”与“增加数据”的边际收益必须相等：
+
+$$
+\alpha A N^{-\alpha} = \beta B D^{-\beta}
+\implies D = \left(\frac{\beta B}{\alpha A}\right)^{1/\beta} N^{\alpha / \beta}.
+$$
+
+把上式代回算力约束 $$6ND = C$$，整理即得最优模型规模与最优数据规模关于算力 $$C$$ 的幂律关系：
+
+$$
+\begin{aligned}
+6\left(\frac{\beta B}{\alpha A}\right)^{1/\beta} N^{1 + \alpha/\beta} = C
+&\implies N_{\text{opt}}(C) = G\left(\frac{C}{6}\right)^a, \qquad a = \frac{\beta}{\alpha + \beta}, \\
+D_{\text{opt}}(C) = \frac{C}{6\,N_{\text{opt}}(C)}
+&\implies D_{\text{opt}}(C) = G^{-1}\left(\frac{C}{6}\right)^b, \qquad b = \frac{\alpha}{\alpha + \beta},
+\end{aligned}
+$$
+
+其中常数 $$G = \left(\frac{\alpha A}{\beta B}\right)^{\frac{1}{\alpha + \beta}}$$，且恒有 $$a + b = 1$$。Chinchilla 论文的参数拟合得到 $$\alpha \approx 0.34$$、$$\beta \approx 0.28$$（结合 IsoFLOP 等多种方法综合估计 $$a \approx 0.50,\ b \approx 0.50$$）：因为 $$\alpha$$ 与 $$\beta$$ 十分接近，所以 $$a = \frac{\beta}{\alpha+\beta} \approx 0.45\text{–}0.50$$、$$b = \frac{\alpha}{\alpha+\beta} \approx 0.50\text{–}0.55$$，由此得出核心结论——算力翻倍时 $$N$$ 和 $$D$$ 应近乎**同比例**扩大，且最优比例约 $$D_{\text{opt}} \approx 20\,N_{\text{opt}}$$。
+
+</details>
+
 即参数量和数据量应该**同比例**增长，**每个参数约 20 个训练 token**。Kaplan 的结论偏向大模型，一个主要原因是他们对所有模型用了同样长度的学习率调度，小模型在数据较多时没有被训练到最好。按 Chinchilla 配比训练的 Chinchilla 模型（700 亿参数、1.4 万亿 token）用和 Gopher 相同的算力，效果全面超过后者。
 
 **例子。** GPT-2 small（总参数 1.24 亿）的算力最优数据量约 $$20 \times 1.24 \times 10^8 \approx 25$$ 亿 token。build-nanogpt 用 100 亿 token 训练它，超出了这个配比，但能得到更好的小模型。
@@ -713,8 +821,8 @@ SFT 和 DPO 的完整实现（对话模板、只在回答上算损失、DPO 的�
 
 收集“指令 → 好的回答”的示范数据（通常几万到几十万条，由人写或由更强的模型生成），用和预训练**完全相同的**下一个 token 损失继续训练。区别只有两点：
 
-- 数据是对话格式，用特殊 token 标出谁在说话，例如 `<|user|> ... <|assistant|> ...`；
-- **只在回答部分计算损失**，提示部分的 token 不算损失（它们是给定的，不需要学会生成）。
+- 数据是[对话格式](/deep-learning/sft-dpo/#4-对话格式)，用特殊 token 标出谁在说话，例如 `<|user|> ... <|assistant|> ...`；
+- **[只在回答部分计算损失](/deep-learning/sft-dpo/#51-只在回答上算损失)**，提示部分的 token 不算损失（它们是给定的，不需要学会生成）。
 
 SFT 之后，模型就学会了“看到用户的问题，就以助手的身份回答”。
 
@@ -743,7 +851,7 @@ $$
 
 - **奖励模型**只学两个回答的分数之差：人只需比较、不必给绝对分数，奖励整体平移也不影响结果。
 - **PPO（见[GRPO 篇第 4 节](/deep-learning/grpo/#4-ppo)）**：奖励对参数不可导，所以用策略梯度**（见[GRPO 篇第 3 节](/deep-learning/grpo/#3-策略梯度)）**，提高得分高于基线的回答的概率、降低低于基线的。基线由一个价值网络估计（来自 actor-critic 方法）；PPO 自己的贡献是**裁剪**，限制每次更新时策略变化的幅度。
-- **KL 项**（KL 散度见[数学基础第 7 节](/deep-learning/math-foundation/#7-信息论熵交叉熵与-kl-散度)）：奖励模型只在训练数据附近可靠，没有约束时策略会钻它的漏洞（如回答越写越长），这叫 **reward hacking**（奖励投机）。
+- **KL 项**（KL 散度见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）：奖励模型只在训练数据附近可靠，没有约束时策略会钻它的漏洞（如回答越写越长），这叫 **reward hacking**（奖励投机）。
 
 InstructGPT 的结果是：13 亿参数的 RLHF 模型，人类评估更喜欢它的回答，而不是 1750 亿参数的 GPT-3。
 
@@ -768,7 +876,7 @@ $$
 | SFT | 几万到几十万条示范对话 | 同上，只算回答部分 | 会按对话格式回答 |
 | RLHF / DPO | 人（或模型）标注的偏好对 | 奖励模型 + PPO，或 DPO | 回答更有用、更符合人的偏好、更安全 |
 
-几乎全部的计算量和知识都来自预训练，后训练改变的是“行为方式”。近年来的推理模型还在后训练里加入了针对数学、代码等可验证任务的强化学习，让模型学会先写出较长的思考过程再回答（见 [GRPO 篇](/deep-learning/grpo/)）。
+几乎全部的计算量和知识都来自预训练，后训练改变的是“行为方式”。近年来的推理模型还在后训练里加入了针对数学、代码等可验证任务的强化学习，让模型学会先写出较长的思考过程再回答（见 [GRPO 篇第 5 节](/deep-learning/grpo/#5-grpo)）。
 
 ## 9. 实验：Tiny Shakespeare 上的分词和 n-gram 语言模型
 

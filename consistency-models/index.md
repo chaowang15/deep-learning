@@ -1,5 +1,6 @@
 ---
 date: 2026-11-28 15:38:00 -0800
+updated: 2026-12-08 01:15:00 -0800
 tags: [Diffusion, Consistency Models, Distillation, Sampling]
 keywords: >-
   consistency models, consistency function, self-consistency, consistency distillation, consistency training, iCT, pseudo-Huber, EMA target, multistep consistency sampling, latent consistency model, LCM, LCM-LoRA, CFG distillation, skipping step, sCM, progressive distillation, Reflow, DMD, few-step generation, PyTorch.
@@ -20,7 +21,7 @@ description: "Consistency models from scratch: the consistency function, consist
 
 # 一致性模型：从概率流 ODE 到一两步生成
 
-[Score SDE](/deep-learning/score-sde/) 篇说明，扩散模型和 Flow Matching（见[Flow Matching 篇第 4 节](/deep-learning/flow-matching/#4-flow-matching)）的确定性采样都是在解同一个**概率流 ODE**：从噪声 $$x_1$$ 出发，沿速度场积分到 $$t = 0$$，得到数据 $$x_0$$。ODE 的解是唯一的，所以存在一个确定的映射“噪声 → 数据”。问题在于这个映射只能一步一步地积分出来，通常要 20–50 次网络调用。
+[Score SDE](/deep-learning/score-sde/#6-概率流-ode) 篇说明，扩散模型和 Flow Matching（见[Flow Matching 篇第 4 节](/deep-learning/flow-matching/#4-flow-matching)）的确定性采样都是在解同一个**概率流 ODE**（见[Score SDE 第 6.3 节](/deep-learning/score-sde/#63-ddimflow-matching-和-edm-都是概率流-ode)）：从噪声 $$x_1$$ 出发，沿速度场积分到 $$t = 0$$，得到数据 $$x_0$$。ODE 的解是唯一的，所以存在一个确定的映射“噪声 → 数据”。问题在于这个映射只能一步一步地积分出来，通常要 20–50 次网络调用。
 
 **一致性模型**（Consistency Models）[[1]](#ref-1) 直接学这个映射。更准确地说，它学的是“从 ODE 轨迹上**任意一点** $$(x_t, t)$$ 跳到这条轨迹的终点 $$x_0$$”的函数 $$f(x_t, t)$$。训练好之后，一次网络调用 $$f(x_1, 1)$$ 就能从噪声生成样本；想要更好的质量，可以再加噪、再跳，用两三步换取质量。
 
@@ -56,7 +57,7 @@ description: "Consistency models from scratch: the consistency function, consist
 
 - **概率流 ODE**：扩散模型和 Flow Matching 的确定性采样都是在解它，“同一个起点总是走到同一个终点”。见 [Score SDE 第 6 节](/deep-learning/score-sde/#6-概率流-ode)。
 - **直线路径和速度场** $$x_t = (1-t)x_0 + t\epsilon$$、$$dx/dt = v(x_t, t)$$，以及 Reflow 怎样把轨迹拉直以实现一步生成：见 [Flow Matching 第 4 节](/deep-learning/flow-matching/#4-flow-matching)、[第 5 节](/deep-learning/flow-matching/#5-rectified-flow直线路径与-reflow)。本文的实验用 Flow Matching 篇训练好的网络当教师。
-- **DDIM**：用确定性的 ODE 采样把步数从上千降到几十，见 [DDIM](/deep-learning/ddim/)。
+- **DDIM**：用确定性的 ODE 采样把步数从上千降到几十，见 [DDIM 第 4.2 节](/deep-learning/ddim/#42-确定性-ddim-是一个-ode-的-euler-法)。
 - **CFG**（见[DDPM 篇第 10.2 节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)）：$$\hat v_u + w(\hat v_c - \hat v_u)$$，见 [Flow Matching 篇第 7.3 节](/deep-learning/flow-matching/#73-采样eulerheun-和-cfg)；它让每步的网络调用变成两次。
 - **另一类蒸馏方法 DMD**（分布匹配蒸馏）：见 [快速视频扩散](/deep-learning/fast-video-diffusion/#4-dmd分布匹配蒸馏)。
 
@@ -68,7 +69,7 @@ description: "Consistency models from scratch: the consistency function, consist
 
 | 路线 | 做法 | 典型步数 | 代价 |
 |---|---|---|---|
-| 更好的 ODE 求解器 | DPM-Solver、高阶多步法，不改网络 | 10–20 | 再往下就很难，误差急剧增大 |
+| 更好的 ODE 求解器 | DPM-Solver、高阶多步法，不改网络（ODE 数值解法见[数学基础第 11 节](/deep-learning/math-foundation/#11-ode-与数值解法)） | 10–20 | 再往下就很难，误差急剧增大 |
 | 渐进式蒸馏 [[6]](#ref-6) | 学生一步模仿教师两步，反复减半 | 4–8 | 要训练很多轮 |
 | 把轨迹拉直 | Reflow：用模型自己生成的配对重新训练（[Flow Matching 篇第 5.3 节](/deep-learning/flow-matching/#53-reflow用模型自己的配对重新训练)） | 1–4 | 要先生成大量配对 |
 | **一致性模型** | 直接学“任意一点 → 轨迹终点”的映射 | 1–4 | 一步质量不如多步教师 |
@@ -167,7 +168,7 @@ $$
 
 即 $$c_{\text{skip}} = 1$$、$$c_{\text{out}} = -t$$。这个选择有两个好处：
 
-- **和教师的输出同形。** 教师 Euler 一步直接走到 $$t = 0$$ 是 $$x_t - t\,v_\phi(x_t, t)$$（Flow Matching 篇式 (8) 的 $$\hat x_0$$）。所以把 $$F_\theta$$ 初始化为教师网络时，学生一开始就等于“教师一步 Euler”，训练只需要在此基础上修正。
+- **和教师的输出同形。** 教师 Euler 一步直接走到 $$t = 0$$ 是 $$x_t - t\,v_\phi(x_t, t)$$（见[Flow Matching 篇第 6.2 节](/deep-learning/flow-matching/#62-预测目标可以互相换算)的 $$\hat x_0$$）。所以把 $$F_\theta$$ 初始化为教师网络时，学生一开始就等于“教师一步 Euler”，训练只需要在此基础上修正。
 - **含义清楚。** 由[式 (2)](#eq-2)，$$F_\theta = (x_t - f_\theta)/t$$ 是从 $$x_t$$ 走到终点的**平均速度**：位移除以时间。教师预测的是**瞬时速度** $$v$$，一致性模型预测的是整段的平均速度。轨迹是直线时两者相等，这时一步 Euler 就够了；轨迹弯曲时两者不同，差别正是一致性模型要学的东西。
 
 | | 本文（直线路径） | 原论文（EDM，$$x_t = x_0 + t\epsilon$$） |
@@ -178,6 +179,26 @@ $$
 | 边界条件 | $$f_\theta(x, 0) = x$$ | $$f_\theta(x, \epsilon) = x$$ |
 
 原论文的系数沿用了 EDM 的网络预处理，目的是让网络输入、输出的方差在所有 $$t$$ 上都约为 1（$$\sigma_d = 0.5$$ 是数据的标准差）。
+
+<details class="callout" markdown="1">
+<summary>推导与直觉：为什么边界条件必须由 c_skip、c_out 硬性满足，避免塌缩到平凡常数解？</summary>
+
+自一致性损失只要求相邻两点的输出相同，即 $$f_\theta(x_{t_{n+1}}, t_{n+1}) \approx f_\theta(x_{t_n}, t_n)$$。如果对网络不做任何结构约束，任意常数函数 $$f_\theta(x, t) \equiv c$$ 都能让自一致性损失处处严格为 0，训练会直接塌缩到平凡常数解。
+
+即使在损失里额外加一项软正则 $$\lambda_0\,\mathbb{E}\big[\Vert f_\theta(x, t_0) - x \Vert^2\big]$$，也依然不够稳妥：边界 $$t = t_0$$ 在连续时间里只是零测集（在离散网格里也只有一个点 $$t_0$$），高容量网络可以在 $$t = t_0$$ 处拟合恒等映射，而在 $$t > t_0$$ 的所有时刻迅速跳变到一个常数或模糊均值，导致信息无法沿着时间轴可靠传播。
+
+通过[式 (1)](#eq-1) 的跳跃连接硬性设定 $$c_{\text{skip}}(t_0) = 1$$、$$c_{\text{out}}(t_0) = 0$$（直线路径下 $$t_0 = 0$$，EDM 下 $$t_0 = \epsilon$$）并保持两者对 $$t$$ 可微，则在任何参数 $$\theta$$ 下边界条件都精确成立：
+
+$$
+\begin{aligned}
+f_\theta(x, t_0) &= c_{\text{skip}}(t_0)\,x + c_{\text{out}}(t_0)\,F_\theta(x, t_0) \equiv x, \\
+f_\theta(x_{t_1}, t_1) &\longrightarrow f_{\theta^-}(\hat x_{t_0}, t_0) \equiv \hat x_{t_0}.
+\end{aligned}
+$$
+
+特别地，对第一个区间 $$[t_0, t_1]$$，目标端 $$f_{\theta^-}(\hat x_{t_0}, t_0)$$ 不经网络直接等于精确的 $$\hat x_{t_0}$$，彻底封死了常数解的退路；再配合较早时刻的停止梯度/EMA（[式 (6)](#eq-6)），这个精确的边界锚点会按 $$t_0 \to t_1 \to \cdots \to t_N$$ 的顺序逐段把真实终点传递到整个时间区间。
+
+</details>
 
 #### 手算一遍：一维高斯的一致性函数
 
@@ -228,10 +249,12 @@ print((eps - v1).std())                             # 0：Euler 一步把所有�
 <span id="eq-3"></span>
 
 $$
-\hat x_0 \leftarrow f_\theta(\epsilon, 1);\qquad
+\begin{aligned}
+\hat x_0 &\leftarrow f_\theta(\epsilon, 1), \\
 \text{for } \tau \in \{\tau_1 > \tau_2 > \cdots\}:\quad
-x_\tau = (1-\tau)\,\hat x_0 + \tau\,z,\ \ z \sim \mathcal{N}(0, I);\quad
-\hat x_0 \leftarrow f_\theta(x_\tau, \tau)
+x_\tau &= (1-\tau)\,\hat x_0 + \tau\,z,\quad z \sim \mathcal{N}(0, I), \\
+\hat x_0 &\leftarrow f_\theta(x_\tau, \tau)
+\end{aligned}
 \tag{3}
 $$
 
@@ -258,7 +281,7 @@ $$
 \tag{4}
 $$
 
-（Euler 法；原论文用 Heun 法。）于是 $$(x_{t_{n+1}}, t_{n+1})$$ 和 $$(\hat x_{t_n}, t_n)$$ 近似在同一条教师轨迹上，要求学生给出相同的终点：
+（Euler 法；原论文用 Heun 法，两种 ODE 求解器的阶数与误差见[数学基础第 11.2 节](/deep-learning/math-foundation/#112-euler-法和-heun-法)。）于是 $$(x_{t_{n+1}}, t_{n+1})$$ 和 $$(\hat x_{t_n}, t_n)$$ 近似在同一条教师轨迹上，要求学生给出相同的终点：
 
 <span id="eq-5"></span>
 
@@ -282,10 +305,13 @@ $$
 
 ### 4.2 为什么能学到教师的终点映射
 
-原论文的定理 1：若损失降到 0，且 ODE 求解器的局部误差是 $$O((\Delta t)^{p+1})$$（Euler 法 $$p = 1$$），则
+原论文的定理 1：若损失降到 0，且 ODE 求解器的局部误差是 $$O((\Delta t)^{p+1})$$（Euler 法 $$p = 1$$，Heun 法 $$p = 2$$，见[数学基础第 11.2 节](/deep-learning/math-foundation/#112-euler-法和-heun-法)），则
+
+<span id="eq-7"></span>
 
 $$
-\sup_{n, x}\ \big\lVert f_\theta(x, t_n) - f(x, t_n)\big\rVert = O\big((\Delta t)^p\big),\qquad \Delta t = \max_n (t_{n+1} - t_n)
+\sup_{n, x}\ \big\Vert f_\theta(x, t_n) - f(x, t_n)\big\Vert = O\big((\Delta t)^p\big),\qquad \Delta t = \max_n (t_{n+1} - t_n)
+\tag{7}
 $$
 
 证明就是[第 3.1 节](#31-学习目标)说的归纳：$$t_0$$ 处误差为 0；从 $$t_n$$ 到 $$t_{n+1}$$，学生的误差 = $$t_n$$ 处的误差 + 求解器一步的误差，后者是 $$O((\Delta t)^{p+1})$$；累加 $$N \approx 1/\Delta t$$ 段，总误差 $$O((\Delta t)^p)$$。这和“用这个求解器走 $$N$$ 步”的全局误差是同一个量级：**一致性模型学到的，就是教师用 $$N$$ 步求解器得到的终点映射**，只是把它压缩成了一次网络调用。
@@ -300,16 +326,59 @@ $$N$$ 越大，每一段越短，教师一步的误差越小，学到的映射�
 
 [式 (4)](#eq-4) 里教师的作用只是提供“从 $$x_{t_{n+1}}$$ 往 $$t_n$$ 走一步”的方向，即速度场 $$v(x_{t_{n+1}}, t_{n+1}) = \mathbb{E}[\epsilon - x_0 \mid x_{t_{n+1}}]$$。在训练时，我们其实知道生成 $$x_{t_{n+1}}$$ 用的那一对 $$(x_0, \epsilon)$$，可以直接用**条件速度** $$\epsilon - x_0$$ 代替它：
 
-<span id="eq-7"></span>
+<span id="eq-8"></span>
 
 $$
-\hat x_{t_n} = x_{t_{n+1}} + (t_n - t_{n+1})(\epsilon - x_0) = (1 - t_n)\,x_0 + t_n\,\epsilon
-\tag{7}
+\begin{aligned}
+\hat x_{t_n}
+&= x_{t_{n+1}} + (t_n - t_{n+1})(\epsilon - x_0) \\
+&= (1 - t_n)\,x_0 + t_n\,\epsilon
+\end{aligned}
+\tag{8}
 $$
 
-也就是说，**用同一对 $$(x_0, \epsilon)$$ 在 $$t_n$$ 和 $$t_{n+1}$$ 两个时刻加噪**，就得到了一对训练样本，完全不需要教师网络。这叫一致性训练（Consistency Training）[[1]](#ref-1)。
+也就是说，**用同一对 $$(x_0, \epsilon)$$ 在 $$t_n$$ 和 $$t_{n+1}$$ 两个时刻加噪**，就得到了一对训练样本，完全不需要教师网络。对应的一致性训练（Consistency Training）[[1]](#ref-1)损失写作
 
-这和 [Flow Matching 篇第 4.3 节](/deep-learning/flow-matching/#43-条件-flow-matching-损失)“用条件速度代替边缘速度”是同一个技巧：条件速度是边缘速度的无偏估计，因为 $$\mathbb{E}[\epsilon - x_0 \mid x_t] = v(x_t, t)$$。原论文用的是等价的说法（在 EDM 参数化下，$$-(x_t - x_0)/t^2$$ 是 score 的无偏估计）。原论文证明，在 $$\Delta t \to 0$$ 的极限下，CT 和 CD 的损失梯度相同。
+<span id="eq-9"></span>
+
+$$
+\mathcal{L}_{\text{CT}} = \mathbb{E}\Big[\lambda(t_n)\; d\big(f_\theta(x_{t_{n+1}}, t_{n+1}),\ f_{\theta^-}(x_{t_n}, t_n)\big)\Big]
+\tag{9}
+$$
+
+这和 [Flow Matching 篇第 4.3 节](/deep-learning/flow-matching/#43-条件-flow-matching-损失)“用条件速度代替边缘速度”是同一个技巧：条件速度是边缘速度的无偏估计，因为 $$\mathbb{E}[\epsilon - x_0 \mid x_t] = v(x_t, t)$$。原论文用的是等价的说法（在 EDM 参数化下，用同一份噪声 $$z$$ 构造 $$x_0 + t_n z$$ 与 $$x_0 + t_{n+1} z$$，对应 $$-(x_t - x_0)/t^2$$ 是 score 的无偏估计）。原论文证明，在 $$\Delta t \to 0$$ 的极限下，CT 和 CD 的损失梯度相同。
+
+<details class="callout" markdown="1">
+<summary>推导：CD 与 CT 的数学联系——为何无教师单样本近似在 Δt → 0 时无偏，但方差更大？</summary>
+
+取平方距离 $$d(a, b) = \frac{1}{2}\Vert a - b \Vert^2$$、令 $$\Delta t = t_{n+1} - t_n > 0$$，且设 $$\theta^- = \text{stopgrad}(\theta)$$。记 $$x = x_{t_{n+1}}$$、$$t = t_{n+1}$$，则 CD 与 CT 的相邻点分别是
+
+$$
+\begin{aligned}
+\hat x_{t_n}^{\text{CD}} &= x - \Delta t\,v(x, t), \\
+\hat x_{t_n}^{\text{CT}} &= x - \Delta t\,(\epsilon - x_0).
+\end{aligned}
+$$
+
+把 $$f_{\theta^-}(\hat x_{t_n}^{\text{CT}}, t_n)$$ 在 $$(x, t)$$ 处做一阶泰勒展开，并代入[式 (9)](#eq-9) 对 $$\theta$$ 求梯度：
+
+$$
+\begin{aligned}
+f_{\theta^-}(\hat x_{t_n}^{\text{CT}}, t_n)
+&= f_{\theta^-}(x, t) - \Delta t\,\Big(\nabla_x f_{\theta^-}(x, t)\,(\epsilon - x_0) + \partial_t f_{\theta^-}(x, t)\Big) + O\big((\Delta t)^2\big), \\
+\nabla_\theta \mathcal{L}_{\text{CT}}
+&= \mathbb{E}\Big[\nabla_\theta f_\theta(x, t)^\top \big(f_\theta(x, t) - f_{\theta^-}(\hat x_{t_n}^{\text{CT}}, t_n)\big)\Big] \\
+&= \Delta t\,\mathbb{E}_{x}\Big[\nabla_\theta f_\theta(x, t)^\top \Big(\nabla_x f_{\theta^-}(x, t)\,\underbrace{\mathbb{E}[\epsilon - x_0 \mid x]}_{v(x, t)} + \partial_t f_{\theta^-}(x, t)\Big)\Big] + O\big((\Delta t)^2\big) \\
+&= \nabla_\theta \mathcal{L}_{\text{CD}} + O\big((\Delta t)^2\big).
+\end{aligned}
+$$
+
+这里利用了重期望公式（见[数学基础第 4.3 节](/deep-learning/math-foundation/#43-条件期望)）和 $$f_\theta(x, t) - f_{\theta^-}(x, t) = 0$$（这正是 iCT 去掉 EMA、取 $$\theta^- = \text{stopgrad}(\theta)$$ 的理论来源）。
+
+- **为什么无偏**：在一阶项（$$O(\Delta t)$$）上，条件速度 $$\epsilon - x_0$$ 只以线性形式出现，对 $$x_t$$ 取条件期望后恰好等于精确边缘速度 $$v(x_t, t)$$（在 EDM 记号 $$x + t z$$ 下等价于单样本 score 估计 $$-z/t$$ 的条件期望等于 $$\nabla \log p_t(x)$$），因此 $$\Delta t \to 0$$ 时 CT 梯度是 CD 梯度的无偏估计。
+- **为什么方差更大、有限步长有偏**：CD 直接使用已对所有 $$(x_0, \epsilon)$$ 取过期望的 $$v_\phi(x, t)$$，条件方差为 0；CT 用单样本 $$\epsilon - x_0$$ 替代它，随机梯度多出与 $$\operatorname{Var}(\epsilon - x_0 \mid x)$$ 成正比的方差。并且展开式的二阶余项 $$O((\Delta t)^2)$$ 中包含条件速度的二次项，取期望后不会消掉方差项，导致 $$\Delta t$$ 较大时不仅方差高，还会引入有限步长偏差。
+
+</details>
 
 ### 5.2 为什么 CT 更难
 
@@ -322,13 +391,13 @@ $$
 Song 与 Dhariwal [[2]](#ref-2) 分析了 CT 的问题，提出了几项改进，使 CT 第一次超过 CD（CIFAR-10 一步 FID 2.51，ImageNet 64×64 一步 3.25）：
 
 1. **去掉目标网络的 EMA**：$$\mu = 0$$，$$\theta^- = \text{stopgrad}(\theta)$$。他们的分析是：CT 在 $$\Delta t \to 0$$ 时与 CD 等价的论证，要求目标就是停止梯度的 $$\theta$$ 本身，EMA 并不是理论上必需的；实验中配合下面几项改动，去掉 EMA 效果更好。
-2. **伪 Huber 距离** $$d(x, y) = \sqrt{\lVert x - y\rVert^2 + c^2} - c$$：误差小时像 L2，误差大时像 L1，对少数离群的训练对不敏感；不再需要 LPIPS（LPIPS 用 ImageNet 训练的网络，和 FID 有“泄漏”的嫌疑）。
+2. **伪 Huber 距离** $$d(x, y) = \sqrt{\Vert x - y\Vert^2 + c^2} - c$$：误差小时像 L2，误差大时像 L1，对少数离群的训练对不敏感；不再需要 LPIPS（LPIPS 用 ImageNet 训练的网络，和 FID 有“泄漏”的嫌疑）。
 3. **区间数倍增的课程**：$$N$$ 从 10 开始，每隔固定步数翻倍，最大到 1280。
 4. **时间的抽样分布**：区间编号不再均匀抽取，而是按对数正态分布偏向中等噪声。
 5. **权重** $$\lambda(t_n) = 1/(t_{n+1} - t_n)$$：区间越短，两边输出的差越小，权重相应放大。
 
 > **易错点**
-> - CT 的两个时刻必须用**同一个** $$\epsilon$$（[式 (7)](#eq-7)）；分别抽噪声时，两点之间没有任何对应关系，损失只会把输出推向均值。
+> - CT 的两个时刻必须用**同一个** $$\epsilon$$（[式 (8)](#eq-8)）；分别抽噪声时，两点之间没有任何对应关系，损失只会把输出推向均值。
 > - 不要把“去掉 EMA”推广到 CD：iCT 的分析针对的是 CT；CD 用的仍然是 EMA 目标网络。
 > - 学生网络在 CD 里通常从教师初始化（[第 3.2 节](#32-参数化让边界条件自动成立)），CT 则从随机初始化开始。
 
@@ -338,18 +407,18 @@ LCM（Latent Consistency Models）[[3]](#ref-3) 把一致性蒸馏用到 Stable 
 
 **1. 在潜空间里蒸馏。** 教师是 [Latent Diffusion](/deep-learning/latent-diffusion/) 的 U-Net，学生在 VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）的潜变量上学一致性函数，和像素空间的 CD 没有本质区别。
 
-**2. 把 CFG 一起蒸馏进去。** 文生图离不开 CFG，而 CFG 每步要调用两次网络。LCM 让教师在[式 (4)](#eq-4) 里走的是**带引导的 ODE**：
+**2. 把 CFG 一起蒸馏进去。** 文生图离不开 CFG，而 CFG 每步要调用两次网络（CFG 蒸馏的通用思路也见[快速视频扩散第 3.3 节](/deep-learning/fast-video-diffusion/#33-把-cfg-蒸馏掉)）。LCM 让教师在[式 (4)](#eq-4) 里走的是**带引导的 ODE**：
 
-<span id="eq-8"></span>
+<span id="eq-10"></span>
 
 $$
 \tilde\epsilon_\phi(z_t, c, w) = \epsilon_\phi(z_t, \varnothing) + w\,\big(\epsilon_\phi(z_t, c) - \epsilon_\phi(z_t, \varnothing)\big)
-\tag{8}
+\tag{10}
 $$
 
-式 (8) 用的是本系列的 CFG 记号，$$w = 1$$ 是普通的条件生成。学生学的是这个“增强 ODE”的终点映射。引导强度在训练时从一个区间随机抽取：LCM 论文把引导写作 $$(1+\omega)\,\epsilon_c - \omega\,\epsilon_u$$，$$\omega \in [2, 14]$$，相当于本文的 $$w = 1 + \omega \in [3, 15]$$。抽到的强度作为额外条件输入学生（类似时间步的嵌入）。采样时学生只调用一次，不再需要 CFG 的第二次调用，$$w$$ 作为输入直接控制引导强度。
+[式 (10)](#eq-10) 用的是本系列的 CFG 记号，$$w = 1$$ 是普通的条件生成。学生学的是这个“增强 ODE”的终点映射。引导强度在训练时从一个区间随机抽取：LCM 论文把引导写作 $$(1+\omega)\,\epsilon_c - \omega\,\epsilon_u$$，$$\omega \in [2, 14]$$，相当于本文的 $$w = 1 + \omega \in [3, 15]$$。抽到的强度作为额外条件输入学生（类似时间步的嵌入）。采样时学生只调用一次，不再需要 CFG 的第二次调用，$$w$$ 作为输入直接控制引导强度。
 
-**3. 跳步（skipping step）。** SD 的离散时间步有 1000 个，相邻时刻几乎一样，按[第 4.3 节](#43-区间数-n-的取舍)的分析信号太弱。LCM 让教师一次跳 $$k = 20$$ 个时间步（用 DDIM 或 DPM-Solver 作为求解器），即 $$t_{n+k} \to t_n$$，相当于取 $$N = 50$$。
+**3. 跳步（skipping step）。** SD 的离散时间步有 1000 个，相邻时刻几乎一样，按[第 4.3 节](#43-区间数-n-的取舍)的分析信号太弱。LCM 让教师一次跳 $$k = 20$$ 个时间步（用 [DDIM](/deep-learning/ddim/#52-单步更新) 或 DPM-Solver 作为求解器），即 $$t_{n+k} \to t_n$$，相当于取 $$N = 50$$。
 
 **LCM-LoRA** [[4]](#ref-4) 把蒸馏的可训练参数限制在 [LoRA](/deep-learning/lora/) 里。得到的 LoRA 权重可以看成一个“加速向量”，直接加到同一底模的其他微调版本（各种风格模型）上，不用重新蒸馏就能用 4 步左右生成。这让 LCM 在社区里被广泛使用。
 
@@ -380,7 +449,7 @@ def consistency_fn(net, x, t, y):
 
 @torch.no_grad()
 def teacher_step(teacher, x, t, t_prev, y, w):
-    """式 (4)：教师 ODE 从 t 走到 t_prev < t 的一步 Euler；w ≠ 1 时用 CFG（LCM 的式 (8)）。"""
+    """式 (4)：教师 ODE 从 t 走到 t_prev < t 的一步 Euler；w ≠ 1 时用 CFG（LCM 的式 (10)）。"""
     if w == 1.0:
         v = teacher(x, t, y)
     else:
@@ -389,6 +458,16 @@ def teacher_step(teacher, x, t, t_prev, y, w):
         v = vu + w * (vc - vu)
     return x + (t_prev - t).view(-1, 1, 1, 1) * v
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 1–3 行（`consistency_fn`）**：实现[式 (2)](#eq-2) 的跳跃连接参数化 $$f_\theta(x, t) = x - t\,F_\theta(x, t)$$。`t.view(-1, 1, 1, 1)` 把形状为 `[B]` 的时间步广播到图像张量 `[B, C, H, W]`；当 $$t = 0$$ 时，乘法项恒为零，因此无论网络 `net` 输出什么，都严格满足边界条件 $$f_\theta(x, 0) = x$$。
+- **第 6–8 行（`teacher_step` 装饰器与签名）**：教师参数 $$\phi$$ 在蒸馏过程中完全冻结，用 `@torch.no_grad()` 关闭计算图以节省显存和算力，输入为当前点 `(x, t)`、目标较早时刻 `t_prev < t`、类别标签 `y` 和 CFG 强度 `w`。
+- **第 9–14 行（带 CFG 的速度预测）**：$$w = 1$$ 时直接做一次条件前向；$$w \neq 1$$ 时构造空类别标签 `null`，把有条件与无条件输入在 batch 维拼接为 `2B` 一次前向再 `chunk(2)` 拆成 `vc`、`vu`，按[式 (10)](#eq-10) 计算引导速度 $$v_u + w(v_c - v_u)$$。
+- **第 15 行（一步 Euler 反向积分）**：由于 `t_prev < t`，步长 `t_prev - t` 为负，按[式 (4)](#eq-4) 沿速度反方向走出一步，得到与 $$(x, t)$$ 近似落在同一条概率流 ODE 轨迹上的相邻点 $$\hat x_{t_{\text{prev}}}$$。
+
+</details>
 
 ### 8.2 损失和目标网络
 
@@ -412,7 +491,18 @@ with torch.no_grad():
         pt.mul_(MU).add_(ps, alpha=1 - MU)  # θ⁻ ← μ θ⁻ + (1 − μ) θ
 ```
 
-一致性训练（CT）只改一行：`x_lo` 不再由教师给出，而是用同一个 `z` 加噪到 `t_lo`（[式 (7)](#eq-7)）：
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2–4 行（采样相邻时间区间）**：对 batch 内每个样本独立抽取区间索引 `n` $$\in \{0, \dots, N-1\}$$，取出对应的较晚时刻 `t_hi = ts[n + 1]` 和较早时刻 `t_lo = ts[n]`；当 `n = 0` 时 `t_lo = 0`，此时目标端直接命中精确边界条件。
+- **第 5–7 行（构造较晚时刻的带噪样本）**：抽取标准高斯噪声 `z`，沿直线前向路径构造 $$x_{t_{n+1}} = (1 - t_{n+1})x_0 + t_{n+1}z$$。
+- **第 8 行（教师走一步）**：调用 `teacher_step` 从 `(x_hi, t_hi)` 沿教师 ODE 往回积分一步到 `t_lo`，得到近似同轨的较早点 `x_lo`。
+- **第 9–11 行（停止梯度目标与 CD 损失）**：在 `torch.no_grad()` 下用目标网络 `target`（$$\theta^-$$）计算较早点的终点预测 `tgt`，再与学生 `student`（$$\theta$$）在较晚点的预测算 MSE，实现[式 (5)](#eq-5)；梯度只回传给 `student`，防止两端互相迁就导致塌缩。
+- **第 15–17 行（目标网络 EMA 更新）**：每轮优化器更新 `student` 参数后，在 `torch.no_grad()` 下原地执行 `pt.mul_(MU).add_(ps, alpha=1 - MU)`，按[式 (6)](#eq-6) 将 $$\theta^-$$ 缓慢拉向 $$\theta$$，使训练目标保持平滑稳定。
+
+</details>
+
+一致性训练（CT）只改一行：`x_lo` 不再由教师给出，而是用同一个 `z` 加噪到 `t_lo`（[式 (8)](#eq-8)）：
 
 ```python
 # 同一对 (x0, z) 加噪到 t_n，不需要教师
@@ -441,8 +531,8 @@ def cm_sample(net, eps, y, taus=()):
 |---|---|---|
 | 准备 | 训练好的教师 $$v_\phi$$；学生 $$F_\theta$$ 和目标网络 $$F_{\theta^-}$$ 都从教师复制 | |
 | 抽样 | $$x_0, \epsilon$$，区间 $$n$$；$$x_{t_{n+1}} = (1-t_{n+1})x_0 + t_{n+1}\epsilon$$ | |
-| 教师一步 | $$\hat x_{t_n} = x_{t_{n+1}} + (t_n - t_{n+1})\,v_\phi$$（可带 CFG） | [式 (4)](#eq-4)、(8) |
-| 损失 | $$d\big(f_\theta(x_{t_{n+1}}, t_{n+1}),\ f_{\theta^-}(\hat x_{t_n}, t_n)\big)$$，只对 $$\theta$$ 求梯度 | [式 (2)](#eq-2)、(5) |
+| 教师一步 | $$\hat x_{t_n} = x_{t_{n+1}} + (t_n - t_{n+1})\,v_\phi$$（可带 CFG） | [式 (4)](#eq-4)、[(10)](#eq-10) |
+| 损失 | $$d\big(f_\theta(x_{t_{n+1}}, t_{n+1}),\ f_{\theta^-}(\hat x_{t_n}, t_n)\big)$$，只对 $$\theta$$ 求梯度 | [式 (2)](#eq-2)、[(5)](#eq-5) |
 | 更新 | 优化器更新 $$\theta$$；$$\theta^- \leftarrow \mu\theta^- + (1-\mu)\theta$$ | [式 (6)](#eq-6) |
 | 采样 | $$f_\theta(\epsilon, 1)$$；需要时重新加噪再跳 | [式 (3)](#eq-3) |
 

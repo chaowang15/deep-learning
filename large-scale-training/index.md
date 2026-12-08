@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 10:46:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-08 01:20:00 -0800
 tags: [Distributed Training, LLM, Systems]
 keywords: >-
   distributed training, data parallel, DDP, all-reduce, NCCL, ZeRO, FSDP, tensor parallel, Megatron-LM, pipeline parallel, 1F1B, mixed precision, activation checkpointing, MFU, PyTorch.
@@ -32,7 +32,7 @@ description: "How large models are trained on hundreds or thousands of GPUs, sta
 4. 几种并行方式：**数据并行**（最经典，也最常用）、ZeRO / FSDP、张量并行、流水线并行、序列并行，以及它们的组合；
 5. 真正训练时的工程问题：怎样估算时间和成本、checkpoint、硬件故障、多机启动。
 
-推理阶段的优化（KV Cache、FlashAttention、量化等）放在下一篇。
+推理阶段的优化（[KV Cache](/deep-learning/efficient-inference/#3-kv-cache)、[FlashAttention](/deep-learning/efficient-inference/#4-flashattention)、[量化](/deep-learning/efficient-inference/#6-量化)与[推理并行](/deep-learning/efficient-inference/#81-并行)等）放在[高效推理篇](/deep-learning/efficient-inference/)。
 
 ## 参考资料
 
@@ -65,7 +65,7 @@ description: "How large models are trained on hundreds or thousands of GPUs, sta
 ### 前置知识
 
 - **一次训练迭代**：前向计算损失 → 反向计算梯度 → 优化器用梯度更新参数。多卡训练的所有方法，都是在把这三步中的某些部分分到不同的卡上做。
-- **Adam 优化器**：每个参数除了参数本身和梯度，还要存两个状态，一阶矩 $$m$$ 和二阶矩 $$v$$。这让优化器状态的显存是参数的两倍以上（[第 3.1 节](#31-显存账本)）。
+- **Adam 优化器**（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)）：每个参数除了参数本身和梯度，还要存两个状态，一阶矩 $$m$$ 和二阶矩 $$v$$。这让优化器状态的显存是参数的两倍以上（[第 3.1 节](#31-显存账本)）。
 - **Transformer 的结构**：注意力和 MLP，见 [Transformer](/deep-learning/transformer-study/)。张量并行和序列并行都是按 Transformer 的结构来切分的。
 - **GPU 的两种资源**：**显存**（存放参数、激活值等，A100 / H100 为 80 GB，消费级的 RTX 4090 为 24 GB）和**算力**（每秒浮点运算次数，A100 的 bf16 稠密算力约 312 TFLOPS）。多卡训练要同时解决“放不下”和“算得慢”两个问题。
 
@@ -75,7 +75,7 @@ description: "How large models are trained on hundreds or thousands of GPUs, sta
 
 **原因一：放不下。** 用 Adam 和混合精度训练时，每个参数大约要 16 字节的显存（[第 3.1 节](#31-显存账本)）。一个 70 亿参数（7B）的模型光是参数、梯度和优化器状态就要 112 GB，超过一张 80 GB 的卡，还没算激活值。GPT-3（175B）需要约 2.8 TB。
 
-**原因二：算得太慢。** 训练一个 Transformer 的计算量约为 $$6\Psi D$$ 次浮点运算，$$\Psi$$ 是参数量（即全站记号里的 $$N$$，见[第 2 节](#2-符号约定)），$$D$$ 是训练的 token 数（前向约 $$2\Psi D$$，反向约 $$4\Psi D$$）。Llama 2 7B 用 2 万亿个 token 训练，计算量约 $$6 \times 7 \times 10^{9} \times 2 \times 10^{12} \approx 8.4 \times 10^{22}$$。一张 A100 如果能发挥 40% 的峰值算力（约 125 TFLOPS），需要约 21 年；用 1024 张卡，约 8 天。Llama 2 论文报告的实际用量是 18.4 万 A100 GPU 小时，折算下来是每张卡约 127 TFLOPS（$$8.4 \times 10^{22} / (1.84 \times 10^{5} \times 3600\ \text{s})$$），约为峰值的 41%，和这个估算一致。
+**原因二：算得太慢。** 训练一个 Transformer 的计算量约为 $$6\Psi D$$ 次浮点运算（推导见[语言模型基础第 5.4 节](/deep-learning/llm-basics/#54-参数量和计算量)与 [Chinchilla 配比](/deep-learning/llm-basics/#72-chinchilla算力最优的配比)），$$\Psi$$ 是参数量（即全站记号里的 $$N$$，见[第 2 节](#2-符号约定)），$$D$$ 是训练的 token 数（前向约 $$2\Psi D$$，反向约 $$4\Psi D$$）。Llama 2 7B 用 2 万亿个 token 训练，计算量约 $$6 \times 7 \times 10^{9} \times 2 \times 10^{12} \approx 8.4 \times 10^{22}$$。一张 A100 如果能发挥 40% 的峰值算力（约 125 TFLOPS），需要约 21 年；用 1024 张卡，约 8 天。Llama 2 论文报告的实际用量是 18.4 万 A100 GPU 小时，折算下来是每张卡约 127 TFLOPS（$$8.4 \times 10^{22} / (1.84 \times 10^{5} \times 3600\ \text{s})$$），约为峰值的 41%，和这个估算一致。
 
 所以多卡训练有两个目标：**把放不下的模型拆开放**，以及**把要算很久的计算分摊出去**。不同的并行方式解决的是其中一个或两个。
 
@@ -203,12 +203,33 @@ description: "How large models are trained on hundreds or thousands of GPUs, sta
 | Adam 二阶矩 $$v$$ | fp32 | 4 |
 | **合计** | | **16** |
 
-ZeRO 论文把它写成 $$2\Psi + 2\Psi + K\Psi$$，Adam 的 $$K = 12$$。可以看到，**优化器相关的部分占了四分之三**，这正是 ZeRO 先切优化器状态的原因（[第 6 节](#6-zero-和-fsdp把模型状态切开)）。
+ZeRO 论文 [[2]](#ref-2) 把模型状态显存记为：
+
+<span id="eq-1"></span>
+
+$$
+\begin{aligned}
+M_{\text{states}}
+&= \underbrace{2\Psi}_{\text{bf16 参数}} + \underbrace{2\Psi}_{\text{bf16 梯度}} + \underbrace{(4 + 4 + 4)\Psi}_{\text{fp32 主权重与 Adam } m, v} \\
+&= (4 + K)\Psi = 16\Psi\ \text{字节} \qquad (K = 12).
+\end{aligned}
+\tag{1}
+$$
+
+可以看到，**优化器相关的部分（$$K\Psi = 12\Psi$$）占了四分之三**，这正是 ZeRO 先切优化器状态的原因（[第 6 节](#6-zero-和-fsdp把模型状态切开)）。
 
 **激活值。** 对 GPT 结构的一层 Transformer，不做任何并行和重计算时，16 位精度下需要保存的激活值约为 [[7]](#ref-7)
 
+<span id="eq-2"></span>
+
 $$
-\text{每层激活值（字节）} = s\,b\,h \left(34 + 5\,\frac{a\,s}{h}\right)
+\begin{aligned}
+M_{\text{act}}^{\text{layer}}
+&= s\,b\,h \left(34 + 5\,\frac{a\,s}{h}\right) = 34\,s\,b\,h + 5\,a\,b\,s^2 \quad \text{（标准注意力，含 } O(s^2) \text{ 项）}, \\
+M_{\text{act, FA}}^{\text{layer}}
+&\approx 34\,s\,b\,h \quad \text{（FlashAttention，降为 } O(s)\text{）}.
+\end{aligned}
+\tag{2}
 $$
 
 $$34\,sbh$$ 来自各个线性层的输入、LayerNorm（见[神经网络基础第 11.1 节](/deep-learning/nn-basics/#111-四种归一化)）、GeLU、dropout（见[神经网络基础第 8 节](/deep-learning/nn-basics/#8-正则化与-train--eval-模式)）掩码等；$$5\,as^2b$$ 来自注意力分数矩阵（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)；$$a$$ 个头，每个 $$s \times s$$），它随序列长度**平方**增长。7B 模型、$$s = 4096$$ 时，后一项是前一项的近 5 倍。FlashAttention（见[高效推理篇第 4 节](/deep-learning/efficient-inference/#4-flashattention)）不把注意力矩阵存下来，反向时重新计算，这一项就没有了。
@@ -289,6 +310,17 @@ for x, y in loader:
     scaler.update()                          # 调整 scale
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 1–2 行**：`model.cuda()` 让模型参数保持默认 fp32 精度，它们本身就是混合精度训练中的**主权重（master weights）**，供 `AdamW`（见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)）直接做高精度更新。
+- **第 3 行**：实例化 `GradScaler` 用于动态维护 loss scaling 因子 $$S$$；若改用 `dtype=torch.bfloat16`，因 bf16 与 fp32 拥有相同的 8 位指数域不会下溢，可省略 `scaler`，直接 `loss.backward(); opt.step()`（另见 [GPT-2 从零实现第 9.3 节](/deep-learning/gpt2-from-scratch/#93-gpu-上的加速手段)）。
+- **第 5–6 行**：`torch.autocast` 上下文会自动分派算子精度——`Linear`、`Conv`、`bmm` 等矩阵乘法切到 fp16 走 Tensor Core，而 `softmax`、`LayerNorm`、交叉熵损失等对数值范围敏感的算子自动保持 fp32。
+- **第 7–8 行**：`scaler.scale(loss)` 将损失乘以 $$S$$ 再调用 `.backward()`，使所有梯度同步放大 $$S$$ 倍，避免微小梯度在 fp16 中下溢为 0；反向传播会自动沿用前向记录的精度策略，不需要把 `.backward()` 放进 `autocast` 块内。
+- **第 9–10 行**：`scaler.step(opt)` 先把梯度除以 $$S$$ 还原（若要做梯度裁剪，应在其前显式调用 `scaler.unscale_(opt)` 再裁剪），并扫描是否出现 `inf`/`nan`：若正常则执行 `opt.step()`，若溢出则跳过本次参数更新；最后 `scaler.update()` 根据是否溢出动态增大或缩小 $$S$$。
+
+</details>
+
 这种写法（autocast）里参数本身是 fp32，16 位的副本在前向时临时生成；DeepSpeed、Megatron 等框架则是显式地存一份 16 位参数和一份 fp32 主权重。两种方式在显存账本上略有不同，但思路一样。
 
 ### 3.3 梯度累积
@@ -326,6 +358,29 @@ class Model(nn.Module):
 
 实际中常用**选择性重计算** [[7]](#ref-7)：只重算注意力分数这类“占显存多、计算量小”的部分，其余照常保存，用很小的计算代价换回大部分显存。
 
+<details class="callout" markdown="1">
+<summary markdown="span">深入一问：为什么激活重计算只需约 33% 额外算力，就能把深度为 $$L$$ 的网络峰值激活显存从 $$O(L)$$ 降到 $$O(\sqrt{L})$$？</summary>
+
+先看**额外算力为何约 33%**：对单个 Transformer block，前向计算量约为 $$2\Psi_{\text{blk}} D_{\text{step}}$$，反向传播需要同时算对激活值的梯度（传给上一层）和对权重的梯度，计算量约为前向的两倍，即 $$4\Psi_{\text{blk}} D_{\text{step}}$$，一次完整迭代共 $$6\Psi_{\text{blk}} D_{\text{step}}$$。激活重计算让每个 block 在反向时多跑一遍前向，总计算量从 $$6\Psi_{\text{blk}} D_{\text{step}}$$ 变为 $$8\Psi_{\text{blk}} D_{\text{step}}$$，相对增幅恰好是
+
+$$
+\frac{2}{2 + 4} = \frac{1}{3} \approx 33.3\%.
+$$
+
+再看**显存为何能从 $$O(L)$$ 降到 $$O(\sqrt{L})$$**（Chen 等，2016）：设网络有 $$L$$ 层，每层激活值大小相同（记为 1 单位）。如果不做重计算，必须保存全部 $$L$$ 层的激活值，峰值显存为 $$O(L)$$。现在把 $$L$$ 层按每段 $$k$$ 层切分为 $$L / k$$ 段，前向时只保存每段入口的检查点（共 $$L / k$$ 个张量）；反向执行到某一段时，从该段入口重新做一次段内前向，临时存下段内 $$k$$ 层的激活值，算完该段反向后立即释放。此时峰值激活显存为：
+
+$$
+\begin{aligned}
+M(k)
+&= \underbrace{\frac{L}{k}}_{\text{各段边界检查点}} + \underbrace{k}_{\text{当前段重算出的中间激活}} \\
+&\ge 2\sqrt{\frac{L}{k}\cdot k} = 2\sqrt{L},
+\end{aligned}
+$$
+
+由均值不等式，当且仅当 $$k^* = \sqrt{L}$$ 时取到最小值 $$2\sqrt{L} = O(\sqrt{L})$$，而每层仍只需重算一次前向（总算力增幅不超过 $$1/3$$）。上面代码中对每个 Transformer block 都设一个检查点（相当于 $$k = 1$$，但把 block 内部的十余个算子打包成一段），由于 block 边界只有 1 个隐状态（$$2sbh$$ 字节），而 block 内部激活值高达 [式 (2)](#eq-2) 的 $$sbh(34 + 5as/h)$$，在 $$L$$ 不算极深时就已经把激活显存压掉了 15 倍以上。
+
+</details>
+
 ### 3.5 单卡小结
 
 | 方法 | 省什么 | 代价 |
@@ -333,7 +388,7 @@ class Model(nn.Module):
 | 混合精度（bf16） | 激活值和参数副本减半，计算更快 | 需要 fp32 主权重；fp16 还要 loss scaling |
 | 梯度累积 | 用小 micro-batch 得到大的全局 batch | 时间（串行） |
 | 激活重计算 | 激活值大幅减少 | 计算量约 +33% |
-| FlashAttention | 注意力矩阵不再存储 | 几乎没有，反而更快（下一篇） |
+| FlashAttention | 注意力矩阵不再存储 | 几乎没有，反而更快（见[高效推理篇第 4.3 节](/deep-learning/efficient-inference/#43-分块和在线-softmax)） |
 
 这些都用上之后，单卡还是放不下、或者算得太慢，就要用多卡了。
 
@@ -403,11 +458,35 @@ class Model(nn.Module):
 
 每一步，每张卡发送 $$1/N$$ 的数据，共 $$2(N-1)$$ 步，所以**每张卡发送的总数据量是**
 
+<span id="eq-3"></span>
+
 $$
-2 \cdot \frac{N-1}{N} \cdot M
+\begin{aligned}
+V_{\text{ring}}
+&= \underbrace{(N-1)\cdot \frac{M}{N}}_{\text{reduce-scatter}} + \underbrace{(N-1)\cdot \frac{M}{N}}_{\text{all-gather}} \\
+&= 2\,\frac{N-1}{N}\,M < 2M.
+\end{aligned}
+\tag{3}
 $$
 
 $$M$$ 是向量的大小。这个量几乎和卡数 $$N$$ 无关（$$N$$ 很大时趋近 $$2M$$），而且所有卡同时收发，所有链路的带宽都用上了。这是数据并行能扩展到大量 GPU 的基础。
+
+<details class="callout" markdown="1">
+<summary markdown="span">深入一问：为什么 Ring All-Reduce 的单卡通信量 $$2\frac{N-1}{N}M$$ 几乎与卡数 $$N$$ 无关，而超大集群为何还会切到树形算法？</summary>
+
+可以从**带宽项**和**延迟项**两方面拆解单次集合通信的耗时（$$\alpha\text{-}\beta$$ 模型，其中 $$\alpha$$ 为单跳启动延迟，$$\beta$$ 为单条链路有效带宽）：
+
+$$
+\begin{aligned}
+T_{\text{PS}} &= 2\alpha + \frac{2(N-1)M}{\beta} \qquad &&\text{（中心参数服务器，带宽项随 } N \text{ 线性爆炸）}, \\
+T_{\text{ring}} &= 2(N-1)\alpha + 2\,\frac{N-1}{N}\,\frac{M}{\beta} \qquad &&\text{（Ring All-Reduce，带宽项有上界 } 2M/\beta\text{）}.
+\end{aligned}
+$$
+
+- **带宽最优性**：要把 $$N$$ 张卡的数据汇总再分发给所有卡，任何算法中每张卡至少要把非本地的 $$(N-1)/N$$ 份信息送出（reduce-scatter 下界 $$\frac{N-1}{N}M$$）并再接收 $$(N-1)/N$$ 份最终结果（all-gather 下界 $$\frac{N-1}{N}M$$）。Ring All-Reduce 把 $$N$$ 条点对点链路在每一步同时打满，因此达到理论带宽下界，且与 $$N$$ 近似无关。
+- **延迟瓶颈**：Ring All-Reduce 需要串行走 $$2(N-1)$$ 跳，总延迟为 $$2(N-1)\alpha$$。当数据量 $$M$$ 很大（例如几十 MB 的梯度桶）且 $$N$$ 不算极大时，带宽项占主导；但在上千张卡的超大规模集群上，或者同步小张量时，$$2(N-1)\alpha$$ 会变得不可忽略。因此 NCCL 在大 $$N$$ 或小 $$M$$ 场景下会自动切换到**双二叉树（Double Binary Tree）**等树形算法，把跳数从 $$O(N)$$ 降到 $$O(\log N)$$，同时保持近似的满带宽。
+
+</details>
 
 下面用 numpy 模拟这个过程，验证结果正确、每张卡的发送量符合公式（`ring_allreduce.py`）：
 
@@ -480,8 +559,11 @@ $$N$$ 张卡各放一份**完全相同**的模型。每一步：
 
 **为什么和单卡大 batch 完全等价。** 损失是对 batch 求平均，梯度是线性的：
 
+<span id="eq-4"></span>
+
 $$
 \nabla_\theta \frac{1}{B}\sum_{k=1}^{B} \ell_k = \frac{1}{N}\sum_{i=1}^{N} \underbrace{\nabla_\theta \frac{1}{B/N}\sum_{k \in \text{第 } i \text{ 份}} \ell_k}_{g_i}
+\tag{4}
 $$
 
 左边是单卡用全局 batch $$B$$ 的梯度，右边是 $$N$$ 张卡各自梯度的平均。所以 DDP 在数学上就是“用 $$N$$ 张卡算一个大 batch”，只是把计算分摊了。本文的示例代码在 2 个和 4 个进程上运行，和单进程大 batch 训练的参数差别在 $$3 \times 10^{-8}$$（浮点舍入误差）以内。
@@ -557,6 +639,17 @@ def main():
     dist.destroy_process_group()
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 6–9 行**：`dist.init_process_group("nccl")` 根据 `torchrun` 注入的 `RANK`、`WORLD_SIZE`、`MASTER_ADDR` 建立进程组；随后取本进程的全局 `rank`、总进程数 `world` 以及节点内编号 `local_rank`，用 `torch.cuda.set_device(local_rank)` 将当前进程绑定到专属 GPU。
+- **第 12–13 行**：`DistributedSampler` 按 `rank` 和 `world` 把数据集切成互不重叠的 `world` 份，保证每张卡只读自己的 $$1/N$$ 数据；`DataLoader` 的 `batch_size` 是**单卡** micro-batch，故传入 `global_batch // world` 才能维持期望的全局 batch $$B$$。
+- **第 16–17 行**：`DDP(make_model().cuda(), device_ids=[local_rank])` 做两件事：构造时把 rank 0 的初始权重广播给所有卡，保证起点一致；同时在参数上注册 autograd hook，按 25 MB 分桶并在反向计算时异步发起梯度 all-reduce。
+- **第 19–25 行**：每轮开头的 `sampler.set_epoch(epoch)` 用轮次作为随机种子重新打乱分片顺序；进入迭代后，前向只算本卡数据，`loss.backward()` 在反向传播期间触发分桶 all-reduce 并除以 `world` 得到 [式 (4)](#eq-4) 的全局平均梯度（若配合梯度累积，前几次 backward 应包在 `with model.no_sync():` 内跳过冗余通信），随后各卡独立执行相同的 `opt.step()`。
+- **第 26–28 行**：只在 `rank == 0` 落盘，防止多进程并发写坏同一个 checkpoint 文件；通过 `model.module` 剥离 `DDP` 包装层，避免权重键名多出 `module.` 前缀，最后调用 `destroy_process_group()` 释放通信资源。
+
+</details>
+
 | 步骤 | 作用 | 忘了会怎样 |
 |---|---|---|
 | ① `init_process_group` | 进程之间建立通信 | 无法通信，DDP 报错 |
@@ -614,6 +707,19 @@ DDP 里每张卡都存着**完整**的参数、梯度和优化器状态。$$N$$ 
 | ZeRO-1 | 切优化器状态 | $$4\Psi + 12\Psi / N$$ | 31.4 GB | 1× |
 | ZeRO-2 | 再切梯度 | $$2\Psi + 14\Psi / N$$ | 16.6 GB | 1× |
 | ZeRO-3 | 再切参数 | $$16\Psi / N$$ | 1.9 GB | 1.5× |
+
+结合 [式 (1)](#eq-1) 的模型状态账本与 [式 (3)](#eq-3) 的集合通信量（一份 bf16 参数或梯度的大小为 $$2\Psi$$ 字节，大 $$N$$ 下单次 reduce-scatter 或 all-gather 每卡约传 $$2\Psi$$ 字节，DDP 一次 all-reduce 约传 $$4\Psi$$ 字节），三级切分的单卡显存 $$M$$ 与每步通信量 $$V$$ 可以写为：
+
+<span id="eq-5"></span>
+
+$$
+\begin{aligned}
+M_{\text{ZeRO-1}} &= 4\Psi + \frac{12\Psi}{N}, & V_{\text{ZeRO-1}} &\approx 2\Psi\ (\text{RS}) + 2\Psi\ (\text{AG}) = 4\Psi\ \text{（}1\times\text{ DDP）}, \\
+M_{\text{ZeRO-2}} &= 2\Psi + \frac{14\Psi}{N}, & V_{\text{ZeRO-2}} &\approx 2\Psi\ (\text{RS}) + 2\Psi\ (\text{AG}) = 4\Psi\ \text{（}1\times\text{ DDP）}, \\
+M_{\text{ZeRO-3}} &= \frac{16\Psi}{N}, & V_{\text{ZeRO-3}} &\approx 2\Psi\ (\text{前向 AG}) + 2\Psi\ (\text{反向 AG}) + 2\Psi\ (\text{反向 RS}) = 6\Psi\ \text{（}1.5\times\text{ DDP）}.
+\end{aligned}
+\tag{5}
+$$
 
 ### 6.2 每一级怎样工作
 
@@ -693,7 +799,21 @@ Transformer 的 MLP 是 $$Y = \mathrm{GeLU}(XA)\,B$$，$$A \in \mathbb{R}^{h \ti
 
 1. **第一个矩阵 $$A$$ 按列切**：$$A = [A_1, A_2]$$。每张卡算 $$XA_i$$，得到隐藏单元的一部分。GeLU 是逐元素的，可以各自算，**不需要通信**。（如果按行切 $$A$$，每张卡得到的是部分和，必须先求和才能做 GeLU，多一次通信。）
 2. **第二个矩阵 $$B$$ 按行切**：$$B = \begin{bmatrix} B_1 \\ B_2 \end{bmatrix}$$。每张卡算 $$\mathrm{GeLU}(XA_i) B_i$$，得到输出的一个**部分和**。
-3. **一次 all-reduce** 把部分和加起来：$$Y = \sum_i \mathrm{GeLU}(XA_i)B_i$$。
+3. **一次 all-reduce** 把部分和加起来，利用分块矩阵乘法恒等式还原完整输出：
+
+<span id="eq-6"></span>
+
+$$
+\begin{aligned}
+Y
+&= \mathrm{GeLU}\!\big(X [A_1, \dots, A_t]\big)
+\begin{bmatrix} B_1 \\ \vdots \\ B_t \end{bmatrix} \\
+&= \big[\mathrm{GeLU}(X A_1), \dots, \mathrm{GeLU}(X A_t)\big]
+\begin{bmatrix} B_1 \\ \vdots \\ B_t \end{bmatrix}
+= \sum_{i=1}^{t} \mathrm{GeLU}(X A_i)\,B_i.
+\end{aligned}
+\tag{6}
+$$
 
 可以直接验证这个等式（`tp_check.py`，单进程模拟 4 路张量并行）：
 
@@ -710,6 +830,16 @@ B_shards = B.chunk(t, dim=0)                 # 按行切：每份 (4h/t, h)
 y_tp = sum(F.gelu(x @ A_i) @ B_i for A_i, B_i in zip(A_shards, B_shards))  # sum = all-reduce
 print((y_tp - y_full).abs().max().item())    # 2.8e-14
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 2–6 行**：设为 `float64` 避免低精度舍入干扰数值检验，构造输入 `x`（形状 $$(b, s, h)$$）以及标准两层 MLP 的升维矩阵 `A`（$$(h, 4h)$$）和降维矩阵 `B`（$$(4h, h)$$），先算出单卡基线输出 `y_full`。
+- **第 8–9 行**：`A.chunk(t, dim=1)` 沿输出维度把 `A` 按**列**均匀切成 `t` 份，每张卡只存 `(h, 4h/t)`；`B.chunk(t, dim=0)` 沿输入维度把 `B` 按**行**均匀切成 `t` 份，每张卡只存 `(4h/t, h)`，两者在中间维度 `4h/t` 上天然对齐。
+- **第 10 行**：第 $$i$$ 张卡用本地分片独立计算 `F.gelu(x @ A_i) @ B_i`，中间 `GeLU` 逐元素执行无需跨卡通信；外层的 `sum(...)` 对应 [式 (6)](#eq-6) 中唯一的一次跨卡 `all-reduce` 求和。
+- **第 11 行**：检验张量并行结果与单卡基线的最大绝对误差 $$\max \lvert y_{\text{tp}} - y_{\text{full}} \rvert$$，约为 $$2.8 \times 10^{-14}$$（纯双精度浮点舍入误差），证明切分在数学上严格等价。
+
+</details>
 
 ### 7.3 注意力：按头切
 
@@ -896,10 +1026,17 @@ GPipe [[5]](#ref-5) 把一个 batch 切成 $$m$$ 个**微批次**（micro-batch�
 <figcaption>p = 4 个阶段、m = 8 个微批次，按前向 1 个单位、反向 2 个单位模拟得到的调度。两种调度总时间相同（33 个单位，其中每张卡空闲 9 个单位），1F1B 每张卡同时保存的激活值更少。</figcaption>
 </figure>
 
-图中灰色的部分就是**气泡**（bubble）：流水线刚开始填充和最后排空时，有的卡没事做。设一个微批次在一个阶段上的前向加反向时间为 $$t_{\text{mb}}$$，气泡时间约为 $$(p-1)\,t_{\text{mb}}$$，有效计算时间为 $$m\,t_{\text{mb}}$$，所以 [[4]](#ref-4)
+图中灰色的部分就是**气泡**（bubble）：流水线刚开始填充和最后排空时，有的卡没事做。设一个微批次在一个阶段上的前向加反向时间为 $$t_{\text{mb}} = t_F + t_B$$，气泡时间约为 $$(p-1)\,t_{\text{mb}}$$，有效计算时间为 $$m\,t_{\text{mb}}$$，总步长为 $$(p-1+m)\,t_{\text{mb}}$$，所以气泡率（气泡占总时间的比例）以及气泡与有效计算之比 [[4]](#ref-4)[[5]](#ref-5) 分别为
+
+<span id="eq-7"></span>
 
 $$
-\frac{\text{气泡时间}}{\text{有效计算时间}} = \frac{p - 1}{m}
+\begin{aligned}
+t_{\text{bubble}} &= (p - 1)\,t_{\text{mb}}, \qquad t_{\text{ideal}} = m\,t_{\text{mb}}, \qquad t_{\text{total}} = (p - 1 + m)\,t_{\text{mb}}, \\
+\text{气泡率} &= \frac{t_{\text{bubble}}}{t_{\text{total}}} = \frac{p - 1}{p - 1 + m}, \qquad
+\frac{t_{\text{bubble}}}{t_{\text{ideal}}} = \frac{p - 1}{m}.
+\end{aligned}
+\tag{7}
 $$
 
 要让气泡小，微批次数 $$m$$ 要远大于阶段数 $$p$$（例如 $$m \ge 4p$$）。但 $$m$$ 大意味着全局 batch 大，或者每个微批次很小（GPU 利用率低），这是流水线并行的基本矛盾。
@@ -908,7 +1045,18 @@ $$
 
 GPipe 要先做完所有 $$m$$ 个微批次的前向，每张卡要同时保存 $$m$$ 份激活值。**1F1B**（one forward one backward，PipeDream-Flush）调整了顺序：每张卡先做几个前向把流水线填满，之后一个前向、一个反向交替进行，一个微批次的反向做完，它的激活值就可以释放。这样每张卡最多同时保存 $$p$$ 份激活值，和 $$m$$ 无关。气泡大小不变。
 
-**交错式 1F1B**（interleaved）[[4]](#ref-4)：每张卡不是负责连续的一段层，而是负责 $$v$$ 段不连续的层（例如 GPU 0 负责第 1–2 层和第 9–10 层）。每段变小，流水线填充得更快，气泡降到 $$\frac{p-1}{m \cdot v}$$，代价是通信次数变为 $$v$$ 倍。
+**交错式 1F1B**（interleaved）[[4]](#ref-4)：每张卡不是负责连续的一段层，而是负责 $$v$$ 段不连续的层（例如 GPU 0 负责第 1–2 层和第 9–10 层）。每段变小，流水线填充得更快，气泡与有效计算之比降到 $$\frac{p-1}{m \cdot v}$$，代价是通信次数变为 $$v$$ 倍。
+
+<details class="callout" markdown="1">
+<summary markdown="span">深入一问：为什么 1F1B 与 GPipe 的气泡率完全相同，却能把峰值激活显存从 $$O(m)$$ 降到 $$O(p)$$？</summary>
+
+1. **为什么气泡率完全相同**：设单阶段单微批次的前向、反向耗时分别为 $$t_F$$ 和 $$t_B$$。无论采用 GPipe 还是 1F1B，微批次 1 都必须串行穿过全部 $$p$$ 个阶段的前向再折返穿过全部 $$p$$ 个阶段的反向，而且每张卡都要完成全部 $$m$$ 个微批次的前向和反向（有效计算 $$m(t_F + t_B)$$）。在无通信阻塞的理想调度下，两种方式从 GPU 0 启动第 1 个前向到完成第 $$m$$ 个反向的总时长同为 $$(p - 1 + m)(t_F + t_B)$$（如上图 $$p=4, m=8, t_F=1, t_B=2$$ 时均为 $$33$$ 个单位）。因此每张卡的空闲时间恒为 $$(p - 1)(t_F + t_B)$$，气泡率严格相同，均为 [式 (7)](#eq-7) 中的 $$\frac{p-1}{p-1+m}$$。
+2. **为什么激活显存从 $$O(m)$$ 降到 $$O(p)$$**：一个微批次的激活值从该阶段完成它的前向时分配，直到完成它的反向后才能释放，因此峰值激活显存正比于**同时“在途”（in-flight）的微批次数**。
+   - **GPipe**：GPU 0 必须先做完所有 $$m$$ 个前向，才开始收第 1 个微批次的反向，所以同时在途的微批次高达 $$m$$ 个，峰值激活显存为 $$O(m)$$；想靠增大 $$m$$ 压低气泡率时，显存会随之线性暴涨。
+   - **1F1B**：第 $$i$$ 个阶段（$$i \in \{0, \dots, p-1\}$$）在预热阶段只发射 $$p - i$$ 个前向，随后进入稳态——每完成 1 个反向立刻释放 1 份激活值，再紧接着做 1 个前向分配 1 份新激活值，在途微批次数被严格封顶在 $$p - i \le p$$（例如上图中 GPU 0 最多只同时保存 $$4$$ 份，而不是 $$8$$ 份），峰值激活显存为 $$O(p)$$，**与 $$m$$ 无关**。
+3. **工程意义**：1F1B 解耦了“压低气泡率”（需要 $$m \gg p$$）与“激活显存”（只依赖 $$p$$）之间的直接冲突，使得大 $$m$$ 调度成为可能。
+
+</details>
 
 > **易错点：流水线并行要求各阶段的计算量均衡。** 流水线的速度由最慢的阶段决定。第一阶段有 embedding，最后一阶段有输出层和损失（词表很大时这部分很重），按层数平均分往往不均衡，实际中常给首尾阶段少分几层。
 
@@ -918,7 +1066,7 @@ GPipe 要先做完所有 $$m$$ 个微批次的前向，每张卡要同时保存 
 
 **上下文并行**（context parallelism，Ring Attention 等）：序列长到几十万 token 时，连注意力本身都放不下。把序列切成 $$c$$ 段分到 $$c$$ 张卡上，每张卡算自己那段 query 的注意力，K、V 分块在卡之间环形传递，配合 FlashAttention 的分块计算，最后得到和完整注意力一样的结果。
 
-**专家并行**（expert parallelism）：MoE 模型（见 [MoE 篇](/deep-learning/moe/)）有很多个“专家”MLP，每个 token 只用其中几个。把不同的专家放在不同的卡上，token 通过 all-to-all 发到它要用的专家所在的卡，算完再发回来。
+**专家并行**（expert parallelism）：MoE 模型（见 [MoE 篇](/deep-learning/moe/)及[第 8.1 节](/deep-learning/moe/#81-专家并行和-all-to-all)）有很多个“专家”MLP，每个 token 只用其中几个。把不同的专家放在不同的卡上，token 通过 all-to-all 发到它要用的专家所在的卡，算完再发回来。
 
 ## 9. 组合起来：3D 并行
 
@@ -951,8 +1099,11 @@ Narayanan 等人总结的原则 [[4]](#ref-4)：张量并行用到一台服务�
 
 **MFU**（Model FLOPs Utilization）衡量 GPU 的算力用上了多少：
 
+<span id="eq-8"></span>
+
 $$
 \text{MFU} = \frac{\text{每秒处理的 token 数} \times 6\Psi}{N \times \text{每卡峰值 FLOPS}}
+\tag{8}
 $$
 
 分子是“模型理论上需要的计算量”（激活重计算多做的那部分不算），分母是硬件的峰值。大模型训练的 MFU 一般在 35%–55% 之间（PaLM 约 46%，Llama 3 约 40%）。
@@ -963,7 +1114,7 @@ $$
 
 GPU 每秒处理的数据量很大，数据准备一旦跟不上，GPU 就会空等：
 
-- 大规模训练通常**提前做好分词**，把 token 存成二进制文件，训练时用内存映射直接读取；
+- 大规模训练通常**提前做好分词**，把 token 存成二进制文件，训练时用内存映射直接读取（示例见 [GPT-2 从零实现第 8.3 节](/deep-learning/gpt2-from-scratch/#83-存成-token-文件)）；
 - 图像、视频数据用 WebDataset 等格式打包成大文件，顺序读取，避免海量小文件；
 - `DataLoader` 用多个 worker 预取，`pin_memory=True` 加快 CPU 到 GPU 的拷贝；
 - 多卡时每个 rank 读不同的数据（`DistributedSampler` 或按 rank 分片），并记录读到的位置，以便断点续训时数据不重复、不遗漏。
@@ -982,7 +1133,7 @@ GPU 每秒处理的数据量很大，数据准备一旦跟不上，GPU 就会空
 - **hang（卡住不动）**：最常见的原因是各个 rank 执行的集合通信不一致，比如某个 rank 进了一个 `if` 分支多做了一次 all-reduce，其他 rank 永远等不到。设置 `NCCL_DEBUG=INFO`、`TORCH_DISTRIBUTED_DEBUG=DETAIL` 可以看到卡在哪里。
 - **只在 rank 0 打印和保存**，但不要只在 rank 0 调用集合通信。
 - **随机种子**：模型初始化在所有 rank 上要一致（DDP 会从 rank 0 广播，但自己写的初始化逻辑要注意）；dropout、数据增强在各 rank 上应该不同。
-- **loss spike（损失突然飙升）**：大模型训练中常见，常用的应对是梯度裁剪、跳过异常 batch、从之前的 checkpoint 回退并跳过这段数据，以及降低学习率。
+- **loss spike（损失突然飙升）**：大模型训练中常见，常用的应对是梯度裁剪（见[神经网络基础第 5.3 节](/deep-learning/nn-basics/#53-梯度消失与爆炸)与 [GPT-2 从零实现第 9.1 节](/deep-learning/gpt2-from-scratch/#91-训练配方)）、跳过异常 batch、从之前的 checkpoint 回退并跳过这段数据，以及降低学习率。
 
 ### 10.5 常用工具
 

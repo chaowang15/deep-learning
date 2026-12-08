@@ -1,5 +1,6 @@
 ---
 date: 2026-11-27 03:37:00 -0800
+updated: 2026-12-08 01:15:00 -0800
 tags: [Diffusion, LoRA, Fine-tuning, Stable Diffusion]
 keywords: >-
   LoRA, low-rank adaptation, parameter-efficient fine-tuning, PEFT, intrinsic rank, merge weights, Stable Diffusion LoRA, DreamBooth, prior preservation, style LoRA, AnimateDiff, MotionLoRA, QLoRA, DoRA, LyCORIS, diffusers, PyTorch.
@@ -60,9 +61,9 @@ LoRA（Low-Rank Adaptation，Hu 等人，ICLR 2022，论文 *LoRA: Low-Rank Adap
 
 ### 前置知识
 
-- **线性层和矩阵乘法**：一个线性层就是 $$y = W x$$，$$W$$ 是 $$d \times k$$ 的矩阵，见[神经网络基础](/deep-learning/nn-basics/)。
+- **线性层和矩阵乘法**：一个线性层就是 $$y = W x$$，$$W$$ 是 $$d \times k$$ 的矩阵，见[神经网络基础第 3.1 节](/deep-learning/nn-basics/#31-线性层)。
 - **矩阵的秩和 SVD**：秩是矩阵里线性无关的方向数；截断 SVD 给出最好的低秩近似，见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)。
-- **注意力的 q / k / v 投影**：LoRA 最常加在这几个线性层上，见 [Transformer 篇](/deep-learning/transformer-study/)。
+- **注意力的 q / k / v 投影**：LoRA 最常加在这几个线性层上，见 [Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)与[第 3.5 节](/deep-learning/transformer-study/#35-多头注意力)。
 - **Adam**：每个参数要额外存两份状态（一阶、二阶矩），见[神经网络基础第 7.1 节](/deep-learning/nn-basics/#71-从-sgd-到-adamw)。
 - **Stable Diffusion 的 U-Net**：第 7～9 节的应用对象，见 [Stable Diffusion 篇](/deep-learning/stable-diffusion/)。
 
@@ -157,7 +158,7 @@ LoRA 的出发点是：能不能**并联**地加一个可训练分支，训完�
 
 ### 3.3 低秩假设
 
-之前的研究发现，预训练模型的微调存在一个很低的“内在维度”：只在一个很小的随机子空间里优化，也能达到全量微调的大部分效果。LoRA 进一步假设：**微调带来的权重变化 $$\Delta W$$ 本身是低秩的**。如果这成立，就没必要学一个完整的 $$d \times k$$ 矩阵，学两个瘦长的矩阵相乘就够了。
+之前的研究发现，预训练模型的微调存在一个很低的“内在维度”：只在一个很小的随机子空间里优化，也能达到全量微调的大部分效果。LoRA 进一步假设：**微调带来的权重变化 $$\Delta W$$ 本身是低秩的**（低秩分解与截断 SVD 见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)）。如果这成立，就没必要学一个完整的 $$d \times k$$ 矩阵，学两个瘦长的矩阵相乘就够了。
 
 ## 4. LoRA 的公式
 
@@ -165,9 +166,13 @@ LoRA 的出发点是：能不能**并联**地加一个可训练分支，训完�
 
 对一个线性层 $$h = W_0 x$$（$$W_0 \in \mathbb{R}^{d \times k}$$），LoRA 把它变成 [[1]](#ref-1)
 
+<span id="eq-1"></span>
+
 $$
-h = W_0 x + \Delta W x = W_0 x + \frac{\alpha}{r}\, B A x,
-\qquad B \in \mathbb{R}^{d \times r},\ A \in \mathbb{R}^{r \times k},\ r \ll \min(d, k)
+\begin{aligned}
+h &= W_0 x + \Delta W x = W_0 x + \frac{\alpha}{r}\, B A x, \\
+B &\in \mathbb{R}^{d \times r},\qquad A \in \mathbb{R}^{r \times k},\qquad r \ll \min(d, k)
+\end{aligned} \tag{1}
 $$
 
 <figure class="ddpm-fig">
@@ -209,7 +214,15 @@ $$
 
 要点：
 
-- **参数量**：一个 $$d \times k$$ 的层，全量微调要训练 $$dk$$ 个参数，LoRA 只训练 $$r(d + k)$$ 个。例如 $$d = k = 768$$、$$r = 4$$ 时是 6144 对 589,824，约 1%。
+- **参数量与压缩比**：一个 $$d \times k$$ 的层，全量微调要训练 $$dk$$ 个参数，LoRA 只训练 $$r(d + k)$$ 个，可训练参数占比（压缩比）为
+
+<span id="eq-2"></span>
+
+$$
+\rho = \frac{r(d + k)}{d k} = r\left(\frac{1}{d} + \frac{1}{k}\right) \tag{2}
+$$
+
+例如 $$d = k = 768$$、$$r = 4$$ 时，$$\rho = 4 \times (2/768) \approx 1.04\%$$（6,144 对 589,824）；模型越宽（$$d, k$$ 越大），同样秩 $$r$$ 下的压缩比越极端。
 - **计算方式**：前向时先算 $$Ax$$（降到 $$r$$ 维）再乘 $$B$$，从不显式构造 $$d \times k$$ 的 $$BA$$，额外计算量也只有 $$r(d + k)$$ 量级。
 - **梯度**：$$W_0$$ 不需要梯度，也不需要优化器状态；反向传播**（见[神经网络基础第 5 节](/deep-learning/nn-basics/#5-反向传播与-autograd)）**仍然要**穿过** $$W_0$$（把梯度传给前面的层和 $$A$$），这部分激活不能省。
 
@@ -225,20 +238,103 @@ LoRA 为什么不会损失太多效果：论文发现微调学到的权重增量
 
 ### 4.2 初始化：为什么 B = 0
 
-论文用随机高斯初始化 $$A$$，把 $$B$$ 初始化为 0（实现里 $$A$$ 常用 Kaiming 均匀初始化，效果一样）。于是训练开始时 $$\Delta W = BA = 0$$，**模型和预训练模型逐位相同**，微调从原模型出发，不会一上来就被随机分支打乱。这和 [ControlNet](/deep-learning/controlnet/) 的零卷积是同一个思路。
+论文用随机高斯初始化 $$A \sim \mathcal{N}(0, \sigma^2)$$，把 $$B$$ 初始化为 0（实现里 $$A$$ 常用 Kaiming 均匀初始化，效果一样）。于是训练开始时 $$\Delta W = BA = 0$$，**模型和预训练模型逐位相同**，微调从原模型出发，不会一上来就被随机分支打乱。这种“新增路径初始输出为 0”的策略见[神经网络基础第 6.2 节](/deep-learning/nn-basics/#62-零初始化让新模块从什么都不做开始)，和 [ControlNet 篇第 4.3～4.4 节](/deep-learning/controlnet/#43-为什么要零初始化)的零卷积是同一个思路。
 
-为什么不两个都设成 0？因为
+为什么不两个都设成 0？对[式 (1)](#eq-1)套用链式法则，损失 $$\mathcal{L}$$ 关于 $$B$$ 和 $$A$$ 的梯度为
+
+<span id="eq-3"></span>
 
 $$
-\frac{\partial L}{\partial B} = \frac{\alpha}{r} \cdot \frac{\partial L}{\partial h}\, (A x)^\top,\qquad
-\frac{\partial L}{\partial A} = \frac{\alpha}{r} \cdot B^\top \frac{\partial L}{\partial h}\, x^\top
+\begin{aligned}
+\frac{\partial \mathcal{L}}{\partial B} &= \frac{\alpha}{r}\, \frac{\partial \mathcal{L}}{\partial h}\, (A x)^\top, \\
+\frac{\partial \mathcal{L}}{\partial A} &= \frac{\alpha}{r}\, B^\top \frac{\partial \mathcal{L}}{\partial h}\, x^\top
+\end{aligned} \tag{3}
 $$
 
 $$A = 0$$ 时 $$B$$ 的梯度为 0，$$B = 0$$ 时 $$A$$ 的梯度为 0，两个都是 0 就永远学不动。只让 $$B = 0$$：第一步 $$B$$ 有梯度、$$A$$ 没有；$$B$$ 一旦离开 0，$$A$$ 也开始更新。
 
+<details class="callout" markdown="1">
+<summary markdown="span">完整推导：为什么 A 随机、B = 0 能打破对称，而 A = B = 0 会永久死锁</summary>
+
+把[式 (1)](#eq-1)拆成两步中间变量：$$u = A x \in \mathbb{R}^r$$，$$h = W_0 x + \frac{\alpha}{r} B u$$。记上游传到输出 $$h$$ 的梯度为 $$g = \frac{\partial \mathcal{L}}{\partial h} \in \mathbb{R}^d$$（微调起点时原模型在新任务上有误差，一般 $$g \neq 0$$）。
+
+**1. 为什么不能 $$A^{(0)} = 0$$ 且 $$B^{(0)} = 0$$？** 直接代入[式 (3)](#eq-3)：
+
+$$
+\begin{aligned}
+\nabla_B \mathcal{L}\Big\rvert_{t=0} &= \frac{\alpha}{r}\, g\, (A^{(0)} x)^\top = 0, \\
+\nabla_A \mathcal{L}\Big\rvert_{t=0} &= \frac{\alpha}{r}\, (B^{(0)})^\top g\, x^\top = 0.
+\end{aligned}
+$$
+
+两个梯度同时严格为 0，无论使用 SGD 还是 Adam，更新后仍然有 $$A^{(1)} = 0,\; B^{(1)} = 0$$，参数被永远困在 $$(0, 0)$$ 鞍点上，无法学出任何增量。
+
+**2. 为什么 $$A^{(0)} \sim \mathcal{N}(0, \sigma^2),\; B^{(0)} = 0$$ 只需一步就能破冰？**
+
+- **第 0 步前向**：$$\Delta W^{(0)} = \frac{\alpha}{r} B^{(0)} A^{(0)} = 0$$，因此 $$h^{(0)} = W_0 x$$，与原模型逐位相同；但隐藏瓶颈特征 $$u^{(0)} = A^{(0)} x \neq 0$$，且 $$r$$ 个维度因随机初始化而互不相同。
+- **第 0 步反向与更新**（以学习率 $$\eta$$ 的一步 SGD 为例）：
+
+$$
+\begin{aligned}
+\nabla_B \mathcal{L}\Big\rvert_{t=0} &= \frac{\alpha}{r}\, g\, (A^{(0)} x)^\top \neq 0, \qquad
+\nabla_A \mathcal{L}\Big\rvert_{t=0} = \frac{\alpha}{r}\, (B^{(0)})^\top g\, x^\top = 0, \\
+B^{(1)} &= B^{(0)} - \eta\, \nabla_B \mathcal{L}\Big\rvert_{t=0} = -\eta \frac{\alpha}{r}\, g\, (A^{(0)} x)^\top \neq 0, \qquad
+A^{(1)} = A^{(0)}.
+\end{aligned}
+$$
+
+关键在于 $$\nabla_B \mathcal{L}$$ **不显式包含 $$B$$**，只依赖非零的上游梯度 $$g$$ 和非零的 $$A^{(0)} x$$；由于 $$A^{(0)} x$$ 各分量互异，$$B^{(1)}$$ 的各列也立刻分化，打破对称。
+
+- **第 1 步反向**：此时 $$B^{(1)} \neq 0$$，代入[式 (3)](#eq-3)第二行：
+
+$$
+\nabla_A \mathcal{L}\Big\rvert_{t=1} = \frac{\alpha}{r}\, (B^{(1)})^\top g'\, (x')^\top \neq 0.
+$$
+
+从此 $$A$$ 和 $$B$$ 进入联合更新阶段。这与 [ControlNet 篇第 4.4 节](/deep-learning/controlnet/#44-全零的权重为什么还能学)里“输出端零卷积先拿梯度、第 2 步再把梯度传回拷贝”的两步启动机制完全同构。
+
+</details>
+
 ### 4.3 α/r 缩放
 
 $$\Delta W x$$ 前面乘了一个常数 $$\alpha / r$$。原因：$$A$$ 的初始化尺度固定时，$$r$$ 越大，$$BAx$$ 的初始更新幅度越大，换一个 $$r$$ 就要重新调学习率。除以 $$r$$ 抵消了这一点；$$\alpha$$ 设成第一个试的 $$r$$ 值以后就不再调（论文的说法：调 $$\alpha$$ 和调学习率差不多）。实践中常见 $$\alpha = r$$（缩放为 1）或 $$\alpha = 2r$$。
+
+<details class="callout" markdown="1">
+<summary markdown="span">深度推导：为什么采用 α/r 缩放能在换秩时稳住尺度，以及 rsLoRA 为何改成 α/√r</summary>
+
+把[式 (1)](#eq-1)的缩放系数一般化为 $$\gamma_r$$，即 $$\Delta h = \gamma_r B A x$$，观察增大秩 $$r$$ 时更新幅度如何随 $$r$$ 变化。
+
+**1. 为什么原论文取 $$\gamma_r = \alpha / r$$？** 将矩阵乘法按秩维展开，输出第 $$i$$ 个分量为
+
+$$
+(\Delta h)_i = \gamma_r \sum_{j=1}^{r} B_{ij}\, (Ax)_j.
+$$
+
+在训练过程中，如果 $$r$$ 条低秩通道学到了彼此相关的方向（最坏情况为同向叠加），每一项量级为 $$\Theta(1)$$，求和后整体量级按 $$\Theta(r)$$ 线性增长；特别是在 Adam 优化器下，梯度会被自身二阶矩归一化，单步更新 $$\lvert \Delta B_{ij} \rvert \approx \eta$$ 几乎与 $$\gamma_r$$ 无关，若不按 $$1/r$$ 缩小，增大 $$r$$ 会让 $$\Delta h$$ 成倍放大。取 $$\gamma_r = \alpha / r$$ 后，小秩区间（如 $$r \in \{1, 2, 4, 8, 16\}$$）内切换 $$r$$ 时有效更新尺度保持在相近量级，不必每次重写学习率。
+
+**2. 大秩下的反转：为什么 rsLoRA 改为 $$\gamma_r = \alpha / \sqrt{r}$$？** 考察随机初始化 $$A_{jk} \sim \mathcal{N}(0, \sigma_A^2)$$（其中 $$\sigma_A^2 \propto 1/k$$，与 $$r$$ 无关）且 $$B^{(0)} = 0$$ 时的**第一步更新**。把上节求得的 $$B^{(1)} = -\eta \gamma_r g (Ax)^\top$$ 代回前向：
+
+$$
+\begin{aligned}
+\Delta h^{(1)} &= \gamma_r B^{(1)} A x = -\eta\, \gamma_r^2\, g\, \Vert A x \Vert_2^2, \\
+\mathbb{E}\big[\Vert A x \Vert_2^2\big] &= \sum_{j=1}^{r} \mathbb{E}\big[(Ax)_j^2\big] = r\, \sigma_A^2 \Vert x \Vert_2^2 = \Theta(r).
+\end{aligned}
+$$
+
+因此，一步更新后增量输出的期望尺度满足
+
+$$
+\mathbb{E}\big[\Delta h^{(1)}\big] = -\eta\, (\gamma_r^2\, r)\, \sigma_A^2 \Vert x \Vert_2^2\, g \propto \gamma_r^2\, r.
+$$
+
+同理，对于独立同分布的随机分量，求和 $$\sum_{j=1}^r B_{ij}(Ax)_j$$ 的标准差按 $$\Theta(\sqrt{r})$$ 增长而非 $$\Theta(r)$$。于是：
+
+- 若用标准 LoRA 的 $$\gamma_r = \alpha / r$$，则 $$\gamma_r^2 r = \alpha^2 / r \to 0$$（当 $$r \to \infty$$）：当 $$r$$ 很大（例如 $$r = 64, 128, 256$$）时，初期梯度和有效步长反而按 $$1/r$$ 坍缩，导致高秩 LoRA 学不动、反而不如小秩；
+- **rsLoRA**（Rank-Stabilized LoRA，Kalajdzievski 2023）令 $$\gamma_r = \alpha / \sqrt{r}$$，恰好使 $$\gamma_r^2 r = \alpha^2 = \Theta(1)$$，无论 $$r$$ 多大，前向方差与反向梯度范数都保持与 $$r$$ 无关的稳定常数，从而释放大秩 LoRA 的表达能力。
+
+实践中：小秩（$$r \le 16$$）直接沿用 $$\alpha / r$$ 即可；若需要大秩（$$r \ge 64$$）逼近全量微调，开启 `use_rslora=True`（即 $$\alpha / \sqrt{r}$$）往往收敛更稳。
+
+</details>
 
 > 注意不同工具对 $$\alpha$$ 的默认值不同：有的默认 $$\alpha = r$$，有的默认 $$\alpha = 1$$。同样标着 “rank 32” 的两个 LoRA，有效强度可能差 32 倍。
 
@@ -246,11 +342,13 @@ $$\Delta W x$$ 前面乘了一个常数 $$\alpha / r$$。原因：$$A$$ 的初�
 
 训练完以后，可以把 LoRA 直接加回原权重：
 
+<span id="eq-4"></span>
+
 $$
-W = W_0 + s \cdot \frac{\alpha}{r} B A
+W = W_0 + s \cdot \frac{\alpha}{r}\, B A \tag{4}
 $$
 
-合并后就是一个普通的线性层，**推理速度和原模型完全一样**，这是它相对 Adapter 层的最大优势。想换任务时减回去 $$W_0 = W - s \frac{\alpha}{r} BA$$ 就行。不合并时，强度 $$s$$ 可以在推理时随时调：$$s = 0$$ 精确回到原模型，$$s = 1$$ 是训练时的效果，$$0 < s < 1$$ 是两者之间。
+合并后就是一个普通的线性层，**推理速度和原模型完全一样**，这是它相对 Adapter 层的最大优势。想换任务时减回去 $$W_0 = W - s \frac{\alpha}{r} BA$$ 就行。不合并时，强度 $$s$$ 可以在推理时随时调：$$s = 0$$ 精确回到原模型，$$s = 1$$ 是训练时的效果，$$0 < s < 1$$ 是两者之间。这个“把 $$s$$ 设为 0 就变回原模型”的性质在语言模型后训练里也很实用：例如在 DPO 训练中，参考模型 $$\pi_{\text{ref}}$$ 可以直接通过临时关闭 LoRA 支路得到，无需在显存里额外常驻第二份完整权重（见 [SFT 与 DPO 篇第 11 节](/deep-learning/sft-dpo/#11-在真实模型上)）。
 
 ### 4.5 低秩为什么够：论文的分析
 
@@ -320,6 +418,17 @@ class LoRALinear(nn.Module):
         return self.scaling * self.lora_B @ self.lora_A  # ΔW = (α/r) B A，[d, k]
 ```
 
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 11 行（冻结原层）**：对传入的 `base` 调 `requires_grad_(False)`，确保预训练权重 $$W_0$$ 与偏置在反向传播中不累积梯度、不进优化器状态。
+- **第 12–14 行（创建并初始化 $$A, B$$）**：`lora_A` 形状为 `[r, k]`，用 `kaiming_uniform_` 打破对称；`lora_B` 形状为 `[d, r]`，用 `torch.zeros` 严格清零，保证第 0 步 $$\Delta W = 0$$（对应[第 4.2 节](#42-初始化为什么-b--0)）。
+- **第 15–16 行（双层缩放系数）**：`self.scaling = alpha / r` 是训练期固定的秩缩放；`self.scale = 1.0` 是推理期可随时调节的强度旋钮 $$s$$，训练时始终保持 `1.0`。
+- **第 19–20 行（并联前向，避免显式构造 $$B A$$）**：按 `(x @ A.T) @ B.T` 从右往左算，先把 $$k$$ 维输入压到 $$r$$ 维瓶颈再升回 $$d$$ 维，额外计算量仅为 $$O(r(d+k))$$，而不是 $$O(dk)$$；随后与 `self.base(x)` 并联相加，实现[式 (1)](#eq-1)。
+- **第 22–23 行（显式增量 `delta_weight`）**：仅在合并权重（[式 (4)](#eq-4)）或检查奇异值时调用，一次性算出 $$d \times k$$ 的 $$\Delta W = \frac{\alpha}{r} B A$$。
+
+</details>
+
 ### 5.2 卷积层
 
 扩散模型的 U-Net 里大部分是卷积。把一个 $$C_{\text{out}} \times C_{\text{in}} \times k_h \times k_w$$ 的卷积看成“输入是 $$C_{\text{in}} k_h k_w$$ 维的 patch、输出 $$C_{\text{out}}$$ 维”的线性层，LoRA 就自然推广过来：$$A$$ 是一个 $$k_h \times k_w$$ 的卷积，把 $$C_{\text{in}}$$ 降到 $$r$$；$$B$$ 是 $$1 \times 1$$ 卷积，把 $$r$$ 升到 $$C_{\text{out}}$$。社区里这种做法叫 LoCon，出自 LyCORIS 项目 [[7]](#ref-7)。
@@ -386,6 +495,17 @@ def merge_lora(model):
                 setattr(parent, name, child.base)
     return model
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 3 行（先整体冻结）**：`model.requires_grad_(False)` 把底模所有原有参数（含归一化层、偏置、Embedding）统统冻结；之后第 6、8 行新建的 `LoRALinear` / `LoRAConv2d` 内部参数默认 `requires_grad=True`，天然做到“只训练 LoRA”。
+- **第 4–10 行（递归原地替换）**：遍历当前模块的直接子模块 `named_children()`；命中目标类型就用 `setattr` 原地包一层 LoRA，否则递归深入子模块，避免重复包装刚刚替换进去的 `LoRALinear.base`。
+- **第 14–20 行（统一管理 LoRA 强度）**：`lora_modules` 收集所有注入的适配器，`set_lora_scale` 一键调整全网的强度 $$s$$（例如设为 `0.0` 立即切回原模型）。
+- **第 23–24 行（只保存增量权重）**：`lora_state_dict` 仅筛选键名含 `"lora_"` 的张量，剔除庞大的冻结底模权重，使保存文件只有几百 KB 到几十 MB。
+- **第 27–35 行（无开销合并 `merge_lora`）**：包在 `@torch.no_grad()` 里防止原地加法被 autograd 追踪；按[式 (4)](#eq-4)把 `scale * delta_weight()` 直接加回 `child.base.weight`，再用 `setattr(parent, name, child.base)` 拆掉 LoRA 包装壳，恢复成原生 `nn.Linear` / `nn.Conv2d`，推理延迟彻底归零。
+
+</details>
 
 几个检查，确认实现和公式一致（用的是 [DDPM 篇](/deep-learning/ddpm-from-scratch/)的 `ClassConditionedTinyUNet`）：
 
@@ -477,7 +597,7 @@ with torch.no_grad():
 
 ### 7.1 插在哪
 
-SD 社区最早（2022 年底）把 LoRA 用到扩散模型上时，沿用了论文“只适配注意力”的思路：给 U-Net 里**每个注意力模块的 $$W_q, W_k, W_v, W_{\text{out}}$$** 加 LoRA，self-attention 和 cross-attention（见[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)）都加。Diffusers 训练脚本的默认目标就是这四个（在 Diffusers 里叫 `to_q`、`to_k`、`to_v`、`to_out.0`）。
+SD 社区最早（2022 年底）把 LoRA 用到扩散模型上时，沿用了论文“只适配注意力”的思路：给 U-Net 里**每个注意力模块的 $$W_q, W_k, W_v, W_{\text{out}}$$**（QKV 投影原理见 [Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）加 LoRA，self-attention 和 cross-attention（见[LDM 篇第 8.1 节](/deep-learning/latent-diffusion/#81-cross-attention通用的条件接口)）都加。Diffusers 训练脚本的默认目标就是这四个（在 Diffusers 里叫 `to_q`、`to_k`、`to_v`、`to_out.0`）。
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 250" role="img" aria-label="SD U-Net 的 Transformer block 中 LoRA 的位置">
@@ -607,11 +727,13 @@ LoRA 在图像生成里最常见的用途是**定制**：让模型学会一个�
 1. **用一个稀有 token 当名字**：给所有训练图配同一句 prompt，例如 “a photo of **sks** dog”。`sks` 是一个模型几乎没有先验含义的 token，训练后它就“绑定”到这只狗上；后面的 “dog” 是类别词，让模型借用自己对“狗”的已有知识。
 2. **先验保留损失（prior preservation）**：只用这几张图训练，模型很快会出现**语言漂移**，即“dog”这个词本身也被带偏，所有狗都开始像这只狗，同时多样性下降。DreamBooth 的办法是：先用**原模型**按 “a photo of dog” 生成几百张“普通的狗”，训练时和实例图一起训：
 
+<span id="eq-5"></span>
+
 $$
-\mathcal{L} =
-\underbrace{\mathbb{E}\Big[\big\|\epsilon - \epsilon_\theta(z_t, t, c_{\text{inst}})\big\|^2\Big]}_{\text{学会这只 sks 狗}}
-+ \lambda\,
-\underbrace{\mathbb{E}\Big[\big\|\epsilon' - \epsilon_\theta(z'_{t'}, t', c_{\text{class}})\big\|^2\Big]}_{\text{"dog" 的含义别变}}
+\begin{aligned}
+\mathcal{L} &= \underbrace{\mathbb{E}\Big[\big\Vert \epsilon - \epsilon_\theta(z_t, t, c_{\text{inst}}) \big\Vert^2\Big]}_{\text{学会这只 sks 狗}} \\
+&\quad + \lambda\, \underbrace{\mathbb{E}\Big[\big\Vert \epsilon' - \epsilon_\theta(z'_{t'}, t', c_{\text{class}}) \big\Vert^2\Big]}_{\text{“dog” 的含义别变}}
+\end{aligned} \tag{5}
 $$
 
 其中 $$c_{\text{inst}}$$ 是 “a photo of sks dog”，$$c_{\text{class}}$$ 是 “a photo of dog”，$$z'$$ 来自原模型生成的类别图，$$\lambda$$ 常取 1。
@@ -672,6 +794,17 @@ def dreambooth_lora_step(unet, vae, text_encoder, batch, noise_scheduler, optimi
     optimizer.step()
     return loss.item()
 ```
+
+<details class="code-explain" markdown="1">
+<summary>逐行代码说明</summary>
+
+- **第 4–6 行（冻结 VAE 编码）**：把像素空间图像编进 latent 空间并乘以 `vae.config.scaling_factor`；VAE 全程冻结且不在梯度回传路径上，包进 `torch.no_grad()` 可省去大量编码器激活显存。
+- **第 7–10 行（前向加噪）**：采样与 `latents` 同形状的标准高斯噪声 `noise` 与随机时间步 `t`，通过 `noise_scheduler.add_noise` 构造带噪 latent `noisy`。
+- **第 11–12 行（条件编码与 U-Net 预测）**：若只给 U-Net 挂 LoRA，文本编码可移入 `no_grad`；若同时给 CLIP 文本编码器挂 LoRA（学习稀有 token `sks` 时常开启），则**不能**包在 `no_grad` 中，否则梯度无法更新文本侧 LoRA。
+- **第 14–18 行（拆分 batch 计算双项损失）**：沿 batch 维用 `chunk(2)` 把一次前向的结果拆成前半段（实例图）和后半段（原模型生成的类别图），分别与对应噪声求 fp32 MSE 并按 `prior_loss_weight`（即 $$\lambda$$）相加，直接对应[式 (5)](#eq-5)。
+- **第 19–22 行（梯度清零与更新）**：`set_to_none=True` 减少显存碎片；`loss.backward()` 虽会穿过冻结的 U-Net 主干，但只为 `requires_grad=True` 的 LoRA 参数填充梯度，随后由 `optimizer.step()` 完成更新。
+
+</details>
 
 对应的 Diffusers 脚本是 `examples/dreambooth/train_dreambooth_lora.py`，关键参数是 `--instance_prompt="a photo of sks dog"`、`--with_prior_preservation --class_prompt="a photo of dog" --num_class_images=200`、`--rank`、`--train_text_encoder`。
 
@@ -771,7 +904,7 @@ export_to_gif(frames, "lighthouse.gif")
 
 ### 9.3 大型视频模型上的 LoRA
 
-2024 年以后的开源视频扩散模型（DiT 结构，参数从几十亿到上百亿）全量微调的代价更高，LoRA 几乎是社区定制它们的唯一现实方式：训练人物一致性、特定画风、特效（比如“爆炸”“融化”这类动作效果）。做法和图像上一样，LoRA 加在 Transformer 的注意力（有时也包括前馈层）上；区别是训练数据换成短视频片段加描述，单步显存远大于图像，因此常配合低分辨率、少帧数和 gradient checkpointing 一起用。显存仍然不够时，还可以把冻结的底模量化（见[高效推理第 6 节](/deep-learning/efficient-inference/#6-量化)），只让 LoRA 保持高精度，这就是[第 11 节](#11-常见变体)里 QLoRA 的思路。
+2024 年以后的开源视频扩散模型（DiT 结构，参数从几十亿到上百亿）全量微调的代价更高，LoRA 几乎是社区定制它们的唯一现实方式：训练人物一致性、特定画风、特效（比如“爆炸”“融化”这类动作效果）。做法和图像上一样，LoRA 加在 Transformer 的注意力（有时也包括前馈层）上；区别是训练数据换成短视频片段加描述，单步显存远大于图像，因此常配合低分辨率、少帧数和 gradient checkpointing 一起用。显存仍然不够时，还可以把冻结的底模量化（见[高效推理第 6 节](/deep-learning/efficient-inference/#6-量化)），只让 LoRA 保持高精度，这就是[第 11 节](#11-常见变体)里 QLoRA 的思路。另外，如果底座本身是经过少步蒸馏（如 DMD）的视频模型，直接套普通扩散/流匹配 LoRA 往往会破坏蒸馏得到的少步轨迹，需要改在教师模型上微调再轻量蒸馏或采用蒸馏兼容的适配方式，详见[个人数字人微调篇第 4.2 节](/deep-learning/personal-avatar-finetuning/#42-为什么普通-flow-matching-lora-会破坏-dmd-学生)。
 
 > **易错点（视频）**
 >
@@ -785,8 +918,10 @@ export_to_gif(frames, "lighthouse.gif")
 
 LoRA 是加在权重上的增量，多个 LoRA 叠加就是把增量按权重相加：
 
+<span id="eq-6"></span>
+
 $$
-W = W_0 + \sum_i s_i \cdot \frac{\alpha_i}{r_i} B_i A_i
+W = W_0 + \sum_i s_i \cdot \frac{\alpha_i}{r_i}\, B_i A_i \tag{6}
 $$
 
 例如一个人物 LoRA 加一个风格 LoRA，就能画“这个人物、这种画风”。叠加是线性的，和加载顺序无关；但网络整体是非线性的，**两个 LoRA 改动同一批层时会互相干扰**：各自单独效果都很好，一叠加人物就不像了、或者风格变弱。常用的缓解办法是把各自的强度降到 0.5～0.8，或者在训练时就让一个只管内容、一个只管风格（比如风格 LoRA 只加在部分层上）。
@@ -841,6 +976,31 @@ def merge_loras_into(base_model_fn, loras, r=4, alpha=4.0):
 | **DoRA**（2024）[[8]](#ref-8) | 把权重拆成“幅度 × 方向”，方向用 LoRA 更新，幅度单独学 | 让 LoRA 的学习行为更接近全量微调 |
 | **LoRA+**（2024）[[9]](#ref-9) | $$B$$ 的学习率设得比 $$A$$ 大很多 | $$A$$、$$B$$ 用同一学习率时收敛偏慢 |
 | **LCM-LoRA**（2023）[[10]](#ref-10) | 把“少步采样”能力蒸馏成一个 LoRA | 挂上后 SD 用 4～8 步就能出图，可以和风格 LoRA 叠加 |
+
+其中两个最具代表性的改进直接改写了 LoRA 的计算与参数化形式：
+
+- **QLoRA 的双重量化与 NF4 反量化前向** [[6]](#ref-6)：底模权重以 4-bit NormalFloat（NF4）存储，其量化缩放常数 $$c_2$$ 再次量化为 FP8（带二阶缩放常数 $$c_1^{\text{FP32}}$$）。前向计算时按块反量化回 BF16，再与 BF16 精度的 LoRA 支路相加，反向传播只对 $$A, B$$ 求梯度：
+
+<span id="eq-7"></span>
+
+$$
+\begin{aligned}
+c_2^{\text{FP32}} &= \operatorname{dequant}\!\big(c_1^{\text{FP32}},\, c_2^{\text{FP8}}\big), \\
+\hat{W}_0^{\text{BF16}} &= \operatorname{dequant}\!\big(c_2^{\text{FP32}},\, W_0^{\text{NF4}}\big), \\
+h &= \hat{W}_0^{\text{BF16}} x^{\text{BF16}} + \frac{\alpha}{r}\, B^{\text{BF16}} A^{\text{BF16}} x^{\text{BF16}}
+\end{aligned} \tag{7}
+$$
+
+- **DoRA 的幅度-方向分解** [[8]](#ref-8)：把有效权重拆成可训练的列幅度向量 $$m \in \mathbb{R}^{1 \times k}$$ 与单位方向矩阵，只用低秩增量 $$\frac{\alpha}{r} B A$$ 更新方向，再除以按列 $$L_2$$ 范数 $$\Vert \cdot \Vert_c$$ 归一化：
+
+<span id="eq-8"></span>
+
+$$
+W' = m\, \frac{W_0 + \Delta W}{\Vert W_0 + \Delta W \Vert_c}
+   = m\, \frac{W_0 + \frac{\alpha}{r}\, B A}{\Vert W_0 + \frac{\alpha}{r}\, B A \Vert_c} \tag{8}
+$$
+
+训练开始时令 $$m = \Vert W_0 \Vert_c$$、$$B = 0$$，同样保持 $$W' = W_0$$；训练完后也可把[式 (8)](#eq-8)整块算出来合并进权重，推理依然零额外开销。
 
 最后一行说明 LoRA 不只能学“内容”，也能学“采样行为”：任何能表示成一个小的权重增量的能力，都可以做成 LoRA 来分发和组合。
 
