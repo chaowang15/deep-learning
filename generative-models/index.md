@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:51:00 -0800
-updated: 2026-12-09 00:40:00 -0800
+updated: 2026-12-09 09:05:00 -0800
 tags: [VAE, GAN, Diffusion]
 keywords: >-
   generative models, density estimation, maximum likelihood, KL divergence, taxonomy of generative models, explicit density, implicit density, autoregressive model, FVBN, PixelRNN, PixelCNN, masked convolution, blind spot, normalizing flow, AutoEncoder, reconstruction loss, binary cross-entropy, PCA, Eckart-Young, denoising autoencoder, score, MAE, VAE, GAN, diffusion.
@@ -160,7 +160,7 @@ $$
 
 **一个具体的例子。** 用[第 1 节](#1-背景)的例子：训练集里只有 3 种 2×2 图，四个像素全是红 $$(255, 0, 0)$$、全是绿 $$(0, 255, 0)$$ 或全是蓝 $$(0, 0, 255)$$，各占 1/3。$$p_{\text{data}}$$ 在 $$2^{96}$$ 张图里只给这 3 张各 1/3，其余都是 0，它的熵是 $$\ln 3 = 1.099$$ nats。为了好算，下面只考虑每个像素是哪种颜色：记第 $$k$$ 个像素的颜色为 $$c_k \in \{\text{红}, \text{绿}, \text{蓝}\}$$，$$k = 1, \dots, 4$$，每个 $$c_k$$ 决定 12 个数里的 3 个。四个像素的颜色组合一共 $$3^4 = 81$$ 种，其中 3 种是纯色图。
 
-- **模型 A：四个像素互相独立。** 数据里每个像素取三种颜色的比例都是 1/3，所以这个模型的最大似然解是每个像素各自以 1/3 的概率取每种颜色。全红图的概率是 $$(1/3)^4 = 1/81$$，其他纯色图也一样，平均负对数似然是 $$\ln 81 = 4.394$$ nats，比数据的熵高出 $$\ln 27 = 3.296$$ nats，这就是它和数据分布的 KL 散度。从它采样，81 种组合一样常见，只有 $$3/81 = 1/27$$ 的样本是纯色图，其余都是混色图，训练集里一张都没有。
+- **模型 A：四个像素互相独立。** 数据里每个像素取三种颜色的比例都是 1/3，所以这个模型的最大似然解是每个像素各自以 1/3 的概率取每种颜色。全红图的概率是 $$(1/3)^4 = 1/81$$，其他纯色图也一样，平均负对数似然是 $$\ln 81 = 4.394$$ nats，比数据的熵高出 $$\ln 81 - \ln 3 = \ln (81/3) = \ln 27 = 3.296$$ nats，这就是它和数据分布的 KL 散度（按定义的计算见下面的推导）。从它采样，81 种组合一样常见，只有 $$3/81 = 1/27$$ 的样本是纯色图，其余都是混色图，训练集里一张都没有。
 - **模型 B：用链式法则。** 把联合概率精确地拆成一串条件概率：
 
   $$
@@ -168,6 +168,38 @@ $$
   $$
 
   最大似然学到 $$p(c_1)$$ 对三种颜色各是 1/3，后面每个像素“和前面同色”的条件概率都是 1。于是全红图的概率是 $$\frac13 \times 1 \times 1 \times 1 = \frac13$$，和数据一致；平均负对数似然是 $$\ln 3 = 1.099$$ nats，正好等于数据的熵，KL 为 0。从它采样，只会得到纯色图。
+
+<details class="callout" markdown="1">
+<summary markdown="span">推导：模型 A 的 KL 散度为什么正好是 ln 27</summary>
+
+KL 散度衡量两个概率分布差多远：两个分布完全相同时为 0，差得越多越大（定义和性质见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）。数据分布 $$p_{\text{data}}$$ 到模型分布 $$p_\theta$$ 的前向 KL 散度定义为
+
+$$
+\mathrm{KL}\big(p_{\text{data}} \,\Vert\, p_\theta\big) = \sum_{x} p_{\text{data}}(x) \ln \frac{p_{\text{data}}(x)}{p_\theta(x)}.
+$$
+
+**按定义代入。** 求和遍历全部 81 种颜色组合，但 78 张混色图的 $$p_{\text{data}}(x) = 0$$，按约定 $$0 \cdot \ln \frac{0}{q} = 0$$，这些项都没有贡献。剩下 3 张纯色图，每张都是 $$p_{\text{data}}(x) = 1/3$$、$$p_\theta(x) = 1/81$$，概率之比都是 27：
+
+$$
+\mathrm{KL}\big(p_{\text{data}} \,\Vert\, p_\theta\big) = 3 \times \frac13 \ln \frac{1/3}{1/81} = \ln 27 \approx 3.296 \text{ nats}.
+$$
+
+**拆成两项。** 用 $$\ln\frac{a}{b} = \ln a - \ln b$$ 把定义拆开，两项都写成在 $$p_{\text{data}}$$ 下的期望：
+
+$$
+\begin{aligned}
+\mathrm{KL}\big(p_{\text{data}} \,\Vert\, p_\theta\big)
+&= \underbrace{\mathbb{E}_{x\sim p_{\text{data}}}\big[-\ln p_\theta(x)\big]}_{\text{模型 A 的 NLL} \,=\, \ln 81}
+\;-\; \underbrace{\mathbb{E}_{x\sim p_{\text{data}}}\big[-\ln p_{\text{data}}(x)\big]}_{\text{数据的熵 } H(p_{\text{data}}) \,=\, \ln 3} \\
+&= \ln 81 - \ln 3 = \ln 27.
+\end{aligned}
+$$
+
+第一项是模型在数据上的平均负对数似然，第二项是数据分布的熵。所以“NLL 比熵高出多少”和“KL 散度是多少”是同一件事。这个拆法对任何模型都成立，[第 3.2 节](#32-训练目标最大似然与-kl-散度)的 $$\mathrm{NLL} = H(p_{\text{data}}) + \mathrm{KL}$$ 就是它的一般形式。
+
+同样代入模型 B：3 张纯色图上 $$p_\theta(x) = p_{\text{data}}(x) = 1/3$$，每一项的比值都是 1，$$\ln 1 = 0$$，所以 KL 散度为 0。
+
+</details>
 
 两个模型的差别在于有没有学像素之间的依赖：模型 A 的每个像素单看都对（三种颜色各 1/3），但它不知道“四个像素同色”。[第 4.1 节](#41-链式法则把联合分布拆成条件分布)把模型 B 的做法推广到 12 个通道值，并用代码实现，就是自回归模型。
 
@@ -218,7 +250,7 @@ $$
 
 **数值示例：最大似然在比较什么。** 由上面的拆项，平均负对数似然（NLL，negative log-likelihood，也就是交叉熵）满足 $$\mathrm{NLL} = H(p_{\text{data}}) + \mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$：它以数据自身的熵为固定下界，高出下界的那部分恰好就是 KL 散度。看[第 3.1 节](#31-一张图片的概率是什么)的 2×2 三色图，数据熵 $$H(p_{\text{data}}) = \ln 3 = 1.099$$ nats：
 
-- **模型 A（每个像素独立）**：每张纯色图的概率是 $$1/81$$，NLL $$= \ln 81 = 4.394$$ nats，比下界高出 $$\ln 27 = 3.296$$ nats，这就是它与真实分布的 KL 散度。
+- **模型 A（每个像素独立）**：每张纯色图的概率是 $$1/81$$，NLL $$= \ln 81 = 4.394$$ nats，比下界高出 $$\ln 81 - \ln 3 = \ln 27 = 3.296$$ nats，这就是它与真实分布的 KL 散度（逐项计算见[第 3.1 节](#31-一张图片的概率是什么)的推导）。
 - **模型 B（自回归）**：每张纯色图的概率是 $$1/3$$，和数据一致，NLL $$= 1.099$$ nats，正好降到数据分布的熵，此时 $$\mathrm{KL} = 0$$，不可能再低。
 
 NLL 越低，模型越接近数据分布（[式 (2)](#eq-2)）。[第 4.4 节](#44-实验二值化-fashionmnist)在 784 个像素的图像上做的是同一件事：独立像素基线和 PixelCNN 的差别，就是“学没学像素之间的依赖”。
