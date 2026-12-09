@@ -1,6 +1,6 @@
 """Smallest complete autoregressive (FVBN) model on 2x2 RGB images: 12 values, each a 256-way softmax.
 
-Data: solid-colour images, colour uniform over red / green / blue / yellow, so the data entropy is ln 4.
+Data: solid-colour images, colour uniform over red / green / blue, so the data entropy is ln 3.
 The network sees the earlier values (later ones zeroed) plus a one-hot of the position it predicts.
 CPU, about 10 seconds.
 
@@ -14,7 +14,7 @@ import torch.nn.functional as F
 # 每张图 12 个数（4 个像素 × 3 个通道），每个数 256 类。
 # 代码里位置从 0 编号：正文的 x_1, ..., x_12 对应 x[:, 0] 到 x[:, 11]。
 D, K = 12, 256
-palette = torch.tensor([[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]])
+palette = torch.tensor([[255, 0, 0], [0, 255, 0], [0, 0, 255]])               # 红、绿、蓝
 # 严格下三角：第 i 行在位置 0, ..., i-1 上是 1，决定预测第 i 个数时能看到哪些数。
 visible = torch.tril(torch.ones(D, D), diagonal=-1)
 eye = torch.eye(D)
@@ -23,10 +23,10 @@ eye = torch.eye(D)
 def make_data(n=5000):
     """uint8 图片 [n, 2, 2, 3] -> 整数向量 [n, 12]。
 
-    每张图从 4 种颜色里随机选一种，expand 铺满 2×2，再按“左上、右上、左下、右下，
+    每张图从 3 种颜色里随机选一种，expand 铺满 2×2，再按“左上、右上、左下、右下，
     像素内 R、G、B”展开。这就是全部的数据处理：标签就是 0–255 的整数类别，不做归一化。
     """
-    colour = torch.randint(0, 4, (n,))
+    colour = torch.randint(0, len(palette), (n,))
     imgs = palette[colour][:, None, None, :].expand(-1, 2, 2, -1)    # [n, 2, 2, 3]，4 个像素同色
     return imgs.reshape(-1, D)                                       # [n, 12]
 
@@ -80,17 +80,17 @@ def train(model, x, steps=501, batch_size=256, lr=3e-3):
 
 @torch.no_grad()
 def evaluate(model, x):
-    # 训练完约 1.407，几乎到了下限 ln 4 = 1.386：基本学到了数据分布。
-    print(f"model NLL {nll(model, x).mean():.3f}   data entropy ln 4 = {math.log(4):.3f}")
+    # 训练完约 1.105，几乎到了下限 ln 3 = 1.099：基本学到了数据分布。
+    print(f"model NLL {nll(model, x).mean():.3f}   data entropy ln 3 = {math.log(3):.3f}")
     # 对照：第 3.1 节的模型 A。先把每个像素换成颜色编号 c，
-    # 再让 4 个像素各自按训练集里的颜色频率独立取色。NLL ≈ ln 256 = 5.545：
+    # 再让 4 个像素各自按训练集里的颜色频率独立取色。NLL ≈ ln 81 = 4.394：
     # 每个像素单看都对，但不知道像素之间的关系。
     c = (x.view(-1, 4, 1, 3) == palette).all(-1).float().argmax(-1)       # [N, 4]：每个像素的颜色编号
-    freq = torch.stack([(c == k).float().mean(0) for k in range(4)], 1)   # [4 个像素, 4 种颜色]
+    freq = torch.stack([(c == k).float().mean(0) for k in range(len(palette))], 1)   # [4 个像素, 3 种颜色]
     ind = -torch.log(freq[torch.arange(4), c]).sum(1).mean()
-    print(f"independent-pixels baseline NLL {ind:.3f}   ln 256 = {math.log(256):.3f}")
-    # 一张图的概率 p(x) = exp(-NLL(x))：全红图约 0.234（真实值 0.25）；
-    # 左列红、右列蓝的图训练集里没有，概率只有约 3.5e-12。
+    print(f"independent-pixels baseline NLL {ind:.3f}   ln 81 = {math.log(81):.3f}")
+    # 一张图的概率 p(x) = exp(-NLL(x))：全红图约 0.341（真实值 1/3 ≈ 0.333）；
+    # 左列红、右列蓝的图训练集里没有，概率只有约 5.8e-9。
     red = palette[0].repeat(4)[None]
     mixed = torch.cat([palette[0], palette[2], palette[0], palette[2]])[None]
     print(f"p(solid red) = {torch.exp(-nll(model, red)).item():.3f}   "
@@ -119,7 +119,7 @@ def main():
     train(model, x)
     evaluate(model, x)
     s = sample(model).view(-1, 4, 3)
-    # 8 个样本都应是 4 种颜色之一，并且 4 个像素同色。
+    # 8 个样本都应是 3 种颜色之一，并且 4 个像素同色。
     print(s[:, 0].tolist())                                          # 每个样本左上角像素的颜色
     print("all 4 pixels equal:", (s == s[:, :1]).all(dim=(1, 2)).tolist())
 

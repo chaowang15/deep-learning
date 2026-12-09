@@ -1,19 +1,19 @@
-"""AutoEncoder on the 2x2 four-colour example (generative-models, Sec 5.4).
+"""AutoEncoder on the 2x2 three-colour (red, green, blue) example (generative-models, Sec 5.4).
 
-Reconstruction is perfect, but the 5000 training codes occupy only 4 points of
+Reconstruction is perfect, but the 5000 training codes occupy only 3 points of
 the 2-D latent space. Decoding a random z mostly gives images that are not one
-of the 4 solid colours, so the AutoEncoder alone cannot be used to sample.
+of the 3 solid colours, so the AutoEncoder alone cannot be used to sample.
 Runs in about 2 s on CPU.
 """
 import torch
 import torch.nn as nn
 
-palette = torch.tensor([[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]]).float() / 255
+palette = torch.tensor([[255, 0, 0], [0, 255, 0], [0, 0, 255]]).float() / 255   # 红、绿、蓝
 
 
 def make_data(n=5000):
     """和 4.1 相同的图，缩放到 [0, 1]：[n, 12]，4 个像素同色。"""
-    colour = torch.randint(0, 4, (n,))
+    colour = torch.randint(0, len(palette), (n,))
     return palette[colour].repeat(1, 4)
 
 
@@ -43,19 +43,19 @@ def train(model, x, steps=1001, batch_size=256, lr=3e-3):
 def is_valid(img, tol=0.1):
     """4 个像素都离同一种颜色足够近（每个通道差小于 0.1，约 25 / 255），才算一张“合理”的图。"""
     px = img.view(-1, 4, 1, 3)
-    close = ((px - palette).abs().amax(-1) < tol).all(1)          # [B, 4 种颜色]
+    close = ((px - palette).abs().amax(-1) < tol).all(1)          # [B, 3 种颜色]
     return close.any(-1)
 
 
 @torch.no_grad()
 def inspect_latent(model, x):
-    # 4 种图各自的 latent。训练集里只有 4 种不同的图，所以 5000 个 latent 只占 4 个点。
+    # 3 种图各自的 latent。训练集里只有 3 种不同的图，所以 5000 个 latent 只占 3 个点。
     codes = model.enc(palette.repeat(1, 4))
-    for name, z in zip(["red", "green", "blue", "yellow"], codes):
+    for name, z in zip(["red", "green", "blue"], codes):
         print(f"z({name:6s}) = ({z[0]:6.2f}, {z[1]:6.2f})")
     print(f"distinct training codes: {torch.unique(model.enc(x).round(decimals=4), dim=0).shape[0]}")
 
-    # 不知道 latent 的分布，只能猜一个：从标准高斯采样，或者在 4 个点围成的矩形里均匀采样。
+    # 不知道 latent 的分布，只能猜一个：从标准高斯采样，或者在 3 个点围成的矩形里均匀采样。
     z_prior = torch.randn(10000, 2)
     lo, hi = codes.min(0).values, codes.max(0).values
     z_box = lo + (hi - lo) * torch.rand(10000, 2)

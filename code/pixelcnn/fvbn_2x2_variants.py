@@ -72,7 +72,7 @@ def main():
     check_causal(model, x)
     train(model, x)
     with torch.no_grad():
-        print(f"{kind} model NLL {nll(model, x).mean():.3f}   data entropy ln 4 = {math.log(4):.3f}")
+        print(f"{kind} model NLL {nll(model, x).mean():.3f}   data entropy ln 3 = {math.log(3):.3f}")
     s = sample(model).view(-1, 4, 3)
     print("all 4 pixels equal:", (s == s[:, :1]).all(dim=(1, 2)).tolist())
 
