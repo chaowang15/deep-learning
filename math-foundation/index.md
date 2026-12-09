@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:50:00 -0800
-updated: 2026-12-09 10:30:00 -0800
+updated: 2026-12-09 10:40:00 -0800
 tags: [Math]
 keywords: >-
   probability, Bayes rule, conditional expectation, Monte Carlo, importance sampling, self-normalized importance sampling, Gaussian distribution, reparameterization, conditional Gaussian, Schur complement, change of variables, Jacobian, entropy, cross entropy, KL divergence, maximum likelihood, Jensen inequality, ELBO, score function, Langevin dynamics, Tweedie formula, ODE, Euler method, trace, SVD, low rank, PCA, principal component analysis.
@@ -1164,7 +1164,7 @@ $$
   H(p, q) = (\tfrac12 + \tfrac14 + \tfrac18 + \tfrac18) \times 2 = 2.00\text{ bit}.
   $$
 
-- **KL 散度 $$\mathrm{KL}(p \,\Vert\, q) = H(p, q) - H(p)$$**：用错分布 $$q$$ 导致每次平均多浪费的比特数，即 $$2.00 - 1.75 = 0.25\text{ bit}$$。这也能直观说明为什么 KL 散度永远 $$\ge 0$$——用任何错误的编码方案都不可能比真实分布的最优编码更省。
+- **KL 散度 $$\mathrm{KL}(p \,\Vert\, q) = H(p, q) - H(p)$$**（定义和性质见[第 7.2 节](#72-kl-散度)）：用错分布 $$q$$ 导致每次平均多浪费的比特数，即 $$2.00 - 1.75 = 0.25\text{ bit}$$。这也能直观说明为什么 KL 散度永远 $$\ge 0$$——用任何错误的编码方案都不可能比真实分布的最优编码更省。
 
 分类任务的交叉熵损失就是这个量：$$p$$ 是 one-hot 的真实标签，$$q$$ 是模型输出的 softmax 概率（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）。此时求和中只有正确类别 $$y$$ 一项不为 0：
 
@@ -1191,6 +1191,13 @@ $$
 1. **非负**：$$\mathrm{KL}(p \,\Vert\, q) \ge 0$$，当且仅当 $$p = q$$ 时等于 0（证明见 [第 9.1 节](#91-jensen-不等式)）。
 2. **不对称**：一般 $$\mathrm{KL}(p \,\Vert\, q) \ne \mathrm{KL}(q \,\Vert\, p)$$，所以它不是距离。
 3. **与交叉熵只差一个常数**：$$H(p)$$ 由数据决定，和模型无关。所以最小化交叉熵 $$H(p, q)$$ 和最小化 $$\mathrm{KL}(p \,\Vert\, q)$$ 是一回事。
+
+下面的交互图把[式 (20)](#eq-20) 拆开来看：期望里每个 $$x$$ 的贡献是 $$p(x)\log\frac{p(x)}{q(x)}$$，画在下半部分，它和 0 线围成的净面积就是 $$\mathrm{KL}(p \,\Vert\, q)$$。$$p > q$$ 的地方贡献为正，$$q > p$$ 的地方贡献为负，但正的部分总是更多，所以净面积 $$\ge 0$$（性质 1）；只有两条曲线完全重合时，每一点的贡献都是 0，KL 才等于 0。图里同时给出反过来的 $$\mathrm{KL}(q \,\Vert\, p)$$，可以看到两者一般不相等（性质 2）。
+
+<figure class="viz-figure">
+<div class="viz" data-viz="kl-basic"><p class="viz-fallback">这里是一个演示 KL 散度定义的交互图，需要启用 JavaScript 才能显示。结论见上方正文。</p></div>
+<figcaption>KL 散度的逐点贡献：上图是固定的 p(x) 和可调的 q(x)，下图是 p(x) log(p(x)/q(x))，紫色是正贡献，红色是负贡献，净面积就是 KL(p‖q)。可以切换 P、Q 的形状（单峰或双峰），在上图左右拖动或用滑块平移 Q、改变它的宽度；“让 Q 与 P 重合”把 KL 降到 0。</figcaption>
+</figure>
 
 一个直接的推论：在只有 $$K$$ 个取值的分布里，均匀分布 $$u(x) = 1/K$$ 的熵最大。因为
 

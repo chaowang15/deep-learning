@@ -144,6 +144,7 @@ summary: >-
 | `transformer` | Transformer 第 4.1 节 | 结构浏览器：点选模块看 shape、公式、代码，逐步走完一次前向 |
 | `norm` | 神经网络基础第 10.1 节 | BatchNorm / LayerNorm / InstanceNorm / GroupNorm 的统计范围 |
 | `rotation` | 三维基础第 3.1 节（`data-mode="gimbal"`）、第 4 节（`data-mode="slerp"`） | 万向节锁；欧拉角插值和 slerp 的对比（three.js） |
+| `kl-basic` | 数学基础第 7.2.1 节 | KL 散度的定义：p、q 两条曲线和逐点贡献 p log(p/q)，切换形状、拖动平移、缩放 q，看净面积怎样变化 |
 | `kl` | 数学基础第 7.2.2 节 | 前向 KL（mode covering）与反向 KL（mode seeking）的交互式单高斯拟合对比 |
 
 **在文章里使用。** 在要放图的位置写一个占位元素，外面套 `figure`，和其他图一样写图注；占位元素里的文字是不支持 JavaScript 或加载失败时显示的说明：

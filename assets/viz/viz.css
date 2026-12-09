@@ -1941,3 +1941,61 @@
     padding: 8px 12px 10px;
   }
 }
+
+/* ---------- KL definition: pointwise term (kl-basic.js) ---------- */
+
+.klb-picks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.klb-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.klb-pick-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--viz-muted);
+}
+
+.klb-axis text {
+  fill: var(--viz-muted);
+  stroke: none;
+  font-size: 11.5px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+
+.klb-axis .klb-title {
+  fill: var(--viz-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.klb-pos-fill {
+  fill: color-mix(in srgb, var(--viz-violet) 22%, transparent);
+}
+
+.klb-neg-fill {
+  fill: color-mix(in srgb, var(--viz-red) 26%, transparent);
+}
+
+.klb-f-line {
+  fill: none;
+  stroke: var(--viz-violet);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+
+.klb-lg-f i { background: var(--viz-violet); }
+
+@media (max-width: 640px) {
+  .klb-axis text,
+  .klb-axis .klb-title {
+    font-size: 22px;
+  }
+}
