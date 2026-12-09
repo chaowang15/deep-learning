@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:51:00 -0800
-updated: 2026-12-09 09:40:00 -0800
+updated: 2026-12-09 10:30:00 -0800
 tags: [VAE, GAN, Diffusion]
 keywords: >-
   generative models, density estimation, maximum likelihood, KL divergence, taxonomy of generative models, explicit density, implicit density, autoregressive model, FVBN, PixelRNN, PixelCNN, masked convolution, blind spot, normalizing flow, AutoEncoder, reconstruction loss, binary cross-entropy, PCA, Eckart-Young, denoising autoencoder, score, MAE, VAE, GAN, diffusion.
@@ -162,7 +162,7 @@ $$
 
 用[第 1 节](#1-背景)的例子：训练集里只有 3 种 2×2 图，四个像素全是红 $$(255, 0, 0)$$、全是绿 $$(0, 255, 0)$$ 或全是蓝 $$(0, 0, 255)$$，各占 1/3。$$p_{\text{data}}$$ 在 $$2^{96}$$ 张图里只给这 3 张各 1/3，其余都是 0，它的熵是 $$\ln 3 = 1.099$$ nats。为了好算，下面只考虑每个像素是哪种颜色：记第 $$k$$ 个像素的颜色为 $$c_k \in \{\text{红}, \text{绿}, \text{蓝}\}$$，$$k = 1, \dots, 4$$，每个 $$c_k$$ 决定 12 个数里的 3 个。四个像素的颜色组合一共 $$3^4 = 81$$ 种，其中 3 种是纯色图。
 
-**(1) 模型 A：四个像素互相独立。** 数据里每个像素取三种颜色的比例都是 1/3，所以这个模型的最大似然解是每个像素各自以 1/3 的概率取每种颜色。全红图的概率是 $$(1/3)^4 = 1/81$$，其他纯色图也一样，平均负对数似然是 $$\ln 81 = 4.394$$ nats。从它采样，81 种组合一样常见，只有 $$3/81 = 1/27$$ 的样本是纯色图，其余都是混色图，训练集里一张都没有。
+**1. 模型 A：四个像素互相独立。** 数据里每个像素取三种颜色的比例都是 1/3，所以这个模型的最大似然解是每个像素各自以 1/3 的概率取每种颜色。全红图的概率是 $$(1/3)^4 = 1/81$$，其他纯色图也一样，平均负对数似然是 $$\ln 81 = 4.394$$ nats。从它采样，81 种组合一样常见，只有 $$3/81 = 1/27$$ 的样本是纯色图，其余都是混色图，训练集里一张都没有。
 
 模型 A 离数据分布有多远，用 KL 散度衡量：两个分布完全相同时为 0，差得越多越大（定义和性质见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）。数据分布 $$p_{\text{data}}$$ 到模型分布 $$p_\theta$$ 的前向 KL 散度定义为
 
@@ -189,7 +189,7 @@ $$
 
 第一项是模型在数据上的平均负对数似然，第二项是数据分布的熵。所以模型 A 的 NLL 比数据的熵高出 $$\ln 27 = 3.296$$ nats，高出的部分正好就是它和数据分布的 KL 散度。这个拆法对任何模型都成立，[第 3.3 节](#33-训练目标最大似然与-kl-散度)的 $$\mathrm{NLL} = H(p_{\text{data}}) + \mathrm{KL}$$ 就是它的一般形式。
 
-**(2) 模型 B：用链式法则。** 把联合概率精确地拆成一串条件概率：
+**2. 模型 B：用链式法则。** 把联合概率精确地拆成一串条件概率：
 
 $$
 p(c_1, c_2, c_3, c_4) = p(c_1)\,p(c_2 \mid c_1)\,p(c_3 \mid c_1, c_2)\,p(c_4 \mid c_1, c_2, c_3).
@@ -780,7 +780,7 @@ $$
 
 训练目标是让 $$\hat x$$ 尽量接近 $$x$$。按数据类型不同，常用两种损失 [[6]](#ref-6)：二值输入用交叉熵，连续输入用平方误差。
 
-**二值输入（例如二值化的 MNIST）：交叉熵（BCE）。** 解码器最后一层用 sigmoid，输出 $$\hat x_k \in (0, 1)$$ 表示第 $$k$$ 个像素为 1 的概率：
+**1. 二值输入（例如二值化的 MNIST）：交叉熵（BCE）。** 解码器最后一层用 sigmoid，输出 $$\hat x_k \in (0, 1)$$ 表示第 $$k$$ 个像素为 1 的概率：
 
 <span id="eq-5"></span>
 
@@ -790,7 +790,7 @@ $$
 
 逐项看：$$x_k = 1$$ 时第二项为 0，损失是 $$-\log \hat x_k$$，$$\hat x_k$$ 越接近 1 损失越小；$$x_k = 0$$ 时第一项为 0，损失是 $$-\log(1 - \hat x_k)$$，$$\hat x_k$$ 越接近 0 损失越小。输出本身是连续的概率，需要二值结果时再取阈值（例如大于 0.5 记为 1）。
 
-**连续输入：平方误差（MSE）。** 解码器最后一层不加激活（线性输出）：
+**2. 连续输入：平方误差（MSE）。** 解码器最后一层不加激活（线性输出）：
 
 <span id="eq-6"></span>
 
@@ -966,7 +966,7 @@ decode midpoint of red and blue: [[169, 59, 26], [185, 55, 27], [190, 45, 32], [
 
 AutoEncoder 本身不能生成，但“编码再解码”的结构和“从损坏的输入还原”的训练方式，在后面的生成模型里反复出现。
 
-**去噪 AutoEncoder（denoising AutoEncoder，DAE）** [[10]](#ref-10)。输入不再是原图，而是加了噪声的 $$\tilde x = x + \sigma \epsilon$$（$$\epsilon \sim \mathcal N(0, I)$$），目标仍然是干净的 $$x$$：
+**1. 去噪 AutoEncoder（denoising AutoEncoder，DAE）** [[10]](#ref-10)。输入不再是原图，而是加了噪声的 $$\tilde x = x + \sigma \epsilon$$（$$\epsilon \sim \mathcal N(0, I)$$），目标仍然是干净的 $$x$$：
 
 <span id="eq-7"></span>
 
@@ -976,15 +976,17 @@ $$
 
 这里 $$r$$ 是整个“编码再解码”的网络。即使 latent 不比输入小，网络也不能学成恒等映射，因为输入和目标不一样。它和生成模型的联系可以直接推出来：
 
-1. MSE 的最优解是条件期望（[数学基础第 4.3 节](/deep-learning/math-foundation/#43-条件期望)）：$$r^*(\tilde x) = \mathbb{E}[x \mid \tilde x]$$，即“看到这张带噪的图，干净的图平均是什么样”。
-2. 由 Tweedie 公式（[数学基础第 10.4 节](/deep-learning/math-foundation/#104-tweedie-公式预测噪声等价于估计-score)），$$\mathbb{E}[x \mid \tilde x] = \tilde x + \sigma^2 \nabla_{\tilde x} \log p_\sigma(\tilde x)$$，其中 $$p_\sigma$$ 是加噪后数据的分布。
-3. 所以 $$\big(r^*(\tilde x) - \tilde x\big) / \sigma^2 = \nabla_{\tilde x} \log p_\sigma(\tilde x)$$：训练好的去噪 AutoEncoder 指向的方向，就是加噪数据分布的 score（对数密度的梯度）[[11]](#ref-11)。
+(1) MSE 的最优解是条件期望（[数学基础第 4.3 节](/deep-learning/math-foundation/#43-条件期望)）：$$r^*(\tilde x) = \mathbb{E}[x \mid \tilde x]$$，即“看到这张带噪的图，干净的图平均是什么样”。
+
+(2) 由 Tweedie 公式（[数学基础第 10.4 节](/deep-learning/math-foundation/#104-tweedie-公式预测噪声等价于估计-score)），$$\mathbb{E}[x \mid \tilde x] = \tilde x + \sigma^2 \nabla_{\tilde x} \log p_\sigma(\tilde x)$$，其中 $$p_\sigma$$ 是加噪后数据的分布。
+
+(3) 所以 $$\big(r^*(\tilde x) - \tilde x\big) / \sigma^2 = \nabla_{\tilde x} \log p_\sigma(\tilde x)$$：训练好的去噪 AutoEncoder 指向的方向，就是加噪数据分布的 score（对数密度的梯度）[[11]](#ref-11)。
 
 score 知道“往哪个方向走概率变大”，有了它就能用 Langevin 采样从噪声一步步走到数据。这就是去噪 score matching（[Score SDE 第 3.2 节](/deep-learning/score-sde/#32-去噪-score-matching)），DDPM 预测噪声的训练目标也是同一件事（[扩散模型原理](/deep-learning/diffusion-study/)）。可以说，扩散模型就是在许多个噪声级别上训练的去噪 AutoEncoder。
 
-**换一种损坏方式。** 不加噪声，而是遮住输入的一部分再还原，就是 MAE（masked AutoEncoder）：把图像切成 patch，遮住 75% 再重建，用来做自监督预训练，见 [ViT 与 CLIP 第 6.2 节](/deep-learning/vit-clip/#62-mae遮住大部分-patch-再重建)。BERT 遮住一部分 token 再预测，也是同样的思路。
+**2. 换一种损坏方式：遮住再还原。** 不加噪声，而是遮住输入的一部分再还原，就是 MAE（masked AutoEncoder）：把图像切成 patch，遮住 75% 再重建，用来做自监督预训练，见 [ViT 与 CLIP 第 6.2 节](/deep-learning/vit-clip/#62-mae遮住大部分-patch-再重建)。BERT 遮住一部分 token 再预测，也是同样的思路。
 
-**当压缩器用。** 在 latent 上做生成，比在像素上便宜得多。Stable Diffusion 先训练一个 AutoEncoder，把 512×512×3 的图压成 64×64×4 的 latent，再在 latent 里训练扩散模型；为了让 latent 不要太“散”，这个 AutoEncoder 加了一个很弱的 KL 项或者向量量化，见 [Latent Diffusion 第 5 节](/deep-learning/latent-diffusion/#5-第一阶段感知压缩的自编码器)。[VQ-VAE](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent) 把 latent 变成离散 token，再用一个自回归模型学 token 的分布，正好把第 4 节和第 5 节结合在一起。
+**3. 当压缩器用。** 在 latent 上做生成，比在像素上便宜得多。Stable Diffusion 先训练一个 AutoEncoder，把 512×512×3 的图压成 64×64×4 的 latent，再在 latent 里训练扩散模型；为了让 latent 不要太“散”，这个 AutoEncoder 加了一个很弱的 KL 项或者向量量化，见 [Latent Diffusion 第 5 节](/deep-learning/latent-diffusion/#5-第一阶段感知压缩的自编码器)。[VQ-VAE](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent) 把 latent 变成离散 token，再用一个自回归模型学 token 的分布，正好把第 4 节和第 5 节结合在一起。
 
 这些做法有一个共同点：AutoEncoder 负责压缩和还原，另一个模型负责学 latent 或噪声的分布。VAE 则把两件事放进同一个模型、同一个训练目标里，见下一篇。
 

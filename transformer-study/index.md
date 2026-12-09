@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:55:00 -0800
-updated: 2026-12-08 13:00:00 -0800
+updated: 2026-12-09 10:30:00 -0800
 tags: [Transformer]
 keywords: >-
   Transformer, attention, self-attention, cross-attention, multi-head attention, positional encoding, mask, label smoothing, seq2seq, RNN.
@@ -507,10 +507,7 @@ $$
 
 每个位置的编码也是长度为 $$d$$ 的向量，所以可以直接和 embedding 相加：$$X = X + PE$$，结果作为第一个 Encoder 层的输入。位置编码只取决于位置，不取决于输入 $$X$$，也不包含可训练的参数。
 
-<details class="callout" markdown="1">
-<summary>推导：为什么正弦位置编码能把相对位置 $$PE_{pos+k}$$ 表示为 $$PE_{pos}$$ 的线性变换？</summary>
-
-记第 $$i$$ 对维度的角频率为 $$\omega_i = 1 / 10000^{2i/d}$$，由[式 (2)](#eq-2) 可知位置 $$pos$$ 在该对维度上的编码为 $$(\sin(\omega_i\,pos),\,\cos(\omega_i\,pos))^\top$$。对任意固定的相对偏移 $$k$$，利用三角函数的和角公式展开位置 $$pos+k$$ 的编码：
+**为什么它能表示相对位置。** 记第 $$i$$ 对维度的角频率为 $$\omega_i = 1 / 10000^{2i/d}$$，由[式 (2)](#eq-2) 可知位置 $$pos$$ 在该对维度上的编码为 $$(\sin(\omega_i\,pos),\,\cos(\omega_i\,pos))^\top$$。对任意固定的相对偏移 $$k$$，利用三角函数的和角公式展开位置 $$pos+k$$ 的编码：
 
 $$
 \begin{aligned}
@@ -528,8 +525,6 @@ $$
 $$
 
 把全部 $$d/2$$ 对维度拼在一起，整个向量 $$PE_{pos+k}$$ 等于 $$PE_{pos}$$ 乘以一个只取决于 $$k$$ 的分块对角正交矩阵；而且两者的点积 $$PE_{pos}^\top PE_{pos+k} = \sum_{i=0}^{d/2-1}\cos(\omega_i k)$$ 也只与相对距离 $$k$$ 有关。因此注意力层的线性投影很容易学到相对位置关系，并泛化到比训练更长的序列。
-
-</details>
 
 下图左边把前 100 个位置、$$d = 128$$ 的位置编码画成热图，每一行是一个位置的编码向量。靠左的维度（$$i$$ 小）频率高，颜色沿位置方向很快地正负交替；越往右频率越低，最右边几十维在 100 个位置内几乎不变，只能区分“大概在前面还是后面”。右边是上面推导里的点积 $$PE_{pos}^\top PE_{pos+k}$$：起点取 80 和 200 的两条曲线完全重合，说明它只取决于距离 $$k$$；在 $$k = 0$$ 时最大，等于 $$d/2 = 64$$，距离越远总体越小。曲线关于 $$k = 0$$ 对称，所以单看点积分不出“前面”还是“后面”，方向信息要靠注意力层的投影矩阵去利用。
 
@@ -630,10 +625,7 @@ $$
 
 原因是：如果 q、k 的每一维是均值 0、方差 1 的独立变量，它们点积的方差是 $$d_h$$，$$d_h$$ 越大，点积的数值越大。数值很大时 softmax 会非常“尖”，几乎变成 one-hot，这时 softmax 的梯度非常小，训练很难进行。除以 $$\sqrt{d_h}$$ 正好把方差拉回 1（原论文 3.2.1 节的解释）。
 
-<details class="callout" markdown="1">
-<summary>推导：缩放点积注意力为什么要除以 $$\sqrt{d_h}$$？</summary>
-
-设单个 query 向量 $$q = (q_1,\dots,q_{d_h})^\top$$ 与 key 向量 $$k = (k_1,\dots,k_{d_h})^\top$$ 的各分量相互独立，且均满足 $$\mathbb{E}[q_i]=\mathbb{E}[k_i]=0$$、$$\operatorname{Var}(q_i)=\operatorname{Var}(k_i)=1$$（方差与独立性性质见[数学基础第 4.2 节](/deep-learning/math-foundation/#42-方差和协方差)）。点积 $$q^\top k = \sum_{i=1}^{d_h} q_i k_i$$ 的均值与方差为：
+**点积的方差为什么是 $$d_h$$。** 设单个 query 向量 $$q = (q_1,\dots,q_{d_h})^\top$$ 与 key 向量 $$k = (k_1,\dots,k_{d_h})^\top$$ 的各分量相互独立，且均满足 $$\mathbb{E}[q_i]=\mathbb{E}[k_i]=0$$、$$\operatorname{Var}(q_i)=\operatorname{Var}(k_i)=1$$（方差与独立性性质见[数学基础第 4.2 节](/deep-learning/math-foundation/#42-方差和协方差)）。点积 $$q^\top k = \sum_{i=1}^{d_h} q_i k_i$$ 的均值与方差为：
 
 $$
 \begin{aligned}
@@ -653,8 +645,6 @@ $$
 $$
 
 这样无论头维度 $$d_h$$ 取 64 还是 128，送入 softmax 的分数方差都稳定在 $$1$$ 左右，避免进入饱和区。
-
-</details>
 
 #### 4) 用 mask 屏蔽无效位置（可选，但很常用）
 
@@ -1024,14 +1014,10 @@ $$
 
 **论文和参考实现的 LayerNorm 位置不一样。**上面的[式 (8)](#eq-8)是原论文的写法，先残差相加再 LayerNorm，即 $$X = \text{LayerNorm}(X + \text{Sublayer}(X))$$，称为 Post-LN。而下面参考实现 [[5]](#ref-5) 里的 `SublayerConnection` 写的是 `x + dropout(sublayer(norm(x)))`，即先对子层的输入做 LayerNorm，再残差相加：$$X = X + \text{Sublayer}(\text{LayerNorm}(X))$$，称为 Pre-LN。Pre-LN 训练更稳定，后来的 GPT 等模型基本都用它；代价是残差相加后的结果没有被归一化，所以 Encoder 和 Decoder 的最后都要再补一层 LayerNorm（[3.7.3 节](#373-encoderlayer-和-encoder)代码里的 `self.norm`）。
 
-<details class="callout" markdown="1">
-<summary>直觉：为什么 Pre-LN 比 Post-LN 更容易稳定训练？</summary>
+**为什么 Pre-LN 更容易稳定训练。** 把第 $$l$$ 层写成一个残差块，比较两种结构的梯度通路：
 
-把第 $$l$$ 层写成一个残差块，比较两种结构的梯度通路：
 - **Pre-LN**：$$X_{l+1} = X_l + \mathcal{F}_l(\text{LN}(X_l))$$。从顶层 $$X_L$$ 展开到底层 $$X_0$$，有一条完全不被任何归一化或非线性截断的恒等直连通路 $$X_L = X_0 + \sum_{l=0}^{L-1}\mathcal{F}_l(\text{LN}(X_l))$$，反向传播时梯度 $$\frac{\partial \mathcal{L}}{\partial X_0}$$ 包含完整的直达项 $$\frac{\partial \mathcal{L}}{\partial X_L}$$，深层网络在训练初期就不容易梯度消失或爆炸。
 - **Post-LN**：$$X_{l+1} = \text{LN}(X_l + \mathcal{F}_l(X_l))$$。主残差通路上每层都夹着一次 LayerNorm（会除以标准差缩放梯度），在随机初始化阶段靠近输出层的梯度往往远大于底层，通常必须配合精调的学习率 warmup（见[神经网络基础第 3.2.2 节](/deep-learning/nn-basics/#322-学习率调度)）才能收敛。
-
-</details>
 
 #### 参考实现
 

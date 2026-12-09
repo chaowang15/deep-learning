@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:53:00 -0800
-updated: 2026-12-09 09:40:00 -0800
+updated: 2026-12-09 10:30:00 -0800
 tags: [GAN]
 keywords: >-
   GAN, minimax objective, optimal discriminator, Jensen-Shannon divergence, non-saturating loss, mode collapse, DCGAN, conditional GAN, WGAN, WGAN-GP, spectral normalization, hinge loss, PatchGAN, Pix2Pix, CycleGAN, StyleGAN, VQGAN.
@@ -320,10 +320,7 @@ $$
 C(G) = -\log 4 + 2\cdot \mathrm{JS}\big(p_{\text{data}} \,\Vert\, p_g\big) \tag{4}
 $$
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：代入最优判别器 $$D^*(x)$$ 后为何严格得到 $$2\,\mathrm{JS}(p_{\text{data}} \,\Vert\, p_g) - \log 4$$</summary>
-
-把[式 (3)](#eq-gan-3)中的 $$D^*_G(x) = \frac{p_{\text{data}}(x)}{p_{\text{data}}(x) + p_g(x)}$$ 与 $$1 - D^*_G(x) = \frac{p_g(x)}{p_{\text{data}}(x) + p_g(x)}$$ 代入积分形式的 $$V(D, G)$$，令混合分布 $$m(x) = \frac{1}{2}\big(p_{\text{data}}(x) + p_g(x)\big)$$，有 $$p_{\text{data}}(x) + p_g(x) = 2m(x)$$。利用 $$\int p_{\text{data}}(x)\,dx = \int p_g(x)\,dx = 1$$（并沿用信息论约定 $$0\log 0 = 0$$ 处理某一分布密度为 0 的区域）：
+**式 (4) 的推导。** 把[式 (3)](#eq-gan-3)中的 $$D^*_G(x) = \frac{p_{\text{data}}(x)}{p_{\text{data}}(x) + p_g(x)}$$ 与 $$1 - D^*_G(x) = \frac{p_g(x)}{p_{\text{data}}(x) + p_g(x)}$$ 代入积分形式的 $$V(D, G)$$，令混合分布 $$m(x) = \frac{1}{2}\big(p_{\text{data}}(x) + p_g(x)\big)$$，有 $$p_{\text{data}}(x) + p_g(x) = 2m(x)$$。利用 $$\int p_{\text{data}}(x)\,dx = \int p_g(x)\,dx = 1$$（并沿用信息论约定 $$0\log 0 = 0$$ 处理某一分布密度为 0 的区域）：
 
 $$
 \begin{aligned}
@@ -336,8 +333,6 @@ C(G) &= \int p_{\text{data}}(x)\log\frac{p_{\text{data}}(x)}{2m(x)}\,dx + \int p
 $$
 
 由 KL 散度的非负性（见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)），$$\mathrm{KL}(p_{\text{data}} \,\Vert\, m) \ge 0$$ 且 $$\mathrm{KL}(p_g \,\Vert\, m) \ge 0$$，两者同时取 0 当且仅当几乎处处 $$p_{\text{data}} = m = p_g$$。因此 $$C(G)$$ 的唯一全局最小值是 $$-\log 4$$，此时必有 $$p_g = p_{\text{data}}$$ 与 $$D^*_G(x) \equiv \frac{1}{2}$$。
-
-</details>
 
 结论：
 
@@ -426,10 +421,7 @@ $$
 
 梯度的方向相同（都是让 logit 增大），大小正好反过来。non-saturating 版本在样本差时给出最强的信号，这正是我们想要的，所以它是实践中的标准做法。在代码里，它就是“把生成样本的标签设为 1，计算 BCE”（[4.3 节](#43-一个最简单的-gan逐行解读)）。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：Non-saturating loss $$-\log D(G(z))$$ 缓解梯度消失的原理及其隐含散度</summary>
-
-设判别器在生成样本 $$x = G(z)$$ 处输出的 logit 为 $$a = a(G(z))$$，则 $$D(G(z)) = \sigma(a)$$。由链式法则把[式 (5)](#eq-gan-5)传回生成器参数 $$\theta_g$$：
+**为什么 non-saturating 版本不会梯度消失，以及它隐含的散度。** 设判别器在生成样本 $$x = G(z)$$ 处输出的 logit 为 $$a = a(G(z))$$，则 $$D(G(z)) = \sigma(a)$$。由链式法则把[式 (5)](#eq-gan-5)传回生成器参数 $$\theta_g$$：
 
 $$
 \begin{aligned}
@@ -451,8 +443,6 @@ $$
 
 移项并将 $$\mathbb{E}_{x \sim p_g}[\log(1 - D^*(x))]$$ 用[式 (4)](#eq-gan-4)写成 $$2\,\mathrm{JS}(p_{\text{data}} \,\Vert\, p_g) - \log 4 - \mathbb{E}_{x \sim p_{\text{data}}}[\log D^*(x)]$$（最后一项不直接依赖 $$\theta_g$$），于是固定 $$D^*$$ 对 $$\theta_g$$ 求梯度时，non-saturating loss 对应的有效目标正是 $$\mathrm{KL}(p_g \,\Vert\, p_{\text{data}}) - 2\,\mathrm{JS}(p_{\text{data}} \,\Vert\, p_g)$$ [[7]](#ref-7)。其中反向 KL（见[数学基础第 7.2.2 节](/deep-learning/math-foundation/#722-前向-kl-与反向-kl)）具有“寻峰（mode-seeking）”特性，促使生成器宁可漏掉部分模式也不愿落到低密度区，且负号项 $$-2\,\mathrm{JS}$$ 甚至会放大梯度方差，这从理论上解释了为何它更容易触发模式坍缩。
 
-</details>
-
 需要注意的是，换了生成器 loss 之后，[3.4 节](#34-全局最优生成器的目标是-js-散度)“最小化 JS 散度”的结论不再严格成立。Arjovsky 和 Bottou [[7]](#ref-7) 证明，在判别器最优时，non-saturating loss 的梯度对应于最小化 $$\mathrm{KL}(p_g \Vert p_{\text{data}}) - 2\,\mathrm{JS}(p_{\text{data}} \Vert p_g)$$。其中反向 KL $$\mathrm{KL}(p_g \Vert p_{\text{data}})$$（见[数学基础第 7.2.2 节](/deep-learning/math-foundation/#722-前向-kl-与反向-kl)）对“生成了数据中没有的样本”惩罚很重，对“漏掉了数据中的某些模式”惩罚很轻。这是 GAN 容易出现模式坍缩（[3.8 节](#38-训练中的难点)）的一个解释。
 
 ### 3.7 总结：GAN 的训练算法
@@ -472,11 +462,11 @@ $$
 
 GAN 的生成质量很高，但出名地难训练。常见问题有四类：
 
-**（1）判别器太强时梯度消失。** 图像这类高维数据实际集中在一个低维流形上，训练初期 $$p_g$$ 和 $$p_{\text{data}}$$ 几乎不重叠。两个分布不重叠时，$$\mathrm{JS} = \log 2$$ 是一个常数，与 $$p_g$$ 离 $$p_{\text{data}}$$ 多远无关，于是没有梯度告诉生成器“往哪边走更近” [[7]](#ref-7)。此时判别器可以做到完美分类，用原始 loss 的生成器梯度趋于 0（即 [3.6 节](#36-生成器-loss为什么要换成-non-saturating)的饱和）；non-saturating loss 虽然有梯度，但方差很大、训练不稳定。这正是 WGAN（[5.2 节](#52-wgan-和-wgan-gp)）要解决的问题。
+**1. 判别器太强时梯度消失。** 图像这类高维数据实际集中在一个低维流形上，训练初期 $$p_g$$ 和 $$p_{\text{data}}$$ 几乎不重叠。两个分布不重叠时，$$\mathrm{JS} = \log 2$$ 是一个常数，与 $$p_g$$ 离 $$p_{\text{data}}$$ 多远无关，于是没有梯度告诉生成器“往哪边走更近” [[7]](#ref-7)。此时判别器可以做到完美分类，用原始 loss 的生成器梯度趋于 0（即 [3.6 节](#36-生成器-loss为什么要换成-non-saturating)的饱和）；non-saturating loss 虽然有梯度，但方差很大、训练不稳定。这正是 WGAN（[5.2 节](#52-wgan-和-wgan-gp)）要解决的问题。
 
-**（2）模式坍缩（mode collapse）。** 生成器只生成少数几种样本（例如只会画某一类衣服），因为只要这几种能骗过判别器，loss 就足够低。判别器发现后开始惩罚这几种，生成器又整体跳到另外几种，如此往复，始终覆盖不了全部模式。[4.6 节](#46-实验)的二维实验会直接看到这个现象。
+**2. 模式坍缩（mode collapse）。** 生成器只生成少数几种样本（例如只会画某一类衣服），因为只要这几种能骗过判别器，loss 就足够低。判别器发现后开始惩罚这几种，生成器又整体跳到另外几种，如此往复，始终覆盖不了全部模式。[4.6 节](#46-实验)的二维实验会直接看到这个现象。
 
-**（3）不收敛、振荡。** 极小极大博弈用梯度下降求解时，不一定收敛到平衡点。Goodfellow 的教程 [[2]](#ref-2) 给了一个最简单的例子：$$\min_x\max_y\ xy$$，平衡点是 $$(0, 0)$$。两个玩家同时做梯度更新时，轨迹绕着平衡点转圈并越转越远：
+**3. 不收敛、振荡。** 极小极大博弈用梯度下降求解时，不一定收敛到平衡点。Goodfellow 的教程 [[2]](#ref-2) 给了一个最简单的例子：$$\min_x\max_y\ xy$$，平衡点是 $$(0, 0)$$。两个玩家同时做梯度更新时，轨迹绕着平衡点转圈并越转越远：
 
 ```python
 x, y, lr = 1.0, 1.0, 0.1
@@ -493,7 +483,7 @@ print((x ** 2 + y ** 2) ** 0.5)            # 1.39：一直绕圈，既不发散�
 
 GAN 的交替训练就是第二种。实际中的 loss 曲线因此经常上下振荡，不像普通监督学习那样单调下降，**loss 的大小也不能说明生成质量的好坏**。
 
-**（4）难以评价。** GAN 没有似然，不能像 VAE 那样用测试集上的 ELBO（见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-证据下界-elbo)）来比较模型。常用的指标是 [FID（评测指标篇第 5 节）](/deep-learning/metrics/#5-fid) [[18]](#ref-18) 和早期的 [Inception Score（第 4 节）](/deep-learning/metrics/#4-inception-score)：FID 用预训练的 Inception 网络提取真实图像和生成图像的特征，各自拟合一个高斯分布，计算两个高斯之间的 Fréchet 距离，越小越好，同时反映了样本质量和多样性；若要单独拆分“逼真度”与“覆盖度（是否模式坍缩）”，还会配合[精确率与召回率（第 7 节）](/deep-learning/metrics/#7-精确率与召回率)。
+**4. 难以评价。** GAN 没有似然，不能像 VAE 那样用测试集上的 ELBO（见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-证据下界-elbo)）来比较模型。常用的指标是 [FID（评测指标篇第 5 节）](/deep-learning/metrics/#5-fid) [[18]](#ref-18) 和早期的 [Inception Score（第 4 节）](/deep-learning/metrics/#4-inception-score)：FID 用预训练的 Inception 网络提取真实图像和生成图像的特征，各自拟合一个高斯分布，计算两个高斯之间的 Fréchet 距离，越小越好，同时反映了样本质量和多样性；若要单独拆分“逼真度”与“覆盖度（是否模式坍缩）”，还会配合[精确率与召回率（第 7 节）](/deep-learning/metrics/#7-精确率与召回率)。
 
 ## 4. 代码实现
 
@@ -552,7 +542,7 @@ DCGAN [[6]](#ref-6) 总结了稳定训练卷积 GAN 的架构准则：
 
 以 PyTorch-GAN 中的 [gan.py](https://github.com/eriklindernoren/PyTorch-GAN/blob/master/implementations/gan/gan.py) [[8]](#ref-8) 为例，生成器和判别器都是全连接网络。
 
-**（1）生成器**
+**1. 生成器**
 
 - 输入噪声 $$z$$ 的 shape 是 `(batch_size, latent_dim)`，从**标准正态分布** $$\mathcal{N}(0, 1)$$ 中采样，`latent_dim` 默认是 100；
 - 整个生成器是 4 个 Linear + BatchNorm1d + LeakyReLU 的模块，最后接一个 Linear，输出维度是图像 shape 中 $$C \times H \times W$$ 的乘积，经过 Tanh 限制在 $$[-1, 1]$$ 之间，再 reshape 成图像的 shape。
@@ -600,7 +590,7 @@ z = Variable(Tensor(np.random.normal(0, 1, (imgs.shape[0], opt.latent_dim))))
 gen_imgs = generator(z)                                          # G(z): [B, 1, 28, 28]
 ```
 
-**（2）判别器**
+**2. 判别器**
 
 判别器也是几层 Linear + LeakyReLU，最终输出一个标量。这里最后接了 Sigmoid，把输出限制在 $$[0, 1]$$ 之间，表示“是真实数据的概率” $$D(x)$$。
 
@@ -624,7 +614,7 @@ class Discriminator(nn.Module):
         return validity
 ```
 
-**（3）训练的 loss**
+**3. 训练的 loss**
 
 交替训练时，loss 分为两类：
 
@@ -879,12 +869,9 @@ $$
 
 $$\Pi$$ 是所有边缘分布分别为 $$p_{\text{data}}$$ 和 $$p_g$$ 的联合分布。直观地说，把 $$p_g$$ 看成一堆土，$$p_{\text{data}}$$ 看成要填的坑，$$\gamma$$ 是一种搬运方案，$$W$$ 就是最省力的方案要搬的“土量 × 距离”。上面的例子里 $$W = \lvert\theta\rvert$$，它随 $$\theta$$ 连续变化，处处有梯度。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：为何支撑集不重叠时 JS 散度恒为 $$\log 2$$ 导致梯度消失，而 Wasserstein 距离仍提供线性梯度</summary>
+**用两条平行线段把这个对比算清楚。** 考虑二维平面上的两条平行线段：真实分布 $$p_{\text{data}}$$ 均匀分布在 $$\{0\} \times [0, 1]$$ 上，生成分布 $$p_\theta$$ 均匀分布在 $$\{\theta\} \times [0, 1]$$ 上。记两者的混合分布 $$m = \frac{1}{2}(p_{\text{data}} + p_\theta)$$。
 
-考虑二维平面上的两条平行线段：真实分布 $$p_{\text{data}}$$ 均匀分布在 $$\{0\} \times [0, 1]$$ 上，生成分布 $$p_\theta$$ 均匀分布在 $$\{\theta\} \times [0, 1]$$ 上。记两者的混合分布 $$m = \frac{1}{2}(p_{\text{data}} + p_\theta)$$。
-
-- **JS 散度（突变且梯度为 0）**：当 $$\theta \ne 0$$ 时，$$p_{\text{data}}$$ 与 $$p_\theta$$ 的支撑集完全不相交。在 $$p_{\text{data}} > 0$$ 处有 $$p_\theta = 0$$、$$m = \frac{1}{2}p_{\text{data}}$$，在 $$p_\theta > 0$$ 处有 $$p_{\text{data}} = 0$$、$$m = \frac{1}{2}p_\theta$$，代入[数学基础第 7.3 节](/deep-learning/math-foundation/#73-js-散度)的 JS 定义得：
+(1) JS 散度突变，梯度为 0。当 $$\theta \ne 0$$ 时，$$p_{\text{data}}$$ 与 $$p_\theta$$ 的支撑集完全不相交。在 $$p_{\text{data}} > 0$$ 处有 $$p_\theta = 0$$、$$m = \frac{1}{2}p_{\text{data}}$$，在 $$p_\theta > 0$$ 处有 $$p_{\text{data}} = 0$$、$$m = \frac{1}{2}p_\theta$$，代入[数学基础第 7.3 节](/deep-learning/math-foundation/#73-js-散度)的 JS 定义得：
 
 $$
 \begin{aligned}
@@ -895,15 +882,13 @@ $$
 
 JS 散度在 $$\theta = 0$$ 处不连续，而在所有 $$\theta \ne 0$$ 处恒为常数 $$\log 2$$，导致 $$\frac{\partial}{\partial \theta}\mathrm{JS}(p_{\text{data}} \,\Vert\, p_\theta) = 0$$——无论 $$\theta$$ 是 $$0.01$$ 还是 $$100$$，梯度都彻底消失。
 
-- **Wasserstein-1 距离（连续且提供恒定线性梯度）**：由[式 (7)](#eq-gan-7)，任何把 $$\{0\}\times[0, 1]$$ 搬运到 $$\{\theta\}\times[0, 1]$$ 的联合方案 $$\gamma$$，其每对点的欧氏距离均满足 $$\lVert (0, u) - (\theta, v) \rVert_2 = \sqrt{\theta^2 + (u - v)^2} \ge \lvert\theta\rvert$$；取水平平移耦合 $$v = u$$ 时等号严格成立，因此：
+(2) Wasserstein-1 距离连续，梯度恒定。由[式 (7)](#eq-gan-7)，任何把 $$\{0\}\times[0, 1]$$ 搬运到 $$\{\theta\}\times[0, 1]$$ 的联合方案 $$\gamma$$，其每对点的欧氏距离均满足 $$\lVert (0, u) - (\theta, v) \rVert_2 = \sqrt{\theta^2 + (u - v)^2} \ge \lvert\theta\rvert$$；取水平平移耦合 $$v = u$$ 时等号严格成立，因此：
 
 $$
 W\big(p_{\text{data}}, p_\theta\big) = \lvert\theta\rvert, \qquad \frac{\partial}{\partial \theta}W\big(p_{\text{data}}, p_\theta\big) = \operatorname{sign}(\theta) \in \{-1, +1\}\quad (\theta \ne 0)
 $$
 
 即使两个分布完全不重叠，Wasserstein 距离也随 $$\theta$$ 线性变化，处处给出指向真实分布的非零梯度。
-
-</details>
 
 **对偶形式。** 上面的定义无法直接计算。根据 Kantorovich-Rubinstein 对偶：
 

@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:50:00 -0800
-updated: 2026-12-08 11:40:00 -0800
+updated: 2026-12-09 10:30:00 -0800
 tags: [Math]
 keywords: >-
   probability, Bayes rule, conditional expectation, Monte Carlo, importance sampling, self-normalized importance sampling, Gaussian distribution, reparameterization, conditional Gaussian, Schur complement, change of variables, Jacobian, entropy, cross entropy, KL divergence, maximum likelihood, Jensen inequality, ELBO, score function, Langevin dynamics, Tweedie formula, ODE, Euler method, trace, SVD, low rank, PCA, principal component analysis.
@@ -254,15 +254,15 @@ $$
 \mathbb{E}[f(X)] = \int f(x)\,p(x)\,dx.
 $$
 
-<details class="callout" markdown="1">
-<summary markdown="span">深入一问：为什么 $$\mathbb{E}[f(X)]$$ 里用的是 $$X$$ 的分布 $$p(x)$$，而不是 $$f(X)$$ 的分布？（LOTUS）</summary>
-
-按期望的严格定义，令新随机变量 $$Y = f(X)$$，把 $$X$$ 和 $$Y$$ 的分布分别记作 $$p_X(x)$$ 与 $$p_Y(y)$$，本应先求出 $$Y$$ 自己的分布 $$p_Y(y)$$，再计算 $$\mathbb{E}[Y] = \int y\,p_Y(y)\,dy$$。可以直接改写为 $$\int f(x)\,p_X(x)\,dx$$，其实不是定义，而是一条定理——**无意识统计学家法则（LOTUS, Law of the Unconscious Statistician）**。它成立的原因分两种情况看非常直白：
+**为什么可以直接用 $$X$$ 的分布：LOTUS。** 按期望的严格定义，令新随机变量 $$Y = f(X)$$，把 $$X$$ 和 $$Y$$ 的分布分别记作 $$p_X(x)$$ 与 $$p_Y(y)$$，本应先求出 $$Y$$ 自己的分布 $$p_Y(y)$$，再计算 $$\mathbb{E}[Y] = \int y\,p_Y(y)\,dy$$。可以直接改写为 $$\int f(x)\,p_X(x)\,dx$$，其实不是定义，而是一条定理——**无意识统计学家法则（LOTUS, Law of the Unconscious Statistician）**。它成立的原因分两种情况看非常直白：
 
 - **离散情况（乘法分配律）**：设 $$X \in \{-1, 0, 1\}$$，概率分别为 $$0.3, 0.2, 0.5$$，令 $$Y = f(X) = X^2$$。注意 $$Y$$ 和 $$X$$ 的分布并不相同（$$P(Y=1) = P(X=-1) + P(X=1) = 0.8$$），但把括号拆开两者严格相等：
 
   $$
-  \mathbb{E}[Y] = 0 \cdot 0.2 + 1 \cdot (0.3 + 0.5) = 0^2 \cdot 0.2 + (-1)^2 \cdot 0.3 + 1^2 \cdot 0.5 = \sum_x f(x)\,P(X = x).
+  \begin{aligned}
+  \mathbb{E}[Y] &= 0 \cdot 0.2 + 1 \cdot (0.3 + 0.5) \\
+  &= 0^2 \cdot 0.2 + (-1)^2 \cdot 0.3 + 1^2 \cdot 0.5 = \sum_x f(x)\,P(X = x).
+  \end{aligned}
   $$
 
   用 $$p_Y(y)$$ 是先把产出相同 $$y$$ 的 $$x$$ 合并同类项，用 $$p_X(x)$$ 是逐个 $$x$$ 分别加权再求和。
@@ -275,9 +275,7 @@ $$
 
   （若 $$f$$ 非单调，切成若干单调区间分别抵消再相加，结论同样成立。）
 
-**在深度学习里的意义**：当 $$f$$ 是神经网络时，输出 $$Y = f(X)$$ 的解析分布 $$p_Y(y)$$ 根本无法写出；借助 LOTUS，只需从已知的简单输入分布 $$p_X(x)$$ 采样，用样本平均 $$\frac{1}{N}\sum f(x_i)$$ 即可无偏估计 $$\mathbb{E}[f(X)]$$。
-
-</details>
+在深度学习里，当 $$f$$ 是神经网络时，输出 $$Y = f(X)$$ 的解析分布 $$p_Y(y)$$ 根本无法写出；借助 LOTUS，只需从已知的简单输入分布 $$p_X(x)$$ 采样，用样本平均 $$\frac{1}{N}\sum f(x_i)$$ 即可无偏估计 $$\mathbb{E}[f(X)]$$。
 
 **多变量的联合期望。** 当表达式同时依赖一对随机变量 $$(X, Y)$$（服从[第 3.2 节](#32-联合边缘和条件分布)的联合分布 $$p(x, y)$$）时，在期望符号右下角标出两个变量，表示按联合分布做二重积分：
 
@@ -410,7 +408,7 @@ $$
 
 两条性质在后文反复使用。
 
-**（1）全期望公式**（tower property）：先在条件下求平均，再对条件求平均，等于直接求总体平均（当多个期望嵌套时，在 $$\mathbb{E}$$ 的右下角标出所针对的变量以区分内外层）：
+**1. 全期望公式**（tower property）：先在条件下求平均，再对条件求平均，等于直接求总体平均（当多个期望嵌套时，在 $$\mathbb{E}$$ 的右下角标出所针对的变量以区分内外层）：
 
 $$
 \mathbb{E}_Y\big[\mathbb{E}_{X \mid Y}[X \mid Y]\big] = \mathbb{E}_X[X].
@@ -435,10 +433,7 @@ $$
 \end{aligned}
 $$
 
-<details class="callout" markdown="1">
-<summary markdown="span">直觉：用“全校身高”理解条件期望与全期望公式</summary>
-
-设 $$X$$ 是从一所高中随机抽一名学生的身高，$$Y \in \{\text{高一}, \text{高二}, \text{高三}\}$$ 是该生所在年级。假设三个年级人数占比分别为 $$0.4, 0.3, 0.3$$，各年级平均身高分别为 $$170\,\text{cm}, 173\,\text{cm}, 175\,\text{cm}$$。
+**例子：全校身高。** 设 $$X$$ 是从一所高中随机抽一名学生的身高，$$Y \in \{\text{高一}, \text{高二}, \text{高三}\}$$ 是该生所在年级。假设三个年级人数占比分别为 $$0.4, 0.3, 0.3$$，各年级平均身高分别为 $$170\,\text{cm}, 173\,\text{cm}, 175\,\text{cm}$$。
 
 - **条件期望 $$\mathbb{E}[X \mid Y]$$ 为什么是一个随机变量**：固定具体年级时，$$\mathbb{E}[X \mid Y = \text{高一}] = 170$$ 是一个确定的数；但抽人前年级 $$Y$$ 本身是随机的，因此 $$\mathbb{E}[X \mid Y]$$ 是一个随 $$Y$$ 取值的随机变量——抽到高一就取 $$170$$，高二取 $$173$$，高三取 $$175$$。
 - **全期望公式 $$\mathbb{E}_Y\big[\mathbb{E}_{X \mid Y}[X \mid Y]\big] = \mathbb{E}_X[X]$$**：内层 $$\mathbb{E}_{X \mid Y}[X \mid Y]$$ 先按年级分组算出三个组内均值（$$170, 173, 175$$），外层 $$\mathbb{E}_Y[\cdots]$$ 再按各年级人数占比加权平均：
@@ -449,9 +444,7 @@ $$
 
   结果与把全校所有学生直接求平均 $$\mathbb{E}_X[X]$$ 完全相等。
 
-</details>
-
-**（2）条件期望是 MSE 意义下的最优预测。** 考虑一个预测问题：每次抽样得到一对关联的量 $$(X, Y)$$，真实目标 $$X$$ 不可直接观测，只能看到线索 $$Y$$。用基于 $$Y$$ 的任意预测函数 $$g(Y)$$ 去估计 $$X$$，衡量预测好坏的**均方误差（MSE, Mean Squared Error）**定义为预测误差平方在联合分布 $$p(x, y)$$ 下的期望（若没有任何线索 $$Y$$、只能用固定常数 $$\mathbb{E}[X]$$ 去猜，它就退化为方差 $$\operatorname{Var}(X)$$）：
+**2. 条件期望是 MSE 意义下的最优预测。** 考虑一个预测问题：每次抽样得到一对关联的量 $$(X, Y)$$，真实目标 $$X$$ 不可直接观测，只能看到线索 $$Y$$。用基于 $$Y$$ 的任意预测函数 $$g(Y)$$ 去估计 $$X$$，衡量预测好坏的**均方误差（MSE, Mean Squared Error）**定义为预测误差平方在联合分布 $$p(x, y)$$ 下的期望（若没有任何线索 $$Y$$、只能用固定常数 $$\mathbb{E}[X]$$ 去猜，它就退化为方差 $$\operatorname{Var}(X)$$）：
 
 $$
 \mathbb{E}_{X, Y}\big[(X - g(Y))^2\big] = \iint \big(x - g(y)\big)^2\,p(x, y)\,dx\,dy.
@@ -494,16 +487,11 @@ $$
 g^*(Y) = m(Y) = \mathbb{E}[X \mid Y].
 $$
 
-<details class="callout" markdown="1">
-<summary markdown="span">直觉：沿用“全校身高”理解 MSE 最优预测</summary>
-
-继续用上面同一所高中的例子：只告诉你某位同学的年级 $$Y$$，让你写一个预测规则 $$g(Y)$$ 去猜他的身高 $$X$$，目标是让全校范围内的均方误差 $$\mathbb{E}_{X, Y}\big[(X - g(Y))^2\big]$$ 最小。按[式 (9)](#eq-9)：
+**还是全校身高的例子。** 只告诉你某位同学的年级 $$Y$$，让你写一个预测规则 $$g(Y)$$ 去猜他的身高 $$X$$，目标是让全校范围内的均方误差 $$\mathbb{E}_{X, Y}\big[(X - g(Y))^2\big]$$ 最小。按[式 (9)](#eq-9)：
 
 - **第一项 $$\mathbb{E}_{X, Y}\big[(X - m(Y))^2\big]$$**：同年级内部同学身高参差不齐带来的固有涨落，只看年级信息不可能消除；
 - **第二项 $$\mathbb{E}_Y\big[(m(Y) - g(Y))^2\big]$$**：你的预测偏离各年级均高所付出的额外惩罚——例如对高一学生不报 $$170\,\text{cm}$$ 而改报 $$172\,\text{cm}$$，该年级每人都会凭空多出 $$(170 - 172)^2 = 4$$ 的平方误差；
 - **结论**：想把均方误差压到最低，最优策略就是“看到哪个年级，就报该年级的平均身高”，即 $$g^*(Y) = \mathbb{E}[X \mid Y]$$。
-
-</details>
 
 这条性质解释了扩散模型为什么用 MSE 训练。网络 $$\epsilon_\theta(x_t, t)$$ 用 MSE 去拟合噪声 $$\epsilon$$，最优解就是 $$\mathbb{E}[\epsilon \mid x_t]$$，即“看到 $$x_t$$ 后对噪声的最佳猜测”。所以模型学到的是一个**平均值**，在不确定的地方会输出模糊的结果。[第 10.4 节](#104-tweedie-公式预测噪声等价于估计-score) 会把它和 score 联系起来。
 
@@ -582,16 +570,11 @@ $$
 
 代入 $$x_t = 0.5$$ 即得 $$\tanh 2 \approx 0.964$$。这个后验均值就是上面说的 MSE 意义下对 $$x_0$$ 的最佳预测，也就是扩散模型的去噪网络要学的量；[第 10.4 节](#104-tweedie-公式预测噪声等价于估计-score)的 Tweedie 公式说明它可以由加噪后分布的 score 算出来。
 
-<details class="callout" markdown="1">
-<summary markdown="span">补充：为什么最优预测是 $$0.964$$ 而不是真实取值 $$1$$？</summary>
-
-真实数据 $$x_0$$ 只能取 $$-1$$ 或 $$1$$，永远不会等于 $$0.964$$，但 MSE 最优解刻意输出了一个“不在真实数据集合里”的折中值：
+**为什么最优预测是 $$0.964$$ 而不是真实取值 $$1$$。** 真实数据 $$x_0$$ 只能取 $$-1$$ 或 $$1$$，永远不会等于 $$0.964$$，但 MSE 最优解刻意输出了一个“不在真实数据集合里”的折中值：
 
 - **规避猜错的平方惩罚**：如果直接押注最可能的真值 $$1$$，有 $$1.8\%$$ 的概率真值其实是 $$-1$$，会吃下 $$(1 - (-1))^2 = 4$$ 的重罚，条件 MSE 为 $$0.018 \times 4 = 0.072$$；把预测略微拉回 $$0.964$$，猜对时只多付极小代价 $$0.036^2 \approx 0.0013$$，猜错时的惩罚降到 $$1.964^2 \approx 3.857$$，总条件 MSE 降为 $$0.982 \times 0.036^2 + 0.018 \times 1.964^2 \approx 0.0707 < 0.072$$。
 - **观测越模糊，折中越明显**：当 $$x_t = 0$$（离 $$-1$$ 和 $$1$$ 一样远）时，$$\tanh(0) = 0$$，最优预测正好落在两个真值正中间的“无人区”。
 - **对扩散模型的启示**：把 $$-1$$ 和 $$1$$ 想成两张不同的清晰图像。噪声很大时，用 MSE 训练的去噪网络为了最小化平均平方误差，会输出所有可能原图的后验加权平均——即一团**模糊的图像**。这正是扩散模型不能一步直接去噪、需要分多步逐步降低不确定性的数学原因。
-
-</details>
 
 **代码验证**
 
@@ -664,9 +647,9 @@ $$
 
 $$w(x)$$ 叫**重要性权重**（importance weight）：$$q$$ 比 $$p$$ 采得多的地方（$$w < 1$$）调低权重，采得少的地方（$$w > 1$$）调高权重。离散变量把积分换成求和，结论相同。
 
-**无偏。** 由[式 (10a)](#eq-10a) 的第一个等号，$$\mathbb{E}_q[w f] = \mathbb{E}_p[f]$$，样本平均是无偏估计。取 $$f \equiv 1$$ 得到 $$\mathbb{E}_{x \sim q}[w(x)] = 1$$：权重的期望总是 1。
+**1. 无偏。** 由[式 (10a)](#eq-10a) 的第一个等号，$$\mathbb{E}_q[w f] = \mathbb{E}_p[f]$$，样本平均是无偏估计。取 $$f \equiv 1$$ 得到 $$\mathbb{E}_{x \sim q}[w(x)] = 1$$：权重的期望总是 1。
 
-**方差取决于 $$q$$ 选得好不好。** 记 $$\mu_f = \mathbb{E}_p[f]$$。和[第 4.4 节](#44-蒙特卡洛估计)一样，估计的方差等于单个样本的方差除以 $$n$$，而单个样本的方差是
+**2. 方差取决于 $$q$$ 选得好不好。** 记 $$\mu_f = \mathbb{E}_p[f]$$。和[第 4.4 节](#44-蒙特卡洛估计)一样，估计的方差等于单个样本的方差除以 $$n$$，而单个样本的方差是
 
 $$
 \operatorname{Var}_{x \sim q}\big(w(x) f(x)\big) = \mathbb{E}_q\big[w^2 f^2\big] - \mu_f^2 = \int \frac{p(x)^2 f(x)^2}{q(x)}\,dx - \mu_f^2.
@@ -677,7 +660,7 @@ $$
 - **$$q$$ 应该在 $$p\,\lvert f\rvert$$ 大的地方也大。** $$f \ge 0$$ 时取 $$q^*(x) = p(x) f(x) / \mu_f$$，每个样本的 $$w f$$ 都恰好等于 $$\mu_f$$，方差为 0。$$q^*$$ 里含有待求的 $$\mu_f$$，实际中用不了，但它指明了方向：在对积分贡献大的地方多采样。估计尾部概率时把 $$q$$ 移到尾部，就是这个道理。
 - **$$q$$ 不能比 $$p\,\lvert f\rvert$$ 窄。** 上式被积函数 $$p^2 f^2 / q$$ 的分母是 $$q$$：如果 $$q$$ 的尾部比 $$p$$ 衰减得快，远处的 $$p^2 / q$$ 反而越来越大，方差可能是无穷大。这时估计仍然无偏，却由极少数权重极大的样本主导：多数时候结果偏小，偶尔一个样本让结果跳一大截。例如 $$p = \mathcal{N}(0, 1)$$、$$q = \mathcal{N}(0, s^2)$$ 时 $$p^2 / q \propto \exp\!\big(-x^2(1 - \tfrac{1}{2s^2})\big)$$，$$s^2 \le \tfrac12$$ 时积分发散。实践中可以检查权重：最大的权重远大于其余，或者**有效样本数** $$(\sum_i w_i)^2 / \sum_i w_i^2$$ 远小于 $$n$$，都说明 $$q$$ 选得不好。
 
-**自归一化。** 很多时候 $$p$$ 只知道到一个常数为止：$$p(x) = \tilde p(x) / Z$$，$$\tilde p$$ 能算，归一化常数 $$Z = \int \tilde p(x)\,dx$$ 算不出来（贝叶斯后验、能量模型都是这种情况）。由于 $$\mathbb{E}_q[\tilde p / q] = Z$$，可以用同一组样本同时估计分子和分母：
+**3. 自归一化。** 很多时候 $$p$$ 只知道到一个常数为止：$$p(x) = \tilde p(x) / Z$$，$$\tilde p$$ 能算，归一化常数 $$Z = \int \tilde p(x)\,dx$$ 算不出来（贝叶斯后验、能量模型都是这种情况）。由于 $$\mathbb{E}_q[\tilde p / q] = Z$$，可以用同一组样本同时估计分子和分母：
 
 <span id="eq-10b"></span>
 
@@ -779,10 +762,7 @@ $$
 \int_{-\infty}^{\infty} e^{-x^2/2}\,dx = \sqrt{2\pi}.
 $$
 
-<details class="callout" markdown="1">
-<summary markdown="span">深入一问：高斯积分为什么等于 $$\sqrt{2\pi}$$？</summary>
-
-记 $$I = \int e^{-x^2/2}\,dx$$。$$e^{-x^2/2}$$ 没有初等原函数，直接积不出来。技巧是把它平方，变成一个二维积分，再换成极坐标 $$x = r\cos\theta$$、$$y = r\sin\theta$$，面积元 $$dx\,dy = r\,dr\,d\theta$$：
+**1. 高斯积分为什么等于 $$\sqrt{2\pi}$$。** 记 $$I = \int e^{-x^2/2}\,dx$$。$$e^{-x^2/2}$$ 没有初等原函数，直接积不出来。技巧是把它平方，变成一个二维积分，再换成极坐标 $$x = r\cos\theta$$、$$y = r\sin\theta$$，面积元 $$dx\,dy = r\,dr\,d\theta$$：
 
 $$
 I^2 = \iint e^{-(x^2 + y^2)/2}\,dx\,dy = \int_0^{2\pi}\!\!\int_0^{\infty} e^{-r^2/2}\,r\,dr\,d\theta = 2\pi\Big[-e^{-r^2/2}\Big]_0^{\infty} = 2\pi.
@@ -790,9 +770,7 @@ $$
 
 多出来的因子 $$r$$ 正好是 $$-e^{-r^2/2}$$ 的导数，积分就能直接算了。$$I > 0$$，所以 $$I = \sqrt{2\pi}$$。面积元里的 $$r$$ 是极坐标变换的 Jacobian 行列式，见[第 6 节](#6-变量替换与-jacobian)。
 
-</details>
-
-**均值为 0。** $$x\,\varphi(x)$$ 是奇函数（$$f(-x) = -f(x)$$），在对称区间上的积分为 0。也可以直接求原函数。由于
+**2. 均值为 0。** $$x\,\varphi(x)$$ 是奇函数（$$f(-x) = -f(x)$$），在对称区间上的积分为 0。也可以直接求原函数。由于
 
 $$
 \frac{d}{dx}\big(-e^{-x^2/2}\big) = x\,e^{-x^2/2},
@@ -804,7 +782,7 @@ $$
 \mathbb{E}[x] = \frac{1}{\sqrt{2\pi}}\Big[-e^{-x^2/2}\Big]_{-\infty}^{\infty} = 0.
 $$
 
-**方差为 1。** 用分部积分，把被积函数拆成 $$u = x$$ 与 $$dv = x\,e^{-x^2/2}dx$$（对应的原函数 $$v = -e^{-x^2/2}$$）：
+**3. 方差为 1。** 用分部积分，把被积函数拆成 $$u = x$$ 与 $$dv = x\,e^{-x^2/2}dx$$（对应的原函数 $$v = -e^{-x^2/2}$$）：
 
 $$
 \begin{aligned}
@@ -821,7 +799,7 @@ $$
 \operatorname{Var}(x) = \mathbb{E}[x^2] - \mathbb{E}[x]^2 = \frac{\sqrt{2\pi}}{\sqrt{2\pi}} - 0 = 1.
 $$
 
-**一般情形不需要再积一次分。** 若 $$\epsilon \sim \mathcal{N}(0, 1)$$，令 $$x = \mu + \sigma\epsilon$$，由 [式 (5)](#eq-5) 和[第 4.2 节](#42-方差和协方差)的缩放性质，
+**4. 一般情形不需要再积一次分。** 若 $$\epsilon \sim \mathcal{N}(0, 1)$$，令 $$x = \mu + \sigma\epsilon$$，由 [式 (5)](#eq-5) 和[第 4.2 节](#42-方差和协方差)的缩放性质，
 
 $$
 \mathbb{E}[x] = \mu, \qquad \operatorname{Var}(x) = \sigma^2.
@@ -921,10 +899,7 @@ $$
 
 即**精度**（方差的倒数 $$1/v$$）相加，均值是按精度加权的平均。[扩散原理第 4.3 节](/deep-learning/diffusion-study/#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差) 求 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差，用的就是同样的配方步骤，只是系数更多。
 
-<details class="callout" markdown="1">
-<summary markdown="span">直觉：用“两个温度计融合读数”理解精度加权</summary>
-
-假设你事先估计房间温度 $$x$$ 大约是 $$m_0 = 20^\circ\text{C}$$（不确定性较大，方差 $$v_0 = 4$$，精度 $$1/4 = 0.25$$）；接着用一支较准的温度计测得 $$y = 24^\circ\text{C}$$（测量噪声方差 $$v_1 = 1$$，精度 $$1/1 = 1$$）。套用[式 (16)](#eq-16)：
+**例子：两个温度计融合读数。** 假设你事先估计房间温度 $$x$$ 大约是 $$m_0 = 20^\circ\text{C}$$（不确定性较大，方差 $$v_0 = 4$$，精度 $$1/4 = 0.25$$）；接着用一支较准的温度计测得 $$y = 24^\circ\text{C}$$（测量噪声方差 $$v_1 = 1$$，精度 $$1/1 = 1$$）。套用[式 (16)](#eq-16)：
 
 - **后验精度相加**：$$1/v_{\text{post}} = 0.25 + 1 = 1.25$$，于是 $$v_{\text{post}} = 0.8$$——融合后的不确定性比**两者单独任何一个都小**（$$0.8 < 1 < 4$$）；
 - **后验均值按精度加权**：温度计的精度是先验的 4 倍，权重占 $$1 / 1.25 = 80\%$$，因此
@@ -934,8 +909,6 @@ $$
   $$
 
   自然更信任更准的那一方。若温度计噪声极大（$$v_1 \to \infty$$，精度趋于 0），后验就退回先验 $$20^\circ\text{C}$$。
-
-</details>
 
 #### 代码验证：配方闭式解与网格数值积分对比
 
@@ -1177,10 +1150,7 @@ $$
 H(p, q) = -\mathbb{E}_{x \sim p}[\log q(x)]. \tag{19}
 $$
 
-<details class="callout" markdown="1">
-<summary markdown="span">直觉：用“二进制编码长度”一次串通熵、交叉熵与 KL 散度</summary>
-
-以 2 为底取对数时，$$-\log_2 p(x)$$ 正好是传递事件 $$x$$ 所需的最优二进制编码比特数。假设天气有 4 种情况，真实概率分布为 $$p = (\tfrac12, \tfrac14, \tfrac18, \tfrac18)$$：
+**例子：用二进制编码长度理解熵、交叉熵与 KL 散度。** 以 2 为底取对数时，$$-\log_2 p(x)$$ 正好是传递事件 $$x$$ 所需的最优二进制编码比特数。假设天气有 4 种情况，真实概率分布为 $$p = (\tfrac12, \tfrac14, \tfrac18, \tfrac18)$$：
 
 - **熵 $$H(p)$$**：按真实概率 $$p$$ 设计最优编码（分别用 1、2、3、3 bit），平均每次传达天气需要
 
@@ -1195,8 +1165,6 @@ $$
   $$
 
 - **KL 散度 $$\mathrm{KL}(p \,\Vert\, q) = H(p, q) - H(p)$$**：用错分布 $$q$$ 导致每次平均多浪费的比特数，即 $$2.00 - 1.75 = 0.25\text{ bit}$$。这也能直观说明为什么 KL 散度永远 $$\ge 0$$——用任何错误的编码方案都不可能比真实分布的最优编码更省。
-
-</details>
 
 分类任务的交叉熵损失就是这个量：$$p$$ 是 one-hot 的真实标签，$$q$$ 是模型输出的 softmax 概率（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）。此时求和中只有正确类别 $$y$$ 一项不为 0：
 
@@ -1917,13 +1885,13 @@ $$
 
 它看似简单，但能把“标量形式的二次型”改写成“矩阵乘积的迹”，从而让期望和矩阵运算交换顺序，是推导高斯 KL 的关键。常用性质如下。
 
-**（1）线性：**
+**1. 线性：**
 
 $$
 \operatorname{tr}(A + B) = \operatorname{tr}(A) + \operatorname{tr}(B), \qquad \operatorname{tr}(cA) = c\,\operatorname{tr}(A).
 $$
 
-**（2）乘积可以交换。** 只要乘积是方阵，即使 $$A$$ 是 $$m \times n$$、$$B$$ 是 $$n \times m$$，也有
+**2. 乘积可以交换。** 只要乘积是方阵，即使 $$A$$ 是 $$m \times n$$、$$B$$ 是 $$n \times m$$，也有
 
 $$
 \operatorname{tr}(AB) = \operatorname{tr}(BA).
@@ -1931,7 +1899,7 @@ $$
 
 按定义展开即可：$$\operatorname{tr}(AB) = \sum_i (AB)_{ii} = \sum_i\sum_j A_{ij}B_{ji} = \sum_j\sum_i B_{ji}A_{ij} = \sum_j (BA)_{jj} = \operatorname{tr}(BA)$$。
 
-**（3）循环置换不变。** 它是性质 (2) 的推论：把 $$AB$$ 看成一个矩阵，$$\operatorname{tr}\big((AB)C\big) = \operatorname{tr}\big(C(AB)\big)$$。
+**3. 循环置换不变。** 它是性质 2 的推论：把 $$AB$$ 看成一个矩阵，$$\operatorname{tr}\big((AB)C\big) = \operatorname{tr}\big(C(AB)\big)$$。
 
 $$
 \operatorname{tr}(ABC) = \operatorname{tr}(CAB) = \operatorname{tr}(BCA).
@@ -1939,19 +1907,19 @@ $$
 
 但不能任意换序，一般 $$\operatorname{tr}(ABC) \ne \operatorname{tr}(ACB)$$。
 
-**（4）标量等于自己的迹。** $$a^\top C b$$ 是 $$1 \times 1$$ 的矩阵，再用性质 (3)：
+**4. 标量等于自己的迹。** $$a^\top C b$$ 是 $$1 \times 1$$ 的矩阵，再用性质 3：
 
 $$
 a^\top C b = \operatorname{tr}(a^\top C b) = \operatorname{tr}(C\,b\,a^\top), \qquad a^\top C a = \operatorname{tr}(C\,a a^\top).
 $$
 
-**（5）期望与迹可交换。** 迹是求和，期望是线性的，所以
+**5. 期望与迹可交换。** 迹是求和，期望是线性的，所以
 
 $$
 \mathbb{E}[\operatorname{tr}(X)] = \operatorname{tr}(\mathbb{E}[X]).
 $$
 
-**（6）与特征值的关系。** 迹等于特征值之和，行列式等于特征值之积：
+**6. 与特征值的关系。** 迹等于特征值之和，行列式等于特征值之积：
 
 $$
 \operatorname{tr}(A) = \sum_i\lambda_i, \qquad \lvert A\rvert = \prod_i\lambda_i.
@@ -1972,7 +1940,7 @@ print(torch.trace(C), torch.linalg.eigvals(C).real.sum())      # 迹 = 特征值
 
 形如 $$z^\top A z$$ 的标量称为**二次型**。高斯的对数密度（[式 (12)](#eq-12)）的指数部分就是一个二次型，所以计算与高斯相关的期望时经常需要它。
 
-设 $$x$$ 的均值为 $$\mu$$、协方差为 $$\Sigma$$（不要求高斯），$$A$$ 是常数矩阵。记 $$z = x - \mu$$，用[第 12.2 节](#122-迹)的性质 (4) 和性质 (5)：
+设 $$x$$ 的均值为 $$\mu$$、协方差为 $$\Sigma$$（不要求高斯），$$A$$ 是常数矩阵。记 $$z = x - \mu$$，用[第 12.2 节](#122-迹)的性质 4 和性质 5：
 
 $$
 \begin{aligned}

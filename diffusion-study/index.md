@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:54:00 -0800
-updated: 2026-12-08 13:00:00 -0800
+updated: 2026-12-09 10:30:00 -0800
 tags: [Diffusion, DDPM, Math]
 keywords: >-
   Diffusion models, DDPM, forward process, reverse process, Markov chain, ELBO, KL divergence, posterior q(x_{t-1}|x_t,x_0), noise prediction, beta schedule, training loss, sampling.
@@ -877,10 +877,7 @@ $$
 
 对数密度的梯度叫 score，它指向概率变大最快的方向。上式说明，加进去的噪声乘以 $$-1/\sqrt{1 - \bar\alpha_t}$$ 就是这个 score。$$L_\text{simple}$$ 的最优解是给定 $$x_t$$ 时噪声的条件期望 $$\epsilon_\theta(x_t, t) = \mathbb{E}[\epsilon \mid x_t]$$，对应的 $$-\epsilon_\theta / \sqrt{1 - \bar\alpha_t}$$ 正好是边缘分布 $$q(x_t)$$ 的 score（Tweedie 公式，见[数学基础第 10.4 节](/deep-learning/math-foundation/#104-tweedie-公式预测噪声等价于估计-score)）。所以训练一个预测噪声的网络，等价于用去噪 score matching 学每个噪声水平下的 score，这是 [Score 与 SDE](/deep-learning/score-sde/#32-去噪-score-matching) 一篇的出发点。
 
-<details class="callout" markdown="1">
-<summary markdown="span">补充：ELBO 里的权重 $$w_t = \frac{\beta_t^2}{2\sigma_t^2\alpha_t(1-\bar\alpha_t)}$$ 在不同时间步相差多大？</summary>
-
-取 $$\sigma_t^2 = \beta_t$$，权重化简为 $$w_t = \dfrac{\beta_t}{2\alpha_t(1 - \bar\alpha_t)}$$。在 DDPM 的线性 schedule（$$\beta_t: 10^{-4} \to 0.02,\ T = 1000$$）下：
+**这个权重在不同时间步相差多大。** 取 $$\sigma_t^2 = \beta_t$$，权重化简为 $$w_t = \dfrac{\beta_t}{2\alpha_t(1 - \bar\alpha_t)}$$。在 DDPM 的线性 schedule（$$\beta_t: 10^{-4} \to 0.02,\ T = 1000$$）下：
 
 - $$t = 1$$ 时，$$1 - \bar\alpha_1 = \beta_1$$，$$w_1 = \dfrac{1}{2\alpha_1} \approx 0.500$$；
 - $$t = 10$$ 时，$$w_{10} \approx 0.074$$；
@@ -890,19 +887,14 @@ $$
 
 原始 ELBO 给 $$t = 1$$ 的权重几乎是 $$t = 500$$ 的 **90 倍**。极小 $$t$$ 对应肉眼几乎不可察觉的微弱噪声，模型花大量梯度去拟合这些像素级微调反而会牺牲中后期的结构生成质量，因此去掉 $$w_t$$ 后样本视觉质量明显更好。
 
-</details>
-
 关于方差 $$\sigma_t^2$$ 的取值，DDPM 试了 $$\sigma_t^2 = \beta_t$$ 和 $$\sigma_t^2 = \tilde\beta_t$$ 两种，结果相近 [[1]](#ref-1)。论文 3.2 节指出，前者在 $$x_0 \sim \mathcal{N}(0, I)$$ 时最优，后者在 $$x_0$$ 固定为一个点时最优，真实数据介于两者之间。Improved DDPM [[7]](#ref-7) 后来让网络学习在两者之间插值。
 
-<details class="callout" markdown="1">
-<summary markdown="span">补充：为什么 $$\sigma_t^2 = \beta_t$$ 和 $$\sigma_t^2 = \tilde\beta_t$$ 恰好是反向方差的两个极端？</summary>
+**为什么这两个取值恰好是反向方差的两个极端。**
 
 - **下界 $$\tilde\beta_t$$（数据退化为单个确定点）**：如果整个数据分布集中在某一个固定样本 $$x_0$$ 上，那么知道 $$x_0$$ 并不提供额外信息，真实的反向分布就等于条件后验 $$q(x_{t-1} \mid x_t) = q(x_{t-1} \mid x_t, x_0)$$，其方差严格为 $$\tilde\beta_t = \frac{1 - \bar\alpha_{t-1}}{1 - \bar\alpha_t}\,\beta_t$$（特别地，$$t = 1$$ 时 $$\bar\alpha_0 = 1$$，$$\tilde\beta_1 = 0$$，与采样最后一步不加噪声吻合）。
 - **上界 $$\beta_t$$（数据本身是标准高斯）**：如果 $$x_0 \sim \mathcal{N}(0, I)$$，由方差保持性质，每一步都有 $$x_{t-1} \sim \mathcal{N}(0, I)$$ 且 $$x_t = \sqrt{\alpha_t}\,x_{t-1} + \sqrt{\beta_t}\,\epsilon_t \sim \mathcal{N}(0, I)$$，两者联合高斯且协方差为 $$\sqrt{\alpha_t}\,I$$。由联合高斯的条件分布公式（见[数学基础第 5.7 节](/deep-learning/math-foundation/#57-联合高斯的条件分布)），$$q(x_{t-1} \mid x_t) = \mathcal{N}(\sqrt{\alpha_t}\,x_t,\ (1 - \alpha_t)I) = \mathcal{N}(\sqrt{\alpha_t}\,x_t,\ \beta_t I)$$，方差严格为 $$\beta_t$$。
 
 由于 $$\tilde\beta_t < \beta_t$$（对所有 $$t \ge 1$$），真实图像分布的反向单步方差通常落在这两者之间。
-
-</details>
 
 除了预测噪声 $$\epsilon$$，网络也可以预测 $$x_0$$ 或速度 $$v = \sqrt{\bar\alpha_t}\, \epsilon - \sqrt{1 - \bar\alpha_t}\, x_0$$，三者可以互相换算，见 [DDPM 从零实现第 11 节](/deep-learning/ddpm-from-scratch/#11-网络到底该预测什么εx-还是-v)。
 

@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 11:18:00 -0800
-updated: 2026-12-08 12:00:00 -0800
+updated: 2026-12-09 10:30:00 -0800
 tags: [Neural Networks]
 keywords: >-
   neural network basics, NumPy from scratch, MLP, activation functions, ReLU, GELU, SiLU, GLU, softmax, cross entropy, BCE, one-hot, label smoothing, backpropagation, autograd, micrograd, gradient check, initialization, Xavier, Kaiming, SGD, momentum, Adam, AdamW, warmup, cosine schedule, EMA, learning rate range test, initial loss check, update to data ratio, dead neurons, causal convolution, bigram, nn-zero-to-hero, overfitting, regularization, L2 regularization, L1 regularization, dropout, weight decay, convolution, im2col, pooling, receptive field, transposed convolution, checkerboard artifacts, ResNet, residual connection, BatchNorm, LayerNorm, GroupNorm, RMSNorm, adaptive normalization, AutoEncoder, PCA, U-Net, embedding, RNN, PyTorch training loop.
@@ -409,10 +409,7 @@ $$
 
 最小化这个损失，等于最大化对数似然。每一行 $$W_{i,:}$$ 单独求极值并加上“概率和为 1”的约束，解正是**频率**：$$p(j \mid i) = P_{ij}$$。两种做法在数学上是同一个模型：计数是它的解析解，梯度下降是迭代求解；神经网络版的好处是可以直接换成更深的网络、更长的上下文，而计数表的大小随上下文长度指数增长（$$V^{\text{context}}$$）。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：为什么最优解正好是频率</summary>
-
-固定当前字符 $$i$$，只看以 $$i$$ 开头的转移。记 $$N_{ij}$$ 为“$$i$$ 后面接 $$j$$”的次数，$$q_j = p(j \mid i)$$ 是要求的概率。这一行对总损失的贡献是 $$-\sum_j N_{ij}\log q_j$$（每出现一次贡献一项），约束是 $$\sum_j q_j = 1$$。带约束求极值用**拉格朗日乘子法**：把约束乘一个待定系数 $$\nu$$ 加进目标，再令对每个 $$q_j$$ 的导数为 0：
+**为什么最优解正好是频率。** 固定当前字符 $$i$$，只看以 $$i$$ 开头的转移。记 $$N_{ij}$$ 为“$$i$$ 后面接 $$j$$”的次数，$$q_j = p(j \mid i)$$ 是要求的概率。这一行对总损失的贡献是 $$-\sum_j N_{ij}\log q_j$$（每出现一次贡献一项），约束是 $$\sum_j q_j = 1$$。带约束求极值用**拉格朗日乘子法**：把约束乘一个待定系数 $$\nu$$ 加进目标，再令对每个 $$q_j$$ 的导数为 0：
 
 $$
 \frac{\partial}{\partial q_j}\Big(-\sum_{j'} N_{ij'}\log q_{j'} + \nu\big(\textstyle\sum_{j'} q_{j'} - 1\big)\Big) = -\frac{N_{ij}}{q_j} + \nu = 0
@@ -420,8 +417,6 @@ $$
 $$
 
 代回约束 $$\sum_j q_j = 1$$ 得 $$\nu = \sum_j N_{ij}$$，所以 $$q_j = N_{ij}/\sum_{j'} N_{ij'} = P_{ij}$$。$$-\log$$ 是凸函数，这个驻点就是最小值。softmax 能表示任意一个各分量都为正的分布（取 $$W_{ij} = \log P_{ij}$$ 再加任意常数），所以单层网络能达到这个最优解。如果某个 $$N_{ij} = 0$$，最优的 $$W_{ij}$$ 是 $$-\infty$$，梯度下降只能无限逼近，这也是计数法要加平滑的原因之一。
-
-</details>
 
 两个对应关系值得记住：
 
@@ -624,7 +619,7 @@ F.cross_entropy(h @ P[2] + P[3], torch.tensor(y)).backward()
 print(max(np.abs(g - p.grad.numpy()).max() for g, p in zip(grads, P)))
 ```
 
-**(1) 数值示例：手算一步梯度下降**
+**1. 数值示例：手算一步梯度下降**
 
 最简单的“网络”只有一个参数 $$w$$：预测 $$\hat y = wx$$，损失是平方误差 $$\mathcal{L} = (wx - y)^2$$。取一个样本 $$x = 2$$、$$y = 3$$，初始 $$w = 0.5$$，学习率 $$\eta = 0.1$$：
 
@@ -634,7 +629,7 @@ print(max(np.abs(g - p.grad.numpy()).max() for g, p in zip(grads, P)))
 
 更新后的预测是 $$1.3 \times 2 = 2.6$$，损失降到 $$(2.6 - 3)^2 = 0.16$$。真实网络有成千上万个参数，每一步做的事情完全一样，只是梯度要用反向传播一次算出来（本节前面的 NumPy 实现）。
 
-**(2) 一个可以运行的最小例子**
+**2. 一个可以运行的最小例子**
 
 用 PyTorch 重复上面的计算。`requires_grad=True` 让 PyTorch 记录计算过程，`backward()` 自动算出梯度：
 
@@ -884,10 +879,7 @@ $$
 
 Xavier 的分母为什么是 $$d_{\text{in}} + d_{\text{out}}$$？前向要求 $$d_{\text{in}}\,s^2 = 1$$；反向传播时梯度经过 $$W^\top$$（[第 2.3.1 节](#231-计算图和链式法则)的表），同样的推导要求 $$d_{\text{out}}\,s^2 = 1$$。输入、输出维度不同时两者不能同时满足，Xavier 取折中 $$s^2 = 2/(d_{\text{in}} + d_{\text{out}})$$，也就是两个条件 $$1/d_{\text{in}}$$ 和 $$1/d_{\text{out}}$$ 的调和平均。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：He / Kaiming 初始化为何对 ReLU 取方差 $$2 / d_{\text{in}}$$？</summary>
-
-设第 $$\ell$$ 层的线性输出为 $$y_\ell = W_\ell x_\ell$$（偏置初始化为 0），其中输入 $$x_\ell = \operatorname{ReLU}(y_{\ell-1})$$ 是上一层经过 ReLU 后的激活。注意 $$x_\ell \ge 0$$，它的均值**不再为 0**，不能直接套用“零均值独立变量乘积的方差等于方差之积”，而要改用二阶矩：因为 $$W_{\ell,ij}$$ 均值为 0 且与 $$x_{\ell,j}$$ 独立，有 $$\mathbb{E}[W_{\ell,ij} x_{\ell,j}] = 0$$，于是
+**为什么 ReLU 要取方差 $$2 / d_{\text{in}}$$。** 设第 $$\ell$$ 层的线性输出为 $$y_\ell = W_\ell x_\ell$$（偏置初始化为 0），其中输入 $$x_\ell = \operatorname{ReLU}(y_{\ell-1})$$ 是上一层经过 ReLU 后的激活。注意 $$x_\ell \ge 0$$，它的均值**不再为 0**，不能直接套用“零均值独立变量乘积的方差等于方差之积”，而要改用二阶矩：因为 $$W_{\ell,ij}$$ 均值为 0 且与 $$x_{\ell,j}$$ 独立，有 $$\mathbb{E}[W_{\ell,ij} x_{\ell,j}] = 0$$，于是
 
 $$
 \begin{aligned}
@@ -911,8 +903,6 @@ $$
 $$
 
 令层间方差保持不变，即 $$\frac{1}{2}\,d_{\text{in}}\,s^2 = 1$$，就得到前向方差保持条件 $$s^2 = 2 / d_{\text{in}}$$（同理，令反向梯度方差不变得到 $$s^2 = 2 / d_{\text{out}}$$）。如果把 Xavier 的 $$s^2 = 2 / (d_{\text{in}} + d_{\text{out}}) = 1/d$$ 用在 ReLU 网络里，每层方差都会乘以 $$1/2$$，经过 30 层后标准差缩小约 $$2^{-15} \approx 3 \times 10^{-5}$$——这正是下面 30 层实验表里 Xavier 配 ReLU 得到 `2e-5` 的直接原因。
-
-</details>
 
 `nn.Linear` 和 `nn.Conv2d` 的默认初始化是一种均匀分布的 Kaiming 变体：权重服从 $$[-1/\sqrt{d_{\text{in}}},\ 1/\sqrt{d_{\text{in}}}]$$ 上的均匀分布（卷积的 $$d_{\text{in}}$$ 是 $$C_{\text{in}}k^2$$），方差是 $$1/(3d_{\text{in}})$$（区间 $$[-a, a]$$ 上均匀分布的方差是 $$a^2/3$$），比 Kaiming 的 $$2/d_{\text{in}}$$ 小。网络不太深、又有残差和归一化时，这点差别影响不大，大多数情况下不需要手动改。
 
@@ -968,7 +958,7 @@ print(nn.init.kaiming_normal_(w, nonlinearity="relu").std().item(),
 
 初始化好不好，不用等训练很久才知道。Karpathy 的 makemore 系列把它总结成几条几乎零成本的检查，每条都能在训练开始的几十步内发现问题 [[14]](#ref-14)。下面用一个合成字符语料（$$V = 27$$ 个字符，上下文 3 个字符，Embedding + 100 个 tanh 隐单元，脚本 `z2h_diagnostics.py`）演示。
 
-**① 初始损失校验（曲棍球杆曲线）。** 网络刚初始化时还什么都没学，最合理的预测是对 $$V$$ 个类别均匀猜测，期望的初始损失就是
+**1. 初始损失校验（曲棍球杆曲线）。** 网络刚初始化时还什么都没学，最合理的预测是对 $$V$$ 个类别均匀猜测，期望的初始损失就是
 
 $$
 \mathcal{L}_0 = -\ln\frac1V = \ln V,\qquad V = 27:\ \ln 27 = 3.296.
@@ -978,7 +968,7 @@ $$
 
 解法一句话：**输出层权重缩小（乘 0.1 或 0.01），偏置置 0**，让初始 logits 接近 0（这与[第 3.1.2 节](#312-零初始化让新模块从什么都不做开始)“最后一层置零”的想法相通）。
 
-**② 激活直方图与死神经元。** 在隐藏层用 tanh 时，每一层都要看激活值的分布，因为 tanh 的反向是
+**2. 激活直方图与死神经元。** 在隐藏层用 tanh 时，每一层都要看激活值的分布，因为 tanh 的反向是
 
 $$
 \frac{\partial t}{\partial u} = 1 - t^2 .
@@ -986,7 +976,7 @@ $$
 
 激活落到 $$\pm 1$$ 附近时 $$1 - t^2 \approx 0$$，梯度被乘上一个接近 0 的数，这一层学不动，这叫**饱和**。如果某个神经元对几乎所有样本都饱和（把“样本 × 神经元”的饱和情况画成黑白矩阵，就是一整列全白），它的参数几乎收不到梯度，叫**死神经元**。下图 (b) 在 6 层、宽度 100 的 tanh 网络的最后一层比较两种初始化：权重过大时（权重标准差放大 8 倍，再加较大的偏置）83% 的激活值落在 $$\lvert t\rvert > 0.97$$ 里，32% 的神经元对 90% 以上的样本都饱和，平均 $$1 - t^2$$ 只有 0.082；用 tanh 的 Kaiming 增益（$$5/3$$）时，激活分布铺满整个区间，饱和只占 6%，没有死神经元，平均 $$1 - t^2$$ 是 0.568。直方图呈 U 形（两端堆积）就是警告信号。
 
-**③ 逐层梯度分布与 `update/data`。** 光看激活还不够，还要看**参数更新相对参数本身有多大**。对每个权重矩阵，计算
+**3. 逐层梯度分布与 `update/data`。** 光看激活还不够，还要看**参数更新相对参数本身有多大**。对每个权重矩阵，计算
 
 $$
 r = \log_{10}\frac{\eta\cdot\operatorname{std}(\text{grad})}{\operatorname{std}(\text{data})}
@@ -1002,9 +992,9 @@ $$
 这些检查在代码里只需要几行（不需要任何额外工具）：
 
 ```python
-loss0 = F.cross_entropy(model(x_batch), y_batch)            # ① 应当 ≈ ln V
-sat = (h.abs() > 0.97).float().mean()                       # ② 某层 tanh 激活的饱和比例
-ratio = [((lr * p.grad.std()) / p.data.std()).log10().item() # ③ 每个参数的 update/data
+loss0 = F.cross_entropy(model(x_batch), y_batch)            # 检查 1：应当 ≈ ln V
+sat = (h.abs() > 0.97).float().mean()                       # 检查 2：某层 tanh 激活的饱和比例
+ratio = [((lr * p.grad.std()) / p.data.std()).log10().item() # 检查 3：每个参数的 update/data
          for p in model.parameters() if p.ndim == 2]
 ```
 
@@ -1016,7 +1006,7 @@ ratio = [((lr * p.grad.std()) / p.data.std()).log10().item() # ③ 每个参数�
 
 #### 3.2.1 从 SGD 到 AdamW
 
-**SGD**（stochastic gradient descent，随机梯度下降）是最基本的优化器：每步随机取一小批数据（mini-batch），算出损失对参数的梯度 $$g$$，沿负梯度方向走一小步。“随机”指梯度是用随机抽取的一小批数据估计的，而不是用全部数据：
+**1. SGD**（stochastic gradient descent，随机梯度下降）是最基本的优化器：每步随机取一小批数据（mini-batch），算出损失对参数的梯度 $$g$$，沿负梯度方向走一小步。“随机”指梯度是用随机抽取的一小批数据估计的，而不是用全部数据：
 
 <span id="eq-13"></span>
 
@@ -1026,7 +1016,7 @@ $$
 
 其中 $$\theta$$ 是全部参数，$$g = \partial\mathcal{L}/\partial\theta$$ 是在当前 mini-batch 上算出的梯度（与 $$\theta$$ 同形状），$$\eta$$ 是学习率（例如 0.1 或 1e-3），$$\leftarrow$$ 表示用右边的结果更新 $$\theta$$。
 
-**动量**（momentum）：用过去各步梯度按比例衰减后的累加代替当前梯度，减小震荡、加快在一致方向上的移动：
+**2. 动量**（momentum）：用过去各步梯度按比例衰减后的累加代替当前梯度，减小震荡、加快在一致方向上的移动：
 
 <span id="eq-14"></span>
 
@@ -1039,7 +1029,7 @@ $$
 
 其中 $$m$$ 叫**动量缓冲**（与 $$\theta$$ 同形状，初始为 0），它累积了过去各步的梯度，越早的梯度权重越小；$$\beta \in [0, 1)$$ 是动量系数，常用 0.9，$$\beta = 0$$ 时就是普通 SGD。梯度方向在各步之间来回变化时，正负相互抵消；方向一致时不断累加，步子越走越大。[式 (14)](#eq-14) 是 PyTorch `torch.optim.SGD` 的写法，$$g$$ 前面没有 $$1 - \beta$$，所以 $$m$$ 是带衰减的累加而不是平均：梯度一直为 $$g$$ 时，$$m$$ 趋于 $$g/(1 - \beta)$$（$$\beta = 0.9$$ 时是 $$10g$$）。它和下面 Adam 的一阶矩（指数滑动平均）只差一个常数因子 $$1/(1 - \beta)$$，这个因子相当于并进了学习率。
 
-**Adam**（adaptive moment estimation，自适应矩估计）[[4]](#ref-4) 同时维护梯度的一阶矩 $$m$$ 和二阶矩 $$v$$，每个参数的步长按自己梯度的大小自适应缩放：
+**3. Adam**（adaptive moment estimation，自适应矩估计）[[4]](#ref-4) 同时维护梯度的一阶矩 $$m$$ 和二阶矩 $$v$$，每个参数的步长按自己梯度的大小自适应缩放：
 
 <span id="eq-15"></span>
 
@@ -1055,7 +1045,7 @@ $$
 
 更新量 $$\hat m/\sqrt{\hat v}$$ 相当于把每个参数的梯度除以它自己的典型大小，所以每个参数每步移动的距离都在 $$\eta$$ 的量级，和梯度的绝对大小无关。$$\hat m, \hat v$$ 是**偏差修正**：$$m, v$$ 从 0 开始，前几步会偏小。把递推展开，$$m_t = (1 - \beta_1)\sum_{k=1}^{t}\beta_1^{t-k}g_k$$；若各步梯度的期望都是 $$\mathbb{E}[g]$$，由等比数列求和，$$\mathbb{E}[m_t] = (1 - \beta_1)\cdot\frac{1 - \beta_1^t}{1 - \beta_1}\,\mathbb{E}[g] = (1 - \beta_1^t)\,\mathbb{E}[g]$$，所以除以 $$1 - \beta_1^t$$ 正好补回来，$$v$$ 同理。例如第 1 步 $$m_1 = 0.1\,g_1$$，修正后 $$\hat m_1 = g_1$$。$$t$$ 很大时 $$\beta^t \to 0$$，修正就不再起作用。
 
-**AdamW**（Adam with decoupled weight decay）[[4]](#ref-4)：weight decay（每步把参数乘以略小于 1 的数，防止权重过大）如果写成“在梯度上加 $$\lambda\theta$$”，在 Adam 里会被 $$\sqrt{\hat v}$$ 一起缩放，效果不对。AdamW 把它和梯度更新**解耦**，每步在 Adam 更新之外单独做一次
+**4. AdamW**（Adam with decoupled weight decay）[[4]](#ref-4)：weight decay（每步把参数乘以略小于 1 的数，防止权重过大）如果写成“在梯度上加 $$\lambda\theta$$”，在 Adam 里会被 $$\sqrt{\hat v}$$ 一起缩放，效果不对。AdamW 把它和梯度更新**解耦**，每步在 Adam 更新之外单独做一次
 
 <span id="eq-16"></span>
 
@@ -1065,10 +1055,7 @@ $$
 
 其中 $$\lambda$$ 是 weight decay 系数（常用 0.01 到 0.1），每步把参数缩小为原来的 $$1 - \eta\lambda$$ 倍。weight decay 和“L2 正则”的关系见[第 3.3.2 节](#332-正则化l2-与-l1)。
 
-<details class="callout" markdown="1">
-<summary>推导：AdamW 为何必须把 weight decay 与自适应学习率解耦？</summary>
-
-把 L2 正则项 $$\tfrac{\lambda}{2}\lVert\theta\rVert^2$$ 直接加进损失里（**Adam + L2**）时，进入 Adam 的梯度变成 $$g_t^{\text{L2}} = g_t + \lambda\theta_t$$。把一阶矩拆成数据梯度和正则项两部分的滑动平均（记 $$\tilde\theta_t$$ 为 $$\theta$$ 的滑动平均，暂略去偏差修正因子），单步更新写成
+**为什么 weight decay 必须和自适应学习率解耦。** 把 L2 正则项 $$\tfrac{\lambda}{2}\lVert\theta\rVert^2$$ 直接加进损失里（**Adam + L2**）时，进入 Adam 的梯度变成 $$g_t^{\text{L2}} = g_t + \lambda\theta_t$$。把一阶矩拆成数据梯度和正则项两部分的滑动平均（记 $$\tilde\theta_t$$ 为 $$\theta$$ 的滑动平均，暂略去偏差修正因子），单步更新写成
 
 $$
 \begin{aligned}
@@ -1084,8 +1071,6 @@ $$
 
 1. **衰减力度被梯度尺度扭曲**：历史梯度大的参数（$$\sqrt{v_{t,i}}$$ 大），L2 惩罚反而被缩得很小；历史梯度小的参数（$$\sqrt{v_{t,i}}$$ 小），反而承受远超预期的衰减。这违背了“对所有权重施加统一收缩”的正则初衷。
 2. **超参数 $$\eta$$ 与 $$\lambda$$ 耦合**：在 AdamW 中，每个参数每步都精确按统一比例 $$1 - \eta\lambda$$ 收缩，与各自的梯度尺度无关，调节学习率调度 $$\eta(s)$$ 和正则强度 $$\lambda$$ 时彼此干扰小得多，因此在 Transformer 与扩散模型上泛化明显更稳 [[4]](#ref-4)。
-
-</details>
 
 这是现在训练 Transformer 和扩散模型的默认优化器。Adam 为每个参数多存 $$m$$、$$v$$ 两份状态，这是大模型优化器状态占显存的主要原因（[大规模训练第 3.1 节](/deep-learning/large-scale-training/#31-显存账本)）。
 
@@ -2534,10 +2519,7 @@ $$
 
 括号里三项分别对应直接路径、减去均值带来的修正、除以标准差带来的修正。结果是一个只需两个求和（$$\sum g_j$$、$$\sum g_j\hat x_j$$）的简洁形式，不需要把均值、方差的计算图一步步展开。它还说明了一个有意思的性质：括号内对 $$i$$ 求和为 0，所以 BatchNorm 的反向梯度在 batch 内的和恒为 0，与前向“去均值”呼应。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：BatchNorm 反向传播的闭式</summary>
-
-记 $$\hat\sigma = \sqrt{\sigma^2 + \epsilon}$$，$$\hat x_j = (x_j - \mu)/\hat\sigma$$，其中 $$\mu = \frac1m\sum_k x_k$$，$$\sigma^2 = \frac1m\sum_k (x_k - \mu)^2$$。每个 $$\hat x_j$$ 都通过 $$\mu$$ 和 $$\hat\sigma$$ 依赖所有 $$x_i$$，所以 $$\partial\mathcal{L}/\partial x_i = \sum_j g_j\,\partial\hat x_j/\partial x_i$$。先求两个中间量的导数：
+这个闭式可以直接推出来。 记 $$\hat\sigma = \sqrt{\sigma^2 + \epsilon}$$，$$\hat x_j = (x_j - \mu)/\hat\sigma$$，其中 $$\mu = \frac1m\sum_k x_k$$，$$\sigma^2 = \frac1m\sum_k (x_k - \mu)^2$$。每个 $$\hat x_j$$ 都通过 $$\mu$$ 和 $$\hat\sigma$$ 依赖所有 $$x_i$$，所以 $$\partial\mathcal{L}/\partial x_i = \sum_j g_j\,\partial\hat x_j/\partial x_i$$。先求两个中间量的导数：
 
 $$
 \frac{\partial\mu}{\partial x_i} = \frac1m, \qquad
@@ -2555,12 +2537,7 @@ $$
 
 乘以 $$g_j$$ 对 $$j$$ 求和，三项分别得到 $$g_i$$、$$-\frac1m\sum_j g_j$$、$$-\frac{\hat x_i}{m}\sum_j g_j\hat x_j$$，提出 $$\frac1m$$ 就是上面的闭式。对 $$i$$ 求和时，用 $$\sum_i\hat x_i = 0$$，括号内三项之和为 $$m\sum_j g_j - m\sum_j g_j - 0 = 0$$。
 
-</details>
-
-<details class="callout" markdown="1">
-<summary>直觉：BatchNorm 与 LayerNorm 对梯度流和尺度不变性的影响</summary>
-
-归一化层不仅能稳住前向激活的均值和方差，更重要的是改变了**权重的尺度不变性**与**反向梯度流**：
+**归一化对梯度流和尺度不变性的影响。** 归一化层不仅能稳住前向激活的均值和方差，更重要的是改变了**权重的尺度不变性**与**反向梯度流**：
 
 1. **尺度不变性带来自动步长调节**：忽略极小项 $$\epsilon$$，把线性层权重放大 $$\alpha > 0$$ 倍（$$W \to \alpha W$$）会使预激活 $$x \to \alpha x$$、$$\mu \to \alpha\mu$$、$$\sigma \to \alpha\sigma$$，标准化输出 $$\hat x(\alpha W) = \hat x(W)$$ 完全不变。对等式两边求导可得
    $$
@@ -2573,8 +2550,6 @@ $$
 2. **BatchNorm 与 LayerNorm 的差异在“耦合维度”**：
    - **BatchNorm** 沿 batch 统计，对**每个输出通道的权重行** $$W_{o,:} \to \alpha_o W_{o,:}$$ 都独立具有尺度不变性，且反向梯度在 batch 维上满足 $$\sum_{i=1}^m \partial\mathcal{L}/\partial x_i = 0$$。但代价是样本间梯度互相耦合：小 batch 或扩散模型（同一 batch 内不同样本噪声水平差异极大）下，跨样本统计会引入有害噪声。
    - **LayerNorm** 沿特征维 $$D$$ 统计，对**整层权重矩阵** $$W \to \alpha W$$ 具有尺度不变性，前向与反向均保持样本间、token 间完全独立；其反向梯度与上面的闭式同构（同样减去均值并扣掉沿 $$\hat x$$ 方向的投影，只是求和从 batch 维换成特征维 $$D$$），完整推导与手写实现见[手写 GPT-2 反向传播第 6 节](/deep-learning/gpt2-backprop/#6-layernorm)。
-
-</details>
 
 **RMSNorm** 去掉了减均值这一步，只除以均方根（root mean square；它的动机、数值细节和在 Llama 里的实现见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rmsnorm)）：
 

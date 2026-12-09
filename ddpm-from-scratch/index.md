@@ -1,6 +1,6 @@
 ---
 date: 2026-11-26 17:35:00 -0800
-updated: 2026-12-08 13:00:00 -0800
+updated: 2026-12-09 10:30:00 -0800
 tags: [Diffusion, DDPM]
 keywords: >-
   DDPM from scratch, PyTorch, noise schedule, forward process, sinusoidal timestep embedding, U-Net, training, sampling, DDIM, classifier-free guidance, v-prediction, SNR.
@@ -70,7 +70,7 @@ DDPM 分成训练和采样两条线，共用同一张噪声调度表和同一个
 
 本文假设读者能用 PyTorch 写简单的网络和训练循环，卷积、残差连接等见[神经网络基础](/deep-learning/nn-basics/)。[第 1 节](#1-背景)会提到 [VAE](/deep-learning/generative-models-1-vae/)（variational autoencoder，变分自编码器）和 [GAN](/deep-learning/generative-models-2-gan/)（generative adversarial network，生成对抗网络），但只用到它们的结论，没读过也不影响。除此之外，全文反复用到下面两个基础知识：
 
-**① 高斯分布和“均值 + 标准差 × 标准噪声”。** $$\mathcal{N}(\mu, \sigma^2)$$ 表示均值 $$\mu$$、方差 $$\sigma^2$$ 的高斯分布。把随机性从分布参数 $$(\mu, \sigma)$$ 中剥离出来的写法叫做**重参数化技巧**（reparameterization trick，见[数学基础第 5.3 节](/deep-learning/math-foundation/#53-重参数化)）：
+**1. 高斯分布和“均值 + 标准差 × 标准噪声”。** $$\mathcal{N}(\mu, \sigma^2)$$ 表示均值 $$\mu$$、方差 $$\sigma^2$$ 的高斯分布。把随机性从分布参数 $$(\mu, \sigma)$$ 中剥离出来的写法叫做**重参数化技巧**（reparameterization trick，见[数学基础第 5.3 节](/deep-learning/math-foundation/#53-重参数化)）：
 
 <span id="eq-1"></span>
 
@@ -81,7 +81,7 @@ $$
 
 也就是先抽一个标准高斯噪声 $$\epsilon$$，再缩放、平移（在 VAE 中它让梯度能穿过采样节点，在 DDPM 中它让多步加噪可以做代数合并）。本文所有“加噪”的公式都写成这种形式，代码里就是 `mu + sigma * torch.randn_like(x)`。对图像来说，每个像素独立地这样做，记作 $$\mathcal{N}(\mu, \sigma^2 I)$$，$$I$$ 是单位矩阵，表示各像素互相独立、方差相同。
 
-**② 均方误差（mean squared error，MSE）。** $$\lVert y - \hat y \rVert^2$$，预测值和目标逐元素相减、平方、求平均，即 `F.mse_loss(pred, target)`（见[神经网络基础第 2.2.3 节](/deep-learning/nn-basics/#223-bce-和回归损失)）。DDPM 的训练目标就是一个 MSE：网络预测的噪声和真实加进去的噪声之间的 MSE（[第 7 节](#7-训练)）。
+**2. 均方误差（mean squared error，MSE）。** $$\lVert y - \hat y \rVert^2$$，预测值和目标逐元素相减、平方、求平均，即 `F.mse_loss(pred, target)`（见[神经网络基础第 2.2.3 节](/deep-learning/nn-basics/#223-bce-和回归损失)）。DDPM 的训练目标就是一个 MSE：网络预测的噪声和真实加进去的噪声之间的 MSE（[第 7 节](#7-训练)）。
 
 ## 1. 背景
 
@@ -421,10 +421,7 @@ $$
 \tag{6}
 $$
 
-<details class="callout" markdown="1">
-<summary>推导：如何用高斯独立可加性一步步递推出式 (6)？</summary>
-
-把单步公式 [式 (5)](#eq-5) 中的 $$x_{t-1} = \sqrt{\alpha_{t-1}}\,x_{t-2} + \sqrt{1-\alpha_{t-1}}\,\epsilon_{t-1}$$ 代入 $$x_t$$：
+**式 (6) 是怎么递推出来的。** 把单步公式 [式 (5)](#eq-5) 中的 $$x_{t-1} = \sqrt{\alpha_{t-1}}\,x_{t-2} + \sqrt{1-\alpha_{t-1}}\,\epsilon_{t-1}$$ 代入 $$x_t$$：
 
 $$
 \begin{aligned}
@@ -446,8 +443,6 @@ x_t = \sqrt{\alpha_t\alpha_{t-1}}\,x_{t-2} + \sqrt{1 - \alpha_t\alpha_{t-1}}\,\b
 $$
 
 把同样的展开一直递推到 $$x_0$$，信号系数累乘为 $$\sqrt{\alpha_t\alpha_{t-1}\cdots\alpha_1} = \sqrt{\bar\alpha_t}$$，噪声方差累加为 $$1 - \bar\alpha_t$$，恰好得到 [式 (6)](#eq-6)。
-
-</details>
 
 这一行公式是整个 DDPM 的核心，它带来两个直接后果：
 
@@ -775,10 +770,7 @@ $$
 
 这就是 DDPM 的全部训练目标：一个普通的 MSE。它是从变分下界（ELBO）里的 **KL 散度**（Kullback-Leibler divergence，衡量两个概率分布差异的非对称度量，见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）一步步化简来的，完整推导见[扩散模型原理第 4.2 节](/deep-learning/diffusion-study/#42-证据下界-elbo)和[第 4.4 节](/deep-learning/diffusion-study/#44-从-kl-到预测噪声)；写代码只需要这一行。
 
-<details class="callout" markdown="1">
-<summary>推导：ELBO 是怎么化简成预测噪声的 MSE 损失的？</summary>
-
-把反向生成模型的对数似然 $$\log p_\theta(x_0)$$ 用证据下界（ELBO）展开后，主导项是每个时间步上“真实后验”与“网络预测分布”之间的 KL 散度：
+**从 ELBO 到 MSE 的三步。** 把反向生成模型的对数似然 $$\log p_\theta(x_0)$$ 用证据下界（ELBO）展开后，主导项是每个时间步上“真实后验”与“网络预测分布”之间的 KL 散度：
 
 $$
 L_{t-1} = D_{\mathrm{KL}}\!\Big(q(x_{t-1} \mid x_t, x_0) \,\Big\|\, p_\theta(x_{t-1} \mid x_t)\Big)
@@ -794,8 +786,6 @@ $$
    \end{aligned}
    $$
 3. **去掉随 $$t$$ 变化的权重系数**：原权重在小 $$t$$ 时非常大、大 $$t$$ 时很小；Ho 等人 [[1]](#ref-1) 发现直接丢掉前面的系数、对所有 $$t$$ 均匀加权（即 [式 (11)](#eq-11) 的 $$\mathcal{L}_{\text{simple}}$$），反而让模型更关注中高噪声的语义结构，训练更稳定且生成质量更好。
-
-</details>
 
 两个常见问题：
 
@@ -881,10 +871,7 @@ q(x_{t-1} \mid x_t, x_0) &= \mathcal{N}\big(x_{t-1};\ \tilde\mu_t(x_t, x_0),\ \t
 \tag{12}
 $$
 
-<details class="callout" markdown="1">
-<summary>推导：如何用贝叶斯公式与配方法算出式 (12) 的均值和方差？</summary>
-
-由[贝叶斯公式](/deep-learning/math-foundation/#33-贝叶斯公式)与前向链的马尔可夫性（给定 $$x_{t-1}$$ 时 $$x_t$$ 与 $$x_0$$ 条件独立）：
+**式 (12) 的推导：贝叶斯公式加配方。** 由[贝叶斯公式](/deep-learning/math-foundation/#33-贝叶斯公式)与前向链的马尔可夫性（给定 $$x_{t-1}$$ 时 $$x_t$$ 与 $$x_0$$ 条件独立）：
 
 $$
 q(x_{t-1} \mid x_t, x_0) = \frac{q(x_t \mid x_{t-1}, x_0)\,q(x_{t-1} \mid x_0)}{q(x_t \mid x_0)} \propto q(x_t \mid x_{t-1})\,q(x_{t-1} \mid x_0)
@@ -896,8 +883,14 @@ $$
 \begin{aligned}
 \log q(x_{t-1} \mid x_t, x_0)
 &= -\frac{1}{2}\left[\frac{\lVert x_t - \sqrt{\alpha_t}\,x_{t-1}\rVert^2}{\beta_t} + \frac{\lVert x_{t-1} - \sqrt{\bar\alpha_{t-1}}\,x_0\rVert^2}{1-\bar\alpha_{t-1}}\right] + \text{const} \\
-&= -\frac{1}{2}\left[\underbrace{\Big(\frac{\alpha_t}{\beta_t} + \frac{1}{1-\bar\alpha_{t-1}}\Big)}_{1/\tilde\beta_t}\lVert x_{t-1}\rVert^2 - 2\underbrace{\Big(\frac{\sqrt{\alpha_t}}{\beta_t}x_t + \frac{\sqrt{\bar\alpha_{t-1}}}{1-\bar\alpha_{t-1}}x_0\Big)}_{\tilde\mu_t/\tilde\beta_t}^{\!\top} x_{t-1}\right] + \text{const}
+&= -\frac{1}{2}\left[\frac{1}{\tilde\beta_t}\lVert x_{t-1}\rVert^2 - 2\,\frac{\tilde\mu_t^\top}{\tilde\beta_t}\,x_{t-1}\right] + \text{const}
 \end{aligned}
+$$
+
+其中两个系数是
+
+$$
+\frac{1}{\tilde\beta_t} = \frac{\alpha_t}{\beta_t} + \frac{1}{1-\bar\alpha_{t-1}}, \qquad \frac{\tilde\mu_t}{\tilde\beta_t} = \frac{\sqrt{\alpha_t}}{\beta_t}\,x_t + \frac{\sqrt{\bar\alpha_{t-1}}}{1-\bar\alpha_{t-1}}\,x_0.
 $$
 
 化简二次项系数（利用 $$\alpha_t(1-\bar\alpha_{t-1}) + \beta_t = \alpha_t - \bar\alpha_t + 1 - \alpha_t = 1-\bar\alpha_t$$）：
@@ -909,8 +902,6 @@ $$
 $$
 
 再把 $$\tilde\beta_t$$ 乘回一次项系数，立即可读出均值 $$\tilde\mu_t(x_t, x_0)$$，正是 [式 (12)](#eq-12)。
-
-</details>
 
 采样时 $$x_0$$ 未知，但网络给出了噪声估计，由[第 5 节](#5-前向加噪forward-process)的闭式公式反解就得到 $$x_0$$ 的估计：
 

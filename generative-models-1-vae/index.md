@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:52:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-09 10:30:00 -0800
 tags: [VAE, VQ-VAE]
 keywords: >-
   VAE, ELBO derivation, reparameterization trick, VAE loss scaling, posterior collapse, Conv-VAE, VQ-VAE, vector quantization, straight-through estimator, codebook, autoregressive prior, VQGAN, FSQ.
@@ -362,7 +362,7 @@ $$
 
 下面分别用这两种分解来展开[式 (2)](#eq-vae-2)，它们各自揭示了 ELBO 的一个关键性质。
 
-**（1）第一种形式：代入 $$p_\theta(x,z) = p_\theta(x)\, p_\theta(z \mid x)$$**
+**1. 第一种形式：代入 $$p_\theta(x,z) = p_\theta(x)\, p_\theta(z \mid x)$$**
 
 将联合概率展开后，把与 $$z$$ 无关的 $$\log p_\theta(x)$$ 提到期望外，再把剩余两项合并为对数比值：
 
@@ -383,7 +383,7 @@ $$
 
 这就是数学基础的式 (28)。KL 散度始终非负，所以 ELBO 是下界；而且**下界和真实值之间差的正好是近似后验 $$q_\phi(z \mid x)$$ 和真实后验 $$p_\theta(z \mid x)$$ 之间的 KL 散度**。Encoder 越准，下界越紧；当且仅当 $$q_\phi(z \mid x) = p_\theta(z \mid x)$$ 时，KL 散度为 0，下界取到等号。
 
-**（2）第二种形式：代入 $$p_\theta(x,z) = p(z)\,p_\theta(x \mid z)$$**
+**2. 第二种形式：代入 $$p_\theta(x,z) = p(z)\,p_\theta(x \mid z)$$**
 
 换另一种分解展开[式 (2)](#eq-vae-2)，同样把与先验 $$p(z)$$ 相关的两项合并为 KL 散度：
 
@@ -404,7 +404,7 @@ $$
 
 总结上一节：要最大化的 $$\ell(\theta;x)$$ 被转换成了最大化 ELBO，即最大化[式 (3)](#eq-vae-3) 中的两项之和：重建项越大越好，KL 项越小越好。两项之间是此消彼长的关系，[4.3 节](#43-vae-损失的最终形式)会专门讨论。下面分别计算这两项。
 
-**（1）重建项**
+**1. 重建项**
 
 第一项是
 
@@ -457,7 +457,7 @@ $$
 
 于是，最大化这一项相当于最小化平方误差。注意前面还有一个系数 $$\frac{1}{2\sigma_x^2}$$，它在 [4.3 节](#43-vae-损失的最终形式)非常重要。
 
-**（2）KL 项**
+**2. KL 项**
 
 第二项 $$\mathrm{KL}(q_{\phi}(z \mid x)\Vert p(z))$$ 是两个分布之间的 KL 散度。VAE 中先验已经假定为 $$p(z) = \mathcal{N} (0,I)$$。近似后验 $$q_\phi(z \mid x)$$ 的形式由我们选择，VAE 选择的也是高斯分布（这是一个设计选择，即“变分分布族”，并不是因为先验是高斯所以后验必然是高斯），并且各维相互独立：$$q_\phi(z \mid x) =\mathcal{N} (\mu_z,\Sigma_z)$$，$$\Sigma_z = \operatorname{diag}(\sigma_{z,1}^2, \dots, \sigma_{z,d}^2)$$，均值和方差由 Encoder 根据 $$x$$ 预测。
 
@@ -478,21 +478,7 @@ $$
 \end{aligned}
 $$
 
-**对角协方差的情形。** VAE 中 $$\Sigma_z = \operatorname{diag}(\sigma_{z,1}^2, \dots, \sigma_{z,d}^2)$$ 是对角矩阵（各维独立），因此 $$\log\lvert\Sigma_z\rvert = \sum_{j=1}^{d} \log\sigma_{z,j}^2$$，$$\operatorname{tr}(\Sigma_z) = \sum_{j=1}^{d} \sigma_{z,j}^2$$，$$\mu_z^\top\mu_z = \sum_{j=1}^{d} \mu_{z,j}^2$$。代入多维公式，恰好化简为 $$d$$ 个一维结果之和（数学基础式 (23)）：
-
-$$
-\begin{aligned}
-\mathrm{KL}\big(q_{\phi}(z \mid x)\,\Vert\, p(z)\big) &= \frac{1}{2}\left(-\sum_{j=1}^{d}\log\sigma_{z,j}^2 - d + \sum_{j=1}^{d}\sigma_{z,j}^2 + \sum_{j=1}^{d}\mu_{z,j}^2\right) \\
-&= -\frac{1}{2}\sum_{j=1}^{d}\Big(1 + \log\sigma_{z,j}^2 - \sigma_{z,j}^2 - \mu_{z,j}^2\Big)
-\end{aligned}
-$$
-
-代码里就是对每一维套用一维公式，再对 $$d$$ 维求和。
-
-<details class="callout" markdown="1">
-<summary markdown="span">推导：从定义直接推出一维高斯 $$\mathrm{KL}\big(\mathcal{N}(\mu, \sigma^2)\,\Vert\,\mathcal{N}(0, 1)\big)$$ 的闭式解</summary>
-
-记 $$q(z) = \mathcal{N}(\mu, \sigma^2)$$，$$p(z) = \mathcal{N}(0, 1)$$，由高斯密度函数可得对数密度：
+**从定义直接推出一维公式。** 记 $$q(z) = \mathcal{N}(\mu, \sigma^2)$$，$$p(z) = \mathcal{N}(0, 1)$$，由高斯密度函数可得对数密度：
 
 $$
 \log q(z) = -\frac{1}{2}\log(2\pi\sigma^2) - \frac{(z - \mu)^2}{2\sigma^2}, \qquad \log p(z) = -\frac{1}{2}\log(2\pi) - \frac{z^2}{2}
@@ -509,9 +495,16 @@ $$
 \end{aligned}
 $$
 
-当 $$q$$ 与 $$p$$ 各维相互独立时，联合分布的对数比拆成各维之和，总 KL 即为 $$d$$ 个一维结果相加。
+**对角协方差的情形。** VAE 中 $$\Sigma_z = \operatorname{diag}(\sigma_{z,1}^2, \dots, \sigma_{z,d}^2)$$ 是对角矩阵（各维独立），因此 $$\log\lvert\Sigma_z\rvert = \sum_{j=1}^{d} \log\sigma_{z,j}^2$$，$$\operatorname{tr}(\Sigma_z) = \sum_{j=1}^{d} \sigma_{z,j}^2$$，$$\mu_z^\top\mu_z = \sum_{j=1}^{d} \mu_{z,j}^2$$。代入多维公式，恰好化简为 $$d$$ 个一维结果之和（数学基础式 (23)）：
 
-</details>
+$$
+\begin{aligned}
+\mathrm{KL}\big(q_{\phi}(z \mid x)\,\Vert\, p(z)\big) &= \frac{1}{2}\left(-\sum_{j=1}^{d}\log\sigma_{z,j}^2 - d + \sum_{j=1}^{d}\sigma_{z,j}^2 + \sum_{j=1}^{d}\mu_{z,j}^2\right) \\
+&= -\frac{1}{2}\sum_{j=1}^{d}\Big(1 + \log\sigma_{z,j}^2 - \sigma_{z,j}^2 - \mu_{z,j}^2\Big)
+\end{aligned}
+$$
+
+代码里就是对每一维套用一维公式，再对 $$d$$ 维求和。
 
 ### 4.3 VAE 损失的最终形式
 
@@ -525,7 +518,7 @@ $$
 
 所以 VAE 的 loss 就是**重建 loss + KL 散度**。但从这个式子到真正能写进代码的 loss，还有三处细节需要说清楚。很多实现在这里出错，导致“理论推出来的 loss”和“代码里的 loss”看起来对不上。
 
-**（1）期望用一个样本近似。** 重建项是对 $$q_\phi(z \mid x)$$ 的期望，没有闭式解。VAE 论文 [[1]](#ref-1) 用蒙特卡洛估计：从 $$q_\phi(z \mid x)$$ 中采 $$L$$ 个样本取平均，
+**1. 期望用一个样本近似。** 重建项是对 $$q_\phi(z \mid x)$$ 的期望，没有闭式解。VAE 论文 [[1]](#ref-1) 用蒙特卡洛估计：从 $$q_\phi(z \mid x)$$ 中采 $$L$$ 个样本取平均，
 
 $$
 \mathbb{E}_{z \sim q_\phi(z \mid x)}\big[\log p_\theta(x \mid z)\big] \approx \frac{1}{L}\sum_{l=1}^{L}\log p_\theta(x \mid z^{(l)}), \qquad z^{(l)} = \mu + \sigma \odot \epsilon^{(l)},\ \ \epsilon^{(l)} \sim \mathcal{N}(0, I)
@@ -533,7 +526,7 @@ $$
 
 论文指出 batch 足够大（例如 100）时 $$L = 1$$ 就够了，所以代码里每张图只采**一个** $$z$$，算一次重建 loss。采样用的是 [4.5 节](#45-重参数化)的重参数化。KL 项有闭式解，不需要采样。
 
-**（2）重建 loss 的形式和系数由似然决定。** 由 [4.2 节](#42-vae-损失的计算)：
+**2. 重建 loss 的形式和系数由似然决定。** 由 [4.2 节](#42-vae-损失的计算)：
 
 | 似然 $$p_\theta(x \mid z)$$ | 重建 loss $$-\log p_\theta(x \mid z)$$ | 代码 |
 |---|---|---|
@@ -548,7 +541,7 @@ $$
 
 也就是说，“平方误差 + KL”只是 $$\sigma_x^2 = \frac12$$ 时的特例。$$\sigma_x^2$$ 越大，相当于认为数据噪声越大，KL 的权重越大，模型越不愿意把信息写进 $$z$$。这正是 β-VAE [[21]](#ref-21) 的形式 $$\text{重建} + \beta \cdot \mathrm{KL}$$，其中 $$\beta = 2\sigma_x^2$$。
 
-**（3）对像素和 latent 维度求和，而不是求平均。** ELBO 是**一个样本**的对数似然的下界：重建项要对 $$x$$ 的全部像素（这里 784 个）求和，KL 项要对 $$z$$ 的全部 $$d$$ 维求和。对 batch 求和还是求平均都可以（只差一个常数倍，相当于调学习率），但重建项和 KL 项必须用同样的方式。PyTorch 的 `F.mse_loss`、`F.binary_cross_entropy` 默认 `reduction='mean'`，会对像素也求平均。如果 KL 仍按每张图对 $$d$$ 维求和，重建项就相对缩小了 784 倍，等价于 $$\sigma_x^2 = 784 / 2 = 392$$：模型认为图像噪声的方差是 392（而像素值只在 $$[0, 1]$$ 之间），于是完全放弃重建，只去满足 KL。[5.4 节](#54-实验正确的-loss-和尺度写错的-loss)的实验会看到，这时 KL 降到 0，所有 latent 维度都不再携带信息，Decoder 对任何输入都输出同一张“平均图”。这种现象叫**后验坍缩（posterior collapse）**。
+**3. 对像素和 latent 维度求和，而不是求平均。** ELBO 是**一个样本**的对数似然的下界：重建项要对 $$x$$ 的全部像素（这里 784 个）求和，KL 项要对 $$z$$ 的全部 $$d$$ 维求和。对 batch 求和还是求平均都可以（只差一个常数倍，相当于调学习率），但重建项和 KL 项必须用同样的方式。PyTorch 的 `F.mse_loss`、`F.binary_cross_entropy` 默认 `reduction='mean'`，会对像素也求平均。如果 KL 仍按每张图对 $$d$$ 维求和，重建项就相对缩小了 784 倍，等价于 $$\sigma_x^2 = 784 / 2 = 392$$：模型认为图像噪声的方差是 392（而像素值只在 $$[0, 1]$$ 之间），于是完全放弃重建，只去满足 KL。[5.4 节](#54-实验正确的-loss-和尺度写错的-loss)的实验会看到，这时 KL 降到 0，所有 latent 维度都不再携带信息，Decoder 对任何输入都输出同一张“平均图”。这种现象叫**后验坍缩（posterior collapse）**。
 
 **两种分解并不矛盾。** 除了上面三处细节，还有一个常见的疑问：[4.1 节](#41-vae-的推导以及证据下界-elbo)的第一种形式说，最大化 ELBO 会让 $$q_\phi(z \mid x)$$ 接近**真实后验** $$p_\theta(z \mid x)$$；第二种形式里却有一项要让 $$q_\phi(z \mid x)$$ 接近**先验** $$p(z)$$。两者看似冲突，其实第二种形式中的 KL 项从来不是单独最小化的：
 
@@ -556,10 +549,7 @@ $$
 - 如果只最大化重建项，Encoder 会把方差压到接近 0，退化成普通的 AutoEncoder，latent 空间出现[第 1 节](#1-背景latent-空间的空白)说的空白，从先验里采的 $$z$$ 解码出来会很奇怪；
 - 两项的和才等于第一种形式中的 $$\log p_\theta(x) - \mathrm{KL}(q_\phi(z \mid x)\Vert p_\theta(z \mid x))$$。最优的 $$q_\phi(z \mid x)$$ 是真实后验：对每个 $$x$$ 来说比先验“窄”、带着 $$x$$ 的信息；但对所有数据平均后，聚合后验 $$q_\phi(z) = \int q_\phi(z \mid x)\,p_{\text{data}}(x)\,dx$$ 接近先验 $$\mathcal{N}(0, I)$$，所以才能从先验采样生成。
 
-<details class="callout" markdown="1">
-<summary markdown="span">补充：对数据求期望后，KL 项如何分解为互信息与聚合后验匹配？</summary>
-
-记整个数据集编码后的**聚合后验（aggregated posterior）**为 $$q_\phi(z) = \int q_\phi(z \mid x)\,p_{\text{data}}(x)\,dx$$。把 KL 项对真实数据分布 $$p_{\text{data}}(x)$$ 取期望，在 $$\log$$ 内同时乘除 $$q_\phi(z)$$：
+**从聚合后验看 KL 项。** 记整个数据集编码后的**聚合后验（aggregated posterior）**为 $$q_\phi(z) = \int q_\phi(z \mid x)\,p_{\text{data}}(x)\,dx$$。把 KL 项对真实数据分布 $$p_{\text{data}}(x)$$ 取期望，在 $$\log$$ 内同时乘除 $$q_\phi(z)$$：
 
 $$
 \begin{aligned}
@@ -571,8 +561,6 @@ $$
 $$
 
 这个分解一眼说清了两件事：第二项 $$\mathrm{KL}(q_\phi(z)\,\Vert\,p(z))$$ 把**所有样本合起来的编码分布**推向先验 $$p(z)$$，这正是从先验采样能生成合理图像的数学原因；第一项是 $$x$$ 与 $$z$$ 在编码联合分布下的**互信息** $$I_q(x; z)$$，它衡量 $$z$$ 携带了多少关于 $$x$$ 的信息——如果 KL 项权重 $$\beta$$ 过大，第一项被强行压到 0，$$z$$ 与 $$x$$ 独立，就会发生后验坍缩。
-
-</details>
 
 **最终形式。** 对伯努利 Decoder（本文代码用的就是这一种），一个 batch 的 loss 是
 
@@ -1302,7 +1290,7 @@ perplexity 定义为 $$\exp\big(-\sum_k p_k \log p_k\big)$$，$$p_k$$ 是码字 
 
 ### 7.6 常用的改进
 
-**EMA 更新码本。** 论文附录 [[17]](#ref-17) 给出了码本 loss 的一种替代：不用梯度，而是用指数滑动平均（EMA）直接把每个码字设为分配给它的 $$z_e$$ 的均值。对第 $$j$$ 个码字，设当前 batch 中有 $$n_j$$ 个向量 $$\{z_{e,1}, \dots, z_{e,n_j}\}$$ 被分配给它，衰减率 $$\gamma = 0.99$$：
+**1. EMA 更新码本。** 论文附录 [[17]](#ref-17) 给出了码本 loss 的一种替代：不用梯度，而是用指数滑动平均（EMA）直接把每个码字设为分配给它的 $$z_e$$ 的均值。对第 $$j$$ 个码字，设当前 batch 中有 $$n_j$$ 个向量 $$\{z_{e,1}, \dots, z_{e,n_j}\}$$ 被分配给它，衰减率 $$\gamma = 0.99$$：
 
 $$
 N_j \leftarrow \gamma N_j + (1-\gamma)\,n_j, \qquad m_j \leftarrow \gamma m_j + (1-\gamma)\sum_{i=1}^{n_j} z_{e,i}, \qquad e_j = \frac{m_j}{N_j}
@@ -1323,9 +1311,9 @@ def ema_update(self, z, idx, gamma=0.99, eps=1e-5):  # z: [BHW, D]，idx: [BHW]
     self.codebook.weight.copy_(self.m / N.unsqueeze(1))      # e_j = m_j / N_j
 ```
 
-**重置死码字。** 定期找出最近很少被选中的码字，把它们替换成当前 batch 中随机挑选的 $$z_e$$，可以显著提高码本利用率。
+**2. 重置死码字。** 定期找出最近很少被选中的码字，把它们替换成当前 batch 中随机挑选的 $$z_e$$，可以显著提高码本利用率。
 
-**改进的距离和码本维度。** 后续工作（如 ViT-VQGAN）发现，先把 $$z_e$$ 和码字都做 L2 归一化（即用余弦相似度找最近邻），并在低维空间（例如 32 维甚至更低）里做查找，码本利用率会高很多。
+**3. 改进的距离和码本维度。** 后续工作（如 ViT-VQGAN）发现，先把 $$z_e$$ 和码字都做 L2 归一化（即用余弦相似度找最近邻），并在低维空间（例如 32 维甚至更低）里做查找，码本利用率会高很多。
 
 ## 8. 后续工作
 
