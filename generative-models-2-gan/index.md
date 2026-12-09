@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:53:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-09 09:40:00 -0800
 tags: [GAN]
 keywords: >-
   GAN, minimax objective, optimal discriminator, Jensen-Shannon divergence, non-saturating loss, mode collapse, DCGAN, conditional GAN, WGAN, WGAN-GP, spectral normalization, hinge loss, PatchGAN, Pix2Pix, CycleGAN, StyleGAN, VQGAN.
@@ -71,7 +71,7 @@ GAN（Generative Adversarial Network，生成对抗网络）[[1]](#ref-1) 用两
 
 | 内容 | 用在哪里 | 详细讲解 |
 |---|---|---|
-| 生成模型要学什么、生成模型的分类（显式密度 vs 隐式） | [第 1 节](#1-背景两人博弈) | [生成模型概览第 3.3 节](/deep-learning/generative-models/#33-生成模型的分类) |
+| 生成模型要学什么、生成模型的分类（显式密度 vs 隐式） | [第 1 节](#1-背景两人博弈) | [生成模型概览第 3.4 节](/deep-learning/generative-models/#34-生成模型的分类) |
 | 交叉熵、KL 散度、JS 散度 | [第 3 节](#3-gan-原理和推导)的推导 | [数学基础第 7.1 节](/deep-learning/math-foundation/#71-熵和交叉熵)、[第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)、[第 7.3 节](/deep-learning/math-foundation/#73-js-散度) |
 | 卷积、转置卷积、BatchNorm | [第 4 节](#4-代码实现) DCGAN | [神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-卷积神经网络)、[第 4.3 节](/deep-learning/nn-basics/#43-归一化) |
 | VQ-VAE | [第 5.6 节](#56-vqgan) VQGAN | [VAE 与 VQ-VAE 第 7 节](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent) |
