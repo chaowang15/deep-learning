@@ -2156,6 +2156,76 @@ a.viz-badge:hover {
   }
 }
 
+.note-toc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.note-toc-collapse,
+.note-toc-pin {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--note-muted);
+  cursor: pointer;
+}
+
+.note-toc-collapse:hover,
+.note-toc-collapse:focus-visible,
+.note-toc-pin:hover,
+.note-toc-pin:focus-visible {
+  border-color: var(--note-border);
+  color: var(--note-accent);
+}
+
+.note-toc-collapse svg,
+.note-toc-pin svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.note-toc-drawer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.note-toc-pin {
+  display: none;
+  width: 32px;
+  height: 32px;
+}
+
+@media (min-width: 1121px) {
+  html[data-toc-collapsed] .note-shell--toc {
+    grid-template-columns: minmax(18px, 1fr) minmax(0, var(--note-width)) minmax(18px, 1fr);
+  }
+
+  html[data-toc-collapsed] .note-shell--toc > .note-toc {
+    display: none;
+  }
+
+  html[data-toc-collapsed] .note-toc-fab:not([hidden]) {
+    display: grid;
+  }
+
+  html[data-toc-collapsed] .note-toc-pin {
+    display: inline-grid;
+  }
+}
+
 @media (max-width: 700px) {
   .note-toc-fab {
     right: 16px;

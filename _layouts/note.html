@@ -22,6 +22,9 @@
         t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       }
       document.documentElement.setAttribute("data-theme", t);
+      try {
+        if (localStorage.getItem("note-toc-collapsed") === "1") document.documentElement.setAttribute("data-toc-collapsed", "");
+      } catch (e) {}
     })();
   </script>
   {%- assign asset_v = site.time | date: "%Y%m%d%H%M" %}
@@ -86,7 +89,7 @@
     {%- endunless %}
   </header>
 
-  <div class="note-shell">
+  <div class="note-shell{% unless page.tag_panel %} note-shell--toc{% endunless %}">
     <main class="note-main">
       <article class="note-article" data-note-article>
         {%- if page.summary %}
@@ -115,7 +118,12 @@
     </aside>
     {%- else %}
     <aside class="note-toc" aria-label="Table of contents">
-      <div class="note-toc-title">{{ T.outline }}</div>
+      <div class="note-toc-title note-toc-head">
+        <span>{{ T.outline }}</span>
+        <button class="note-toc-collapse" type="button" aria-label="{{ T.toc_collapse }}" title="{{ T.toc_collapse }}" data-toc-collapse>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+      </div>
       <nav data-note-toc></nav>
     </aside>
     {%- endif %}
@@ -127,7 +135,7 @@
   </button>
   <div class="note-toc-drawer" data-toc-drawer hidden>
     <div class="note-toc-drawer-panel" role="dialog" aria-modal="true" aria-label="{{ T.toc }}">
-      <div class="note-toc-drawer-head"><span>{{ T.toc }}</span><button type="button" aria-label="{{ T.toc_close }}" data-toc-close>×</button></div>
+      <div class="note-toc-drawer-head"><span>{{ T.toc }}</span><span class="note-toc-drawer-actions"><button class="note-toc-pin" type="button" aria-label="{{ T.toc_pin }}" title="{{ T.toc_pin }}" data-toc-pin><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/><path d="M20 4v16"/></svg></button><button type="button" aria-label="{{ T.toc_close }}" data-toc-close>×</button></span></div>
       <nav data-note-toc-mobile></nav>
     </div>
   </div>

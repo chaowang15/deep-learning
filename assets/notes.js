@@ -487,6 +487,28 @@
         tocOpen.focus();
       }
     });
+
+    // Desktop: collapse the sidebar outline into the same button + drawer used on narrow screens
+    const collapseBtn = document.querySelector("[data-toc-collapse]");
+    const pinBtn = drawer.querySelector("[data-toc-pin]");
+    function setCollapsed(collapsed) {
+      document.documentElement.toggleAttribute("data-toc-collapsed", collapsed);
+      try {
+        localStorage.setItem("note-toc-collapsed", collapsed ? "1" : "0");
+      } catch (e) {}
+    }
+    if (collapseBtn) {
+      collapseBtn.addEventListener("click", () => {
+        setCollapsed(true);
+        tocOpen.focus();
+      });
+    }
+    if (pinBtn) {
+      pinBtn.addEventListener("click", () => {
+        setDrawer(false);
+        setCollapsed(false);
+      });
+    }
   }
 
   if (!headings.length) {
