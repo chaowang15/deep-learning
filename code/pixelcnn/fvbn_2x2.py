@@ -49,7 +49,7 @@ class MLPModel(nn.Module):
         再拼上位置 one-hot。第 i 行的输入里没有 x_i 本身，网络不能“抄答案”。
         """
         B = x.shape[0]
-        ctx = (x.float() / 255)[:, None, :] * visible                # [B, 12, 12]：第 i 行只留 x_<i
+        ctx = (x.float() / 255)[:, None, :] * visible                # [B, 12, 12]：缩放到 [0, 1]，第 i 行只留 x_<i
         pos = eye.expand(B, D, D)                                    # [B, 12, 12]：第 i 行是 one-hot(i)
         return self.net(torch.cat([ctx, pos], dim=-1))               # [B, 12, 256]
 
