@@ -82,7 +82,7 @@ def train(model, x, steps=501, batch_size=256, lr=3e-3):
 def evaluate(model, x):
     # 训练完约 1.105，几乎到了下限 ln 3 = 1.099：基本学到了数据分布。
     print(f"model NLL {nll(model, x).mean():.3f}   data entropy ln 3 = {math.log(3):.3f}")
-    # 对照：第 3.1 节的模型 A。先把每个像素换成颜色编号 c，
+    # 对照：第 3.2 节的模型 A。先把每个像素换成颜色编号 c，
     # 再让 4 个像素各自按训练集里的颜色频率独立取色。NLL ≈ ln 81 = 4.394：
     # 每个像素单看都对，但不知道像素之间的关系。
     c = (x.view(-1, 4, 1, 3) == palette).all(-1).float().argmax(-1)       # [N, 4]：每个像素的颜色编号
