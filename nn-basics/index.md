@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 11:18:00 -0800
-updated: 2026-12-09 14:55:00 -0800
+updated: 2026-12-09 20:25:00 -0800
 tags: [Neural Networks]
 keywords: >-
   neural network basics, NumPy from scratch, MLP, activation functions, ReLU, GELU, SiLU, GLU, softmax, cross entropy, BCE, one-hot, label smoothing, backpropagation, autograd, micrograd, gradient check, initialization, Xavier, Kaiming, SGD, momentum, Adam, AdamW, warmup, cosine schedule, EMA, learning rate range test, initial loss check, update to data ratio, dead neurons, causal convolution, bigram, nn-zero-to-hero, overfitting, regularization, L2 regularization, L1 regularization, dropout, weight decay, convolution, im2col, pooling, receptive field, transposed convolution, checkerboard artifacts, ResNet, residual connection, BatchNorm, LayerNorm, GroupNorm, RMSNorm, adaptive normalization, AutoEncoder, PCA, U-Net, embedding, RNN, PyTorch training loop.
@@ -354,7 +354,7 @@ $$
 
 模型给正确类别的概率越接近 1，损失越接近 0。它也是“类别分布”假设下的负对数似然（negative log-likelihood，NLL），见[数学基础第 7.1 节](/deep-learning/math-foundation/#71-熵和交叉熵)和[第 8 节](/deep-learning/math-foundation/#8-最大似然估计)。
 
-PyTorch 的 `F.cross_entropy(logits, y)` **接收 logits 和整数标签**，不要先自己做 softmax 再传进去。除了避免重复算一次 `softmax`，实际训练几乎一律用它而不是手写 `exp / sum / log`，有三个工程原因：(1) **前向融合**，不单独分配巨大的 `exp` 和概率中间张量，省显存；(2) **反向简化**，直接走解析梯度 $$p - \text{onehot}(y)$$，不必沿 `exp`、`sum`、`log` 逐算子回传；(3) **数值稳定**，内部自动减去每行最大值，避免大 logits 取指数溢出成 `inf/nan`。
+PyTorch 的 `F.cross_entropy(logits, y)` **接收 logits 和整数标签**，不要先自己做 softmax 再传进去。除了避免重复算一次 `softmax`，实际训练几乎一律用它而不是手写 `exp / sum / log`，有三个工程原因：(1) **前向融合**，不单独分配巨大的 `exp` 和概率中间张量，省显存；(2) **反向简化**，直接走解析梯度 $$p - \text{onehot}(y)$$，不必沿 `exp`、`sum`、`log` 逐算子回传；(3) **数值稳定**，内部自动减去每行最大值，避免大 logits 取指数溢出成 `inf/nan`。下面的例子会把这三点逐条算一遍。
 
 **例子：一张 2×2 小图的 12 个分类问题。** 沿用[生成模型概览](/deep-learning/generative-models/#32-三色纯色图的例子独立像素与链式法则)里的 2×2 纯色图，但把每个通道从 256 级简化成 8 级（0–7），全红像素就是 $$(7, 0, 0)$$。一张全红图按“左上、右上、左下、右下，像素内 R、G、B”展开成 12 个数，它们就是 12 个分类问题的标签：
 
@@ -376,7 +376,43 @@ $$
 
 (2) 除以总和得到 softmax：$$(0.169, 0.062, 0.062, 0.062, 0.062, 0.062, 0.062, 0.459)$$，8 个数加起来是 1。
 
-(3) 用标签 7 当下标，取出第 7 类的概率 0.459，损失是 $$-\ln 0.459 = 0.779$$。实际实现直接用 log-sum-exp：$$-\big(z_7 - \ln\sum_j e^{z_j}\big) = -(2 - \ln 16.107) = 0.779$$，不经过概率。
+(3) 用标签 7 当下标，取出第 7 类的概率 0.459，损失是 $$-\ln 0.459 = 0.779$$。
+
+**实际实现：log-sum-exp，不经过概率。** 把式 (4) 代进式 (6) 的对数里，用 $$\ln\frac{a}{b} = \ln a - \ln b$$ 和 $$\ln e^{z_y} = z_y$$，分子里的指数和对数正好抵消：
+
+$$
+\begin{aligned}
+\mathcal{L}_{\text{CE}} = -\ln\frac{e^{z_y}}{\sum_j e^{z_j}}
+&= -\Big(\ln e^{z_y} - \ln\sum_j e^{z_j}\Big) \\
+&= -z_y + \ln\sum_j e^{z_j}.
+\end{aligned}
+$$
+
+第一项直接读正确类别的 logit，不用先算 $$e^{z_y}$$ 再取对数；要算的只剩第二项 $$\ln\sum_j e^{z_j}$$，叫 log-sum-exp。代入第 1 行（$$y = 7$$，$$z_7 = 2$$）：
+
+$$
+\ln\sum_j e^{z_j} = \ln\big(e^1 + 6 \cdot e^0 + e^2\big) = \ln(2.718 + 6 + 7.389) = \ln 16.107 = 2.779,
+$$
+
+$$
+\mathcal{L}_{\text{CE}} = -2 + 2.779 = 0.779,
+$$
+
+和上面经过概率算出来的一样。
+
+**数值稳定：每行先减最大值。** 算 log-sum-exp 时，框架按式 (5) 先减去这一行的最大值 $$m = \max_j z_j$$，最后再加回来：
+
+$$
+\ln\sum_j e^{z_j} = m + \ln\sum_j e^{z_j - m}.
+$$
+
+第 1 行的最大值是 $$m = 2$$，减完是 $$(-1, -2, -2, -2, -2, -2, -2, 0)$$：
+
+$$
+\ln\sum_j e^{z_j - m} = \ln\big(e^{-1} + 6 \cdot e^{-2} + e^{0}\big) = \ln(0.368 + 0.812 + 1) = \ln 2.180 = 0.779.
+$$
+
+加回 $$m$$ 得 $$2 + 0.779 = 2.779$$，和上面相同。减完以后最大的指数是 $$e^0 = 1$$，其余都小于 1，不会溢出。如果把 12 行 logits 都加上 1000（softmax 的结果不变），直接算 $$e^{1002}$$ 在 float32 下是 `inf`，手写的公式得到 `inf / inf = nan`；`F.cross_entropy` 先减最大值，结果仍是 0.656（见下面的代码）。
 
 同理，B 行的损失是 $$-\ln\frac{e^3}{e^3 + 7} = \ln(e^3 + 7) - 3 = 0.299$$；C 行的正确类别 0 只分到 $$\frac{1}{7 + e^2} = 0.070$$，损失 $$\ln(7 + e^2) = 2.666$$，是猜对的 A 行的三倍多。12 行的平均是 $$(4 \times 0.779 + 7 \times 0.299 + 2.666)/12 = 0.656$$，这就是 `F.cross_entropy(logits, y)` 默认返回的值：
 
@@ -397,15 +433,51 @@ print(F.cross_entropy(logits, y))                        # 0.656：默认对 12 
 # 求和就是这张图的 -log p(x)：12 个条件概率的负对数之和
 print(F.cross_entropy(logits, y, reduction="sum"))       # 7.877
 
+# 数值稳定：logits 全部加上 1000，手写公式里 e^1002 溢出成 inf
+big = logits + 1000
+print(-torch.log(torch.exp(big[0, 7]) / torch.exp(big[0]).sum()))   # nan：inf / inf
+print(F.cross_entropy(big, y))                           # 0.656：内部先减每行最大值
+
 # 一个 batch 的图：logits [B, 12, 8]，标签 [B, 12]
 lb, yb = logits.expand(2, 12, 8), y.expand(2, 12)
 print(F.cross_entropy(lb.reshape(-1, 8), yb.reshape(-1)))   # 0.656：摊平成 24 个样本
 print(F.cross_entropy(lb.permute(0, 2, 1), yb))             # 0.656：把类别维换到第 1 维
 # 直接传 F.cross_entropy(lb, yb) 会报错：多维输入时第 1 维被当成类别维，
 # 这里第 1 维是 12 个位置，报 Expected target size [2, 8], got [2, 12]
+
+# 反向：autograd 沿 softmax、取下标、log 逐步回传，结果就是 p - onehot(y)
+z = zA.clone().requires_grad_()
+(-torch.log(torch.softmax(z, dim=-1)[7])).backward()
+print(z.grad)                                            # 0.169 0.062 ... 0.062 -0.541
+print(torch.softmax(zA, dim=-1) - F.one_hot(torch.tensor(7), 8))   # 同上：直接用解析式
 ```
 
 `reduction` 决定 12 行怎样合并：`"mean"`（默认）取平均，`"none"` 返回每一行，`"sum"` 求和。求和的结果 7.877 就是这张图按链式法则得到的 $$-\log p(x)$$，对应概率 $$e^{-7.877} \approx 0.0004$$，主要被猜错的第 3 行拉低。[生成模型概览第 4.1 节](/deep-learning/generative-models/#41-链式法则把联合分布拆成条件分布)的代码就是这样算的，只是每个通道是 256 级、一次算一个 batch。最后两行是一个常见的坑：输入超过两维时，`F.cross_entropy` 要求类别在第 1 维（形状 `[B, K, ...]`），而网络通常输出 `[B, 12, K]`，要先摊平成 `[B·12, K]` 或者把类别维换到第 1 维。
+
+**反向简化：梯度直接是 $$p - \text{onehot}(y)$$。** 对上面化简后的 $$\mathcal{L}_{\text{CE}} = -z_y + \ln\sum_j e^{z_j}$$ 求第 $$k$$ 个 logit 的导数。第一项只在 $$k = y$$ 时有导数 $$-1$$；第二项用链式法则，$$\ln u$$ 的导数是 $$1/u$$，$$\sum_j e^{z_j}$$ 对 $$z_k$$ 的导数是 $$e^{z_k}$$：
+
+$$
+\frac{\partial \mathcal{L}_{\text{CE}}}{\partial z_k}
+= -\mathbb{1}[k = y] + \frac{e^{z_k}}{\sum_j e^{z_j}}
+= p_k - \mathbb{1}[k = y].
+$$
+
+第 1 行代入第 (2) 步的 $$p$$ 和标签 7：
+
+$$
+\begin{aligned}
+\nabla_z \mathcal{L}_{\text{CE}} &= (0.169,\ 0.062,\ \dots,\ 0.062,\ 0.459) - (0,\ 0,\ \dots,\ 0,\ 1) \\
+&= (0.169,\ 0.062,\ \dots,\ 0.062,\ -0.541).
+\end{aligned}
+$$
+
+也就是说，前向时已经算好的 $$p$$，在正确类别上减 1，就是全部梯度。手写 `exp / sum / log` 时，autograd 要按算子一步步回传：先过 $$-\ln$$，得到 $$\partial\mathcal{L}/\partial p_7 = -1/p_7 = -1/0.459 = -2.180$$；再过 softmax，乘它的导数 $$\partial p_7/\partial z_k = p_7\big(\mathbb{1}[k = 7] - p_k\big)$$：
+
+$$
+\frac{\partial \mathcal{L}_{\text{CE}}}{\partial z_k} = -\frac{1}{p_7}\cdot p_7\big(\mathbb{1}[k = 7] - p_k\big) = p_k - \mathbb{1}[k = 7].
+$$
+
+结果一样（见代码最后几行），但 $$1/p_7$$ 和 $$p_7$$ 是先算出来再抵消的：要多存 `exp`、`p` 这些中间张量，多跑几个算子；$$p_y$$ 很小时 $$1/p_y$$ 非常大，$$p_y$$ 下溢成 0 时就是 `inf`。`F.cross_entropy` 直接用化简后的 $$p - \text{onehot}(y)$$。下面“推和拉”一段从这个式子读出梯度怎样调整每个类别。
 
 **标签平滑**（label smoothing）是交叉熵的一个小改动：把 one-hot 目标换成
 
@@ -438,7 +510,7 @@ print(cross_entropy(z, y, eps=0.1),
       F.cross_entropy(zt, yt, label_smoothing=0.1).item())
 ```
 
-**交叉熵的梯度：推和拉。** 对 logits $$z$$ 求导，softmax 加交叉熵给出一个非常干净的结果（推导见[第 2.3.1 节](#231-计算图和链式法则)）：
+**交叉熵的梯度：推和拉。** 对 logits $$z$$ 求导，softmax 加交叉熵给出一个非常干净的结果（推导见上面例子里的“反向简化”，计算图上的推导见[第 2.3.1 节](#231-计算图和链式法则)）：
 
 $$
 \frac{\partial \mathcal{L}}{\partial z_k} = p_k - y_k,\qquad p = \operatorname{softmax}(z).
