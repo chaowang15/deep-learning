@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:51:00 -0800
-updated: 2026-12-09 11:10:00 -0800
+updated: 2026-12-12 12:30:00 -0800
 tags: [VAE, GAN, Diffusion]
 keywords: >-
   generative models, density estimation, maximum likelihood, KL divergence, taxonomy of generative models, explicit density, implicit density, autoregressive model, FVBN, PixelRNN, PixelCNN, masked convolution, blind spot, normalizing flow, AutoEncoder, reconstruction loss, binary cross-entropy, PCA, Eckart-Young, denoising autoencoder, score, MAE, VAE, GAN, diffusion.
@@ -25,9 +25,9 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 
 # 生成模型概览：分类、自回归模型与 AutoEncoder
 
-**生成模型**（generative model）从一批训练数据中学习数据的分布，学好之后可以从这个分布中采样，得到训练集里没有、但看起来和训练数据“同一类”的新数据。本站后面的 VAE、GAN、扩散模型、Flow Matching，以及预测下一个 token 的 LLM，都是生成模型。
+**生成模型**（generative model）从一批训练数据中学习数据的分布，学好之后可以从这个分布中采样，得到训练集里没有、但看起来和训练数据“同一类”的新数据。本站后面的 VAE（variational autoencoder）、GAN（generative adversarial network）、扩散模型、Flow Matching，以及预测下一个 token 的 LLM（large language model），都是生成模型。
 
-本文是生成模型系列的第一篇：先直观介绍生成模型要做什么、难在哪里（[第 1 节](#1-背景)），再系统讲清生成模型的训练目标（最大似然与 KL 散度的等价推导）及几大类方法的分类与对比（[第 3 节](#3-生成模型基础训练目标与分类)）；然后详细讲第一类能精确计算似然的模型，自回归模型 PixelRNN 和 PixelCNN，附代码和实验（[第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)）；最后介绍 AutoEncoder，说明它为什么不能直接用来生成，从而引出下一篇的 VAE（[第 5 节](#5-autoencoder从压缩到生成的桥)）。
+本文是生成模型系列的第一篇：先直观介绍生成模型要做什么、难在哪里（[第 1 节](#1-背景)），再系统讲清生成模型的训练目标（最大似然与 KL 散度（Kullback–Leibler divergence）的等价推导）及几大类方法的分类与对比（[第 3 节](#3-生成模型基础训练目标与分类)）；然后详细讲第一类能精确计算似然的模型，自回归模型 PixelRNN 和 PixelCNN，附代码和实验（[第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)）；最后介绍 AutoEncoder，说明它为什么不能直接用来生成，从而引出下一篇的 VAE（[第 5 节](#5-autoencoder从压缩到生成的桥)）。
 
 ## 参考资料
 
@@ -52,8 +52,8 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 | [1](#1-背景) | 背景：生成模型要学什么、高维下难在哪里、后面各类方法各自在解决什么问题 | 对比分类与生成；既要能训练，又要能采样 |
 | [2](#2-符号约定) | 符号约定 | |
 | [3](#3-生成模型基础训练目标与分类) | 生成模型基础：一张图片的概率是什么（2×2 彩色图的例子）、最大似然与前向 KL 散度的等价推导和数值示例，以及四大类方法分类对比 | 最大似然等价于最小化 $$\mathrm{KL}(p_{\text{data}} \Vert p_\theta)$$；各类在似然与采样速度间取舍 |
-| [4](#4-自回归模型pixelrnn-与-pixelcnn) | 自回归模型：链式法则和 2×2 例子的完整代码，换成 RNN（PixelRNN）和 masked convolution（PixelCNN）时代码改哪里，二值化 FashionMNIST 实验 | 似然精确；loss 是每个位置的交叉熵之和；训练并行，生成串行 |
-| [5](#5-autoencoder从压缩到生成的桥) | AutoEncoder：结构、重建损失作为负对数似然的推导、线性时等价于 PCA 的证明、2×2 例子上的 latent 空白，以及去噪 AutoEncoder 和 score 的联系 | 不约束 latent（隐变量）的分布，引出 VAE；去噪 AutoEncoder 通向扩散模型 |
+| [4](#4-自回归模型pixelrnn-与-pixelcnn) | 自回归模型：链式法则和 2×2 例子的完整代码，换成 RNN（recurrent neural network，PixelRNN）和 masked convolution（PixelCNN）时代码改哪里，二值化 FashionMNIST 实验 | 似然精确；loss 是每个位置的交叉熵之和；训练并行，生成串行 |
+| [5](#5-autoencoder从压缩到生成的桥) | AutoEncoder：结构、重建损失作为负对数似然的推导、线性时等价于 PCA（principal component analysis）的证明、2×2 例子上的 latent 空白，以及去噪 AutoEncoder 和 score 的联系 | 不约束 latent（隐变量）的分布，引出 VAE；去噪 AutoEncoder 通向扩散模型 |
 | [6](#6-本站的生成模型文章) | 本站各类生成模型文章的导航 | |
 | [7](#7-总结)–[9](#9-要点回顾) | 总结、自检、要点回顾 | |
 
@@ -63,7 +63,7 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 |---|---|---|
 | 条件概率、链式法则 | [第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)的分解 | [数学基础第 3.2 节](/deep-learning/math-foundation/#32-联合边缘和条件分布) |
 | 最大似然、KL 散度 | [第 3.3 节](#33-训练目标最大似然与-kl-散度)的训练目标与等价推导 | [数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)、[第 7.2 节](/deep-learning/math-foundation/#72-kl-散度) |
-| 卷积、交叉熵、BCE | [第 4 节](#4-自回归模型pixelrnn-与-pixelcnn) PixelCNN、[第 5 节](#5-autoencoder从压缩到生成的桥)的重建损失 | [神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-卷积神经网络)、[第 2.2.3 节](/deep-learning/nn-basics/#223-bce-和回归损失) |
+| 卷积、交叉熵、BCE（binary cross-entropy） | [第 4 节](#4-自回归模型pixelrnn-与-pixelcnn) PixelCNN、[第 5 节](#5-autoencoder从压缩到生成的桥)的重建损失 | [神经网络基础第 4.1 节](/deep-learning/nn-basics/#41-卷积神经网络)、[第 2.2.3 节](/deep-learning/nn-basics/#223-bce-和回归损失) |
 
 
 ## 1. 背景
@@ -108,7 +108,7 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 **读完本章应该知道什么。** 生成模型要从数据里学出未知的数据分布，同时要兼顾“能训练”和“能高效采样”。后面各类方法就是围绕这两点各自取舍，解决上一类方法留下的问题：
 
 - **自回归模型**（[第 4 节](#4-自回归模型pixelrnn-与-pixelcnn)）用链式法则把联合概率拆成精确可算的条件概率，解决“似然怎么算”，代价是采样串行、很慢；
-- **AutoEncoder**（[第 5 节](#5-autoencoder从压缩到生成的桥)）本身不能采样，但它的 latent 引出 **VAE**：用 ELBO（见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-证据下界-elbo)）近似似然，换来一次前向就能采样；
+- **AutoEncoder**（[第 5 节](#5-autoencoder从压缩到生成的桥)）本身不能采样，但它的 latent 引出 **VAE**：用 ELBO（evidence lower bound，见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-证据下界-elbo)）近似似然，换来一次前向就能采样；
 - **GAN** 干脆不写出显式概率密度，用对抗训练直接得到快速采样的生成器；
 - **扩散模型**和 **Flow Matching** 用多步采样换来稳定的训练和高质量的样本。
 
@@ -124,7 +124,7 @@ description: "What generative models learn (maximum likelihood and KL), a taxono
 | $$p_\theta(x)$$ | 模型表示的分布，参数为 $$\theta$$ | `model` | — |
 | $$x_{<i}$$ | 第 $$i$$ 个像素之前的所有像素 $$(x_1, \dots, x_{i-1})$$ | — | — |
 | $$p(x_i = 1 \mid x_{<i})$$ | PixelCNN 预测的条件概率 | `torch.sigmoid(model(x))` | `[B, 1, 28, 28]` |
-| $$z$$ | latent：AutoEncoder 的编码、VAE 的 latent | — | 第 5.1 节的 MLP AutoEncoder 中是 2 维 |
+| $$z$$ | latent：AutoEncoder 的编码、VAE 的 latent | — | 第 5.1 节的 MLP（multilayer perceptron） AutoEncoder 中是 2 维 |
 | $$f_\phi$$、$$g_\theta$$ | AutoEncoder 的编码器、解码器 | — | — |
 | $$\hat x$$ | 重建结果 | — | 同 $$x$$ |
 
@@ -201,7 +201,7 @@ $$
 
 ### 3.3 训练目标：最大似然与 KL 散度
 
-生成模型希望让模型分布 $$p_\theta$$ 尽可能接近真实数据分布 $$p_{\text{data}}$$。最常用的训练原则是**最大似然估计**（MLE，见[数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)）：选让训练数据 $$x^{(1)}, \dots, x^{(N)}$$ 出现概率最大的参数：
+生成模型希望让模型分布 $$p_\theta$$ 尽可能接近真实数据分布 $$p_{\text{data}}$$。最常用的训练原则是**最大似然估计**（maximum likelihood estimation，MLE，见[数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)）：选让训练数据 $$x^{(1)}, \dots, x^{(N)}$$ 出现概率最大的参数：
 
 <span id="eq-1"></span>
 
@@ -294,7 +294,7 @@ Goodfellow 的教程 [[2]](#ref-2) 按“是否显式写出 $$p_\theta(x)$$”�
   <text x="642" y="274" text-anchor="middle">DDPM 也可看作这一类</text>
   <text x="380" y="318" text-anchor="middle" class="sm">本文第 4 节讲“精确可算”中的自回归模型；其余各类见第 6 节的文章导航</text>
 </svg>
-<figcaption>按 Goodfellow [2] 的“显式 / 隐式密度”分类重画，并加入扩散模型和 Flow Matching 所在的“学习向量场”一支。DDPM 既可以从 ELBO 推导，也可以看成学 score，所以出现在两处。</figcaption>
+<figcaption>按 Goodfellow [2] 的“显式 / 隐式密度”分类重画，并加入扩散模型和 Flow Matching 所在的“学习向量场”一支。DDPM（denoising diffusion probabilistic model）既可以从 ELBO 推导，也可以看成学 score，所以出现在两处。</figcaption>
 </figure>
 
 - **显式密度，精确可算**：模型直接写出 $$p_\theta(x)$$，并且能精确计算。
@@ -304,13 +304,13 @@ Goodfellow 的教程 [[2]](#ref-2) 按“是否显式写出 $$p_\theta(x)$$”�
   - **VAE** 引入 latent $$z$$，$$p(x) = \int p(z)\,p(x \mid z)\,dz$$ 积不出来，于是最大化**证据下界 ELBO**（见[数学基础第 9.2 节](/deep-learning/math-foundation/#92-证据下界-elbo)）。见 [VAE 与 VQ-VAE](/deep-learning/generative-models-1-vae/)。
   - **DDPM** 把“逐步加噪”的每一步当作 latent，训练目标同样是 ELBO。见[扩散模型原理](/deep-learning/diffusion-study/)。
 - **隐式密度**：不写出 $$p_\theta(x)$$，只学一个能采样的生成器。**GAN** 用一个判别器和生成器对抗训练，判别器提供“生成的样本像不像真的”这一信号。见 [GAN](/deep-learning/generative-models-2-gan/)。
-- **学习向量场**：不直接表示 $$p(x)$$，而是学一个把噪声逐步搬到数据的“方向”。Score SDE 学 **score**（$$\nabla_x \log p(x)$$，见[数学基础第 10 节](/deep-learning/math-foundation/#10-score-函数)），Flow Matching 学速度场；生成时解一个 SDE 或 ODE。见 [Score SDE](/deep-learning/score-sde/) 和 [Flow Matching](/deep-learning/flow-matching/)。
+- **学习向量场**：不直接表示 $$p(x)$$，而是学一个把噪声逐步搬到数据的“方向”。Score SDE（stochastic differential equation）学 **score**（$$\nabla_x \log p(x)$$，见[数学基础第 10 节](/deep-learning/math-foundation/#10-score-函数)），Flow Matching 学速度场；生成时解一个 SDE 或 ODE（ordinary differential equation）。见 [Score SDE](/deep-learning/score-sde/) 和 [Flow Matching](/deep-learning/flow-matching/)。
 
 几类方法的对比：
 
 | 类别 | 训练目标 | 能算 $$p(x)$$ 吗 | 采样速度 | 典型问题 |
 |---|---|---|---|---|
-| 自回归（PixelCNN、GPT） | 精确的最大似然 | 能，精确 | 慢：$$n$$ 个变量要 $$n$$ 次前向 | 生成顺序是人为规定的，采样串行 |
+| 自回归（PixelCNN、GPT，即 generative pre-trained Transformer） | 精确的最大似然 | 能，精确 | 慢：$$n$$ 个变量要 $$n$$ 次前向 | 生成顺序是人为规定的，采样串行 |
 | Normalizing Flow | 精确的最大似然 | 能，精确 | 快：一次前向 | 网络必须可逆，表达能力受限 |
 | VAE | ELBO（似然的下界） | 只能算下界 | 快：一次前向 | 样本偏模糊 |
 | GAN | 对抗（判别器的分类损失） | 不能 | 快：一次前向 | 训练不稳定、模式坍缩 |
@@ -357,9 +357,9 @@ $$
 - **训练**：负对数似然 $$-\log p_\theta(x) = \sum_{i=1}^{12} -\log p_\theta(x_i \mid x_{<i})$$ 是 12 个分类交叉熵之和，每个分类的标签就是图里真实的通道值。训练时 12 个值都已知，12 个交叉熵可以一起算；[第 4.3 节](#43-pixelcnn用-masked-convolution-并行训练)的 masked convolution 就是为此设计的。
 - **生成**：从第 1 个 softmax 中采出 $$x_1$$，把它作为输入算出第 2 个 softmax、采出 $$x_2$$，依次采完 12 个数，就得到一张新图。每一步都要等前一步的结果，所以生成是串行的。
 
-把像素值看成连续的实数（例如缩放到 $$[-1, 1]$$）时，$$p$$ 从概率表变成概率密度，求和换成积分，思路不变。VAE 和扩散模型假设像素服从高斯分布，这时负对数似然就是 MSE（见[数学基础第 8.3 节](/deep-learning/math-foundation/#83-常用损失都是负对数似然)）。
+把像素值看成连续的实数（例如缩放到 $$[-1, 1]$$）时，$$p$$ 从概率表变成概率密度，求和换成积分，思路不变。VAE 和扩散模型假设像素服从高斯分布，这时负对数似然就是 MSE（mean squared error，见[数学基础第 8.3 节](/deep-learning/math-foundation/#83-常用损失都是负对数似然)）。
 
-#### 代码：2×2 彩色图上的完整流程
+#### 4.1.1 代码：2×2 彩色图上的完整流程
 
 下面把上面三件事写成一段完整、可以直接运行的代码，数据处理、网络、loss、训练、算概率和采样都在里面。为了看清每一步，网络用最简单的 MLP，不用卷积。完整脚本是 `code/pixelcnn/fvbn_2x2.py`，4 核 CPU 约 3 秒。
 
@@ -538,14 +538,14 @@ all 4 pixels equal: [True, True, True, True, True, True, True, True]
 
 <figure class="sd-img">
 <img src="/deep-learning/assets/generative-models/pixelrnn-dependency.png" alt="PixelRNN：从左上角开始，用 LSTM 建模和之前像素的依赖">
-<figcaption>PixelRNN 从左上角开始逐个生成像素（绿色是已生成的像素，箭头是依赖关系），用 LSTM 建模和之前像素的依赖。缺点是训练和生成都是串行的，很慢。图源：CS231n [1]。</figcaption>
+<figcaption>PixelRNN 从左上角开始逐个生成像素（绿色是已生成的像素，箭头是依赖关系），用 LSTM（long short-term memory）建模和之前像素的依赖。缺点是训练和生成都是串行的，很慢。图源：CS231n [1]。</figcaption>
 </figure>
 
 问题在于 RNN 必须按顺序计算：即使训练时所有像素都已知，第 $$i$$ 个位置的隐状态也要等前 $$i-1$$ 个算完。一张 28×28 的图就要串行 784 步，训练和生成都很慢。
 
-#### 代码：把 MLP 换成 GRU
+#### 4.2.1 代码：把 MLP 换成 GRU
 
-在 [第 4.1 节](#41-链式法则把联合分布拆成条件分布)的 2×2 例子上，只把 `MLPModel` 换成一个 GRU（LSTM 的简化版，用法相同），其余代码不变（完整脚本是 `code/pixelcnn/fvbn_2x2_variants.py rnn`）：
+在 [第 4.1 节](#41-链式法则把联合分布拆成条件分布)的 2×2 例子上，只把 `MLPModel` 换成一个 GRU（gated recurrent unit，LSTM 的简化版，用法相同），其余代码不变（完整脚本是 `code/pixelcnn/fvbn_2x2_variants.py rnn`）：
 
 ```python
 class GRUModel(nn.Module):
@@ -615,7 +615,7 @@ masked convolution 带来的关键好处是**训练可以并行**：训练时整
 <figcaption>PixelCNN 用卷积在当前像素之前的上下文区域（灰色区域，红色虚线是卷积窗口）上预测当前像素（黑色）。训练可以并行，生成依然要逐个像素。图源：CS231n [1]，原图出自 [3]。</figcaption>
 </figure>
 
-#### 代码：把 MLP 换成 masked convolution
+#### 4.3.1 代码：把 MLP 换成 masked convolution
 
 还是 [第 4.1 节](#41-链式法则把联合分布拆成条件分布)的 2×2 例子，把 12 个数看成一条长度为 12 的一维序列，把 `MLPModel` 换成一维的 masked convolution，其余代码不变（完整脚本是 `code/pixelcnn/fvbn_2x2_variants.py cnn`）：
 
@@ -654,7 +654,7 @@ class CNNModel(nn.Module):
 
 500 步训练后 NLL 是 1.100，采样出的 8 张图都是纯色图。
 
-#### 图像上的 PixelCNN：二维 masked convolution
+#### 4.3.2 图像上的 PixelCNN：二维 masked convolution
 
 真实的 PixelCNN 在二维图像上做同样的事：mask 保留当前像素上面的所有行和同一行左边的权重。下面是[第 4.4 节](#44-实验二值化-fashionmnist)实验用的网络（完整代码在 `code/pixelcnn/pixelcnn.py`），输入是二值图像，所以每个位置只输出一个 logit，表示这个像素为 1 的概率，loss 用 BCE：
 
@@ -749,8 +749,8 @@ PixelRNN 和 PixelCNN 的优缺点可以总结如下 [[1]](#ref-1)：
 自回归模型的优点是似然精确、训练稳定（就是分类问题）；缺点是采样串行，图像越大越慢，而且像素的“先后顺序”是人为规定的。这个思想在后面多次出现：
 
 - **LLM** 就是文本上的自回归模型，GPT 的训练和 PixelCNN 一样“并行训练、串行生成”，见 [LLM 基础](/deep-learning/llm-basics/)；
-- **VQ-VAE 的第二阶段**用一个自回归模型（原论文用 PixelCNN）学离散 token 的分布，作为生成时的先验，见 [VAE 与 VQ-VAE 第 7.4 节](/deep-learning/generative-models-1-vae/#74-第二阶段学习先验)；
-- 在 latent token 而不是像素上做自回归，序列短了很多，是后来 VQGAN + Transformer、以及很多图像和视频生成模型的做法。
+- **VQ-VAE（vector quantized VAE）的第二阶段**用一个自回归模型（原论文用 PixelCNN）学离散 token 的分布，作为生成时的先验，见 [VAE 与 VQ-VAE 第 7.4 节](/deep-learning/generative-models-1-vae/#74-第二阶段学习先验)；
+- 在 latent token 而不是像素上做自回归，序列短了很多，是后来 VQGAN（vector quantized GAN） + Transformer、以及很多图像和视频生成模型的做法。
 
 ## 5. AutoEncoder：从压缩到生成的桥
 
@@ -842,7 +842,7 @@ $$
 **推导。** 设数据已经减去均值，排成 $$N \times d$$ 的矩阵 $$X$$（每行一个样本）。线性的 Encoder 和 Decoder 是 $$z = W_e x$$、$$\hat x = W_d z$$，其中 $$W_e$$ 是 $$k \times d$$，$$W_d$$ 是 $$d \times k$$。整个数据集的重建是 $$\hat X = X W_e^\top W_d^\top$$，MSE 损失是 $$\lVert X - \hat X \rVert_F^2$$（$$\lVert \cdot \rVert_F$$ 是所有元素平方和再开方）。
 
 1. $$\hat X$$ 是 $$X W_e^\top$$（$$N \times k$$）乘 $$W_d^\top$$（$$k \times d$$），所以秩不超过 $$k$$。
-2. 由 Eckart–Young 定理（见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)），在所有秩不超过 $$k$$ 的矩阵里，离 $$X$$ 最近的是截断 SVD：设 $$X = U S V^\top$$，$$V_k$$ 是 $$V$$ 的前 $$k$$ 列（也就是前 $$k$$ 个主成分方向），则最优的近似是 $$X V_k V_k^\top$$，误差是被丢掉的奇异值的平方和 $$\sum_{j > k} s_j^2$$。
+2. 由 Eckart–Young 定理（见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)），在所有秩不超过 $$k$$ 的矩阵里，离 $$X$$ 最近的是截断 SVD（singular value decomposition）：设 $$X = U S V^\top$$，$$V_k$$ 是 $$V$$ 的前 $$k$$ 列（也就是前 $$k$$ 个主成分方向），则最优的近似是 $$X V_k V_k^\top$$，误差是被丢掉的奇异值的平方和 $$\sum_{j > k} s_j^2$$。
 3. 这个最优值可以取到：令 $$W_e = V_k^\top$$、$$W_d = V_k$$，就有 $$\hat X = X V_k V_k^\top$$。这正是 PCA：投影到前 $$k$$ 个主成分，再映射回原空间。
 4. 反过来，任何最优解都满足 $$\hat X = X V_k V_k^\top$$（假设 $$s_k > s_{k+1}$$，最优近似唯一）。$$\hat X$$ 的每一行都是 $$W_d$$ 各列的线性组合，而 $$X V_k V_k^\top$$ 的行恰好铺满前 $$k$$ 个主成分张成的 $$k$$ 维子空间，所以 $$W_d$$ 的 $$k$$ 列张成的也正是这个子空间。
 
@@ -871,7 +871,7 @@ AutoEncoder 可以很好地重建输入，包括训练集之外的输入。但�
 
 换句话说，AutoEncoder 只学了 Decoder（相当于 $$p(x \mid z)$$），没有学 latent 的分布 $$p(z)$$，所以写不出 $$p(x)$$，也没法采样。
 
-#### 代码：在 2×2 三色图上看 latent 的空白
+#### 5.4.1 代码：在 2×2 三色图上看 latent 的空白
 
 还是[第 4.1 节](#41-链式法则把联合分布拆成条件分布)的数据：5000 张 2×2 纯色图，颜色从红、绿、蓝里等概率选一种。这次把 12 个数除以 255 当成连续值，用 MSE 训练一个 12 → 2 → 12 的 AutoEncoder，再看看随便取一个 $$z$$ 能解码出什么。完整脚本是 `code/pixelcnn/ae_2x2.py`，CPU 约 2 秒。
 
@@ -999,7 +999,7 @@ $$
 
 score 知道“往哪个方向走概率变大”，有了它就能用 Langevin 采样从噪声一步步走到数据。这就是去噪 score matching（[Score SDE 第 3.2 节](/deep-learning/score-sde/#32-去噪-score-matching)），DDPM 预测噪声的训练目标也是同一件事（[扩散模型原理](/deep-learning/diffusion-study/)）。可以说，扩散模型就是在许多个噪声级别上训练的去噪 AutoEncoder。
 
-**2. 换一种损坏方式：遮住再还原。** 不加噪声，而是遮住输入的一部分再还原，就是 MAE（masked AutoEncoder）：把图像切成 patch，遮住 75% 再重建，用来做自监督预训练，见 [ViT 与 CLIP 第 6.2 节](/deep-learning/vit-clip/#62-mae遮住大部分-patch-再重建)。BERT 遮住一部分 token 再预测，也是同样的思路。
+**2. 换一种损坏方式：遮住再还原。** 不加噪声，而是遮住输入的一部分再还原，就是 MAE（masked AutoEncoder）：把图像切成 patch，遮住 75% 再重建，用来做自监督预训练，见 [ViT 与 CLIP 第 6.2 节](/deep-learning/vit-clip/#62-mae遮住大部分-patch-再重建)。BERT（bidirectional encoder representations from Transformers）遮住一部分 token 再预测，也是同样的思路。
 
 **3. 当压缩器用。** 在 latent 上做生成，比在像素上便宜得多。Stable Diffusion 先训练一个 AutoEncoder，把 512×512×3 的图压成 64×64×4 的 latent，再在 latent 里训练扩散模型；为了让 latent 不要太“散”，这个 AutoEncoder 加了一个很弱的 KL 项或者向量量化，见 [Latent Diffusion 第 5 节](/deep-learning/latent-diffusion/#5-第一阶段感知压缩的自编码器)。[VQ-VAE](/deep-learning/generative-models-1-vae/#7-vq-vae离散的-latent) 把 latent 变成离散 token，再用一个自回归模型学 token 的分布，正好把第 4 节和第 5 节结合在一起。
 
@@ -1010,9 +1010,9 @@ score 知道“往哪个方向走概率变大”，有了它就能用 Langevin �
 | 文章 | 类别 | 讲什么 |
 |---|---|---|
 | [VAE 与 VQ-VAE](/deep-learning/generative-models-1-vae/) | 显式密度（近似） | ELBO 推导、重参数化、代码和实验；离散 latent 的 VQ-VAE 和它的自回归先验 |
-| [GAN](/deep-learning/generative-models-2-gan/) | 隐式密度 | 价值函数、最优判别器和 JS 散度、DCGAN、WGAN-GP、StyleGAN、VQGAN |
+| [GAN](/deep-learning/generative-models-2-gan/) | 隐式密度 | 价值函数、最优判别器和 JS 散度（Jensen–Shannon divergence）、DCGAN（deep convolutional GAN）、WGAN-GP（Wasserstein GAN with gradient penalty）、StyleGAN、VQGAN |
 | [扩散模型原理](/deep-learning/diffusion-study/) | 显式密度（近似） | DDPM 的前向加噪、反向去噪和 ELBO 推导 |
-| [DDPM 从零实现](/deep-learning/ddpm-from-scratch/) | 显式密度（近似） | 噪声调度、U-Net、训练和采样、CFG 的完整代码 |
+| [DDPM 从零实现](/deep-learning/ddpm-from-scratch/) | 显式密度（近似） | 噪声调度、U-Net、训练和采样、CFG（classifier-free guidance）的完整代码 |
 | [Flow Matching 与 Rectified Flow](/deep-learning/flow-matching/) | 学习向量场 | 回归速度场、直线路径、Reflow |
 | [Score-based 生成模型与 SDE](/deep-learning/score-sde/) | 学习向量场 | score、Langevin 采样、SDE 和概率流 ODE |
 | [LLM 基础](/deep-learning/llm-basics/) | 自回归 | 文本上的自回归模型：分词、decoder-only Transformer、解码策略 |

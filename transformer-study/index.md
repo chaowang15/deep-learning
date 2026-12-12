@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:55:00 -0800
-updated: 2026-12-09 10:30:00 -0800
+updated: 2026-12-12 12:30:00 -0800
 tags: [Transformer]
 keywords: >-
   Transformer, attention, self-attention, cross-attention, multi-head attention, positional encoding, mask, label smoothing, seq2seq, RNN.
@@ -22,13 +22,13 @@ description: "Transformer from RNN seq2seq to attention, multi-head attention, e
 
 # Transformer：从 Seq2Seq、注意力到完整架构
 
-Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的大语言模型（large language model，LLM，如 GPT 和 LLaMA）、视觉模型（如 vision Transformer，ViT）以及扩散模型的主干网络（如 diffusion Transformer，[DiT](/deep-learning/dit/)，以及 Stable Diffusion 中 U-Net 的注意力层）都由它的基本模块搭成。它的核心是**注意力机制（Attention）**：序列中每个位置直接与所有其他位置计算相关度，再按相关度加权汇总信息，因此不需要像循环神经网络（recurrent neural network，RNN）那样逐步传递状态，可以整句并行计算。
+Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的大语言模型（large language model，LLM，如 GPT（generative pre-trained Transformer）和 LLaMA）、视觉模型（如 vision Transformer，ViT）以及扩散模型的主干网络（如 diffusion Transformer，[DiT](/deep-learning/dit/)，以及 Stable Diffusion 中 U-Net 的注意力层）都由它的基本模块搭成。它的核心是**注意力机制（Attention）**：序列中每个位置直接与所有其他位置计算相关度，再按相关度加权汇总信息，因此不需要像循环神经网络（recurrent neural network，RNN）那样逐步传递状态，可以整句并行计算。
 
 本文按照“为什么需要注意力 → 注意力怎么计算 → 整个 Transformer 怎么搭 → 怎么训练和推理”的顺序展开，各节的内容见[第 0 节](#0-全文路线)。
 
 ## 参考资料
 
-本文主要参考 Transformer 原论文 [1] 和 Harvard NLP 的逐行实现 [5]，图解参考 [2][4][6]，注意力的代码入门参考 [3]；正文中用 [n] 标注具体出处。
+本文主要参考 Transformer 原论文 [1] 和 Harvard NLP（natural language processing）的逐行实现 [5]，图解参考 [2][4][6]，注意力的代码入门参考 [3]；正文中用 [n] 标注具体出处。
 
 - <a id="ref-1"></a>**[1] 主论文**：Vaswani et al. *Attention Is All You Need*. NeurIPS 2017. [arxiv.org/abs/1706.03762](https://arxiv.org/abs/1706.03762)。模型结构、缩放点积注意力、位置编码和训练设置都以它为准。
 - <a id="ref-2"></a>**[2] 注意力机制的图解**：Jay Alammar. [Visualizing A Neural Machine Translation Model (Mechanics of Seq2seq Models With Attention)](https://jalammar.github.io/visualizing-neural-machine-translation-mechanics-of-seq2seq-models-with-attention/)。用动图讲 RNN seq2seq 和注意力，[第 1 节](#1-背景从-rnn-seq2seq-到注意力)的动图出自这里。
@@ -52,7 +52,7 @@ Transformer 是 2017 年为机器翻译提出的模型 [[1]](#ref-1)，今天的
 
 [第 1 节](#1-背景从-rnn-seq2seq-到注意力)从 seq2seq 和 RNN 讲起，不需要事先了解它们，只用到下面第一项的神经网络基础；其余几项到[第 3 节](#3-transformer-框架和流程)的公式和代码才用到。
 
-- **神经网络基础**：全连接层 `nn.Linear`（见[神经网络基础第 2.1.1 节](/deep-learning/nn-basics/#211-线性层)）、ReLU（见[神经网络基础第 2.1.3 节](/deep-learning/nn-basics/#213-常用激活函数)）、softmax（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）、交叉熵损失（见[神经网络基础第 2.2.2 节](/deep-learning/nn-basics/#222-交叉熵与-one-hot)）、反向传播（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)）和优化器（如 AdamW，见[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)）。
+- **神经网络基础**：全连接层 `nn.Linear`（见[神经网络基础第 2.1.1 节](/deep-learning/nn-basics/#211-线性层)）、ReLU（rectified linear unit，见[神经网络基础第 2.1.3 节](/deep-learning/nn-basics/#213-常用激活函数)）、softmax（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）、交叉熵损失（见[神经网络基础第 2.2.2 节](/deep-learning/nn-basics/#222-交叉熵与-one-hot)）、反向传播（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)）和优化器（如 AdamW，见[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)）。
 - **PyTorch 张量操作**：`matmul` 的批量矩阵乘法（只对最后两维做矩阵乘，前面的维度当作 batch）、`view` / `transpose` 改变形状、广播（broadcasting）。[第 3 节](#3-transformer-框架和流程)的代码大量用到这些操作。
 - 本站的 [VAE](/deep-learning/generative-models-1-vae/) 和 [GAN](/deep-learning/generative-models-2-gan/) 两篇不是本文的前置，但读完本文后可以接着读 [DiT](/deep-learning/dit/)，它把扩散模型的 U-Net（见[神经网络基础第 4.4.2 节](/deep-learning/nn-basics/#442-u-net)）换成了本文的 Transformer。
 
@@ -589,7 +589,7 @@ Encoder 由 $$L$$ 个结构相同的层堆叠而成（原论文 $$L = 6$$），�
 
 注意力的输入 X 的形状是 $$T\times d$$（省略 batch 维）：$$T$$ 是 token 数（代码中常记为 `seq_len`，取当前 batch 中最长句子的长度），$$d$$ 是 embedding 维度，例如 512。下面分步说明。
 
-#### 1) 用 Linear 层计算 Q、K、V
+#### 3.4.1 用 Linear 层计算 Q、K、V
 
 X 分别经过三个 Linear 层（query、key、value 层），得到三个矩阵 Q、K、V：
 
@@ -602,7 +602,7 @@ $$
 
 Q 和 K 要做点积（见[数学基础第 12.1 节](/deep-learning/math-foundation/#121-形状点积与余弦相似度)），所以它们的维度必须相同（$$d_q = d_k$$）；V 的维度 $$d_v$$ 可以不同。实际实现中三者通常相等，多头注意力中常见的取值是每个头 64 维。自注意力中 Q、K、V 都来自同一个 X，token 数都是 $$T$$；交叉注意力中 K、V 来自另一个序列，token 数可以和 Q 不同。
 
-#### 2) Q 与 K 相乘得到 scores
+#### 3.4.2 Q 与 K 相乘得到 scores
 
 $$
 \text{Scores}=QK^\top
@@ -612,7 +612,7 @@ Scores 是 $$T\times T$$ 的方阵，第 $$i$$ 行第 $$j$$ 列是第 $$i$$ 个 
 
 <figure><img src="/deep-learning/assets/transformer-study/qk-scores-phi.png" alt="query 与 key 相乘得到 scores"><figcaption>左：4×3 的 Q 乘以 3×4 的 K<sup>⊤</sup> 得到 4×4 的 scores（高亮项为第 1 个 query 与第 2 个 key 的点积）；右：scores 的示意数值，每一行是一个 token 对所有 token 的分数。</figcaption></figure>
 
-#### 3) 缩放
+#### 3.4.3 缩放
 
 把 scores 除以 $$\sqrt{d_h}$$：
 
@@ -646,7 +646,7 @@ $$
 
 这样无论头维度 $$d_h$$ 取 64 还是 128，送入 softmax 的分数方差都稳定在 $$1$$ 左右，避免进入饱和区。
 
-#### 4) 用 mask 屏蔽无效位置（可选，但很常用）
+#### 3.4.4 用 mask 屏蔽无效位置（可选，但很常用）
 
 一个 batch 里的句子长度一般不同，但 batch 必须是固定形状的张量 $$(B, T)$$，$$T$$ 通常取当前 batch 中最长句子的长度（有时取整个数据集的最大长度）。短句子在末尾补上一个专门的 pad token，id 通常取 0。pad 不对应任何真实的单词，计算注意力时，任何 token 都不应该关注 pad 所在的位置，所以要把 scores 中的这些位置屏蔽掉，使它们在 softmax 之后的权重为 0。不在词表中的单词则不同：它们被映射到专门的 `<unk>` token，`<unk>` 是正常的 token，参与计算，不会被屏蔽。
 
@@ -772,7 +772,7 @@ scores 的形状是 $$(B, T, T)$$，用 `scores = scores.masked_fill(src_mask ==
 
 Encoder 和 Decoder 使用的 mask 不同。Encoder 的输入是完整的源句子，每个单词都可以看到句子里前后的全部单词，所以 mask 只需要屏蔽 pad。Decoder 逐个预测单词，预测当前单词时不能用到后面的单词（训练时虽然整句一起送进去，也要用 mask 把后面的单词挡住），所以还要屏蔽未来的位置，见 [3.8.2 节](#382-第一个多头注意力带-mask-的自注意力)。
 
-#### 5) softmax
+#### 3.4.5 softmax
 
 对 scores 的每一行做 softmax，把分数变成权重：每个值在 0 到 1 之间，同一行的总和为 1，相对大小不变；指数运算还会拉大差距，分数大的位置权重更接近 1，分数小的更接近 0，使注意力集中到分数高的位置上。得到的就是注意力权重矩阵：
 
@@ -780,9 +780,9 @@ $$
 A=\text{softmax}(\text{Scores})
 $$
 
-softmax 在最后一维（`dim=-1`）上做，即每个 query（每一行）在所有 key 上归一化。本节后面的[手算例子](#手算一遍)给出了一个具体的 $$A$$。
+softmax 在最后一维（`dim=-1`）上做，即每个 query（每一行）在所有 key 上归一化。本节后面的[手算例子](#348-手算一遍)给出了一个具体的 $$A$$。
 
-#### 6) 与 V 相乘
+#### 3.4.6 与 V 相乘
 
 注意力的输出是权重矩阵与 V 的乘积：
 
@@ -794,7 +794,7 @@ $$
 
 Query、Key、Value 这三个名字可以类比检索系统（出自 Cross Validated 上的[一个回答](https://stats.stackexchange.com/questions/421935/what-exactly-are-keys-queries-and-values-inattention-mechanisms)）：在视频网站上搜索时，搜索引擎把 query（搜索框中输入的文字）和数据库中每个视频的 key（标题、描述等）做匹配，再把最匹配的视频（value）呈现出来。对应到注意力：query 与每个 key 的点积就是这条数据的匹配分数，输出是所有 value 按匹配分数加权后的结果。区别在于检索系统只返回最匹配的几条，注意力返回的是所有 value 的“软”加权平均。
 
-#### 流程总结
+#### 3.4.7 流程总结
 
 用公式总结单头注意力的流程：
 
@@ -811,7 +811,7 @@ A &= \text{softmax}(\text{Scores})\\
 \tag{5}
 $$
 
-#### 手算一遍
+#### 3.4.8 手算一遍
 
 取 3 个 token，每个是 2 维向量，为了简单令 $$Q=K=V=X$$：
 
@@ -830,7 +830,7 @@ $$
 
 可以看到：每一行权重之和为 1；x₁ 与自己和 x₃ 的点积都是 1，与 x₂ 的点积是 0，所以它的输出主要由 x₁、x₃ 组成。输出的每一行都是 $$V$$ 各行的加权平均，形状与输入相同。
 
-#### 参考实现
+#### 3.4.9 参考实现
 
 以下代码来自 [[5]](#ref-5)，注释是本文加的。PyTorch 2.0 之后也自带了同样功能的 `F.scaled_dot_product_attention`（后面的例子会和它对比）。这里只给出 attention 函数本身：它的输入已经是 Q、K、V，三个 Linear 层在调用前完成，这样自注意力和交叉注意力可以共用这一个函数，只是传入的 Q、K、V 不同。
 
@@ -904,7 +904,7 @@ $$
 
 其中 $$W_i^Q, W_i^K, W_i^V$$ 都是 $$d\times d_h$$，$$W^O$$ 是 $$d\times d$$。实现中把 $$h$$ 个 $$W_i^Q$$ 并排拼成一个 $$d\times d$$ 的矩阵，用一个 `nn.Linear(d, d)` 一次算出所有头的 query，K、V 同理，所以四个投影都是 $$d\times d$$，共 $$4d^2$$ 个权重（不计 bias）。
 
-#### 参考实现
+#### 3.5.1 参考实现
 
 以下代码来自 [[5]](#ref-5)，多头注意力内部调用前面的 attention 函数。
 
@@ -957,7 +957,7 @@ class MultiHeadedAttention(nn.Module):
 
 多头注意力之后还有几个操作：两个 Add & Norm，中间夹一个前馈网络（Feed Forward），对应 [3.1 节](#31-transformer-流程图)结构图左边灰框中多头注意力上面的部分。下面分别说明。
 
-#### 1) 残差连接
+#### 3.6.1 残差连接
 
 把多头注意力的输入 X 和输出直接相加。多头注意力最后的 Linear 保证输出和 X 的形状相同，都是 $$(B, T, d)$$：
 
@@ -965,7 +965,7 @@ $$
 X = X + \text{MultiHead}(X)
 $$
 
-#### 2) LayerNorm
+#### 3.6.2 LayerNorm
 
 对残差（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-残差连接)）相加的结果做 LayerNorm（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）。参考实现中 LayerNorm 只作用在最后一维（$$d$$）上，即对每个 token 的向量单独归一化。对一个 token 的向量 $$x \in \mathbb R^d$$：
 
@@ -979,7 +979,7 @@ $$
 
 定义也可以参考 PyTorch 文档 [nn.LayerNorm](https://docs.pytorch.org/docs/stable/generated/torch.nn.LayerNorm.html#torch.nn.LayerNorm)。参考实现自己写了一个 `LayerNorm` 类，算的是 `a_2 * (x - mean) / (std + eps) + b_2`，和上式有两处小差别：`std` 是无偏估计（除以 $$d-1$$），$$\varepsilon$$ 加在标准差上而不是方差上。$$d = 512$$ 时这两处差别可以忽略。
 
-#### 3) 逐位置前馈网络
+#### 3.6.3 逐位置前馈网络
 
 接下来是逐位置前馈网络（position-wise feed-forward network，也称 point-wise）：两个 Linear 层，中间一个 ReLU。它后面**同样有一个残差连接**和 LayerNorm。
 
@@ -994,7 +994,7 @@ $$
 
 两个 Linear 层中间的维度会升高：论文中第一个 Linear 是 $$d \times d_{ff}$$，第二个是 $$d_{ff} \times d$$，$$d = 512$$、$$d_{ff} = 2048$$，即中间层是输入的 4 倍。注意力层只负责在 token 之间混合信息，给定注意力权重之后，输出只是 V 的线性加权；FFN 对每个 token 独立地做非线性变换，升维让这一步有更大的容量。所谓 position-wise，指的是同一个 FFN 的参数作用在每个位置上，位置之间不交互。
 
-#### 流程总结
+#### 3.6.4 流程总结
 
 注意力之后的全部操作如下：
 
@@ -1019,7 +1019,7 @@ $$
 - **Pre-LN**：$$X_{l+1} = X_l + \mathcal{F}_l(\text{LN}(X_l))$$。从顶层 $$X_L$$ 展开到底层 $$X_0$$，有一条完全不被任何归一化或非线性截断的恒等直连通路 $$X_L = X_0 + \sum_{l=0}^{L-1}\mathcal{F}_l(\text{LN}(X_l))$$，反向传播时梯度 $$\frac{\partial \mathcal{L}}{\partial X_0}$$ 包含完整的直达项 $$\frac{\partial \mathcal{L}}{\partial X_L}$$，深层网络在训练初期就不容易梯度消失或爆炸。
 - **Post-LN**：$$X_{l+1} = \text{LN}(X_l + \mathcal{F}_l(X_l))$$。主残差通路上每层都夹着一次 LayerNorm（会除以标准差缩放梯度），在随机初始化阶段靠近输出层的梯度往往远大于底层，通常必须配合精调的学习率 warmup（见[神经网络基础第 3.2.2 节](/deep-learning/nn-basics/#322-学习率调度)）才能收敛。
 
-#### 参考实现
+#### 3.6.5 参考实现
 
 以下代码来自 [[5]](#ref-5)。
 
@@ -1153,11 +1153,11 @@ $$
 
 第 $$i$$ 行是第 $$i$$ 个 token 的注意力权重：屏蔽之后，每一行只在它自己和之前的位置上分配权重，总和仍为 1。例如 `I` 所在的第 2 行只关注 `<start>` 和 `I`。
 
-这里填的是 $$-\infty$$（代码中用 -1e9）而不是 0，原因与 [3.4 节](#34-缩放点积注意力单头)第 4 步相同：softmax 之后只有 $$e^{-\infty}=0$$ 才能让这些位置的权重为 0。
+这里填的是 $$-\infty$$（代码中用 -1e9）而不是 0，原因与 [第 3.4.4 节](#344-用-mask-屏蔽无效位置可选但很常用)相同：softmax 之后只有 $$e^{-\infty}=0$$ 才能让这些位置的权重为 0。
 
 Decoder 的输入同样有 pad，所以 Decoder 自注意力的 mask 要同时屏蔽 pad 和未来位置。几种 mask 的用法如下：
 
-- `src_mask` 只屏蔽源句子中的 pad（pad mask 的做法见 [3.4 节](#34-缩放点积注意力单头)第 4 步），用在 Encoder 的自注意力和 Decoder 的交叉注意力中（交叉注意力的 K、V 来自 Encoder，要屏蔽的是源句子里的 pad）。它的实现是 `src_mask = (src != pad).unsqueeze(-2)`，`src` 是建 batch 时得到的 $$(B, S)$$ token id 张量。
+- `src_mask` 只屏蔽源句子中的 pad（pad mask 的做法见 [第 3.4.4 节](#344-用-mask-屏蔽无效位置可选但很常用)），用在 Encoder 的自注意力和 Decoder 的交叉注意力中（交叉注意力的 K、V 来自 Encoder，要屏蔽的是源句子里的 pad）。它的实现是 `src_mask = (src != pad).unsqueeze(-2)`，`src` 是建 batch 时得到的 $$(B, S)$$ token id 张量。
 - `tgt_mask` 只用在 Decoder 的自注意力中，它既要屏蔽目标句子中的 pad，也要屏蔽未来位置，等于 pad mask 和 look-ahead mask 做“且”运算的结果。
 
 代码实现时，先用 `torch.triu()` 得到上三角矩阵，取反得到下三角的 look-ahead mask，再与 pad mask 做“且”运算得到 `tgt_mask`：
@@ -1322,7 +1322,7 @@ def make_model(src_vocab, tgt_vocab, N=6, d_model=512, d_ff=2048, h=8, dropout=0
 
 Label Smoothing 出自 Szegedy et al. *Rethinking the Inception Architecture for Computer Vision*（[arXiv:1512.00567](https://arxiv.org/abs/1512.00567)），Transformer 原论文训练时使用了 $$\epsilon_{ls}=0.1$$ [[1]](#ref-1)。
 
-模型在每个位置预测整个词表上的概率分布，希望正确单词的概率最大，其余尽量小。设词表大小为 $$\lvert\mathcal V\rvert$$，正确单词的 id 是 $$j$$，最直接的目标分布 $$y$$ 是一个 one-hot 向量：第 $$j$$ 个位置为 1，其余为 0。用模型的预测 $$\hat y$$ 和这个目标分布计算损失即可，例如用交叉熵（见[数学基础第 7.1 节](/deep-learning/math-foundation/#71-熵和交叉熵)）或 KL 散度（见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）衡量两个分布之间的差异（见 PyTorch 文档 [KLDivLoss](https://docs.pytorch.org/docs/stable/generated/torch.nn.KLDivLoss.html#kldivloss)）。
+模型在每个位置预测整个词表上的概率分布，希望正确单词的概率最大，其余尽量小。设词表大小为 $$\lvert\mathcal V\rvert$$，正确单词的 id 是 $$j$$，最直接的目标分布 $$y$$ 是一个 one-hot 向量：第 $$j$$ 个位置为 1，其余为 0。用模型的预测 $$\hat y$$ 和这个目标分布计算损失即可，例如用交叉熵（见[数学基础第 7.1 节](/deep-learning/math-foundation/#71-熵和交叉熵)）或 KL 散度（Kullback–Leibler divergence，见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）衡量两个分布之间的差异（见 PyTorch 文档 [KLDivLoss](https://docs.pytorch.org/docs/stable/generated/torch.nn.KLDivLoss.html#kldivloss)）。
 
 例如 $$\lvert\mathcal V\rvert=8$$、$$j=3$$ 时，$$y = [0,0,0,1,0,0,0,0]$$。
 

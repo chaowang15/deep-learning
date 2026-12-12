@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:50:00 -0800
-updated: 2026-12-09 10:40:00 -0800
+updated: 2026-12-12 12:30:00 -0800
 tags: [Math]
 keywords: >-
   probability, Bayes rule, conditional expectation, Monte Carlo, importance sampling, self-normalized importance sampling, Gaussian distribution, reparameterization, conditional Gaussian, Schur complement, change of variables, Jacobian, entropy, cross entropy, KL divergence, maximum likelihood, Jensen inequality, ELBO, score function, Langevin dynamics, Tweedie formula, ODE, Euler method, trace, SVD, low rank, PCA, principal component analysis.
@@ -34,15 +34,15 @@ description: "The math behind the generative-model posts: probability, expectati
 |---|---|---|---|
 | [1. 背景](#1-背景) | 生成模型需要哪几类数学 | 四类问题对应四组工具 | 全文 |
 | [3. 概率基础](#3-概率基础) | 概率密度、联合 / 边缘 / 条件分布、贝叶斯、似然、马尔可夫链 | 带 latent（隐变量）的模型，难点都来自边缘化积分 | [VAE 第 4.1 节的推导](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo)、[扩散原理第 4.3 节的后验](/deep-learning/diffusion-study/#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差) |
-| [4. 期望与方差](#4-期望方差与协方差) | 线性性、方差可加的条件、条件期望、蒙特卡洛、重要性采样 | MSE 的最优解是条件期望；换一个分布采样要乘权重 $$p/q$$ | 所有损失函数都是期望；[Flow Matching 第 4.2 节](/deep-learning/flow-matching/#42-边缘速度场条件速度的条件期望)；[GRPO 第 4.1 节的重要性比率](/deep-learning/grpo/#41-重要性比率和裁剪) |
+| [4. 期望与方差](#4-期望方差与协方差) | 线性性、方差可加的条件、条件期望、蒙特卡洛、重要性采样 | MSE（mean squared error）的最优解是条件期望；换一个分布采样要乘权重 $$p/q$$ | 所有损失函数都是期望；[Flow Matching 第 4.2 节](/deep-learning/flow-matching/#42-边缘速度场条件速度的条件期望)；[GRPO 第 4.1 节的重要性比率](/deep-learning/grpo/#41-重要性比率和裁剪) |
 | [5. 高斯分布](#5-高斯分布) | 重参数化、独立相加、配方、高维球壳、联合高斯的条件分布 | 线性变换、相加、相乘、取条件后仍是高斯 | [DDPM 第 5 节的前向加噪](/deep-learning/ddpm-from-scratch/#5-前向加噪forward-process)、[扩散原理第 4.3 节的后验](/deep-learning/diffusion-study/#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差)、[Flow Matching 第 7.1 节的闭式速度场](/deep-learning/flow-matching/#71-最小版本一维高斯) |
 | [6. 变量替换](#6-变量替换与-jacobian) | Jacobian 行列式 | 密度要除以体积放大的倍数 | Normalizing Flow、[Flow Matching 第 3.2 节的连续性方程](/deep-learning/flow-matching/#32-连续性方程) |
-| [7. 信息论](#7-信息论熵交叉熵与-kl-散度) | 熵、交叉熵、KL、前向与反向 KL、JS 散度 | KL 非负、不对称；前向覆盖，反向锁峰 | [VAE 第 4.2 节的 KL 项](/deep-learning/generative-models-1-vae/#42-vae-损失的计算)、[GAN 第 3.4 节的 JS 散度](/deep-learning/generative-models-2-gan/#34-全局最优生成器的目标是-js-散度)、[实时视频扩散的 DMD](/deep-learning/fast-video-diffusion/) |
-| [8. 最大似然](#8-最大似然估计) | MLE 的定义；经验分布和大数定律怎样把它连到前向 KL；MSE、交叉熵的来历 | 常用损失都是负对数似然 | 几乎所有训练目标 |
-| [9. Jensen 与 ELBO](#9-jensen-不等式与-elbo) | latent 变量模型的下界 | 对数似然 = ELBO + KL | [VAE 第 4.1 节](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo)、[扩散原理第 4.2 节](/deep-learning/diffusion-study/#42-证据下界-elbo) |
-| [10. Score 函数](#10-score-函数) | score、Langevin 采样、Tweedie 公式 | 预测噪声等价于估计 score | 扩散模型的 score 视角、DMD |
-| [11. ODE 数值解](#11-ode-与数值解法) | Euler、Heun、SDE | 1 阶和 2 阶方法的误差差别 | [DDIM 第 4.2 节](/deep-learning/ddim/#42-确定性-ddim-是一个-ode-的-euler-法)、[Flow Matching 第 7.3 节](/deep-learning/flow-matching/#73-采样eulerheun-和-cfg) 的采样器 |
-| [12. 线性代数](#12-线性代数) | 点积与余弦、迹、二次型期望、SVD 与低秩、主成分分析（PCA），最后是全文的代码检查 | 迹的循环置换；最优低秩近似；线性降维与最大方差 | [Transformer](/deep-learning/transformer-study/) 注意力、[CLIP 第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)、[LoRA 第 3.3 节](/deep-learning/lora/#33-低秩假设)、[AutoEncoder 与 PCA](/deep-learning/generative-models/#53-和-pca-的关系) |
+| [7. 信息论](#7-信息论熵交叉熵与-kl-散度) | 熵、交叉熵、KL（Kullback–Leibler）、前向与反向 KL、JS 散度（Jensen–Shannon divergence） | KL 非负、不对称；前向覆盖，反向锁峰 | [VAE 第 4.2 节的 KL 项](/deep-learning/generative-models-1-vae/#42-vae-损失的计算)、[GAN 第 3.4 节的 JS 散度](/deep-learning/generative-models-2-gan/#34-全局最优生成器的目标是-js-散度)、[实时视频扩散的 DMD](/deep-learning/fast-video-diffusion/) |
+| [8. 最大似然](#8-最大似然估计) | MLE（maximum likelihood estimation）的定义；经验分布和大数定律怎样把它连到前向 KL；MSE、交叉熵的来历 | 常用损失都是负对数似然 | 几乎所有训练目标 |
+| [9. Jensen 与 ELBO](#9-jensen-不等式与-elbo) | latent 变量模型的下界 | 对数似然 = ELBO（evidence lower bound） + KL | [VAE 第 4.1 节](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo)、[扩散原理第 4.2 节](/deep-learning/diffusion-study/#42-证据下界-elbo) |
+| [10. Score 函数](#10-score-函数) | score、Langevin 采样、Tweedie 公式 | 预测噪声等价于估计 score | 扩散模型的 score 视角、DMD（distribution matching distillation） |
+| [11. ODE 数值解](#11-ode-与数值解法) | Euler、Heun、SDE（stochastic differential equation） | 1 阶和 2 阶方法的误差差别 | [DDIM 第 4.2 节](/deep-learning/ddim/#42-确定性-ddim-是一个-ode-的-euler-法)、[Flow Matching 第 7.3 节](/deep-learning/flow-matching/#73-采样eulerheun-和-cfg) 的采样器 |
+| [12. 线性代数](#12-线性代数) | 点积与余弦、迹、二次型期望、SVD（singular value decomposition）与低秩、主成分分析（principal component analysis，PCA），最后是全文的代码检查 | 迹的循环置换；最优低秩近似；线性降维与最大方差 | [Transformer](/deep-learning/transformer-study/) 注意力、[CLIP 第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)、[LoRA 第 3.3 节](/deep-learning/lora/#33-低秩假设)、[AutoEncoder 与 PCA](/deep-learning/generative-models/#53-和-pca-的关系) |
 | [13](#13-总结)–[15](#15-要点回顾) | 总结、自检、要点回顾 | | |
 
 ### 前置知识
@@ -60,7 +60,7 @@ description: "The math behind the generative-model posts: probability, expectati
 1. **怎样描述分布、怎样由观测推断未知量**：概率、贝叶斯公式、期望、高斯分布和变量替换（第 3–6 节）。
 2. **怎样衡量两个分布差多少**：熵、KL 散度和 JS 散度（第 7 节）。
 3. **怎样把“差得少”变成可以优化的损失**：最大似然、Jensen 不等式和 ELBO（第 8、9 节）。
-4. **训练好之后怎样采样**：score 函数、Langevin 采样和 ODE 数值解法（第 10、11 节）。
+4. **训练好之后怎样采样**：score 函数、Langevin 采样和 ODE（ordinary differential equation）数值解法（第 10、11 节）。
 
 线性代数（第 12 节）贯穿其中，主要用在张量形状、迹和低秩分解上。
 
@@ -106,7 +106,7 @@ description: "The math behind the generative-model posts: probability, expectati
 | $$\epsilon$$ | 标准高斯噪声，$$\epsilon \sim \mathcal{N}(0, I)$$ | `torch.randn(...)` | 同 `x` |
 | $$\mathrm{KL}(p \Vert q)$$、$$\mathrm{JS}(p \Vert q)$$ | KL 散度、JS 散度 | `D.kl_divergence(p, q)` | 标量 |
 | $$s(x) = \nabla_x \log p(x)$$ | score 函数 | `score` | 同 `x` |
-| $$a_t, \sigma_t$$ | 加噪 $$x_t = a_t x_0 + \sigma_t\epsilon$$ 的信号系数和噪声标准差；DDPM 中 $$a_t = \sqrt{\bar\alpha_t}$$，$$\sigma_t = \sqrt{1 - \bar\alpha_t}$$ | `a`、`s` | 标量 |
+| $$a_t, \sigma_t$$ | 加噪 $$x_t = a_t x_0 + \sigma_t\epsilon$$ 的信号系数和噪声标准差；DDPM（denoising diffusion probabilistic model）中 $$a_t = \sqrt{\bar\alpha_t}$$，$$\sigma_t = \sqrt{1 - \bar\alpha_t}$$ | `a`、`s` | 标量 |
 | $$h$$ | ODE 数值解法的步长 | `h` | 标量 |
 | $$\operatorname{tr}(A)$$、$$\lvert A \rvert$$ | 矩阵的迹、行列式 | `torch.trace(A)`、`torch.linalg.det(A)` | 标量 |
 | $$s_i$$ | 矩阵的第 $$i$$ 个奇异值（只在第 12.4、12.5 节出现，和 score $$s(x)$$ 无关） | `S[i]` | 标量 |
@@ -121,13 +121,13 @@ description: "The math behind the generative-model posts: probability, expectati
 
 随机变量的取值是不确定的，需要一个函数描述它取各个值的可能性。离散变量和连续变量用的函数不同。
 
-**离散随机变量**用**概率质量函数**（PMF）描述，它直接给出取某个值的概率：
+**1. 离散随机变量**用**概率质量函数**（probability mass function，PMF）描述，它直接给出取某个值的概率：
 
 $$
 p(x) = P(X = x), \qquad \sum_x p(x) = 1.
 $$
 
-**连续随机变量**用**概率密度函数**（PDF）描述。密度本身不是概率，落在一个区间里的概率才是密度在这个区间上的积分：
+**2. 连续随机变量**用**概率密度函数**（probability density function，PDF）描述。密度本身不是概率，落在一个区间里的概率才是密度在这个区间上的积分：
 
 <span id="eq-1"></span>
 
@@ -140,7 +140,7 @@ $$
 - 连续变量取**某一个精确值**的概率是 0（区间长度为 0，积分为 0），但这一点的**密度** $$p(x)$$ 一般不是 0。
 - 密度可以大于 1。例如均值为 0、标准差为 0.1 的高斯分布 $$\mathcal{N}(0, 0.1^2)$$（定义见[第 5.1 节](#51-定义)）在 0 处的密度约为 3.99，只要整条曲线下的面积是 1 即可。
 
-**累积分布函数**（CDF）给出变量不超过某个值的概率。它是密度从负无穷开始的积分；反过来，对 CDF 求导就得到密度：
+**3. 累积分布函数**（cumulative distribution function，CDF）给出变量不超过某个值的概率。它是密度从负无穷开始的积分；反过来，对 CDF 求导就得到密度：
 
 $$
 F(x) = P(X \le x) = \int_{-\infty}^{x} p(u)\,du, \qquad F'(x) = p(x).
@@ -148,11 +148,11 @@ $$
 
 ### 3.2 联合、边缘和条件分布
 
-一个模型里通常不止一个随机变量，例如 VAE 里有图像 $$x$$ 和 latent $$z$$（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）。latent 也叫隐变量：模型假设存在、但数据里观测不到的变量，例如“这张图画的是哪个数字、笔画有多粗”。描述多个变量需要三种分布。
+一个模型里通常不止一个随机变量，例如 VAE（variational autoencoder）里有图像 $$x$$ 和 latent $$z$$（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）。latent 也叫隐变量：模型假设存在、但数据里观测不到的变量，例如“这张图画的是哪个数字、笔画有多粗”。描述多个变量需要三种分布。
 
 两个变量的**联合分布** $$p(x, z)$$ 描述它们同时取某些值的可能性。由它可以得到另外两种分布。
 
-**边缘分布**：只关心其中一个变量时，把另一个变量积掉（离散时求和）。这一步叫**边缘化**（marginalization）：
+**1. 边缘分布**：只关心其中一个变量时，把另一个变量积掉（离散时求和）。这一步叫**边缘化**（marginalization）：
 
 <span id="eq-2"></span>
 
@@ -160,7 +160,7 @@ $$
 p(x) = \int p(x, z)\,dz. \tag{2}
 $$
 
-**条件分布**：固定一个变量的取值后，另一个变量的分布：
+**2. 条件分布**：固定一个变量的取值后，另一个变量的分布：
 
 $$
 p(z \mid x) = \frac{p(x, z)}{p(x)}.
@@ -174,9 +174,9 @@ $$
 p(x, z) = p(x \mid z)\,p(z), \qquad p(x_1, \dots, x_n) = p(x_1)\prod_{i=2}^{n} p(x_i \mid x_1, \dots, x_{i-1}). \tag{3}
 $$
 
-链式法则是自回归模型（PixelRNN、GPT）的基础：一张图或一句话的概率，等于逐个元素在“已经生成的部分”条件下的概率连乘。
+链式法则是自回归模型（PixelRNN、GPT，即 generative pre-trained Transformer）的基础：一张图或一句话的概率，等于逐个元素在“已经生成的部分”条件下的概率连乘。
 
-**独立**指知道 $$x$$ 对 $$z$$ 没有任何信息。数学上表示为联合分布等于边缘分布之积，等价于条件分布等于边缘分布：
+**3. 独立**指知道 $$x$$ 对 $$z$$ 没有任何信息。数学上表示为联合分布等于边缘分布之积，等价于条件分布等于边缘分布：
 
 $$
 p(x, z) = p(x)\,p(z) \quad\Longleftrightarrow\quad p(z \mid x) = p(z).
@@ -213,7 +213,7 @@ $$
 - **证据** $$p(x)$$：观察到 $$x$$ 的总概率，由边缘化 $$p(x) = \int p(x \mid z)\,p(z)\,dz$$ 得到（[式 (2)](#eq-2)）。它不含 $$z$$，只起归一化作用，所以常写成 $$p(z \mid x) \propto p(x \mid z)\,p(z)$$；
 - **后验** $$p(z \mid x)$$：看到 $$x$$ 之后对 $$z$$ 的新认识。
 
-[第 4.3 节](#手算一遍从带噪的观测猜原值)有一个完整的手算例子：从一个带噪声的观测反推原值。
+[第 4.3 节](#431-手算一遍从带噪的观测猜原值)有一个完整的手算例子：从一个带噪声的观测反推原值。
 
 扩散模型里的后验 $$q(x_{t-1} \mid x_t, x_0)$$ 就是用这个带条件的版本（$$c = x_0$$）算出来的，见 [扩散原理第 4.3 节](/deep-learning/diffusion-study/#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差)。
 
@@ -254,7 +254,7 @@ $$
 \mathbb{E}[f(X)] = \int f(x)\,p(x)\,dx.
 $$
 
-**为什么可以直接用 $$X$$ 的分布：LOTUS。** 按期望的严格定义，令新随机变量 $$Y = f(X)$$，把 $$X$$ 和 $$Y$$ 的分布分别记作 $$p_X(x)$$ 与 $$p_Y(y)$$，本应先求出 $$Y$$ 自己的分布 $$p_Y(y)$$，再计算 $$\mathbb{E}[Y] = \int y\,p_Y(y)\,dy$$。可以直接改写为 $$\int f(x)\,p_X(x)\,dx$$，其实不是定义，而是一条定理——**无意识统计学家法则（LOTUS, Law of the Unconscious Statistician）**。它成立的原因分两种情况看非常直白：
+**1. 为什么可以直接用 $$X$$ 的分布：LOTUS（law of the unconscious statistician）。** 按期望的严格定义，令新随机变量 $$Y = f(X)$$，把 $$X$$ 和 $$Y$$ 的分布分别记作 $$p_X(x)$$ 与 $$p_Y(y)$$，本应先求出 $$Y$$ 自己的分布 $$p_Y(y)$$，再计算 $$\mathbb{E}[Y] = \int y\,p_Y(y)\,dy$$。可以直接改写为 $$\int f(x)\,p_X(x)\,dx$$，其实不是定义，而是一条定理——**无意识统计学家法则（LOTUS, Law of the Unconscious Statistician）**。它成立的原因分两种情况看非常直白：
 
 - **离散情况（乘法分配律）**：设 $$X \in \{-1, 0, 1\}$$，概率分别为 $$0.3, 0.2, 0.5$$，令 $$Y = f(X) = X^2$$。注意 $$Y$$ 和 $$X$$ 的分布并不相同（$$P(Y=1) = P(X=-1) + P(X=1) = 0.8$$），但把括号拆开两者严格相等：
 
@@ -277,7 +277,7 @@ $$
 
 在深度学习里，当 $$f$$ 是神经网络时，输出 $$Y = f(X)$$ 的解析分布 $$p_Y(y)$$ 根本无法写出；借助 LOTUS，只需从已知的简单输入分布 $$p_X(x)$$ 采样，用样本平均 $$\frac{1}{N}\sum f(x_i)$$ 即可无偏估计 $$\mathbb{E}[f(X)]$$。
 
-**多变量的联合期望。** 当表达式同时依赖一对随机变量 $$(X, Y)$$（服从[第 3.2 节](#32-联合边缘和条件分布)的联合分布 $$p(x, y)$$）时，在期望符号右下角标出两个变量，表示按联合分布做二重积分：
+**2. 多变量的联合期望。** 当表达式同时依赖一对随机变量 $$(X, Y)$$（服从[第 3.2 节](#32-联合边缘和条件分布)的联合分布 $$p(x, y)$$）时，在期望符号右下角标出两个变量，表示按联合分布做二重积分：
 
 $$
 \mathbb{E}_{X, Y}[h(X, Y)] = \iint h(x, y)\,p(x, y)\,dx\,dy.
@@ -294,7 +294,7 @@ $$
 \end{aligned}
 $$
 
-**期望是线性的**，对任意的 $$X, Y$$ 都成立，不需要独立：
+**3. 期望是线性的**，对任意的 $$X, Y$$ 都成立，不需要独立：
 
 <span id="eq-5"></span>
 
@@ -310,7 +310,7 @@ $$
 
 推导中常把与 $$x$$ 无关的项直接提到期望外面，依据就是这两条。
 
-**乘积的期望**只有在独立时才能拆开：
+**4. 乘积的期望**只有在独立时才能拆开：
 
 $$
 X, Y \text{ 独立} \quad\Longrightarrow\quad \mathbb{E}[XY] = \mathbb{E}[X]\,\mathbb{E}[Y].
@@ -379,7 +379,7 @@ $$
 \end{aligned}
 $$
 
-#### 代码验证：相关变量的方差与协方差
+#### 4.2.1 代码验证：相关变量的方差与协方差
 
 ```python
 import torch
@@ -495,7 +495,7 @@ $$
 
 这条性质解释了扩散模型为什么用 MSE 训练。网络 $$\epsilon_\theta(x_t, t)$$ 用 MSE 去拟合噪声 $$\epsilon$$，最优解就是 $$\mathbb{E}[\epsilon \mid x_t]$$，即“看到 $$x_t$$ 后对噪声的最佳猜测”。所以模型学到的是一个**平均值**，在不确定的地方会输出模糊的结果。[第 10.4 节](#104-tweedie-公式预测噪声等价于估计-score) 会把它和 score 联系起来。
 
-#### 手算一遍：从带噪的观测猜原值
+#### 4.3.1 手算一遍：从带噪的观测猜原值
 
 下面用一个手算的小例子把贝叶斯公式和条件期望串起来：$$x_0$$ 等概率取 $$-1$$ 或 $$1$$（先验 $$P(x_0 = 1) = P(x_0 = -1) = \tfrac12$$），能观测到的是加了噪声的 $$x_t = x_0 + 0.5\,\epsilon$$，$$\epsilon \sim \mathcal{N}(0, 1)$$。现在观测到 $$x_t = 0.5$$，在 MSE 意义下对 $$x_0$$ 的最优预测是多少？
 
@@ -578,7 +578,7 @@ $$
 
 **代码验证**
 
-**（1）验证条件期望确实使 MSE 最小**：在上面的 $$x_0 \in \{-1, 1\}$$、$$x_t = x_0 + 0.5\,\epsilon$$ 设定下，对比条件期望 $$\tanh(x_t / 0.25)$$ 与另一个直觉预测（把 $$x_t$$ 直接截断到 $$[-1, 1]$$）的均方误差：
+**(1) 验证条件期望确实使 MSE 最小。**在上面的 $$x_0 \in \{-1, 1\}$$、$$x_t = x_0 + 0.5\,\epsilon$$ 设定下，对比条件期望 $$\tanh(x_t / 0.25)$$ 与另一个直觉预测（把 $$x_t$$ 直接截断到 $$[-1, 1]$$）的均方误差：
 
 ```python
 N = 2_000_000
@@ -589,7 +589,7 @@ print(((x0 - torch.tanh(xt / 0.25)) ** 2).mean())   # 0.068：条件期望
 print(((x0 - xt.clamp(-1, 1)) ** 2).mean())         # 0.125：另一个看起来合理的预测
 ```
 
-**（2）用采样直接验证条件期望数值**：生成大量 $$(x_0, x_t)$$ 对，只保留 $$x_t$$ 落在 $$0.5$$ 附近的样本，它们的 $$x_0$$ 平均值就是条件期望 $$\mathbb{E}[x_0 \mid x_t = 0.5]$$：
+**(2) 用采样直接验证条件期望数值。**生成大量 $$(x_0, x_t)$$ 对，只保留 $$x_t$$ 落在 $$0.5$$ 附近的样本，它们的 $$x_0$$ 平均值就是条件期望 $$\mathbb{E}[x_0 \mid x_t = 0.5]$$：
 
 ```python
 import math
@@ -626,7 +626,7 @@ $$
 
 训练时每个 mini-batch 的平均损失，就是对“整个数据集上的期望损失”的蒙特卡洛估计；扩散模型每个样本只随机抽一个时间步 $$t$$ 和一份噪声 $$\epsilon$$，也是同样的道理。
 
-#### 代码验证：样本量增大时蒙特卡洛估计收敛
+#### 4.4.1 代码验证：样本量增大时蒙特卡洛估计收敛
 
 ```python
 for n in [100, 10_000, 1_000_000]:
@@ -635,7 +635,7 @@ for n in [100, 10_000, 1_000_000]:
 
 ### 4.5 重要性采样
 
-[式 (10)](#eq-10) 要求样本来自 $$p$$ 本身，实际中常常做不到或者不划算：$$p$$ 可能很难直接采样；手里的样本可能来自另一个分布，例如 PPO / GRPO 用旧策略生成的回答去更新新策略；$$f$$ 也可能只在 $$p$$ 很少到达的区域不为 0（例如估计尾部概率），直接从 $$p$$ 采样，绝大多数样本都浪费了。**重要性采样**（importance sampling）的做法是换一个容易采样的**提议分布**（proposal）$$q$$，从 $$q$$ 采样，再给每个样本乘一个权重，把分布不同带来的偏差修正回来。
+[式 (10)](#eq-10) 要求样本来自 $$p$$ 本身，实际中常常做不到或者不划算：$$p$$ 可能很难直接采样；手里的样本可能来自另一个分布，例如 PPO（proximal policy optimization） / GRPO（group relative policy optimization）用旧策略生成的回答去更新新策略；$$f$$ 也可能只在 $$p$$ 很少到达的区域不为 0（例如估计尾部概率），直接从 $$p$$ 采样，绝大多数样本都浪费了。**重要性采样**（importance sampling）的做法是换一个容易采样的**提议分布**（proposal）$$q$$，从 $$q$$ 采样，再给每个样本乘一个权重，把分布不同带来的偏差修正回来。
 
 只要在 $$p(x) f(x) \neq 0$$ 的地方都有 $$q(x) > 0$$，就可以在积分里同时乘、除 $$q(x)$$：
 
@@ -676,7 +676,7 @@ $$Z$$ 在分子分母中约掉了。代价是估计不再严格无偏（比值�
 - **KL 的估计**：GRPO 的 KL 估计量用到 $$\mathbb{E}_{y \sim \pi_\theta}[\pi_{\text{ref}}(y) / \pi_\theta(y)] = 1$$，正是“权重的期望为 1”，见 [GRPO 篇第 5.3 节](/deep-learning/grpo/#53-kl-的估计)。
 - **NeRF 的粗到细采样**：先用粗网络算出射线上各段的权重，再按这个权重做逆 CDF 采样，在表面附近多放点，思路正是“在 $$p\,\lvert f\rvert$$ 大的地方多采样”；不过 NeRF 没有给样本乘权重 $$w$$，而是把所有点当成一组不等长的分段重新做数值积分，见 [NeRF 篇第 6.2 节](/deep-learning/nerf/#62-粗到细逆-cdf-采样)和[第 6.3 节](/deep-learning/nerf/#63-和重要性采样的关系)。
 
-#### 代码验证：提议分布选得好坏对方差的影响
+#### 4.5.1 代码验证：提议分布选得好坏对方差的影响
 
 ```python
 import torch
@@ -825,7 +825,7 @@ $$
 
 它的意义在于：“从一个依赖参数的分布中采样”这一步本身不可导，改写后变成了“对一个固定的噪声做可导的变换”，梯度可以穿过 $$\mu$$ 和 $$\sigma$$ 传回网络。VAE 的编码器（[VAE 第 4.5 节](/deep-learning/generative-models-1-vae/#45-重参数化)）和扩散模型的加噪（`mu + sigma * torch.randn_like(x)`）都写成这个形式。
 
-#### 代码验证：用 Cholesky 分解对多维高斯重参数化采样
+#### 5.3.1 代码验证：用 Cholesky 分解对多维高斯重参数化采样
 
 ```python
 Sigma = torch.tensor([[2.0, 0.6], [0.6, 1.0]]); mu = torch.tensor([1.0, -2.0])
@@ -910,7 +910,7 @@ $$
 
   自然更信任更准的那一方。若温度计噪声极大（$$v_1 \to \infty$$，精度趋于 0），后验就退回先验 $$20^\circ\text{C}$$。
 
-#### 代码验证：配方闭式解与网格数值积分对比
+#### 5.5.1 代码验证：配方闭式解与网格数值积分对比
 
 ```python
 m0, v0, y, v1 = 0.0, 1.0, 2.0, 0.5
@@ -953,7 +953,7 @@ $$
 
 [第 5.5 节](#55-两个高斯相乘配方)从“先验 × 似然”出发求后验。另一种常见的情形是：两个量 $$x$$ 和 $$y$$ 一起服从一个高斯分布，观测到 $$y$$ 之后问 $$x$$ 的分布。数据是高斯时，扩散模型相邻两步的 $$x_{t-1}$$ 和 $$x_t$$、Flow Matching 里的 $$x_0$$ 和 $$x_t$$ 都是这种关系。结论是：$$x$$ 的条件分布仍是高斯，均值是 $$y$$ 的线性函数，方差与观测到的 $$y$$ 无关。
 
-**联合高斯。** 把 $$x \in \mathbb{R}^{d_x}$$ 和 $$y \in \mathbb{R}^{d_y}$$ 拼成一个向量，如果它服从[式 (12)](#eq-12) 的多维高斯，就说 $$x$$ 和 $$y$$ **联合高斯**（jointly Gaussian）：
+**1. 联合高斯。** 把 $$x \in \mathbb{R}^{d_x}$$ 和 $$y \in \mathbb{R}^{d_y}$$ 拼成一个向量，如果它服从[式 (12)](#eq-12) 的多维高斯，就说 $$x$$ 和 $$y$$ **联合高斯**（jointly Gaussian）：
 
 $$
 \begin{pmatrix} x \\ y \end{pmatrix} \sim \mathcal{N}\left(\begin{pmatrix} \mu_x \\ \mu_y \end{pmatrix},\ \begin{pmatrix} \Sigma_{xx} & \Sigma_{xy} \\ \Sigma_{yx} & \Sigma_{yy} \end{pmatrix}\right),
@@ -961,9 +961,9 @@ $$
 
 其中 $$\mu_x, \mu_y$$ 是两者的均值；$$\Sigma_{xx} = \operatorname{Cov}(x)$$、$$\Sigma_{yy} = \operatorname{Cov}(y)$$ 是各自的协方差矩阵；$$\Sigma_{xy} = \operatorname{Cov}(x, y)$$ 是 $$d_x \times d_y$$ 的交叉协方差，$$\Sigma_{yx} = \Sigma_{xy}^\top$$。最常见的来源是 $$x$$ 和 $$y$$ 都是同一组独立高斯变量的线性组合，例如 $$x_0$$ 和 $$\epsilon$$ 都是高斯时的 $$x_0$$ 与 $$x_t = a_t x_0 + \sigma_t\epsilon$$。只知道 $$x$$、$$y$$ 各自是高斯还不够。
 
-**联合高斯时，不相关等价于独立。** 一般的分布中，协方差为 0 推不出独立。但如果 $$(r, y)$$ 联合高斯且 $$\operatorname{Cov}(r, y) = 0$$，协方差矩阵就是分块对角的，代入[式 (12)](#eq-12) 后行列式和指数里的二次型都拆成只含 $$r$$ 和只含 $$y$$ 的两部分，密度分解为 $$p(r)\,p(y)$$，所以两者独立。下面的推导只用到这一条。
+**2. 联合高斯时，不相关等价于独立。** 一般的分布中，协方差为 0 推不出独立。但如果 $$(r, y)$$ 联合高斯且 $$\operatorname{Cov}(r, y) = 0$$，协方差矩阵就是分块对角的，代入[式 (12)](#eq-12) 后行列式和指数里的二次型都拆成只含 $$r$$ 和只含 $$y$$ 的两部分，密度分解为 $$p(r)\,p(y)$$，所以两者独立。下面的推导只用到这一条。
 
-**一维情形。** 先看 $$x, y$$ 都是标量，方差为 $$\sigma_x^2, \sigma_y^2$$，协方差为 $$\sigma_{xy}$$。思路是从 $$x$$ 中减去“能由 $$y$$ 线性解释的部分”，剩下一个与 $$y$$ 独立的余量：
+**3. 一维情形。** 先看 $$x, y$$ 都是标量，方差为 $$\sigma_x^2, \sigma_y^2$$，协方差为 $$\sigma_{xy}$$。思路是从 $$x$$ 中减去“能由 $$y$$ 线性解释的部分”，剩下一个与 $$y$$ 独立的余量：
 
 $$
 r = x - a\,y, \qquad a = \frac{\sigma_{xy}}{\sigma_y^2}.
@@ -985,7 +985,7 @@ $$
 
 其中 $$\rho = \sigma_{xy} / (\sigma_x \sigma_y)$$ 是相关系数。
 
-**多维情形。** 把 $$a$$ 换成矩阵 $$A = \Sigma_{xy}\Sigma_{yy}^{-1}$$（$$d_x \times d_y$$），令 $$r = x - A y$$。同样有 $$\operatorname{Cov}(r, y) = \Sigma_{xy} - A\,\Sigma_{yy} = 0$$，所以 $$r$$ 与 $$y$$ 独立。把 $$r$$ 写成 $$\begin{pmatrix} I & -A \end{pmatrix}\begin{pmatrix} x \\ y \end{pmatrix}$$，由[式 (8)](#eq-8)：
+**4. 多维情形。** 把 $$a$$ 换成矩阵 $$A = \Sigma_{xy}\Sigma_{yy}^{-1}$$（$$d_x \times d_y$$），令 $$r = x - A y$$。同样有 $$\operatorname{Cov}(r, y) = \Sigma_{xy} - A\,\Sigma_{yy} = 0$$，所以 $$r$$ 与 $$y$$ 独立。把 $$r$$ 写成 $$\begin{pmatrix} I & -A \end{pmatrix}\begin{pmatrix} x \\ y \end{pmatrix}$$，由[式 (8)](#eq-8)：
 
 $$
 \operatorname{Cov}(r) = \Sigma_{xx} - A\,\Sigma_{yx} - \Sigma_{xy}A^\top + A\,\Sigma_{yy}A^\top = \Sigma_{xx} - \Sigma_{xy}\Sigma_{yy}^{-1}\Sigma_{yx},
@@ -1006,7 +1006,7 @@ $$
 - **观测只会减少不确定性。** 减去的 $$M = \Sigma_{xy}\Sigma_{yy}^{-1}\Sigma_{yx}$$ 是半正定矩阵，即对任意向量 $$v$$ 都有 $$v^\top M v \ge 0$$：记 $$w = \Sigma_{yx}v$$，则 $$v^\top M v = w^\top \Sigma_{yy}^{-1} w \ge 0$$，因为正定矩阵的逆也正定。所以条件方差不超过边缘方差 $$\Sigma_{xx}$$。一维时条件方差是 $$(1 - \rho^2)\sigma_x^2$$，$$\lvert\rho\rvert$$ 越接近 1 剩下的越少；$$\Sigma_{xy} = 0$$ 时观测 $$y$$ 什么也不改变。
 - **配方是它的特例。** [第 5.5 节](#55-两个高斯相乘配方)的设定可以写成 $$x \sim \mathcal{N}(m_0, v_0)$$、$$y = x + n$$，噪声 $$n \sim \mathcal{N}(0, v_1)$$ 与 $$x$$ 独立，于是 $$\sigma_{xy} = v_0$$、$$\sigma_y^2 = v_0 + v_1$$。代入一维公式，条件均值为 $$m_0 + \frac{v_0}{v_0 + v_1}(y - m_0)$$，条件方差为 $$v_0 - \frac{v_0^2}{v_0 + v_1} = \frac{v_0 v_1}{v_0 + v_1}$$，和[式 (16)](#eq-16) 相同。
 
-**例一：数据是标准高斯时，扩散模型的反向一步。** 设 $$x_0 \sim \mathcal{N}(0, I)$$。前向每一步都保持方差（$$\alpha_t + \beta_t = 1$$），所以每个 $$x_{t-1}$$ 都服从 $$\mathcal{N}(0, I)$$；又 $$x_t = \sqrt{\alpha_t}\,x_{t-1} + \sqrt{\beta_t}\,\epsilon_t$$，其中 $$\epsilon_t \sim \mathcal{N}(0, I)$$ 与 $$x_{t-1}$$ 独立，所以 $$(x_{t-1}, x_t)$$ 联合高斯，且
+**5. 例子：数据是标准高斯时，扩散模型的反向一步。** 设 $$x_0 \sim \mathcal{N}(0, I)$$。前向每一步都保持方差（$$\alpha_t + \beta_t = 1$$），所以每个 $$x_{t-1}$$ 都服从 $$\mathcal{N}(0, I)$$；又 $$x_t = \sqrt{\alpha_t}\,x_{t-1} + \sqrt{\beta_t}\,\epsilon_t$$，其中 $$\epsilon_t \sim \mathcal{N}(0, I)$$ 与 $$x_{t-1}$$ 独立，所以 $$(x_{t-1}, x_t)$$ 联合高斯，且
 
 $$
 \Sigma_{xx} = \Sigma_{yy} = I, \qquad \Sigma_{xy} = \operatorname{Cov}\big(x_{t-1},\ \sqrt{\alpha_t}\,x_{t-1} + \sqrt{\beta_t}\,\epsilon_t\big) = \sqrt{\alpha_t}\,I.
@@ -1020,7 +1020,7 @@ $$
 
 这种情况下真实的反向方差恰好是 $$\beta_t$$，即 DDPM 两种方差取法中较大的一个，见[扩散原理第 4.4 节](/deep-learning/diffusion-study/#44-从-kl-到预测噪声)末尾的补充说明。
 
-**例二：Flow Matching 一维高斯例子的条件期望。** 设 $$x_0 \sim \mathcal{N}(\mu, \sigma^2)$$、$$\epsilon \sim \mathcal{N}(0, 1)$$ 独立，$$x_t = (1 - t)\,x_0 + t\,\epsilon$$。$$x_0$$、$$\epsilon - x_0$$、$$x_t$$ 都是 $$(x_0, \epsilon)$$ 的线性组合，任意两个都联合高斯。由[第 4.2 节](#42-方差和协方差)的运算规则，需要的矩是
+**6. 例子：Flow Matching 一维高斯的条件期望。** 设 $$x_0 \sim \mathcal{N}(\mu, \sigma^2)$$、$$\epsilon \sim \mathcal{N}(0, 1)$$ 独立，$$x_t = (1 - t)\,x_0 + t\,\epsilon$$。$$x_0$$、$$\epsilon - x_0$$、$$x_t$$ 都是 $$(x_0, \epsilon)$$ 的线性组合，任意两个都联合高斯。由[第 4.2 节](#42-方差和协方差)的运算规则，需要的矩是
 
 $$
 \begin{aligned}
@@ -1033,15 +1033,15 @@ $$
 
 $$
 \begin{aligned}
-\mathbb{E}[x_0 \mid x_t = x] &= \mu + \frac{(1 - t)\sigma^2}{V_t}\big(x - (1 - t)\mu\big), \qquad
-\operatorname{Var}(x_0 \mid x_t = x) = \sigma^2 - \frac{(1 - t)^2\sigma^4}{V_t} = \frac{t^2\sigma^2}{V_t}, \\
+\mathbb{E}[x_0 \mid x_t = x] &= \mu + \frac{(1 - t)\sigma^2}{V_t}\big(x - (1 - t)\mu\big), \\
+\operatorname{Var}(x_0 \mid x_t = x) &= \sigma^2 - \frac{(1 - t)^2\sigma^4}{V_t} = \frac{t^2\sigma^2}{V_t}, \\
 \mathbb{E}[\epsilon - x_0 \mid x_t = x] &= -\mu + \frac{t - (1 - t)\sigma^2}{V_t}\big(x - (1 - t)\mu\big).
 \end{aligned}
 $$
 
 第二行就是这个例子的边缘速度场 $$u_t(x)$$（[Flow Matching 第 4.2 节](/deep-learning/flow-matching/#42-边缘速度场条件速度的条件期望)的式 (4)），[Flow Matching 第 7.1 节](/deep-learning/flow-matching/#71-最小版本一维高斯)的最小例子直接用它把噪声搬运成数据，不训练网络。第一行是这个设定下的后验均值，也可以由 Tweedie 公式得到：$$p_t = \mathcal{N}\big((1 - t)\mu, V_t\big)$$ 的 score 是 $$-\big(x - (1 - t)\mu\big)/V_t$$，代入[式 (32)](#eq-32)（$$a_t = 1 - t$$，$$\sigma_t = t$$），化简后与上式相同。
 
-#### 代码验证：条件均值、条件方差与回归和分箱统计对比
+#### 5.7.1 代码验证：条件均值、条件方差与回归和分箱统计对比
 
 ```python
 import torch
@@ -1080,7 +1080,7 @@ for x in [0.0, 1.5]:
 
 对一个随机变量做变换后，新变量的分布是什么？例如 Normalizing Flow 用一个可逆网络把高斯噪声变成图像，就需要知道变换后图像的概率密度。本节给出这个问题的通用公式。
 
-**先看一维。** 设 $$x = f(z)$$，$$f$$ 单调递增且可导。$$x \le a$$ 当且仅当 $$z \le f^{-1}(a)$$，所以两者的累积分布函数（[第 3.1 节](#31-概率质量概率密度和累积分布)）相等：$$F_x(a) = F_z\big(f^{-1}(a)\big)$$。两边对 $$a$$ 求导，由链式法则和反函数求导：
+**1. 一维。** 设 $$x = f(z)$$，$$f$$ 单调递增且可导。$$x \le a$$ 当且仅当 $$z \le f^{-1}(a)$$，所以两者的累积分布函数（[第 3.1 节](#31-概率质量概率密度和累积分布)）相等：$$F_x(a) = F_z\big(f^{-1}(a)\big)$$。两边对 $$a$$ 求导，由链式法则和反函数求导：
 
 $$
 p_x(x) = p_z\big(f^{-1}(x)\big)\,\frac{d f^{-1}(x)}{dx} = \frac{p_z(z)}{f'(z)}, \qquad z = f^{-1}(x).
@@ -1088,7 +1088,7 @@ $$
 
 $$f$$ 单调递减时导数为负，不等号方向也反过来，结果多一个负号。两种情况合起来，就是除以 $$\lvert f'(z)\rvert$$。
 
-**多维。** 一维的导数换成 **Jacobian 矩阵** $$J = \partial f(z) / \partial z$$：第 $$i$$ 行第 $$j$$ 列是 $$\partial f_i / \partial z_j$$。它给出 $$f$$ 在 $$z$$ 附近的线性近似 $$f(z + \delta) \approx f(z) + J\delta$$。一个线性变换把体积放大的倍数是它的行列式的绝对值 $$\lvert\det J\rvert$$，例如二维时，单位正方形经过 $$J$$ 变成一个平行四边形，面积是 $$\lvert\det J\rvert$$。设 $$z$$ 的密度为 $$p_z$$，$$x = f(z)$$，$$f$$ 可逆且可导，则 $$x$$ 的密度是
+**2. 多维。** 一维的导数换成 **Jacobian 矩阵** $$J = \partial f(z) / \partial z$$：第 $$i$$ 行第 $$j$$ 列是 $$\partial f_i / \partial z_j$$。它给出 $$f$$ 在 $$z$$ 附近的线性近似 $$f(z + \delta) \approx f(z) + J\delta$$。一个线性变换把体积放大的倍数是它的行列式的绝对值 $$\lvert\det J\rvert$$，例如二维时，单位正方形经过 $$J$$ 变成一个平行四边形，面积是 $$\lvert\det J\rvert$$。设 $$z$$ 的密度为 $$p_z$$，$$x = f(z)$$，$$f$$ 可逆且可导，则 $$x$$ 的密度是
 
 <span id="eq-17"></span>
 
@@ -1098,7 +1098,7 @@ $$
 
 直观理解是概率质量守恒：$$f$$ 把 $$z$$ 附近的一小块体积放大了 $$\lvert\det J\rvert$$ 倍，同样多的概率摊在更大的体积上，密度就要除以这个倍数。一维时 $$\det J$$ 就是导数 $$f'(z)$$。
 
-**例 1（线性变换）**：$$z \sim \mathcal{N}(0, I)$$，$$x = Az$$。由 [式 (17)](#eq-17)：
+**3. 例子：线性变换。** $$z \sim \mathcal{N}(0, I)$$，$$x = Az$$。由 [式 (17)](#eq-17)：
 
 $$
 p_x(x) = \frac{p_z(A^{-1}x)}{\lvert\det A\rvert},
@@ -1106,7 +1106,7 @@ $$
 
 代入标准高斯的密度：指数部分是 $$-\frac12 (A^{-1}x)^\top(A^{-1}x) = -\frac12 x^\top (AA^\top)^{-1} x$$，分母是 $$(2\pi)^{d/2}\lvert\det A\rvert = (2\pi)^{d/2}\lvert AA^\top\rvert^{1/2}$$。对照[式 (12)](#eq-12)，结果正是 $$\mathcal{N}(0, AA^\top)$$。这也验证了[第 5.2 节](#52-标准高斯的均值和方差)的结论：$$x = \mu + L\epsilon$$ 的密度是 $$\mathcal{N}(\mu, \Sigma)$$，[式 (12)](#eq-12) 中的归一化因子 $$\lvert\Sigma\rvert^{1/2} = \lvert\det L\rvert$$ 正是 Jacobian 带来的。
 
-**例 2（非线性变换）**：$$z \sim \mathcal{N}(0, 1)$$，$$x = e^z$$。此时 $$f'(z) = e^z = x$$，所以
+**4. 例子：非线性变换。** $$z \sim \mathcal{N}(0, 1)$$，$$x = e^z$$。此时 $$f'(z) = e^z = x$$，所以
 
 $$
 p_x(x) = \frac{\varphi(\log x)}{x},
@@ -1114,7 +1114,7 @@ $$
 
 即对数正态分布。
 
-#### 代码验证：变量替换公式与 PyTorch 对数正态密度对比
+### 6.1 代码验证：变量替换公式与 PyTorch 对数正态密度对比
 
 ```python
 x = torch.tensor(1.7)
@@ -1128,7 +1128,7 @@ print(p_formula, p_true)                           # 都是 0.2039
 
 ## 7. 信息论：熵、交叉熵与 KL 散度
 
-训练生成模型，本质上是让模型分布 $$q$$ 接近数据分布 $$p$$，这需要一个衡量“两个分布差多少”的量，信息论提供了这类工具。本节从熵讲起（7.1），再集中讲最常用的 KL 散度（7.2：定义与性质、前向与反向 KL 的差异、两个高斯之间的闭式解），最后介绍对称有界的 JS 散度（7.3），原始 GAN 的训练目标就与它有关（见[GAN 篇第 3 节](/deep-learning/generative-models-2-gan/#3-gan-原理和推导)）。
+训练生成模型，本质上是让模型分布 $$q$$ 接近数据分布 $$p$$，这需要一个衡量“两个分布差多少”的量，信息论提供了这类工具。本节从熵讲起（7.1），再集中讲最常用的 KL 散度（7.2：定义与性质、前向与反向 KL 的差异、两个高斯之间的闭式解），最后介绍对称有界的 JS 散度（7.3），原始 GAN（generative adversarial network）的训练目标就与它有关（见[GAN 篇第 3 节](/deep-learning/generative-models-2-gan/#3-gan-原理和推导)）。
 
 ### 7.1 熵和交叉熵
 
@@ -1239,7 +1239,7 @@ print(KL, (q * (q / p).log()).sum())               # 0.0499 vs 0.0541：KL(p‖q
 
 VAE 的正则项、扩散模型 ELBO 中的每一项，都是两个高斯之间的 KL。它有闭式解，下面分一维和多维推导。
 
-**一维情形**，$$p = \mathcal{N}(\mu_1, \sigma_1^2)$$，$$q = \mathcal{N}(\mu_2, \sigma_2^2)$$ [[8]](#ref-8)。把 [式 (11)](#eq-11) 代入对数比：
+**1. 一维情形**，$$p = \mathcal{N}(\mu_1, \sigma_1^2)$$，$$q = \mathcal{N}(\mu_2, \sigma_2^2)$$ [[8]](#ref-8)。把 [式 (11)](#eq-11) 代入对数比：
 
 $$
 \log\frac{p(x)}{q(x)} = \log\frac{\sigma_2}{\sigma_1} - \frac{(x - \mu_1)^2}{2\sigma_1^2} + \frac{(x - \mu_2)^2}{2\sigma_2^2}.
@@ -1264,7 +1264,7 @@ $$
 \mathrm{KL}(p \,\Vert\, q) = \log\frac{\sigma_2}{\sigma_1} + \frac{\sigma_1^2 + (\mu_1 - \mu_2)^2}{2\sigma_2^2} - \frac12. \tag{21}
 $$
 
-**多维情形**，$$p = \mathcal{N}(\mu_1, \Sigma_1)$$，$$q = \mathcal{N}(\mu_2, \Sigma_2)$$。把 [式 (12)](#eq-12) 代入对数比：
+**2. 多维情形**，$$p = \mathcal{N}(\mu_1, \Sigma_1)$$，$$q = \mathcal{N}(\mu_2, \Sigma_2)$$。把 [式 (12)](#eq-12) 代入对数比：
 
 $$
 \begin{aligned}
@@ -1295,7 +1295,7 @@ $$
 
 $$d = 1$$ 时它退化为 [式 (21)](#eq-21)。
 
-**VAE 用到的特例**：$$q = \mathcal{N}(0, I)$$，$$p = \mathcal{N}(\mu, \operatorname{diag}(\sigma^2))$$。此时 $$\mu_2 = 0, \Sigma_2 = I$$，而对角阵 $$\Sigma_1 = \operatorname{diag}(\sigma_1^2, \dots, \sigma_d^2)$$ 满足 $$\log\lvert\Sigma_1\rvert = \sum_j \log\sigma_j^2$$、$$\operatorname{tr}(\Sigma_1) = \sum_j \sigma_j^2$$、$$\mu^\top\mu = \sum_j \mu_j^2$$，代入[式 (22)](#eq-22) 即化简为各维度之和：
+**3. VAE 用到的特例**：$$q = \mathcal{N}(0, I)$$，$$p = \mathcal{N}(\mu, \operatorname{diag}(\sigma^2))$$。此时 $$\mu_2 = 0, \Sigma_2 = I$$，而对角阵 $$\Sigma_1 = \operatorname{diag}(\sigma_1^2, \dots, \sigma_d^2)$$ 满足 $$\log\lvert\Sigma_1\rvert = \sum_j \log\sigma_j^2$$、$$\operatorname{tr}(\Sigma_1) = \sum_j \sigma_j^2$$、$$\mu^\top\mu = \sum_j \mu_j^2$$，代入[式 (22)](#eq-22) 即化简为各维度之和：
 
 <span id="eq-23"></span>
 
@@ -1303,7 +1303,7 @@ $$
 \mathrm{KL} = \frac12\sum_{j=1}^{d}\big(\mu_j^2 + \sigma_j^2 - 1 - \log\sigma_j^2\big). \tag{23}
 $$
 
-**代码验证：高斯 KL 闭式解与 PyTorch 内置计算对比**
+**4. 代码验证：高斯 KL 闭式解与 PyTorch 内置计算对比**
 
 ```python
 D = torch.distributions
@@ -1334,7 +1334,7 @@ $$
 
 **两个界的来历。** JS 是两个 KL 的平均，所以非负，$$p = q$$ 时为 0。上界来自 $$m = \frac12(p + q) \ge \frac12 p$$：于是 $$\log\frac{p}{m} \le \log 2$$，$$\mathrm{KL}(p \,\Vert\, m) = \mathbb{E}_p\big[\log\frac{p}{m}\big] \le \log 2$$，同理 $$\mathrm{KL}(q \,\Vert\, m) \le \log 2$$。所以 JS 永远不会是无穷大。当 $$p$$ 和 $$q$$ 完全不重叠时（$$p > 0$$ 的地方 $$q = 0$$，反之亦然），$$p$$ 所在之处 $$m = p/2$$，两个 KL 都恰好等于 $$\log 2$$。
 
-原始 GAN 在判别器最优时，生成器优化的正是 JS 散度。当 $$p$$ 和 $$q$$ 几乎不重叠时，JS 恒为 $$\log 2$$，不随生成分布的移动而变化，生成器得不到梯度（见[GAN 第 3.8 节](/deep-learning/generative-models-2-gan/#38-训练中的难点)）。这是 WGAN 改用 Wasserstein 距离的原因，见 [GAN 第 3.4 节](/deep-learning/generative-models-2-gan/#34-全局最优生成器的目标是-js-散度) 和 [第 5.2 节](/deep-learning/generative-models-2-gan/#52-wgan-和-wgan-gp)。
+原始 GAN 在判别器最优时，生成器优化的正是 JS 散度。当 $$p$$ 和 $$q$$ 几乎不重叠时，JS 恒为 $$\log 2$$，不随生成分布的移动而变化，生成器得不到梯度（见[GAN 第 3.8 节](/deep-learning/generative-models-2-gan/#38-训练中的难点)）。这是 WGAN（Wasserstein GAN）改用 Wasserstein 距离的原因，见 [GAN 第 3.4 节](/deep-learning/generative-models-2-gan/#34-全局最优生成器的目标是-js-散度) 和 [第 5.2 节](/deep-learning/generative-models-2-gan/#52-wgan-和-wgan-gp)。
 
 ## 8. 最大似然估计
 
@@ -1454,7 +1454,7 @@ $$
 
 这也解释了为什么即使不知道 $$p_{\text{data}}(x)$$ 的解析表达式，只凭训练集采样就能最小化它到 $$p_\theta$$ 的前向 KL 散度：未知项被隔离成了常数。
 
-#### 代码验证：平均对数似然等于经验分布下的负交叉熵
+#### 8.2.1 代码验证：平均对数似然等于经验分布下的负交叉熵
 
 ```python
 torch.manual_seed(0)
@@ -1476,7 +1476,7 @@ print((p_data * q.log()).sum())                             # 极限 Σ p_data l
 | 假设模型输出的分布 | 负对数似然（去掉常数） | 对应的损失 |
 |---|---|---|
 | 高斯 $$\mathcal{N}(\hat y, \sigma^2 I)$$，$$\sigma$$ 固定 | $$\frac{1}{2\sigma^2}\lVert y - \hat y\rVert^2$$ | MSE |
-| 伯努利，$$P(y = 1) = \hat p$$ | $$-\big[y\log\hat p + (1 - y)\log(1 - \hat p)\big]$$ | BCE |
+| 伯努利，$$P(y = 1) = \hat p$$ | $$-\big[y\log\hat p + (1 - y)\log(1 - \hat p)\big]$$ | BCE（binary cross-entropy） |
 | 类别分布，$$P(y = k) = \operatorname{softmax}(\text{logits})_k$$ | $$-\log\hat p_y$$ | 交叉熵 |
 
 例如一维高斯 $$\mathcal{N}(\mu, \sigma^2)$$，由[式 (11)](#eq-11)，平均对数似然是
@@ -1487,7 +1487,7 @@ $$
 
 对 $$\mu$$ 求导并令其为 0，得到 $$\hat\mu = \frac1n\sum_i x_i$$，即样本均值。把 $$\hat\mu$$ 代回，记 $$v = \sigma^2$$、$$S = \frac1n\sum_i (x_i - \hat\mu)^2$$，目标变成 $$-\frac{S}{2v} - \frac12\log(2\pi v)$$；对 $$v$$ 求导得 $$\frac{S}{2v^2} - \frac{1}{2v} = 0$$，所以 $$\hat\sigma^2 = S$$。注意分母是 $$n$$ 而不是 $$n - 1$$：MLE 的方差估计平均略偏小（$$\mathbb{E}[\hat\sigma^2] = \frac{n-1}{n}\sigma^2$$），样本多时差别可以忽略。VAE 解码器用 MSE 还是 BCE 作为重建损失，取决于假设像素服从高斯还是伯努利分布（[VAE 第 4.3 节](/deep-learning/generative-models-1-vae/#43-vae-损失的最终形式)）。
 
-#### 代码验证：手写伯努利负对数似然与 PyTorch BCE 等价
+#### 8.3.1 代码验证：手写伯努利负对数似然与 PyTorch BCE 等价
 
 ```python
 logits, y = torch.randn(10), torch.randint(0, 2, (10,)).float()
@@ -1577,7 +1577,7 @@ $$
 
 扩散模型把 $$z$$ 换成 $$x_{1:T}$$、把 $$q$$ 换成固定的加噪过程，推导完全一样，见 [扩散原理第 4.2 节](/deep-learning/diffusion-study/#42-证据下界-elbo)。
 
-#### 代码验证：验证 ELBO 与精确对数似然的差值
+#### 9.2.1 代码验证：验证 ELBO 与精确对数似然的差值
 
 下面在一个能算出精确答案的小例子上验证 [式 (28)](#eq-28)。设
 
@@ -1638,7 +1638,7 @@ $$
 
 它从 $$x$$ 指回均值，离得越远越大。
 
-#### 代码验证：自动求导验证高斯的线性 score
+#### 10.1.1 代码验证：自动求导验证高斯的线性 score
 
 ```python
 x = torch.tensor(0.4, requires_grad=True)
@@ -1671,7 +1671,7 @@ $$\eta$$ 越小越接近 1，有限步长只带来 $$O(\eta)$$ 的偏差。两�
 <figcaption>两个等权高斯混合的 score 场（灰色箭头，已归一化长度）和 Langevin 采样 1000 步后的 2000 个点（橙色）。落在右侧峰的比例为 0.498，右峰样本均值 (1.99, 1.00)，与真实值 0.5 和 (2, 1) 吻合。</figcaption>
 </figure>
 
-#### 代码验证：二维混合高斯上的 Langevin 采样
+#### 10.2.1 代码验证：二维混合高斯上的 Langevin 采样
 
 ```python
 means = torch.tensor([[-2.0, 0.0], [2.0, 1.0]])
@@ -1761,7 +1761,7 @@ $$
 
 **DDPM 学到的噪声预测网络，乘以 $$-1/\sigma_t$$ 就是 score 网络。** 这是把 DDPM、score-based 模型和 SDE 统一起来的关键一步。[实时视频扩散](/deep-learning/fast-video-diffusion/) 中 DMD 的“两个 score 之差”，就是两个扩散模型的噪声预测之差乘上这个系数。
 
-#### 代码验证：用 Tweedie 公式由 score 反推后验均值
+#### 10.4.1 代码验证：用 Tweedie 公式由 score 反推后验均值
 
 ```python
 # x0 等概率取 ±1，xt = a·x0 + s·ε。真实后验均值 E[x0|xt] = tanh(a·xt / s²)
@@ -1778,7 +1778,7 @@ print(torch.tanh(a * xt / s**2))                 # 精确值，两者相同
 
 ## 11. ODE 与数值解法
 
-DDIM 和 Flow Matching 都把“从噪声生成图像”描述成一个随时间连续变化的过程，即一个常微分方程（ODE），采样就是数值求解这个 ODE。本节介绍 ODE 的基本概念（11.1）、两种最常用的解法以及它们的精度差别（11.2），最后简单介绍带随机项的 SDE（11.3）。
+DDIM（denoising diffusion implicit model）和 Flow Matching 都把“从噪声生成图像”描述成一个随时间连续变化的过程，即一个常微分方程（ODE），采样就是数值求解这个 ODE。本节介绍 ODE 的基本概念（11.1）、两种最常用的解法以及它们的精度差别（11.2），最后简单介绍带随机项的 SDE（11.3）。
 
 ### 11.1 ODE
 
@@ -1796,7 +1796,7 @@ $$f$$ 称为**速度场**：在时刻 $$t$$、位置 $$x$$ 处，$$x$$ 往哪个
 
 大多数 ODE 没有解析解，只能离散成小步去走。记步长为 $$h$$。
 
-**Euler 法**（1 阶）用当前点的速度走一整步：
+**1. Euler 法**（1 阶）用当前点的速度走一整步：
 
 <span id="eq-36"></span>
 
@@ -1804,7 +1804,7 @@ $$
 x_{n+1} = x_n + h\,f(x_n, t_n). \tag{36}
 $$
 
-**Heun 法**（2 阶）先用 Euler 试走一步，再取起点和试走终点两处速度的平均：
+**2. Heun 法**（2 阶）先用 Euler 试走一步，再取起点和试走终点两处速度的平均：
 
 <span id="eq-37"></span>
 
@@ -1812,9 +1812,9 @@ $$
 \tilde x = x_n + h\,f(x_n, t_n), \qquad x_{n+1} = x_n + \frac{h}{2}\big[f(x_n, t_n) + f(\tilde x, t_{n+1})\big]. \tag{37}
 $$
 
-**阶数从哪里来。** 把真实解在 $$t_n$$ 处做泰勒展开：$$x(t_n + h) = x(t_n) + h\,x'(t_n) + \frac{h^2}{2}x''(t_n) + O(h^3)$$，其中 $$x'(t_n) = f(x_n, t_n)$$。Euler 只保留前两项，每一步差 $$O(h^2)$$；从 0 走到 1 要 $$1/h$$ 步，误差累积起来是 $$O(h^2) \times \frac1h = O(h)$$，所以叫 1 阶。Heun 用两端斜率的平均（梯形公式），把 $$\frac{h^2}{2}x''$$ 这一项也算对了，每步误差 $$O(h^3)$$，总误差 $$O(h^2)$$，是 2 阶。一般地，$$p$$ 阶方法的总误差按 $$h^p$$ 缩小：步数翻倍时，Euler 的误差减半，Heun 的误差变为四分之一。代价是 Heun 每步要算两次 $$f$$，在扩散模型里就是两次网络前向。
+**3. 阶数从哪里来。** 把真实解在 $$t_n$$ 处做泰勒展开：$$x(t_n + h) = x(t_n) + h\,x'(t_n) + \frac{h^2}{2}x''(t_n) + O(h^3)$$，其中 $$x'(t_n) = f(x_n, t_n)$$。Euler 只保留前两项，每一步差 $$O(h^2)$$；从 0 走到 1 要 $$1/h$$ 步，误差累积起来是 $$O(h^2) \times \frac1h = O(h)$$，所以叫 1 阶。Heun 用两端斜率的平均（梯形公式），把 $$\frac{h^2}{2}x''$$ 这一项也算对了，每步误差 $$O(h^3)$$，总误差 $$O(h^2)$$，是 2 阶。一般地，$$p$$ 阶方法的总误差按 $$h^p$$ 缩小：步数翻倍时，Euler 的误差减半，Heun 的误差变为四分之一。代价是 Heun 每步要算两次 $$f$$，在扩散模型里就是两次网络前向。
 
-#### 代码验证：对比 Euler 与 Heun 在不同步数下的收敛阶数
+#### 11.2.1 代码验证：对比 Euler 与 Heun 在不同步数下的收敛阶数
 
 ```python
 def solve(n, method):
@@ -1838,7 +1838,7 @@ for n in [2, 4, 8, 16, 32]:
 <figcaption>对数坐标下，Euler 的误差斜率为 −1（1 阶），Heun 为 −2（2 阶）。32 步时 Euler 误差 5.8e-3，Heun 误差 6.1e-5。</figcaption>
 </figure>
 
-[DDIM 第 4.2 节](/deep-learning/ddim/#42-确定性-ddim-是一个-ode-的-euler-法) 说明确定性 DDIM 就是某个 ODE 的 Euler 法；[Flow Matching 第 8.2 节](/deep-learning/flow-matching/#82-采样器的阶数) 比较了 Euler 和 Heun 在图像生成上的效果；EDM、DPM-Solver 等采样器则是更高阶、或更贴合扩散 ODE 结构的解法。
+[DDIM 第 4.2 节](/deep-learning/ddim/#42-确定性-ddim-是一个-ode-的-euler-法) 说明确定性 DDIM 就是某个 ODE 的 Euler 法；[Flow Matching 第 8.2 节](/deep-learning/flow-matching/#82-采样器的阶数) 比较了 Euler 和 Heun 在图像生成上的效果；EDM（Elucidating the Design Space of Diffusion Models）、DPM-Solver 等采样器则是更高阶、或更贴合扩散 ODE 结构的解法。
 
 ### 11.3 SDE 一瞥
 
@@ -1880,7 +1880,7 @@ $$
 \cos(u, v) = \frac{u^\top v}{\lVert u\rVert\,\lVert v\rVert}. \tag{39}
 $$
 
-CLIP 先把图像和文本向量各自归一化到单位长度，再做点积，就是在算余弦相似度（[CLIP 第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)）。注意力要除以 $$\sqrt{d}$$，是因为 $$d$$ 维独立标准高斯向量的点积方差为 $$d$$（由 [式 (7)](#eq-7)），除以 $$\sqrt d$$ 后方差回到 1，softmax 不会过早饱和。
+CLIP（contrastive language–image pre-training）先把图像和文本向量各自归一化到单位长度，再做点积，就是在算余弦相似度（[CLIP 第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)）。注意力要除以 $$\sqrt{d}$$，是因为 $$d$$ 维独立标准高斯向量的点积方差为 $$d$$（由 [式 (7)](#eq-7)），除以 $$\sqrt d$$ 后方差回到 1，softmax 不会过早饱和。
 
 ### 12.2 迹
 
@@ -1932,7 +1932,7 @@ $$
 \operatorname{tr}(A) = \sum_i\lambda_i, \qquad \lvert A\rvert = \prod_i\lambda_i.
 $$
 
-#### 代码验证：迹的循环置换性质与特征值之和
+#### 12.2.1 代码验证：迹的循环置换性质与特征值之和
 
 ```python
 A, B = torch.randn(3, 4), torch.randn(4, 3)
@@ -1995,7 +1995,7 @@ $$
 
 参数量从 $$mn$$ 降到 $$r(m + n)$$。[LoRA 第 3.3 节](/deep-learning/lora/#33-低秩假设) 的假设是：微调时权重的**变化量** $$\Delta W$$ 近似低秩，因此只训练 $$\Delta W = BA$$。
 
-#### 代码验证：用 SVD 做低秩近似恢复矩阵
+#### 12.4.1 代码验证：用 SVD 做低秩近似恢复矩阵
 
 下面的例子中，$$W$$ 本身是一个秩 8 的矩阵加上很小的噪声，保留前 8 个奇异值就几乎完全恢复：
 
@@ -2013,14 +2013,14 @@ for r in [1, 4, 8, 16]:
 
 真实世界的高维数据——图像像素、3D 人体扫描网格、手势关节坐标、神经网络中间层特征——各个维度之间往往高度相关，真正有信息量的变化只集中在少数几个方向上。**主成分分析（Principal Component Analysis，PCA）** 是最经典的**线性降维**方法：它找出一组两两正交的单位方向（称为**主成分**），把 $$d$$ 维数据投影到最重要的前 $$k$$ 个方向上（$$k < d$$），在尽量少丢失信息的前提下压缩维度。
 
-在深度学习里，PCA 是理解自编码器的直接参照系：**编码器和解码器都是线性层、损失是 MSE 的 AutoEncoder，其最优解张成的子空间正好就是 PCA 的前 $$k$$ 个主成分**（见[生成模型概览第 5.3 节](/deep-learning/generative-models/#53-和-pca-的关系)和[神经网络基础第 4.4.1 节](/deep-learning/nn-basics/#441-autoencoder)）。此外，3D 参数化人体模型 SMPL 的形状基底也直接对数千个人体扫描做 PCA 得到（见[3D 动画基础](/deep-learning/3d-animation/)）。
+在深度学习里，PCA 是理解自编码器的直接参照系：**编码器和解码器都是线性层、损失是 MSE 的 AutoEncoder，其最优解张成的子空间正好就是 PCA 的前 $$k$$ 个主成分**（见[生成模型概览第 5.3 节](/deep-learning/generative-models/#53-和-pca-的关系)和[神经网络基础第 4.4.1 节](/deep-learning/nn-basics/#441-autoencoder)）。此外，3D 参数化人体模型 SMPL（skinned multi-person linear model）的形状基底也直接对数千个人体扫描做 PCA 得到（见[3D 动画基础](/deep-learning/3d-animation/)）。
 
 <figure>
 <img src="/deep-learning/assets/math-foundation/pca-geometry.png" alt="PCA 的二维几何直观与 20 维数据的方差解释率">
 <figcaption>左：二维中心化样本的几何直观。沿第一主成分 PC1 投影时样本展开最宽（方差最大），同时各样本到 PC1 的垂直残差（棕色虚线）平方和最小。右：20 维数据（内在维度 3 叠加噪声）的各主成分方差解释率与累计曲线，前 3 个主成分已解释 95.5% 的总方差，之后进入噪声平台。</figcaption>
 </figure>
 
-#### 数学推导：最大方差与最小重建误差的等价性
+#### 12.5.1 数学推导：最大方差与最小重建误差的等价性
 
 设有 $$N$$ 个 $$d$$ 维样本，按行排成数据矩阵 $$X \in \mathbb{R}^{N \times d}$$（第 $$i$$ 行为 $$x_i^\top$$）。第一步是**中心化**：减去样本均值 $$\mu = \frac{1}{N}\sum_{i=1}^N x_i$$，得到中心化矩阵 $$\tilde X \in \mathbb{R}^{N \times d}$$（第 $$i$$ 行为 $$\tilde x_i = x_i - \mu$$）。中心化之后，数据的样本协方差矩阵（回顾[第 4.2 节](#42-方差和协方差)）可简写为
 
@@ -2094,7 +2094,7 @@ $$
 - **各主成分方差（特征值）**：$$\lambda_j = s_j^2 / N$$；
 - **数值优势**：当特征维度 $$d$$ 很大时省去构造 $$d \times d$$ 矩阵的显存/内存开销，同时也避免计算 $$\tilde X^\top \tilde X$$ 导致矩阵条件数平方、损失浮点精度。
 
-#### 优缺点与适用边界
+#### 12.5.2 优缺点与适用边界
 
 - **优点**：
   - **闭式全局最优**：没有局部极小值，也不需要调学习率或迭代训练，只需确定保留维度 $$k$$（或累计方差解释率阈值，如 95%）；
@@ -2105,7 +2105,7 @@ $$
   - **对特征尺度和离群点敏感**：不同特征量纲相差悬殊时，数值大的维度会主导方差（通常需要先做标准化）；平方距离也容易被少数异常值拉偏主方向；
   - **无监督**：方差最大的方向未必是对下游分类/回归最有区分度的方向。
 
-#### 代码实现与数值验证
+#### 12.5.3 代码实现与数值验证
 
 下面给出一个通用的 PyTorch `PCA` 实现（基于 SVD），并在 20 维（内在 3 维叠加噪声）的示例数据上验证三件事：SVD 解与协方差特征分解一致、勾股恒等式（总方差 = 投影方差 + 重建误差）成立、前 3 维解释了绝大多数方差：
 
@@ -2214,7 +2214,7 @@ print("ok")
 | 联合高斯的条件分布 | 条件均值是线性回归，条件协方差是舒尔补、与观测值无关 | [式 (16a)](#eq-16a) | 扩散反向方差的上界 $$\beta_t$$；Flow Matching 一维例子的闭式速度场 |
 | 变量替换 | 密度除以 Jacobian 行列式 | [式 (17)](#eq-17) | Normalizing Flow；连续性方程 |
 | KL 散度 | 非负、不对称；前向覆盖、反向锁峰 | [式 (20)](#eq-20)–[(23)](#eq-23) | VAE 正则项；DMD |
-| 最大似然 | 等价于最小化前向 KL；MSE、BCE、CE 都是负对数似然 | [式 (26)](#eq-26) | 几乎所有训练目标 |
+| 最大似然 | 等价于最小化前向 KL；MSE、BCE、CE（cross entropy）都是负对数似然 | [式 (26)](#eq-26) | 几乎所有训练目标 |
 | Jensen 不等式 | 凹函数：函数的期望不超过期望的函数 | [式 (27)](#eq-27) | KL 非负；ELBO 是下界 |
 | ELBO | 对数似然 = ELBO + 近似后验与真实后验的 KL | [式 (28)](#eq-28)、[式 (29)](#eq-29) | VAE、扩散的训练目标 |
 | Score、Tweedie | 噪声预测乘以 $$-1/\sigma_t$$ 就是 score | [式 (30)](#eq-30)–[(34)](#eq-34) | score 视角的扩散；Langevin、SDE |

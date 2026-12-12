@@ -1,6 +1,6 @@
 ---
 date: 2026-11-26 17:35:00 -0800
-updated: 2026-12-09 10:30:00 -0800
+updated: 2026-12-12 12:30:00 -0800
 tags: [Diffusion, DDPM]
 keywords: >-
   DDPM from scratch, PyTorch, noise schedule, forward process, sinusoidal timestep embedding, U-Net, training, sampling, DDIM, classifier-free guidance, v-prediction, SNR.
@@ -28,7 +28,7 @@ description: "A complete DDPM implementation from scratch in PyTorch, formula by
 2. 代码实现，变量名和公式符号一一对应；
 3. 易错点：公式正确、但实现时容易出错的地方。
 
-完整的理论推导（ELBO 等）见[扩散模型原理](/deep-learning/diffusion-study/)，本文只推导实现所需的部分。
+完整的理论推导（ELBO（evidence lower bound）等）见[扩散模型原理](/deep-learning/diffusion-study/)，本文只推导实现所需的部分。
 
 ## 参考资料
 
@@ -44,13 +44,13 @@ description: "A complete DDPM implementation from scratch in PyTorch, formula by
 
 | 节 | 内容 | 要点 |
 |---|---|---|
-| 1 | 背景 | 生成模型要解决什么问题；VAE、GAN 一步生成的难处；把生成拆成很多个“去掉一点噪声”的小步 |
+| 1 | 背景 | 生成模型要解决什么问题；VAE（variational autoencoder）、GAN（generative adversarial network）一步生成的难处；把生成拆成很多个“去掉一点噪声”的小步 |
 | 2 | 符号约定 | 论文的 $$t$$ 从 1 编号，代码下标从 0 开始，差一位；本文 $$T = 300$$ |
 | 3 | 数据归一化 | 像素映射到 $$[-1, 1]$$；灰度图保留通道维 |
 | 4 | 噪声调度 | 线性 $$\beta_t$$；训练前一次算好所有系数表 |
 | 5 | 前向加噪 | 闭式解 $$x_t = \sqrt{\bar\alpha_t}\,x_0 + \sqrt{1-\bar\alpha_t}\,\epsilon$$；`[B] → [B, 1, 1, 1]` 的广播 |
 | 6 | 噪声预测网络 | 正弦时间步编码、带时间条件的残差块、Tiny U-Net、可选的自注意力 |
-| 7 | 训练 | 每张图随机抽 $$t$$，预测噪声的 MSE |
+| 7 | 训练 | 每张图随机抽 $$t$$，预测噪声的 MSE（mean squared error） |
 | 8 | 采样 | 反向一步的均值和方差；训练和采样的完整流程；一个像素的手算例子 |
 | 9 | DDIM（denoising diffusion implicit model）少步采样 | 不重新训练，50 步得到和 300 步 DDPM 相近的结果 |
 | 10 | 条件生成与 CFG（classifier-free guidance，无分类器引导） | 类别 embedding、训练时丢标签、采样时两路预测外推 |
@@ -496,7 +496,7 @@ xt, noise = q_sample(x0, t, sched["sqrt_alpha_bars"], sched["sqrt_one_minus_alph
 >
 > 1. **`[B]` 必须先变成 `[B, 1, 1, 1]` 再乘。** PyTorch 广播从**最后一维**开始对齐：`[B]` 直接乘 `[B, C, H, W]` 时，`B` 会去和 `W` 对齐。大多数时候会报错；但如果碰巧 `B == W`（比如 batch 是 28、图是 28×28），它**不报错而是悄悄算错**：每一列像素乘上了不同图的系数。`.view(-1, 1, 1, 1)` 让第 $$i$$ 张图的所有像素都乘第 $$i$$ 个系数。
 > 2. **`t` 是向量不是标量。** 每张图独立随机抽时间步，一个 batch 就能覆盖多个噪声水平，梯度方差更小。`sqrt_alpha_bars[t]` 是用整数 tensor 做索引，一次取出 $$B$$ 个系数。
-> 3. **索引必须是 `long`，并且和表在同一个 device 上。** 调度表通常在 CPU 上建好，图像在 GPU / MPS 上；用 GPU 上的 `t` 去索引 CPU 上的表会报 device 不一致。上面的代码统一搬到 `x0.device`，并把系数转成 `x0.dtype`，以后用半精度训练时也不会因为 float32 × float16 发生类型提升。
+> 3. **索引必须是 `long`，并且和表在同一个 device 上。** 调度表通常在 CPU 上建好，图像在 GPU / MPS（Metal Performance Shaders）上；用 GPU 上的 `t` 去索引 CPU 上的表会报 device 不一致。上面的代码统一搬到 `x0.device`，并把系数转成 `x0.dtype`，以后用半精度训练时也不会因为 float32 × float16 发生类型提升。
 > 4. **一定要返回同一份 `noise`。** 训练 loss 是 $$\lVert \epsilon - \epsilon_\theta(x_t, t) \rVert^2$$，目标必须是**生成这个 $$x_t$$ 时用的那份噪声**。如果在外面另外随机一份当目标，目标和输入就没有关系了，loss 永远降不下去。
 > 5. **允许从外面传入 `noise`。** 检查代码时传一份固定的噪声，就能把结果和公式逐元素对比（见[第 11.3 节](#113-代码检查)）。
 
@@ -645,7 +645,7 @@ class TimeResBlock(nn.Module):
 >
 > 1. **时间偏置要扩成 `[B, C, 1, 1]`。** 和前向加噪里的 `[B] → [B, 1, 1, 1]` 是同一个道理：`[B, C]` 直接加 `[B, C, H, W]` 会按最后两维对齐而报错，或在 `C == W` 时悄悄算错。
 > 2. **通道数变化时 skip 必须投影。** `in_ch != out_ch` 时 `x` 和 `h` 不能直接相加，用 1×1 卷积把 `x` 变到 `out_ch` 通道。
-> 3. **最后要不要再接 SiLU**（见[神经网络基础第 2.1.3 节](/deep-learning/nn-basics/#213-常用激活函数)）**？** 这里写的是 $$\operatorname{SiLU}(h + \operatorname{skip}(x))$$。很多 diffusion 实现的残差块最后不再加激活，直接返回 `h + skip(x)`，让残差通路保持线性。两种都能训练，这只是一个设计选择。
+> 3. **最后要不要再接 SiLU**（sigmoid linear unit，见[神经网络基础第 2.1.3 节](/deep-learning/nn-basics/#213-常用激活函数)）**？** 这里写的是 $$\operatorname{SiLU}(h + \operatorname{skip}(x))$$。很多 diffusion 实现的残差块最后不再加激活，直接返回 `h + skip(x)`，让残差通路保持线性。两种都能训练，这只是一个设计选择。
 > 4. **教学版省略了归一化。** 实际的 diffusion U-Net 每个卷积前通常有 **GroupNorm**（把通道分成若干组、在单张图内部各自做均值方差归一化，不依赖 batch 大小，避免小 batch 或多时间步混合时 BatchNorm 统计量抖动，见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)），并有 dropout（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-正则化与-train--eval-模式)）。这里去掉是为了把注意力集中在“时间条件怎么注入”上，模型小、数据简单时影响不大。
 
 ### 6.4 Tiny U-Net

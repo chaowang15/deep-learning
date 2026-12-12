@@ -1,6 +1,6 @@
 ---
 date: 2026-11-04 21:54:00 -0800
-updated: 2026-12-09 10:30:00 -0800
+updated: 2026-12-12 12:30:00 -0800
 tags: [Diffusion, DDPM, Math]
 keywords: >-
   Diffusion models, DDPM, forward process, reverse process, Markov chain, ELBO, KL divergence, posterior q(x_{t-1}|x_t,x_0), noise prediction, beta schedule, training loss, sampling.
@@ -23,7 +23,7 @@ description: "Diffusion models and DDPM from first principles: forward process, 
 
 扩散模型（Diffusion Model）是目前图像、视频生成的主流方法，Stable Diffusion（见[SD 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）、DALL·E 2/3、Sora 等都建立在它之上。它的思路是：先定义一个**固定的**加噪过程，把真实图像一步步变成纯高斯噪声；再训练一个神经网络学习**反过来**的去噪过程。生成时从纯噪声出发，反复调用这个网络去噪，就得到一张新图像。
 
-本文是扩散模型的原理篇，也是本站 DDPM（denoising diffusion probabilistic model，去噪扩散概率模型）推导（闭式的 $$q(x_t \mid x_0)$$、后验的均值和方差、ELBO）最完整的一篇，章节安排见[第 0 节](#0-全文路线)。
+本文是扩散模型的原理篇，也是本站 DDPM（denoising diffusion probabilistic model，去噪扩散概率模型）推导（闭式的 $$q(x_t \mid x_0)$$、后验的均值和方差、ELBO，即 evidence lower bound）最完整的一篇，章节安排见[第 0 节](#0-全文路线)。
 
 完整的 PyTorch 实现（U-Net、训练、采样、在 FashionMNIST 上的实验）见 [DDPM 从零实现](/deep-learning/ddpm-from-scratch/)；少步采样见 [DDIM](/deep-learning/ddim/)（denoising diffusion implicit model，去噪扩散隐式模型）。
 
@@ -50,7 +50,7 @@ description: "Diffusion models and DDPM from first principles: forward process, 
 | 1 | 背景 | 代码里的系数和损失需要推导来解释；推导主线：前向闭式解 → 反向一步用高斯近似 → ELBO → 已知 $$x_0$$ 的后验 → 预测噪声 |
 | 2 | 符号约定 | $$t$$ 从 1 编号，$$T = 1000$$；单步噪声 $$\epsilon_t$$ 和合并后的噪声 $$\epsilon$$ 不同 |
 | 3 | 前向过程：逐步加噪 | 单步是 $$\sqrt{\alpha_t}\,x_{t-1}$$ 加噪声；闭式解 $$q(x_t \mid x_0)$$ 让训练时一步得到任意 $$x_t$$；一个像素的手算和验证代码；系数带根号是为了保持方差；线性和余弦两种 noise schedule |
-| 4 | 反向过程与训练目标 | 小步时反向一步近似高斯；从最大似然（见[数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)）推出 ELBO 的两种分解；ELBO 和似然之差是一个 KL；后验 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差及一个手算例子；化简成预测噪声的 MSE，以及它和 score 的关系 |
+| 4 | 反向过程与训练目标 | 小步时反向一步近似高斯；从最大似然（见[数学基础第 8 节](/deep-learning/math-foundation/#8-最大似然估计)）推出 ELBO 的两种分解；ELBO 和似然之差是一个 KL（Kullback–Leibler）；后验 $$q(x_{t-1} \mid x_t, x_0)$$ 的均值和方差及一个手算例子；化简成预测噪声的 MSE（mean squared error），以及它和 score 的关系 |
 | 5 | 训练与采样 | DDPM 的算法 1、2；每一步只去掉约 0.6%～2% 的噪声估计；一个可运行的二维小例子 |
 | 6–8 | 总结、自检、要点回顾 | |
 
@@ -537,7 +537,7 @@ $$
 
 接下来把 ELBO 展开成若干项，先看一种最直接的拆法为什么走不通，再引出 DDPM 实际采用的第二种分解。
 
-#### 第一种分解：按前向的相邻两步
+#### 4.2.1 第一种分解：按前向的相邻两步
 
 最自然的想法是直接把分子和分母的联合分布按马尔可夫链展开，再把相邻时间步配对：
 
@@ -589,7 +589,7 @@ $$
 
 注意最后这个求和项**不能**直接写成 $$-\mathbb{E}_{q(x_{t-1}, x_{t+1} \mid x_0)}\big[\mathrm{KL}(q(x_t \mid x_{t-1}) \,\Vert\, p_\theta(x_t \mid x_{t+1}))\big]$$：在马尔可夫链 $$x_{t-1} \to x_t \to x_{t+1}$$ 中，$$x_{t+1}$$ 由 $$x_t$$ 生成，两者在给定 $$x_{t-1}$$ 时并不条件独立，因此 $$q(x_{t-1}, x_t, x_{t+1} \mid x_0) = q(x_{t-1} \mid x_0)\,q(x_t \mid x_{t-1})\,q(x_{t+1} \mid x_t) \neq q(x_{t-1}, x_{t+1} \mid x_0)\,q(x_t \mid x_{t-1})$$。也就是说，由于分子 $$p_\theta(x_t \mid x_{t+1})$$ 和分母 $$q(x_t \mid x_{t-1})$$ 的条件方向相反，这一项既无法解析化简为两个高斯之间的 KL 散度，直接用蒙特卡洛估计（见[数学基础第 4.4 节](/deep-learning/math-foundation/#44-蒙特卡洛估计)）时又要同时采样相邻的多个随机变量，方差很大、训练不稳定 [[4]](#ref-4)。
 
-#### 第二种分解：以 $$x_0$$ 为条件
+#### 4.2.2 第二种分解：以 $$x_0$$ 为条件
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 275" role="img" aria-label="两种 ELBO 分解里被比较的两个分布的条件方向">
@@ -699,14 +699,14 @@ $$
 
 $$
 \begin{aligned}
-q(x_{t-1} \mid x_t, x_0)
-&\propto \exp\Big(-\frac{1}{2}\Big(\frac{(x_t - \sqrt{\alpha_t}\, x_{t-1})^2}{\beta_t} + \frac{(x_{t-1} - \sqrt{\bar\alpha_{t-1}}\, x_0)^2}{1 - \bar\alpha_{t-1}}\Big)\Big) \\
-&= \exp\Big(-\frac{1}{2}\Big(\frac{x_t^2 - 2\sqrt{\alpha_t}\, x_t {\color{blue}{x_{t-1}}} + \alpha_t {\color{red}{x_{t-1}^2}}}{\beta_t} + \frac{ {\color{red}{x_{t-1}^2}} - 2\sqrt{\bar\alpha_{t-1}}\, x_0 {\color{blue}{x_{t-1}}} + \bar\alpha_{t-1} x_0^2}{1 - \bar\alpha_{t-1}}\Big)\Big) \\
-&= \exp\Big(-\frac{1}{2}\Big({\color{red}{\Big(\frac{\alpha_t}{\beta_t} + \frac{1}{1 - \bar\alpha_{t-1}}\Big)}}\, x_{t-1}^2 - {\color{blue}{\Big(\frac{2\sqrt{\alpha_t}}{\beta_t}\, x_t + \frac{2\sqrt{\bar\alpha_{t-1}}}{1 - \bar\alpha_{t-1}}\, x_0\Big)}}\, x_{t-1} + C(x_t, x_0)\Big)\Big)
+q(x_{t-1} \mid x_t, x_0) &\propto \exp\Big(-\frac{1}{2}E\Big), \\
+E &= \frac{(x_t - \sqrt{\alpha_t}\, x_{t-1})^2}{\beta_t} + \frac{(x_{t-1} - \sqrt{\bar\alpha_{t-1}}\, x_0)^2}{1 - \bar\alpha_{t-1}} \\
+&= \frac{x_t^2 - 2\sqrt{\alpha_t}\, x_t {\color{blue}{x_{t-1}}} + \alpha_t {\color{red}{x_{t-1}^2}}}{\beta_t} + \frac{ {\color{red}{x_{t-1}^2}} - 2\sqrt{\bar\alpha_{t-1}}\, x_0 {\color{blue}{x_{t-1}}} + \bar\alpha_{t-1} x_0^2}{1 - \bar\alpha_{t-1}} \\
+&= {\color{red}{\Big(\frac{\alpha_t}{\beta_t} + \frac{1}{1 - \bar\alpha_{t-1}}\Big)}}\, x_{t-1}^2 - {\color{blue}{\Big(\frac{2\sqrt{\alpha_t}}{\beta_t}\, x_t + \frac{2\sqrt{\bar\alpha_{t-1}}}{1 - \bar\alpha_{t-1}}\, x_0\Big)}}\, x_{t-1} + C(x_t, x_0)
 \end{aligned}
 $$
 
-其中 $$C(x_t, x_0)$$ 收集了所有与 $$x_{t-1}$$ 无关的项。指数部分是 $$x_{t-1}$$ 的二次函数，因此后验仍是高斯分布（见[数学基础第 5.5 节配方](/deep-learning/math-foundation/#55-两个高斯相乘配方)），记为 $$\mathcal{N}(x_{t-1};\ \tilde\mu_t,\ \tilde\beta_t I)$$。将它与标准高斯的指数展开式 $$\exp\big(-\frac{1}{2}\big(\frac{1}{\tilde\beta_t} x_{t-1}^2 - \frac{2\tilde\mu_t}{\tilde\beta_t} x_{t-1} + \frac{\tilde\mu_t^2}{\tilde\beta_t}\big)\big)$$ 逐项对比系数，先由二次项系数解出方差 $$\tilde\beta_t$$（中间用到 $$\alpha_t \bar\alpha_{t-1} = \bar\alpha_t$$ 和 $$\alpha_t + \beta_t = 1$$）：
+其中 $$C(x_t, x_0)$$ 收集了所有与 $$x_{t-1}$$ 无关的项。$$E$$ 是 $$x_{t-1}$$ 的二次函数，因此后验仍是高斯分布（见[数学基础第 5.5 节配方](/deep-learning/math-foundation/#55-两个高斯相乘配方)），记为 $$\mathcal{N}(x_{t-1};\ \tilde\mu_t,\ \tilde\beta_t I)$$。将它与标准高斯的指数展开式 $$\exp\big(-\frac{1}{2}\big(\frac{1}{\tilde\beta_t} x_{t-1}^2 - \frac{2\tilde\mu_t}{\tilde\beta_t} x_{t-1} + \frac{\tilde\mu_t^2}{\tilde\beta_t}\big)\big)$$ 逐项对比系数，先由二次项系数解出方差 $$\tilde\beta_t$$（中间用到 $$\alpha_t \bar\alpha_{t-1} = \bar\alpha_t$$ 和 $$\alpha_t + \beta_t = 1$$）：
 
 $$
 \begin{aligned}
@@ -869,7 +869,7 @@ $$
 
 也就是**加噪时用的真实噪声和网络预测的噪声之间的均方误差**。注意它是差的平方（MSE），不是差本身。去掉随 $$t$$ 变化的权重相当于降低极小 $$t$$（几乎没有噪声、任务简单）的比重，相对加大噪声较大、更难的时间步的比重，让网络把容量集中在决定图像全局结构的去噪任务上。
 
-**预测噪声和 score 的关系。** 对闭式解 $$q(x_t \mid x_0) = \mathcal{N}\big(\sqrt{\bar\alpha_t}\, x_0,\ (1 - \bar\alpha_t) I\big)$$ 的对数密度求 $$x_t$$ 的梯度：
+**1. 预测噪声和 score 的关系。** 对闭式解 $$q(x_t \mid x_0) = \mathcal{N}\big(\sqrt{\bar\alpha_t}\, x_0,\ (1 - \bar\alpha_t) I\big)$$ 的对数密度求 $$x_t$$ 的梯度：
 
 $$
 \nabla_{x_t} \log q(x_t \mid x_0) = -\frac{x_t - \sqrt{\bar\alpha_t}\, x_0}{1 - \bar\alpha_t} = -\frac{\epsilon}{\sqrt{1 - \bar\alpha_t}} .
@@ -877,7 +877,7 @@ $$
 
 对数密度的梯度叫 score，它指向概率变大最快的方向。上式说明，加进去的噪声乘以 $$-1/\sqrt{1 - \bar\alpha_t}$$ 就是这个 score。$$L_\text{simple}$$ 的最优解是给定 $$x_t$$ 时噪声的条件期望 $$\epsilon_\theta(x_t, t) = \mathbb{E}[\epsilon \mid x_t]$$，对应的 $$-\epsilon_\theta / \sqrt{1 - \bar\alpha_t}$$ 正好是边缘分布 $$q(x_t)$$ 的 score（Tweedie 公式，见[数学基础第 10.4 节](/deep-learning/math-foundation/#104-tweedie-公式预测噪声等价于估计-score)）。所以训练一个预测噪声的网络，等价于用去噪 score matching 学每个噪声水平下的 score，这是 [Score 与 SDE](/deep-learning/score-sde/#32-去噪-score-matching) 一篇的出发点。
 
-**这个权重在不同时间步相差多大。** 取 $$\sigma_t^2 = \beta_t$$，权重化简为 $$w_t = \dfrac{\beta_t}{2\alpha_t(1 - \bar\alpha_t)}$$。在 DDPM 的线性 schedule（$$\beta_t: 10^{-4} \to 0.02,\ T = 1000$$）下：
+**2. 这个权重在不同时间步相差多大。** 取 $$\sigma_t^2 = \beta_t$$，权重化简为 $$w_t = \dfrac{\beta_t}{2\alpha_t(1 - \bar\alpha_t)}$$。在 DDPM 的线性 schedule（$$\beta_t: 10^{-4} \to 0.02,\ T = 1000$$）下：
 
 - $$t = 1$$ 时，$$1 - \bar\alpha_1 = \beta_1$$，$$w_1 = \dfrac{1}{2\alpha_1} \approx 0.500$$；
 - $$t = 10$$ 时，$$w_{10} \approx 0.074$$；
@@ -889,7 +889,7 @@ $$
 
 关于方差 $$\sigma_t^2$$ 的取值，DDPM 试了 $$\sigma_t^2 = \beta_t$$ 和 $$\sigma_t^2 = \tilde\beta_t$$ 两种，结果相近 [[1]](#ref-1)。论文 3.2 节指出，前者在 $$x_0 \sim \mathcal{N}(0, I)$$ 时最优，后者在 $$x_0$$ 固定为一个点时最优，真实数据介于两者之间。Improved DDPM [[7]](#ref-7) 后来让网络学习在两者之间插值。
 
-**为什么这两个取值恰好是反向方差的两个极端。**
+**3. 为什么这两个取值恰好是反向方差的两个极端。**
 
 - **下界 $$\tilde\beta_t$$（数据退化为单个确定点）**：如果整个数据分布集中在某一个固定样本 $$x_0$$ 上，那么知道 $$x_0$$ 并不提供额外信息，真实的反向分布就等于条件后验 $$q(x_{t-1} \mid x_t) = q(x_{t-1} \mid x_t, x_0)$$，其方差严格为 $$\tilde\beta_t = \frac{1 - \bar\alpha_{t-1}}{1 - \bar\alpha_t}\,\beta_t$$（特别地，$$t = 1$$ 时 $$\bar\alpha_0 = 1$$，$$\tilde\beta_1 = 0$$，与采样最后一步不加噪声吻合）。
 - **上界 $$\beta_t$$（数据本身是标准高斯）**：如果 $$x_0 \sim \mathcal{N}(0, I)$$，由方差保持性质，每一步都有 $$x_{t-1} \sim \mathcal{N}(0, I)$$ 且 $$x_t = \sqrt{\alpha_t}\,x_{t-1} + \sqrt{\beta_t}\,\epsilon_t \sim \mathcal{N}(0, I)$$，两者联合高斯且协方差为 $$\sqrt{\alpha_t}\,I$$。由联合高斯的条件分布公式（见[数学基础第 5.7 节](/deep-learning/math-foundation/#57-联合高斯的条件分布)），$$q(x_{t-1} \mid x_t) = \mathcal{N}(\sqrt{\alpha_t}\,x_t,\ (1 - \alpha_t)I) = \mathcal{N}(\sqrt{\alpha_t}\,x_t,\ \beta_t I)$$，方差严格为 $$\beta_t$$。
@@ -904,7 +904,7 @@ $$
 
 DDPM 论文的算法 1 和算法 2 [[1]](#ref-1)：
 
-**训练**（重复直到收敛）：
+**1. 训练**（重复直到收敛）：
 
 1. 从数据集取一张图 $$x_0$$；
 2. 随机取时间步 $$t \sim \mathcal{U}\{1, \dots, T\}$$；
@@ -912,7 +912,7 @@ DDPM 论文的算法 1 和算法 2 [[1]](#ref-1)：
 4. 构造 $$x_t = \sqrt{\bar\alpha_t}\, x_0 + \sqrt{1 - \bar\alpha_t}\, \epsilon$$；
 5. 对 $$\big\Vert \epsilon - \epsilon_\theta(x_t, t)\big\Vert^2$$ 做一步梯度下降。
 
-**采样**：
+**2. 采样**：
 
 1. 采样 $$x_T \sim \mathcal{N}(0, I)$$；
 2. 对 $$t = T, T-1, \dots, 1$$：
@@ -930,7 +930,7 @@ $$
 
 <figure><img src="/deep-learning/assets/diffusion-study/reverse-process-steps.png" alt="反向过程逐步去噪的示意图"><figcaption>反向过程的逐步去噪示意：t 从 T 递减到 1（β_t 随之递减），每一步网络预测全部噪声 ε_θ(x_t, t)，按公式减去其中一小部分，再加回 √β_t·ε（t = 1 最后一步不加），最终得到样本 x₀。</figcaption></figure>
 
-**每一步去掉多少噪声？** 网络预测的 $$\epsilon_\theta$$ 是从 $$x_0$$ 到 $$x_t$$ 累积的**全部**噪声，但每一步只减去它的一小部分，系数是 $$\frac{\beta_t}{\sqrt{\alpha_t}\sqrt{1 - \bar\alpha_t}}$$。用 DDPM 的线性 schedule 计算，这个系数在 $$t = 1000$$ 时约 0.020，在 $$t = 500$$ 时约 0.011，在 $$t = 100$$ 到 $$t = 10$$ 之间约 0.006 到 0.007，在 $$t = 1$$ 时约 0.010。也就是每一步只去掉约 0.6% 到 2% 的噪声估计，所以需要上千步；直接 $$x_t - \epsilon_\theta$$ 并不会得到 $$x_0$$，因为 $$x_t$$ 里的噪声乘了系数 $$\sqrt{1 - \bar\alpha_t}$$，信号也乘了 $$\sqrt{\bar\alpha_t}$$。从 $$x_t$$ 一步估计 $$x_0$$ 的正确公式是 [4.3 节](#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差)的 $$\hat x_0 = (x_t - \sqrt{1 - \bar\alpha_t}\, \epsilon_\theta) / \sqrt{\bar\alpha_t}$$，[DDIM](/deep-learning/ddim/) 正是利用这个估计实现了跳步采样。
+**3. 每一步去掉多少噪声？** 网络预测的 $$\epsilon_\theta$$ 是从 $$x_0$$ 到 $$x_t$$ 累积的**全部**噪声，但每一步只减去它的一小部分，系数是 $$\frac{\beta_t}{\sqrt{\alpha_t}\sqrt{1 - \bar\alpha_t}}$$。用 DDPM 的线性 schedule 计算，这个系数在 $$t = 1000$$ 时约 0.020，在 $$t = 500$$ 时约 0.011，在 $$t = 100$$ 到 $$t = 10$$ 之间约 0.006 到 0.007，在 $$t = 1$$ 时约 0.010。也就是每一步只去掉约 0.6% 到 2% 的噪声估计，所以需要上千步；直接 $$x_t - \epsilon_\theta$$ 并不会得到 $$x_0$$，因为 $$x_t$$ 里的噪声乘了系数 $$\sqrt{1 - \bar\alpha_t}$$，信号也乘了 $$\sqrt{\bar\alpha_t}$$。从 $$x_t$$ 一步估计 $$x_0$$ 的正确公式是 [4.3 节](#43-后验-qx_t-1-mid-x_t-x_0-的均值和方差)的 $$\hat x_0 = (x_t - \sqrt{1 - \bar\alpha_t}\, \epsilon_\theta) / \sqrt{\bar\alpha_t}$$，[DDIM](/deep-learning/ddim/) 正是利用这个估计实现了跳步采样。
 
 ### 5.2 一个可运行的小例子
 

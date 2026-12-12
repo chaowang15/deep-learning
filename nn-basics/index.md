@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 11:18:00 -0800
-updated: 2026-12-09 21:05:00 -0800
+updated: 2026-12-12 12:30:00 -0800
 tags: [Neural Networks]
 keywords: >-
   neural network basics, NumPy from scratch, MLP, activation functions, ReLU, GELU, SiLU, GLU, softmax, cross entropy, BCE, one-hot, label smoothing, backpropagation, autograd, micrograd, gradient check, initialization, Xavier, Kaiming, SGD, momentum, Adam, AdamW, warmup, cosine schedule, EMA, learning rate range test, initial loss check, update to data ratio, dead neurons, causal convolution, bigram, nn-zero-to-hero, overfitting, regularization, L2 regularization, L1 regularization, dropout, weight decay, convolution, im2col, pooling, receptive field, transposed convolution, checkerboard artifacts, ResNet, residual connection, BatchNorm, LayerNorm, GroupNorm, RMSNorm, adaptive normalization, AutoEncoder, PCA, U-Net, embedding, RNN, PyTorch training loop.
@@ -49,17 +49,17 @@ description: "Neural network basics for ML beginners, used throughout the blog: 
 | 章 | 节 | 内容 | 要点 | 主要用在 |
 |---|---|---|---|---|
 | 1. 背景与符号 | [1.1 基本概念](#11-基本概念)、[1.2 符号约定](#12-符号约定) | 模型、损失、梯度、batch 等基本概念；全文符号 | 训练的每一步都是“前向 → 损失 → 反向 → 更新” | 全文 |
-| 2. 模型、损失与梯度 | [2.1 MLP 与激活函数](#21-mlp-与激活函数) | 线性层、ReLU / GELU / SiLU、门控 GLU | 没有非线性，多层等于一层 | Transformer 的前馈网络、Stable Diffusion 的 GEGLU、DiT 的 SiLU |
-| | [2.2 输出层与损失](#22-输出层与损失函数) | softmax、交叉熵、BCE、one-hot | 损失函数接收 logits；查表式 bigram 等价于单层网络 | 分类、[CLIP](/deep-learning/vit-clip/) 的对比损失、GAN 判别器 |
-| | [2.3 反向传播](#23-反向传播与-autograd) | 计算图、手写梯度、梯度检查、最小的 autograd | 链式法则；梯度默认累加；二十行的 MLP 就能把训练闭环跑通 | 理解所有训练代码 |
+| 2. 模型、损失与梯度 | [2.1 MLP 与激活函数](#21-mlp-与激活函数) | 线性层、ReLU（rectified linear unit） / GELU（Gaussian error linear unit） / SiLU（sigmoid linear unit）、门控 GLU（gated linear unit） | 没有非线性，多层等于一层 | Transformer 的前馈网络、Stable Diffusion 的 GEGLU（GELU-gated linear unit）、DiT（diffusion Transformer）的 SiLU |
+| | [2.2 输出层与损失](#22-输出层与损失函数) | softmax、交叉熵、BCE（binary cross-entropy）、one-hot | 损失函数接收 logits；查表式 bigram 等价于单层网络 | 分类、[CLIP](/deep-learning/vit-clip/) 的对比损失、GAN（generative adversarial network）判别器 |
+| | [2.3 反向传播](#23-反向传播与-autograd) | 计算图、手写梯度、梯度检查、最小的 autograd | 链式法则；梯度默认累加；二十行的 MLP（multilayer perceptron）就能把训练闭环跑通 | 理解所有训练代码 |
 | 3. 让训练稳定有效 | [3.1 初始化](#31-参数初始化) | Xavier / Kaiming、零初始化、训练前的初始损失检查与逐层诊断 | 保持各层方差；初始损失应为 $$\ln V$$；`update/data` ≈ 1e-3 | [DiT](/deep-learning/dit/) 的 adaLN-Zero、[ControlNet](/deep-learning/controlnet/) 的零卷积、[LoRA](/deep-learning/lora/) 的 B = 0 |
-| | [3.2 优化器与学习率](#32-优化器与学习率) | SGD、Adam、AdamW、warmup + cosine、学习率扫描、EMA | AdamW 解耦 weight decay；用指数增长的学习率扫描定量级 | 所有训练；扩散模型用 EMA 权重采样 |
+| | [3.2 优化器与学习率](#32-优化器与学习率) | SGD（stochastic gradient descent）、Adam、AdamW、warmup + cosine、学习率扫描、EMA（exponential moving average） | AdamW 解耦 weight decay；用指数增长的学习率扫描定量级 | 所有训练；扩散模型用 EMA 权重采样 |
 | | [3.3 正则化](#33-正则化与-train--eval-模式) | 过拟合、L2 / L1 正则、dropout、train / eval 模式 | 正则化强度在验证集上挑 | classifier-free guidance 的条件丢弃、所有推理代码 |
 | 4. 常用网络结构 | [4.1 卷积](#41-卷积神经网络) | 尺寸公式、感受野、转置卷积、一维因果卷积 | 转置卷积不是逆运算，注意棋盘格；因果卷积的感受野随层数指数增长 | [VAE](/deep-learning/generative-models-1-vae/)、[GAN](/deep-learning/generative-models-2-gan/)、[DDPM](/deep-learning/ddpm-from-scratch/) 的 U-Net |
 | | [4.2 残差连接](#42-残差连接) | ResBlock，为什么深层网络能训练 | 梯度有恒等通路 | 所有 U-Net 和 Transformer |
 | | [4.3 归一化](#43-归一化) | BatchNorm / LayerNorm / GroupNorm / RMSNorm、条件归一化 | 区别只在统计的维度；BatchNorm 会耦合同一 batch 的样本 | U-Net 的 GroupNorm、Transformer 的 LayerNorm、DiT 的 adaLN |
 | | [4.4 编码器-解码器](#44-编码器-解码器结构) | AutoEncoder、U-Net | 跨层连接保留高分辨率细节 | [VAE](/deep-learning/generative-models-1-vae/)、[LDM](/deep-learning/latent-diffusion/)、扩散模型主干 |
-| | [4.5 序列与嵌入](#45-序列与嵌入) | Embedding、RNN | 查表 = one-hot 乘矩阵 | [Transformer](/deep-learning/transformer-study/) |
+| | [4.5 序列与嵌入](#45-序列与嵌入) | Embedding、RNN（recurrent neural network） | 查表 = one-hot 乘矩阵 | [Transformer](/deep-learning/transformer-study/) |
 | 5. 训练循环 | [5.1](#51-最小的训练循环numpy-与-pytorch-对照)–[5.3](#53-代码检查) | NumPy 与 PyTorch 的最小训练循环对照、完整的训练脚本骨架，最后是代码检查 | 前向、反向、更新、清零 | 所有实验代码 |
 | [6](#6-总结)–[8](#8-要点回顾) | | 总结、自检、要点回顾 | | |
 
@@ -224,7 +224,7 @@ print(np.abs(mlp(x.numpy(), W1, b1, W2, b2) - net(x).detach().numpy()).max())
 | sigmoid | $$\frac{1}{1 + e^{-z}}$$ | 输出在 (0, 1)；两端饱和，梯度接近 0 | 二分类输出、门控 |
 | tanh | $$\frac{e^z - e^{-z}}{e^z + e^{-z}}$$ | 输出在 (−1, 1)，以 0 为中心；同样饱和 | RNN、把输出限制到 [−1, 1] |
 | ReLU（rectified linear unit，修正线性单元） | $$\max(0, z)$$ | 计算简单，正半轴梯度恒为 1；负半轴梯度为 0（“死神经元”） | CNN 的默认选择 |
-| GELU（Gaussian error linear unit） | $$z\,\Phi(z)$$，$$\Phi(z)$$ 是标准正态分布的累积分布函数（cumulative distribution function，CDF），即标准正态随机变量小于 $$z$$ 的概率 | ReLU 的平滑版本 [[10]](#ref-10) | BERT、GPT、ViT |
+| GELU（Gaussian error linear unit） | $$z\,\Phi(z)$$，$$\Phi(z)$$ 是标准正态分布的累积分布函数（cumulative distribution function，CDF），即标准正态随机变量小于 $$z$$ 的概率 | ReLU 的平滑版本 [[10]](#ref-10) | BERT（bidirectional encoder representations from Transformers）、GPT（generative pre-trained Transformer）、ViT（vision Transformer） |
 | SiLU（sigmoid linear unit）/ Swish | $$z \cdot \operatorname{sigmoid}(z)$$ | 平滑、非单调 | 扩散模型的 U-Net 和 DiT |
 
 表中 RNN 是循环神经网络（recurrent neural network，[第 4.5.2 节](#452-rnn)）；BERT（Bidirectional Encoder Representations from Transformers）、GPT（Generative Pre-trained Transformer）和 [ViT](/deep-learning/vit-clip/)（Vision Transformer）都是以 Transformer 为主干的模型。
@@ -303,7 +303,7 @@ $$
 
 $$\max_j z_j$$ 是 $$K$$ 个 logits 里最大的那个。减去它以后最大的指数是 $$e^0 = 1$$，不会溢出；分子分母同时乘了 $$e^{-\max_j z_j}$$，结果不变。`torch.softmax` 和 `log_softmax` 内部都这样做了。
 
-**温度。** $$\operatorname{softmax}(z/\tau)$$，$$\tau > 0$$ 叫温度：$$\tau < 1$$ 把 logits 之间的差距放大，分布更尖锐；$$\tau > 1$$ 缩小差距，分布更平坦。CLIP 的可学习温度（见[ViT 和 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）、语言模型采样的 temperature 都是这个 $$\tau$$。
+**温度。** $$\operatorname{softmax}(z/\tau)$$，$$\tau > 0$$ 叫温度：$$\tau < 1$$ 把 logits 之间的差距放大，分布更尖锐；$$\tau > 1$$ 缩小差距，分布更平坦。CLIP（contrastive language–image pre-training）的可学习温度（见[ViT 和 CLIP 篇第 4 节](/deep-learning/vit-clip/#4-clip)）、语言模型采样的 temperature 都是这个 $$\tau$$。
 
 下面的 NumPy 实现里还有一个 `log_softmax`：交叉熵（第 2.2.2 节）要用 softmax 的对数，先算 softmax 再取 log 在概率很小时会得到 $$\log 0 = -\infty$$，所以直接按 $$\log\operatorname{softmax}(z)_k = z_k - \log\sum_j e^{z_j}$$ 计算，其中 $$\log\sum_j e^{z_j}$$ 同样先减去最大值再算（这个技巧叫 log-sum-exp）。
 
@@ -688,7 +688,7 @@ $$
 | $$\partial\mathcal{L}/\partial h_{\text{pre}}$$ | $$\partial\mathcal{L}/\partial h \odot \mathbb{1}[h_{\text{pre}} > 0]$$ | ReLU 只让正的位置通过梯度 |
 | $$\partial\mathcal{L}/\partial W_1$$、$$\partial\mathcal{L}/\partial b_1$$ | $$x^\top\,\partial\mathcal{L}/\partial h_{\text{pre}}$$、对 batch 求和 | 和第二层同样的规则 |
 
-表中 $$\text{onehot}(y)$$ 是把每个样本的标签写成 one-hot 后组成的 $$B \times K$$ 矩阵；$$\odot$$ 是逐元素相乘；$$\mathbb{1}[h_{\text{pre}} > 0]$$ 对 $$h_{\text{pre}}$$ 的每个元素判断是否大于 0，得到同形状的 0/1 矩阵（ReLU 的导数在正半轴是 1、负半轴是 0）。手写张量级反向传播有两条极省心的**形状法则**：① **矩阵乘法看维度对齐秒写转置**——对 $$z = h W_2$$（$$(B, d_{\text{hid}})\times(d_{\text{hid}}, K)\to(B, K)$$），$$\partial\mathcal{L}/\partial h$$ 必须与 $$h$$ 同形状 $$(B, d_{\text{hid}})$$，唯一能把 $$(B, K)$$ 和 $$(d_{\text{hid}}, K)$$ 乘成 $$(B, d_{\text{hid}})$$ 的组合就是 $$(\partial\mathcal{L}/\partial z)W_2^\top$$；② **前向哪里广播，反向就沿哪一维求和**——偏置 $$b$$ 前向被广播到 batch 的每一行，反向梯度就对 batch 维求和（`sum(0)`），保持梯度和原参数同形状。
+表中 $$\text{onehot}(y)$$ 是把每个样本的标签写成 one-hot 后组成的 $$B \times K$$ 矩阵；$$\odot$$ 是逐元素相乘；$$\mathbb{1}[h_{\text{pre}} > 0]$$ 对 $$h_{\text{pre}}$$ 的每个元素判断是否大于 0，得到同形状的 0/1 矩阵（ReLU 的导数在正半轴是 1、负半轴是 0）。手写张量级反向传播有两条**形状法则**：(1) **矩阵乘法看维度对齐，就能写出转置**。对 $$z = h W_2$$（$$(B, d_{\text{hid}})\times(d_{\text{hid}}, K)\to(B, K)$$），$$\partial\mathcal{L}/\partial h$$ 必须与 $$h$$ 同形状 $$(B, d_{\text{hid}})$$，唯一能把 $$(B, K)$$ 和 $$(d_{\text{hid}}, K)$$ 乘成 $$(B, d_{\text{hid}})$$ 的组合就是 $$(\partial\mathcal{L}/\partial z)W_2^\top$$。(2) **前向哪里广播，反向就沿哪一维求和**。偏置 $$b$$ 前向被广播到 batch 的每一行，反向梯度就对 batch 维求和（`sum(0)`），保持梯度和原参数同形状。
 
 手写的梯度公式要怎么确认没写错？常用**梯度检查**（gradient check）：把某个参数 $$\theta_j$$ 加、减一个很小的 $$\epsilon$$，用 $$\big(\mathcal{L}(\theta_j + \epsilon) - \mathcal{L}(\theta_j - \epsilon)\big)/2\epsilon$$ 近似这个偏导数（**有限差分**），再和公式算出的值比较。它要对每个参数各做两次前向，太慢，只用来检查。用两边各取一点的**中心差分**而不是单边的 $$\big(\mathcal{L}(\theta_j + \epsilon) - \mathcal{L}(\theta_j)\big)/\epsilon$$，是因为它更准：泰勒展开 $$\mathcal{L}(\theta_j \pm \epsilon) = \mathcal{L} \pm \epsilon\mathcal{L}' + \tfrac{\epsilon^2}{2}\mathcal{L}'' \pm \tfrac{\epsilon^3}{6}\mathcal{L}''' + \cdots$$，两式相减时二阶项抵消，误差是 $$O(\epsilon^2)$$，单边差分的误差是 $$O(\epsilon)$$。检查时要用 float64：$$\epsilon$$ 很小时分子是两个很接近的数相减，float32 只有约 7 位有效数字，舍入误差再除以 $$2\epsilon$$ 会被放大。下面的代码先用 NumPy 写出前向和反向，再分别和有限差分、PyTorch autograd 对照：
 
@@ -1621,7 +1621,7 @@ dropout 在训练和推理时的行为不同，BatchNorm 也是（[第 4.3.1 节
 
 ### 4.1 卷积神经网络
 
-**卷积神经网络**（CNN）是处理图像的标准结构，扩散模型的 U-Net、VAE（见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）和 GAN 都由卷积层搭成。本节介绍卷积层的计算和尺寸公式、下采样与感受野，以及用来放大特征图的转置卷积。
+**卷积神经网络**（CNN）是处理图像的标准结构，扩散模型的 U-Net、VAE（variational autoencoder，见[VAE 篇第 4 节](/deep-learning/generative-models-1-vae/#4-vae-原理推导)）和 GAN 都由卷积层搭成。本节介绍卷积层的计算和尺寸公式、下采样与感受野，以及用来放大特征图的转置卷积。
 
 #### 4.1.1 卷积层
 
@@ -2025,9 +2025,9 @@ print(np.abs(avgpool2d(x.numpy()[0]) - F.avg_pool2d(x, 2).numpy()[0]).max())
 
 U-Net 的解码器、VAE 和 GAN 的生成器都需要把特征图放大，常用**转置卷积**（transposed convolution，也常被叫作反卷积 deconvolution，但它并不是卷积的逆运算）。
 
-**它是什么。** 卷积是一个线性映射：把输入特征图拉平成向量 $$x$$、输出拉平成向量 $$y$$，就可以写成矩阵乘法 $$y = Cx$$，矩阵 $$C$$ 由卷积核的权重按位置排列而成（[第 4.1.1 节](#411-卷积层)的 im2col 就是在构造它）。转置卷积就是用这个矩阵的转置：$$x' = C^\top y$$。如果卷积把 $$n \times n$$ 映射到 $$m \times m$$，同参数的转置卷积就把 $$m \times m$$ 映射回 $$n \times n$$。它只恢复**形状**，不恢复数值：$$C^\top C \ne I$$。$$C^\top$$ 也正是卷积对输入求梯度时用的运算，所以转置卷积 = 卷积的反向传播。
+**1. 它是什么。** 卷积是一个线性映射：把输入特征图拉平成向量 $$x$$、输出拉平成向量 $$y$$，就可以写成矩阵乘法 $$y = Cx$$，矩阵 $$C$$ 由卷积核的权重按位置排列而成（[第 4.1.1 节](#411-卷积层)的 im2col 就是在构造它）。转置卷积就是用这个矩阵的转置：$$x' = C^\top y$$。如果卷积把 $$n \times n$$ 映射到 $$m \times m$$，同参数的转置卷积就把 $$m \times m$$ 映射回 $$n \times n$$。它只恢复**形状**，不恢复数值：$$C^\top C \ne I$$。$$C^\top$$ 也正是卷积对输入求梯度时用的运算，所以转置卷积 = 卷积的反向传播。
 
-**直观的做法。** stride 为 $$s$$ 时，相当于先在输入的相邻像素之间插入 $$s - 1$$ 个 0，再在外圈补 $$k - 1 - p$$ 圈 0，然后做一次普通的 stride 1 卷积。所以转置卷积的 stride 表示“把输入撑开多少”，padding 越大输出反而越小，和普通卷积的含义正好相反 [[6]](#ref-6)。输出尺寸：
+**2. 直观的做法。** stride 为 $$s$$ 时，相当于先在输入的相邻像素之间插入 $$s - 1$$ 个 0，再在外圈补 $$k - 1 - p$$ 圈 0，然后做一次普通的 stride 1 卷积。所以转置卷积的 stride 表示“把输入撑开多少”，padding 越大输出反而越小，和普通卷积的含义正好相反 [[6]](#ref-6)。输出尺寸：
 
 <span id="eq-22"></span>
 
@@ -2047,7 +2047,7 @@ $$
 
 这几种组合的动画演示见 [[6]](#ref-6)。
 
-**NumPy 实现。** 转置卷积还有一种更容易实现的等价看法：输入的每个像素把“自己的值 × 整个核”叠加到输出的一块 $$k \times k$$ 区域上，相邻像素对应的区域间隔 $$s$$，重叠的部分相加；最后从输出四周各裁掉 $$p$$ 圈。这正是卷积“每个输出收集一块输入”的反过程。下图用全 1 的输入和核把这个过程画了出来，也顺便说明了后面的棋盘格：
+**3. NumPy 实现。** 转置卷积还有一种更容易实现的等价看法：输入的每个像素把“自己的值 × 整个核”叠加到输出的一块 $$k \times k$$ 区域上，相邻像素对应的区域间隔 $$s$$，重叠的部分相加；最后从输出四周各裁掉 $$p$$ 圈。这正是卷积“每个输出收集一块输入”的反过程。下图用全 1 的输入和核把这个过程画了出来，也顺便说明了后面的棋盘格：
 
 <figure class="ddpm-fig">
 <svg viewBox="0 0 760 270" role="img" aria-label="转置卷积的叠加：每个输入像素把核盖到输出上，重叠处相加，k=3、s=2 时出现棋盘格">
@@ -2342,7 +2342,7 @@ x_rec = F.conv_transpose2d(F.conv2d(x, w, stride=2, padding=1), w, stride=2, pad
 print(x_rec.shape, ((x_rec - x).norm() / x.norm()))       # 形状恢复成 (1,3,9,9)，数值完全不同
 ```
 
-**棋盘格伪影** [[7]](#ref-7)。当 kernel 大小不能被 stride 整除时，输出中不同位置被叠加的次数不同：用全 1 的 3×3 核、stride 2 作用在全 1 的输入上，输出内部的值在 1、2、4 之间交替，形成棋盘格。kernel 为 4、stride 为 2 时每个内部位置都被叠加 4 次，输出均匀。网络可以学着去抵消这种不均匀，但很难完全消除，生成的图像上常能看到细小的网格纹理。常用的解决办法：
+**4. 棋盘格伪影** [[7]](#ref-7)。当 kernel 大小不能被 stride 整除时，输出中不同位置被叠加的次数不同：用全 1 的 3×3 核、stride 2 作用在全 1 的输入上，输出内部的值在 1、2、4 之间交替，形成棋盘格。kernel 为 4、stride 为 2 时每个内部位置都被叠加 4 次，输出均匀。网络可以学着去抵消这种不均匀，但很难完全消除，生成的图像上常能看到细小的网格纹理。常用的解决办法：
 
 1. 让 kernel 能被 stride 整除，例如 $$k = 4, s = 2$$；
 2. **先插值放大，再接普通卷积**（最近邻或双线性放大 + 3×3 卷积）。Stable Diffusion 的 U-Net 和 VAE 解码器都采用这种做法（见[Stable Diffusion 篇的整体流程](/deep-learning/stable-diffusion/#12-整体流程训练和推理两条数据流)）。
@@ -2624,15 +2624,15 @@ $$
 <figcaption>四种归一化的统计范围：每个小方阵是一个样本（行是通道，列是展平的 H·W 个位置），同一种颜色的格子共用一组均值和方差。切换方法、拖动滑块改变 B、C、H、W 和 GroupNorm 的组数；悬停或点一个格子，高亮和它一起统计的元素，下方显示这一组数归一化前后的分布。数值是随机生成的示例。</figcaption>
 </figure>
 
-**BatchNorm 的 train / eval 差异。** 训练时用当前 batch 的统计量（方差用有偏估计，分母为 $$m$$），同时维护一份滑动平均的 `running_mean` / `running_var`（PyTorch 更新 `running_var` 时采用分母为 $$m-1$$ 的 Bessel 无偏校正，手写核对时要注意这一处差一个 $$\frac{m}{m-1}$$ 系数）；`eval()` 后改用滑动平均值。所以 BatchNorm 在 batch 很小时统计量不准，并且训练和推理的行为不一致。极端情况下每个通道只有一个值参与统计（例如 `BatchNorm1d` 的输入是 `(1, C)`），训练模式会直接报错；`BatchNorm2d` 在 $$B = 1$$ 时还能用 $$H \times W$$ 个值统计，可以运行，但统计量只来自一张图。扩散模型的 batch 往往很小、而且每张图的噪声水平不同，混在一起统计没有意义，所以 U-Net 用不依赖 batch 的 GroupNorm（通常 32 组）。
+**1. BatchNorm 的 train / eval 差异。** 训练时用当前 batch 的统计量（方差用有偏估计，分母为 $$m$$），同时维护一份滑动平均的 `running_mean` / `running_var`（PyTorch 更新 `running_var` 时采用分母为 $$m-1$$ 的 Bessel 无偏校正，手写核对时要注意这一处差一个 $$\frac{m}{m-1}$$ 系数）；`eval()` 后改用滑动平均值。所以 BatchNorm 在 batch 很小时统计量不准，并且训练和推理的行为不一致。极端情况下每个通道只有一个值参与统计（例如 `BatchNorm1d` 的输入是 `(1, C)`），训练模式会直接报错；`BatchNorm2d` 在 $$B = 1$$ 时还能用 $$H \times W$$ 个值统计，可以运行，但统计量只来自一张图。扩散模型的 batch 往往很小、而且每张图的噪声水平不同，混在一起统计没有意义，所以 U-Net 用不依赖 batch 的 GroupNorm（通常 32 组）。
 
-**BatchNorm 的双刃剑。** BatchNorm 让网络对初始化和权重缩放不再敏感：每层的输入都被拉回均值 0、方差 1，即使前面某层的权重大了 10 倍，归一化也会把它抵消，所以大学习率、较随意的初始化也能训练，这是它当年能训练很深网络的原因 [[9]](#ref-9)。但代价同样来自“跨样本统计”：
+**2. BatchNorm 的双刃剑。** BatchNorm 让网络对初始化和权重缩放不再敏感：每层的输入都被拉回均值 0、方差 1，即使前面某层的权重大了 10 倍，归一化也会把它抵消，所以大学习率、较随意的初始化也能训练，这是它当年能训练很深网络的原因 [[9]](#ref-9)。但代价同样来自“跨样本统计”：
 
 - 同一个 batch 内的样本被**耦合**起来，一个样本的输出依赖同批的其他样本。这带来一点噪声，起到隐式正则化的作用，但也是训练、推理行为不一致（`running_mean` / `running_var` 与 batch 统计量不同）、batch 太小时不稳定、不同样本之间“互相泄露”的根源；
 - 插入位置要对：线性层、卷积层之后、非线性之前最常见，并且它自带平移 $$\beta$$，前一层的偏置变得多余；
 - 维度要对：`nn.BatchNorm1d` 的输入是 `(B, C)` 或 `(B, C, L)`，序列模型里 `(B, L, C)` 的布局很容易用错（见[第 4.1.4 节](#414-一维因果卷积与层级感受野)）。
 
-**反向传播的闭式。** BatchNorm 的均值、方差都依赖整个 batch，反向时每个输入 $$x_i$$ 的梯度要把“直接路径”“经过均值的路径”“经过方差的路径”三项合并。对一个特征，设 batch 大小为 $$m$$，$$\hat x_i$$ 是标准化后的值，$$g_i = \partial\mathcal{L}/\partial\hat x_i$$（由 $$y_i = \gamma\hat x_i + \beta$$，它等于 $$\gamma\,\partial\mathcal{L}/\partial y_i$$），$$\sigma^2$$ 是这个特征在 batch 上的方差，则
+**3. 反向传播的闭式。** BatchNorm 的均值、方差都依赖整个 batch，反向时每个输入 $$x_i$$ 的梯度要把“直接路径”“经过均值的路径”“经过方差的路径”三项合并。对一个特征，设 batch 大小为 $$m$$，$$\hat x_i$$ 是标准化后的值，$$g_i = \partial\mathcal{L}/\partial\hat x_i$$（由 $$y_i = \gamma\hat x_i + \beta$$，它等于 $$\gamma\,\partial\mathcal{L}/\partial y_i$$），$$\sigma^2$$ 是这个特征在 batch 上的方差，则
 
 $$
 \frac{\partial \mathcal{L}}{\partial x_i} = \frac{1}{m\sqrt{\sigma^2+\epsilon}}\Big(m\,g_i - \sum_j g_j - \hat x_i\sum_j g_j\hat x_j\Big).
@@ -2658,7 +2658,7 @@ $$
 
 乘以 $$g_j$$ 对 $$j$$ 求和，三项分别得到 $$g_i$$、$$-\frac1m\sum_j g_j$$、$$-\frac{\hat x_i}{m}\sum_j g_j\hat x_j$$，提出 $$\frac1m$$ 就是上面的闭式。对 $$i$$ 求和时，用 $$\sum_i\hat x_i = 0$$，括号内三项之和为 $$m\sum_j g_j - m\sum_j g_j - 0 = 0$$。
 
-**归一化对梯度流和尺度不变性的影响。** 归一化层不仅能稳住前向激活的均值和方差，更重要的是改变了**权重的尺度不变性**与**反向梯度流**：
+**4. 归一化对梯度流和尺度不变性的影响。** 归一化层不仅能稳住前向激活的均值和方差，更重要的是改变了**权重的尺度不变性**与**反向梯度流**：
 
 1. **尺度不变性带来自动步长调节**：忽略极小项 $$\epsilon$$，把线性层权重放大 $$\alpha > 0$$ 倍（$$W \to \alpha W$$）会使预激活 $$x \to \alpha x$$、$$\mu \to \alpha\mu$$、$$\sigma \to \alpha\sigma$$，标准化输出 $$\hat x(\alpha W) = \hat x(W)$$ 完全不变。对等式两边求导可得
    $$
@@ -2672,7 +2672,7 @@ $$
    - **BatchNorm** 沿 batch 统计，对**每个输出通道的权重行** $$W_{o,:} \to \alpha_o W_{o,:}$$ 都独立具有尺度不变性，且反向梯度在 batch 维上满足 $$\sum_{i=1}^m \partial\mathcal{L}/\partial x_i = 0$$。但代价是样本间梯度互相耦合：小 batch 或扩散模型（同一 batch 内不同样本噪声水平差异极大）下，跨样本统计会引入有害噪声。
    - **LayerNorm** 沿特征维 $$D$$ 统计，对**整层权重矩阵** $$W \to \alpha W$$ 具有尺度不变性，前向与反向均保持样本间、token 间完全独立；其反向梯度与上面的闭式同构（同样减去均值并扣掉沿 $$\hat x$$ 方向的投影，只是求和从 batch 维换成特征维 $$D$$），完整推导与手写实现见[手写 GPT-2 反向传播第 6 节](/deep-learning/gpt2-backprop/#6-layernorm)。
 
-**RMSNorm** 去掉了减均值这一步，只除以均方根（root mean square；它的动机、数值细节和在 Llama 里的实现见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rmsnorm)）：
+**5. RMSNorm** 去掉了减均值这一步，只除以均方根（root mean square；它的动机、数值细节和在 Llama 里的实现见[Llama 篇第 4 节](/deep-learning/gpt2-to-llama/#4-rmsnorm)）：
 
 <span id="eq-26"></span>
 
@@ -2714,7 +2714,7 @@ $$
 
 ### 4.4 编码器-解码器结构
 
-**编码器-解码器**结构先把输入压缩成一个较小的中间表示，再从它恢复出输出。本节介绍最简单的 AutoEncoder（以及它和 PCA 的关系），和扩散模型的经典主干 U-Net。
+**编码器-解码器**结构先把输入压缩成一个较小的中间表示，再从它恢复出输出。本节介绍最简单的 AutoEncoder（以及它和 PCA（principal component analysis）的关系），和扩散模型的经典主干 U-Net。
 
 #### 4.4.1 AutoEncoder
 
