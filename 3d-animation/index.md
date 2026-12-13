@@ -1,6 +1,6 @@
 ---
 date: 2026-12-01 01:05:00 -0800
-updated: 2026-12-08 14:30:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Skinning, Animation, 3D]
 keywords: >-
   3D character animation, skeletal animation, skeleton, rig, joint, bone, joint hierarchy, local transform, global transform, forward kinematics, rest pose, bind pose, T-pose, A-pose, inverse bind matrix, skinning, linear blend skinning, LBS, skin weights, partition of unity, four influences per vertex, weight painting, heat diffusion, Pinocchio, bounded biharmonic weights, skinning decomposition, SSDR, candy-wrapper artifact, volume loss, dual quaternion skinning, DQS, dual quaternion, bulging, center of rotation skinning, normal transformation, inverse transpose, blend shapes, morph targets, pose space deformation, corrective shapes, SMPL, pose blend shapes, shape blend shapes, joint regressor, keyframe animation, animation curves, Hermite, Bezier, ease in ease out, slerp, animation blending, additive animation, root motion, inverse kinematics, two-bone IK, pole vector, law of cosines, CCD, FABRIK, Jacobian transpose, pseudoinverse, damped least squares, joint limits, motion retargeting, bone mapping, foot sliding, foot IK, BVH, motion capture, glTF skin, inverseBindMatrices, JOINTS_0, WEIGHTS_0, FBX, GPU skinning, vertex shader, secondary motion, neural avatar, NumPy.
@@ -292,24 +292,15 @@ $$
 ```python
     def fk(self, rot=None, root_t=None):
         """Forward kinematics, eq. (2) of the post: G[j] = G[parent(j)] @ L[j]."""
-        if rot is None:
-            rot = np.tile(np.eye(3), (len(self), 1, 1))
-        L = self.local_transforms(rot, root_t)
-        G = np.empty_like(L)
+        if rot is None:                                  # 不传 rot：全部 K 个关节取单位旋转，
+            rot = np.tile(np.eye(3), (len(self), 1, 1))  # 算出的就是绑定姿态的全局变换 B_j
+        L = self.local_transforms(rot, root_t)           # 式 (1) 的局部变换，(..., K, 4, 4)
+        G = np.empty_like(L)                             # 支持任意前置批量维，如多帧 (T, K, 4, 4)
+        # 骨架按"父关节编号 < 子关节编号"排序，算到 j 时 G[p] 已就绪；根关节 p < 0
         for j, p in enumerate(self.parents):
             G[..., j, :, :] = L[..., j, :, :] if p < 0 else G[..., p, :, :] @ L[..., j, :, :]
         return G
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3–4 行**：当不传入动画旋转 `rot` 时，用 `np.tile(np.eye(3), (len(self), 1, 1))` 为全部 $$K$$ 个关节生成单位旋转矩阵，此时 `fk()` 算出的就是绑定姿态的全局变换 $$B_j$$。
-- **第 5 行**：调用 `self.local_transforms(rot, root_t)` 按 [式 (1)](#eq-1) 组装所有关节的 $$4\times 4$$ 局部变换矩阵 `L`（形状 `(..., K, 4, 4)`），内部会把绑定局部旋转 `rest_rot` 与动画旋转 `rot` 相乘并填上固定的骨头偏移 `offsets`（以及根平移 `root_t`）。
-- **第 6 行**：预分配与 `L` 同形状的全局变换数组 `G`，支持前置任意批量维（例如多帧动画 `(T, K, 4, 4)` 一次并行算完）。
-- **第 7–8 行**：按 `self.parents` 从 0 到 $$K-1$$ 遍历。因为骨架数组已按“父关节编号小于子关节”的拓扑顺序排列，计算关节 `j` 时父关节 `G[..., p, :, :]` 必然已就绪：根关节（`p < 0`）直接取 `L[..., j, :, :]`，其余关节执行矩阵乘法 `G[..., p, :, :] @ L[..., j, :, :]`，与 [式 (2)](#eq-2) 的 $$G_j = G_{p(j)} L_j$$ 严格对应。
-
-</details>
 
 `local_transforms` 按 [式 (1)](#eq-1) 拼出 $$L_j$$：旋转是“绑定姿态下的局部旋转”乘上“动画给的旋转”`rot[j]`（第 3.5 节解释为什么要分开这两部分），平移是固定的 `offsets[j]`，根关节再加上 `root_t`。完整的 `Skeleton` 类见 `rig.py`。
 
@@ -470,39 +461,30 @@ def rot(deg):                                    # 二维旋转矩阵
     a = np.radians(deg)
     return np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
 
-def T(R=np.eye(2), t=(0, 0)):                    # 3x3 齐次变换 [[R, t], [0, 1]]
+def T(R=np.eye(2), t=(0, 0)):                    # 3x3 齐次变换 [[R, t], [0, 1]]，即三维 4x4 的二维版
     M = np.eye(3)
     M[:2, :2], M[:2, 2] = R, t
     return M
 
 # 上臂是关节 0（在原点），前臂是关节 1（在上臂坐标系里的 (2, 0) 处）
 L_bind = [T(), T(t=(2, 0))]                      # 绑定姿态的局部变换
-L_pose = [T(), T(rot(90), (2, 0))]               # 动画姿态：肘关节转 90°
+L_pose = [T(), T(rot(90), (2, 0))]               # 动画姿态：肘关节逆时针转 90°
 
-def fk(L):                                       # 正向运动学：G_1 = G_0 L_1
+def fk(L):                                       # 正向运动学，式 (2)：G_1 = G_0 L_1
     return [L[0], L[0] @ L[1]]
 
 B, G = fk(L_bind), fk(L_pose)
+# 式 (4)：把"绑定坐标 → 关节局部坐标 → 当前坐标"合成一个矩阵
 M = [G[j] @ np.linalg.inv(B[j]) for j in range(2)]  # 蒙皮矩阵 M_j = G_j B_j^-1
 
 v = np.array([2.0, 0.5, 1.0])                    # 肘部上方的一个顶点（齐次坐标）
 w = [0.5, 0.5]                                   # 它对两根骨头的权重
 for j in range(2):
     print(f"只跟骨头 {j}:", (M[j] @ v)[:2].round(3))
+# 式 (5)；到肘部的距离从 0.5 缩到 0.354，这就是弯曲塌陷
 v_lbs = sum(w[j] * (M[j] @ v) for j in range(2))   # 线性混合蒙皮
 print("LBS:", v_lbs[:2].round(3), "到肘部的距离", np.linalg.norm(v_lbs[:2] - [2, 0]).round(3))
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3–9 行**：构造二维旋转矩阵 `rot(deg)` 与 $$3\times 3$$ 齐次刚体变换矩阵 `T(R, t)`（对应三维 $$4\times 4$$ 齐次矩阵的二维版本，见[三维基础篇第 3.3 节](/deep-learning/3d-basics/#33-刚体变换和齐次坐标)）。
-- **第 12–13 行**：定义两根骨头的局部变换：`L_bind` 中上臂在原点、前臂相对上臂平移 `(2, 0)`；`L_pose` 只在肘关节（关节 1）加上 90° 逆时针旋转。
-- **第 15–16 行**：两骨头版本的正向运动学 `fk`，按 [式 (2)](#eq-2) 得到上臂全局变换 `L[0]` 与前臂全局变换 `L[0] @ L[1]`。
-- **第 18–19 行**：分别算出绑定姿态 `B` 与当前姿态 `G`，再按 [式 (4)](#eq-4) 组装蒙皮矩阵 $$M_j = G_j B_j^{-1}$$。这一步把“模型空间绑定坐标 → 关节局部坐标 → 当前模型空间坐标”合并成一个 $$3\times 3$$ 矩阵。
-- **第 21–26 行**：取肘部正上方的齐次顶点 `v = [2.0, 0.5, 1.0]`，分别打印它刚性跟随两根骨头后的位置 `[2.0, 0.5]` 与 `[1.5, 0.0]`，再按权重 `[0.5, 0.5]` 做线性加权（[式 (5)](#eq-5)），得到 `[1.75, 0.25]`——到肘部 `(2, 0)` 的距离从 `0.5` 缩为 `0.354`，直观复现了弯曲塌陷。
-
-</details>
 
 ```text
 只跟骨头 0: [2.  0.5]
@@ -796,28 +778,19 @@ Kavan 等人证明了这种混合（他们叫 dual quaternion linear blending，
 ```python
 def dqs(V, W, M):
     """Dual quaternion skinning (Kavan et al. 2008): blend dual quaternions, normalize."""
+    # 式 (9)：每根骨头的 4x4 蒙皮矩阵 → 单位对偶四元数的实部 qr、对偶部 qd
     qr, qd = dq_from_T(M)                              # (J, 4) each
     # antipodality: q and -q are the same rotation; flip each bone's sign to agree with the
     # bone that has the largest weight on this vertex, otherwise the blend can go the long way
     piv = qr[W.argmax(1)]                              # (N, 4)
-    sign = np.sign(np.einsum("nc,jc->nj", piv, qr))
-    sign[sign == 0] = 1
+    sign = np.sign(np.einsum("nc,jc->nj", piv, qr))    # 内积的符号：是否和基准骨头在同一半球
+    sign[sign == 0] = 1                                # 内积恰为 0 时取 +1，否则权重被乘成 0
     ws = W * sign
-    br, bd = ws @ qr, ws @ qd                          # (N, 4) blended, not yet unit
+    br, bd = ws @ qr, ws @ qd                          # (N, 4) blended, not yet unit；式 (10)
+    # 除以 ||b_r|| 归一化，再由 t = 2 q_d q_r* 取平移，得到 (N, 4, 4)
     T = dq_to_T(br, bd)                                # per-vertex rigid transform
-    return np.einsum("nab,nb->na", T[:, :3, :3], V) + T[:, :3, 3]
+    return np.einsum("nab,nb->na", T[:, :3, :3], V) + T[:, :3, 3]   # 作用到绑定姿态顶点 V
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3 行**：调用 `dq_from_T(M)`，按 [式 (9)](#eq-9) 把 $$K$$ 个 $$4\times 4$$ 蒙皮矩阵批量转为单位对偶四元数的实部 `qr` 与对偶部 `qd`，形状均为 `(K, 4)`。
-- **第 6–8 行**：处理四元数的对径等价性（$$\hat q$$ 与 $$-\hat q$$ 表示同一个刚体变换）。第 6 行用 `W.argmax(1)` 为每个顶点选出权重最大的基准骨头 `piv`；第 7 行通过内积 `np.einsum("nc,jc->nj", piv, qr)` 判断其余骨头与基准骨头是否在同一半球；第 8 行把恰好正交（内积为 0）的符号置为 `+1`，防止权重被乘零丢弃。
-- **第 9–10 行**：把带符号的权重 `ws = W * sign` 分别乘到 `qr` 和 `qd` 上，得到每个顶点的未归一化混合对偶四元数 `br, bd`（对应 [式 (10)](#eq-10) 的 $$\hat b_i = \sum_j w_{ij}\hat q_j$$）。
-- **第 11 行**：`dq_to_T(br, bd)` 对 `(br, bd)` 除以实部范数 $$\lVert b_r \rVert$$ 并按 $$t = 2 q_d q_r^*$$ 恢复出每个顶点专属的严格刚体变换矩阵 `T`（形状 `(N, 4, 4)`）。
-- **第 12 行**：把每个顶点的旋转 `T[:, :3, :3]` 与平移 `T[:, :3, 3]` 作用到绑定姿态坐标 `V` 上，得到变形后的顶点位置。
-
-</details>
 
 <details class="callout" markdown="1">
 <summary markdown="span">推导：LBS 糖果纸塌陷效应 vs DQS 对偶四元数保刚体</summary>

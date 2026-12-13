@@ -1,6 +1,6 @@
 ---
 date: 2026-11-30 01:27:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [3D, Math]
 keywords: >-
   3D geometry, coordinate frame, right-handed, rigid transform, SE(3), SO(3), homogeneous coordinates, rotation matrix, orthogonal matrix, Euler angles, yaw pitch roll, intrinsic, extrinsic, gimbal lock, axis-angle, rotation vector, Rodrigues formula, exponential map, logarithm map, Lie algebra so(3), skew-symmetric matrix, quaternion, Hamilton product, unit quaternion, double cover, slerp, 6D rotation representation, Gram-Schmidt, SVD orthogonalization, continuity of rotation representations, pinhole camera, intrinsics, extrinsics, focal length, field of view, principal point, projection, camera-to-world, world-to-camera, OpenCV, OpenGL, Blender, COLMAP, camera rays, NeRF, 3D Gaussian Splatting, PyTorch.
@@ -441,29 +441,23 @@ def skew(v):
     """[v]_x，满足 skew(v) @ u == cross(v, u)"""
     x, y, z = v.unbind(-1)
     o = torch.zeros_like(x)
+    # 按 [v]_x 的 9 个元素逐行堆叠，支持任意前导批量维
     return torch.stack([o, -z, y, z, o, -x, -y, x, o], -1).reshape(*v.shape[:-1], 3, 3)
 
 def axis_angle_to_matrix(r):
     """式 (7)–(8)，r = θ n。θ 很小时用泰勒展开，避免 sin(θ)/θ 的 0/0"""
-    theta = r.norm(dim=-1, keepdim=True)[..., None]
-    S = skew(r)                                        # = θ N，所以下面的系数都除以 θ 的幂
+    theta = r.norm(dim=-1, keepdim=True)[..., None]   # (..., 1, 1)，和 (..., 3, 3) 矩阵 broadcast
+    # S = θ N：不必先算 n = r/θ（θ = 0 时会出 NaN），所以下面的系数都除以 θ 的幂，
+    # 式 (7) 变成 I + (sinθ/θ) S + ((1-cosθ)/θ²) S²
+    S = skew(r)
     small = theta < 1e-6
+    # 分母里的 0 先换成 1：torch.where 未选中的分支在 backward 时也会算，否则梯度出 NaN
     t = torch.where(small, torch.ones_like(theta), theta)
-    a = torch.where(small, 1 - theta ** 2 / 6, torch.sin(t) / t)
-    b = torch.where(small, 0.5 - theta ** 2 / 24, (1 - torch.cos(t)) / t ** 2)
+    a = torch.where(small, 1 - theta ** 2 / 6, torch.sin(t) / t)                # sinθ/θ
+    b = torch.where(small, 0.5 - theta ** 2 / 24, (1 - torch.cos(t)) / t ** 2)  # (1-cosθ)/θ²
     I = torch.eye(3, dtype=r.dtype, device=r.device).expand(S.shape)
     return I + a * S + b * (S @ S)
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 1–5 行（`skew` 构造反对称矩阵）**：沿最后一维拆出 `x, y, z`，按 $$[v]_\times$$ 的 9 个元素顺序堆叠后 `reshape` 成 `(..., 3, 3)`，支持任意前导批量维度。
-- **第 8–9 行（模长与未归一化反对称矩阵）**：`theta` 形状为 `(..., 1, 1)`，便于和 `(..., 3, 3)` 矩阵广播；`S = skew(r) = θ N`，这样就不用先算 $$n = r/\theta$$，避免 $$\theta = 0$$ 时在除法处就产生 `NaN`。
-- **第 10–13 行（小角度泰勒展开与安全分母）**：由于 `S = θ N`，[式 (7)](#eq-7) 改写为 $$I + \frac{\sin\theta}{\theta} S + \frac{1-\cos\theta}{\theta^2} S^2$$。先用 `t = torch.where(small, 1, theta)` 替换掉分母里的 0，保证 `torch.where` 的**另一条分支也不会在反向传播时算出 `0/0` 的 `NaN` 梯度**；$$\theta < 10^{-6}$$ 时分别用 $$\sin\theta/\theta \approx 1 - \theta^2/6$$ 与 $$(1-\cos\theta)/\theta^2 \approx \frac{1}{2} - \theta^2/24$$ 替代。
-- **第 14–15 行（合成旋转矩阵）**：广播单位阵 `I`，按 Rodrigues 公式返回 $$I + a S + b S^2$$。
-
-</details>
 
 检查：对 1000 个随机旋转向量，[式 (7)](#eq-7) 和 `torch.linalg.matrix_exp(skew(r))` 的最大差 $$2.8\times10^{-15}$$。对数映射在 180° 附近最容易出错，代码里先转成四元数再取角度（[第 4.3 节](#43-四元数)），在 $$\theta = \pi - 10^{-7}$$ 时往返误差仍是 $$8.9\times10^{-16}$$。
 
@@ -673,27 +667,18 @@ $$\Omega$$ 是两个四元数在四维空间里的夹角，等于两个旋转之
 
 ```python
 def slerp(q0, q1, t):
-    t = torch.as_tensor(t, dtype=q0.dtype)[..., None]
-    dot = (q0 * q1).sum(-1, keepdim=True)
-    q1 = torch.where(dot < 0, -q1, q1)                  # 走短的那条弧
-    dot = dot.abs().clamp(max=1.0)
+    t = torch.as_tensor(t, dtype=q0.dtype)[..., None]   # (..., 1)，和 (..., 4) 的四元数 broadcast
+    dot = (q0 * q1).sum(-1, keepdim=True)               # q0·q1 = cos Ω
+    q1 = torch.where(dot < 0, -q1, q1)                  # dot < 0（转角 > 180°）时取反，走短的那条弧
+    dot = dot.abs().clamp(max=1.0)                      # 防止浮点误差出现 1.0000001，acos 返回 NaN
     omega = torch.acos(dot)
     so = torch.sin(omega)
     lin = so < 1e-6                                     # 两者几乎相同：退化为线性插值
+    # clamp_min：torch.where 未被选中的分支也不能除以 0
     a = torch.where(lin, 1 - t, torch.sin((1 - t) * omega) / so.clamp_min(1e-12))
     b = torch.where(lin, t, torch.sin(t * omega) / so.clamp_min(1e-12))
-    return F.normalize(a * q0 + b * q1, dim=-1)
+    return F.normalize(a * q0 + b * q1, dim=-1)        # 消除线性分支和浮点舍入带来的长度漂移
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 2–3 行（批量对齐与点积）**：把插值参数 `t` 扩成 `(..., 1)` 以便与 `(..., 4)` 四元数广播；`dot` 计算 $$q_0 \cdot q_1 = \cos\Omega$$。
-- **第 4–5 行（双重覆盖取短弧与数值截断）**：若 `dot < 0`，说明两四元数夹角大于 90°（对应转角大于 180°），把 `q1` 取反改走对径点的短弧；随后取绝对值并用 `clamp(max=1.0)` 防止浮点误差出现 `1.0000001` 导致 `acos` 返回 `NaN`。
-- **第 6–10 行（退化分支与安全除法）**：当 $$\sin\Omega < 10^{-6}$$（两个旋转几乎重合）时，直接切到线性权重 `1 - t` 与 `t`；分母写成 `so.clamp_min(1e-12)` 确保 `torch.where` 未被选中的分支也不会除以 0。
-- **第 11 行（重新归一化）**：对插值结果做 `F.normalize`，消除小角度 nlerp 和浮点舍入带来的单位长度漂移。
-
-</details>
 
 **刚体变换的插值**一般把旋转和平移分开：旋转用 slerp，平移用线性插值。NeRF 渲染环绕视频时生成的相机路径就是这样做的；角色骨骼动画也在每个关节的局部空间里对关键帧旋转做 slerp（见[三维动画篇第 9.3 节](/deep-learning/3d-animation/#93-旋转的插值在局部空间里用-slerp)）。
 
@@ -841,24 +826,16 @@ def pixel_rays(K, c2w, W, H):
     """每个像素中心一条射线：起点 (H, W, 3)、单位方向 (H, W, 3)，世界坐标"""
     rows = torch.arange(H, dtype=K.dtype) + 0.5               # 像素中心
     cols = torch.arange(W, dtype=K.dtype) + 0.5
-    v, u = torch.meshgrid(rows, cols, indexing="ij")
+    v, u = torch.meshgrid(rows, cols, indexing="ij")          # 第 0 维是行 v、第 1 维是列 u，(H, W)
+    # 式 (18)：减主点、除焦距，再拼上 z = 1（OpenCV 约定相机看向 +z）
     x = (u - K[0, 2]) / K[0, 0]
     y = (v - K[1, 2]) / K[1, 1]
     d_cam = torch.stack([x, y, torch.ones_like(u)], -1)
+    # d_cam 的最后一维是行向量，R d_c 写成 d_cam @ R.T
     d_world = F.normalize(d_cam @ c2w[:3, :3].T, dim=-1)    # 方向只旋转
-    o_world = c2w[:3, 3].expand_as(d_world)                  # 起点 = 相机中心
+    o_world = c2w[:3, 3].expand_as(d_world)                  # 起点 = 相机中心，expand_as 不拷贝
     return o_world, d_world
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3–5 行（像素中心网格与行列顺序）**：`+ 0.5` 把射线对齐到每个像素格子的几何中心；图像第 0 维是行（竖直方向 $$v$$）、第 1 维是列（水平方向 $$u$$），因此 `indexing="ij"` 返回 `(v, u)`，形状均为 `(H, W)`。
-- **第 6–8 行（反投影到相机坐标系）**：按 [式 (18)](#eq-18) 减去主点 `(K[0, 2], K[1, 2])` 并除以焦距 `(K[0, 0], K[1, 1])`，再拼上 `z = 1`（OpenCV 约定相机看向 $$+z$$），得到每个像素在相机坐标系下的射线方向 `d_cam`。
-- **第 9 行（方向只旋转）**：`d_cam` 最后一维是行向量，所以列向量乘法 $$R_{\text{c2w}}\,d_c$$ 写成 `d_cam @ c2w[:3, :3].T`；不加平移列 `c2w[:3, 3]`，并归一化为单位方向向量。
-- **第 10 行（广播射线起点）**：所有像素射线都从同一个相机光心 `c2w[:3, 3]` 出发，用 `expand_as` 零拷贝广播到 `(H, W, 3)`。
-
-</details>
 
 检查：随机取 200 个三维点，用 [式 (17)](#eq-17) 投影到像素，再用 [式 (18)](#eq-18) 从这些像素发出射线，射线经过原来的点，最大误差 $$1.9\times10^{-15}$$。
 

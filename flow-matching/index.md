@@ -1,6 +1,6 @@
 ---
 date: 2026-11-27 22:49:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Diffusion, Flow Matching, Rectified Flow, Sampling]
 keywords: >-
   Flow Matching, Rectified Flow, Reflow, conditional flow matching, velocity field, probability path, continuity equation, ODE, Euler, Heun, DDIM, v-prediction, logit-normal, timestep shift, Stable Diffusion 3, FLUX, PyTorch.
@@ -526,6 +526,8 @@ def u(x, t):
     """边缘速度场 u_t(x) = E[ε − x0 | x_t = x]，x_t = (1−t) x0 + t ε。一维高斯可以精确算出。"""
     var = (1 - t) ** 2 * sigma ** 2 + t ** 2          # Var(x_t)
     cov = t - (1 - t) * sigma ** 2                    # Cov(ε − x0, x_t)
+    # (x_t, u) 是二元联合高斯（数学基础第 5.7 节例二）：
+    # E[u | x_t = x] = E[u] + Cov(u, x_t)/Var(x_t) · (x − E[x_t])，E[u] = −μ，E[x_t] = (1−t)μ
     return -mu + cov / var * (x - (1 - t) * mu)
 
 x = torch.randn(100_000)                 # t = 1：标准高斯噪声
@@ -535,14 +537,6 @@ for i in range(N):                       # Euler 法，从 t = 1 走到 t = 0
     x = x + (-1 / N) * u(x, t)           # x_{t−Δt} = x_t − Δt · u_t(x_t)
 print(x.mean(), x.std())                 # 约 2.00、0.48：噪声被搬成了数据分布
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 5–9 行**：当 $$x_0 \sim \mathcal{N}(\mu, \sigma^2)$$、$$\epsilon \sim \mathcal{N}(0, 1)$$ 独立时，$$x_t = (1-t)x_0 + t\epsilon$$ 与 $$u = \epsilon - x_0$$ 是二元联合高斯（矩的计算见[数学基础第 4.2 节](/deep-learning/math-foundation/#42-方差和协方差)），因此条件期望有精确闭式（见[数学基础第 5.7 节](/deep-learning/math-foundation/#57-联合高斯的条件分布)的例二） $$\mathbb{E}[u \mid x_t = x] = \mathbb{E}[u] + \frac{\operatorname{Cov}(u, x_t)}{\operatorname{Var}(x_t)}(x - \mathbb{E}[x_t])$$，其中 $$\mathbb{E}[u] = -\mu$$、$$\mathbb{E}[x_t] = (1-t)\mu$$。
-- **第 11–16 行**：从 $$t=1$$ 的标准高斯出发，用步长 $$\Delta t = -1/N$$ 倒推回 $$t=0$$，10 万个样本的均值和标准差精准收敛到目标分布 $$\mathcal{N}(2, 0.5^2)$$。
-
-</details>
 
 标准差是 0.48 而不是 0.5，差的部分是 Euler 法的离散误差：$$N = 200$$ 时变成 0.496。真实问题里 $$u_t$$ 写不出来，要用神经网络 $$v_\theta$$ 去拟合，这就是 Flow Matching。
 
@@ -624,9 +618,9 @@ def sample(model, eps, labels, num_steps, w=3.0, solver="euler"):
     ts = torch.linspace(1.0, 0.0, num_steps + 1)       # t_0 = 1 > t_1 > ... > t_N = 0
     for i in range(num_steps):
         t, t_next = ts[i], ts[i + 1]
-        dt = t_next - t                                # Δ < 0
+        dt = t_next - t                                # Δ < 0，x + Δ·v 沿速度反方向从噪声走向数据
         v = velocity(model, x, t, labels, w)
-        if solver == "euler" or t_next == 0:           # Heun 的最后一步退回 Euler
+        if solver == "euler" or t_next == 0:           # Heun 的最后一步退回 Euler，不在 t = 0 处调网络
             x = x + dt * v                             # Euler：x ← x + Δ·v
         else:
             x_pred = x + dt * v                        # Heun：先预测
@@ -634,15 +628,6 @@ def sample(model, eps, labels, num_steps, w=3.0, solver="euler"):
             x = x + dt * 0.5 * (v + v_next)            # 再用两端速度的平均
     return x                                           # 约在 [-1, 1]，显示前 (x+1)/2
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 2–10 行（`velocity`）**：把有条件分支 `labels` 与空类别分支 `null` 在 batch 维拼成 `2B` 一次前向，再 `chunk(2)` 拆分并按 CFG 权重 $$w$$ 外推。
-- **第 16–20 行**：`torch.linspace(1.0, 0.0, num_steps + 1)` 生成递减的时间网格，每步步长 `dt = t_next - t < 0`，因此 Euler 更新 `x + dt * v` 自动沿速度反方向从噪声走向数据。
-- **第 21–26 行**：Heun 先用 Euler 走一步试探到 `x_pred`，在该点再算一次速度 `v_next` 并取两端平均；最后一步 `t_next == 0` 处直接退回 Euler，避免在 $$t=0$$ 边界处调用网络。
-
-</details>
 
 ### 7.4 训练和采样的完整流程
 

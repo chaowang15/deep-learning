@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 03:33:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Transformer, ViT, CLIP, Multimodal]
 keywords: >-
   ViT, Vision Transformer, patch embedding, CLIP, contrastive learning, InfoNCE, zero-shot classification, SigLIP, self-supervised learning, MAE, masked image modeling, DINO, DINOv2, self-distillation, registers, REPA, PyTorch.
@@ -395,13 +395,16 @@ class Attention(nn.Module):
     def __init__(self, dim, heads):
         super().__init__()
         self.h = heads
-        self.qkv = nn.Linear(dim, 3 * dim)          # Q、K、V 的投影合成一个矩阵
-        self.proj = nn.Linear(dim, dim)
+        self.qkv = nn.Linear(dim, 3 * dim)          # Q、K、V 的投影合成一个矩阵，一次矩阵乘法算完
+        self.proj = nn.Linear(dim, dim)             # 多头拼接后的输出投影 W_O
 
     def forward(self, x, mask=None):                # x: (B, N, D)
         B, N, D = x.shape
+        # (B, N, 3D) -> (B, N, 3, h, d_h) -> (3, B, h, N, d_h)，解包成三个 (B, h, N, d_h)
         q, k, v = self.qkv(x).reshape(B, N, 3, self.h, D // self.h).permute(2, 0, 3, 1, 4)
+        # 式 (2)，自动除以 √d_h，硬件支持时用 FlashAttention；布尔 mask 中 True 表示可以关注
         x = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
+        # (B, h, N, d_h) -> (B, N, h, d_h) -> (B, N, D)，即 h 个头沿通道拼接
         return self.proj(x.transpose(1, 2).reshape(B, N, D))
 
 
@@ -419,17 +422,6 @@ class Block(nn.Module):
         x = x + self.attn(self.ln1(x), mask)
         return x + self.mlp(self.ln2(x))
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **`Attention.__init__`**：`self.qkv = nn.Linear(dim, 3 * dim)` 把 $$\mathbf{W}_Q, \mathbf{W}_K, \mathbf{W}_V$$ 合并成一次矩阵乘法，减少 kernel 启动开销；`self.proj` 是拼接多头后的输出投影 $$\mathbf{W}_O$$。
-- **`q, k, v = ...`**：`self.qkv(x)` 输出 `(B, N, 3D)`，先 `reshape(B, N, 3, h, d_h)` 拆出 3 份和 $$h$$ 个头，再 `permute(2, 0, 3, 1, 4)` 把维度 `3` 提到最前、把头维度 `h` 换到序列维度 `N` 之前，解包得到三个 `(B, h, N, d_h)` 张量，正好匹配 PyTorch 底层注意力算子的输入布局。
-- **`F.scaled_dot_product_attention`**：直接计算式 [(2)](#eq-2) 的缩放点积注意力（自动按 $$1/\sqrt{d_h}$$ 缩放，并在支持的硬件上启用 FlashAttention）；传入布尔型 `attn_mask` 时，`True` 表示允许关注、`False` 表示屏蔽。
-- **`x.transpose(1, 2).reshape(B, N, D)`**：把 `(B, h, N, d_h)` 先转置为 `(B, N, h, d_h)` 再合并后两维，等价于将 $$h$$ 个头的输出沿通道维拼接后送入 `self.proj`。
-- **`Block.forward`**：严格对应式 [(1)](#eq-1) 的两步 Pre-LN 残差更新——先对输入做 `ln1` 再送入自注意力并与原输入 `x` 相加，再做 `ln2` 送入两层 MLP（隐层宽度 `int(dim * mlp_ratio) = 4D`）并加回残差。
-
-</details>
 
 `mask` 参数 ViT 用不到，留给[第 4 节](#4-clip) CLIP 的文本编码器（causal mask）。
 
@@ -468,8 +460,10 @@ class ViT(nn.Module):
     def __init__(self, img=224, patch=16, in_ch=3, dim=768, depth=12, heads=12,
                  mlp_ratio=4.0, n_classes=1000):
         super().__init__()
-        self.n = (img // patch) ** 2
+        self.n = (img // patch) ** 2                                     # patch 总数 N
+        # 一次完成切块和线性投影，输出 (B, D, H/p, W/p)
         self.patch_embed = nn.Conv2d(in_ch, dim, patch, stride=patch)
+        # cls 全零初始化；pos 是 std=0.02 的小高斯噪声，覆盖 [CLS] 和 N 个 patch 位置
         self.cls = nn.Parameter(torch.zeros(1, 1, dim))
         self.pos = nn.Parameter(torch.randn(1, self.n + 1, dim) * 0.02)
         self.blocks = nn.ModuleList(Block(dim, heads, mlp_ratio) for _ in range(depth))
@@ -477,23 +471,14 @@ class ViT(nn.Module):
         self.head = nn.Linear(dim, n_classes)
 
     def forward(self, x):
+        # flatten(2) 按行优先展平成 (B, D, N)，transpose 成 (B, N, D)
         x = self.patch_embed(x).flatten(2).transpose(1, 2)               # (B, N, D)
+        # expand 在 batch 维广播、不拷贝；[CLS] 拼在索引 0 得 (B, 1+N, D)，加上 pos 即式 (1) 的 z_0
         x = torch.cat([self.cls.expand(len(x), -1, -1), x], 1) + self.pos
         for b in self.blocks:
             x = b(x)
-        return self.head(self.ln(x)[:, 0])                                # 用 [CLS] 分类
+        return self.head(self.ln(x)[:, 0])                                # 用 [CLS] 分类：y = LN(z_L^0)
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **`self.n` 与 `self.patch_embed`**：按 `img // patch` 算出每边网格数并平方得到 patch 总数 $$N$$；`nn.Conv2d(in_ch, dim, patch, stride=patch)` 一次完成切块与线性投影，输出 `(B, D, H/p, W/p)`。
-- **`self.cls` 与 `self.pos`**：`cls` 是形状 `(1, 1, D)` 的全零初始化可学习参数；`pos` 是 `(1, N+1, D)` 的小高斯噪声（标准差 `0.02`），覆盖 `[CLS]` 和全部 $$N$$ 个 patch 位置。
-- **`self.patch_embed(x).flatten(2).transpose(1, 2)`**：`flatten(2)` 将后两个空间维 `(H/p, W/p)` 按行优先展平成长度 $$N$$ 的一维序列 `(B, D, N)`，`transpose(1, 2)` 交换维度得到 Transformer 所需的 `(B, N, D)`。
-- **`torch.cat([self.cls.expand(len(x), -1, -1), x], 1) + self.pos`**：`expand` 在 batch 维按步长 0 广播（不额外拷贝显存），拼在索引 0 处形成 `(B, 1+N, D)`，再广播加上位置编码 `self.pos`，得到式 [(1)](#eq-1) 中的 $$\mathbf{z}_0$$。
-- **`self.head(self.ln(x)[:, 0])`**：经过 $$L$$ 个 Pre-LN `Block` 后，先过末端 `LayerNorm`（`eps=1e-6` 与 torchvision 对齐），再通过 `[:, 0]` 取出 `[CLS]` 对应的 $$\mathbf{y} = \mathrm{LN}(\mathbf{z}_L^0)$$ 送入分类头输出 `(B, n_classes)` logits。
-
-</details>
 
 完整代码在 `code/vitclip/vit.py`。为了确认实现正确，`check_vit.py` 把 torchvision 的 `vit_b_16`（随机初始化）的权重逐层复制到上面的模型里，在同一个随机输入上比较输出：
 
@@ -659,30 +644,20 @@ class CLIP(nn.Module):
     def __init__(self, image, text, init_temp=0.07):
         super().__init__()
         self.image, self.text = image, text
+        # 存 log(1/τ)，取 exp 后 s 恒大于 0；init_temp=0.07 时初始 s ≈ 14.3
         self.logit_scale = nn.Parameter(torch.tensor(math.log(1 / init_temp)))
 
     def forward(self, imgs, ids):
-        u = F.normalize(self.image(imgs), dim=-1)            # (B, E)
+        u = F.normalize(self.image(imgs), dim=-1)            # (B, E)，单位向量，点积即余弦相似度
         v = F.normalize(self.text(ids), dim=-1)              # (B, E)
-        s = self.logit_scale.exp().clamp(max=100)
-        return s * u @ v.t()                                 # (B, B)
+        s = self.logit_scale.exp().clamp(max=100)            # 上限 100（τ >= 0.01），防止 logits 过尖
+        return s * u @ v.t()                                 # (B, B)，式 (3)
 
 
 def clip_loss(logits):
-    y = torch.arange(len(logits), device=logits.device)
-    return (F.cross_entropy(logits, y) + F.cross_entropy(logits.t(), y)) / 2
+    y = torch.arange(len(logits), device=logits.device)      # 对角线标签：第 i 张图配第 i 段文字
+    return (F.cross_entropy(logits, y) + F.cross_entropy(logits.t(), y)) / 2   # 式 (4)
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **`self.logit_scale`**：存储对数尺度的温度倒数 $$t = \log(1/\tau)$$（`init_temp=0.07` 对应初始 $$t \approx 2.659$$、$$s = e^t \approx 14.3$$），保证优化过程中取指数后 $$s$$ 恒大于 0。
-- **`F.normalize(..., dim=-1)`**：沿嵌入维 $$E$$ 做 $$L_2$$ 归一化，使 $$\lVert\mathbf{u}_i\rVert_2 = \lVert\mathbf{v}_j\rVert_2 = 1$$；这样矩阵乘 `u @ v.t()` 的第 $$(i, j)$$ 项恰好是余弦相似度 $$\mathbf{u}_i^\top \mathbf{v}_j \in [-1, 1]$$。
-- **`s = self.logit_scale.exp().clamp(max=100)`**：还原缩放因子 $$s = 1/\tau$$ 并按 CLIP 论文截断到上限 100（对应 $$\tau \ge 0.01$$），防止 logits 过尖导致梯度爆炸；最终返回 `(B, B)` 的相似度 logits 矩阵，对应式 [(3)](#eq-3)。
-- **`y = torch.arange(len(logits), device=logits.device)`**：构造对角线标签 `[0, 1, ..., B-1]`——第 $$i$$ 行的正样本在第 $$i$$ 列，第 $$j$$ 列的正样本在第 $$j$$ 行。
-- **`(F.cross_entropy(logits, y) + F.cross_entropy(logits.t(), y)) / 2`**：`F.cross_entropy` 对每行做 log-softmax 后取目标位置负对数概率求平均；第一项是图找文（按行），对 `logits.t()` 做同样的交叉熵就是文找图（按列），两者平均严格对应式 [(4)](#eq-4)。
-
-</details>
 
 | 公式 | 代码 |
 |---|---|

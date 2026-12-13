@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 02:10:00 -0800
-updated: 2026-12-08 14:30:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Diffusion, DiT, ViT, Transformer]
 keywords: >-
   DiT, Diffusion Transformer, Scalable Diffusion Models with Transformers, ViT, patchify, unpatchify, 2D sin-cos position embedding, adaLN, adaLN-Zero, in-context conditioning, cross-attention, Gflops, scaling, latent diffusion, learned sigma, SiT, PixArt-alpha, MM-DiT, SD3, FLUX, Sora, PyTorch.
@@ -276,37 +276,30 @@ Patchify 有两种等价写法：显式切块后做线性层，或者用一个 k
 ```python
 import torch
 
-B, C, I, p, D = 2, 4, 32, 2, 8
+B, C, I, p, D = 2, 4, 32, 2, 8                               # latent [B, 4, 32, 32]，token 宽 D=8
 z = torch.randn(B, C, I, I)
+# 在不重叠的 p×p 窗口上滑动，每个窗口直接输出一个 D 维向量
 conv = torch.nn.Conv2d(C, D, kernel_size=p, stride=p)        # DiT 用的写法
 
 # 写法 1：卷积。[B, D, I/p, I/p] -> [B, N, D]
+# flatten(2) 把空间维按行优先拉平成 N = (I/p)²，transpose 换成 Transformer 要的 [B, N, D]
 tok_conv = conv(z).flatten(2).transpose(1, 2)
 
 # 写法 2：先切块拉平，再乘同一组权重
-h = I // p
+h = I // p                                                   # 每行 / 每列的 patch 数
 # [B, C, I, I] -> [B, N, C·p·p]
 patches = z.reshape(B, C, h, p, h, p).permute(0, 2, 4, 1, 3, 5).reshape(B, h * h, C * p * p)
-tok_lin = patches @ conv.weight.reshape(D, -1).T + conv.bias
+tok_lin = patches @ conv.weight.reshape(D, -1).T + conv.bias  # 卷积核展平成 [C·p·p, D] 的线性层
 print(torch.allclose(tok_conv, tok_lin, atol=1e-5))  # True：stride=p 的卷积就是逐块的线性层
 
 # unpatchify：每个 token 带 p·p·C 个数，按 (行块, 列块, 块内行, 块内列, 通道) 放回
 # 模拟网络输出
 x = z.reshape(B, C, h, p, h, p).permute(0, 2, 4, 3, 5, 1).reshape(B, h * h, p * p * C)
 x = x.reshape(B, h, h, p, p, C)
+# einsum 让块行 h 与块内行 p 相邻、块列 w 与块内列 q 相邻，reshape 即无损拼回 [B, C, I, I]
 img = torch.einsum("nhwpqc->nchpwq", x).reshape(B, C, h * p, h * p)
 print(torch.equal(img, z))                                   # True
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3–5 行（构造输入与卷积切块器）**：设输入 latent 为 `[B, 4, 32, 32]`、patch 边长 $$p = 2$$、token 宽度 $$D = 8$$；`Conv2d(C, D, kernel_size=p, stride=p)` 在不重叠的 $$p \times p$$ 窗口上滑窗，每个窗口直接输出一个 $$D$$ 维向量。
-- **第 8 行（卷积式 Patchify）**：`conv(z)` 输出 `[B, D, I/p, I/p]`；`.flatten(2)` 把后两个空间维按行优先拉平成 $$N = (I/p)^2$$，再用 `.transpose(1, 2)` 换到 Transformer 期望的 `[B, N, D]` 形状。
-- **第 11–15 行（等价线性层验证）**：把 `[B, C, I, I]` 拆成 `(B, C, h, p, h, p)`（其中 `h = I // p` 是每行/每列的 patch 数），经 `permute(0, 2, 4, 1, 3, 5)` 聚成每个 patch 内的 `C·p·p` 维向量，再与展平后的卷积核 `conv.weight.reshape(D, -1).T` 相乘并加偏置。结果与 `tok_conv` 数值一致，说明不重叠卷积就是逐 patch 共享权重的线性投影。
-- **第 19–22 行（Unpatchify 拼回原图）**：先将网络输出 `[B, N, p*p*C]` 还原为 6 维张量 `(B, h, h, p, p, C)`，分别对应 `(批, 块行, 块列, 块内行, 块内列, 通道)`；`torch.einsum("nhwpqc->nchpwq", x)` 把块行 `h` 与块内行 `p` 相邻、块列 `w` 与块内列 `q` 相邻，最后 `reshape(B, C, h * p, h * p)` 即可无损拼回 `[B, C, I, I]`。
-
-</details>
 
 注意两段代码里 token 内部的数值顺序不同：patchify 时卷积权重按 (通道, 块内行, 块内列) 排列，网络输出时按 (块内行, 块内列, 通道) 排列。只要 unpatchify 和最后一层的输出约定一致即可，网络会自己学会这个顺序。
 
@@ -514,6 +507,8 @@ $$
 ```python
 def modulate(x, shift, scale):
     """adaLN：x ⊙ (1 + scale) + shift。x: [B, N, D]；shift、scale: [B, D]，对所有 token 相同。"""
+    # 式 (3)。unsqueeze(1) 成 [B, 1, D] 后 broadcast 到 N 个 token；
+    # 写 1 + scale 是为了零初始化时 scale = 0 恰好是恒等映射
     return x * (1 + scale.unsqueeze(1)) + shift.unsqueeze(1)
 
 
@@ -526,26 +521,19 @@ class DiTBlock(nn.Module):
         self.attn = Attention(D, heads)  # 标准多头 self-attention
         self.norm2 = nn.LayerNorm(D, elementwise_affine=False, eps=1e-6)
         self.mlp = Mlp(D, mlp_ratio)                                          # D -> 4D -> D
-        # c -> 6 个 [B, D]
+        # c -> 6 个 [B, D]：SiLU + 一层 Linear，一次给出 attn、MLP 两个子层的调制向量
         self.adaLN_modulation = nn.Sequential(nn.SiLU(), nn.Linear(D, 6 * D))
 
     def forward(self, x, c):
+        # [B, 6D] 沿特征维拆 6 份，顺序与官方权重一致
         shift1, scale1, gate1, shift2, scale2, gate2 = self.adaLN_modulation(c).chunk(6,
                                                                                       dim=1)
-        # 式 (4) 第一行、第二行
+        # 式 (4) 第一行、第二行：norm → adaLN 调制 → attn / MLP → 乘 gate → 加残差
+        # 初始 gate1 = gate2 = 0，两个残差分支都关掉，block 直接返回 x
         x = x + gate1.unsqueeze(1) * self.attn(modulate(self.norm1(x), shift1, scale1))
         x = x + gate2.unsqueeze(1) * self.mlp(modulate(self.norm2(x), shift2, scale2))
         return x
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **`modulate`（第 1–3 行）**：实现[式 (3)](#eq-3) 的逐通道仿射调制。`shift` 与 `scale` 的形状是 `[B, D]`，通过 `.unsqueeze(1)` 扩成 `[B, 1, D]` 后广播到全部 $$N$$ 个 token；写成 `1 + scale` 而非 `scale`，保证零初始化时 `scale = 0` 恰好退化为恒等映射。
-- **`DiTBlock.__init__`（第 8–16 行）**：两个 `LayerNorm` 均关闭可学习仿射参数（`elementwise_affine=False`），把缩放和平移完全交给条件分支；`adaLN_modulation` 用 `SiLU` 加单层 `Linear(D, 6 * D)` 一次性把条件向量 $$c$$ 映射到注意力与 MLP 两个子层所需的 6 组调制向量。
-- **`DiTBlock.forward`（第 18–24 行）**：先把 `[B, 6D]` 沿特征维 `.chunk(6, dim=1)` 拆成 `shift1, scale1, gate1, shift2, scale2, gate2`（顺序与官方权重一致）；随后按[式 (4)](#eq-4) 依次执行“归一化 → adaLN 调制 → 注意力/MLP → 乘门控 `gate.unsqueeze(1)` → 加残差”。初始时 `gate1 = gate2 = 0`，两步残差分支都被关掉，直接返回输入 `x`。
-
-</details>
 
 `Attention` 和 `Mlp` 就是 Transformer 篇里的标准模块（这里用 `F.scaled_dot_product_attention` 实现注意力，MLP 的激活用 tanh 近似的 GELU，和官方代码一致）：
 
@@ -611,6 +599,7 @@ class DiT(nn.Module):
                  num_heads=16, num_classes=1000, class_dropout_prob=0.1, learn_sigma=True):
         super().__init__()
         self.p, self.C = patch_size, in_channels
+        # learn_sigma 时同时预测 ε 和 Σ；否则只出 C 通道（如 Flow Matching 只预测速度）
         self.out_channels = in_channels * 2 if learn_sigma else in_channels      # ε（和 Σ）
         D = hidden_size
         # patchify：kernel = stride = p 的卷积
@@ -619,6 +608,7 @@ class DiT(nn.Module):
         self.t_embedder = TimestepEmbedder(D)
         self.y_embedder = LabelEmbedder(num_classes, D, class_dropout_prob)
         self.grid = input_size // patch_size                                      # I / p
+        # buffer：不参与梯度更新，但会随 .to(device) 一起迁移
         self.register_buffer("pos_embed", torch.from_numpy(
             get_2d_sincos_pos_embed(D, self.grid)).float().unsqueeze(0))  # [1, N, D]，固定
         self.blocks = nn.ModuleList([DiTBlock(D, num_heads) for _ in range(depth)])
@@ -633,9 +623,12 @@ class DiT(nn.Module):
                     nn.init.zeros_(m.bias)
         w = self.x_embedder.weight.data                        # patchify 当作线性层初始化
         nn.init.xavier_uniform_(w.view(w.shape[0], -1)); nn.init.zeros_(self.x_embedder.bias)
+        # 类别嵌入表和时间 MLP 两层：N(0, 0.02²)，与官方代码逐项对齐
         nn.init.normal_(self.y_embedder.table.weight, std=0.02)
         nn.init.normal_(self.t_embedder.mlp[0].weight, std=0.02)
         nn.init.normal_(self.t_embedder.mlp[2].weight, std=0.02)
+        # 三处零初始化必须放在通用初始化之后，否则会被覆盖；
+        # 保证每个 block 初始为恒等映射（式 (5)），且网络初始输出严格为 0
         for blk in self.blocks:                                    # adaLN-Zero 的 "Zero"
             nn.init.zeros_(blk.adaLN_modulation[-1].weight)
             nn.init.zeros_(blk.adaLN_modulation[-1].bias)
@@ -646,15 +639,6 @@ class DiT(nn.Module):
 
     # forward 见第 3 节，unpatchify 见第 5.6 节
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **模型组件构建（第 2–19 行）**：`out_channels` 根据 `learn_sigma` 决定是 $$2C$$（同时预测噪声 $$\epsilon$$ 与方差 $$\Sigma$$）还是 $$C$$（如 Flow Matching 只预测速度）；`x_embedder` 用 `kernel_size=stride=patch_size` 的卷积做 patchify；`pos_embed` 通过 `register_buffer` 注册为非参数缓冲张量，既不参与梯度更新，又能随 `.to(device)` 自动迁移设备；主体是 `depth` 个同构的 `DiTBlock`，最后接 `FinalLayer`。
-- **通用与嵌入层初始化（第 21–31 行）**：先对全网 `nn.Linear` 统一做 Xavier 均匀初始化、偏置置零；`x_embedder` 虽然是 `Conv2d`，但在数学上等价于逐 patch 线性层，因此将其卷积核 `view(D, -1)` 后按线性层同样做 Xavier 初始化；类别嵌入表 `y_embedder.table` 与时间嵌入 MLP 的两层权重按标准差 `0.02` 的正态分布初始化（与官方代码逐项对齐）。
-- **三处零初始化（第 32–38 行）**：必须放在通用初始化**之后**执行，否则会被覆盖。分别把每个 `DiTBlock` 的 `adaLN_modulation[-1]`、`final_layer.adaLN_modulation[-1]` 以及 `final_layer.linear` 的权重与偏置全部置零，从而同时保证“每个 block 初始为恒等映射（[式 (5)](#eq-5)）”且“网络初始输出严格为 0”。
-
-</details>
 
 实验代码里的版本多一个 `cond_mode` 参数，用来切换[第 5.2 节](#52-四种注入方式)的四种 block；默认的 `adaln_zero` 和上面完全相同。
 

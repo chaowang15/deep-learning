@@ -1,6 +1,6 @@
 ---
 date: 2026-11-27 03:37:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Diffusion, LoRA, Fine-tuning, Stable Diffusion]
 keywords: >-
   LoRA, low-rank adaptation, parameter-efficient fine-tuning, PEFT, intrinsic rank, merge weights, Stable Diffusion LoRA, DreamBooth, prior preservation, style LoRA, AnimateDiff, MotionLoRA, QLoRA, DoRA, LyCORIS, diffusers, PyTorch.
@@ -403,31 +403,22 @@ class LoRALinear(nn.Module):
     """y = W0 x + (α/r) · B A x；W0 冻结，只训练 A、B"""
     def __init__(self, base: nn.Linear, r=4, alpha=4.0):
         super().__init__()
-        self.base = base.requires_grad_(False)
+        self.base = base.requires_grad_(False)  # W0 和 bias 不累积梯度、不进优化器状态
         self.lora_A = nn.Parameter(torch.empty(r, base.in_features))   # A: [r, k]
         self.lora_B = nn.Parameter(torch.zeros(base.out_features, r))  # B: [d, r]，初始为 0
-        nn.init.kaiming_uniform_(self.lora_A, a=math.sqrt(5))
-        self.scaling = alpha / r
-        self.scale = 1.0  # 推理时可调的 LoRA 强度
+        nn.init.kaiming_uniform_(self.lora_A, a=math.sqrt(5))          # A 随机，打破对称
+        self.scaling = alpha / r  # 训练期固定的秩缩放
+        self.scale = 1.0  # 推理时可调的 LoRA 强度 s，训练时保持 1.0
 
     def forward(self, x):
+        # 式 (1)。从右往左算：k 维压到 r 维再升回 d 维，额外计算 O(r(d+k)) 而非 O(dk)
         delta = (x @ self.lora_A.t()) @ self.lora_B.t()  # B A x，不显式算 d×k 的矩阵
         return self.base(x) + self.scale * self.scaling * delta
 
     def delta_weight(self):
+        # 只在合并权重（式 (4)）或检查奇异值时调用
         return self.scaling * self.lora_B @ self.lora_A  # ΔW = (α/r) B A，[d, k]
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 11 行（冻结原层）**：对传入的 `base` 调 `requires_grad_(False)`，确保预训练权重 $$W_0$$ 与偏置在反向传播中不累积梯度、不进优化器状态。
-- **第 12–14 行（创建并初始化 $$A, B$$）**：`lora_A` 形状为 `[r, k]`，用 `kaiming_uniform_` 打破对称；`lora_B` 形状为 `[d, r]`，用 `torch.zeros` 严格清零，保证第 0 步 $$\Delta W = 0$$（对应[第 4.2 节](#42-初始化为什么-b--0)）。
-- **第 15–16 行（双层缩放系数）**：`self.scaling = alpha / r` 是训练期固定的秩缩放；`self.scale = 1.0` 是推理期可随时调节的强度旋钮 $$s$$，训练时始终保持 `1.0`。
-- **第 19–20 行（并联前向，避免显式构造 $$B A$$）**：按 `(x @ A.T) @ B.T` 从右往左算，先把 $$k$$ 维输入压到 $$r$$ 维瓶颈再升回 $$d$$ 维，额外计算量仅为 $$O(r(d+k))$$，而不是 $$O(dk)$$；随后与 `self.base(x)` 并联相加，实现[式 (1)](#eq-1)。
-- **第 22–23 行（显式增量 `delta_weight`）**：仅在合并权重（[式 (4)](#eq-4)）或检查奇异值时调用，一次性算出 $$d \times k$$ 的 $$\Delta W = \frac{\alpha}{r} B A$$。
-
-</details>
 
 ### 5.2 卷积层
 
@@ -461,7 +452,9 @@ class LoRAConv2d(nn.Module):
 ```python
 def inject_lora(model, r=4, alpha=4.0, target=(nn.Linear, nn.Conv2d)):
     """把 model 里所有目标层原地替换成 LoRA 层；先冻结整个模型"""
+    # 底模参数（含 norm、bias、Embedding）全冻结；之后新建的 LoRA 参数默认可训练
     model.requires_grad_(False)
+    # 只遍历直接子模块：命中就原地包一层，否则递归，不会重复包装刚换进去的 .base
     for name, child in model.named_children():
         if isinstance(child, nn.Linear) and nn.Linear in target:
             setattr(model, name, LoRALinear(child, r, alpha))
@@ -476,36 +469,25 @@ def lora_modules(model):
     return [m for m in model.modules() if isinstance(m, (LoRALinear, LoRAConv2d))]
 
 
-def set_lora_scale(model, scale):
+def set_lora_scale(model, scale):  # 一键调整全网强度 s；设为 0.0 即切回原模型
     for m in lora_modules(model):
         m.scale = scale
 
 
-def lora_state_dict(model):
+def lora_state_dict(model):  # 只存 lora_ 张量，文件只有几百 KB 到几十 MB
     return {k: v for k, v in model.state_dict().items() if "lora_" in k}
 
 
-@torch.no_grad()
+@torch.no_grad()  # 防止原地加法被 autograd 追踪
 def merge_lora(model):
     """W ← W0 + s·ΔW，再把 LoRA 层换回普通层：推理时零额外开销"""
     for parent in model.modules():
         for name, child in parent.named_children():
             if isinstance(child, (LoRALinear, LoRAConv2d)):
-                child.base.weight += child.scale * child.delta_weight()
-                setattr(parent, name, child.base)
+                child.base.weight += child.scale * child.delta_weight()  # 式 (4)
+                setattr(parent, name, child.base)                        # 拆掉包装，换回原生层
     return model
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3 行（先整体冻结）**：`model.requires_grad_(False)` 把底模所有原有参数（含归一化层、偏置、Embedding）统统冻结；之后第 6、8 行新建的 `LoRALinear` / `LoRAConv2d` 内部参数默认 `requires_grad=True`，天然做到“只训练 LoRA”。
-- **第 4–10 行（递归原地替换）**：遍历当前模块的直接子模块 `named_children()`；命中目标类型就用 `setattr` 原地包一层 LoRA，否则递归深入子模块，避免重复包装刚刚替换进去的 `LoRALinear.base`。
-- **第 14–20 行（统一管理 LoRA 强度）**：`lora_modules` 收集所有注入的适配器，`set_lora_scale` 一键调整全网的强度 $$s$$（例如设为 `0.0` 立即切回原模型）。
-- **第 23–24 行（只保存增量权重）**：`lora_state_dict` 仅筛选键名含 `"lora_"` 的张量，剔除庞大的冻结底模权重，使保存文件只有几百 KB 到几十 MB。
-- **第 27–35 行（无开销合并 `merge_lora`）**：包在 `@torch.no_grad()` 里防止原地加法被 autograd 追踪；按[式 (4)](#eq-4)把 `scale * delta_weight()` 直接加回 `child.base.weight`，再用 `setattr(parent, name, child.base)` 拆掉 LoRA 包装壳，恢复成原生 `nn.Linear` / `nn.Conv2d`，推理延迟彻底归零。
-
-</details>
 
 几个检查，确认实现和公式一致（用的是 [DDPM 篇](/deep-learning/ddpm-from-scratch/)的 `ClassConditionedTinyUNet`）：
 
@@ -774,37 +756,28 @@ $$
 def dreambooth_lora_step(unet, vae, text_encoder, batch, noise_scheduler, optimizer,
                          prior_loss_weight=1.0):
     # batch 前一半是实例图（"a photo of sks dog"），后一半是类别图（"a photo of dog"）
-    with torch.no_grad():
+    with torch.no_grad():                                   # VAE 冻结且不在梯度路径上，省激活显存
         latents = vae.encode(batch["pixel_values"]).latent_dist.sample()
         latents = latents * vae.config.scaling_factor
     noise = torch.randn_like(latents)
     num_t = noise_scheduler.config.num_train_timesteps
     t = torch.randint(0, num_t, (latents.shape[0],), device=latents.device)
     noisy = noise_scheduler.add_noise(latents, noise, t)
+    # 只给 U-Net 挂 LoRA 时这行可移进 no_grad；学稀有 token sks 时常给 CLIP 也挂 LoRA
     text = text_encoder(batch["input_ids"])[0]              # 文本编码器带 LoRA 时不能 no_grad
     pred = unet(noisy, t, encoder_hidden_states=text).sample
 
+    # 式 (5)：沿 batch 拆成实例 / 类别两半，各算 fp32 MSE，先验项乘 λ = prior_loss_weight
     pred_inst, pred_prior = pred.chunk(2)
     noise_inst, noise_prior = noise.chunk(2)
     loss = F.mse_loss(pred_inst.float(), noise_inst.float())                   # 实例损失
     # 先验损失
     loss = loss + prior_loss_weight * F.mse_loss(pred_prior.float(), noise_prior.float())
     optimizer.zero_grad(set_to_none=True)
-    loss.backward()
+    loss.backward()                   # 穿过冻结 U-Net，但只给 requires_grad 的 LoRA 参数填梯度
     optimizer.step()
     return loss.item()
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 4–6 行（冻结 VAE 编码）**：把像素空间图像编进 latent 空间并乘以 `vae.config.scaling_factor`；VAE 全程冻结且不在梯度回传路径上，包进 `torch.no_grad()` 可省去大量编码器激活显存。
-- **第 7–10 行（前向加噪）**：采样与 `latents` 同形状的标准高斯噪声 `noise` 与随机时间步 `t`，通过 `noise_scheduler.add_noise` 构造带噪 latent `noisy`。
-- **第 11–12 行（条件编码与 U-Net 预测）**：若只给 U-Net 挂 LoRA，文本编码可移入 `no_grad`；若同时给 CLIP 文本编码器挂 LoRA（学习稀有 token `sks` 时常开启），则**不能**包在 `no_grad` 中，否则梯度无法更新文本侧 LoRA。
-- **第 14–18 行（拆分 batch 计算双项损失）**：沿 batch 维用 `chunk(2)` 把一次前向的结果拆成前半段（实例图）和后半段（原模型生成的类别图），分别与对应噪声求 fp32 MSE 并按 `prior_loss_weight`（即 $$\lambda$$）相加，直接对应[式 (5)](#eq-5)。
-- **第 19–22 行（梯度清零与更新）**：`set_to_none=True` 减少显存碎片；`loss.backward()` 虽会穿过冻结的 U-Net 主干，但只为 `requires_grad=True` 的 LoRA 参数填充梯度，随后由 `optimizer.step()` 完成更新。
-
-</details>
 
 对应的 Diffusers 脚本是 `examples/dreambooth/train_dreambooth_lora.py`，关键参数是 `--instance_prompt="a photo of sks dog"`、`--with_prior_preservation --class_prompt="a photo of dog" --num_class_images=200`、`--rank`、`--train_text_encoder`。
 

@@ -1,6 +1,6 @@
 ---
 date: 2026-12-01 00:51:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [NeRF, 3D]
 keywords: >-
   NeRF, neural radiance field, novel view synthesis, volume rendering, volume density, transmittance, Beer-Lambert, emission-absorption model, alpha compositing, over operator, quadrature, piecewise constant, expected depth, accumulated opacity, white background, positional encoding, Fourier features, spectral bias, neural tangent kernel, coordinate-based MLP, skip connection, view-dependent color, stratified sampling, hierarchical sampling, coarse-to-fine, importance sampling, inverse transform sampling, inverse CDF, near and far bounds, NDC, mip-NeRF, mip-NeRF 360, Instant-NGP, multiresolution hash encoding, Plenoxels, 3D Gaussian Splatting, nerf-pytorch, nerfstudio, PyTorch.
@@ -702,22 +702,11 @@ def posenc(x, L):
     """x (..., 3) -> (..., 3 + 6L)：(x, sin(2^k π x), cos(2^k π x))，k = 0..L-1"""
     if L == 0:
         return x
-    freqs = (2.0 ** torch.arange(L, dtype=x.dtype, device=x.device)) * math.pi   # (L,)
-    xf = x[..., None, :] * freqs[:, None]                            # (..., L, 3)
-    enc = torch.cat([torch.sin(xf), torch.cos(xf)], -1).flatten(-2)  # (..., 6L)
-    return torch.cat([x, enc], -1)
+    freqs = (2.0 ** torch.arange(L, dtype=x.dtype, device=x.device)) * math.pi   # (L,) 即 2^k π
+    xf = x[..., None, :] * freqs[:, None]                            # (..., 1, 3)×(L, 1) → (..., L, 3)
+    enc = torch.cat([torch.sin(xf), torch.cos(xf)], -1).flatten(-2)  # (..., L, 6) 展平成 (..., 6L)
+    return torch.cat([x, enc], -1)                                   # 3 + 6L 维：L=10 时 63，L=4 时 27
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3–4 行**：当 `L == 0` 时直接返回原坐标 `x`，对应消融实验里“无位置编码（`no_pe`）”的对照组，无需额外分支修改网络代码。
-- **第 5 行**：生成长度为 `L` 的频率向量 $$2^k\pi$$（$$k = 0, \dots, L-1$$），显式对齐 `x.dtype` 与 `x.device`，避免 CPU/GPU 或半精度不匹配。
-- **第 6 行**：利用广播将 `x` 扩为 `(..., 1, 3)`、`freqs` 扩为 `(L, 1)`，相乘得到所有频率与 3 个坐标分量的乘积 `xf`，形状 `(..., L, 3)`，一次向量化完成而不用 Python 循环。
-- **第 7 行**：对 `xf` 分别取 `sin`、`cos` 并在最后一维拼接得到 `(..., L, 6)`，再 `flatten(-2)` 展平最后两维成 `(..., 6L)`。
-- **第 8 行**：把原始坐标 `x` 拼在编码特征最前面，总输出维数为 $$3 + 6L$$（例如 $$L=10$$ 时 63 维，$$L=4$$ 时 27 维）。
-
-</details>
 
 `L = 0` 时直接返回原坐标，就是“无位置编码”的对照。
 
@@ -765,36 +754,25 @@ def stratified(n_rays, n, perturb=True, device="cpu"):
     """每条射线 n 个点：[NEAR, FAR] 等分成 n 段，每段里均匀随机取一个（测试时取中点）"""
     edges = torch.linspace(NEAR, FAR, n + 1, device=device)
     lo, hi = edges[:-1], edges[1:]
-    u = (torch.rand(n_rays, n, device=device) if perturb
+    u = (torch.rand(n_rays, n, device=device) if perturb          # 式 (10) 的分层采样
          else torch.full((n_rays, n), 0.5, device=device))
     return lo + (hi - lo) * u
 
 def volume_render(sigma, rgb, t, white_bkgd=True):
     """sigma (R, N)、rgb (R, N, 3)、t (R, N) 已排序；第 i 段 [t_i, t_{i+1}]，最后一段到 FAR"""
+    # δ_i = t_{i+1} - t_i，最后一段封口到 FAR，和式 (4) 的积分区间 [t_n, t_f] 一致
     delta = torch.diff(t, dim=-1, append=torch.full_like(t[:, :1], FAR))
     tau = sigma * delta                                     # 每段的光学厚度 σ_i δ_i
-    alpha = 1 - torch.exp(-tau)                             # 不透明度 α_i
+    alpha = 1 - torch.exp(-tau)                             # 不透明度 α_i ∈ [0, 1)，段长不等也成立
     T = torch.exp(-(torch.cumsum(tau, -1) - tau))           # 透射率 T_i = exp(-Σ_{j<i} τ_j)
-    w = T * alpha                                           # 权重 w_i，和 ≤ 1
+    w = T * alpha                                           # 权重 w_i = T_i α_i（式 (6)），和 ≤ 1
     acc = w.sum(-1)                                         # 不透明度 A
     color = (w[..., None] * rgb).sum(-2)
-    if white_bkgd:                                          # 没被挡住的光看到白色背景
+    if white_bkgd:                                          # 剩余透射率 1 - A：没被挡住的光看到白色背景
         color = color + (1 - acc)[:, None]
-    depth = (w * t).sum(-1) + (1 - acc) * FAR               # 期望深度，背景按 FAR 算
+    depth = (w * t).sum(-1) + (1 - acc) * FAR               # 期望深度（式 (7)），背景按 FAR 算
     return color, depth, acc, w
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 5–9 行（`stratified`）**：`edges` 把 `[NEAR, FAR]` 均匀切出 `n + 1` 个端点，`lo, hi` 分别是每个子区间的左右端点；训练时（`perturb=True`）在每段内独立抽 $$u \sim \mathcal U[0, 1]$$ 实现 [式 (10)](#eq-10) 的分层采样，评测时取 `0.5` 即各段中点以保证结果确定。
-- **第 13 行（`delta`）**：沿射线维用 `torch.diff` 计算相邻采样点间距 $$\delta_i = t_{i+1} - t_i$$，通过 `append=FAR` 把最后一段封口到远平面 `FAR`（与 [式 (4)](#eq-4) 的 $$[t_n, t_f]$$ 一致）。
-- **第 14–15 行（`tau`, `alpha`）**：算出每段的光学厚度 $$\tau_i = \sigma_i\delta_i$$ 与不透明度 $$\alpha_i = 1 - e^{-\tau_i}$$，保证任意非负 $$\sigma_i$$ 和不等段长 $$\delta_i$$ 下均有 $$\alpha_i \in [0, 1)$$。
-- **第 16 行（`T`）**：`torch.cumsum(tau, -1) - tau` 一步得到**不含当前段**的前缀和 $$\sum_{j<i}\tau_j$$，再取 `exp(-...)` 即透射率 $$T_i$$，既省去右移拼接，又避免 `cumprod(1 - alpha)` 在接近 0 时的数值下溢。
-- **第 17–19 行（`w`, `acc`, `color`）**：按 [式 (6)](#eq-6) 计算每点权重 $$w_i = T_i\alpha_i$$、累计不透明度 $$A = \sum_i w_i$$，并对各点颜色加权求和得到前景颜色。
-- **第 20–22 行（背景与深度）**：剩余透射率 $$T_{N+1} = 1 - A$$ 是穿透整个场景看到背景的概率；`white_bkgd=True` 时加上 $$(1 - A) \cdot (1, 1, 1)$$，期望深度 `depth` 按 [式 (7)](#eq-7) 把背景记在远平面 `FAR` 处。
-
-</details>
 
 `torch.cumsum(tau, -1) - tau` 是“不含自己的前缀和” $$\sum_{j<i} \tau_j$$，比先 `cumsum` 再右移一位少一次拼接。用累加再取指数和背景代码里的 `cumprod` 写法数学上相同；`cumprod` 写法在 $$1 - \alpha$$ 很接近 0 时可能下溢，nerf-pytorch 给每项加了 $$10^{-10}$$。
 
@@ -806,29 +784,20 @@ def volume_render(sigma, rgb, t, white_bkgd=True):
 def sample_pdf(t, w, n, perturb=True):
     """按粗采样的权重 w (R, N) 在中点构成的区间上抽 n 个新位置"""
     mids = 0.5 * (t[:, 1:] + t[:, :-1])                                 # (R, N-1) 区间端点
+    # 去掉首尾两个半区间的权重；+1e-5 防止全零除零，也给低权重区域留一点采样概率
     w = w[:, 1:-1] + 1e-5                                               # (R, N-2) 每个区间一个
     pdf = w / w.sum(-1, keepdim=True)
-    cdf = torch.cat([torch.zeros_like(pdf[:, :1]), torch.cumsum(pdf, -1)], -1)   # (R, N-1)
+    cdf = torch.cat([torch.zeros_like(pdf[:, :1]), torch.cumsum(pdf, -1)], -1)   # (R, N-1)，对应 mids
     u = (torch.rand(len(t), n, device=t.device) if perturb
          else torch.linspace(0, 1, n, device=t.device).expand(len(t), n))
-    u = u.contiguous()
+    u = u.contiguous()                                                  # expand 视图不连续，searchsorted 要连续
     idx = torch.searchsorted(cdf, u, right=True).clamp(1, cdf.shape[-1] - 1)   # u 落在哪个区间
     c0, c1 = cdf.gather(-1, idx - 1), cdf.gather(-1, idx)
     b0, b1 = mids.gather(-1, idx - 1), mids.gather(-1, idx)
+    # 式 (11)；clamp 防止零宽的概率台阶出 NaN
     frac = (u - c0) / (c1 - c0).clamp(min=1e-8)                         # 区间内线性插值
     return b0 + frac * (b1 - b0)
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3–4 行**：用相邻粗采样点的中点 `mids`（共 $$N - 1$$ 个点）围出 $$N - 2$$ 个完整区间，去掉首尾两个半区间的权重 `w[:, 1:-1]`，并加 `1e-5` 防止全零权重除零，同时给低权重区域保留极小采样概率。
-- **第 5–6 行**：将权重归一化为离散概率 `pdf`，再用 `cumsum` 并在最左侧拼 0 得到分段线性 CDF（共 $$N - 1$$ 个节点，与 `mids` 一一对应，满足 $$F_0 = 0, F_{N-2} = 1$$）。
-- **第 7–9 行**：训练时抽均匀随机数 $$u \sim \mathcal U[0, 1]$$，评测时在 $$[0, 1]$$ 上等间距取点；`u.contiguous()` 确保内存连续，避免 `torch.searchsorted` 在 `expand` 视图上触发性能警告或报错。
-- **第 10 行**：`searchsorted(cdf, u, right=True)` 用二分查找定位第一个严格大于 $$u$$ 的下标 $$k$$（即 $$F_{k-1} \le u < F_k$$），`clamp(1, N-2)` 兜底处理 $$u = 0$$ 或 $$u = 1$$ 的边界情况。
-- **第 11–14 行**：用 `gather` 取出对应区间的 CDF 端点 $$(F_{k-1}, F_k)$$ 与位置端点 $$(b_{k-1}, b_k)$$，按 [式 (11)](#eq-11) 做区间内线性插值；分母 `clamp(min=1e-8)` 防止零宽概率台阶导致 `NaN`。
-
-</details>
 
 `searchsorted(..., right=True)` 返回第一个大于 $$u$$ 的 CDF 下标 $$k$$，于是 $$F_{k-1} \le u < F_k$$。`clamp` 处理 $$u$$ 恰好等于 0 或 1 的边界。
 

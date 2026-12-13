@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 10:46:00 -0800
-updated: 2026-12-08 01:20:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Distributed Training, LLM, Systems]
 keywords: >-
   distributed training, data parallel, DDP, all-reduce, NCCL, ZeRO, FSDP, tensor parallel, Megatron-LM, pipeline parallel, 1F1B, mixed precision, activation checkpointing, MFU, PyTorch.
@@ -300,26 +300,17 @@ print(round(train_days(P, 2e12, 1) / 365), round(train_days(P, 2e12, 1024), 1)) 
 ```python
 model = model.cuda()                         # 参数保持 fp32（就是主权重）
 opt = torch.optim.AdamW(model.parameters(), lr=3e-4)
-scaler = torch.amp.GradScaler()              # 只有 fp16 需要；bf16 可以去掉
+scaler = torch.amp.GradScaler()              # 只有 fp16 需要；bf16 可以去掉，直接 loss.backward(); opt.step()
 for x, y in loader:
     with torch.autocast("cuda", dtype=torch.float16):    # 前向中的矩阵乘法用 16 位
         loss = loss_fn(model(x), y)
     opt.zero_grad()
+    # backward 不用放进 autocast：反向会沿用前向记录的精度
     scaler.scale(loss).backward()            # loss × scale 再反向
-    scaler.step(opt)                         # 先把梯度除以 scale；有 inf 则跳过这一步
-    scaler.update()                          # 调整 scale
+    # 要做梯度裁剪的话，先调用 scaler.unscale_(opt) 再裁剪
+    scaler.step(opt)                         # 先把梯度除以 scale；有 inf/nan 则跳过这一步
+    scaler.update()                          # 调整 scale：溢出就减小，否则逐步增大
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 1–2 行**：`model.cuda()` 让模型参数保持默认 fp32 精度，它们本身就是混合精度训练中的**主权重（master weights）**，供 `AdamW`（见[神经网络基础第 3.2.1 节](/deep-learning/nn-basics/#321-从-sgd-到-adamw)）直接做高精度更新。
-- **第 3 行**：实例化 `GradScaler` 用于动态维护 loss scaling 因子 $$S$$；若改用 `dtype=torch.bfloat16`，因 bf16 与 fp32 拥有相同的 8 位指数域不会下溢，可省略 `scaler`，直接 `loss.backward(); opt.step()`（另见 [GPT-2 从零实现第 9.3 节](/deep-learning/gpt2-from-scratch/#93-gpu-上的加速手段)）。
-- **第 5–6 行**：`torch.autocast` 上下文会自动分派算子精度——`Linear`、`Conv`、`bmm` 等矩阵乘法切到 fp16 走 Tensor Core，而 `softmax`、`LayerNorm`、交叉熵损失等对数值范围敏感的算子自动保持 fp32。
-- **第 7–8 行**：`scaler.scale(loss)` 将损失乘以 $$S$$ 再调用 `.backward()`，使所有梯度同步放大 $$S$$ 倍，避免微小梯度在 fp16 中下溢为 0；反向传播会自动沿用前向记录的精度策略，不需要把 `.backward()` 放进 `autocast` 块内。
-- **第 9–10 行**：`scaler.step(opt)` 先把梯度除以 $$S$$ 还原（若要做梯度裁剪，应在其前显式调用 `scaler.unscale_(opt)` 再裁剪），并扫描是否出现 `inf`/`nan`：若正常则执行 `opt.step()`，若溢出则跳过本次参数更新；最后 `scaler.update()` 根据是否溢出动态增大或缩小 $$S$$。
-
-</details>
 
 这种写法（autocast）里参数本身是 fp32，16 位的副本在前向时临时生成；DeepSpeed、Megatron 等框架则是显式地存一份 16 位参数和一份 fp32 主权重。两种方式在显存账本上略有不同，但思路一样。
 
@@ -614,6 +605,7 @@ from torch.nn.parallel import DistributedDataParallel as DDP
 from torch.utils.data import DataLoader, DistributedSampler
 
 def main():
+    # 读取 torchrun 注入的 RANK、WORLD_SIZE、MASTER_ADDR 等环境变量
     dist.init_process_group("nccl")                    # ① 建立通信（CPU 上用 "gloo"）
     rank, world = dist.get_rank(), dist.get_world_size()
     local_rank = int(os.environ["LOCAL_RANK"])
@@ -621,34 +613,24 @@ def main():
 
     # ③ 每个进程拿 1/world 的数据
     sampler = DistributedSampler(dataset, num_replicas=world, rank=rank, shuffle=True)
-    loader = DataLoader(dataset, batch_size=global_batch // world, sampler=sampler)
+    loader = DataLoader(dataset, batch_size=global_batch // world, sampler=sampler)   # batch_size 是单卡的
 
     # ④ 包一层 DDP：广播初始参数、注册梯度 hook
     model = DDP(make_model().cuda(), device_ids=[local_rank])
     opt = torch.optim.AdamW(model.parameters(), lr=3e-4)
 
     for epoch in range(num_epochs):
-        sampler.set_epoch(epoch)                       # ⑤ 每个 epoch 换一种打乱方式
+        sampler.set_epoch(epoch)                       # ⑤ 以 epoch 为种子，每个 epoch 换一种打乱方式
         for x, y in loader:
             loss = F.cross_entropy(model(x.cuda()), y.cuda())
             opt.zero_grad()
-            loss.backward()                            # 梯度在这里被 all-reduce 并取平均
-            opt.step()
-        if rank == 0:                                  # ⑥ 只在 rank 0 保存，去掉 DDP 外壳
+            loss.backward()                            # 梯度在这里被分桶 all-reduce 并取平均，即式 (4)
+            opt.step()                                 # 各卡梯度相同，独立做同样的更新
+        if rank == 0:                                  # ⑥ 只在 rank 0 保存，避免多进程写坏同一文件
+            # model.module 去掉 DDP 外壳，权重键名不带 "module." 前缀
             torch.save(model.module.state_dict(), f"ckpt_{epoch}.pt")
-    dist.destroy_process_group()
+    dist.destroy_process_group()                       # 释放通信资源
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 6–9 行**：`dist.init_process_group("nccl")` 根据 `torchrun` 注入的 `RANK`、`WORLD_SIZE`、`MASTER_ADDR` 建立进程组；随后取本进程的全局 `rank`、总进程数 `world` 以及节点内编号 `local_rank`，用 `torch.cuda.set_device(local_rank)` 将当前进程绑定到专属 GPU。
-- **第 12–13 行**：`DistributedSampler` 按 `rank` 和 `world` 把数据集切成互不重叠的 `world` 份，保证每张卡只读自己的 $$1/N$$ 数据；`DataLoader` 的 `batch_size` 是**单卡** micro-batch，故传入 `global_batch // world` 才能维持期望的全局 batch $$B$$。
-- **第 16–17 行**：`DDP(make_model().cuda(), device_ids=[local_rank])` 做两件事：构造时把 rank 0 的初始权重广播给所有卡，保证起点一致；同时在参数上注册 autograd hook，按 25 MB 分桶并在反向计算时异步发起梯度 all-reduce。
-- **第 19–25 行**：每轮开头的 `sampler.set_epoch(epoch)` 用轮次作为随机种子重新打乱分片顺序；进入迭代后，前向只算本卡数据，`loss.backward()` 在反向传播期间触发分桶 all-reduce 并除以 `world` 得到 [式 (4)](#eq-4) 的全局平均梯度（若配合梯度累积，前几次 backward 应包在 `with model.no_sync():` 内跳过冗余通信），随后各卡独立执行相同的 `opt.step()`。
-- **第 26–28 行**：只在 `rank == 0` 落盘，防止多进程并发写坏同一个 checkpoint 文件；通过 `model.module` 剥离 `DDP` 包装层，避免权重键名多出 `module.` 前缀，最后调用 `destroy_process_group()` 释放通信资源。
-
-</details>
 
 | 步骤 | 作用 | 忘了会怎样 |
 |---|---|---|
@@ -819,27 +801,17 @@ $$
 
 ```python
 import torch, torch.nn.functional as F
-torch.manual_seed(0); torch.set_default_dtype(torch.float64)
+torch.manual_seed(0); torch.set_default_dtype(torch.float64)   # float64：排除低精度舍入对检验的干扰
 b, s, h, t = 2, 5, 16, 4
 x = torch.randn(b, s, h)
-A, B = torch.randn(h, 4 * h), torch.randn(4 * h, h)
-y_full = F.gelu(x @ A) @ B
+A, B = torch.randn(h, 4 * h), torch.randn(4 * h, h)          # 两层 MLP：升维 (h, 4h)、降维 (4h, h)
+y_full = F.gelu(x @ A) @ B                                   # 单卡基线
 
 A_shards = A.chunk(t, dim=1)                 # 按列切：每份 (h, 4h/t)
-B_shards = B.chunk(t, dim=0)                 # 按行切：每份 (4h/t, h)
-y_tp = sum(F.gelu(x @ A_i) @ B_i for A_i, B_i in zip(A_shards, B_shards))  # sum = all-reduce
-print((y_tp - y_full).abs().max().item())    # 2.8e-14
+B_shards = B.chunk(t, dim=0)                 # 按行切：每份 (4h/t, h)，中间维 4h/t 和 A_i 对齐
+y_tp = sum(F.gelu(x @ A_i) @ B_i for A_i, B_i in zip(A_shards, B_shards))  # sum = 式 (6) 唯一一次 all-reduce
+print((y_tp - y_full).abs().max().item())    # 2.8e-14：只差双精度舍入，切分严格等价
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 2–6 行**：设为 `float64` 避免低精度舍入干扰数值检验，构造输入 `x`（形状 $$(b, s, h)$$）以及标准两层 MLP 的升维矩阵 `A`（$$(h, 4h)$$）和降维矩阵 `B`（$$(4h, h)$$），先算出单卡基线输出 `y_full`。
-- **第 8–9 行**：`A.chunk(t, dim=1)` 沿输出维度把 `A` 按**列**均匀切成 `t` 份，每张卡只存 `(h, 4h/t)`；`B.chunk(t, dim=0)` 沿输入维度把 `B` 按**行**均匀切成 `t` 份，每张卡只存 `(4h/t, h)`，两者在中间维度 `4h/t` 上天然对齐。
-- **第 10 行**：第 $$i$$ 张卡用本地分片独立计算 `F.gelu(x @ A_i) @ B_i`，中间 `GeLU` 逐元素执行无需跨卡通信；外层的 `sum(...)` 对应 [式 (6)](#eq-6) 中唯一的一次跨卡 `all-reduce` 求和。
-- **第 11 行**：检验张量并行结果与单卡基线的最大绝对误差 $$\max \lvert y_{\text{tp}} - y_{\text{full}} \rvert$$，约为 $$2.8 \times 10^{-14}$$（纯双精度浮点舍入误差），证明切分在数学上严格等价。
-
-</details>
 
 ### 7.3 注意力：按头切
 

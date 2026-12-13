@@ -1,6 +1,6 @@
 ---
 date: 2026-11-27 03:18:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Diffusion, VAE, LDM, Stable Diffusion]
 keywords: >-
   Latent Diffusion Model, LDM, perceptual compression, semantic compression, autoencoder, KL-reg, VQ-reg, LPIPS, PatchGAN, downsampling factor, scale factor, cross-attention, concatenation conditioning, Stable Diffusion, PyTorch.
@@ -468,7 +468,7 @@ class TinyEncoder(nn.Module):
 
     def forward(self, x):
         mean, logvar = self.net(x).chunk(2, dim=1)        # 前一半通道是 μ，后一半是 log σ²
-        return mean, logvar.clamp(-30.0, 20.0)
+        return mean, logvar.clamp(-30.0, 20.0)            # 防止后面 exp 上溢或下溢
 
 class TinyDecoder(nn.Module):
     """z [B, z_ch, h, w] → x̃ [B, C, h·f, w·f]"""
@@ -476,6 +476,7 @@ class TinyDecoder(nn.Module):
         super().__init__()
         layers = [nn.Conv2d(z_ch, ch, 3, padding=1), ResBlock(ch)]
         for _ in range(num_down):
+            # 最近邻放大 + 3×3 卷积，比转置卷积更不容易出棋盘格伪影
             layers += [nn.Upsample(scale_factor=2, mode="nearest"),
                        nn.Conv2d(ch, ch, 3, padding=1), ResBlock(ch)]   # 分辨率加倍
         layers += [nn.GroupNorm(8, ch), nn.SiLU(), nn.Conv2d(ch, out_ch, 3, padding=1)]
@@ -493,7 +494,7 @@ class TinyAutoencoderKL(nn.Module):
     def encode(self, x, sample=True):
         mean, logvar = self.encoder(x)
         if not sample:
-            return mean, mean, logvar                     # 用均值（众数），结果确定
+            return mean, mean, logvar                     # 用均值（众数），结果确定，如估计缩放因子 s
         z = mean + torch.exp(0.5 * logvar) * torch.randn_like(mean)   # z = μ + σ·ξ
         return z, mean, logvar
 
@@ -503,20 +504,11 @@ class TinyAutoencoderKL(nn.Module):
 def autoencoder_loss(model, x, kl_weight=1e-6):
     z, mean, logvar = model.encode(x)
     x_hat = model.decode(z)
-    rec = (x - x_hat).abs().mean()                                        # ‖x − x̃‖₁
+    rec = (x - x_hat).abs().mean()                                        # ‖x − x̃‖₁，对所有像素平均
+    # KL 对每个样本的 C·H·W 求和，再对 batch 平均；kl_weight 极小，避免压制重建
     kl = 0.5 * (mean.pow(2) + logvar.exp() - 1.0 - logvar).sum(dim=(1, 2, 3)).mean()
     return rec + kl_weight * kl, rec, kl
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **`TinyEncoder`（第 11–23 行）**：重复 `num_down` 次 `stride=2` 卷积把空间尺寸缩小 $$f = 2^{\text{num\_down}}$$ 倍；出口卷积输出 `2 * z_ch` 个通道，再用 `.chunk(2, dim=1)` 拆成均值 `mean` 和对数方差 `logvar`，并将 `logvar` 截断到 $$[-30, 20]$$ 防止后续 `exp` 上溢或下溢。
-- **`TinyDecoder`（第 25–37 行）**：与编码器对称，每次先用最近邻 `Upsample(scale_factor=2)` 放大两倍，再接 $$3 \times 3$$ 卷积和 `ResBlock` 平滑特征（比转置卷积更不易产生棋盘格伪影），最后映射回图像通道数 `out_ch`。
-- **`TinyAutoencoderKL.encode`（第 45–50 行）**：训练时 `sample=True`，按重参数化公式 $$z = \mu + \exp(\tfrac{1}{2}\log\sigma^2)\,\xi$$ 采样；若只需确定性表示（如估计缩放因子 $$s$$），可传 `sample=False` 直接取均值 `mean`。
-- **`autoencoder_loss`（第 55–60 行）**：`rec` 对所有像素求平均 L1 误差；`kl` 对每个样本的通道与空间维 `(1, 2, 3)` 求和再对 batch 取均值，最后乘以极小的 `kl_weight=1e-6`，避免 KL 项压制重建质量。
-
-</details>
 
 和 SD 的 VAE 对比：结构是一样的（卷积 + ResBlock + 下采样，出口给 $$2 \times$$ 通道的 $$\mu, \log\sigma^2$$），SD 的版本更深更宽（通道 128/256/512/512，$$f = 8$$，在最低分辨率还有一层自注意力，约 8400 万参数），并且用了完整的 L1 + LPIPS + PatchGAN 损失。在 Diffusers 里怎样调用 SD 的 VAE（`latent_dist`、`scaling_factor`）见 [SD 篇第 4.2 节](/deep-learning/stable-diffusion/#42-scaling-factor)。
 
@@ -648,31 +640,22 @@ def estimate_scale_factor(autoencoder, images):
 ```python
 def ldm_training_step(unet, autoencoder, optimizer, x0, labels, sched, scale):
     # x0: [B, C, H, W] 图像；autoencoder 已冻结
-    with torch.no_grad():
+    with torch.no_grad():                 # 梯度不流回第一阶段的自编码器
         z, _, _ = autoencoder.encode(x0)  # 从 q(z|x) 采样，[B, 4, H/f, W/f]
-        z0 = z * scale                    # z0 = s · E(x)
+        z0 = z * scale                    # z0 = s · E(x)，式 (8)：把 latent 调到约单位方差
     t = torch.randint(0, sched["betas"].shape[0], (z0.shape[0],), device=z0.device)
     noise = torch.randn_like(z0)
-    a = sched["sqrt_alpha_bars"][t].view(-1, 1, 1, 1)
+    a = sched["sqrt_alpha_bars"][t].view(-1, 1, 1, 1)         # [B,1,1,1]，便于 broadcast
     b = sched["sqrt_one_minus_alpha_bars"][t].view(-1, 1, 1, 1)
-    z_t = a * z0 + b * noise                                  # z_t = √ᾱ z0 + √(1−ᾱ) ε
-    labels = drop_labels_for_cfg(labels, unet.null_class_id)  # 10% 丢标签，给 CFG 用
+    z_t = a * z0 + b * noise                                  # z_t = √ᾱ z0 + √(1−ᾱ) ε，式 (6)
+    # 10% 丢标签：同一个 U-Net 同时学有条件和无条件去噪，给 CFG 用
+    labels = drop_labels_for_cfg(labels, unet.null_class_id)
     loss = F.mse_loss(unet(z_t, t, labels), noise)            # ‖ε − ε_θ(z_t, t, y)‖²
     optimizer.zero_grad(set_to_none=True)
     loss.backward()
     optimizer.step()
     return loss.item()
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3–5 行（冻结编码与缩放）**：`torch.no_grad()` 确保梯度不会流回第一阶段的自编码器；从后验 $$q(z \mid x)$$ 采样得到 `z` 后立即乘上 `scale`（即式 [(8)](#eq-8) 的 $$s$$），把 latent 调到接近单位方差。
-- **第 6–10 行（一步加噪）**：随机采时间步 `t` 和标准高斯噪声 `noise`，把 $$\sqrt{\bar\alpha_t}$$ 与 $$\sqrt{1-\bar\alpha_t}$$ reshape 成 `[B, 1, 1, 1]` 以便广播，直接按式 [(6)](#eq-6) 合成带噪 latent `z_t`。
-- **第 11–12 行（CFG 丢标签与 MSE 损失）**：按固定概率把部分样本的类别标签替换成空标签 `null_class_id`，使同一个 U-Net 同时学会有条件与无条件去噪；U-Net 预测噪声并与真实 `noise` 算 MSE。
-- **第 13–15 行（参数更新）**：`zero_grad(set_to_none=True)` 清空梯度、反向传播并更新 U-Net（以及若有可训练的 $$\tau_\theta$$）参数。
-
-</details>
 
 `drop_labels_for_cfg` 和下面的 `predict_noise_cfg` 来自 [DDPM 篇的 CFG 一节](/deep-learning/ddpm-from-scratch/#102-classifier-free-guidancecfg)，U-Net 就是那里的 `ClassConditionedTinyUNet`（见[DDPM 篇第 6.4 节](/deep-learning/ddpm-from-scratch/#64-tiny-u-net)），只是 `in_channels=4`。大规模训练时通常把整个数据集事先编码成 $$(\mu, \log\sigma^2)$$ 存起来，训练时只做第 4 行之后的部分（[第 9 节](#9-实验fashionmnist-上的-tiny-ldm)的实验就是这样做的）。
 
@@ -685,7 +668,7 @@ def ldm_sample(unet, autoencoder, labels, sched, scale, latent_shape, num_steps=
     steps = ddim_timesteps(sched["betas"].shape[0], num_steps)        # DDIM 篇
     z = torch.randn(labels.shape[0], *latent_shape)  # z_T ~ N(0, I)，在 latent 空间
     for i, t_index in enumerate(steps):
-        prev = steps[i + 1] if i + 1 < len(steps) else -1
+        prev = steps[i + 1] if i + 1 < len(steps) else -1             # -1：最后一步，ᾱ = 1
         t = torch.full((z.shape[0],), t_index, dtype=torch.long)
         eps = predict_noise_cfg(unet, z, t, labels, w)                 # CFG
         abar_t = sched["alpha_bars"][t_index]
@@ -694,16 +677,6 @@ def ldm_sample(unet, autoencoder, labels, sched, scale, latent_shape, num_steps=
         z = abar_s.sqrt() * z0_hat + (1 - abar_s).sqrt() * eps        # η = 0 的 DDIM 一步
     return autoencoder.decode(z / scale)                               # 解码前除回 s，只解码一次
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 4–5 行（跳步序列与初始噪声）**：`ddim_timesteps` 从 $$T$$ 个训练时间步中均匀抽取 `num_steps=50` 个倒序时间步；初始噪声 `z` 直接在较小的 `latent_shape`（例如 `[4, 8, 8]`）上从 $$\mathcal{N}(0, I)$$ 采样。
-- **第 6–9 行（CFG 噪声预测）**：循环中 `prev` 是下一个目标时间步（最后一步置为 `-1`，对应 $$\bar\alpha = 1$$）；`predict_noise_cfg` 同时跑有条件与无条件两路 U-Net 并按引导强度 `w` 外推得到最终预测噪声 `eps`。
-- **第 10–13 行（DDIM 确定性去噪）**：先由当前 `z` 与 `eps` 反推出干净 latent 估计 `z0_hat`，再按 $$\eta = 0$$ 的 DDIM 公式组合得到下一个时间步的 latent `z`。注意这里**不对 `z0_hat` 做像素空间的 `[-1, 1]` 截断**。
-- **第 14 行（还原尺度并单次解码）**：全部 50 步去噪结束后，先将 `z` 除以 `scale` 恢复自编码器的原始 latent 尺度，再调用 `autoencoder.decode` 一次性生成像素图像。
-
-</details>
 
 > **易错点（latent 扩散）**
 >

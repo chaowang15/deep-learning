@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 01:08:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Transformer, GPT, Llama, KV Cache, LLM]
 keywords: >-
   Llama, Llama 2, Llama 3, GPT-2, modern LLM architecture, RMSNorm, LayerNorm, RoPE, rotary position embedding, relative position, rope theta, SwiGLU, GLU, SiLU, gated MLP, grouped-query attention, GQA, multi-query attention, MQA, KV cache, prefill, decode, no bias, SmolLM2, Hugging Face LlamaForCausalLM, length extrapolation, PyTorch.
@@ -225,25 +225,16 @@ $$
 class RMSNorm(nn.Module):
     def __init__(self, d, eps=1e-5):
         super().__init__()
-        self.eps = eps
+        self.eps = eps                                  # 防止除零
         self.weight = nn.Parameter(torch.ones(d))       # g，初始化为 1；没有偏置
 
     def forward(self, x):
-        dtype = x.dtype
+        dtype = x.dtype                                 # 通常是 bf16 或 fp16
         x = x.float()                                   # 平方和在 fp32 里算
+        # 沿最后一维求均方，keepdim 保持 [B, T, 1] 以便 broadcast；rsqrt 一步算出 1/√(·+ε)
         x = x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + self.eps)   # 式 (2)
-        return self.weight * x.to(dtype)
+        return self.weight * x.to(dtype)                # 转回原精度，再逐维乘 [d] 的 g
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 2–5 行**：保存防止除零的常数 `eps`，并把可学习缩放向量 `weight`（即 [式 (2)](#eq-2) 中的 $$g \in \mathbb{R}^d$$）初始化为全 1；与 LayerNorm 不同，这里没有任何偏置项 `bias`。
-- **第 7–9 行**：记录原始精度 `dtype`（训练和推理时通常是 bf16 或 fp16），再调用 `x.float()` 把张量升到 fp32，避免 $$d$$ 个平方项在低精度下累加产生显著舍入误差或溢出。
-- **第 10 行**：`x.pow(2).mean(-1, keepdim=True)` 沿最后一个特征维求均方 $$\frac{1}{d}\sum_{j=1}^{d} x_j^2$$，`keepdim=True` 保持 `[B, T, 1]` 以便广播；`torch.rsqrt(...)` 一步算出倒数平方根 $$1 / \sqrt{\cdot + \epsilon}$$，比先开方再做除法更快且数值更稳。
-- **第 11 行**：把归一化结果转回原始精度 `x.to(dtype)`，再与 `[d]` 形状的 `self.weight` 逐维广播相乘输出。
-
-</details>
 
 > **易错点**
 >
@@ -372,9 +363,9 @@ $$
 
 ```python
 def rope_cos_sin(T, head_dim, theta=10000.0, start=0):
-    # 式 (4)，[hd/2]
+    # 式 (4)：hd/2 个递减的角频率，arange(0, hd, 2) / hd 就是指数里的 2i/d_h
     inv_freq = 1.0 / theta ** (torch.arange(0, head_dim, 2).float() / head_dim)
-    pos = torch.arange(start, start + T).float()  # 位置 m；用 KV Cache 时从 start 开始
+    pos = torch.arange(start, start + T).float()  # 位置 m；prefill 时 start = 0，decode 时为缓存长度
     ang = torch.outer(pos, inv_freq)              # [T, hd/2]，转角 m * omega_i
     ang = torch.cat([ang, ang], dim=-1)           # [T, hd]：第 i 维和第 i + hd/2 维同一个角
     return ang.cos(), ang.sin()
@@ -384,18 +375,9 @@ def rotate_half(x):
     return torch.cat([-x2, x1], dim=-1)
 
 def apply_rope(x, cos, sin):                              # x: [B, h, T, hd]
-    return x * cos + rotate_half(x) * sin                 # 式 (5)
+    # 前半段得 x1·cosφ - x2·sinφ，后半段得 x2·cosφ + x1·sinφ：每对 (x_i, x_{i+hd/2}) 做二维旋转
+    return x * cos + rotate_half(x) * sin                 # 式 (5)；cos、sin 自动 broadcast
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 1–3 行**：按 [式 (4)](#eq-4) 在 fp32 中生成 `hd / 2` 个递减角频率 `inv_freq`，其中 `torch.arange(0, head_dim, 2)` 给出 $$2i = 0, 2, \dots, d_h - 2$$，除以 `head_dim` 即指数 $$-2i / d_h$$。
-- **第 4–6 行**：`pos` 从 `start` 到 `start + T - 1` 列出当前步的绝对位置（训练和 prefill 时 `start = 0`，decode 阶段 `start` 为已有缓存长度）；`torch.outer(pos, inv_freq)` 计算外积得到 `[T, hd/2]` 的转角矩阵 $$m\omega_i$$；`torch.cat([ang, ang], dim=-1)` 把转角拼成 `[T, hd]`，使第 $$i$$ 维和第 $$i + d_h/2$$ 维共享同一个角，最后返回 `cos`、`sin` 表。
-- **第 9–11 行**：`rotate_half` 沿最后一维把 `x` 均分为前一半 `x1` 和后一半 `x2`，拼成 `[-x2, x1]`；这样第 $$i$$ 维变成 $$-x_{i+d_h/2}$$，第 $$i + d_h/2$$ 维变成 $$x_i$$。
-- **第 13–14 行**：`x * cos + rotate_half(x) * sin` 精确实现 [式 (5)](#eq-5)：前半段得 $$x_1\cos\phi - x_2\sin\phi$$，后半段得 $$x_2\cos\phi + x_1\sin\phi$$，等价于对每一对 $$(x_i, x_{i+d_h/2})$$ 施加二维旋转矩阵，且 `cos`、`sin` 的 `[T, hd]` 会自动向 `x` 的 `[B, h, T, hd]` 广播。
-
-</details>
 
 这里第 $$i$$ 维和第 $$i + d_h/2$$ 维配成一对，是 Hugging Face 的写法。Meta 的原始代码和 RoFormer 论文把**相邻的**第 $$2i$$ 和 $$2i+1$$ 维配成一对（用复数乘法实现）。两种配对在数学上等价，只是维度的排列不同；Hugging Face 在转换 Meta 的权重时，把 $$W_Q$$、$$W_K$$ 的行重新排列过，所以每份权重必须配它自己的写法。
 
@@ -537,31 +519,21 @@ $$
 ```python
 def forward(self, x, cos, sin, start_pos=0, use_cache=False):
     ...  # 算 q、k、v，并用位置 start_pos.. 旋转
-    if use_cache:
-        if start_pos == 0:                                # prefill：缓存从头开始
+    if use_cache:                                         # 缓存在 GQA 复制之前，只存 h_kv 个头
+        if start_pos == 0:                                # prefill：缓存从头开始，清掉上一次请求的残留
             self.cache_k, self.cache_v = k, v
         else:                                             # decode：接在后面
             self.cache_k = torch.cat([self.cache_k, k], dim=2)
             self.cache_v = torch.cat([self.cache_v, v], dim=2)
         k, v = self.cache_k, self.cache_v                 # [B, h_kv, start_pos + T, hd]
     S = k.shape[2]
-    ...
-    if T == S:                                            # 训练或 prefill：普通的因果掩码
+    ...                                                   # h_kv < h 时在这里按第 7.2 节扩展到 h 个头
+    if T == S:                                            # 训练或 prefill：普通的因果掩码，走融合 kernel
         y = F.scaled_dot_product_attention(q, k, v, is_causal=True)
     else:                                                 # decode：第 t 个查询在位置 S - T + t
-        mask = torch.ones(T, S, dtype=torch.bool).tril(S - T)
+        mask = torch.ones(T, S, dtype=torch.bool).tril(S - T)   # T > 1（如投机解码）也适用
         y = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3–9 行**：当 `use_cache=True` 时，若 `start_pos == 0`（一次新生成的 prefill 阶段），直接把当前算出的 `k`、`v` 写入缓存，清掉上一次请求的残留；否则（decode 阶段）沿序列维 `dim=2` 把新 token 的 `k`、`v` 拼接到历史缓存末尾，随后令 `k, v` 指向完整缓存 `[B, h_kv, start_pos + T, hd]`（注意缓存发生在 GQA 复制之前，只存 $$h_{kv}$$ 个头）。
-- **第 10 行**：取完整键/值长度 `S = k.shape[2]`；在省略号处若 `h_kv < h`，再按 [第 7.2 节](#72-mhamqagqa) 用 `repeat_interleave` 把 `k`、`v` 扩展到 $$h$$ 个头。
-- **第 12–13 行**：训练或 prefill 时查询数等于键数（$$T = S$$），直接启用 `is_causal=True` 让 PyTorch 调用融合的因果 FlashAttention kernel，无需在显存里显式构造掩码矩阵。
-- **第 14–16 行**：当 $$T < S$$（decode 阶段，包括单步 $$T=1$$ 或投机解码等多 token 验证场景），构造 $$T \times S$$ 布尔矩阵并用 `.tril(S - T)` 将主对角线右移 $$S - T$$ 列，使第 $$t$$ 个新查询恰能看到所有位置 $$\le S - T + t$$ 的历史与当前键，传入 `attn_mask=mask` 完成注意力计算。
-
-</details>
 
 代码里有三处要和缓存对齐：
 

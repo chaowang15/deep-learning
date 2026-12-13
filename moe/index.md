@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 17:38:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [MoE, Transformer, LLM]
 keywords: >-
   mixture of experts, MoE, sparse MoE, sparsely-gated MoE, conditional computation, router, gating network, top-k routing, top-1, top-2, Switch Transformer, GShard, ST-MoE, Mixtral 8x7B, DeepSeekMoE, DeepSeek-V3, fine-grained experts, shared experts, load balancing, auxiliary loss, router collapse, capacity factor, token dropping, router z-loss, auxiliary-loss-free load balancing, expert bias, total parameters, active parameters, expert parallelism, all-to-all, SwiGLU, Llama, Tiny Shakespeare, PyTorch.
@@ -536,20 +536,11 @@ def route(self, x):
     logits = self.router(x)                                          # 式 (1)：s = W_r x
     # 式 (6)：偏置只用来选专家
     choose = logits + self.bias if self.balance == "bias" else logits
-    idx = choose.topk(self.k, dim=-1).indices                        # T = TopK(s + b, k)
+    idx = choose.topk(self.k, dim=-1).indices                        # T = TopK(s + b, k)，[N, k]
+    # 梯度经这里的 gather 和 softmax 传回路由器
     gates = F.softmax(logits.gather(-1, idx), dim=-1)                # 式 (2)：门控值只用原始分数
-    return idx, gates, logits
+    return idx, gates, logits                                        # logits 留给 6.3 节算辅助损失和 z-loss
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3 行（线性打分）**：`self.router(x)` 计算路由 logits $$s = W_r x$$（[式 (1)](#eq-1)），形状为 `[N, E]`。
-- **第 4–6 行（Top-K 选专家）**：若采用无辅助损失偏置（`self.balance == "bias"`），将偏置 buffer `self.bias` 加到 `logits` 上构成 `choose`（[式 (6)](#eq-6)），再沿专家维做 `topk(self.k, dim=-1)` 取出前 $$k$$ 个专家下标 `idx`（形状 `[N, k]`）；偏置只影响“选谁”，不影响后续门控权重。
-- **第 7 行（选中专家内 softmax）**：用 `logits.gather(-1, idx)` 从**原始** `logits` 取出选中专家的分数并做 `softmax`，得到和为 1 的门控值 `gates`（[式 (2)](#eq-2)）；梯度正是通过这一步的 `gather` 与 `softmax` 反传到路由器权重。
-- **第 8 行（返回值）**：同时返回 `idx`、`gates` 与完整 `logits`，后者留给[第 6.3 节](#63-负载均衡)计算辅助损失和 router z-loss。
-
-</details>
 
 ### 6.2 按专家分组计算
 
@@ -584,23 +575,24 @@ def forward(self, x):
 
     # ① 展开：N*k 个 (token, 专家, 门控值)
     flat_e = idx.reshape(-1)                                         # [N*k]
+    # token 下标重复 k 次（0, 0, 1, 1, ...），和 flat_e、flat_g 对齐
     flat_tok = torch.arange(N, device=x.device).repeat_interleave(self.k)
     flat_g = gates.reshape(-1)
-    # ② 按专家排序
+    # ② 按专家稳定排序：同一专家的分配连成一段，段内保持原顺序
     order = flat_e.argsort(stable=True)
     flat_e, flat_tok, flat_g = flat_e[order], flat_tok[order], flat_g[order]
-    counts = torch.bincount(flat_e, minlength=self.E)                # c_i：每个专家分到几个
+    counts = torch.bincount(flat_e, minlength=self.E)                # c_i：每个专家分到几个；minlength 补齐到 E
 
-    keep = torch.ones_like(flat_g, dtype=torch.bool)
+    keep = torch.ones_like(flat_g, dtype=torch.bool)               # 默认全保留（dropless）
     if self.cf is not None:  # 容量：每个专家只保留前 C 个
-        cap = int(self.cf * self.k * N / self.E)
-        start = torch.cumsum(counts, 0) - counts
-        rank = torch.arange(len(flat_e), device=x.device) - start[flat_e]
-        keep = rank < cap
+        cap = int(self.cf * self.k * N / self.E)                     # 式 (4)
+        start = torch.cumsum(counts, 0) - counts                     # 每个专家段的起点
+        rank = torch.arange(len(flat_e), device=x.device) - start[flat_e]   # 在本专家段内的顺位
+        keep = rank < cap                                            # 超出的分配丢弃，这一份输出为 0
 
     # ③ ④ 每个专家对自己那一段算一次，按门控值加回去
     y = torch.zeros_like(x)
-    offs = [0] + torch.cumsum(counts, 0).tolist()
+    offs = [0] + torch.cumsum(counts, 0).tolist()                    # 专家 e 的段是 [offs[e], offs[e+1])
     for e in range(self.E):
         a, b = offs[e], offs[e + 1]
         if a == b:
@@ -608,23 +600,12 @@ def forward(self, x):
         sel = keep[a:b]
         tok, g = flat_tok[a:b][sel], flat_g[a:b][sel]
         if len(tok):
+            # 式 (2)：门控 g broadcast 到 d 维乘在专家输出上，再累加回各自的 token
             y.index_add_(0, tok, g[:, None] * self.experts[e](x[tok]))
-    if self.shared is not None:                                      # 共享专家：所有 token 都算
+    if self.shared is not None:                                      # 共享专家：所有 token 都算，式 (8)
         y = y + self.shared(x)
     ...
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 2–5 行（展平与路由）**：将 `[B, T, d]` 展平为 `[N, d]`（$$N = B \times T$$），调用 `self.route(x)` 得到选中的专家下标 `idx`、门控值 `gates` 与原始 `logits`。
-- **第 8–10 行（步骤 ① 展开分配）**：把 $$N \times k$$ 个 `(token, 专家)` 分配拉平为长度为 $$Nk$$ 的一维张量；`repeat_interleave(self.k)` 把 token 下标重复 $$k$$ 次（`0, 0, ..., 1, 1, ...`）以对齐 `flat_e` 与 `flat_g`。
-- **第 12–14 行（步骤 ② 稳定排序与计数）**：按 `flat_e` 做 `argsort(stable=True)`，将分到同一专家的 token 聚成连续段且保持原顺序；`bincount(..., minlength=self.E)` 统计各专家分配数 $$c_i$$，避免末尾专家分到 0 个时张量长度不足 `self.E`。
-- **第 16–21 行（容量截断，可选）**：默认 `keep` 全为 `True`（dropless）；当设置了容量因子 `self.cf` 时，按[式 (4)](#eq-4)算出容量 `cap`，由 `start = cumsum(counts) - counts` 求各专家段起点，再算每个分配在所属专家段内的顺位 `rank`，只保留 `rank < cap` 的分配，超出部分直接丢弃（该分支输出为 0）。
-- **第 24–33 行（步骤 ③ ④ 分组前向与合并）**：`offs` 记录每个专家区间 `[a, b)` 的起止下标；跳过空专家后，对过滤后的 `x[tok]` 做一次批量前向 `self.experts[e](x[tok])`，将输出乘以广播门控 `g[:, None]`，再用 `y.index_add_(0, tok, ...)` 累加回对应 token 的输出位置（[式 (2)](#eq-2)）。
-- **第 34–35 行（共享专家）**：若配置了共享专家 `self.shared`（等价合并为 $$K_s$$ 倍隐藏宽度的单个 SwiGLU），对所有 token 直接前向并加到 `y` 上，实现[式 (8)](#eq-8)。
-
-</details>
 
 > **易错点**
 > 1. **合并用 `index_add_` 累加。** 一个 token 有 $$k$$ 个分配，分别落在 $$k$$ 个专家的段里，它的输出是这 $$k$$ 份结果之和。`index_add_` 在下标重复时会全部累加；而 `y[tok] += v` 在 `tok` 有重复时只加一次。这里每段内的下标不重复，逐段写 `+=` 也对，但把所有段拼成一次操作时（GPU 实现常这样做）就必须用 `index_add_` 或 `scatter_add_`。
@@ -637,29 +618,19 @@ def forward(self, x):
 `forward` 的后半部分计算[式 (3)](#eq-3)的辅助损失与[式 (5)](#eq-5)的 router z-loss，并在训练时按[式 (7)](#eq-7)更新偏置：
 
 ```python
-    frac = counts.float() / (N * self.k)                             # f_i，没有梯度
-    aux = x.new_zeros(())
+    frac = counts.float() / (N * self.k)                             # f_i = c_i / (Nk)，没有梯度
+    aux = x.new_zeros(())                                            # 同设备、同精度的标量
     if self.balance == "aux":
         P = F.softmax(logits, dim=-1).mean(0)  # P_i，在全部 E 个专家上 softmax
-        aux = self.aux_alpha * self.E * (frac.detach() * P).sum()    # 式 (3)
+        aux = self.aux_alpha * self.E * (frac.detach() * P).sum()    # 式 (3)；梯度只经 P_i 传回
     if self.z_beta:                            # 式 (5)：router z-loss（4.4 节）
-        aux = aux + self.z_beta * torch.logsumexp(logits, -1).pow(2).mean()
+        aux = aux + self.z_beta * torch.logsumexp(logits, -1).pow(2).mean()   # 抑制 logits 过大
     if self.balance == "bias" and self.training:  # 式 (7)：b_i += γ sign(c̄ - c_i)
+        # 欠载专家（c_i < c̄）加 γ，过载的减 γ；原地更新，不产生梯度
         with torch.no_grad():
             self.bias += self.gamma * torch.sign(counts.float().mean() - counts.float())
-    return y.reshape(shape), aux
+    return y.reshape(shape), aux                                     # y 还原成 [B, T, d]
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 1–2 行（实际负载比例与损失初始化）**：由整数计数 `counts` 算出各专家的实际分配比例 $$f_i = c_i / (Nk)$$，并用 `x.new_zeros(())` 在同设备、同精度下初始化标量辅助损失 `aux`。
-- **第 3–5 行（Switch 辅助损失）**：在**全部** $$E$$ 个专家上对 `logits` 做 `softmax` 后沿 token 维取平均得到 $$P_i$$，按[式 (3)](#eq-3)计算 $$\alpha E \sum_i f_i P_i$$；`frac.detach()` 明确截断 $$f_i$$ 的梯度，只让梯度经 $$P_i$$ 反传给路由器。
-- **第 6–7 行（router z-loss）**：当 `z_beta > 0` 时，按[式 (5)](#eq-5)累加每个 token 的 $$\big(\log\sum_i e^{s_i}\big)^2$$ 均值，抑制路由 logits 漂移过大。
-- **第 8–10 行（无辅助损失偏置更新）**：仅在训练模式且 `torch.no_grad()` 上下文中按[式 (7)](#eq-7)原地更新 `self.bias`——欠载专家（$$\bar c - c_i > 0$$）加 $$\gamma$$，过载专家减 $$\gamma$$，全程不产生梯度。
-- **第 11 行（恢复形状）**：把展平的输出 `y` 还原为输入形状 `[B, T, d]`，与本层辅助损失 `aux` 一并返回。
-
-</details>
 
 偏置用 `register_buffer` 注册：它会跟着模型保存和加载，但不是参数，优化器不会更新它，也没有梯度。
 

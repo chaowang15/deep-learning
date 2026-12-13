@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 11:45:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, texture generation, texturing, UV mapping, UV unwrapping, texture atlas, texel, seam, xatlas, back-projection, baking, visibility, z-buffer, view weighting, cosine weighting, UV inpainting, LaMa, vertex propagation, TEXTure, Text2Tex, trimap, next best view, SyncMVD, synchronized multi-view diffusion, latent texture, self-attention reuse, Paint3D, TEXGen, UV-space diffusion, MV-Adapter, decoupled attention, raymap, position map, normal map, canonical coordinate map, CCM, Hunyuan3D-Paint, reference attention, multi-task attention, view dropout, view selection, super-resolution, delighting, RomanTex, multi-view consistency, ControlNet, depth-to-image.
@@ -472,23 +472,16 @@ def bake(views, P, N, alpha):
     for d, img, mask, zbuf in views:                # d: 指向相机的单位向量
         px, py, z = project(P, d)                   # texel 的表面点投影到这个视角
         ix, iy = px.astype(int), py.astype(int)
-        cos = N @ d
+        cos = N @ d                                 # 法线和视线方向的夹角余弦
+        # cos > 0.05 剔除背面和极度掠射的面；0.03 是深度容差，免得离散误差让表面挡住自己；
+        # mask 保证落在前景内
         vis = (cos > 0.05) & (z >= zbuf[ix, iy] - 0.03) & mask[ix, iy]   # 朝向相机且没被挡住
         w = np.where(vis, np.clip(cos, 0, 1) ** alpha, 0)                # 式 (1) 的权重
         acc += w[..., None] * img[ix, iy]
         wsum += w
+    # maximum 防止没有任何视角可见的 texel 除以 0；覆盖掩码留给后面补洞
     return acc / np.maximum(wsum, 1e-12)[..., None], wsum > 0           # 贴图，覆盖掩码
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 4–6 行（反投影与余弦）**：把每个 texel 对应的三维表面点 `P` 投影到当前视角的像素坐标 `(px, py)` 与深度 `z`，并计算表面法线 `N` 与视线方向 `d` 的点积 `cos`。
-- **第 7 行（三重可见性判定）**：`cos > 0.05` 剔除背面和极度掠射的表面；`z >= zbuf[ix, iy] - 0.03` 检查该点没有被更靠前的表面挡住（留 `0.03` 深度容差，避免离散采样误差导致表面把自己误判为被遮挡）；`mask[ix, iy]` 确保落在物体前景内。
-- **第 8–10 行（加权累积）**：可见 texel 按式 (1) 计算权重 `cos ** alpha`，把该视角对应像素颜色加权累加到 `acc`，同时累加权重和 `wsum`。
-- **第 11 行（归一化与掩码）**：用 `np.maximum(wsum, 1e-12)` 防止全不可见 texel 除以 0，并返回布尔覆盖掩码 `wsum > 0` 供后续补洞步骤使用。
-
-</details>
 
 完整代码在 `code/3dgen/texture_bake.py`（`check` 做一致性检查，`run` 生成结果，`texture_bake_figs.py` 画图）。
 

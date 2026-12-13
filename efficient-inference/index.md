@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 10:52:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [KV Cache, FlashAttention, Quantization, LLM, Systems, Transformer]
 keywords: >-
   LLM inference, KV cache, prefill, decode, memory-bound, roofline, MQA, GQA, FlashAttention, online softmax, continuous batching, PagedAttention, vLLM, quantization, GPTQ, AWQ, speculative decoding, diffusion inference.
@@ -363,32 +363,22 @@ import torch
 torch.manual_seed(0)
 N, d, Bc = 256, 64, 32                    # 序列长度、头维度、K/V 块大小
 q, k, v = torch.randn(N, d), torch.randn(N, d), torch.randn(N, d)
-ref = torch.softmax(q @ k.T / d ** 0.5, dim=-1) @ v      # 标准做法：生成 N x N 矩阵
+ref = torch.softmax(q @ k.T / d ** 0.5, dim=-1) @ v      # 标准做法：显式生成 N x N 分数和概率矩阵
 
 o = torch.zeros(N, d)                     # 未归一化的输出
-m = torch.full((N, 1), -float("inf"))     # 每行到目前为止的最大值
+m = torch.full((N, 1), -float("inf"))     # 每行到目前为止的最大值；-inf 让第一块自然接管
 l = torch.zeros(N, 1)                     # 每行的 softmax 分母
 for j in range(0, N, Bc):                 # 每次只处理一块 K、V
     s = q @ k[j:j + Bc].T / d ** 0.5      # (N, Bc)：只有这一块的分数
-    m_new = torch.maximum(m, s.max(-1, keepdim=True).values)
-    p = torch.exp(s - m_new)
-    scale = torch.exp(m - m_new)          # 把之前的累积量换到新的最大值基准
+    m_new = torch.maximum(m, s.max(-1, keepdim=True).values)   # 式 (4) 第一行：逐行新最大值
+    p = torch.exp(s - m_new)              # 当前块在 m_new 基准下的未归一化权重
+    # 把之前累积的 l、o 换到新的最大值基准：e^(s−m) · e^(m−m') = e^(s−m')
+    scale = torch.exp(m - m_new)
     l = l * scale + p.sum(-1, keepdim=True)
-    o = o * scale + p @ v[j:j + Bc]
+    o = o * scale + p @ v[j:j + Bc]       # 累加当前块的加权值
     m = m_new
-print((o / l - ref).abs().max().item())   # 5e-07
+print((o / l - ref).abs().max().item())   # 5e-07：最后只除一次 l，误差在 FP32 舍入量级
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3–5 行**：构造序列长度 `N = 256`、头维度 `d = 64`、K/V 块大小 `Bc = 32` 的随机 `q, k, v`，并用标准缩放点积注意力算出参考输出 `ref`（显式物化 $$N \times N$$ 分数与概率矩阵）。
-- **第 7–9 行**：为每一行初始化在线 softmax 的三个运行统计量：未归一化输出 `o`（全 0）、历史行最大值 `m`（$$-\infty$$，确保第一块能自然接管最大值）和归一化分母 `l`（全 0）。
-- **第 10–12 行**：沿序列维按步长 `Bc` 遍历 K、V 块，只计算当前块的局部注意力分数 `s`（形状 `(N, Bc)`），再按 [式 (4)](#eq-4) 第一行求新旧最大值的逐行极大值 `m_new`。
-- **第 13–17 行**：`p = torch.exp(s - m_new)` 计算当前块在 `m_new` 基准下的未归一化权重；`scale = torch.exp(m - m_new)` 把先前累积的 `l` 和 `o` 从旧基准 `m` 重缩放到 `m_new`（因为 $$e^{s - m} \cdot e^{m - m'} = e^{s - m'}$$），再累加当前块的分母和与加权值 `p @ v[j:j + Bc]`，最后更新 `m = m_new`。
-- **第 18 行**：所有块归约完成后只需做一次除法 `o / l` 即得精确注意力输出，与标准实现的最大绝对误差在 FP32 舍入量级（约 $$5 \times 10^{-7}$$）。
-
-</details>
 
 ### 4.4 效果和后续版本
 
@@ -502,30 +492,21 @@ $$
 ```python
 import torch
 torch.manual_seed(0)
-W = torch.randn(4096, 4096) * 0.02        # 和 nn.Linear.weight 一样，(输出, 输入)
+W = torch.randn(4096, 4096) * 0.02        # 和 nn.Linear.weight 一样，(输出, 输入)；std 0.02 是常见初始化
 x = torch.randn(8, 4096)
 
-scale = W.abs().amax(dim=1, keepdim=True) / 127          # 每个输出通道一个 scale
-W_q = torch.clamp(torch.round(W / scale), -127, 127).to(torch.int8)
+scale = W.abs().amax(dim=1, keepdim=True) / 127          # 式 (5)：每个输出通道一个 scale = max|W_ij| / 127
+W_q = torch.clamp(torch.round(W / scale), -127, 127).to(torch.int8)   # 取整并截断到 [-127, 127]
 W_dq = W_q.float() * scale                                # 反量化（实际在 kernel 里临时做）
 y, y_q = x @ W.T, x @ W_dq.T
+# 相对误差 ||y_q − y||_F / ||y||_F
 print(((y_q - y).norm() / y.norm()).item())              # 0.0087：输出的相对误差不到 1%
 
-W2 = W.clone(); W2[0, 0] = 5.0                            # 加一个离群值，整个矩阵用一个 scale
-s2 = W2.abs().max() / 127
+W2 = W.clone(); W2[0, 0] = 5.0                            # 加一个离群值（正常权重的约 250 倍），整个矩阵用一个 scale
+s2 = W2.abs().max() / 127                                 # s2 ≈ 5.0 / 127 ≈ 0.039，远大于正常权重的量级
 y2 = x @ (torch.round(W2 / s2).clamp(-127, 127) * s2).T
 print(((y2 - x @ W2.T).norm() / (x @ W2.T).norm()).item())   # 0.56：误差变得很大
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3–4 行**：按线性层常见初始化尺度（标准差 0.02）生成 `4096 × 4096` 权重矩阵 `W`（行对应输出通道、列对应输入通道），以及 batch 为 8 的输入激活 `x`。
-- **第 6–8 行**：严格实现 [式 (5)](#eq-5)：`amax(dim=1, keepdim=True)` 为每个输出通道单独求 $$\max_j \lvert W_{ij}\rvert$$ 并除以 127 得到 `scale`；`W / scale` 四舍五入并截断到 $$[-127, 127]$$ 存入 `int8`；计算前再乘回 `scale` 反量化成浮点权重 `W_dq`。
-- **第 9–10 行**：分别用原始权重和反量化权重计算线性层输出 `y`、`y_q`，用 Frobenius 范数比 $$\Vert y_q - y \Vert_F / \Vert y \Vert_F$$ 度量相对误差，结果不到 1%。
-- **第 12–15 行**：在 `W2[0, 0]` 注入一个比常规权重（约 0.02）大 250 倍的离群值 `5.0`，并改用全矩阵共享的单个 `s2` 做 per-tensor 量化；此时 $$s_2 \approx 5.0 / 127 \approx 0.039$$，导致大量正常权重四舍五入为 0，输出相对误差飙升至 56%。
-
-</details>
 
 完整的脚本在 `quant_int8.py`（对应定量实验在 `code/systems/bench_figs.py`）。第二个例子说明了量化的核心困难：**离群值**。只要有一个数特别大，scale 就被拉大，其他所有数都被量化得很粗（大部分直接变成 0）。所以实际量化都是按通道、甚至按更小的组（如每 128 个数一个 scale）来做。
 
@@ -625,26 +606,17 @@ q = np.array([0.10, 0.40, 0.20, 0.20, 0.10])     # 草稿模型（故意选得�
 
 def one_step():
     x = rng.choice(5, p=q)                        # 草稿模型给出候选
-    if rng.random() < min(1.0, p[x] / q[x]):
+    if rng.random() < min(1.0, p[x] / q[x]):     # 以式 (7) 的 min(1, p(x)/q(x)) 为概率接受
         return x, True                            # 接受
-    r = np.maximum(p - q, 0); r /= r.sum()        # 拒绝：从修正分布重采样
+    r = np.maximum(p - q, 0); r /= r.sum()        # 拒绝：max(p − q, 0) 归一化成修正分布 r，从中重采样
     return rng.choice(5, p=r), False
 
 out = [one_step() for _ in range(200_000)]
 # ≈ [0.4 0.25 0.2 0.1 0.05]，和 p 一样
 print(np.bincount([o[0] for o in out], minlength=5) / len(out))
+# 经验接受率 vs 理论值 1 − TV(p, q) = 1 − ½·Σ|p(x) − q(x)|
 print(np.mean([o[1] for o in out]), 1 - 0.5 * np.abs(p - q).sum())   # ≈ 0.700 0.7：接受率
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3–4 行**：在 5 个 token 的玩具词表上设定目标分布 `p` 与故意偏离较大的草稿分布 `q`，用来验证即便 `q` 很不准也不会改变最终采样分布。
-- **第 6–9 行**：`one_step()` 先从草稿分布 `q` 采样候选 `x`，再生成 $$[0, 1)$$ 均匀随机数并与 [式 (7)](#eq-7) 的接受概率 $$\min(1, p(x)/q(x))$$ 比较；命中则直接返回 `(x, True)`。
-- **第 10–11 行**：若被拒绝，计算残差正部 `np.maximum(p - q, 0)` 并归一化得到修正分布 `r`，从中重采样一个 token 返回 `(x_new, False)`。
-- **第 13–16 行**：重复 20 万次蒙特卡洛试验，统计输出 token 的经验频率（与 `p` 完全一致），并把经验接受率与理论值 $$1 - \mathrm{TV}(p, q) = 1 - \frac{1}{2}\sum_x \lvert p(x) - q(x)\rvert = 0.7$$ 对照。
-
-</details>
 
 即使草稿模型很不准，输出分布也和目标模型一样，只是接受率低、加速少。
 

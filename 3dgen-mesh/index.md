@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 11:00:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, mesh extraction, isosurface extraction, training data, watertight mesh, manifold, signed distance function, SDF, truncated SDF, TSDF, unsigned distance function, UDF, occupancy, point cloud, sparse voxel, generalized winding number, flood fill, ray parity, double-layer surface, surface sampling, near-surface sampling, sharp edge sampling, Dora, voxelization, separating axis theorem, Marching Squares, Marching Cubes, Lewiner, Marching Cubes 33, Dual Contouring, Hermite data, quadratic error function, QEF, Surface Nets, Dual Marching Cubes, Marching Tetrahedra, DMTet, FlexiCubes, differentiable isosurface, MeshUDF, open surface, Sparc3D, Sparcubes, SparseFlex, TRELLIS, TRELLIS.2, O-Voxel, Flexible Dual Grid, Faithful Contouring, FaithC, Hunyuan3D, TripoSG, CLAY, 3DShape2VecSet, Direct3D-S2, hierarchical volume decoding.
@@ -886,6 +886,7 @@ def dual_contour(f, n, lam=0.02, clamp=True):
     cnt = np.zeros((n, n, n)); msum = np.zeros((n, n, n, 3))
     quads, qnorm = [], []
     for axis in range(3):
+        # 沿 axis 错开一位切片，a, b 是所有平行于该轴的边两端的场值；两端异号的边穿过零等值面
         s0 = [slice(None)] * 3; s1 = [slice(None)] * 3
         s0[axis] = slice(0, n); s1[axis] = slice(1, n + 1)
         a, b = F[tuple(s0)], F[tuple(s1)]
@@ -893,7 +894,7 @@ def dual_contour(f, n, lam=0.02, clamp=True):
         idx = np.argwhere(cross)                                # 每条相交边的起点
         t = a[cross] / (a[cross] - b[cross])
         u = LO + h * idx.astype(float); u[:, axis] += t * h     # 交点，式 (7)
-        nrm = grad(f, u); nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
+        nrm = grad(f, u); nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)   # 单位法线
         o1, o2 = [k for k in range(3) if k != axis]
         ring = [(-1, -1), (0, -1), (0, 0), (-1, 0)]             # 边周围 4 个格子，按环的顺序
         cells = np.zeros((len(idx), 4, 3), int)
@@ -901,7 +902,7 @@ def dual_contour(f, n, lam=0.02, clamp=True):
             c = idx.copy(); c[:, o1] += d1; c[:, o2] += d2
             cells[:, r] = c
         ok = np.all((cells >= 0) & (cells < n), axis=(1, 2))    # 去掉网格边界上的边
-        for r in range(4):                                      # 累加到 4 个格子的 QEF
+        for r in range(4):                                      # 把 n nᵀ、n(nᵀu) 累加到 4 个格子的 QEF
             ci = tuple(cells[:, r][ok].T)
             np.add.at(ATA, ci, nrm[ok][:, :, None] * nrm[ok][:, None, :])
             np.add.at(ATb, ci, nrm[ok] * np.sum(nrm[ok] * u[ok], -1, keepdims=True))
@@ -909,11 +910,12 @@ def dual_contour(f, n, lam=0.02, clamp=True):
         quads.append(cells[ok]); qnorm.append(nrm[ok])
     act = cnt > 0
     ubar = msum[act] / cnt[act][:, None]
+    # 只对有交点的活跃格子批量解 3x3 方程组，式 (10)
     v = np.linalg.solve(ATA[act] + lam * np.eye(3), (ATb[act] + lam * ubar)[..., None])[..., 0]
     if clamp:                                                   # 顶点不许离开自己的格子
         lo = LO + h * np.argwhere(act)
         v = np.clip(v, lo, lo + h)
-    vid = -np.ones((n, n, n), int); vid[act] = np.arange(act.sum())
+    vid = -np.ones((n, n, n), int); vid[act] = np.arange(act.sum())  # 活跃格子的顶点编号
     quads = np.concatenate(quads); qnorm = np.concatenate(qnorm)
     Q = vid[quads[..., 0], quads[..., 1], quads[..., 2]]        # (m, 4) 顶点编号
     qn = np.cross(v[Q[:, 1]] - v[Q[:, 0]], v[Q[:, 2]] - v[Q[:, 0]])
@@ -921,16 +923,6 @@ def dual_contour(f, n, lam=0.02, clamp=True):
     Q[flip] = Q[flip][:, ::-1]
     return v, np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]])  # 四边形切成两个三角形
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 6–14 行（沿三轴找符号翻转边）**：`s0`/`s1` 沿 `axis` 错开一位切片，得到所有平行于该轴的网格边两端场值 `a, b`；`(a < 0) != (b < 0)` 挑出穿过零等值面的边，按式 (7) 线性插值出交点 `u` 并用中心差分求单位法线 `nrm`。
-- **第 15–27 行（邻接四格累加 QEF）**：每条三维网格边被周围 `ring` 指定的 4 个格子按环顺序共享；用 `np.add.at`（而非 `+=`，避免重复索引覆盖）把每条边的 $$\mathbf n\mathbf n^\top$$、$$\mathbf n(\mathbf n^\top u)$$ 与交点坐标累加到对应格子的 `ATA`、`ATb`、`msum` 中。
-- **第 28–33 行（批量求解与截断）**：只对有交点的活跃格子 `act` 批量解 $$3 \times 3$$ 线性方程组式 (10)；`clamp=True` 时将跑出格子边界的顶点截断回所在体素 `[lo, lo + h]` 内。
-- **第 34–40 行（朝向校正与三角化）**：给活跃格子分配顶点编号 `vid`，查出每条相交边对应四边形的 4 个顶点 `Q`，用前三条边叉积得到的面法线 `qn` 与交点梯度 `qnorm` 做点积——若反向则倒序翻转 `Q[flip]`，最后沿对角线把每个四边形拆成两个三角形。
-
-</details>
 
 `sample_grid` 在 $$(n+1)^3$$ 个格点上求场值。对比用的 Marching Cubes 是一行：`skimage.measure.marching_cubes(F, level=0, spacing=(h, h, h))`，返回的顶点再平移 $$-1$$。
 

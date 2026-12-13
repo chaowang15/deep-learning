@@ -1,6 +1,6 @@
 ---
 date: 2026-11-26 19:47:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Diffusion, LDM, CLIP, Transformer, Stable Diffusion]
 keywords: >-
   Stable Diffusion 1.x, latent diffusion, CLIP tokenizer, CLIP text encoder, VAE, scaling factor, U-Net, cross-attention, TimeResBlock, DownBlock, UpBlock, scheduler, classifier-free guidance, training, inference, negative prompt, img2img, SDEdit, inpainting, textual inversion, SD 2.x, SDXL, SD3, T5, PyTorch.
@@ -639,6 +639,7 @@ class SpatialCrossAttention(nn.Module):
         assert channels % num_heads == 0
         self.num_heads, self.head_dim = num_heads, channels // num_heads
         self.norm = group_norm(channels)
+        # 图像 query 和文本 key 都投到 C 维，落在同一个注意力子空间
         self.to_q = nn.Linear(channels, channels, bias=False)       # 图像 → Q
         self.to_k = nn.Linear(context_dim, channels, bias=False)    # 文本 768 → K
         self.to_v = nn.Linear(context_dim, channels, bias=False)    # 文本 768 → V
@@ -647,7 +648,7 @@ class SpatialCrossAttention(nn.Module):
     def forward(self, x, context):                # x: [B, C, H, W]，context: [B, L, D_text]
         B, C, H, W = x.shape
         L = context.shape[1]
-        tokens = self.norm(x).flatten(2).transpose(1, 2)  # [B, C, H, W] → [B, HW, C]
+        tokens = self.norm(x).flatten(2).transpose(1, 2)  # [B, C, H, W] → [B, HW, C]，每个位置一个 token
 
         # 拆成多头：[B, N, C] → [B, N, heads, head_dim] → [B, heads, N, head_dim]
         q = self.to_q(tokens).view(B, H * W, self.num_heads, self.head_dim).transpose(1, 2)
@@ -657,23 +658,13 @@ class SpatialCrossAttention(nn.Module):
         # QKᵀ/√d_h，[B, heads, HW, L]
         scores = q @ k.transpose(-2, -1) / math.sqrt(self.head_dim)
         weights = scores.softmax(dim=-1)  # 每个位置在 L 个词上归一化
-        out = weights @ v                 # [B, heads, HW, head_dim]
+        out = weights @ v                 # [B, heads, HW, head_dim]，每个位置的加权文本表示
 
         out = out.transpose(1, 2).reshape(B, H * W, C)                # 合并多头 → [B, HW, C]
         out = self.to_out(out)
         out = out.transpose(1, 2).reshape(B, C, H, W)  # 先换回 [B, C, HW] 再 reshape
         return x + out                                 # 残差，[B, C, H, W]
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 7–9 行（投影维度分离）**：`to_q` 把图像通道 $$C$$ 映射到 $$C$$，`to_k` / `to_v` 把文本维度 `context_dim`（768）映射到 $$C$$，使图像 query 与文本 key 落在同一个注意力子空间。
-- **第 14 行（特征图展平）**：`flatten(2)` 把 `(H, W)` 合成 `HW`，再 `transpose(1, 2)` 变成 `[B, HW, C]`，确保每个空间位置是一个完整的 $$C$$ 维 token。
-- **第 17–24 行（多头缩放点积）**：`scores` 的形状是 `[B, heads, HW, L]`，`softmax(dim=-1)` 在文本长度 $$L = 77$$ 上归一化，再右乘 `v` 得到每个空间位置的加权文本表示。
-- **第 26–29 行（还原与残差）**：合并多头后先 `transpose(1, 2)` 回 `[B, C, HW]` 再 `reshape(B, C, H, W)`，最后加上原始输入 `x` 构成残差连接。
-
-</details>
 
 > **易错点**
 >
@@ -787,6 +778,7 @@ class ConditionalUNet(nn.Module):
         ])
         self.mid_block = MidBlock(chs[-1], time_dim, context_dim, num_heads)
         # 上行：按分辨率从低到高，第 i 层的输入来自更深一层（最深一层来自 mid），skip 来自同一层
+        #       输入通道 = 上一层输出 + 同层 skip；只有最低分辨率之外的 n-1 个上采样
         self.up_blocks = nn.ModuleList([
             UpBlock(chs[min(i + 1, n - 1)], chs[i], chs[i], time_dim, context_dim, num_heads,
                     add_upsample=i > 0)
@@ -797,13 +789,14 @@ class ConditionalUNet(nn.Module):
 
     def forward(self, noisy_latent, timesteps, text_embeddings):
         # noisy_latent: [B, 4, H, W]，timesteps: [B]，text_embeddings: [B, L, 768]
+        # 共 n-1 次 2 倍下采样，高宽须被 2^(n-1) 整除；提前报错比 torch.cat 时报错好排查
         factor = 2 ** self.num_sampling_operations
         assert noisy_latent.shape[-1] % factor == 0 and noisy_latent.shape[-2] % factor == 0
         t_emb = self.time_encoder(timesteps)  # [B, time_dim]，所有 block 共用
         x = self.input_conv(noisy_latent)     # [B, chs[0], H, W]
 
         skips = []
-        for block in self.down_blocks:                             # 每个 DownBlock 存一个 skip
+        for block in self.down_blocks:                             # 每个 DownBlock 存一个 skip（下采样前）
             x, skip = block(x, t_emb, text_embeddings)
             skips.append(skip)
         x = self.mid_block(x, t_emb, text_embeddings)  # [B, chs[-1], H/2^(n-1), W/2^(n-1)]
@@ -811,15 +804,6 @@ class ConditionalUNet(nn.Module):
             x = block(x, skip, t_emb, text_embeddings)
         return self.output_conv(F.silu(self.output_norm(x)))       # [B, 4, H, W]
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 12–23 行（对称层级构造）**：`down_blocks` 从浅到深构建，只有前 $$n-1$$ 个做 2 倍下采样；`up_blocks` 按 `reversed(range(n))` 从深到浅构建，只有分辨率高于最低层的 $$n-1$$ 个做 2 倍上采样，且每个 `UpBlock` 的输入通道是“上一层输出通道 + 同层 skip 通道”。
-- **第 29–30 行（尺寸整除校验）**：因为总共做 $$n-1$$ 次 2 倍下采样，输入的高宽必须能被 $$2^{n-1}$$ 整除，提前 `assert` 比在上采样 `torch.cat` 时才报错更易排查。
-- **第 34–40 行（skip 栈配对）**：下行把每个 `DownBlock` 下采样前的特征依次压入 `skips`，经过 `mid_block` 后用 `reversed(skips)` 倒序弹出，保证每个 `UpBlock` 拼接到的都是同分辨率特征。
-
-</details>
 
 以 `base_channels=64`、`channel_multipliers=(1, 2, 4, 4)`、输入 `[B, 4, 64, 64]` 为例，shape 的变化是：
 
@@ -1307,9 +1291,10 @@ def stable_diffusion_training_step(images, prompts, tokenizer, text_encoder, vae
                                    noise_scheduler, optimizer, device,
                                    condition_dropout_prob=0.1):
     # 1. 冻结的 VAE：[B, 3, 512, 512] → z0 [B, 4, 64, 64]（已乘 scaling factor）
+    #    在 no_grad 下编码；从后验采样，带一点正则扰动
     latents = encode_images(images, vae, sample_posterior=True)
 
-    # 2. 每张图随机一个 t 和一份噪声，一步加噪：z_t = √ᾱ_t z0 + √(1−ᾱ_t) ε
+    # 2. 每张图随机一个 t 和一份噪声，按式 (2) 一步加噪：z_t = √ᾱ_t z0 + √(1−ᾱ_t) ε
     noise = torch.randn_like(latents)  # ε，[B, 4, 64, 64]
     timesteps = torch.randint(0, noise_scheduler.config.num_train_timesteps,
                               (latents.shape[0],), device=latents.device)          # [B]
@@ -1330,16 +1315,6 @@ def stable_diffusion_training_step(images, prompts, tokenizer, text_encoder, vae
     optimizer.step()
     return loss.item()
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 5 行（冻结 VAE 编码）**：在 `no_grad` 下把图像压成缩放后的 `z0`，默认从后验分布采样（`sample_posterior=True`）以增加微小的正则扰动。
-- **第 8–11 行（一步加噪）**：为 batch 里每张图独立采样一个时间步 `t` 和一份标准高斯噪声 `noise`，按式 (2) 一次性算出 `noisy_latents`。
-- **第 14–17 行（CFG 条件置空）**：按 `condition_dropout_prob`（默认 10%）把文本替换成空串 `""` 再送入冻结 CLIP，使同一个 U-Net 同时学会无条件与有条件预测。
-- **第 20–25 行（单步 MSE 更新）**：U-Net 预测噪声，转为 `float32` 算 MSE，反向传播并裁剪梯度范数到 1.0 后仅更新 U-Net 参数。
-
-</details>
 
 | 组件 | 训练时的状态 |
 |---|---|
@@ -1405,7 +1380,7 @@ def generate_images(prompts, tokenizer, text_encoder, vae, unet, scheduler, devi
     B = len(prompts)
     negative_prompts = negative_prompts or [""] * B
 
-    # 1. 文本只编码一次：[2B, 77, 768]
+    # 1. 文本只编码一次：[2B, 77, 768]，整个采样循环复用
     cfg_embeddings = encode_cfg_prompts(prompts, negative_prompts, tokenizer, text_encoder,
                                         device)
 
@@ -1414,27 +1389,17 @@ def generate_images(prompts, tokenizer, text_encoder, vae, unet, scheduler, devi
     latents = torch.randn(B, unet.config.in_channels, height // 8, width // 8,
                           generator=generator, device=device, dtype=cfg_embeddings.dtype)
     scheduler.set_timesteps(num_inference_steps, device=device)
-    latents = latents * scheduler.init_noise_sigma
+    latents = latents * scheduler.init_noise_sigma  # 兼容 Euler 等 sigma 参数化的采样器
 
-    # 3. 循环：U-Net（2B）→ CFG 合并 → scheduler 走一步
+    # 3. 循环：U-Net（2B）→ CFG 按式 (6) 合并 → scheduler 走一步
     for t in scheduler.timesteps:
         eps = predict_noise_with_cfg(latents, t, cfg_embeddings, unet, scheduler,
                                      guidance_scale)
         latents = scheduler.step(eps, t, latents).prev_sample          # [B, 4, h, w]
 
-    # 4. VAE 只解码一次：[B, 3, height, width]，范围 [0, 1]
+    # 4. VAE 只解码一次（先除以 scaling_factor）：[B, 3, height, width]，范围 [0, 1]
     return decode_latents(latents, vae)
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 9–10 行（文本只编码一次）**：把负向与正向 prompt 拼成 `[2B, 77, 768]`，整个采样循环复用同一份 `cfg_embeddings`。
-- **第 13–17 行（初始噪声与调度初始化）**：按 `height // 8, width // 8` 采样初始 latent 噪声，调用 `set_timesteps` 生成时间步序列，并乘上 `init_noise_sigma` 兼容 Euler 等 sigma 参数化采样器。
-- **第 20–23 行（去噪循环）**：每一步将 `latents` 复制两份与 `cfg_embeddings` 一起过 U-Net，按式 (6) 合并 CFG 噪声预测，再由 `scheduler.step` 更新到下一时间步。
-- **第 26 行（单次解码）**：循环结束后才除以 `scaling_factor` 并调用一次 VAE 解码器还原为 RGB 图像。
-
-</details>
 
 一次生成里各模块的调用次数（$$N$$ 为采样步数）：
 
@@ -1766,17 +1731,19 @@ def img2img(images, prompts, tokenizer, text_encoder, vae, unet, scheduler, devi
                                         device)                             # [2B, 77, 768]
 
     # 1. 起点：输入图的 latent，而不是随机噪声
+    # 用 mode()（均值）得到确定的 z0，已乘 scaling factor；Diffusers 默认 sample()，差别很小
     z0 = encode_images(images, vae, sample_posterior=False)                # [B, 4, h, w]
 
     # 2. 由 strength 决定从调度表的第几个时间步开始（同 get_timesteps）
     scheduler.set_timesteps(num_inference_steps, device=device)
-    init_steps = min(int(num_inference_steps * strength), num_inference_steps)
+    init_steps = min(int(num_inference_steps * strength), num_inference_steps)  # 实际要走的步数
     t_start = num_inference_steps - init_steps
+    # order 是多步法每个时间步占的条目数（DDIM、Euler 为 1）；跳过前 t_start 个时间步
     timesteps = scheduler.timesteps[t_start * scheduler.order:]
     if hasattr(scheduler, "set_begin_index"):
         scheduler.set_begin_index(t_start * scheduler.order)   # Euler 类按下标取 σ，要告诉它起点
 
-    # 3. 一步加噪到第一个时间步，式 (9)；不再乘 init_noise_sigma
+    # 3. 一步加噪到第一个时间步，式 (9)；add_noise 已按该步噪声尺度加好，不再乘 init_noise_sigma
     generator = torch.Generator(device).manual_seed(seed)
     noise = torch.randn(z0.shape, generator=generator, device=device, dtype=z0.dtype)
     latents = scheduler.add_noise(z0, noise, timesteps[:1].repeat(B))
@@ -1788,17 +1755,6 @@ def img2img(images, prompts, tokenizer, text_encoder, vae, unet, scheduler, devi
         latents = scheduler.step(eps, t, latents).prev_sample
     return decode_latents(latents, vae)
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 7–8 行（文本编码）**：和文生图一样，正向、负向 prompt 只编码一次。
-- **第 11 行（编码输入图）**：用 `mode()`（均值）得到确定的 $$z_0^{\text{init}}$$，已乘 scaling factor；Diffusers 默认用 `sample()`，两者差别很小（[4.2 节](#42-scaling-factor)易错点 2）。
-- **第 14–19 行（截断调度表）**：`int(N · strength)` 是实际要走的步数，跳过调度表前面 `t_start` 个时间步。`scheduler.order` 是多步法每个时间步占的条目数（DDIM、Euler 是 1）；Euler 类 scheduler 内部按下标找对应的 $$\sigma$$，所以要 `set_begin_index`。
-- **第 22–24 行（加噪起点）**：`add_noise` 按式 (9) 把 $$z_0^{\text{init}}$$ 直接加噪到第一个保留的时间步。它已经按那一步的噪声尺度加好，所以不乘 `init_noise_sigma`。
-- **第 27–31 行（去噪和解码）**：循环和 9.2 节一字不差，只是少走了前面几步。
-
-</details>
 
 用 Diffusers（需要下载权重，建议在 GPU 上运行）：
 

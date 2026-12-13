@@ -1,6 +1,6 @@
 ---
 date: 2026-11-26 13:47:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Diffusion, DMD, Self-Forcing, Distillation, Sampling, "Video & Avatar"]
 keywords: >-
   real-time video diffusion, multi-condition CFG, guidance distillation, Distribution Matching Distillation, DMD, DMD2, TTUR, SDS, VSD, Diff-Instruct, SiD, Diffusion Forcing, CausVid, Self-Forcing, Self-Forcing++, exposure bias, KV cache, 4-bit QAT, NVFP4, SVDQuant, CUDA Graph, fused kernels.
@@ -217,28 +217,21 @@ import torch.nn.functional as F
 @torch.no_grad()
 def multi_cond_cfg(teacher, x_t, t, ref_img, audio, s_ref=2.0, s_aud=3.0):
     """三路多条件 CFG，对应式 (2)，单步 3 次网络调用。"""
-    null_r = torch.zeros_like(ref_img)
+    null_r = torch.zeros_like(ref_img)            # 置零作为空条件
     null_a = torch.zeros_like(audio)
     # 批维拼在一起一次前向，或分三次调用；显存等价于 3x NFE
     v_00 = teacher(x_t, t, null_r, null_a)        # v(∅, ∅)
     v_r0 = teacher(x_t, t, ref_img, null_a)       # v(r, ∅)
     v_ra = teacher(x_t, t, ref_img, audio)        # v(r, a)
+    # 先加参考图的增量，再加“已有参考图前提下”音频的增量
     return v_00 + s_ref * (v_r0 - v_00) + s_aud * (v_ra - v_r0)
 
 def guidance_distill_loss(student, teacher, x_t, t, ref_img, audio, s_ref=2.0, s_aud=3.0):
     """CFG 蒸馏损失：学生单次调用直接拟合教师的三路 CFG 输出。"""
-    v_target = multi_cond_cfg(teacher, x_t, t, ref_img, audio, s_ref, s_aud)
-    v_student = student(x_t, t, ref_img, audio)   # 推理时只需这 1 次调用
+    v_target = multi_cond_cfg(teacher, x_t, t, ref_img, audio, s_ref, s_aud)   # no_grad 下算出，作常数监督
+    v_student = student(x_t, t, ref_img, audio)   # 推理时只需这 1 次调用，省掉 2/3 的网络调用
     return F.mse_loss(v_student, v_target)
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 8–13 行（`multi_cond_cfg`）**：在 `torch.no_grad()` 下把参考图和音频分别置零构造空条件，按式 (2) 的嵌套顺序做 3 次教师前向：先算无条件 `v_00`，再加参考图带来的增量 `s_ref * (v_r0 - v_00)`，最后加“在已有参考图前提下”音频带来的增量 `s_aud * (v_ra - v_r0)`。
-- **第 15–19 行（`guidance_distill_loss`）**：把三路 CFG 合成后的速度场 `v_target` 当作监督信号，让学生仅凭 `(ref_img, audio)` 做 **1 次**前向直接拟合它，推理阶段由此省去 2/3 的网络调用。
-
-</details>
 
 ## 4. DMD：分布匹配蒸馏
 
@@ -381,6 +374,7 @@ import torch.nn.functional as F
 def dmd_generator_loss(x_student, teacher_cfg_fn, fake_net, cond, t_min=0.02, t_max=0.98):
     """DMD 分布匹配梯度核心实现（式 3–5）：返回对 x_student 可微的伪目标损失。"""
     B = x_student.shape[0]
+    # 每个样本独立的噪声水平；避开 0 和 1，防止极端信噪比下数值不稳定
     t = torch.rand(B, 1, device=x_student.device) * (t_max - t_min) + t_min
     t_view = t.view(B, *([1] * (x_student.ndim - 1)))
     eps = torch.randn_like(x_student)
@@ -394,29 +388,19 @@ def dmd_generator_loss(x_student, teacher_cfg_fn, fake_net, cond, t_min=0.02, t_
         denom = (x_student - mu_real).abs().mean(dim=reduce_dims, keepdim=True).clamp(min=1e-4)
         grad = (mu_fake - mu_real) / denom                    # 方向：推向 μ_real、远离 μ_fake
 
-    # 伪目标技巧：d/dx [0.5 * ||x - sg(x - grad)||^2] = grad
+    # 伪目标技巧：d/dx [0.5 * ||x - sg(x - grad)||^2] = grad，再经 x_student = G(z) 传回 θ
     target = (x_student - grad).detach()
     return 0.5 * F.mse_loss(x_student, target, reduction="mean")
 
 def fake_score_loss(x_student, fake_net, cond, t_min=0.02, t_max=0.98):
     """在线更新 fake score 网络，追踪学生当前输出分布（式 6）。"""
-    x_det = x_student.detach()
+    x_det = x_student.detach()                                # 切断通向学生的计算图，只更新 fake_net
     B = x_det.shape[0]
     t = torch.rand(B, 1, device=x_det.device) * (t_max - t_min) + t_min
     t_view = t.view(B, *([1] * (x_det.ndim - 1)))
     x_t = (1.0 - t_view) * x_det + t_view * torch.randn_like(x_det)
     return F.mse_loss(fake_net(x_t, t, cond), x_det)
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 6–10 行（随机加噪）**：在 `[t_min, t_max]` 内为每个样本采独立噪声水平 `t`，按直线路径 `(1 - t) * x + t * eps` 加噪；避开 0 和 1 防止极端信噪比下数值不稳定。
-- **第 12–18 行（计算分布匹配梯度）**：`mu_real` 和 `mu_fake` 都在 `no_grad()` 下计算，防止梯度穿过两个 score 网络；用 `|x_student - mu_real|` 的逐样本均值作分母，让不同噪声水平下的梯度量级保持均衡。
-- **第 20–22 行（伪目标注入梯度）**：令 `target = (x_student - grad).detach()`，则 `0.5 * ||x_student - target||²` 对 `x_student` 的导数严格等于 `grad`，反向传播时自动通过 `x_student = G(z)` 传回学生参数 $$\theta$$。
-- **第 24–31 行（`fake_score_loss`）**：先 `x_student.detach()` 切断通向学生的计算图，再用标准去噪 MSE 更新 `fake_net`，使其持续追踪学生当前的输出分布。
-
-</details>
 
 > **易错点**
 >
@@ -523,8 +507,8 @@ import torch
 def build_block_causal_mask(num_chunks: int, tokens_per_chunk: int, device="cpu"):
     """构造块因果注意力掩码：True 表示允许关注（块内全双向、块间只能看过去）。"""
     total = num_chunks * tokens_per_chunk
-    chunk_ids = torch.arange(total, device=device) // tokens_per_chunk
-    # query 所在块 >= key 所在块 才允许关注
+    chunk_ids = torch.arange(total, device=device) // tokens_per_chunk   # 每个 token 所属的块编号
+    # query 所在块 >= key 所在块 才允许关注；broadcast 比较一次生成整张掩码
     return chunk_ids[:, None] >= chunk_ids[None, :]           # shape: (total, total)
 
 class RollingKVCache:
@@ -543,26 +527,17 @@ class RollingKVCache:
         else:
             self.window_kv.append((k_chunk, v_chunk))
             if len(self.window_kv) > self.window_chunks:
-                self.window_kv.pop(0)                         # 驱逐窗口外最早的 chunk
+                self.window_kv.pop(0)                         # 驱逐窗口外最早的 chunk，显存和注意力耗时恒定
 
     def get_context(self):
         """拼出当前步可见的 (K_ctx, V_ctx)，总长度恒 ≤ (sink + window) * S_chunk。"""
         items = self.sink_kv + self.window_kv
         if not items:
             return None, None
-        k_ctx = torch.cat([kv[0] for kv in items], dim=2)
+        k_ctx = torch.cat([kv[0] for kv in items], dim=2)    # 在序列维（dim=2）拼接锚点块和窗口块
         v_ctx = torch.cat([kv[1] for kv in items], dim=2)
         return k_ctx, v_ctx
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3–8 行（`build_block_causal_mask`）**：把每个 token 映射到所属块编号 `chunk_ids`，用广播比较 `chunk_ids[:, None] >= chunk_ids[None, :]` 一次性生成块因果掩码：同一块内任意两个 token 互相可见（双向），不同块之间只能看历史块（因果）。
-- **第 10–25 行（`RollingKVCache.append_chunk`）**：前 `sink_chunks` 个块（通常包含参考图与首帧锚点）写入 `sink_kv` 永不驱逐；之后的块写入 `window_kv`，超过窗口上限时弹出最早的旧块，把推理显存与注意力耗时锁死为常数。
-- **第 27–33 行（`get_context`）**：在序列维（`dim=2`）把永驻锚点与滚动窗口拼成当前步可见的 `(K_ctx, V_ctx)` 供注意力复用。
-
-</details>
 
 ## 7. Self-Forcing：训练时就像推理一样
 

@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 12:40:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [GRPO, Reinforcement Learning, LLM]
 keywords: >-
   reinforcement learning, policy gradient, REINFORCE, log-derivative trick, baseline, advantage, PPO, clipped surrogate objective, importance ratio, value model, critic, GAE, GRPO, group relative policy optimization, DeepSeekMath, DeepSeek-R1, R1-Zero, reasoning model, chain of thought, long CoT, RLVR, verifiable reward, rule-based reward, outcome reward, process reward, KL penalty, k3 estimator, Dr. GRPO, DAPO, clip-higher, dynamic sampling, token-level loss, length bias, entropy collapse, reward hacking, distillation, TRL GRPOTrainer, PyTorch.
@@ -508,16 +508,17 @@ def grpo_loss(logp, old_logp, ref_logp, adv, mask, clip=0.2, beta=0.04, agg="seq
     """式 (6) 取负号。logp/old_logp/ref_logp/mask: (N, T)；adv: (N,)。
     agg='seq'：先对每个回答的 token 平均，再对回答平均（GRPO 论文）；
     agg='token'：对整批的回答 token 平均（DAPO / Dr. GRPO）。"""
-    ratio = torch.exp(logp - old_logp)                   # 式 (4) 的 rho，按 token
-    A = adv.unsqueeze(1)                                 # 同一个回答的 token 共用优势
-    surr = torch.min(ratio * A, torch.clamp(ratio, 1 - clip, 1 + clip) * A)
+    # 式 (4) 的 rho，按 token；log 相减再 exp，比直接做概率除法数值稳定
+    ratio = torch.exp(logp - old_logp)
+    A = adv.unsqueeze(1)                                 # 同一个回答的 token 共用优势（broadcast）
+    surr = torch.min(ratio * A, torch.clamp(ratio, 1 - clip, 1 + clip) * A)   # 式 (4) 的裁剪目标
     d = ref_logp - logp
     kl = torch.exp(d) - d - 1                            # 式 (7)，k3 估计量，>= 0
-    per_tok = -(surr - beta * kl) * mask
+    per_tok = -(surr - beta * kl) * mask                 # 要最大化 surr - beta·kl，故取负；mask 屏蔽提示和 padding
     if agg == "seq":
         loss = (per_tok.sum(1) / mask.sum(1).clamp(min=1)).mean()
     else:
-        loss = per_tok.sum() / mask.sum()
+        loss = per_tok.sum() / mask.sum()                # 长回答不再被按回答平均稀释，消除长度偏差
     with torch.no_grad():
         n = mask.sum()
         clipped = ((ratio - 1).abs() > clip).float() * mask
@@ -525,15 +526,6 @@ def grpo_loss(logp, old_logp, ref_logp, adv, mask, clip=0.2, beta=0.04, agg="seq
                  "clip_frac": (clipped.sum() / n).item()}
     return loss, stats
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 5–7 行**：对数概率相减再取 `exp` 得到逐 token 重要性比率 $$\rho_{i,t} = \pi_\theta / \pi_{\theta_{\text{old}}}$$（比直接做概率除法数值稳定得多）；`adv.unsqueeze(1)` 把整条回答的优势广播到该回答的每个 token，再按式 (4) 计算裁剪代理目标 `surr`。
-- **第 8–10 行**：用 `d = ref_logp - logp` 计算 `exp(d) - d - 1` 即式 (7) 的 k3 非负 KL 估计量；总目标最大化 `surr - beta * kl`，因此损失取负号并乘以 `mask` 屏蔽 prompt 与 padding。
-- **第 11–14 行**：`agg == "seq"` 先对每条回答内求平均（`mask.sum(1)`），再对所有回答求平均（GRPO 原论文写法）；`agg == "token"` 直接对全批所有有效回答 token 求平均（DAPO / Dr. GRPO 用来消除长度偏差）。
-
-</details>
 
 | 公式 | 代码 |
 |---|---|
@@ -565,7 +557,7 @@ def train_grpo(model, ref, sample_tasks, steps=100, P=32, G=8, lr=1e-5, beta=0.0
         X, Y = collate(examples)
         mask = (Y != IGNORE).float()
         with torch.no_grad():
-            model.eval()
+            model.eval()                                           # 关掉 dropout，old / ref 不带随机噪声
             old = token_logprobs(model, X, Y)                      # pi_old：采样时的策略
             refl = token_logprobs(ref, X, Y) if beta > 0 else old  # pi_ref：冻结的 SFT 模型
         model.train()
@@ -580,15 +572,6 @@ def train_grpo(model, ref, sample_tasks, steps=100, P=32, G=8, lr=1e-5, beta=0.0
             opt.step()
         ...   # 记录：平均奖励、全对 / 全错的组所占比例、KL、裁剪比例、回答长度、测试答对率
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 12–16 行（在线采样与组内优势）**：每个外层 `step` 抽取 `P` 道题，用当前策略各采样 `G` 个回答并打分，按组算出相对优势 `adv`。
-- **第 18–21 行（冻结旧策略与参考对数概率）**：在 `no_grad()` + `eval()` 下算一次采样时的对数概率 `old`（$$\pi_{\theta_{\text{old}}}$$）和参考模型 `refl`（$$\pi_{\text{ref}}$$），防止 dropout 引入随机噪声。
-- **第 23–30 行（多小批更新）**：把这批采样打乱后切成 `n_minibatch` 份依次更新：第 1 份更新时 $$\theta = \theta_{\text{old}}$$（$$\rho \equiv 1$$），从第 2 份开始参数已发生变化，重要性比率与 PPO 裁剪真正开始工作。
-
-</details>
 
 训练时要看的指标：
 

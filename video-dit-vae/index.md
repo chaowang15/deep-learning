@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 17:10:00 -0800
-updated: 2026-12-08 14:30:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Video, VAE, DiT, Transformer]
 keywords: >-
   video foundation model, Wan 2.1, Wan-VAE, Movie Gen, TAE, CogVideoX, Open-Sora, causal 3D VAE, CausalConv3d, causal convolution, feature cache, streaming decoding, 1+4k frames, temporal compression, 3D patchify, unpatchify, RoPE3D, 3D RoPE, rotary position embedding, d_t d_h d_w split, 44/42/42, relative position invariance, video DiT, 3D full attention, adaLN-Zero, QK-Norm, RMSNorm, SwiGLU, Flow Matching, Euler sampler, token count, attention FLOPs, PyTorch.
@@ -264,16 +264,16 @@ class CausalConv3d(nn.Module):
         assert stride[0] == 1, "temporal stride is handled outside (see Down)"
         self.kt = k[0]
         self.sp_pad = (k[2] // 2, k[2] // 2, k[1] // 2, k[1] // 2)  # (W_l, W_r, H_l, H_r)
-        self.conv = nn.Conv3d(cin, cout, k, stride=stride)
+        self.conv = nn.Conv3d(cin, cout, k, stride=stride)  # 不设 padding：时间维填充全由 forward 控制
         self.cache = None
 
-    def reset(self):
+    def reset(self):  # 每段新视频流式推理前调用，避免不同序列的历史帧串味
         self.cache = None
 
     def forward(self, x, stream=False, first=True):  # x: (B, C, T, H, W)
         if self.kt > 1:
             if stream:
-                if self.cache is None:  # start of stream == zero left padding
+                if self.cache is None:  # start of stream == zero left padding，即式 (2) 的 x_{s<0}=0
                     self.cache = x.new_zeros(x.shape[0], x.shape[1], self.kt - 1, *x.shape[3:])
                 x = torch.cat([self.cache, x], dim=2)  # (B, C, k_t-1+T, H, W)
                 self.cache = x[:, :, -(self.kt - 1):]  # keep the newest k_t-1 frames
@@ -281,16 +281,6 @@ class CausalConv3d(nn.Module):
                 x = F.pad(x, (0, 0, 0, 0, self.kt - 1, 0))  # left-only in time
         return self.conv(F.pad(x, self.sp_pad))
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **`__init__`（第 5–11 行）**：断言 `stride[0] == 1` 把时间下采样解耦到 `Down`；`self.sp_pad` 只保留空间四边的对称填充 `(W_l, W_r, H_l, H_r)`，底层 `nn.Conv3d` 自身不设 `padding`，确保时间维的填充完全由 `forward` 控制。
-- **`reset`（第 13–14 行）**：在开启一段新视频的流式推理前清空 `self.cache`，避免不同序列之间的历史帧串味。
-- **`forward` 流式分支（第 18–22 行）**：当 `self.kt > 1` 且 `stream=True` 时，首块进入前用 `x.new_zeros(..., self.kt - 1, ...)` 初始化零缓存，与[式 (2)](#eq-2) 的 $$x_{s<0}=0$$ 边界条件严格等价；拼接 `torch.cat([self.cache, x], dim=2)` 后再取尾部 `x[:, :, -(self.kt - 1):]` 更新缓存，即使当前块只有 1 帧（短于 $$k_t - 1$$）也能正确滚动。
-- **`forward` 整段分支与卷积调用（第 23–25 行）**：`stream=False` 时用 `F.pad(x, (0, 0, 0, 0, self.kt - 1, 0))` 仅在时间轴左侧补 $$k_t - 1$$ 帧零；随后统一补空间边缘并送入同一个 `self.conv`，保证整段与流式在算术上逐元素等价。
-
-</details>
 
 `F.pad` 的参数顺序是从最后一维往前：`(W_left, W_right, H_left, H_right, T_left, T_right)`，所以整段前向里的 `(0,0,0,0,kt-1,0)` 就是“只在时间左边补 $$k_t-1$$”。整段和流式两条路径走**同一个** `self.conv`，区别只在“左边那 $$k_t-1$$ 帧从哪来”：零，还是缓存。
 
@@ -665,30 +655,24 @@ class RoPE3D(nn.Module):
 
     def __init__(self, d_head, theta=10000.0):
         super().__init__()
-        self.d_h = self.d_w = 2 * (d_head // 6)
+        self.d_h = self.d_w = 2 * (d_head // 6)  # 空间两轴取偶数维，余数全给时间轴
         self.d_t = d_head - self.d_h - self.d_w
+        # 式 (5) 的逐轴逆频率；用 float64、非持久 buffer，避免坐标很大时相位精度漂移
         for name, d in (("t", self.d_t), ("h", self.d_h), ("w", self.d_w)):
             self.register_buffer(f"inv_{name}", 1.0 / theta ** (torch.arange(0, d, 2).double() / d), persistent=False)
 
     def angles(self, pos):  # pos (N,3) -> (N, d_head/2)
         p = pos.double()
+        # 前 d_t/2 对只受 t 驱动，中间 d_h/2 对只受 h，最后 d_w/2 对只受 w
         return torch.cat([p[:, :1] * self.inv_t, p[:, 1:2] * self.inv_h, p[:, 2:] * self.inv_w], -1)
 
     def forward(self, x, pos):  # x (B,heads,N,d_head), pos (N,3)
         ang = self.angles(pos)
-        cos, sin = ang.cos().to(x.dtype), ang.sin().to(x.dtype)  # (N, d/2)
+        cos, sin = ang.cos().to(x.dtype), ang.sin().to(x.dtype)  # (N, d/2)，float64 下算完再转回
         x1, x2 = x[..., 0::2], x[..., 1::2]  # (B,heads,N,d/2) each
+        # 每对做二维旋转后交错还原成 d_head，即式 (6) 的块对角正交旋转
         return torch.stack([x1 * cos - x2 * sin, x1 * sin + x2 * cos], -1).flatten(-2)
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **`__init__`（第 5–10 行）**：用 `2 * (d_head // 6)` 把空间两轴对齐到偶数（$$d_h = 128$$ 时为 42/42），余数全分给时间轴 `d_t`（44）；按[式 (5)](#eq-5) 为三轴分别预计算逆频率表 `inv_t/h/w`，并以 `float64` 注册为非持久化 buffer，避免长序列坐标放大时三角函数相位精度漂移。
-- **`angles`（第 12–14 行）**：把 `(N, 3)` 坐标拆成三列，分别与 `(d_t/2,)`、`(d_h/2,)`、`(d_w/2,)` 广播相乘后拼成 `(N, d_head/2)` 的角度表；前 22 对只受 $$t$$ 驱动，中间 21 对只受 $$h$$ 驱动，最后 21 对只受 $$w$$ 驱动。
-- **`forward`（第 16–20 行）**：先在 `float64` 下求 `cos`/`sin` 再转回 `x.dtype`；用切片 `x[..., 0::2]` 与 `x[..., 1::2]` 取出相邻维度对，按二维旋转矩阵 `x1 * cos - x2 * sin`、`x1 * sin + x2 * cos` 旋转后 `stack(..., -1).flatten(-2)` 交错还原为 `(B, heads, N, d_head)`，实现[式 (6)](#eq-6) 的块对角正交旋转。
-
-</details>
 
 ### 6.5 代码检查：3D 相对位置不变性
 
@@ -809,6 +793,7 @@ class VideoDiTBlock(nn.Module):
     def __init__(self, dim, heads, rope, mlp_ratio=8 / 3):
         super().__init__()
         self.h, self.dh, self.rope = heads, dim // heads, rope
+        # LayerNorm 不带仿射参数：缩放和平移全交给 self.mod
         self.n1 = nn.LayerNorm(dim, elementwise_affine=False, eps=1e-6)
         self.n2 = nn.LayerNorm(dim, elementwise_affine=False, eps=1e-6)
         self.qkv, self.proj = nn.Linear(dim, 3 * dim), nn.Linear(dim, dim)
@@ -823,22 +808,12 @@ class VideoDiTBlock(nn.Module):
         s1, c1, g1, s2, c2, g2 = [m[:, None] for m in self.mod(c).chunk(6, -1)]  # (B,1,D)
         h = self.n1(x) * (1 + c1) + s1
         q, k, v = self.qkv(h).reshape(B, N, 3, self.h, self.dh).permute(2, 0, 3, 1, 4)  # (B,h,N,dh)
-        q, k = self.rope(self.qn(q), pos), self.rope(self.kn(k), pos)
+        q, k = self.rope(self.qn(q), pos), self.rope(self.kn(k), pos)  # 先 QK-Norm 限制范数再旋转；v 不旋转
         o = F.scaled_dot_product_attention(q, k, v)  # full 3D attention, no mask
-        x = x + g1 * self.proj(o.transpose(1, 2).reshape(B, N, D))
+        x = x + g1 * self.proj(o.transpose(1, 2).reshape(B, N, D))  # 式 (7)：乘门控 g1 加残差
         h = self.n2(x) * (1 + c2) + s2
-        return x + g2 * self.w2(F.silu(self.w1(h)) * self.w3(h))  # SwiGLU
+        return x + g2 * self.w2(F.silu(self.w1(h)) * self.w3(h))  # 式 (8) 的 SwiGLU，乘门控 g2 加残差
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **`__init__`（第 2–12 行）**：两处 `LayerNorm` 均设 `elementwise_affine=False`，把仿射缩放和平移完全交给 `self.mod`；`self.qn, self.kn` 是作用在每头 `d_head` 维上的 `RMSNorm`；`self.mod[1]` 权重和偏置零初始化，确保训练起点满足 adaLN-Zero（见 [DiT 篇第 5.4 节](/deep-learning/dit/#54-adaln-zero每个-block-从恒等映射开始)）。
-- **adaLN 调制与 `qkv` 拆分（第 15–18 行）**：`self.mod(c).chunk(6, -1)` 产出 6 个 `(B, D)` 调制向量，经 `m[:, None]` 扩成 `(B, 1, D)` 以便沿 token 维 $$N$$ 广播；`qkv` 线性投影经 `reshape(B, N, 3, self.h, self.dh).permute(2, 0, 3, 1, 4)` 解包为 `(B, h, N, dh)` 的 `q, k, v`。
-- **QK-Norm → RoPE3D → 3D 全注意力（第 19–21 行）**：先对 `q, k` 做每头 RMSNorm 限制范数，再施加 `RoPE3D` 注入 $$(t, h, w)$$ 相对位置（`v` 不旋转）；调用 `F.scaled_dot_product_attention` 执行无掩码全注意力（GPU 上自动调度 FlashAttention），输出拼回 `(B, N, D)` 后按[式 (7)](#eq-7) 乘门控 `g1` 加残差。
-- **SwiGLU FFN 支路（第 22–23 行）**：经第二组调制 `(s2, c2)` 后按[式 (8)](#eq-8) 计算 `w2(silu(w1(h)) * w3(h))`，再乘门控 `g2` 加回残差流。
-
-</details>
 
 注意每个调制张量取 `m[:, None]` 变成 `(B,1,D)`，才能与 `x (B,N,D)` 广播；`self.qkv(h).reshape(B,N,3,heads,dh).permute(2,0,3,1,4)` 得到 `(3,B,heads,N,dh)`，解包后 q、k、v 各是 `(B,heads,N,dh)`，正好是 `RoPE3D.forward` 和 SDPA 想要的形状。
 

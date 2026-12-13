@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 15:38:00 -0800
-updated: 2026-12-08 01:15:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Diffusion, Consistency Models, Distillation, Sampling]
 keywords: >-
   consistency models, consistency function, self-consistency, consistency distillation, consistency training, iCT, pseudo-Huber, EMA target, multistep consistency sampling, latent consistency model, LCM, LCM-LoRA, CFG distillation, skipping step, sCM, progressive distillation, Reflow, DMD, few-step generation, PyTorch.
@@ -444,43 +444,36 @@ $$
 ```python
 def consistency_fn(net, x, t, y):
     """式 (2)：f_θ(x, t) = x − t F_θ(x, t)。t = 0 时不论网络输出什么都等于 x。"""
-    return x - t.view(-1, 1, 1, 1) * net(x, t, y)
+    return x - t.view(-1, 1, 1, 1) * net(x, t, y)  # t: [B] → [B,1,1,1]，broadcast 到图像
 
 
-@torch.no_grad()
+@torch.no_grad()  # 教师冻结，不建计算图，省显存
 def teacher_step(teacher, x, t, t_prev, y, w):
     """式 (4)：教师 ODE 从 t 走到 t_prev < t 的一步 Euler；w ≠ 1 时用 CFG（LCM 的式 (10)）。"""
     if w == 1.0:
         v = teacher(x, t, y)
     else:
         null = torch.full_like(y, teacher.null_class_id)
+        # 条件 / 无条件输入在 batch 维拼成 2B，一次前向后 chunk(2) 拆开
         vc, vu = teacher(torch.cat([x, x]), torch.cat([t, t]), torch.cat([y, null])).chunk(2)
         v = vu + w * (vc - vu)
+    # 步长 t_prev − t < 0：沿速度反方向走一步，落点与 (x, t) 近似在同一条 ODE 轨迹上
     return x + (t_prev - t).view(-1, 1, 1, 1) * v
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 1–3 行（`consistency_fn`）**：实现[式 (2)](#eq-2) 的跳跃连接参数化 $$f_\theta(x, t) = x - t\,F_\theta(x, t)$$。`t.view(-1, 1, 1, 1)` 把形状为 `[B]` 的时间步广播到图像张量 `[B, C, H, W]`；当 $$t = 0$$ 时，乘法项恒为零，因此无论网络 `net` 输出什么，都严格满足边界条件 $$f_\theta(x, 0) = x$$。
-- **第 6–8 行（`teacher_step` 装饰器与签名）**：教师参数 $$\phi$$ 在蒸馏过程中完全冻结，用 `@torch.no_grad()` 关闭计算图以节省显存和算力，输入为当前点 `(x, t)`、目标较早时刻 `t_prev < t`、类别标签 `y` 和 CFG 强度 `w`。
-- **第 9–14 行（带 CFG 的速度预测）**：$$w = 1$$ 时直接做一次条件前向；$$w \neq 1$$ 时构造空类别标签 `null`，把有条件与无条件输入在 batch 维拼接为 `2B` 一次前向再 `chunk(2)` 拆成 `vc`、`vu`，按[式 (10)](#eq-10) 计算引导速度 $$v_u + w(v_c - v_u)$$。
-- **第 15 行（一步 Euler 反向积分）**：由于 `t_prev < t`，步长 `t_prev - t` 为负，按[式 (4)](#eq-4) 沿速度反方向走出一步，得到与 $$(x, t)$$ 近似落在同一条概率流 ODE 轨迹上的相邻点 $$\hat x_{t_{\text{prev}}}$$。
-
-</details>
 
 ### 8.2 损失和目标网络
 
 ```python
 def cd_loss(student, target, teacher, x0, y, ts, w):
     B = x0.shape[0]
+    # 每个样本独立抽区间；n = 0 时 t_lo = 0，目标端恰好用上精确的边界条件
     n = torch.randint(0, N, (B,))                          # 区间 [t_n, t_{n+1}]，t_0 = 0
     t_hi, t_lo = ts[n + 1], ts[n]
     z = torch.randn_like(x0)
-    # x_{t_{n+1}}：按前向路径加噪
+    # x_{t_{n+1}} = (1 − t) x0 + t z：沿直线前向路径加噪
     x_hi = (1 - t_hi).view(-1, 1, 1, 1) * x0 + t_hi.view(-1, 1, 1, 1) * z
     x_lo = teacher_step(teacher, x_hi, t_hi, t_lo, y, w)  # x̂_{t_n}：教师走一步
-    with torch.no_grad():
+    with torch.no_grad():  # 目标端停止梯度：只更新 student，防止两端互相迁就而塌缩
         tgt = consistency_fn(target, x_lo, t_lo, y)          # f_{θ⁻}(x̂_{t_n}, t_n)
     return F.mse_loss(consistency_fn(student, x_hi, t_hi, y), tgt)  # 式 (5)，d = L2，λ = 1
 
@@ -488,19 +481,8 @@ def cd_loss(student, target, teacher, x0, y, ts, w):
 # 训练循环中，每一步优化学生之后更新目标网络（式 (6)）
 with torch.no_grad():
     for pt, ps in zip(target.parameters(), student.parameters()):
-        pt.mul_(MU).add_(ps, alpha=1 - MU)  # θ⁻ ← μ θ⁻ + (1 − μ) θ
+        pt.mul_(MU).add_(ps, alpha=1 - MU)  # θ⁻ ← μ θ⁻ + (1 − μ) θ，缓慢跟随学生，目标更平稳
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 2–4 行（采样相邻时间区间）**：对 batch 内每个样本独立抽取区间索引 `n` $$\in \{0, \dots, N-1\}$$，取出对应的较晚时刻 `t_hi = ts[n + 1]` 和较早时刻 `t_lo = ts[n]`；当 `n = 0` 时 `t_lo = 0`，此时目标端直接命中精确边界条件。
-- **第 5–7 行（构造较晚时刻的带噪样本）**：抽取标准高斯噪声 `z`，沿直线前向路径构造 $$x_{t_{n+1}} = (1 - t_{n+1})x_0 + t_{n+1}z$$。
-- **第 8 行（教师走一步）**：调用 `teacher_step` 从 `(x_hi, t_hi)` 沿教师 ODE 往回积分一步到 `t_lo`，得到近似同轨的较早点 `x_lo`。
-- **第 9–11 行（停止梯度目标与 CD 损失）**：在 `torch.no_grad()` 下用目标网络 `target`（$$\theta^-$$）计算较早点的终点预测 `tgt`，再与学生 `student`（$$\theta$$）在较晚点的预测算 MSE，实现[式 (5)](#eq-5)；梯度只回传给 `student`，防止两端互相迁就导致塌缩。
-- **第 15–17 行（目标网络 EMA 更新）**：每轮优化器更新 `student` 参数后，在 `torch.no_grad()` 下原地执行 `pt.mul_(MU).add_(ps, alpha=1 - MU)`，按[式 (6)](#eq-6) 将 $$\theta^-$$ 缓慢拉向 $$\theta$$，使训练目标保持平滑稳定。
-
-</details>
 
 一致性训练（CT）只改一行：`x_lo` 不再由教师给出，而是用同一个 `z` 加噪到 `t_lo`（[式 (8)](#eq-8)）：
 

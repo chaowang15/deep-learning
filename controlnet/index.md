@@ -1,6 +1,6 @@
 ---
 date: 2026-11-27 00:05:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Diffusion, ControlNet, Control, Stable Diffusion]
 keywords: >-
   ControlNet, spatial conditioning, zero convolution, trainable copy, frozen U-Net, Canny edge, depth, pose, segmentation, control scale, classifier-free guidance, guess mode, Multi-ControlNet, Stable Diffusion 1.5, diffusers, PyTorch.
@@ -496,33 +496,24 @@ class TinyControlNet(nn.Module):
         self.base = base_unet.requires_grad_(False).eval()
 
     def train(self, mode=True):                      # 训练模式只作用于控制分支
-        super().train(mode)
-        self.base.eval()
+        super().train(mode)                          # 会递归切换所有子模块，包括 base
+        self.base.eval()                             # 拉回 eval，冻结主干的 Dropout / BN 不受影响
         return self
 
     def forward(self, x_t, t, cond, control_scale=1.0):
+        # 两个残差初始全为 0：r_skip [B, c, H, W]，r_mid [B, 2c, H/2, W/2]
         r_skip, r_mid = self.control(x_t, t, cond)                   # 可训练分支：两个残差
+        # 手动展开冻结主干的前向；不能包进 no_grad，否则梯度回不到 r_skip / r_mid
         b = self.base
         time_emb = b.time_mlp(sinusoidal_timestep_embedding(t, b.time_dim))
         skip = b.encoder(x_t, time_emb)                        # [B, c, H, W]
         h = b.attention(b.bottleneck(b.down(skip), time_emb))  # [B, 2c, H/2, W/2]
+        # 式 (2)：残差只加到 mid 输出和 skip 上，编码器主路径不动
         h = h + control_scale * r_mid                          # h̃_mid = h_mid + s·r_mid
         skip = skip + control_scale * r_skip                   # h̃_skip = h_skip + s·r_skip
-        h = torch.cat([b.up(h), skip], dim=1)
+        h = torch.cat([b.up(h), skip], dim=1)                  # 上采样特征与注入后的 skip 沿通道拼接
         return b.output(b.decoder(h, time_emb))                      # ε̂，[B, C, H, W]
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 2–6 行（先复制、再冻结）**：先实例化 `TinyControlBranch(base_unet, ...)`，内部用 `copy.deepcopy` 拷贝前半段权重；再对 `base_unet` 调 `requires_grad_(False).eval()`。若顺序颠倒，`deepcopy` 会把 `requires_grad=False` 一并带进控制分支，导致拷贝完全不更新。
-- **第 8–11 行（重写 `train()`）**：PyTorch 的 `model.train()` 会递归把所有子模块切到训练模式。这里在 `super().train(mode)` 后强制 `self.base.eval()`，确保冻结主干里的 Dropout / BatchNorm 统计量不被训练模式扰动。
-- **第 14 行**：调用可训练分支，得到两条初始全为 0 的控制残差 `r_skip`（`[B, c, H, W]`）和 `r_mid`（`[B, 2c, H/2, W/2]`）。
-- **第 15–18 行**：手动展开冻结主干 `self.base` 的编码器与中间层前向。注意这里**不能**包进 `torch.no_grad()`，否则后续经过 `decoder` 的计算图会断开，梯度无法回传到 `r_skip` 与 `r_mid`。
-- **第 19–20 行**：对应[式 (2)](#eq-2)，把两条残差乘上 `control_scale` 加到中间层输出 `h` 和跳连特征 `skip` 上，且不修改编码器主路径。
-- **第 21–22 行**：将上采样特征与注入残差后的 `skip` 沿通道维拼接，送入冻结的 `decoder` 与 `output` 得到最终噪声预测 $$\hat\epsilon$$。
-
-</details>
 
 > **易错点**
 >
@@ -716,46 +707,38 @@ class SD15ControlNet(nn.Module):
     def __init__(self, unet, cond_channels=3):
         super().__init__()
         # 1. 复制 U-Net 的前半段：时间 MLP、conv_in、4 个 DownBlock、MidBlock
+        #    不复制 up_blocks / conv_out；拷贝以预训练权重为起点，参数与原 U-Net 独立
         self.time_mlp = copy.deepcopy(unet.time_mlp)
         self.conv_in = copy.deepcopy(unet.conv_in)
         self.down_blocks = copy.deepcopy(unet.down_blocks)
         self.mid_block = copy.deepcopy(unet.mid_block)
-        # 2. 条件编码器（新建，最后一层零初始化）
+        # 2. 条件编码器（新建，最后一层零初始化）：[B, 3, 512, 512] 经 3 次 stride=2
+        #    下采样到 [B, 320, 64, 64]，末层 3×3 零卷积保证初始输出恒为 0
         self.cond_embedding = ControlNetConditioningEmbedding(cond_channels)
         # 3. 12 条 skip 各一个零卷积，通道和 U-Net 的 skip 一一对应；mid 再一个
+        #    12 条 = conv_in 1 条 + 4 个 DownBlock 共 11 条；加 mid 共 13 个 1×1 零卷积
         skip_channels = [320] * 4 + [640] * 3 + [1280] * 5
         self.zero_convs = nn.ModuleList([make_zero_conv(c) for c in skip_channels])
         self.mid_zero_conv = make_zero_conv(1280)
 
     def forward(self, sample, timesteps, encoder_hidden_states, cond, scale=1.0):
+        # 标量或一维 timesteps 统一成 [B]；用拷贝自己的 time_mlp，可学出不同的时间响应
         timesteps = torch.as_tensor(timesteps, device=sample.device)
         timesteps = timesteps.reshape(-1).expand(sample.shape[0])
         temb = self.time_mlp(sinusoidal_timestep_embedding(timesteps, 320).to(sample.dtype))
-        # x + Z(c)：条件在 conv_in 之后加入
+        # 式 (1) 的 x + Z(c)：条件在 conv_in 之后加入；初始 Z(c)=0，特征与原 U-Net 完全一致
         x = self.conv_in(sample) + self.cond_embedding(cond)
         skips = [x]
         for block in self.down_blocks:
-            x, new_skips = block(x, temb, encoder_hidden_states)       # 文本也送进拷贝
+            # 文本也送进拷贝的 cross-attention，残差同时感知文本语义与空间条件
+            x, new_skips = block(x, temb, encoder_hidden_states)
             skips.extend(new_skips)
         x = self.mid_block(x, temb, encoder_hidden_states)
-        # r_1 … r_12
+        # r_1 … r_12：每条 skip 过对应零卷积再乘 scale，之后按式 (2) 加回冻结 U-Net
         down_residuals = [scale * zc(s) for zc, s in zip(self.zero_convs, skips)]
         mid_residual = scale * self.mid_zero_conv(x)                                 # r_mid
         return down_residuals, mid_residual
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 4–8 行（复制前半段）**：用 `copy.deepcopy` 从预训练 `unet` 独立复制 `time_mlp`、`conv_in`、`down_blocks` 和 `mid_block`，不复制 `up_blocks` 与 `conv_out`。拷贝保留预训练权重作为起点，同时拥有独立参数空间。
-- **第 10 行（条件编码器）**：`ControlNetConditioningEmbedding` 在像素空间把 `[B, 3, 512, 512]` 的条件图经 3 次 `stride=2` 下采样压到 `[B, 320, 64, 64]`，最后一层是 3×3 零卷积，保证初始输出恒为 0。
-- **第 12–14 行（12 + 1 个零卷积）**：`skip_channels = [320]*4 + [640]*3 + [1280]*5` 与 SD 1.5 U-Net 编码器压栈的 12 条 skip 通道数严格对齐（`conv_in` 1 条 + 4 个 DownBlock 共 11 条）；再加上 `mid_zero_conv(1280)`，合共 13 个 1×1 零卷积。
-- **第 17–19 行（时间步广播与编码）**：将标量或一维 `timesteps` 规范成 `[B]` 并生成正弦时间嵌入，通过拷贝自己的 `time_mlp` 投影，使控制分支可以学出与原 U-Net 不同的时间响应。
-- **第 21 行（输入端注入）**：`self.conv_in(sample) + self.cond_embedding(cond)` 实现[式 (1)](#eq-1)里的 $$x + \mathcal{Z}(c;\Theta_{z1})$$；初始时后一项为 0，进入拷贝编码器的特征与原 U-Net 完全一致。
-- **第 22–26 行（收集 skip 并传入文本条件）**：`skips` 先存入融合条件后的 `conv_in` 输出，再依次穿过 4 个 `down_blocks` 和 `mid_block`。注意 `encoder_hidden_states` 同样送进拷贝里的 cross-attention，使残差同时感知文本语义与空间条件。
-- **第 28–30 行（零卷积 + 缩放）**：12 条 skip 和 `mid_block` 输出分别经过对应的零卷积并乘上 `scale`，返回 `down_residuals` 与 `mid_residual`，等待按[式 (2)](#eq-2)加回冻结 U-Net。
-
-</details>
 
 冻结的 U-Net 只需要在前向里多两处加法。Diffusers 的 `UNet2DConditionModel` 就是用 `down_block_additional_residuals` 和 `mid_block_additional_residual` 两个参数接收它们：
 
@@ -965,6 +948,7 @@ import torch.nn.functional as F
 from diffusers import ControlNetModel
 
 # controlnet = ControlNetModel.from_unet(unet)      # 从 U-Net 复制前半段，零卷积自动初始化为 0
+#   （13 个零卷积 + 条件编码器末层），省去手动对齐通道、先复制后冻结的样板代码
 # vae / text_encoder / unet 都 requires_grad_(False)
 # 优化器只放 controlnet.parameters()
 
@@ -973,10 +957,10 @@ def controlnet_sd_training_step(batch, vae, text_encoder, unet, controlnet,
     # batch["pixel_values"]: 目标图像 [B, 3, 512, 512]，范围 [-1, 1]
     # batch["conditioning_pixel_values"]: 条件图 [B, 3, 512, 512]，范围 [0, 1]
     # batch["input_ids"]: [B, 77]，其中一部分 caption 已被换成空串（见易错点 2）
-    # 下面这部分和残差无关，可以 no_grad
+    # 下面这部分和残差无关，可以 no_grad，省掉 VAE / CLIP 的中间激活显存
     with torch.no_grad():
         latents = vae.encode(batch["pixel_values"]).latent_dist.sample()
-        latents = latents * vae.config.scaling_factor
+        latents = latents * vae.config.scaling_factor  # SD 1.5 为 0.18215，把 latent 方差拉回约 1
         text = text_encoder(batch["input_ids"])[0]  # [B, 77, 768]
 
     noise = torch.randn_like(latents)
@@ -984,26 +968,17 @@ def controlnet_sd_training_step(batch, vae, text_encoder, unet, controlnet,
     t = torch.randint(0, num_t, (latents.shape[0],), device=latents.device)
     noisy = noise_scheduler.add_noise(latents, noise, t)             # z_t
 
+    # 条件图是像素空间、范围 [0, 1]；输出 12 条 down_res 和 1 条 mid_res
     down_res, mid_res = controlnet(
         noisy, t, encoder_hidden_states=text,
         controlnet_cond=batch["conditioning_pixel_values"], return_dict=False)
+    # 梯度要穿过冻结 U-Net 的 decoder 流回 down_res / mid_res，再更新 controlnet
     pred = unet(noisy, t, encoder_hidden_states=text,                # 冻结，但不能 no_grad
                 down_block_additional_residuals=down_res,
                 mid_block_additional_residual=mid_res).sample
+    # 式 (3) 的噪声 MSE；混合精度下 pred 可能是 fp16/bf16，转 fp32 再算避免溢出 / 下溢
     return F.mse_loss(pred.float(), noise.float())                   # SD 1.5 是 ε-prediction
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 5 行（权重初始化）**：`ControlNetModel.from_unet(unet)` 会自动深拷贝 `unet` 的前半段并零初始化 13 个零卷积与条件编码器末层，省去手动对齐通道和先复制后冻结的样板代码。
-- **第 15–18 行（冻结编码放进 `no_grad`）**：VAE 编码目标图像和 CLIP 编码文本都**不依赖** `controlnet` 的输出，包进 `torch.no_grad()` 可以省掉这两大模块的中间激活显存；注意 `latents` 必须乘上 `vae.config.scaling_factor`（SD 1.5 为 `0.18215`），把 latent 方差拉回约 1。
-- **第 20–23 行（前向加噪）**：采样高斯噪声与随机时间步 `t`，调用 `noise_scheduler.add_noise` 一步算出带噪 latent `z_t`。
-- **第 25–27 行（ControlNet 前向）**：同时喂入带噪 latent `noisy`、时间步 `t`、文本特征 `text` 和范围为 $$[0, 1]$$ 的像素空间条件图 `conditioning_pixel_values`，产出 12 条 `down_res` 和 1 条 `mid_res`。
-- **第 28–30 行（冻结 U-Net 前向）**：`unet` 参数虽已 `requires_grad_(False)`，但这里**绝不能**加 `torch.no_grad()`——梯度必须穿过冻结的 U-Net 解码器流回 `down_res` 与 `mid_res`，再更新 `controlnet`。
-- **第 31 行（损失计算）**：对应[式 (3)](#eq-3)的噪声 MSE。混合精度训练时 `pred` 可能是 fp16/bf16，显式转成 `.float()` 在 fp32 下算 MSE 更稳，避免平方溢出或下溢。
-
-</details>
 
 完整训练（多卡、混合精度、梯度累积、断点续训、验证）建议直接用 Diffusers 官方的 ControlNet 训练脚本，它的核心就是上面这一步。
 

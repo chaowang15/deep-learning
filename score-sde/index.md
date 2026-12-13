@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 11:50:00 -0800
-updated: 2026-12-07 14:25:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Diffusion, Score SDE, Sampling]
 keywords: >-
   score function, score matching, denoising score matching, Tweedie, Langevin dynamics, NCSN, annealed Langevin, SDE, VP SDE, VE SDE, reverse-time SDE, probability flow ODE, Fokker-Planck, predictor-corrector, likelihood, Hutchinson, EDM, DDPM, DDIM, Flow Matching, PyTorch.
@@ -803,7 +803,7 @@ def score_fn(model, sde, var=9.0):
 ```python
 @torch.no_grad()
 def sample(sde, score, n, steps, method, snr=0.16):
-    """从 t = 1 积分到 t = t_eps。h > 0 是步长，时间往回走。"""
+    """从 t = 1 积分到 t = t_eps。h > 0 是步长，时间往回走，所以漂移项都写成 x − drift·h。"""
     x = sde.prior(n)
     ts = torch.linspace(1.0, sde.t_eps, steps + 1)
     for i in range(steps):
@@ -813,6 +813,7 @@ def sample(sde, score, n, steps, method, snr=0.16):
             x = x - (f - g2[:, None] * score(x, t)) * h
             x = x + (g2 * h).sqrt()[:, None] * torch.randn_like(x)
         elif method == "ode":                              # 式 (10)：概率流 ODE，Euler
+            # 和 sde 只差两处：g2 前的系数 0.5（而非 1），以及没有随机项
             x = x - (f - 0.5 * g2[:, None] * score(x, t)) * h
         elif method == "heun":                             # 概率流 ODE，Heun：两端斜率取平均
             d1 = f - 0.5 * g2[:, None] * score(x, t)
@@ -834,16 +835,6 @@ def sample(sde, score, n, steps, method, snr=0.16):
             x = x + step * sc + (2 * step).sqrt() * z      # 式 (1)
     return x
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 5–8 行**：从先验 `sde.prior(n)` 出发，按递减网格 `1.0 -> t_eps` 遍历；`h > 0` 为正步长，因此所有向后漂移都写成 `x - drift * h`。
-- **第 9–13 行（`sde` 与 `ode`）**：反向 SDE 与概率流 ODE 的唯一代码区别就在 `g2` 前的系数（`1.0` vs `0.5`）以及是否加随机项 `sqrt(g2 * h) * z`。
-- **第 14–20 行（`heun`）**：先用起点斜率 `d1` 走到试探点 `xe`，再在终点时刻 `t2` 算一次斜率 `d2`，最后取 `(d1 + d2) / 2` 更新。
-- **第 21–31 行（`pc`）**：先走一步反向 SDE 预测器，再在 `t2` 处按信噪比 `snr` 自动缩放步长 `step` 跑一步 Langevin 校正（用 batch 平均范数避免个别极小 score 导致步长爆炸）。
-
-</details>
 
 ### 8.5 似然
 
@@ -873,14 +864,6 @@ def ode_logp(sde, score, x, steps=400):
         acc = acc + h / 6 * (d1 + 2 * d2 + 2 * d3 + d4)
     return sde.prior_logp(x) + acc
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 5–13 行（`u_and_div`）**：在 `enable_grad()` 下对输入 `x` 打开梯度，算出概率流 ODE 速度 `u`；对二维输出的每个分量 `u[:, i]` 分别求和并求对 `x` 的梯度，取第 `i` 列即为精确对角偏导 $$\partial u_i / \partial x_i$$，累加得精确散度。
-- **第 14–25 行**：沿正向时间 `t_eps -> 1.0` 用经典的四阶 Runge–Kutta（RK4）同步积分轨迹位置 `x` 和散度累加值 `acc`，最后按式 (13) 加上先验对数密度 `prior_logp(x)`。
-
-</details>
 
 > **易错点**
 > - `sample` 和 `ode_logp` 的时间方向相反：采样从 1 走到 $$t_\epsilon$$（`x - 漂移 * h`），算似然从 $$t_\epsilon$$ 走到 1（`x + h * u`）。

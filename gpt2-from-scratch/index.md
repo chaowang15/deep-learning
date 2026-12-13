@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 21:05:00 -0800
-updated: 2026-12-08 01:20:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Transformer, GPT, LLM]
 keywords: >-
   GPT-2, nanoGPT, build-nanogpt, llm.c, decoder-only Transformer, causal self-attention, scaled_dot_product_attention, multi-head attention, MLP, GELU tanh, pre-LN, LayerNorm, residual stream, weight tying, token embedding, position embedding, initialization, residual scaling, AdamW, weight decay groups, cosine learning rate, warmup, gradient clipping, dropout, Tiny Shakespeare, FineWeb-Edu, tiktoken, data loader, gradient accumulation, bf16, checkpoint, BPE, top-p, Hugging Face, Conv1D transpose, PyTorch, backpropagation, manual backward pass, LayerNorm backward, softmax Jacobian, vector-Jacobian product, gradient check, NumPy.
@@ -264,9 +264,10 @@ $$
 class CausalSelfAttention(nn.Module):
     def __init__(self, cfg):
         super().__init__()
+        # 一次 d→3d 的矩阵乘法同时算 Q、K、V：比三个线性层少两次 kernel 启动，参数名也和官方一致
         self.c_attn = nn.Linear(cfg.n_embd, 3 * cfg.n_embd)   # W_Q, W_K, W_V 合成一个矩阵
-        self.c_proj = nn.Linear(cfg.n_embd, cfg.n_embd)       # W_O
-        self.c_proj.RESIDUAL_SCALE = True                      # 初始化时要缩小，见第 7 节
+        self.c_proj = nn.Linear(cfg.n_embd, cfg.n_embd)       # 式 (2) 的 W_O
+        self.c_proj.RESIDUAL_SCALE = True                      # 第 7 节的 _init_weights 据此缩放 1/√(2L)
         self.n_head, self.n_embd = cfg.n_head, cfg.n_embd
         self.dropout = cfg.dropout
         self.resid_drop = nn.Dropout(cfg.dropout)
@@ -274,27 +275,17 @@ class CausalSelfAttention(nn.Module):
     def forward(self, x):
         B, T, C = x.shape
         q, k, v = self.c_attn(x).split(self.n_embd, dim=2)    # 各 [B, T, C]
-        # [B, T, C] -> [B, T, h, C/h] -> [B, h, T, C/h]：每个头独立计算
+        # [B, T, C] -> [B, T, h, C/h] -> [B, h, T, C/h]：B 和 h 都当作批量维，各头并行计算
         q = q.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)
         k = k.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)
         v = v.view(B, T, self.n_head, C // self.n_head).transpose(1, 2)
-        # 式 (2)：softmax(q k^T / sqrt(d_h) + M) v；GPU 上会自动用 FlashAttention
+        # 式 (2)：softmax(q k^T / sqrt(d_h) + M) v，缩放、因果掩码、softmax 都在内部完成；
+        # GPU 上会自动用 FlashAttention。dropout_p 要按 self.training 手动控制
         y = F.scaled_dot_product_attention(q, k, v, is_causal=True,
                                            dropout_p=self.dropout if self.training else 0.0)
-        y = y.transpose(1, 2).contiguous().view(B, T, C)      # 拼接各头
-        return self.resid_drop(self.c_proj(y))
+        y = y.transpose(1, 2).contiguous().view(B, T, C)      # 换回 [B, T, h, C/h]，拼接各头
+        return self.resid_drop(self.c_proj(y))                # 输出投影 + dropout，之后加回残差流
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 4–6 行**：`c_attn` 用一次 $$d \to 3d$$ 的矩阵乘法把 $$W_Q, W_K, W_V$$ 合并计算（比三个独立线性层少两次 kernel 启动，也与官方 checkpoint 参数名一致）；`c_proj` 对应 [式 (2)](#eq-2) 的输出投影 $$W_O$$，挂上自定义属性 `RESIDUAL_SCALE = True` 供第 7 节的 `_init_weights` 识别并做 $$1/\sqrt{2L}$$ 缩放。
-- **第 12–13 行**：输入 `x` 形状为 `[B, T, C]`（此处 $$C = d$$）。`self.c_attn(x)` 得到 `[B, T, 3C]`，沿最后一维 `split(self.n_embd, dim=2)` 均分成三个 `[B, T, C]` 张量 `q`、`k`、`v`。
-- **第 15–17 行**：先 `view(B, T, n_head, C // n_head)` 将宽度 $$C$$ 拆为 $$h$$ 个宽度 $$d_h$$ 的头，再 `transpose(1, 2)` 交换序列维与头维，得到 `[B, h, T, d_h]`，使后面的批矩阵乘法把 `B` 和 `h` 一并当作批量维并行处理。
-- **第 19–20 行**：调用 PyTorch 内置的 `F.scaled_dot_product_attention`，内部自动完成除以 $$\sqrt{d_h}$$、加上因果掩码 $$M$$、softmax 和乘以 `v`，在支持的 GPU 上会透明切换到 FlashAttention（见[高效推理篇第 4 节](/deep-learning/efficient-inference/#4-flashattention)）；注意按 `self.training` 手动控制注意力权重上的 `dropout_p`。
-- **第 21–22 行**：`transpose(1, 2)` 把头维换回倒数第二维，`contiguous()` 整理内存布局后 `view(B, T, C)` 拼接所有头，最后经输出投影 `c_proj` 和残差 dropout `resid_drop` 返回，准备加回残差流。
-
-</details>
 
 > **易错点**
 >
@@ -397,6 +388,7 @@ $$
 </details>
 
 ```python
+# 默认值是 GPT-2 small（124M）；改 n_layer、n_head、n_embd 可切换 medium/large/XL 或第 12 节的小配置
 @dataclass
 class GPTConfig:
     block_size: int = 1024    # T_max
@@ -410,6 +402,7 @@ class GPT(nn.Module):
     def __init__(self, cfg):
         super().__init__()
         self.cfg = cfg
+        # 键名和 Hugging Face 的 GPT2LMHeadModel 一致，第 11 节按名字加载官方权重
         self.transformer = nn.ModuleDict(dict(
             wte=nn.Embedding(cfg.vocab_size, cfg.n_embd),    # W_E
             wpe=nn.Embedding(cfg.block_size, cfg.n_embd),    # W_P：可学习的位置 embedding
@@ -417,35 +410,26 @@ class GPT(nn.Module):
             h=nn.ModuleList([Block(cfg) for _ in range(cfg.n_layer)]),
             ln_f=nn.LayerNorm(cfg.n_embd),
         ))
+        # 式 (4) 的输出投影 z_t = x̃_t W_E^T 没有偏置
         self.lm_head = nn.Linear(cfg.n_embd, cfg.vocab_size, bias=False)
-        self.transformer.wte.weight = self.lm_head.weight    # 权重共享：同一个 [V, d] 张量
-        self.apply(self._init_weights)                       # 第 7 节
+        self.transformer.wte.weight = self.lm_head.weight    # 权重共享：同一个 [V, d] 张量，两处梯度累加
+        self.apply(self._init_weights)                       # 第 7 节，递归初始化所有子模块
 
     def forward(self, idx, targets=None):
         B, T = idx.shape
         assert T <= self.cfg.block_size
         pos = torch.arange(T, device=idx.device)
-        # 式 (1)
+        # 式 (1)：wte(idx) 是 [B, T, d]，wpe(pos) 是 [T, d]，沿 batch 维 broadcast
         x = self.transformer.drop(self.transformer.wte(idx) + self.transformer.wpe(pos))
-        for block in self.transformer.h:
+        for block in self.transformer.h:                     # L 个 pre-LN Block，式 (3)
             x = block(x)
         logits = self.lm_head(self.transformer.ln_f(x))      # [B, T, V]
         loss = None
         if targets is not None:
+            # 展平成 [B*T, V] 和 [B*T]，算式 (4) 的平均交叉熵；用 reshape 以兼容非连续张量
             loss = F.cross_entropy(logits.reshape(-1, logits.size(-1)), targets.reshape(-1))
         return logits, loss
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 1–9 行**：`GPTConfig` 用 `dataclass` 集中管理超参数，默认值正是 GPT-2 small（124M）；调整 `n_layer`、`n_head`、`n_embd` 即可切换 medium / large / XL 或第 12 节的小配置。
-- **第 14–21 行**：用 `nn.ModuleDict` 按 `transformer.{wte, wpe, drop, h, ln_f}` 组织子模块，键名与 Hugging Face 的 `GPT2LMHeadModel` 完全一致，为第 11 节按名字加载官方权重铺路。
-- **第 22–24 行**：`lm_head` 设 `bias=False` 以匹配 [式 (4)](#eq-4) 的无偏置投影 $$z_t = \tilde{x}_t W_E^\top$$；紧接着把 `wte.weight` 直接指向 `lm_head.weight`，使二者共享同一个 `nn.Parameter` 对象（反向传播时梯度自动累加到同一份内存）；最后 `self.apply(self._init_weights)` 递归初始化所有子模块（见第 7 节，因两者共享同一张量，初始化一次即可）。
-- **第 27–33 行**：校验序列长度 $$T \le T_{\max}$$ 后，在 `idx.device` 上生成位置索引 `0..T-1`，查表得到 `wte(idx)`（`[B, T, d]`）与 `wpe(pos)`（`[T, d]`，按广播规则沿 batch 维对齐）相加并做 dropout，依次穿过 `L` 个 pre-LN `Block`（[式 (3)](#eq-3)）。
-- **第 34–38 行**：经最终 LayerNorm `ln_f` 与 `lm_head` 得到 `[B, T, V]` 的 `logits`；仅当传入 `targets`（训练或评估）时，把 `[B, T, V]` 展平为 `[B*T, V]`、把 `targets` 展平为 `[B*T]` 计算 [式 (4)](#eq-4) 的平均交叉熵（用 `reshape` 而非 `view` 以兼容非连续切片）。
-
-</details>
 
 ### 6.2 参数量
 
@@ -871,35 +855,24 @@ python train_gpt2.py --data ../data/shakespeare_bpe1024 --preset tiny --random_w
 ## 10. 生成
 
 ```python
-@torch.no_grad()
+@torch.no_grad()                                             # 不记录计算图，省显存、更快
 def generate(self, idx, max_new_tokens, temperature=1.0, top_k=None, top_p=None):
     for _ in range(max_new_tokens):
-        logits, _ = self(idx[:, -self.cfg.block_size:])      # 超过上下文长度就丢掉最早的 token
-        logits = logits[:, -1, :] / temperature              # 只取最后一个位置
+        logits, _ = self(idx[:, -self.cfg.block_size:])      # 超过上下文长度就丢掉最早的 token，否则 wpe 越界
+        logits = logits[:, -1, :] / temperature              # 只取最后一个位置；温度越低越接近贪心
         if top_k is not None:
-            kth = torch.topk(logits, top_k).values[:, -1:]
-            logits[logits < kth] = -float("inf")
+            kth = torch.topk(logits, top_k).values[:, -1:]   # 第 k 大的分数，[B, 1] 便于 broadcast
+            logits[logits < kth] = -float("inf")             # softmax 后概率严格为 0
         probs = F.softmax(logits, dim=-1)
         if top_p is not None:
             sp, si = probs.sort(dim=-1, descending=True)
+            # 减去 sp 自身：保留让累积概率首次越过 top_p 的那个 token，只清零它之后的长尾
             sp[sp.cumsum(-1) - sp > top_p] = 0
-            probs = torch.zeros_like(probs).scatter(-1, si, sp)
-            probs = probs / probs.sum(-1, keepdim=True)
-        idx = torch.cat([idx, torch.multinomial(probs, 1)], dim=1)
+            probs = torch.zeros_like(probs).scatter(-1, si, sp)   # 按原索引写回
+            probs = probs / probs.sum(-1, keepdim=True)          # 重新归一化
+        idx = torch.cat([idx, torch.multinomial(probs, 1)], dim=1)   # 采样下一个 token 并拼回
     return idx
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 1–3 行**：`@torch.no_grad()` 关闭梯度跟踪以省显存并加速推理；循环 `max_new_tokens` 步，每步自回归地追加 1 个新 token。
-- **第 4 行**：`idx[:, -self.cfg.block_size:]` 在上下文超过 $$T_{\max}$$（1024）时截断最早的 token，防止位置编码 `wpe` 越界；前向返回 `[B, T, V]` 的 `logits`（未传 `targets` 故损失为 `None`）。
-- **第 5 行**：只取最后一个位置 `logits[:, -1, :]`（形状 `[B, V]`），再除以 `temperature` 调节分布尖锐度（温度越低越接近贪心，越高越随机）。
-- **第 6–8 行**：若启用 `top_k`，用 `torch.topk` 找出第 $$k$$ 大的分数 `kth`（保留末尾维度便于广播），把所有低于 `kth` 的位置设为 $$-\infty$$，经下一行 `softmax` 后概率严格为 0。
-- **第 9–14 行**：若启用 `top_p`（核采样），先将概率降序排列得到排序值 `sp` 与原索引 `si`；`sp.cumsum(-1) - sp > top_p` 巧妙地**保留**使累积概率首次跨过 `top_p` 的那个边界 token，仅将它之后的长尾清零；再用 `scatter` 按原索引写回，并除以剩余概率之和重新归一化。
-- **第 15–16 行**：按最终分布 `probs` 用 `torch.multinomial(probs, 1)` 采样出 `[B, 1]` 的下一个 token id，沿序列维 `dim=1` 拼回 `idx`，进入下一步。
-
-</details>
 
 各个解码策略的含义见 [LLM 基础第 6 节](/deep-learning/llm-basics/#6-生成解码策略)。这个实现每步都把整段前文重新算一遍，生成 $$n$$ 个 token 的计算量是 $$O(n^2)$$ 次 token 前向；实际系统用 KV Cache 把前文的 K、V 存起来，每步只算新 token，实现见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)，系统级显存与吞吐分析见[高效推理篇第 3 节](/deep-learning/efficient-inference/#3-kv-cache)。
 

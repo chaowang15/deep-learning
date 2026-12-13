@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 13:30:00 -0800
-updated: 2026-12-07 14:35:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Transformer, GPT, LLM]
 keywords: >-
   GPT-2, llm.c, backpropagation, manual backward pass, vector-Jacobian product, VJP, softmax Jacobian, cross-entropy backward, GELU backward, LayerNorm backward, causal self-attention backward, residual stream gradient, embedding scatter-add, weight tying gradient, gradient check, NumPy.
@@ -384,6 +384,7 @@ def attention_forward(qkv, n_head):            # qkv [B, T, 3C]，即 c_attn 的
     B, T, C3 = qkv.shape
     C = C3 // 3; hd = C // n_head
     q, k, v = np.split(qkv, 3, axis=-1)
+    # 拆头后所有头可以一起做批量矩阵乘法
     split = lambda a: a.reshape(B, T, n_head, hd).transpose(0, 2, 1, 3)   # [B, h, T, hd]
     q, k, v = split(q), split(k), split(v)
     scale = 1.0 / math.sqrt(hd)                                # s
@@ -391,30 +392,23 @@ def attention_forward(qkv, n_head):            # qkv [B, T, 3C]，即 c_attn 的
     mask = np.triu(np.ones((T, T), dtype=bool), 1)             # 对角线以上 = 未来
     p = softmax(np.where(mask, -np.inf, s))                    # P，未来位置恰好为 0
     y = (p @ v).transpose(0, 2, 1, 3).reshape(B, T, C)         # Y，合并各头
-    return y, (q, k, v, p, scale)                              # P 是最大的缓存
+    return y, (q, k, v, p, scale)                              # P 占 O(B·h·T²)，是最大的缓存
 
 def attention_backward(dy, cache):
+    # 严格按前向的逆序：拆头，由 Y = PV 求 dP、dV，过 softmax 反向，乘回 scale，
+    # 再求 dQ、dK，最后合并各头并拼接成 dqkv
     q, k, v, p, scale = cache
     B, h, T, hd = q.shape
     dy = dy.reshape(B, T, h, hd).transpose(0, 2, 1, 3)         # 合并的反向：拆回各头
     dp = dy @ v.transpose(0, 1, 3, 2)                          # 式 (6)：dP = dY V^T
     dv = p.transpose(0, 1, 3, 2) @ dy                          #         dV = P^T dY
     ds = p * (dp - (dp * p).sum(-1, keepdims=True))            # 式 (2)，逐行
-    ds *= scale
+    ds *= scale                                                # 乘回前向的缩放 s
     dq = ds @ k                                                # dQ = s dS K
     dk = ds.transpose(0, 1, 3, 2) @ q                          # dK = s dS^T Q
     merge = lambda a: a.transpose(0, 2, 1, 3).reshape(B, T, h * hd)
     return np.concatenate([merge(dq), merge(dk), merge(dv)], axis=-1)   # split 的反向
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 4–7 行（前向拆头）**：`np.split(qkv, 3, axis=-1)` 拆出 $$Q, K, V$$，再 `reshape + transpose` 到 `[B, h, T, hd]`，以便对所有头批量做矩阵乘法。
-- **第 9–12 行（因果掩码与缓存）**：上三角位置填 `-np.inf` 让未来位置概率严格为 0；返回缓存 `(q, k, v, p, scale)`，其中 `p` 占 $$O(BhT^2)$$ 显存，是训练激活值的大头。
-- **第 17–25 行（反向顺序）**：严格按前向逆序展开：先拆头还原 `dy`，由 `Y = PV` 算 `dp`、`dv`，再按式 (2) 逐行过 softmax 反向得 `ds`，乘回 `scale` 后由 `QK^T` 算 `dq`、`dk`，最后合并各头并 `concatenate` 还原为 `dqkv`。
-
-</details>
 
 **缓存的大小。** 反向需要整个概率矩阵 $$P$$，形状 $$[B, h, T, T]$$，随序列长度平方增长。GPT-2 124M 在 $$B = 8$$、$$T = 1024$$ 时，每层的 $$P$$ 有 $$8 \times 12 \times 1024^2 \approx 10^8$$ 个数，fp32 是 400 MB，12 层就是 4.8 GB。FlashAttention（见[高效推理第 4 节](/deep-learning/efficient-inference/#4-flashattention)）不存 $$P$$，只存每一行 softmax 的归一化常数，反向时分块重新算出 $$P$$，用多一点计算换掉了这块显存。
 
@@ -476,7 +470,7 @@ def gpt_forward_backward(P, idx, targets, n_layer, n_head):
         g, c7 = gelu_forward(f)
         o2, c8 = lin(g, h + "mlp.c_proj")
         x = x + o2                                   # 残差 2
-        caches.append((c1, c2, c3, c4, c5, c6, c7, c8))
+        caches.append((c1, c2, c3, c4, c5, c6, c7, c8))   # 每层 8 份缓存压栈
     xf, cf = ln(x, "transformer.ln_f")
     W_E = P["transformer.wte.weight"]
     logits = xf @ W_E.T                              # lm_head，与 wte 共享
@@ -487,7 +481,8 @@ def gpt_forward_backward(P, idx, targets, n_layer, n_head):
     V, C = W_E.shape
     # W_E 的第一份梯度：来自输出层
     G["transformer.wte.weight"] += dlogits.reshape(-1, V).T @ xf.reshape(-1, C)
-    dx = ln_back(dlogits @ W_E, cf, "transformer.ln_f")
+    dx = ln_back(dlogits @ W_E, cf, "transformer.ln_f")   # 梯度传回 ln_f
+    # 倒序取出每层缓存；两个残差都写成 dx = dx + ...，直连的梯度不会丢
     for l in reversed(range(n_layer)):
         h = f"transformer.h.{l}."
         c1, c2, c3, c4, c5, c6, c7, c8 = caches[l]
@@ -501,20 +496,11 @@ def gpt_forward_backward(P, idx, targets, n_layer, n_head):
         dqkv = attention_backward(dy, c3)            # 式 (6)
         da = lin_back(dqkv, c2, h + "attn.c_attn")
         dx = dx + ln_back(da, c1, h + "ln_1")
-    # W_E 的第二份梯度：来自 embedding 查表，scatter-add
+    # W_E 的第二份梯度：来自 embedding 查表，scatter-add 进同一个张量，两份梯度在此汇合
     np.add.at(G["transformer.wte.weight"], idx, dx)
     G["transformer.wpe.weight"][:T] += dx.sum(0)
     return loss, G
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 20–36 行（前向与缓存栈）**：每个 Transformer block 依次保存 8 份中间缓存 `(c1..c8)` 压入 `caches`，最终 LayerNorm 输出 `xf` 乘以权重共享的 `W_E.T` 得到 logits。
-- **第 41–45 行（输出层梯度）**：先由 `cross_entropy_backward` 得 `dlogits`，把来自输出层的**第一份** `W_E` 梯度累加到 `G["transformer.wte.weight"]`，并把梯度传回 `ln_f`。
-- **第 46–61 行（倒序反向与残差汇合）**：倒序弹出每层缓存，两个残差分支都写成 `dx = dx + ...` 保证直连梯度不丢失；离开第 0 层后，用 `np.add.at` 把来自 embedding 查表的**第二份** `W_E` 梯度累加进同一个张量，完成权重共享的梯度汇合。
-
-</details>
 
 **检查方法。** 用 float64，在同一组输入和随机的上游梯度下，比较手写梯度和 autograd 的结果，报告最大相对误差 $$\max\lvert a-b\rvert \,/\, \max\lvert b\rvert$$。float64 的舍入误差约为 $$10^{-16}$$，两边的运算顺序不同，误差在 $$10^{-15}$$ 以内就说明公式完全正确；公式错了，误差会在 $$10^{-2}$$ 以上。另外对 LayerNorm 和注意力再做一次有限差分（[神经网络基础第 2.3.1 节](/deep-learning/nn-basics/#231-计算图和链式法则)），它不依赖 PyTorch，误差约 $$10^{-10}$$ 是有限差分本身的精度。PyTorch 的初始化把偏置和 LayerNorm 的 $$\beta$$ 设成 0、$$\gamma$$ 设成 1，为了让检查也覆盖这些参数，先给它们加上随机扰动。
 

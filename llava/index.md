@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 23:50:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Multimodal, LLaVA, CLIP, Transformer, LLM]
 keywords: >-
   multimodal LLM, MLLM, vision-language model, VLM, LLaVA, LLaVA-1.5, LLaVA-NeXT, AnyRes, visual instruction tuning, vision encoder, CLIP ViT-L/14, penultimate layer, patch features, visual tokens, projector, linear projection, MLP projector, feature alignment, two-stage training, instruction data generation, GPT-4, image token count, Flamingo, Perceiver Resampler, gated cross-attention, BLIP-2, Q-Former, learned queries, Vicuna, Llama, PyTorch.
@@ -315,20 +315,13 @@ $$
 class MLP(nn.Module):                     # LLaVA-1.5：Linear -> GELU -> Linear，式 (4)
     def __init__(self):
         super().__init__()
+        # 第一层 d_v -> d（V_DIM -> D），GELU 引入非线性，第二层在 d 维内再做对齐。
+        # 比式 (3) 的单个线性层只多一个 d×d 矩阵：本文实验 1.2 万 -> 2.9 万参数，LLaVA-1.5-13B 约 3100 万
         self.net = nn.Sequential(nn.Linear(V_DIM, D), nn.GELU(), nn.Linear(D, D))
 
-    def forward(self, f):                 # [B, N, d_v] -> [B, N, d]，逐个 patch 变换
+    def forward(self, f):                 # [B, N, d_v] -> [B, N, d]，Linear 只作用于最后一维，逐个 patch 变换
         return self.net(f)
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **`nn.Sequential(nn.Linear(V_DIM, D), nn.GELU(), nn.Linear(D, D))`**：严格实现[式 (4)](#eq-4) 的两层 MLP 投影器——第一层把视觉特征从 $$d_v$$（`V_DIM`）映射到 LLM 的隐藏维 $$d$$（`D`），经 `GELU` 引入非线性，第二层在 $$d$$ 维空间内做进一步对齐变换。
-- **`forward(self, f)`**：PyTorch 的 `nn.Linear` 只作用在张量的最后一维，因此输入 `[B, N, d_v]` 经 `self.net` 后输出 `[B, N, d]`，等价于对每个 patch 独立施加同一组权重，不改变视觉 token 数 $$N$$，也不在 patch 之间交换空间信息。
-- **参数量级**：相比 LLaVA 第一版的单线性层（[式 (3)](#eq-3)，$$d_v \times d$$），仅多出一个 $$d \times d$$ 矩阵（本文实验中从 1.2 万增至 2.9 万；LLaVA-1.5-13B 中共约 3100 万，不到 13B LLM 参数量的 0.25%）。
-
-</details>
 
 注意投影层**逐个 patch** 作用，patch 之间不交换信息；位置之间的关系由视觉编码器（自注意力）和 LLM（自注意力）负责。
 
@@ -575,13 +568,16 @@ class MLLM(nn.Module):
 
     def embed(self, img, ids):
         x = self.llm.model.embed_tokens(ids)             # [B, T, d]，前 N 个位置是 <img> 占位符
-        with torch.no_grad():                            # 视觉编码器始终冻结
+        with torch.no_grad():                            # 视觉编码器始终冻结，还省掉 ViT 的激活显存
             f = patch_features(self.vision, img)         # Z_v：[B, 16, d_v]，第 4.2 节
+        # projector 不能放进 no_grad：梯度要穿过 LLM 回传到这里
         v = self.projector(f)                            # H_v：[B, N, d]，式 (3) 或 (4)
+        # 丢掉前 N 个 <img> 占位符的词向量，把视觉 token v 拼在前面
         return torch.cat([v, x[:, self.n_img:]], 1)      # 式 (1)：[H_v; H_q; …]
 
     def forward(self, img, ids, targets=None):
         x = self.embed(img, ids)
+        # 按拼接后的总长度算 RoPE：视觉 token 和文字 token 共用同一套位置索引和因果注意力
         cos, sin = rope_cos_sin(x.shape[1], D // self.llm.cfg.n_head,
                                 self.llm.cfg.rope_theta)
         for layer in self.llm.model.layers:              # LLM 的各层，原样使用
@@ -594,39 +590,22 @@ class MLLM(nn.Module):
         return logits, loss
 ```
 
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **`embed` 中的 `with torch.no_grad():`**：视觉编码器在两个阶段都冻结，把 `patch_features` 放进 `no_grad` 可以省掉整个 ViT 的前向激活显存；但**不能**把 `self.projector(f)` 或后续 LLM 层放进 `no_grad`，因为反向传播时梯度必须穿过 LLM 回传到 `projector`。
-- **`torch.cat([v, x[:, self.n_img:]], 1)`**：先对整条 `ids` 查 LLM 词表得到 `[B, T, d]`，再切掉前 `n_img` 个 `<img>` 占位符的词向量、用投影后的视觉 token `v`（`[B, N, d]`）直接拼在前面，严格实现[式 (1)](#eq-1) 的 $$[\,H_v;\ H_q\,]$$。
-- **`rope_cos_sin` 与 `for layer in self.llm.model.layers:`**：按拼接后的总序列长度 `x.shape[1]` 计算旋转位置编码（见[从 GPT-2 到 Llama 第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)），原封不动送进 Llama 各层，视觉 token 与文字 token 共享同一套因果自注意力和位置索引。
-- **`F.cross_entropy(..., ignore_index=-100)`**：把 `[B, T, V]` 的 `logits` 展平计算交叉熵，`targets` 中值为 `-100` 的位置（视觉 token、问题 token 与 padding）会被自动屏蔽，严格实现[式 (2)](#eq-2)。
-
-</details>
-
 只在回答上算损失的标签这样构造：序列是 `[<img>×N] + 问题 + 回答 + <eos>`，目标错开一位，除了回答和 `<eos>` 之外都设成 $$-100$$（`cross_entropy` 会忽略这些位置）：
 
 ```python
 def pad_batch(prompts, answers, n_img=0):
-    seqs = [[IMG] * n_img + p + r for p, r in zip(prompts, answers)]
+    seqs = [[IMG] * n_img + p + r for p, r in zip(prompts, answers)]   # r 末尾含 <eos>
     T = max(map(len, seqs))
-    x = torch.full((len(seqs), T), PAD)
-    y = torch.full((len(seqs), T), -100)                 # 默认不算损失
+    x = torch.full((len(seqs), T), PAD)                  # 右填充到 batch 内最长的 T
+    y = torch.full((len(seqs), T), -100)                 # 默认不算损失：视觉 token、问题、padding
     for i, (s, p, r) in enumerate(zip(seqs, prompts, answers)):
         x[i, :len(s)] = torch.tensor(s)
         start = n_img + len(p)                           # 回答的第一个 token
+        # 回答第一个 token 的标签填在前一位 start - 1（问题最后一个 token，如 "assistant :"），
+        # 一直错位到 len(s) - 2 预测结尾的 <eos>
         y[i, start - 1:len(s) - 1] = torch.tensor(s[start:])   # 位置 t 预测 t+1，只预测回答
     return x, y
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **`seqs = [[IMG] * n_img + p + r ...]`**：把 `n_img` 个图像占位符、问题 token `p` 和回答 token（末尾含 `<eos>`）`r` 拼成单条序列，再用 `PAD` 右填充到 batch 最大长度 `T`。
-- **`y = torch.full((len(seqs), T), -100)`**：把所有位置的标签初始化为 `-100`，默认视觉 token、问题部分和尾部 padding 都不参与损失计算。
-- **`start = n_img + len(p)` 与 `y[i, start - 1:len(s) - 1] = torch.tensor(s[start:])`**：自回归语言模型在位置 $$t$$ 预测位置 $$t+1$$ 的 token（见[LLM 基础第 3.3 节](/deep-learning/llm-basics/#33-并行训练一次前向算-t-个损失)和 [SFT 和 DPO 篇第 5.1 节](/deep-learning/sft-dpo/#51-只在回答上算损失)），因此要预测回答的第一个 token `s[start]`，标签必须填在它**前一位** `start - 1`（即问题最后一个 token，如 `assistant :` 的位置），一直错位到 `len(s) - 2` 预测结尾的 `<eos>`。
-
-</details>
 
 ### 10.4 两阶段训练
 

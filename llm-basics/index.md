@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 20:31:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Transformer, GPT, Sampling, LLM]
 keywords: >-
   large language model, language modeling, next-token prediction, chain rule, cross-entropy, perplexity, bits per character, tokenization, BPE, byte-level BPE, UTF-8, GPT-2 regex, cl100k_base, special tokens, SentencePiece, SolidGoldMagikarp, minbpe, decoder-only Transformer, causal mask, pre-LN, weight tying, parameter count, FLOPs, 6ND, greedy decoding, beam search, temperature, top-k, top-p, nucleus sampling, scaling laws, Chinchilla, in-context learning, SFT, RLHF, reward model, PPO, DPO, n-gram.
@@ -227,17 +227,18 @@ $$
 import torch
 
 text = "hello world. hello there. how are you? " * 50
-chars = sorted(set(text)); V = len(chars)
+chars = sorted(set(text)); V = len(chars)         # 去重排序后的字符就是词表
 stoi = {c: i for i, c in enumerate(chars)}
-ids = torch.tensor([stoi[c] for c in text])
+ids = torch.tensor([stoi[c] for c in text])       # 整段文本转成编号
 
 # 统计 "前一个字符 -> 下一个字符" 的次数，加 1 平滑后归一化成条件概率表
-counts = torch.ones(V, V)
+counts = torch.ones(V, V)                         # 全 1 起步即加 1 平滑，避免 log(0) = -∞
+# ids[:-1] 和 ids[1:] 错开一位就是所有相邻对 (a, b)，次数累加到 counts[a, b]
 counts.index_put_((ids[:-1], ids[1:]), torch.ones(len(ids) - 1), accumulate=True)
 P = counts / counts.sum(1, keepdim=True)          # P[a, b] = p(下一个是 b | 当前是 a)
 
-nll = -P[ids[:-1], ids[1:]].log().mean()          # 每个字符的平均交叉熵
-print(f"loss {nll:.3f} nats, perplexity {nll.exp():.2f}, "
+nll = -P[ids[:-1], ids[1:]].log().mean()          # 每个字符的平均交叉熵，式 (2)
+print(f"loss {nll:.3f} nats, perplexity {nll.exp():.2f}, "   # 困惑度见式 (3)，uniform 是 ln V 基线
       f"uniform {torch.log(torch.tensor(V)):.3f}")
 
 g = torch.Generator().manual_seed(0)
@@ -246,16 +247,6 @@ for _ in range(40):                                # 自回归生成：采样一
     x.append(torch.multinomial(P[x[-1]], 1, generator=g).item())
 print("".join(chars[i] for i in x))
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3–6 行**：从 `text` 提取所有去重并排序的字符构成词表 `chars`（大小 $$V$$），建立字符到编号的映射 `stoi`，再把整段文本转成 1D 整数张量 `ids`。
-- **第 8–11 行**：`counts = torch.ones(V, V)` 用全 1 初始化 $$V \times V$$ 计数矩阵（即拉普拉斯加 1 平滑，避免未见过的字符对概率为 0、取对数时出现 $$-\infty$$）。`ids[:-1]` 与 `ids[1:]` 错开一位，分别对应所有相邻转移 $$(x_t, x_{t+1})$$；`index_put_(..., accumulate=True)` 把每对相邻字符的出现次数累加到 `counts[a, b]`。随后按行归一化 `counts / counts.sum(1, keepdim=True)`，使每一行之和为 1，得到条件概率表 $$P[a, b] = p(b \mid a)$$。
-- **第 13–15 行**：用高级索引 `P[ids[:-1], ids[1:]]` 一次性取出文本中每个真实转移的预测概率，取负对数再求平均，直接对应 [式 (2)](#eq-2) 的交叉熵 `nll`；`nll.exp()` 对应 [式 (3)](#eq-3) 的困惑度，同时打印均匀基线 $$\ln V$$ 作为对照。
-- **第 17–21 行**：固定随机种子 `g`，以 `"h"` 为起点循环 40 步；每步用当前最后一个字符 `x[-1]` 查出条件分布 `P[x[-1]]`，由 `torch.multinomial(..., 1)` 按概率采一个字符编号并追加到序列末尾，最后把编号还原为字符串。
-
-</details>
 
 损失远低于均匀分布的 $$\ln V$$，生成的文本有局部的样子，但没有长程结构。把“查表”换成以整个前文为输入的 Transformer，就是 GPT。
 
@@ -325,15 +316,15 @@ def merge(ids, pair, new_id):
     out, i = [], 0
     while i < len(ids):
         if i < len(ids) - 1 and (ids[i], ids[i + 1]) == pair:
-            out.append(new_id); i += 2
+            out.append(new_id); i += 2            # 跳两位，替换不重叠：aaa 合并 aa 得 (new_id, a)
         else:
             out.append(ids[i]); i += 1
     return tuple(out)
 
 def train_bpe(chunks, vocab_size):
     """chunks: 预切分后的文本片段列表（见 4.3 节）。返回合并规则和词表。"""
-    words = Counter(tuple(c.encode("utf-8")) for c in chunks)   # 片段 -> 字节元组，带出现次数
-    merges, vocab = {}, {i: bytes([i]) for i in range(256)}
+    words = Counter(tuple(c.encode("utf-8")) for c in chunks)   # 片段 -> 字节元组，相同片段只存一次并计数
+    merges, vocab = {}, {i: bytes([i]) for i in range(256)}     # 基础词表：256 个单字节
     for new_id in range(256, vocab_size):
         stats = Counter()
         for w, n in words.items():                # 统计相邻对，按片段出现次数加权
@@ -341,13 +332,15 @@ def train_bpe(chunks, vocab_size):
                 stats[p] += n
         pair = max(stats, key=stats.get)          # 最频繁的一对
         merges[pair] = new_id
-        vocab[new_id] = vocab[pair[0]] + vocab[pair[1]]
+        vocab[new_id] = vocab[pair[0]] + vocab[pair[1]]   # 两个子 token 的字节拼成新词条
+        # 所有片段里的 pair 换成 new_id，进入下一轮
         words = Counter({merge(w, pair, new_id): n for w, n in words.items()})
     return merges, vocab
 
 def encode(chunk, merges):
     ids = tuple(chunk.encode("utf-8"))
     while len(ids) >= 2:                          # 每次合并"出生最早"的那一对
+        # 不在 merges 里的对记为 inf；编号最小的对也不在 merges 里，说明已无可合并
         pair = min(zip(ids, ids[1:]), key=lambda p: merges.get(p, float("inf")))
         if pair not in merges:
             break
@@ -355,18 +348,9 @@ def encode(chunk, merges):
     return list(ids)
 
 def decode(ids, vocab):
+    # 先拼成完整 bytes 再统一解码，残缺的字节替换成 U+FFFD，不会抛异常
     return b"".join(vocab[i] for i in ids).decode("utf-8", errors="replace")
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3–10 行（`merge`）**：从左到右扫描元组 `ids`，每遇到相邻的 `(ids[i], ids[i + 1]) == pair`，就输出 `new_id` 并把指针前移两位（`i += 2`），否则原样保留当前 token 并前移一位（`i += 1`）。用 `i += 2` 保证非重叠替换（例如 `aaa` 合并 `aa` 时只合并前两个，得到 `(new_id, a)`，不会重复消费中间元素）。
-- **第 12–25 行（`train_bpe`）**：第 14 行把预切分后的片段编码为 UTF-8 字节元组并用 `Counter` 去重计数，避免对重复词重复统计；第 15 行初始化基础词表为 0–255 共 256 个单字节。主循环每轮分配一个新编号 `new_id`（从 256 递增到 `vocab_size - 1`）：第 17–20 行用 `zip(w, w[1:])` 遍历每个片段的所有相邻对，并按该片段在语料中的频次 `n` 加权累加到 `stats`；第 21–23 行选出频次最高的 `pair`，记录合并规则 `merges[pair] = new_id` 并把两个子 token 的字节拼接成新词条；第 24 行把所有片段中的 `pair` 替换为 `new_id` 进入下一轮。
-- **第 27–34 行（`encode`）**：把新片段先转成原始 UTF-8 字节序列，只要长度 $$\ge 2$$，就在当前所有相邻对里挑出**在 `merges` 中编号最小**（即训练时“出生最早”）的一对——`merges.get(p, float("inf"))` 把未出现在规则表中的对排到无穷大；若最小的对也不在 `merges` 中说明已无可合并对，跳出循环；否则用 `merge` 执行合并并继续。
-- **第 36–37 行（`decode`）**：先把所有 token 对应的字节串拼接成完整 `bytes`，再统一做 UTF-8 解码；`errors="replace"` 在模型生成了不合法的残缺字节序列时用替换符（U+FFFD）兜底，防止抛出 `UnicodeDecodeError`。
-
-</details>
 
 ### 4.3 字节级 BPE 和 GPT-2 的预切分
 
@@ -640,38 +624,27 @@ GPT-2 的四个尺寸（1.24 亿、3.55 亿、7.74 亿、15.6 亿参数，精确
 ### 6.1 自回归生成
 
 ```python
-@torch.no_grad()
+@torch.no_grad()                                            # 不保存计算图，省显存、更快
 def generate(model, idx, max_new_tokens, temperature=1.0, top_k=None, top_p=None):
     for _ in range(max_new_tokens):
-        logits = model(idx[:, -T_max:])[:, -1, :]          # 只要最后一个位置的预测
-        logits = logits / temperature                       # 式 (7)
+        # 输入裁到 T_max 以内，防止位置编码越界
+        logits = model(idx[:, -T_max:])[:, -1, :]          # 只要最后一个位置的预测，[B, V]
+        logits = logits / temperature                       # 式 (7)：τ < 1 分布更尖，τ > 1 更平
         if top_k is not None:                               # 只保留概率最大的 k 个
-            kth = torch.topk(logits, top_k).values[:, -1:]
-            logits[logits < kth] = -float("inf")
+            kth = torch.topk(logits, top_k).values[:, -1:]  # 第 k 大的 logit，[B, 1] 便于 broadcast
+            logits[logits < kth] = -float("inf")            # softmax 后概率恰好为 0
         probs = F.softmax(logits, dim=-1)
         if top_p is not None:                               # 只保留累计概率达到 p 的最小集合
             sp, si = probs.sort(dim=-1, descending=True)
+            # 减去自身后是排在它前面的累计概率；第 1 个为 0，所以至少保留 1 个 token
             drop = sp.cumsum(-1) - sp > top_p               # 前面的累计已超过 p 的 token 去掉
             sp[drop] = 0
-            probs = torch.zeros_like(probs).scatter(-1, si, sp)
-            probs = probs / probs.sum(-1, keepdim=True)
+            probs = torch.zeros_like(probs).scatter(-1, si, sp)   # 按原词表顺序写回
+            probs = probs / probs.sum(-1, keepdim=True)          # 重新归一化
         nxt = torch.multinomial(probs, 1)                   # 按概率采样
         idx = torch.cat([idx, nxt], dim=1)
     return idx
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 1 行**：`@torch.no_grad()` 关闭自动求导，推理时不保存中间激活图，显著降低显存占用并加快速度。
-- **第 4 行**：`idx[:, -T_max:]` 把输入裁到模型支持的最大上下文长度 $$T_{\max}$$ 以内（防止位置编码越界）；前向输出形状为 `[B, T, V]`，`[:, -1, :]` 只取最后一个时间步的 logits（形状 `[B, V]`），用来预测下一个 token。
-- **第 5 行**：把 logits 除以温度 `temperature`（对应 [式 (7)](#eq-7)）；$$\tau < 1$$ 放大 logits 差距使分布更尖，$$\tau > 1$$ 缩小差距使分布更平。
-- **第 6–8 行（Top-k 过滤）**：`torch.topk(logits, top_k).values[:, -1:]` 取出每个样本第 $$k$$ 大的 logit 值（保持 `[B, 1]` 以便广播），把所有严格小于该阈值的 logit 置为 $$-\infty$$；随后做 softmax 时它们的概率恰好变为 0。
-- **第 9 行**：`F.softmax(logits, dim=-1)` 在词表维上把截断并缩放后的 logits 归一化成概率分布 `probs`。
-- **第 10–15 行（Top-p / Nucleus 过滤）**：先按概率降序排列得到排序概率 `sp` 与原始下标 `si`；`sp.cumsum(-1) - sp` 计算的是**不含当前 token 在内、排在它前面的累计概率**，因此判断 `> top_p` 会保证即使第 1 个 token 的概率本身已超过 `top_p`，其前面累计为 0 也不会被删（至少保留 1 个 token）。把落出核集合的概率清零后，用 `scatter(-1, si, sp)` 按原始词表顺序写回，最后再除以剩余概率之和重新归一化。
-- **第 16–17 行**：`torch.multinomial(probs, 1)` 按最终分布为每个样本采出 1 个 token（形状 `[B, 1]`），并用 `torch.cat` 拼到序列末尾作为下一步的前文。
-
-</details>
 
 每生成一个 token 都要把整段前文重新算一遍，大部分计算是重复的（完整实现见[GPT-2 篇第 10 节](/deep-learning/gpt2-from-scratch/#10-生成)，prefill 与 decode 两个阶段的性能差异见[高效推理篇第 1.1 节](/deep-learning/efficient-inference/#11-自回归生成的两个阶段)）。实际系统用 **KV Cache** 把前文的 K、V 存下来，每步只算新 token，原理和实现见[从 GPT-2 到 Llama 第 7.1 节](/deep-learning/gpt2-to-llama/#71-kv-cache生成时不重复计算)，显存和系统层面的优化见[高效推理篇第 3 节](/deep-learning/efficient-inference/#3-kv-cache)。
 

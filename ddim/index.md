@@ -1,6 +1,6 @@
 ---
 date: 2026-11-26 19:12:00 -0800
-updated: 2026-12-07 14:15:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [Diffusion, DDIM, Sampling]
 keywords: >-
   DDIM, denoising diffusion implicit models, fast sampling, non-Markovian, deterministic sampling, eta, probability flow ODE, Euler, DDIM inversion, timestep spacing, PyTorch.
@@ -357,23 +357,15 @@ def ddim_step(model, x_t, t_index, prev_index, sched, eta=0.0, clip_x0=False):
         x0_hat = x0_hat.clamp(-1, 1)
         pred_noise = (x_t - torch.sqrt(abar_t) * x0_hat) / torch.sqrt(1 - abar_t)
 
-    # σ² = η² · (1−ᾱ_s)/(1−ᾱ_t) · (1 − ᾱ_t/ᾱ_s)
+    # σ² = η² · (1−ᾱ_s)/(1−ᾱ_t) · (1 − ᾱ_t/ᾱ_s)（3.4 节）
     sigma2 = eta**2 * (1 - abar_s) / (1 - abar_t) * (1 - abar_t / abar_s)
-    # √(1 − ᾱ_s − σ²)，clamp 防止浮点误差让根号里出现负数
+    # √(1 − ᾱ_s − σ²)；最后一步根号里理论上是 0，浮点误差可能给出 -1e-7，
+    # 不 clamp 就会得到 NaN
     dir_coef = torch.sqrt(torch.clamp(1 - abar_s - sigma2, min=0.0))
     # x_s = √ᾱ_s · x̂0 + √(1−ᾱ_s−σ²) · ε_θ + σ · z
     return (torch.sqrt(abar_s) * x0_hat + dir_coef * pred_noise
             + torch.sqrt(sigma2) * torch.randn_like(x_t))
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3–8 行**：把标量整数下标 `t_index` 广播成 `[B]` 送进网络预测 $$\epsilon_\theta$$；当 `prev_index == -1`（最后一步跳到干净图像）时，手动把 $$\bar\alpha_s$$ 置为 `1.0`。
-- **第 10–15 行**：按公式反解 $$\hat x_0$$；如果开启 `clip_x0`，必须用裁剪后的 $$\hat x_0$$ 反推一致的 `pred_noise`，否则 $$\hat x_0$$ 和噪声方向不再对应同一个 $$x_t$$。
-- **第 17–22 行**：按 3.4 节计算 $$\sigma_{t\to s}^2$$ 与方向项系数 $$\sqrt{1-\bar\alpha_s-\sigma^2}$$（先 `clamp(min=0.0)` 防止最后一步浮点误差导致根号内出现 `-1e-7` 产生 `NaN`），最后线性组合三项。
-
-</details>
 
 | 公式 | 代码 | shape |
 |---|---|---|
@@ -449,29 +441,20 @@ def ddim_invert(model, x0, sched, num_steps=50):
     steps = ddim_timesteps(sched["betas"].shape[0], num_steps)[::-1]  # 0, ..., T-1（从小到大）
     seq = [-1] + steps  # -1 表示干净图像（ᾱ = 1）
     x = x0
-    for s_index, t_index in zip(seq[:-1], seq[1:]):
+    for s_index, t_index in zip(seq[:-1], seq[1:]):  # 相邻两项配成（起点 s，终点 t）
         # 用起点的 ε_θ(x_s, s) 近似；干净图像处没有对应的时间步，用下标 0
         s = torch.full((x.shape[0],), max(s_index, 0), device=x.device, dtype=torch.long)
         eps = model(x, s)                                               # ε_θ(x_s, s)
         abar_s = sched["alpha_bars"][s_index] if s_index >= 0 else x.new_tensor(1.0)
         abar_t = sched["alpha_bars"][t_index]
         x0_hat = (x - torch.sqrt(1 - abar_s) * eps) / torch.sqrt(abar_s)   # x̂0
-        # x_t = √ᾱ_t x̂0 + √(1−ᾱ_t) ε
+        # x_t = √ᾱ_t x̂0 + √(1−ᾱ_t) ε：按更大噪声步的 ᾱ_t 重新组合，即反向积分 ODE
         x = torch.sqrt(abar_t) * x0_hat + torch.sqrt(1 - abar_t) * eps
     return x                                                            # x_T
 
 # 重建：x_T = ddim_invert(model, x0, sched, 50)
 #       x0_rec = sample_ddim(model, x0.shape, sched, device, num_steps=50, x_T=x_T)
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 4–6 行**：把采样时间步反序成从小到大，并在最前面拼上 `-1` 代表干净图像 $$x_0$$（$$\bar\alpha = 1$$），用 `zip(seq[:-1], seq[1:])` 依次配对每一步的起点 `s_index` 与终点 `t_index`。
-- **第 8–10 行**：在起点 `s_index` 处调用网络得到 $$\epsilon_\theta(x_s, s)$$；当起点为 `-1`（干净图像）时没有对应的离散时间步，用 `max(s_index, 0)` 借用最小噪声步 `0`。
-- **第 12–15 行**：先用 $$\bar\alpha_s$$ 反解 $$\hat x_0$$，再按更大噪声步的 $$\bar\alpha_t$$ 把 $$\hat x_0$$ 与同一份预测噪声重新组合，实现 ODE 反向积分。
-
-</details>
 
 > **易错点**
 >

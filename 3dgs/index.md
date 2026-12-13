@@ -1,6 +1,6 @@
 ---
 date: 2026-12-01 06:22:00 -0800
-updated: 2026-12-08 14:30:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [3DGS, 3D]
 keywords: >-
   3D Gaussian Splatting, 3DGS, Gaussian splatting, point-based rendering, splatting, EWA splatting, EWA volume splatting, surface splatting, anisotropic Gaussian, covariance matrix, positive semi-definite, rotation and scaling, quaternion, log scale, opacity, sigmoid, spherical harmonics, view-dependent color, projection, Jacobian, local affine approximation, 2D covariance, low-pass filter, conic, alpha blending, front-to-back compositing, early termination, tile-based rasterization, radix sort, CUDA, backward pass, transmittance, structure from motion, COLMAP, SfM initialization, random initialization, L1 loss, D-SSIM, SSIM, adaptive density control, densification, clone, split, pruning, opacity reset, view-space positional gradient, learning rate schedule, diff-gaussian-rasterization, gsplat, Mip-Splatting, 2D Gaussian Splatting, Compact 3DGS, LightGaussian, vector quantization, dynamic 3D Gaussians, 4D Gaussian Splatting, Gaussian avatars, GaussianAvatars, FLAME, SMPL, linear blend skinning, HUGS, DreamGaussian, LGM, NeRF, PyTorch.
@@ -781,36 +781,25 @@ def sh_to_rgb(sh, dirs, degree):
 
 ```python
 def project(means, covs, K, w2c, W, H, near=0.2, eps2d=0.3):
-    Rw, tw = w2c[:3, :3], w2c[:3, 3]
+    Rw, tw = w2c[:3, :3], w2c[:3, 3]                                # Rw 即正文的 W
     p = means @ Rw.T + tw                                           # camera coordinates
     x, y, z = p.unbind(-1)
     zc = z.clamp(min=near)                                          # culled below anyway
     fx, fy, cx, cy = K[0, 0], K[1, 1], K[0, 2], K[1, 2]
-    uv = torch.stack([fx * x / zc + cx, fy * y / zc + cy], -1)
+    uv = torch.stack([fx * x / zc + cx, fy * y / zc + cy], -1)      # 式 (5)
     # Jacobian of (x, y, z) -> (u, v) at the mean; like the official code, evaluated with x/z
     # and y/z clamped to 1.3 x the half field of view, so Gaussians far outside stay stable
     limx, limy = 1.3 * 0.5 * W / fx, 1.3 * 0.5 * H / fy
     tx, ty = (x / zc).clamp(-limx, limx) * zc, (y / zc).clamp(-limy, limy) * zc
     o = torch.zeros_like(zc)
-    J = torch.stack([fx / zc, o, -fx * tx / zc ** 2,
+    J = torch.stack([fx / zc, o, -fx * tx / zc ** 2,                # 式 (6)，(N, 2, 3)
                      o, fy / zc, -fy * ty / zc ** 2], -1).reshape(-1, 2, 3)
     JW = J @ Rw                                                     # (N, 2, 3)
-    cov2d = JW @ covs @ JW.transpose(-1, -2)
+    cov2d = JW @ covs @ JW.transpose(-1, -2)                        # 式 (7)
+    # 式 (8)：保证极小的高斯也至少约 1 像素宽，且矩阵严格正定
     cov2d = cov2d + eps2d * torch.eye(2, dtype=covs.dtype, device=covs.device)   # low-pass
-    return uv, cov2d, z, z > near
+    return uv, cov2d, z, z > near                                   # z 用于深度排序
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 2–4 行（世界到相机）**：从外参矩阵 `w2c` 拆出旋转 `Rw`（即正文里的 $$W$$）和平移 `tw`，通过 `means @ Rw.T + tw` 批量把 $$(N, 3)$$ 的世界坐标中心变换到相机坐标系，再拆出 `(x, y, z)`。
-- **第 5–7 行（透视投影）**：先把深度 `z` 钳制到 `near`（默认 `0.2`）以上避免除零或反向投影产生 `NaN`（真正处于近平面后的高斯由返回值第 4 项 `z > near` 剔除），随后按 [式 (5)](#eq-5) 算出像素坐标 `uv`。
-- **第 10–11 行（视场边界截断）**：`0.5 * W / fx` 与 `0.5 * H / fy` 分别是半视场角正切 $$\tan(\text{fov}_x/2)$$ 和 $$\tan(\text{fov}_y/2)$$；把 $$x/z$$、$$y/z$$ 钳制在 $$1.3$$ 倍以内再乘回 `zc` 得到 `tx, ty`，防止视野远外的高斯在计算雅可比第三列时把协方差拉爆。
-- **第 12–14 行（局部仿射雅可比 $$J$$）**：按 [式 (6)](#eq-6) 把 6 个偏导项拼成 `(N, 6)` 后 `reshape` 为 `(N, 2, 3)` 的批量雅可比矩阵 `J`。
-- **第 15–17 行（二维协方差与低通滤波）**：合并世界到相机的旋转得到 `JW = J @ Rw`，按 [式 (7)](#eq-7) 计算 `JW @ covs @ JW.transpose(-1, -2)`，再按 [式 (8)](#eq-8) 给对角线加上 `eps2d * I`（默认 `0.3`），保证极小高斯至少约 1 像素宽且矩阵严格正定。
-- **第 18 行（返回值）**：返回二维中心 `uv`、二维协方差 `cov2d`、用于深度排序的 `z` 以及近平面剔除掩码 `z > near`。
-
-</details>
 
 `0.5 * W / fx` 是 $$\tan(\text{fov}_x/2)$$（主点在图像中心时）。返回的最后一项是“在近平面之前”的掩码，后面的光栅化只用这些高斯。
 
@@ -824,10 +813,10 @@ def _blend(pix, uv, conic, opacity, feats, bg, eps_alpha, max_alpha, t_min):
     d = pix[:, None, :] - uv[None]                                  # (P, N, 2)
     a, b, c = conic[:, 0, 0], conic[:, 0, 1], conic[:, 1, 1]
     power = -0.5 * (a * d[..., 0] ** 2 + c * d[..., 1] ** 2) - b * d[..., 0] * d[..., 1]
-    alpha = opacity * torch.exp(power)                              # (P, N): alpha = o G(p)
+    alpha = opacity * torch.exp(power)                              # (P, N): alpha = o G(p)，式 (9)
     if max_alpha is not None:
         alpha = alpha.clamp(max=max_alpha)                          # keeps 1 - alpha > 0
-    if eps_alpha:
+    if eps_alpha:   # 小于 eps_alpha（1/255）的贡献清零，和官方 CUDA 光栅化器一致
         alpha = torch.where(alpha < eps_alpha, torch.zeros_like(alpha), alpha)
     if t_min:   # early termination: drop the one that would push T below t_min, and all later
         with torch.no_grad():
@@ -836,20 +825,9 @@ def _blend(pix, uv, conic, opacity, feats, bg, eps_alpha, max_alpha, t_min):
     T_incl = torch.cumprod(1 - alpha, 1)                            # T_{i+1}
     T = torch.cat([torch.ones_like(T_incl[:, :1]), T_incl[:, :-1]], 1)   # T_i = prod_{j<i}
     w = T * alpha                                                   # (P, N) blending weights
-    out = w @ feats + T_incl[:, -1:] * bg                           # (P, C)
-    return out, 1 - T_incl[:, -1]
+    out = w @ feats + T_incl[:, -1:] * bg                           # (P, C)，式 (10)
+    return out, 1 - T_incl[:, -1]                                   # 第二项是像素总不透明度
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 3–6 行（二维高斯求值与 $$\alpha$$）**：广播计算 `P` 个像素到 `N` 个高斯中心的偏移 `d`，利用对称逆协方差 `conic` 的三个独立分量 `(a, b, c)` 展开二次型 `power`，按 [式 (9)](#eq-9) 乘上 `opacity` 得到 `(P, N)` 的不透明度矩阵 `alpha`。
-- **第 7–10 行（数值截断与稀疏跳过）**：`alpha.clamp(max=max_alpha)` 把上限锁在 `0.99`，保证反向传播中 $$1 - \alpha$$ 远离 0；小于 `eps_alpha`（$$1/255$$）的极小贡献直接清零，与官方 CUDA 光栅化器保持一致。
-- **第 11–14 行（提前终止）**：在 `torch.no_grad()` 下先算一遍透射率累乘，得到每个像素上首次跌破 `t_min`（$$10^{-4}$$）之前的前缀掩码 `keep`，将后续高斯的 `alpha` 置零，等价于 CUDA 循环里的 early termination。
-- **第 15–17 行（透射率与混合权重）**：对过滤后的 `alpha` 重新沿深度维做 `cumprod(1 - alpha, 1)` 得到 $$T_{i+1}$$，右移一位并在首列补 1 得到 $$T_i = \prod_{j<i}(1 - \alpha_j)$$，两者相乘即混合权重 `w = T * alpha`。
-- **第 18–19 行（颜色合成与累计不透明度）**：矩阵乘法 `w @ feats` 一次性完成所有像素的前景加权求和，加上穿透全部高斯的剩余透射率乘背景 `T_incl[:, -1:] * bg` 即 [式 (10)](#eq-10)；第二返回值 `1 - T_incl[:, -1]` 是像素总不透明度。
-
-</details>
 
 几点说明：
 
@@ -877,30 +855,21 @@ def _blend(pix, uv, conic, opacity, feats, bg, eps_alpha, max_alpha, t_min):
 ```python
 avg = self.grad / self.count.clamp(min=1)            # 平均的 |dL/dμ'|（NDC 单位）
 high = avg >= p["grad_thresh"]                       # 0.0002
+# 最长轴尺度超过 percent_dense * extent（默认场景半径的 1%）算"大"
 big = torch.exp(g["log_scales"]).max(-1).values > p["percent_dense"] * self.extent
-clone, split = high & ~big, high & big
+clone, split = high & ~big, high & big               # 欠重建的小高斯克隆，过重建的大高斯分裂
+# 新旧两份的 Adam 动量不同（新的为零），深度排序也一前一后，训练中会自然分开
 new = {k: g[k][clone] for k in NAMES}                # 克隆：原样复制
 s = torch.exp(g["log_scales"][split]).repeat(2, 1)   # 分裂：每个变两个
 R = quat_to_matrix(g["quats"][split]).repeat(2, 1, 1)
 offs = (R @ (torch.randn_like(s) * s)[..., None])[..., 0]   # 从原高斯中采样的偏移
 sp = {k: g[k][split].repeat(2, *[1] * (g[k].dim() - 1)) for k in NAMES}
 sp["means"] = sp["means"] + offs
-sp["log_scales"] = torch.log(s / 1.6)
-opt.append({k: torch.cat([new[k], sp[k]]) for k in NAMES})
+sp["log_scales"] = torch.log(s / 1.6)                # 尺度缩到 1/1.6，覆盖范围大致不变而更精细
+opt.append({k: torch.cat([new[k], sp[k]]) for k in NAMES})   # GaussianAdam 同时给一、二阶矩补零
 drop = ...   # 被分裂的原高斯、不透明度 < 0.005 的、（3000 步后）屏幕半径 > 20 或世界尺度过大的
-opt.keep(~drop)
+opt.keep(~drop)                                      # 同步删掉参数和对应的优化器状态
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 1–4 行（判定克隆与分裂）**：将累计的视图空间 NDC 位置梯度范数除以可见步数得到 `avg`，筛出超过阈值 `0.0002` 的高梯度高斯 `high`；再按最长轴尺度是否超过 `percent_dense * extent`（默认场景半径的 1%）拆分为欠重建的小高斯 `clone` 与过重建的大高斯 `split`。
-- **第 5 行（克隆）**：把 `clone` 掩码选出的所有参数字典字段原样复制成 `new`；后续训练中原始高斯带有历史 Adam 动量、新高斯动量为零，且深度排序一前一后，两者会自动分开。
-- **第 6–8 行（分裂采样偏移）**：把待分裂高斯的尺度 `s` 与旋转矩阵 `R` 各重复 2 份（一分为二），用标准正态噪声乘以尺度再左乘旋转矩阵 `R @ (ε * s)`，即按[重参数化](/deep-learning/math-foundation/#53-重参数化)从原高斯分布 $$\mathcal N(0, \Sigma)$$ 中采样两个新中心的偏移 `offs`。
-- **第 9–11 行（构造分裂新高斯）**：复制原高斯的全部属性，把中心加上随机偏移 `offs`，并把对数尺度更新为 `log(s / 1.6)`（尺度缩小为原来的 $$1/1.6$$），保持整体覆盖体积大致不变而局部更精细。
-- **第 12–14 行（同步优化器与剪枝）**：先调用 `opt.append` 把克隆和分裂出的新高斯拼进参数张量，同时给 `GaussianAdam` 补零对齐一、二阶矩状态；再构造 `drop` 掩码（含已分裂的原高斯、几乎透明以及过大的高斯），调用 `opt.keep(~drop)` 同步删去参数与对应优化器状态行。
-
-</details>
 
 采样偏移 `R @ (ε * s)` 就是从 $$\mathcal N(0, \Sigma)$$ 采样（见[数学基础第 5.3 节](/deep-learning/math-foundation/#53-重参数化)）：$$\Sigma = (RS)(RS)^\top$$，所以 $$RS\epsilon$$（$$\epsilon$$ 是标准正态）的协方差正是 $$\Sigma$$。梯度统计在 `accumulate` 里累计：取 `means2d.grad`，乘以 $$(w/2, h/2)$$ 换算成 NDC 单位后取范数，只加到这一步可见的高斯上。
 

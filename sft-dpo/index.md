@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 03:14:00 -0800
-updated: 2026-12-07 14:35:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [DPO, Fine-tuning, LLM]
 keywords: >-
   post-training, supervised fine-tuning, SFT, instruction tuning, chat template, special tokens, loss masking, ignore_index, padding, EOS, preference data, chosen, rejected, Bradley-Terry, RLHF, KL regularization, direct preference optimization, DPO, implicit reward, reference model, beta, rejection sampling fine-tuning, RFT, on-policy, iterative DPO, IPO, KTO, SimPO, ORPO, length bias, likelihood displacement, TRL, PyTorch.
@@ -732,7 +732,7 @@ def dpo_loss(pi_w, pi_l, ref_w, ref_l, beta):
 @torch.no_grad()
 def ref_logprobs(ref, enc, B=128):
     """参考模型是冻结的，它的对数概率在训练前一次算好。"""
-    ref.eval()
+    ref.eval()                      # 关掉 dropout；结果缓存下来，训练循环里不再跑参考模型前向
     out_w, out_l = [], []
     for s in range(0, len(enc), B):
         chunk = enc[s:s + B]
@@ -756,24 +756,16 @@ def train_dpo(model, enc, ref_w, ref_l, beta=0.1, steps=120, B=32, lr=5e-5, seed
         # chosen 和 rejected 放进同一个 batch 做一次前向
         X, Y = collate([w for w, _ in batch] + [l for _, l in batch])
         lp = seq_logprob(model, X, Y)
-        loss, m = dpo_loss(lp[:B], lp[B:], ref_w[idx], ref_l[idx], beta)
+        loss, m = dpo_loss(lp[:B], lp[B:], ref_w[idx], ref_l[idx], beta)  # 前 B 条 chosen，后 B 条 rejected
         if alpha > 0:
             n_w = (Y[:B] != IGNORE).sum(-1)                       # chosen 的 token 数
-            loss = loss + alpha * (-(lp[:B] / n_w).mean())        # 式 (9)
+            # 式 (9)：chosen 的逐 token 平均 NLL，防止 chosen 的对数概率随训练一起下滑
+            loss = loss + alpha * (-(lp[:B] / n_w).mean())
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 2–10 行（`ref_logprobs`）**：参考模型冻结且处于 `eval()` 模式，训练开始前一次性算完所有 chosen / rejected 的序列对数概率并缓存，训练循环里不再重复跑参考模型前向。
-- **第 25–28 行（拼批前向）**：把一个 batch 的 `B` 条 chosen 和 `B` 条 rejected 拼成长为 `2B` 的批次一次送进 `seq_logprob`，再切片 `lp[:B]`、`lp[B:]` 传给 `dpo_loss`。
-- **第 29–31 行（可选 SFT 正则）**：`alpha > 0` 时对 chosen 分支额外加上逐 token 平均负对数似然 `-(lp[:B] / n_w).mean()`，防止 chosen 的对数概率随训练一起下滑。
-
-</details>
 
 > **易错点**
 >

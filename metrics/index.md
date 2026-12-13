@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 15:54:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-12 23:40:00 -0800
 tags: [GAN, Diffusion, Evaluation]
 keywords: >-
   evaluation of generative models, Inception Score, IS, Frechet Inception Distance, FID, Kernel Inception Distance, KID, MMD, maximum mean discrepancy, polynomial kernel, precision and recall, improved precision and recall, k-nearest neighbours, density and coverage, CLIP score, CLIPScore, Inception-v3, pool3 features, 2-Wasserstein distance, sample-size bias, FID-50k, clean-fid, mode collapse, memorization, truncation trick, classifier-free guidance, FVD, LPIPS, DINOv2, FashionMNIST, PyTorch.
@@ -665,18 +665,11 @@ def precision_recall(real, fake, k=3):
     fake = torch.as_tensor(np.asarray(fake), dtype=torch.float32)
     r_real, r_fake = _knn_radius(real, k), _knn_radius(fake, k)
     d = torch.cdist(fake, real)                                    # (N_fake, N_real)
+    # 每个生成样本只要落进任意一个真实样本的球（.any(1)）就算命中；召回率用 d.T，角色对调
     precision = (d <= r_real.unsqueeze(0)).any(1).float().mean().item()
     recall = (d.T <= r_fake.unsqueeze(0)).any(1).float().mean().item()
     return precision, recall
 ```
-
-<details class="code-explain" markdown="1">
-<summary>逐行代码说明</summary>
-
-- **第 1–3 行（`_knn_radius`）**：计算同一堆样本内部的两两欧氏距离矩阵，取第 `k + 1` 小的值作为每个点的 $$k$$ 近邻半径（第 1 小的一定是点到自身的距离 0）。
-- **第 9–11 行**：`d` 形状为 `(N_fake, N_real)`；`d <= r_real.unsqueeze(0)` 广播判断每个生成样本是否落在各个真实样本的球内，`.any(1)` 表示只要落进**任意一个**真实球就算命中，对所有生成样本取平均即精确率；转置 `d.T` 对称地算召回率。
-
-</details>
 
 `torch.cdist` 要存一个 $$N\times M$$ 的距离矩阵，5 万对 5 万时要分块算。原论文用 VGG-16 的特征，各用 5 万张样本。
 
