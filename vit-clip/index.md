@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 03:33:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Transformer, ViT, CLIP, Multimodal]
 keywords: >-
   ViT, Vision Transformer, patch embedding, CLIP, contrastive learning, InfoNCE, zero-shot classification, SigLIP, self-supervised learning, MAE, masked image modeling, DINO, DINOv2, self-distillation, registers, REPA, PyTorch.
@@ -325,10 +325,7 @@ x = patch_embed(img)                 # (B, D, H/p, W/p)
 x = x.flatten(2).transpose(1, 2)     # (B, N, D)，按行优先顺序排列 patch
 ```
 
-<details class="callout" markdown="1">
-<summary markdown="span">深入一问：为什么 <code>Conv2d(C, D, kernel_size=p, stride=p)</code> 与“展平 patch + <code>Linear</code>”严格等价？</summary>
-
-设单张输入图像为 $$\mathbf{X} \in \mathbb{R}^{C \times H \times W}$$（假设 $$p$$ 整除 $$H, W$$），切成 $$g_h \times g_w = (H/p) \times (W/p)$$ 个互不重叠的 $$p \times p$$ 小块。对于网格坐标 $$(r, c)$$ 处的第 $$i = r g_w + c$$ 个 patch，其像素切片为 $$X_{k,\, rp+u,\, cp+v}$$（$$0 \le k < C,\ 0 \le u, v < p$$）。
+**为什么 `Conv2d(C, D, kernel_size=p, stride=p)` 与“展平 patch + `Linear`”严格等价？** 设单张输入图像为 $$\mathbf{X} \in \mathbb{R}^{C \times H \times W}$$（假设 $$p$$ 整除 $$H, W$$），切成 $$g_h \times g_w = (H/p) \times (W/p)$$ 个互不重叠的 $$p \times p$$ 小块。对于网格坐标 $$(r, c)$$ 处的第 $$i = r g_w + c$$ 个 patch，其像素切片为 $$X_{k,\, rp+u,\, cp+v}$$（$$0 \le k < C,\ 0 \le u, v < p$$）。
 
 对核大小与步长均为 $$p$$、权重为 $$\mathbf{W} \in \mathbb{R}^{D \times C \times p \times p}$$、偏置为 $$\mathbf{b} \in \mathbb{R}^{D}$$ 的二维卷积，第 $$d$$ 个输出通道在 $$(r, c)$$ 处的值为：
 
@@ -345,8 +342,6 @@ $$
 
 - **为什么步长必须等于 $$p$$**：当 `stride = p = kernel_size` 时，卷积窗口刚好步进一整块，相邻窗口零重叠，每个像素恰好落入唯一一个 patch，对应式 [(1)](#eq-1) 中把图像切块再逐块投影的操作。
 - **参数量与数值完全一致**：两者都包含 $$D \cdot p^2 C$$ 个权重（加偏置时多 $$D$$ 个参数）；把 `Conv2d` 的权重 `reshape(D, -1)` 赋给 `nn.Linear(p*p*C, D)` 后，前向输出逐元素相等。工程上用 `Conv2d` 可以避免显式 `unfold`/复制显存，并直接调用底层优化的卷积算子。
-
-</details>
 
 > **易错点：patch 的排列顺序。** `flatten(2)` 按行优先展开，第 $$i$$ 个 token 对应第 $$i // (W/p)$$ 行、第 $$i \bmod (W/p)$$ 列的 patch。位置编码、可视化和插值都依赖这个顺序，自己 reshape 时顺序搞错，模型照样能训练（位置编码会学成另一种排列），但加载别人的预训练权重时就对不上了。
 
@@ -585,7 +580,7 @@ class ImageEncoder(nn.Module):
         return self.ln_post(x[:, 0]) @ self.proj
 ```
 
-> **易错点：IP-Adapter 和 LLaVA 用的不是同一个输出。** 上面的 `forward` 返回的是投影后的全局向量（$$E$$ 维），这是 CLIP 训练时用来做对比的。IP-Adapter（基础版）用的就是这个全局向量；IP-Adapter Plus 和 LLaVA**（见[多模态 LLM：LLaVA 第 4.2 节](/deep-learning/llava/#42-取哪些特征倒数第二层的全部-patch)）**用的是倒数第二层**所有 patch token** 的输出（$$N \times D$$，没有经过 `ln_post` 和投影），因为它们需要空间细节。
+> **易错点：IP-Adapter 和 LLaVA 用的不是同一个输出。** 上面的 `forward` 返回的是投影后的全局向量（$$E$$ 维），这是 CLIP 训练时用来做对比的。IP-Adapter（基础版）用的就是这个全局向量；IP-Adapter Plus 和 LLaVA（见[多模态 LLM：LLaVA 第 4.2 节](/deep-learning/llava/#42-取哪些特征倒数第二层的全部-patch)）用的是倒数第二层**所有 patch token** 的输出（$$N \times D$$，没有经过 `ln_post` 和投影），因为它们需要空间细节。
 
 ### 4.3 文本编码器
 
@@ -669,10 +664,7 @@ def clip_loss(logits):
 
 **温度为什么要学、为什么要设上限。** 归一化之后点积只在 $$[-1, 1]$$ 之间。如果 $$s = 1$$，logit 的差别最多是 2，softmax 几乎是均匀分布，损失下不去（本节末尾手算一遍的例子里，损失是 0.95 而不是 0.08）。$$s$$ 越大，softmax 越“尖”，模型越关注最难区分的负样本。CLIP 把 $$\log s$$ 作为可学习参数，初始 $$\tau = 0.07$$（$$s \approx 14.3$$），训练中 $$s$$ 会一路增大；为了防止训练不稳定，$$s$$ 被限制在 100 以内 [[2]](#ref-2)。官方的 CLIP 模型训练结束时 $$s$$ 都到了 100。参数化成 $$\log s$$ 而不是 $$s$$，保证了 $$s$$ 始终为正，并且乘性的变化在对数空间里是加性的，更容易优化。
 
-<details class="callout" markdown="1">
-<summary markdown="span">深入一问：可学习温度 $$\tau$$（$$s = e^t = 1/\tau$$）怎样控制 logits 尖锐度与难负样本的梯度权重？</summary>
-
-记第 $$i$$ 张图与第 $$j$$ 段文字的余弦相似度为 $$c_{ij} = \mathbf{u}_i^\top \mathbf{v}_j \in [-1, 1]$$，缩放后的 logit 为 $$\ell_{ij} = s\,c_{ij} = e^t c_{ij}$$，行方向 softmax 概率为 $$p_{ij} = \frac{e^{s c_{ij}}}{\sum_{k=1}^{B} e^{s c_{ik}}}$$。考察式 [(4)](#eq-4) 中第 $$i$$ 行的损失 $$\mathcal{L}_i = -\log p_{ii} = -s c_{ii} + \log \sum_{k=1}^{B} e^{s c_{ik}}$$，对 $$c_{ij}$$ 和图像向量 $$\mathbf{u}_i$$ 求偏导：
+**可学习温度 $$\tau$$（$$s = e^t = 1/\tau$$）怎样控制 logits 尖锐度与难负样本的梯度权重？** 记第 $$i$$ 张图与第 $$j$$ 段文字的余弦相似度为 $$c_{ij} = \mathbf{u}_i^\top \mathbf{v}_j \in [-1, 1]$$，缩放后的 logit 为 $$\ell_{ij} = s\,c_{ij} = e^t c_{ij}$$，行方向 softmax 概率为 $$p_{ij} = \frac{e^{s c_{ij}}}{\sum_{k=1}^{B} e^{s c_{ik}}}$$。考察式 [(4)](#eq-4) 中第 $$i$$ 行的损失 $$\mathcal{L}_i = -\log p_{ii} = -s c_{ii} + \log \sum_{k=1}^{B} e^{s c_{ik}}$$，对 $$c_{ij}$$ 和图像向量 $$\mathbf{u}_i$$ 求偏导：
 
 $$
 \begin{aligned}
@@ -686,14 +678,12 @@ $$
 
 - **自动调节难负样本的相对权重**：任意两个负样本 $$j_1, j_2 \ne i$$ 的梯度大小之比为
 
-  $$
-  \frac{\lvert \partial \mathcal{L}_i / \partial c_{i j_1} \rvert}{\lvert \partial \mathcal{L}_i / \partial c_{i j_2} \rvert} = \frac{p_{i j_1}}{p_{i j_2}} = \exp\!\big(s\,(c_{i j_1} - c_{i j_2})\big).
-  $$
+   $$
+   \frac{\lvert \partial \mathcal{L}_i / \partial c_{i j_1} \rvert}{\lvert \partial \mathcal{L}_i / \partial c_{i j_2} \rvert} = \frac{p_{i j_1}}{p_{i j_2}} = \exp\!\big(s\,(c_{i j_1} - c_{i j_2})\big).
+   $$
 
   当 $$s$$ 较小（$$\tau$$ 较大）时，$$\exp(s(c_{i j_1} - c_{i j_2})) \approx 1$$，所有负样本几乎平分梯度，模型把大量更新浪费在本来就毫不相关的“简单负样本”上；当 $$s$$ 增大（$$\tau$$ 减小）时，指数项急剧放大相似度差值，权重 $$p_{ij}$$ 高度集中到与 $$\mathbf{u}_i$$ 最相似的少数**难负样本**（hard negatives）上，梯度近似只把 $$\mathbf{u}_i$$ 推离最难区分的 $$\mathbf{v}_j$$、拉向正样本 $$\mathbf{v}_i$$。
 - **为什么要参数化为 $$t = \log s$$ 并截断 $$s \le 100$$**：一是 $$s = e^t$$ 自动保证正值，且对 $$t$$ 的梯度 $$\frac{\partial \mathcal{L}_i}{\partial t} = s\left(\sum_{j=1}^B p_{ij} c_{ij} - c_{ii}\right)$$ 天然带有一个与 $$s$$ 成比例的步长缩放；二是随着 $$s$$ 变大，梯度幅值被整体放大 $$s$$ 倍，一旦 batch 中出现噪声配对或语义相近的“假负样本”，单对样本就会产生极大的尖锐梯度（$$s \to \infty$$ 时 log-sum-exp 退化为不可微的硬 $$\max$$），导致训练振荡发散。把 $$s$$ 截断在 100（$$\tau \ge 0.01$$）正是在“足够聚焦难负样本”与“数值稳定”之间的工程折中。
-
-</details>
 
 **batch 大小为什么重要。** 每张图的负样本数是 $$B-1$$。负样本越多，任务越难，学到的表示越细。CLIP 用了 $$B = 32768$$：相似度矩阵有 10 亿个元素，需要把各个 GPU 上的向量收集到一起（all-gather）再算。这是 CLIP 训练代价高的主要原因之一，也是 SigLIP 要解决的问题（[第 7 节](#7-后续发展)）。
 

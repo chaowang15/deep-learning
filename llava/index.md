@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 23:50:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Multimodal, LLaVA, CLIP, Transformer, LLM]
 keywords: >-
   multimodal LLM, MLLM, vision-language model, VLM, LLaVA, LLaVA-1.5, LLaVA-NeXT, AnyRes, visual instruction tuning, vision encoder, CLIP ViT-L/14, penultimate layer, patch features, visual tokens, projector, linear projection, MLP projector, feature alignment, two-stage training, instruction data generation, GPT-4, image token count, Flamingo, Perceiver Resampler, gated cross-attention, BLIP-2, Q-Former, learned queries, Vicuna, Llama, PyTorch.
@@ -248,10 +248,7 @@ def patch_features(enc, img, layer=-2):
     return x[:, 1:]                                          # 去掉 [CLS]
 ```
 
-<details class="callout" markdown="1">
-<summary markdown="span">深入一问：为什么取 CLIP ViT 倒数第二层的 patch 特征，而不是最后一层、<code>[CLS]</code> 或投影头输出？</summary>
-
-CLIP 做对比学习时（见 [ViT 与 CLIP 篇第 4.2 节](/deep-learning/vit-clip/#42-图像编码器)和[第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)），损失函数 $$\mathcal{L}_{\text{CLIP}}$$ 只读取第 $$L$$ 层（最后一层）的 `[CLS]` token，经过末端 `ln_post` 和线性投影头 $$W_{\text{proj}}$$ 后归一化：
+**从梯度流看：为什么取倒数第二层的 patch 特征，而不是最后一层、`[CLS]` 或投影头输出？** CLIP 做对比学习时（见 [ViT 与 CLIP 篇第 4.2 节](/deep-learning/vit-clip/#42-图像编码器)和[第 4.4 节](/deep-learning/vit-clip/#44-对称对比损失和可学习温度)），损失函数 $$\mathcal{L}_{\text{CLIP}}$$ 只读取第 $$L$$ 层（最后一层）的 `[CLS]` token，经过末端 `ln_post` 和线性投影头 $$W_{\text{proj}}$$ 后归一化：
 
 $$
 \mathbf{u} = \operatorname{normalize}\!\big(\mathrm{LN}_{\text{post}}(\mathbf{z}_L^{0})\,W_{\text{proj}}\big)
@@ -262,20 +259,18 @@ $$
 1. **为什么不用 `[CLS]` 或投影头输出 $$\mathbf{u}$$**：单个全局向量把整张图的 $$N$$ 个空间位置压缩成 1 个点，丢失了“哪个物体在左上角”这类空间坐标；此外投影头 $$W_{\text{proj}}$$（如 ViT-L/14 中 $$1024 \to 768$$）只为匹配简短的网络标题服务，会把标题里很少出现的细粒度纹理、背景物体和局部文字投影掉。
 2. **为什么不用最后一层 patch 输出 $$\mathbf{z}_L^{1:N}$$**：因为 $$\mathcal{L}_{\text{CLIP}}$$ 根本不读取 $$\mathbf{z}_L^{1:N}$$，它们受到的直接梯度恒为零：
 
-$$
-\frac{\partial \mathcal{L}_{\text{CLIP}}}{\partial \mathbf{z}_L^{j}} = \mathbf{0} \qquad (j = 1, \dots, N)
-$$
+   $$
+   \frac{\partial \mathcal{L}_{\text{CLIP}}}{\partial \mathbf{z}_L^{j}} = \mathbf{0} \qquad (j = 1, \dots, N)
+   $$
 
-第 $$L$$ 层的自注意力和 FFN 权重完全是为了把全图信息汇总进 `[CLS]` 而优化的：
+   第 $$L$$ 层的自注意力和 FFN 权重完全是为了把全图信息汇总进 `[CLS]` 而优化的：
 
-$$
-\mathbf{z}_L^{0} = \mathbf{z}_{L-1}^{0} + \sum_{j=0}^{N} \alpha_{0j}^{(L)}\,\mathbf{v}_j^{(L)} + \mathrm{FFN}_L(\cdots)
-$$
+   $$
+   \mathbf{z}_L^{0} = \mathbf{z}_{L-1}^{0} + \sum_{j=0}^{N} \alpha_{0j}^{(L)}\,\mathbf{v}_j^{(L)} + \mathrm{FFN}_L(\cdots)
+   $$
 
-因此第 $$L$$ 层的 patch 位置本身缺少直接监督，且更偏向全局语义摘要，局部定位信息有所退化。
+   因此第 $$L$$ 层的 patch 位置本身缺少直接监督，且更偏向全局语义摘要，局部定位信息有所退化。
 3. **为什么倒数第二层 $$\mathbf{z}_{L-1}^{1:N}$$ 刚好合适**：在最后一层自注意力中，`[CLS]` 直接通过键 $$\mathbf{k}_j^{(L)}$$ 与值 $$\mathbf{v}_j^{(L)}$$ 读取每一个 $$\mathbf{z}_{L-1}^{j}$$，因此 $$\frac{\partial \mathcal{L}_{\text{CLIP}}}{\partial \mathbf{z}_{L-1}^{j}} \neq \mathbf{0}$$。倒数第二层是整张 ViT 中**最深、语义最丰富、同时每个 patch 位置依然直接受对比学习梯度监督并保留空间对应关系**的一层。
-
-</details>
 
 ### 4.3 分辨率决定 token 数
 
@@ -347,10 +342,7 @@ LLaVA 的训练分两个阶段 [[1]](#ref-1)。两个阶段的数据形式相同
 
 **为什么用描述任务。** 描述一张图需要把图中的主要内容都“说出来”，因此它迫使投影层把尽可能多的视觉信息传给 LLM。而且图文对的数据量大、容易获得。
 
-<details class="callout" markdown="1">
-<summary markdown="span">深入一问：两阶段训练中，为什么阶段一必须同时冻结 ViT 和 LLM、只训练投影层？</summary>
-
-记视觉编码器参数为 $$\phi$$、投影层参数为 $$W$$、LLM 参数为 $$\theta$$。结合[式 (1)](#eq-1) 与[式 (2)](#eq-2)，训练损失 $$\mathcal{L}(\phi, W, \theta) = -\log p_\theta\big(X_a \mid g_\phi(X_v) W,\ X_q\big)$$ 对三组参数的梯度由链式法则给出：
+**从梯度看：为什么第一阶段要同时冻结 ViT 和 LLM、只训练投影层？** 记视觉编码器参数为 $$\phi$$、投影层参数为 $$W$$、LLM 参数为 $$\theta$$。结合[式 (1)](#eq-1) 与[式 (2)](#eq-2)，训练损失 $$\mathcal{L}(\phi, W, \theta) = -\log p_\theta\big(X_a \mid g_\phi(X_v) W,\ X_q\big)$$ 对三组参数的梯度由链式法则给出：
 
 $$
 \begin{aligned}
@@ -365,8 +357,6 @@ $$
 1. **若此时解冻 ViT（$$\phi$$）**：反传到视觉特征的梯度 $$\frac{\partial \mathcal{L}}{\partial Z_v} = \frac{\partial \mathcal{L}}{\partial H_v}(W^{(0)})^\top$$ 是误差信号经随机矩阵 $$(W^{(0)})^\top$$ 的一次**随机投影**；把这种无意义方向的梯度直接灌回在 4 亿图文对上预训练好的 CLIP ViT，会迅速破坏它原本结构良好的语义特征（这与迁移学习中“先线性探测再微调 / LP-FT”的原理一致）。
 2. **若此时解冻 LLM（$$\theta$$）**：面对随机噪声前缀 $$H_v^{(0)}$$ 以及句式单一、噪声较多的网络标题（CC3M），解冻的 LLM 会走“优化捷径”——大幅改写内部注意力和 FFN 权重去压制陌生前缀、迎合短标题风格，造成原有语言理解和推理能力的**灾难性遗忘**。
 3. **同时冻结 $$\phi$$ 与 $$\theta$$ 的作用**：优化问题被严格约束为只调节 $$W$$ 去最小化冻结 LLM 的预测损失，唯一的降损途径就是把 $$Z_v$$ 精准“翻译”进冻结 LLM 原本就能读懂的词向量子空间。等对齐完成、初始损失显著下降后（如[第 11.2 节](#112-两阶段训练的效果)实验中从 2.0 降到 1.3），阶段二再以小两个数量级的学习率解冻 LLM，此时梯度平稳得多，既能保住原有语言能力，又能充分学习如何按指令利用视觉 token。
-
-</details>
 
 ### 6.2 第二阶段：视觉指令微调
 

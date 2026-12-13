@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 17:10:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Video, VAE, DiT, Transformer]
 keywords: >-
   video foundation model, Wan 2.1, Wan-VAE, Movie Gen, TAE, CogVideoX, Open-Sora, causal 3D VAE, CausalConv3d, causal convolution, feature cache, streaming decoding, 1+4k frames, temporal compression, 3D patchify, unpatchify, RoPE3D, 3D RoPE, rotary position embedding, d_t d_h d_w split, 44/42/42, relative position invariance, video DiT, 3D full attention, adaLN-Zero, QK-Norm, RMSNorm, SwiGLU, Flow Matching, Euler sampler, token count, attention FLOPs, PyTorch.
@@ -323,8 +323,7 @@ $$
 
 Wan-VAE、Movie Gen 的 TAE 和 CogVideoX 的 VAE 都采用首帧特殊处理加因果卷积 [[1]](#ref-1)[[2]](#ref-2)[[3]](#ref-3)。
 
-<details class="callout" markdown="1">
-<summary>推导与直觉：为什么 Causal 3D Conv + 首帧单独编码 $$1 + (T-1)/4$$ 能同时实现图文共享 latent 与流式分块解码？</summary>
+**为什么 Causal 3D Conv + 首帧单独编码 $$1 + (T-1)/4$$ 能同时实现图文共享 latent 与流式分块解码？**
 
 1. **为什么普通 $$4\times$$ 下采样做不到图文同分布**：若直接用两级对称 stride-2 时间卷积把 $$T \to T/2 \to T/4$$，单张图像（$$T = 1$$）必须复制成 4 帧才能过网络，此时时间卷积看到的是“4 帧零运动静止画面”，其统计分布与真实视频中“连续运动的 4 帧”不同；且若卷积不满足因果性，后续帧会反向污染首帧的隐表示。
 2. **$$1 + (T-1)/4$$ 的递推不变性**：把每级时间 $$2\times$$ 下采样定义为“保留首帧、其余两两配对”，即 $$T \mapsto 1 + (T - 1)/2$$。连续应用两次恰好得到[式 (3)](#eq-3)：
@@ -333,8 +332,6 @@ Wan-VAE、Movie Gen 的 TAE 和 CogVideoX 的 VAE 都采用首帧特殊处理加
    $$
    当 $$k = 0$$（单张图像 $$T = 1$$）时，所有因果卷积[式 (2)](#eq-2) 的左侧均为零填充，时间维卷积核自然退化为 $$j = 0$$ 的纯空间切片；视频 VAE 无需任何分支切换就精确退化为 [LDM 篇第 5 节](/deep-learning/latent-diffusion/#5-第一阶段感知压缩的自编码器)的 2D 图像 VAE，图像与视频首帧严格共享同一套权重与 latent 分布。
 3. **恒定显存的流式分块解码**：因果卷积 + 仅跨通道的 `ChannelRMSNorm` 保证了“当前块的输出只依赖当前块与各层保存的最近 $$k_t - 1$$ 帧边界缓存”。解码端首块输入 $$j$$ 个 latent 帧吐出 $$1 + 4(j-1)$$ 帧，此后每到来 $$\Delta T_{\text{lat}}$$ 个 latent 帧固定吐出 $$4\Delta T_{\text{lat}}$$ 帧，峰值激活显存仅与块长 $$O(\Delta T_{\text{lat}})$$ 成正比而与总视频时长 $$T$$ 无关——这也是 [Muse 实时数字人篇第 4.1 节](/deep-learning/muse-realtime-avatar/#41-视频-vae把像素压到-latent)能把视频流无限接下去解码的数学前提。
-
-</details>
 
 <figure class="vd-fig">
 <svg viewBox="0 0 780 360" role="img" aria-label="1+4k causal 3D VAE chunk encode decode">
@@ -630,8 +627,7 @@ $$
 
 最快的一对（$$\omega_0=1$$）每移动一格转 1 弧度，大约 $$2\pi \approx 6.3$$ 格转一圈，用来区分相邻位置；最慢的一对周期是 $$2\pi/\omega_{21} \approx 4.1\times10^4$$ 格，在几十帧范围内几乎是常数，提供长程的粗位置。这和语言模型里 RoPE 的“高频看邻近、低频看全局”是同一回事。
 
-<details class="callout" markdown="1">
-<summary>推导与直觉：3D Full Attention $$O((T'H'W')^2)$$ 算力账单与 3D RoPE 频率轴分配直觉</summary>
+**3D Full Attention 的 $$O((T'H'W')^2)$$ 算力账单，以及 3D RoPE 为什么按轴分配频率。**
 
 1. **3D 全注意力的 $$O((T'H'W')^2)$$ 算力账单为何值得付**：把第 1.2 节[式 (1)](#eq-1) 的网格记为 $$(T', H', W')$$，3D 全注意力与时空分解注意力的单层算力之比为
    $$
@@ -643,8 +639,6 @@ $$
    \langle \tilde q(p), \tilde k(p') \rangle = q_t^\top R_{d_t}(\Delta t) k_t + q_h^\top R_{d_h^{\text{rope}}}(\Delta h) k_h + q_w^\top R_{d_w}(\Delta w) k_w
    $$
    三轴互不串扰且天然支持变分辨率、变时长。空间高宽对称因此均分 $$d_h^{\text{rope}} = d_w = 2\lfloor d_h / 6 \rfloor = 42$$，剩余维度归给时间轴 $$d_t = 44$$，让时间维多出一对频率（22 对 vs 21 对），在保持高频分辨相邻帧（$$\omega_0 = 1$$）与低频覆盖长程周期（$$2\pi/\omega_{\min} \approx 4.1\times 10^4$$）之间为长视频外推留出更密的频谱刻度。
-
-</details>
 
 ### 6.4 代码：`RoPE3D`
 

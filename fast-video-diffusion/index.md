@@ -1,6 +1,6 @@
 ---
 date: 2026-11-26 13:47:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Diffusion, DMD, Self-Forcing, Distillation, Sampling, "Video & Avatar"]
 keywords: >-
   real-time video diffusion, multi-condition CFG, guidance distillation, Distribution Matching Distillation, DMD, DMD2, TTUR, SDS, VSD, Diff-Instruct, SiD, Diffusion Forcing, CausVid, Self-Forcing, Self-Forcing++, exposure bias, KV cache, 4-bit QAT, NVFP4, SVDQuant, CUDA Graph, fused kernels.
@@ -264,12 +264,7 @@ $$
 \tag{4}
 $$
 
-**推导要点。** $$\mathrm{KL}(p_\theta\Vert p) = \mathbb{E}_{x\sim p_\theta}[\log p_\theta(x) - \log p(x)]$$。把 $$x_t$$ 写成噪声的函数 $$x_t = \alpha_t G_\theta(z) + \sigma_t\epsilon$$（重参数化），再对 $$\theta$$ 求导即可得到式 (4)。DMD 论文写成对 $$\partial G_\theta/\partial\theta$$ 求导，因为 $$\partial x_t/\partial\theta = \alpha_t\,\partial G_\theta/\partial\theta$$，两种写法只差一个并入 $$\lambda_t$$ 的系数 $$\alpha_t$$。
-
-<details class="callout" markdown="1">
-<summary>推导：为什么反向 KL 的梯度只剩两个 score 之差？</summary>
-
-对固定噪声水平 $$t$$，令 $$p_\theta = p_{\text{fake},t}$$、$$p = p_{\text{real},t}$$，用重参数化把对 $$p_\theta$$ 的期望写成对独立噪声 $$(z, \epsilon)$$ 的期望再求导：
+**为什么反向 KL 的梯度只剩两个 score 之差？** 对固定噪声水平 $$t$$，令 $$p_\theta = p_{\text{fake},t}$$、$$p = p_{\text{real},t}$$，则 $$\mathrm{KL}(p_\theta\Vert p) = \mathbb{E}_{x\sim p_\theta}[\log p_\theta(x) - \log p(x)]$$。把 $$x_t$$ 写成噪声的函数 $$x_t = \alpha_t G_\theta(z) + \sigma_t\epsilon$$（重参数化），对 $$p_\theta$$ 的期望就变成对独立噪声 $$(z, \epsilon)$$ 的期望，再对 $$\theta$$ 求导：
 
 $$
 \begin{aligned}
@@ -281,9 +276,7 @@ $$
 \end{aligned}
 $$
 
-其中第二项恒为 0，因为 $$\mathbb{E}_{x\sim p_\theta}[\nabla_\theta\log p_\theta(x)] = \int p_\theta(x)\frac{\nabla_\theta p_\theta(x)}{p_\theta(x)}\,\mathrm{d}x = \nabla_\theta\int p_\theta(x)\,\mathrm{d}x = \nabla_\theta 1 = 0$$。
-
-</details>
+其中第二项恒为 0，因为 $$\mathbb{E}_{x\sim p_\theta}[\nabla_\theta\log p_\theta(x)] = \int p_\theta(x)\frac{\nabla_\theta p_\theta(x)}{p_\theta(x)}\,\mathrm{d}x = \nabla_\theta\int p_\theta(x)\,\mathrm{d}x = \nabla_\theta 1 = 0$$。DMD 论文写成对 $$\partial G_\theta/\partial\theta$$ 求导，因为 $$\partial x_t/\partial\theta = \alpha_t\,\partial G_\theta/\partial\theta$$，两种写法只差一个并入 $$\lambda_t$$ 的系数 $$\alpha_t$$。
 
 扩散模型本身就是 score 估计器。若去噪网络 $$\mu(x_t, t)$$ 预测干净样本，由 Tweedie 公式 $$s(x_t) = -\big(x_t - \alpha_t\,\mu(x_t, t)\big)/\sigma_t^2$$，两式相减时 $$x_t$$ 恰好消掉：
 

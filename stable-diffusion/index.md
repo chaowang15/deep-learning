@@ -1,6 +1,6 @@
 ---
 date: 2026-11-26 19:47:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Diffusion, LDM, CLIP, Transformer, Stable Diffusion]
 keywords: >-
   Stable Diffusion 1.x, latent diffusion, CLIP tokenizer, CLIP text encoder, VAE, scaling factor, U-Net, cross-attention, TimeResBlock, DownBlock, UpBlock, scheduler, classifier-free guidance, training, inference, negative prompt, img2img, SDEdit, inpainting, textual inversion, SD 2.x, SDXL, SD3, T5, PyTorch.
@@ -394,12 +394,7 @@ U-Net 决定“预测什么”，scheduler 决定“怎么走到下一步”。�
 > 3. **SD 1.x 的终点不是纯噪声。** 训练时最大噪声水平下仍残留约 7% 的信号，但推理却从纯高斯噪声开始。这会让模型很难生成特别亮或特别暗的图（平均亮度被“锁”在中间）。后来的工作提出把调度改成终点信噪比为 0（zero terminal SNR），并配合 $$v$$-prediction 重新训练。
 > 4. **预测类型要和模型一致。** SD 1.x 和 SD 2 base 是 $$\epsilon$$-prediction，SD 2 的 768 版本是 $$v$$-prediction（[DDPM 篇第 11 节](/deep-learning/ddpm-from-scratch/#11-网络到底该预测什么εx-还是-v)）。scheduler 的 `prediction_type` 配错不会报错，只会生成乱码一样的图。
 
-<details class="callout" markdown="1">
-<summary>为什么“终点残留 7% 信号”会锁死整张图的亮度？</summary>
-
-训练时在 $$t = 999$$，输入是 $$z_{999} = 0.068\,z_0 + 0.998\,\epsilon$$。尽管 0.068 很小，但对整张 $$64 \times 64$$ 特征图取**空间均值**时，独立噪声 $$\epsilon$$ 的均值会被 $$\sqrt{4096} = 64$$ 缩到约 $$0.015$$，而 $$0.068\,\bar z_0$$ 不会抵消——也就是说，网络在 $$t=999$$ 仍然能从输入的全局均值里“偷看”出原图偏亮还是偏暗！推理时我们却总是喂给它均值接近 0 的纯高斯噪声，模型就误以为“目标图的平均亮度应该是中等亮度”，从而很难画出纯黑夜景或纯白雪景。**Zero Terminal SNR** 强制把最后一步的 $$\bar\alpha_T$$ 归零彻底堵住这个泄密通道；而 $$\bar\alpha_T = 0$$ 时 $$\epsilon$$-prediction 在 $$t=T$$ 会变成平凡的恒等映射（输入就是噪声本身），因此需要配合 $$v$$-prediction（此时 $$v = -z_0$$，仍然预测图像内容）。
-
-</details>
+**为什么“终点残留 7% 信号”会锁死整张图的亮度。** 训练时在 $$t = 999$$，输入是 $$z_{999} = 0.068\,z_0 + 0.998\,\epsilon$$。尽管 0.068 很小，但对整张 $$64 \times 64$$ 特征图取**空间均值**时，独立噪声 $$\epsilon$$ 的均值会被 $$\sqrt{4096} = 64$$ 缩到约 $$0.015$$，而 $$0.068\,\bar z_0$$ 不会抵消——也就是说，网络在 $$t=999$$ 仍然能从输入的全局均值里“偷看”出原图偏亮还是偏暗。推理时却总是喂给它均值接近 0 的纯高斯噪声，模型就误以为“目标图的平均亮度应该是中等亮度”，从而很难画出纯黑夜景或纯白雪景。**Zero Terminal SNR** 强制把最后一步的 $$\bar\alpha_T$$ 归零彻底堵住这个泄密通道；而 $$\bar\alpha_T = 0$$ 时 $$\epsilon$$-prediction 在 $$t=T$$ 会变成平凡的恒等映射（输入就是噪声本身），因此需要配合 $$v$$-prediction（此时 $$v = -z_0$$，仍然预测图像内容）。
 
 ### 5.3 不用 Diffusers：预测目标和手写的一步反向更新
 
@@ -672,7 +667,7 @@ class SpatialCrossAttention(nn.Module):
 > 2. **展平后要先 `transpose` 再 `reshape`。** `[B, C, H, W]` 直接 `reshape(B, HW, C)` 会把通道和空间位置混在一起，shape 对、结果错（[DDPM 篇 6.5 节](/deep-learning/ddpm-from-scratch/#65-可选在-bottleneck-加自注意力)同样的坑）。换回来时同理。
 > 3. **softmax**（见[神经网络基础第 2.2.1 节](/deep-learning/nn-basics/#221-logits-与-softmax)）**在最后一维（77 个词）上做。** 每个空间位置在所有词上的权重和为 1，而不是每个词在所有位置上和为 1。
 > 4. **cross-attention 比 self-attention 便宜得多。** 注意力矩阵是 $$HW \times 77$$；同分辨率的 self-attention 是 $$HW \times HW$$，在 $$64 \times 64$$ 上是 $$4096^2 \approx 1700$$ 万个元素，每个头一份。这也是 SD 1.5 的最高分辨率 attention 最吃显存的原因。
-> 5. **真实的 SD 用的是 Spatial Transformer。** 每个 attention 位置其实是：GroupNorm → 1×1 投影 → [LayerNorm**（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）**→ **self-attention** → LayerNorm → **cross-attention** → LayerNorm → 前馈网络（GEGLU）] → 1×1 投影 → 残差（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-残差连接)）。这里只保留了最关键的 cross-attention。
+> 5. **真实的 SD 用的是 Spatial Transformer。** 每个 attention 位置其实是：GroupNorm → 1×1 投影 → [LayerNorm（见[神经网络基础第 4.3.1 节](/deep-learning/nn-basics/#431-四种归一化)）→ **self-attention** → LayerNorm → **cross-attention** → LayerNorm → 前馈网络（GEGLU）] → 1×1 投影 → 残差（见[神经网络基础第 4.2 节](/deep-learning/nn-basics/#42-残差连接)）。这里只保留了最关键的 cross-attention。
 
 ### 6.6 DownBlock、MidBlock、UpBlock
 
@@ -855,7 +850,7 @@ predicted_noise = unet(
 
 ## 7. 精确的 SD 1.5 U-Net：逐模块实现
 
-[第 6 节](#6-u-net带时间和文本条件的去噪网络)的教学版只保留了信息流。这一节把每个模块换成 **SD 1.5 里真实的结构**：ResBlock 多了 dropout**（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-正则化与-train--eval-模式)）**，attention 位置换成完整的 Spatial Transformer（self-attention + cross-attention + 前馈网络），每个 DownBlock 有 2 层、每个 UpBlock 有 3 层，一共 12 条 skip。拼起来的网络参数量是 **859,520,964**，和官方 `UNet2DConditionModel` 的 SD 1.5 权重逐个数字相同（[7.8 节](#78-拼成完整的-sd15unet)末尾验证）。 [[2]](#ref-2)[[3]](#ref-3)
+[第 6 节](#6-u-net带时间和文本条件的去噪网络)的教学版只保留了信息流。这一节把每个模块换成 **SD 1.5 里真实的结构**：ResBlock 多了 dropout（见[神经网络基础第 3.3 节](/deep-learning/nn-basics/#33-正则化与-train--eval-模式)），attention 位置换成完整的 Spatial Transformer（self-attention + cross-attention + 前馈网络），每个 DownBlock 有 2 层、每个 UpBlock 有 3 层，一共 12 条 skip。拼起来的网络参数量是 **859,520,964**，和官方 `UNet2DConditionModel` 的 SD 1.5 权重逐个数字相同（[7.8 节](#78-拼成完整的-sd15unet)末尾验证）。 [[2]](#ref-2)[[3]](#ref-3)
 
 模块之间的包含关系：
 
@@ -930,7 +925,10 @@ class ResnetBlock2D(nn.Module):
 [6.5 节](#65-spatial-cross-attention把文本注入特征图)把 GroupNorm、展平和残差都写在了 attention 里面。真实结构把它拆开：这里的 `Attention` 只处理 token 序列 `[B, N, C]`，**self-attention 和 cross-attention 用同一个类**，区别只是 K、V 从哪来：
 
 $$
-Q = x W_Q\ [B, N, C],\qquad K = s W_K,\ V = s W_V\ [B, M, C],\qquad
+Q = x W_Q\ [B, N, C],\qquad K = s W_K,\ V = s W_V\ [B, M, C],
+$$
+
+$$
 s = \begin{cases} x & \text{self-attention}\ (M = N) \\ c & \text{cross-attention}\ (M = 77) \end{cases}
 $$
 

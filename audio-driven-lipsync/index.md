@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 14:40:00 -0800
-updated: 2026-12-08 14:30:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [DiT, Multimodal, Evaluation, Distillation, "Video & Avatar"]
 keywords: >-
   audio-driven avatar, lip sync, waveform, sampling rate, STFT, spectrogram, mel spectrogram, log-mel, phoneme, viseme, Wav2Vec 2.0, HuBERT, Whisper, Mimi, RVQ, speech VQ tokens, semantic codebook, acoustic codebook, audio cross-attention, adaLN, multi-condition CFG, audio guidance scale, co-articulation, look-ahead, causal 3D VAE, temporal alignment, SyncNet, LSE-C, LSE-D, ArcFace CSIM, FVD, dynamic collapse, DynaForcing, AvatarForcing, AURA, personalized avatar.
@@ -209,7 +209,7 @@ $$
 
 **时间分辨率和频率分辨率不能兼得。** 窗长同时决定两件事：频率点的间隔是 $$f_s/N_{\text{win}}$$，一帧在时间上覆盖 $$N_{\text{win}}/f_s$$，两者的乘积恒为 1。窗越长，频率越细，但时间越模糊（一次几十毫秒的闭唇可能被抹进相邻的元音里）；窗越短则反过来。25 ms 是语音的经典折中：能大致分开相距 100 Hz 以上的谐波，又比一个音素的持续时间短。
 
-**幅度谱、功率谱与 dB。** $$|X[\ell,u]|$$ 是幅度谱，$$|X[\ell,u]|^2$$ 是功率谱。语音各频段的能量能差好几个数量级（元音的低频谐波比高频噪声强几十 dB），直接画线性值只能看到最亮的几条，所以通常取对数，用分贝表示：$$10\log_{10}|X[\ell,u]|^2$$ dB。对数也更接近人耳对响度的感知。以时间为横轴、频率为纵轴、dB 为颜色画出来，就是**语谱图**（spectrogram），见图 2(b)。
+**幅度谱、功率谱与 dB。** $$\lvert X[\ell,u]\rvert$$ 是幅度谱，$$\lvert X[\ell,u]\rvert^2$$ 是功率谱。语音各频段的能量能差好几个数量级（元音的低频谐波比高频噪声强几十 dB），直接画线性值只能看到最亮的几条，所以通常取对数，用分贝表示：$$10\log_{10}\lvert X[\ell,u]\rvert^2$$ dB。对数也更接近人耳对响度的感知。以时间为横轴、频率为纵轴、dB 为颜色画出来，就是**语谱图**（spectrogram），见图 2(b)。
 
 ### 3.3 mel 谱与 log-mel
 
@@ -363,18 +363,14 @@ $$
 
 个特征。2 秒音频（$$N=32000$$）是 $$\lfloor 31600/320\rfloor+1=99$$ 个，不是整 100 个：这是后面“对齐”时要小心的一个小偏差。这个计算在第 8.3 节的脚本里用 `assert` 检查过。
 
-<details class="callout" markdown="1">
-<summary>推导：7 层 1D 卷积的 400 点感受野怎么算出来的？</summary>
+**7 层 1D 卷积的 400 点感受野怎么算出来的？** 设第 $$i$$ 层的卷积核宽为 $$k_i$$、步长为 $$s_i$$，前 $$i-1$$ 层的累积步长为 $$S_{i-1} = \prod_{m=1}^{i-1} s_m$$（$$S_0 = 1$$）。每经过一层，感受野按 $$r_i = r_{i-1} + (k_i - 1)\,S_{i-1}$$ 递增（$$r_0 = 1$$）：
 
-设第 $$i$$ 层的卷积核宽为 $$k_i$$、步长为 $$s_i$$，前 $$i-1$$ 层的累积步长为 $$S_{i-1} = \prod_{m=1}^{i-1} s_m$$（$$S_0 = 1$$）。每经过一层，感受野按 $$r_i = r_{i-1} + (k_i - 1)\,S_{i-1}$$ 递增（$$r_0 = 1$$）：
 - 第 1 层（$$k=10, s=5$$）：$$r_1 = 1 + 9\times 1 = 10$$，$$S_1 = 5$$；
 - 第 2 层（$$k=3, s=2$$）：$$r_2 = 10 + 2\times 5 = 20$$，$$S_2 = 10$$；
 - 第 3–5 层（均为 $$k=3, s=2$$）：依次得 $$r_3 = 40,\ r_4 = 80,\ r_5 = 160$$，$$S_5 = 80$$；
 - 第 6–7 层（均为 $$k=2, s=2$$）：$$r_6 = 160 + 1\times 80 = 240$$，$$r_7 = 240 + 1\times 160 = 400$$，总步长 $$S_7 = 320$$。
 
 等价地，整段 7 层 CNN 相当于一个核宽 400、步长 320 的单层卷积，因此长度为 $$N$$ 的波形输出点数就是式 (5) 的 $$\lfloor(N-400)/320\rfloor + 1$$。
-
-</details>
 
 之后是 12 层（Base）或 24 层（Large）Transformer，每个特征向量 768 维（Base）或 1024 维（Large）。Transformer 是**双向**的，用的是自注意力（见[Transformer 篇第 3.4 节](/deep-learning/transformer-study/#34-缩放点积注意力单头)）：每个 50 Hz 的特征能看到整段输入。这一点决定了第 4.4 节的流式问题。HuBERT [[2]](#ref-2) 沿用同一套 CNN，所以也是 50 Hz；Whisper [[3]](#ref-3) 的输入是 100 Hz 的 80 维 log-mel，编码器里的步长为 2 的卷积把它降到 50 Hz，但它**固定吃 30 秒**的输入（不足补零），30 秒得到 1500 个特征，做流式要自己处理这个固定窗口。
 

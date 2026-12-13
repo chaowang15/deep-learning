@@ -1,6 +1,6 @@
 ---
 date: 2026-12-01 00:51:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [NeRF, 3D]
 keywords: >-
   NeRF, neural radiance field, novel view synthesis, volume rendering, volume density, transmittance, Beer-Lambert, emission-absorption model, alpha compositing, over operator, quadrature, piecewise constant, expected depth, accumulated opacity, white background, positional encoding, Fourier features, spectral bias, neural tangent kernel, coordinate-based MLP, skip connection, view-dependent color, stratified sampling, hierarchical sampling, coarse-to-fine, importance sampling, inverse transform sampling, inverse CDF, near and far bounds, NDC, mip-NeRF, mip-NeRF 360, Instant-NGP, multiresolution hash encoding, Plenoxels, 3D Gaussian Splatting, nerf-pytorch, nerfstudio, PyTorch.
@@ -324,39 +324,13 @@ T_i = \exp\Big(-\sum_{j<i} \sigma_j \delta_j\Big) = \prod_{j<i} (1 - \alpha_j)
 \tag{5}
 $$
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：为什么分段常数求积得到 $$\alpha_i = 1 - e^{-\sigma_i\delta_i}$$，而不是朴素矩形法 $$\sigma_i\delta_i$$？</summary>
+$$\alpha_i$$ 是第 $$i$$ 段的**不透明度**：光进入这一段后被挡住的比例。$$T_i$$ 的第二种写法来自 $$e^{-\sum a_j} = \prod e^{-a_j}$$ 和 $$e^{-\sigma_j\delta_j} = 1 - \alpha_j$$。两种写法数学上相同，代码里用哪种都可以：本文的实现用累加再取指数，nerf-pytorch 用累乘 `cumprod`。
 
-如果对连续积分 [式 (4)](#eq-4) 直接套用朴素矩形求积（把每个区间内的 $$T(t)$$ 也当成常数 $$T_i$$），第 $$i$$ 段贡献会写成 $$T_i\,\sigma_i\delta_i\,c_i$$。但这会立刻出问题：当 $$\sigma_i\delta_i > 1$$（例如碰到高密度表面或段长 $$\delta_i$$ 较大）时，单段“不透明度”就会大于 1，导致权重之和 $$\sum_i w_i > 1$$，甚至出现负透射率，彻底破坏概率解释。
+**为什么分段常数求积得到 $$\alpha_i = 1 - e^{-\sigma_i\delta_i}$$，而不是朴素矩形法的 $$\sigma_i\delta_i$$。** 如果对连续积分 [式 (4)](#eq-4) 直接套用朴素矩形求积（把每个区间内的 $$T(t)$$ 也当成常数 $$T_i$$），第 $$i$$ 段贡献会写成 $$T_i\,\sigma_i\delta_i\,c_i$$。但这会立刻出问题：当 $$\sigma_i\delta_i > 1$$（例如碰到高密度表面或段长 $$\delta_i$$ 较大）时，单段“不透明度”就会大于 1，导致权重之和 $$\sum_i w_i > 1$$，甚至出现负透射率，彻底破坏概率解释。
 
-NeRF 采用的是**分段常数介质上的解析积分**：仅假设每段内 $$\sigma(r(t)) \equiv \sigma_i$$、$$c(r(t), d) \equiv c_i$$ 为常数，而让段内的透射率 $$T(t)$$ 继续按指数衰减，从而精确积分出每一段的贡献：
-
-$$
-\begin{aligned}
-C(r)
-&= \sum_{i=1}^{N} \int_{t_i}^{t_{i+1}} T(t)\,\sigma_i\,c_i\,\mathrm dt + T(t_{N+1})\,c_{\text{bg}} \\
-&= \sum_{i=1}^{N} T_i\,c_i \int_{0}^{\delta_i} \sigma_i\,e^{-\sigma_i u}\,\mathrm du + T_{N+1}\,c_{\text{bg}} \\
-&= \sum_{i=1}^{N} T_i\,\big(1 - e^{-\sigma_i\delta_i}\big)\,c_i + T_{N+1}\,c_{\text{bg}},
-\end{aligned}
-$$
-
-其中每段起点的透射率同样由分段常数精确给出：
-
-$$
-\begin{aligned}
-T_i
-= \exp\Big(-\sum_{j=1}^{i-1}\int_{t_j}^{t_{j+1}}\sigma_j\,\mathrm ds\Big)
-= \exp\Big(-\sum_{j=1}^{i-1}\sigma_j\delta_j\Big)
-= \prod_{j=1}^{i-1} e^{-\sigma_j\delta_j}
-= \prod_{j=1}^{i-1}(1 - \alpha_j).
-\end{aligned}
-$$
+NeRF 用的是上面推导的**分段常数介质上的解析积分**：只假设每段内 $$\sigma \equiv \sigma_i$$、$$c \equiv c_i$$ 为常数，段内的透射率 $$T(t)$$ 仍按指数衰减，所以每段的贡献是精确积分出的 $$T_i\,\big(1 - e^{-\sigma_i\delta_i}\big)\,c_i$$，而透射率是 $$T_i = \prod_{j<i}(1 - \alpha_j)$$。
 
 可以看到：当 $$\sigma_i\delta_i \ll 1$$ 时，泰勒展开 $$1 - e^{-\sigma_i\delta_i} \approx \sigma_i\delta_i$$，两种写法趋于一致；而当 $$\sigma_i\delta_i$$ 很大时，$$1 - e^{-\sigma_i\delta_i}$$ 自动饱和到 1，保证 $$\alpha_i \in [0, 1)$$、$$T_{i+1} = T_i(1 - \alpha_i) \ge 0$$ 且 $$\sum_{i=1}^N T_i\alpha_i + T_{N+1} = 1$$ 严格守恒。
-
-</details>
-
-$$\alpha_i$$ 是第 $$i$$ 段的**不透明度**：光进入这一段后被挡住的比例。$$T_i$$ 的第二种写法来自 $$e^{-\sum a_j} = \prod e^{-a_j}$$ 和 $$e^{-\sigma_j\delta_j} = 1 - \alpha_j$$。两种写法数学上相同，代码里用哪种都可以：本文的实现用累加再取指数，nerf-pytorch 用累乘 `cumprod`。
 
 几点说明：
 
@@ -445,10 +419,7 @@ $$
 \tag{8}
 $$
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：如何从 [式 (5)](#eq-5) 对 $$\sigma_i$$ 求导得到 [式 (8)](#eq-8)？</summary>
-
-记 $$\tau_i = \sigma_i\delta_i$$，则 $$\partial \tau_i/\partial \sigma_i = \delta_i$$。检查 [式 (5)](#eq-5) 中所有含 $$\tau_i$$ 的项：
+**怎样从 [式 (5)](#eq-5) 对 $$\sigma_i$$ 求导得到 [式 (8)](#eq-8)。** 记 $$\tau_i = \sigma_i\delta_i$$，则 $$\partial \tau_i/\partial \sigma_i = \delta_i$$。检查 [式 (5)](#eq-5) 中所有含 $$\tau_i$$ 的项：
 
 - **第 $$i$$ 段自身**：$$w_i = T_i(1 - e^{-\tau_i})$$，且 $$T_i$$ 只依赖 $$j < i$$，因此
   $$
@@ -468,8 +439,6 @@ $$
 $$
 
 若把 $$C_{>i}$$ 写成 $$T_{i+1}\,\hat C_{\text{后}}$$（其中 $$\hat C_{\text{后}}$$ 是把第 $$i$$ 段之后单独当成一整条射线渲染出的颜色），上式还可进一步化为 $$\delta_i\,T_{i+1}(c_i - \hat C_{\text{后}})$$：梯度方向完全由“这里自己的颜色 $$c_i$$”与“它挡住的后面颜色 $$\hat C_{\text{后}}$$”之差决定，且自动被 $$T_{i+1}$$ 加权（已经被前面完全遮挡的点梯度自然趋零）。
-
-</details>
 
 含义很直观：在第 $$i$$ 段多放一点密度，会让一部分光停在这里显示 $$c_i$$，同时挡住后面的所有东西。如果 $$c_i$$ 比“后面看到的颜色”更接近照片，梯度就会增加这里的密度，否则减少。表面就是这样一点点“长”出来的。
 
@@ -498,10 +467,7 @@ $$
 
 为什么有用：坐标稍微一变，$$\sin(2^9 \pi p)$$ 就变化很大。对网络来说，原本在 $$p$$ 上的高频函数，在编码后的特征上变成了一个“简单”的函数，比如把几个高频分量线性组合起来就能表示一条锐利的边。网络仍然偏好特征空间里的平滑函数，但特征空间里的平滑函数，换回坐标空间就可以很尖锐。Tancik 等人 [[4]](#ref-4) 把这种映射推广为**傅里叶特征**（Fourier features），并证明它把 NTK 变成了一个带宽可调的平稳核：频率越高，能表示的细节越细。
 
-<details class="callout" markdown="1">
-<summary>直觉：从 NTK 视角看，位置编码为何能克服 MLP 的频谱偏置？</summary>
-
-把坐标直接喂给宽 ReLU MLP 时，梯度下降在函数空间中的演化可由**神经正切核**（Neural Tangent Kernel, NTK）$$K_{\text{MLP}}(x, x')$$ 刻画 [[4]](#ref-4)。将训练误差分解到核的特征函数 $$\{v_m\}$$ 上，第 $$m$$ 个频率分量的残差随训练步数 $$t$$ 按指数衰减：
+**从 NTK 看，位置编码为什么能克服 MLP 的频谱偏置。** 把坐标直接喂给宽 ReLU MLP 时，梯度下降在函数空间中的演化可由**神经正切核**（Neural Tangent Kernel, NTK）$$K_{\text{MLP}}(x, x')$$ 刻画 [[4]](#ref-4)。将训练误差分解到核的特征函数 $$\{v_m\}$$ 上，第 $$m$$ 个频率分量的残差随训练步数 $$t$$ 按指数衰减：
 
 $$
 \begin{aligned}
@@ -527,8 +493,6 @@ $$
 2. **带宽由 $$L$$ 直接抬高**：内积的频谱直接在 $$2^0\pi, \dots, 2^{L-1}\pi$$ 处注入了显著能量，把高频模式对应的 $$\lambda_m$$ 抬升了几个数量级，梯度下降因此能在几千步内快速拟合棋盘格边缘、细柱子等高频细节。
 
 反过来，如果 $$L$$ 选得远高于采样数据本身能约束的奈奎斯特频率，高频特征值过大又会让核在训练点之间变得过于“尖锐”（插值带宽过窄），从而在留出像素或新视角上产生高频振铃——这正是 [第 9.5 节](#95-位置编码的二维实验) 二维实验里 $$L \ge 6$$ 时留出 PSNR 暴跌的根本原因。
-
-</details>
 
 和 Transformer 的正弦位置编码（见 [Transformer 篇第 3.2.2 节](/deep-learning/transformer-study/#322-位置编码)）对比：
 

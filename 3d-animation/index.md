@@ -1,6 +1,6 @@
 ---
 date: 2026-12-01 01:05:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Skinning, Animation, 3D]
 keywords: >-
   3D character animation, skeletal animation, skeleton, rig, joint, bone, joint hierarchy, local transform, global transform, forward kinematics, rest pose, bind pose, T-pose, A-pose, inverse bind matrix, skinning, linear blend skinning, LBS, skin weights, partition of unity, four influences per vertex, weight painting, heat diffusion, Pinocchio, bounded biharmonic weights, skinning decomposition, SSDR, candy-wrapper artifact, volume loss, dual quaternion skinning, DQS, dual quaternion, bulging, center of rotation skinning, normal transformation, inverse transpose, blend shapes, morph targets, pose space deformation, corrective shapes, SMPL, pose blend shapes, shape blend shapes, joint regressor, keyframe animation, animation curves, Hermite, Bezier, ease in ease out, slerp, animation blending, additive animation, root motion, inverse kinematics, two-bone IK, pole vector, law of cosines, CCD, FABRIK, Jacobian transpose, pseudoinverse, damped least squares, joint limits, motion retargeting, bone mapping, foot sliding, foot IK, BVH, motion capture, glTF skin, inverseBindMatrices, JOINTS_0, WEIGHTS_0, FBX, GPU skinning, vertex shader, secondary motion, neural avatar, NumPy.
@@ -792,10 +792,7 @@ def dqs(V, W, M):
     return np.einsum("nab,nb->na", T[:, :3, :3], V) + T[:, :3, 3]   # 作用到绑定姿态顶点 V
 ```
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：LBS 糖果纸塌陷效应 vs DQS 对偶四元数保刚体</summary>
-
-把第 6.2 节的等权重情形推广到任意权重 $$w \in [0, 1]$$：设两根骨头共享位于原点的关节，相对变换分别为 $$I$$ 与绕单位轴 $$n$$ 旋转 $$\varphi$$ 的 $$R(\varphi)$$。
+**为什么 LBS 一定塌陷，而 DQS 严格保持刚体。** 把第 6.2 节的等权重情形推广到任意权重 $$w \in [0, 1]$$：设两根骨头共享位于原点的关节，相对变换分别为 $$I$$ 与绕单位轴 $$n$$ 旋转 $$\varphi$$ 的 $$R(\varphi)$$。
 
 **1. LBS 为何必然塌陷。** 混合矩阵 $$A(w) = (1-w)I + w R(\varphi)$$ 在垂直于 $$n$$ 的平面内等价于乘以复数 $$(1-w) + w e^{i\varphi}$$，其模长为
 
@@ -822,8 +819,6 @@ $$
 $$
 
 的纯旋转，顶点严格停留在半径不变的圆弧上（$$w=\tfrac{1}{2}$$ 时 $$\theta = \varphi/2$$，与[第 4.6 节](#46-数值示例两根骨头的手臂)的弧中点完全一致）。
-
-</details>
 
 [第 4.6 节](#46-数值示例两根骨头的手臂)的数值例子用 DQS 算：两根骨头的变换分别是“不动”和“绕肘关节转 90°”，各一半的混合是“绕肘关节转 45°”，顶点到 $$(1.646, 0.354)$$，到肘关节的距离仍是 0.5。
 
@@ -939,21 +934,16 @@ $$\alpha_k$$ 通常在 $$[0, 1]$$ 之间，就是动画曲线要控制的量。�
 
 blend shape 和蒙皮是互补的：前者是任意的、但固定的形状变化，后者是随姿态变化的、但只能是骨头的刚体运动。一个角色通常两者都有：先在绑定姿态下叠加 blend shape，再做蒙皮。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：Blendshape / FLAME 表情解耦的直觉</summary>
-
-为什么人脸参数化模型（如 FLAME，见[数字人基础篇第 5.1 节](/deep-learning/talking-head-basics/#51-公式与组成)）要把“长相”“表情”“下巴/脖子转动”拆成三套独立参数，而不是把所有面部变化都塞进一张大 PCA 表里？
+**为什么 FLAME 把长相、表情和下巴/脖子转动拆成三套参数。** 人脸参数化模型（如 FLAME，见[数字人基础篇第 5.1 节](/deep-learning/talking-head-basics/#51-公式与组成)）把“长相”“表情”“下巴/脖子转动”拆成三套独立参数，而不是把所有面部变化都塞进一张大 PCA 表里，原因有两个：
 
 1. **直线弦 vs 圆弧旋转**：如果用纯 blend shape $$\alpha\,\Delta_{\text{jaw}}$$ 表示张嘴，下巴上的顶点只会沿闭嘴到张嘴的**直线弦**移动；在 $$\alpha = 0.5$$ 的半张状态，下巴会明显向内缩（与第 6.2 节 LBS 塌陷是同一个几何根源）。因此 FLAME 把颈部、下巴、左右眼球等大角度刚体转动交给 5 关节的骨骼 LBS（姿态参数 $$\theta$$），只让**非刚性的肌肉形变**（挑眉、眯眼、嘴角拉伸）留在表情基 $$B_E(\psi) = \sum_k \psi_k E_k$$ 里。
 2. **在规范空间叠加，实现跨身份迁移**：FLAME 的前向过程写成
 
-$$
-M_{\text{FLAME}}(\beta, \psi, \theta) = \mathrm{LBS}\big(\bar T + B_S(\beta) + B_E(\psi) + B_P(\theta),\ J(\beta),\ \theta,\ \mathcal W\big).
-$$
+   $$
+   M_{\text{FLAME}}(\beta, \psi, \theta) = \mathrm{LBS}\big(\bar T + B_S(\beta) + B_E(\psi) + B_P(\theta),\ J(\beta),\ \theta,\ \mathcal W\big).
+   $$
 
-因为身份形状 $$B_S(\beta)$$ 与表情位移 $$B_E(\psi)$$ 都在中性的规范空间（rest pose）里线性相加，之后再由同一套关节变换 $$\theta$$ 做 LBS 带动，同一组表情系数 $$\psi$$（或 ARKit 的 52 维权重）可以直接迁移到不同脸型 $$\beta$$ 和不同头部朝向 $$\theta$$ 上，而不会把“张三的脸型”混进“微笑”里，也不会让微笑把转头带偏。
-
-</details>
+   因为身份形状 $$B_S(\beta)$$ 与表情位移 $$B_E(\psi)$$ 都在中性的规范空间（rest pose）里线性相加，之后再由同一套关节变换 $$\theta$$ 做 LBS 带动，同一组表情系数 $$\psi$$（或 ARKit 的 52 维权重）可以直接迁移到不同脸型 $$\beta$$ 和不同头部朝向 $$\theta$$ 上，而不会把“张三的脸型”混进“微笑”里，也不会让微笑把转头带偏。
 
 ### 8.2 姿态相关的修正形变
 
@@ -978,16 +968,11 @@ $$
 
 论文的式 (2)–(4) 就是本文的 [式 (5)](#eq-5) 和 [式 (2)](#eq-2)：$$G_k'(\theta, J) = G_k(\theta, J)\, G_k(\theta^*, J)^{-1}$$，正是 $$M_j = G_j B_j^{-1}$$。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：SMPL 姿态校正项 $$B_P(\theta)$$ 为何用旋转矩阵差值而非轴角线性叠加？</summary>
-
-SMPL 的姿态输入 $$\theta \in \mathbb R^{72}$$ 本身是 24 个关节的轴角，但姿态 blend shape $$B_P(\theta) = \sum_{n=1}^{207} \big(R_n(\theta) - R_n(\theta^*)\big) P_n$$ 却先把 23 个非根关节转成 $$3\times 3$$ 旋转矩阵再减去单位矩阵，用 207 维特征做线性组合，而不是直接写 $$\sum_k \theta_k P_k$$。背后有三个关键原因：
+**为什么姿态修正项 $$B_P(\theta)$$ 用旋转矩阵的差值，而不是轴角的线性叠加。** SMPL 的姿态输入 $$\theta \in \mathbb R^{72}$$ 本身是 24 个关节的轴角，但姿态 blend shape $$B_P(\theta) = \sum_{n=1}^{207} \big(R_n(\theta) - R_n(\theta^*)\big) P_n$$ 却先把 23 个非根关节转成 $$3\times 3$$ 旋转矩阵再减去单位矩阵，用 207 维特征做线性组合，而不是直接写 $$\sum_k \theta_k P_k$$。背后有三个关键原因：
 
 1. **避免轴角的周期性与对径跳变**：轴角 $$\omega \in \mathbb R^3$$ 在转角 $$\lVert \omega \rVert = \pi$$ 处有对径不连续（$$\pi n$$ 与 $$-\pi n$$ 表示同一个旋转），绕同一轴多转 $$2\pi$$ 数值变了但姿态未变；若对 $$\omega$$ 直接线性叠加，大角度弯曲时会出现网格跳变。而旋转矩阵 $$R(\theta_k) \in SO(3)$$ 与三维旋转一一对应且处处光滑（见[三维基础篇第 4.4 节](/deep-learning/3d-basics/#44-6d-表示和表示的连续性)关于旋转表示连续性的讨论）。
 2. **与 LBS 塌陷的解析形式对齐**：由 [式 (8)](#eq-8) 可知，LBS 在关节处的体积塌陷幅度正比于 $$1 - \cos(\varphi/2)$$ 或 $$1 - \cos\varphi$$（关于转角 $$\varphi$$ 的**偶函数**），而皮肤单侧褶皱与肌肉鼓起同时包含 $$\sin\varphi$$（**奇函数**）。由 Rodrigues 公式 $$R(\varphi, n) = I + \sin\varphi\,[n]_\times + (1 - \cos\varphi)\,[n]_\times^2$$ 可见，$$R(\theta_k) - I$$ 的 9 个元素天然是 $$\sin\varphi$$ 与 $$1 - \cos\varphi$$ 的线性组合——只需一个线性层就能同时补偿偶对称的体积塌陷与奇对称的软组织隆起；若只用轴角 $$\varphi$$ 的线性项，甚至无法在 $$+\varphi$$ 与 $$-\varphi$$ 两个方向上同时向外“鼓回”塌陷的体积。
 3. **在 T-pose 处严格归零、解耦体型与姿态**：减去休息姿态 $$R(\theta^*) = I$$ 保证了 $$\theta = \theta^*$$ 时 $$B_P(\theta^*) = 0$$，因此 T-pose 下的静态体型完全由 $$B_S(\beta)$$ 承担，动态形变完全由 $$B_P(\theta)$$ 承担，从扫描数据拟合两套基时互不抢占自由度。
-
-</details>
 
 <figure class="an-fig">
 <svg viewBox="0 0 780 170" role="img" aria-label="SMPL 的流程：模板加形状和姿态修正，关节位置由形状决定，最后用 LBS 摆姿态">

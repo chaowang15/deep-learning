@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 19:20:00 -0800
-updated: 2026-12-08 14:30:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Diffusion, DMD, LoRA, Fine-tuning, Self-Forcing, Distillation, "Video & Avatar"]
 keywords: >-
   speaker-specific 2D video avatar pipeline, video diffusion data cleaning, VFR to CFR, ffmpeg loudnorm, crop box EMA smoothing, Silero VAD, speech silence ratio sampling, 1+4k clip slicing, SyncNet offset filter, offline latent caching, causal 3D VAE, Wav2Vec2, Mimi, safetensors shards, hierarchical LoRA, PEFT rank_pattern, audio cross-attention LoRA, temporal attention LoRA, cross-time reference frame sampling, audio condition dropout, merge LoRA, Self-Forcing, DMD, ground-truth anchoring, Dynamic Collapse, distillation-compatible student fine-tuning, held-out evaluation, LSE-D, LSE-C, ArcFace CSIM, motion variance, head pose angular velocity, Wan2.1, DiffSynth-Studio, AURA, LiveTalk, InsightFace, FFmpeg.
@@ -122,7 +122,7 @@ description: "Engineering walkthrough of a pure 2D video-diffusion pipeline for 
 | $$r_g,\ \alpha_g$$ | 分层 LoRA 第 $$g$$ 组的秩与缩放 | `rank_pattern`, `alpha_pattern` | 标量 |
 | $$p_a$$ | 音频条件 dropout 概率 | `p_audio_drop` | 标量 |
 | $$\rho_{\text{sil}}$$ | 静音 / 倾听帧占比，目标 $$[0.15, 0.20]$$ | `ratio` | 标量 |
-| $$\delta$$ | 音画偏移，要求 $$|\delta|\le 40$$ ms | `offset_ms` | 标量 |
+| $$\delta$$ | 音画偏移，要求 $$\lvert\delta\rvert\le 40$$ ms | `offset_ms` | 标量 |
 
 ## 3. 整条定制管线全景
 
@@ -340,7 +340,7 @@ def sample_silence_to_ratio(speech_clips, sil_clips, lo=0.15, hi=0.20, seed=0):
 
 ### 4.4 Step 1.4：音画偏移校验（±40 ms）与离线预缓存
 
-**偏移过滤。** 25 fps 时一帧是 40 ms；偏移超过 40 ms 的片段会让模型学到“嘴比声音慢半拍”，口型同步指标一定变差。做法：对每个切片用 SyncNet 估计偏移，$$|\delta|>40$$ ms 的丢弃或整体平移后重切。[syncnet_python](https://github.com/joonson/syncnet_python) 的 `run_pipeline.py` + `run_syncnet.py` 给出每段的 AV offset（单位是帧）与置信度；整段统一偏移（例如开头拍手校准）可以先用 ffmpeg 的 `-itsoffset` 修掉，再做逐段过滤。第 9 节的脚本用“音频能量 vs 嘴部开合”互相关加抛物线插值演示了过滤逻辑：真实偏移 ±20 ms 被保留，+80 ms 与 −120 ms 被丢弃。
+**偏移过滤。** 25 fps 时一帧是 40 ms；偏移超过 40 ms 的片段会让模型学到“嘴比声音慢半拍”，口型同步指标一定变差。做法：对每个切片用 SyncNet 估计偏移，$$\lvert\delta\rvert>40$$ ms 的丢弃或整体平移后重切。[syncnet_python](https://github.com/joonson/syncnet_python) 的 `run_pipeline.py` + `run_syncnet.py` 给出每段的 AV offset（单位是帧）与置信度；整段统一偏移（例如开头拍手校准）可以先用 ffmpeg 的 `-itsoffset` 修掉，再做逐段过滤。第 9 节的脚本用“音频能量 vs 嘴部开合”互相关加抛物线插值演示了过滤逻辑：真实偏移 ±20 ms 被保留，+80 ms 与 −120 ms 被丢弃。
 
 **为什么必须离线预缓存。** 视频 DiT 微调时，VAE Encoder 与语音编码器**全程冻结**，且每个 step 的输入都是固定的原始数据。如果训练时在线编码：
 

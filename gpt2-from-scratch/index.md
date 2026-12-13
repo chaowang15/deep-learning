@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 21:05:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Transformer, GPT, LLM]
 keywords: >-
   GPT-2, nanoGPT, build-nanogpt, llm.c, decoder-only Transformer, causal self-attention, scaled_dot_product_attention, multi-head attention, MLP, GELU tanh, pre-LN, LayerNorm, residual stream, weight tying, token embedding, position embedding, initialization, residual scaling, AdamW, weight decay groups, cosine learning rate, warmup, gradient clipping, dropout, Tiny Shakespeare, FineWeb-Edu, tiktoken, data loader, gradient accumulation, bf16, checkpoint, BPE, top-p, Hugging Face, Conv1D transpose, PyTorch, backpropagation, manual backward pass, LayerNorm backward, softmax Jacobian, vector-Jacobian product, gradient check, NumPy.
@@ -360,7 +360,7 @@ class Block(nn.Module):
 
 **位置 embedding。** 注意力对输入的顺序不敏感：把序列打乱，每个位置得到的加权平均不变（只是跟着换位置）。所以必须把“第几个位置”的信息加进去。原始 Transformer 用固定的正余弦函数（见[Transformer 篇第 3.2.2 节](/deep-learning/transformer-study/#322-位置编码)）；GPT-2 更简单，为 1024 个位置各学一个向量 `wpe`，和 token embedding 相加。代价是长度不能超过 1024，也不能外推到更长的序列；后来的 Llama 改用 RoPE 解决这个问题（[从 GPT-2 到 Llama 第 5 节](/deep-learning/gpt2-to-llama/#5-rope旋转位置编码)）。
 
-**为什么输入和输出可以共享一个矩阵。** 输入时，embedding 把 token 映射成向量；输出时，LM head 给每个 token 打分，分数是隐藏向量和该 token 那一行的内积。两者需要的都是“token 的语义向量”：意思相近的 token，输入时应该得到相近的向量，输出时也应该在相似的上下文里得到相近的分数。共享之后参数少了 3860 万，而且低频 token 的输入向量也能从输出端得到梯度。最终 LayerNorm 后的输出 $$\tilde{x}$$ 经共享矩阵 $$W_E^\top$$ 得到 logits，再与错位一位的目标 $$y_{1:T}$$ 计算平均交叉熵损失（反向传播推导见[GPT-2 手写反向传播第 4 节](/deep-learning/gpt2-backprop/#4-softmax--交叉熵)）：
+**为什么输入和输出可以共享一个矩阵。** 输入时，embedding 把 token 映射成向量；输出时，LM head 给每个 token 打分，分数是隐藏向量和该 token 那一行的内积。两者需要的都是“token 的语义向量”：意思相近的 token，输入时应该得到相近的向量，输出时也应该在相似的上下文里得到相近的分数。最终 LayerNorm 后的输出 $$\tilde{x}$$ 经共享矩阵 $$W_E^\top$$ 得到 logits，再与错位一位的目标 $$y_{1:T}$$ 计算平均交叉熵损失（反向传播推导见[GPT-2 手写反向传播第 4 节](/deep-learning/gpt2-backprop/#4-softmax--交叉熵)）：
 
 <span id="eq-4"></span>
 
@@ -372,8 +372,7 @@ $$
 \tag{4}
 $$
 
-<details class="callout" markdown="1">
-<summary markdown="span">深入一问：Weight Tying 共享 token embedding 与 LM head 权重，为什么既能省下 31% 参数，又能在表示空间上保持对称？</summary>
+**Weight Tying 为什么既能省下 31% 参数，又能在表示空间上保持对称。**
 
 1. **参数节省的精确账本**：token embedding 矩阵 $$W_E \in \mathbb{R}^{V \times d}$$ 在 GPT-2 small（$$V = 50257, d = 768$$）中共有 $$50257 \times 768 = 38{,}597{,}376$$ 个参数。若输入与输出各存一份，总参数量将从 $$124.4\text{M}$$ 暴涨至 $$163.0\text{M}$$；共享后直接省掉 3860 万参数，占总参数量的 **31%**，同时省去一份 FP32 权重、梯度和 AdamW 两阶矩（共 $$38.6\text{M} \times 16 \approx 618\text{ MB}$$ 显存）。
 2. **输入—输出表示空间的几何对称性**：输入端查表等价于用 one-hot 向量左乘 $$W_E$$，即 $$e_{x_t}^\top W_E = W_E[x_t]$$；输出端 [式 (4)](#eq-4) 对候选 token $$v$$ 的打分是内积 $$z_{t, v} = \tilde{x}_t^\top W_E[v]$$。共享 $$W_E$$ 强迫模型把“token 的输入表示”和“预测该 token 时上下文应指向的目标方向”落在**同一个 $$\mathbb{R}^d$$ 语义空间**内——两个可互换的近义词（如 `big` 与 `large`）既会在相似上下文中获得相近的输出内积，也会在作为输入时送入相近的向量。
@@ -384,8 +383,6 @@ $$
    $$
 
    一个低频词 $$v$$ 即使在当前 batch 中**从未作为输入出现**（输入端梯度为 0），它仍然出现在每个位置 $$t$$ 的 softmax 分母 $$\sum_{u=1}^{V}\exp(z_{t,u})$$ 中，每一步都会从输出端收到“把它的行向量推离当前上下文 $$\tilde{x}_t$$”的负样本梯度，从而更快在表示空间里找到合适位置。
-
-</details>
 
 ```python
 # 默认值是 GPT-2 small（124M）；改 n_layer、n_head、n_embd 可切换 medium/large/XL 或第 12 节的小配置
@@ -464,12 +461,7 @@ W_{\text{proj}} &\sim \mathcal{N}\!\left(0,\, \left(\frac{0.02}{\sqrt{2L}}\right
 \tag{5}
 $$
 
-**为什么要缩放。** 残差流是逐层累加的：$$x^{(L)} = x^{(0)} + \sum_{k=1}^{2L} f_k$$，每个 block 贡献两项。如果各项独立、方差都是 $$\sigma^2$$，累加后的方差是 $$2L\sigma^2$$，随层数线性增长。把每一项的标准差缩小 $$\sqrt{2L}$$ 倍，总方差就保持在 $$\sigma^2$$ 量级，和层数无关。
-
-<details class="callout" markdown="1">
-<summary markdown="span">推导：为什么残差投影层按 $$1/\sqrt{2L}$$ 缩放初始化，可以防止深层残差流方差随层数线性爆炸？</summary>
-
-把 [式 (3)](#eq-3) 沿 $$L$$ 个 block 展开，残差流在顶层的状态是初始嵌入与 $$2L$$ 个子层输出（$$L$$ 个注意力 + $$L$$ 个 MLP）之和：
+**为什么要按 $$1/\sqrt{2L}$$ 缩放：防止残差流方差随层数线性增长。** 残差流是逐层累加的。把 [式 (3)](#eq-3) 沿 $$L$$ 个 block 展开，残差流在顶层的状态是初始嵌入与 $$2L$$ 个子层输出（$$L$$ 个注意力 + $$L$$ 个 MLP）之和：
 
 $$
 x^{(L)} = x^{(0)} + \sum_{k=1}^{2L} f_k, \qquad f_k = h_k\,W_{\text{proj}, k}.
@@ -499,8 +491,6 @@ $$
   $$
 
   无论模型是 12 层还是 48 层，初始化时残差流的尺度都保持在常数 $$O(1)$$ 量级，训练一开始就能稳定启动。
-
-</details>
 
 ```python
 def _init_weights(self, m):

@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 11:50:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Diffusion, Score SDE, Sampling]
 keywords: >-
   score function, score matching, denoising score matching, Tweedie, Langevin dynamics, NCSN, annealed Langevin, SDE, VP SDE, VE SDE, reverse-time SDE, probability flow ODE, Fokker-Planck, predictor-corrector, likelihood, Hutchinson, EDM, DDPM, DDIM, Flow Matching, PyTorch.
@@ -373,10 +373,7 @@ $$
 
 也就是说，**训练时不需要真的模拟 SDE**，和 DDPM 一样直接一步加噪 $$x_t = \alpha_t x_0 + \sigma_t\epsilon$$。
 
-<details class="callout" markdown="1">
-<summary>推导：为什么线性 SDE 的解恰好是式 (5) 和式 (6)？</summary>
-
-把线性 SDE $$dx_t = f(t)x_t\,dt + g(t)\,dw_t$$ 两边同乘积分因子 $$\alpha_t^{-1} = \exp\big(-\int_0^t f(\tau)\,d\tau\big)$$（满足 $$\frac{d}{dt}\alpha_t^{-1} = -f(t)\alpha_t^{-1}$$），左边正好合并成全微分：
+**为什么线性 SDE 的转移核恰好是式 (5)。** 把线性 SDE $$dx_t = f(t)x_t\,dt + g(t)\,dw_t$$ 两边同乘积分因子 $$\alpha_t^{-1} = \exp\big(-\int_0^t f(\tau)\,d\tau\big)$$（满足 $$\frac{d}{dt}\alpha_t^{-1} = -f(t)\alpha_t^{-1}$$），左边正好合并成全微分：
 
 $$
 d\big(\alpha_t^{-1} x_t\big) = \alpha_t^{-1} g(t)\,dw_t.
@@ -388,11 +385,9 @@ $$
 x_t = \alpha_t x_0 + \alpha_t \int_0^t \frac{g(\tau)}{\alpha_\tau}\,dw_\tau.
 $$
 
-布朗运动增量互相独立，方差直接累加（Itô 等距），于是均值是 $$\alpha_t x_0$$，方差是 $$\sigma_t^2 = \alpha_t^2 \int_0^t \frac{g(\tau)^2}{\alpha_\tau^2}\,d\tau$$，即式 (5)。把 $$\sigma_t^2 / \alpha_t^2 = \int_0^t g(\tau)^2/\alpha_\tau^2\,d\tau$$ 两边对 $$t$$ 求导，立即反解出式 (6) 中的 $$g(t)^2$$。
+布朗运动增量互相独立，方差直接累加（Itô 等距），于是均值是 $$\alpha_t x_0$$，方差是 $$\sigma_t^2 = \alpha_t^2 \int_0^t \frac{g(\tau)^2}{\alpha_\tau^2}\,d\tau$$，即[式 (5)](#eq-5)。
 
-</details>
-
-反过来，给定任意一组 $$(\alpha_t, \sigma_t)$$，也能求出对应的 SDE：
+反过来，给定任意一组 $$(\alpha_t, \sigma_t)$$，也能求出对应的 SDE（$$f(t)$$ 由 $$\alpha_t$$ 的定义直接得到；把 $$\sigma_t^2 / \alpha_t^2 = \int_0^t g(\tau)^2/\alpha_\tau^2\,d\tau$$ 两边对 $$t$$ 求导，即可反解出 $$g(t)^2$$）：
 
 <span id="eq-6"></span>
 
@@ -640,10 +635,7 @@ $$
 \tag{13}
 $$
 
-<details class="callout" markdown="1">
-<summary>推导：从连续性方程一行推出瞬时换元公式</summary>
-
-沿轨迹 $$x_t$$ 对 $$\log p_t(x_t)$$ 求全导数，再代入连续性方程 $$\partial_t p_t = -\nabla\cdot(p_t u) = -u\cdot\nabla p_t - p_t(\nabla\cdot u)$$：
+**瞬时换元公式可以从连续性方程一行推出。** 沿轨迹 $$x_t$$ 对 $$\log p_t(x_t)$$ 求全导数，再代入连续性方程 $$\partial_t p_t = -\nabla\cdot(p_t u) = -u\cdot\nabla p_t - p_t(\nabla\cdot u)$$：
 
 $$
 \begin{aligned}
@@ -654,13 +646,11 @@ $$
 \end{aligned}
 $$
 
-从 $$t = 0$$ 积分到 $$t = 1$$ 即得 $$\log p_1(x_1) - \log p_0(x_0) = -\int_0^1 \nabla\cdot u(x_t, t)\,dt$$，移项即式 (13)。
-
-</details>
+从 $$t = 0$$ 积分到 $$t = 1$$ 即得 $$\log p_1(x_1) - \log p_0(x_0) = -\int_0^1 \nabla\cdot u(x_t, t)\,dt$$，移项即[式 (13)](#eq-13)。
 
 计算方法：从数据 $$x_0$$ 出发，把[式 (10)](#eq-10) 从 $$t = 0$$ **正向**积分到 $$t = 1$$，同时累加速度场的散度 $$\nabla\cdot u = \sum_i \partial u_i/\partial x_i$$，最后加上先验的对数密度 $$\log p_1(x_1)$$。
 
-- **散度。** $$D$$ 维时精确计算需要 $$D$$ 次反向传播**（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)）**。高维数据用 **Hutchinson 估计**：$$\nabla\cdot u = \mathbb{E}_z\big[z^\top (\partial u/\partial x)\,z\big]$$，其中 $$z$$ 取标准高斯或 **Rademacher 向量**（每个分量独立以各 1/2 概率取 $$\pm 1$$，满足 $$\mathbb{E}[z z^\top] = I$$），每次只需要一次向量-雅可比积（见[GPT-2 手写反向传播篇第 3 节](/deep-learning/gpt2-backprop/#3-每一层的接口前向存缓存反向收梯度)）。
+- **散度。** $$D$$ 维时精确计算需要 $$D$$ 次反向传播（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)）。高维数据用 **Hutchinson 估计**：$$\nabla\cdot u = \mathbb{E}_z\big[z^\top (\partial u/\partial x)\,z\big]$$，其中 $$z$$ 取标准高斯或 **Rademacher 向量**（每个分量独立以各 1/2 概率取 $$\pm 1$$，满足 $$\mathbb{E}[z z^\top] = I$$），每次只需要一次向量-雅可比积（见[GPT-2 手写反向传播篇第 3 节](/deep-learning/gpt2-backprop/#3-每一层的接口前向存缓存反向收梯度)）。
 - **意义。** 扩散模型原本只能算似然的下界（DDPM 的 ELBO），概率流 ODE 让它可以算精确似然（相对于这个 ODE 定义的模型），原论文在 CIFAR-10 上得到了 2.99 bits/dim [[1]](#ref-1)。[第 9.3 节](#93-似然)在二维数据上验证了[式 (13)](#eq-13)。
 
 > **易错点**

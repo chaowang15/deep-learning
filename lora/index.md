@@ -1,6 +1,6 @@
 ---
 date: 2026-11-27 03:37:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Diffusion, LoRA, Fine-tuning, Stable Diffusion]
 keywords: >-
   LoRA, low-rank adaptation, parameter-efficient fine-tuning, PEFT, intrinsic rank, merge weights, Stable Diffusion LoRA, DreamBooth, prior preservation, style LoRA, AnimateDiff, MotionLoRA, QLoRA, DoRA, LyCORIS, diffusers, PyTorch.
@@ -151,7 +151,7 @@ LoRA（Low-Rank Adaptation）的巧妙在于换了一个角度：**不改动原�
 
 在 LoRA 之前，常见的“只训练一小部分参数”的方法有两类，都有明显的缺点：
 
-- **Adapter 层**：在 Transformer**（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）**的每层里串联插入一个小的瓶颈 MLP。参数少，但它是**串联**的，推理时每层多了一次计算，对小 batch、低延迟的场景影响明显，而且无法消掉。
+- **Adapter 层**：在 Transformer（见[Transformer 篇第 3.1 节](/deep-learning/transformer-study/#31-transformer-流程图)）的每层里串联插入一个小的瓶颈 MLP。参数少，但它是**串联**的，推理时每层多了一次计算，对小 batch、低延迟的场景影响明显，而且无法消掉。
 - **Prefix / Prompt tuning**：在输入前面拼一段可学习的 token。参数更少，但占用了序列长度，训练不稳定，效果随可训练参数数量的变化也不单调。
 
 LoRA 的出发点是：能不能**并联**地加一个可训练分支，训完以后**合并回原权重**，推理时完全没有额外开销？
@@ -216,15 +216,16 @@ $$
 
 - **参数量与压缩比**：一个 $$d \times k$$ 的层，全量微调要训练 $$dk$$ 个参数，LoRA 只训练 $$r(d + k)$$ 个，可训练参数占比（压缩比）为
 
-<span id="eq-2"></span>
+  <span id="eq-2"></span>
 
-$$
-\rho = \frac{r(d + k)}{d k} = r\left(\frac{1}{d} + \frac{1}{k}\right) \tag{2}
-$$
+  $$
+  \rho = \frac{r(d + k)}{d k} = r\left(\frac{1}{d} + \frac{1}{k}\right) \tag{2}
+  $$
 
-例如 $$d = k = 768$$、$$r = 4$$ 时，$$\rho = 4 \times (2/768) \approx 1.04\%$$（6,144 对 589,824）；模型越宽（$$d, k$$ 越大），同样秩 $$r$$ 下的压缩比越极端。
+  例如 $$d = k = 768$$、$$r = 4$$ 时，$$\rho = 4 \times (2/768) \approx 1.04\%$$（6,144 对 589,824）；模型越宽（$$d, k$$ 越大），同样秩 $$r$$ 下的压缩比越极端。
+
 - **计算方式**：前向时先算 $$Ax$$（降到 $$r$$ 维）再乘 $$B$$，从不显式构造 $$d \times k$$ 的 $$BA$$，额外计算量也只有 $$r(d + k)$$ 量级。
-- **梯度**：$$W_0$$ 不需要梯度，也不需要优化器状态；反向传播**（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)）**仍然要**穿过** $$W_0$$（把梯度传给前面的层和 $$A$$），这部分激活不能省。
+- **梯度**：$$W_0$$ 不需要梯度，也不需要优化器状态；反向传播（见[神经网络基础第 2.3 节](/deep-learning/nn-basics/#23-反向传播与-autograd)）仍然要**穿过** $$W_0$$（把梯度传给前面的层和 $$A$$），这部分激活不能省。
 
 #### 数值示例：省了多少
 
@@ -251,12 +252,9 @@ $$
 \end{aligned} \tag{3}
 $$
 
-$$A = 0$$ 时 $$B$$ 的梯度为 0，$$B = 0$$ 时 $$A$$ 的梯度为 0，两个都是 0 就永远学不动。只让 $$B = 0$$：第一步 $$B$$ 有梯度、$$A$$ 没有；$$B$$ 一旦离开 0，$$A$$ 也开始更新。
+$$A = 0$$ 时 $$B$$ 的梯度为 0，$$B = 0$$ 时 $$A$$ 的梯度为 0。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：为什么 A 随机、B = 0 能打破对称，而 A = B = 0 会永久死锁</summary>
-
-把[式 (1)](#eq-1)拆成两步中间变量：$$u = A x \in \mathbb{R}^r$$，$$h = W_0 x + \frac{\alpha}{r} B u$$。记上游传到输出 $$h$$ 的梯度为 $$g = \frac{\partial \mathcal{L}}{\partial h} \in \mathbb{R}^d$$（微调起点时原模型在新任务上有误差，一般 $$g \neq 0$$）。
+**为什么 A 随机、B = 0 能打破对称，而 A = B = 0 会永远卡住。** 把[式 (1)](#eq-1)拆成两步中间变量：$$u = A x \in \mathbb{R}^r$$，$$h = W_0 x + \frac{\alpha}{r} B u$$。记上游传到输出 $$h$$ 的梯度为 $$g = \frac{\partial \mathcal{L}}{\partial h} \in \mathbb{R}^d$$（微调起点时原模型在新任务上有误差，一般 $$g \neq 0$$）。
 
 **1. 为什么不能 $$A^{(0)} = 0$$ 且 $$B^{(0)} = 0$$？** 直接代入[式 (3)](#eq-3)：
 
@@ -293,16 +291,11 @@ $$
 
 从此 $$A$$ 和 $$B$$ 进入联合更新阶段。这与 [ControlNet 篇第 4.4 节](/deep-learning/controlnet/#44-全零的权重为什么还能学)里“输出端零卷积先拿梯度、第 2 步再把梯度传回拷贝”的两步启动机制完全同构。
 
-</details>
-
 ### 4.3 α/r 缩放
 
 $$\Delta W x$$ 前面乘了一个常数 $$\alpha / r$$。原因：$$A$$ 的初始化尺度固定时，$$r$$ 越大，$$BAx$$ 的初始更新幅度越大，换一个 $$r$$ 就要重新调学习率。除以 $$r$$ 抵消了这一点；$$\alpha$$ 设成第一个试的 $$r$$ 值以后就不再调（论文的说法：调 $$\alpha$$ 和调学习率差不多）。实践中常见 $$\alpha = r$$（缩放为 1）或 $$\alpha = 2r$$。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：为什么采用 α/r 缩放能在换秩时稳住尺度，以及 rsLoRA 为何改成 α/√r</summary>
-
-把[式 (1)](#eq-1)的缩放系数一般化为 $$\gamma_r$$，即 $$\Delta h = \gamma_r B A x$$，观察增大秩 $$r$$ 时更新幅度如何随 $$r$$ 变化。
+**为什么 α/r 缩放能在换秩时稳住尺度，以及 rsLoRA 为什么改成 α/√r。** 把[式 (1)](#eq-1)的缩放系数一般化为 $$\gamma_r$$，即 $$\Delta h = \gamma_r B A x$$，观察增大秩 $$r$$ 时更新幅度如何随 $$r$$ 变化。
 
 **1. 为什么原论文取 $$\gamma_r = \alpha / r$$？** 将矩阵乘法按秩维展开，输出第 $$i$$ 个分量为
 
@@ -333,8 +326,6 @@ $$
 - **rsLoRA**（Rank-Stabilized LoRA，Kalajdzievski 2023）令 $$\gamma_r = \alpha / \sqrt{r}$$，恰好使 $$\gamma_r^2 r = \alpha^2 = \Theta(1)$$，无论 $$r$$ 多大，前向方差与反向梯度范数都保持与 $$r$$ 无关的稳定常数，从而释放大秩 LoRA 的表达能力。
 
 实践中：小秩（$$r \le 16$$）直接沿用 $$\alpha / r$$ 即可；若需要大秩（$$r \ge 64$$）逼近全量微调，开启 `use_rslora=True`（即 $$\alpha / \sqrt{r}$$）往往收敛更稳。
-
-</details>
 
 > 注意不同工具对 $$\alpha$$ 的默认值不同：有的默认 $$\alpha = r$$，有的默认 $$\alpha = 1$$。同样标着 “rank 32” 的两个 LoRA，有效强度可能差 32 倍。
 

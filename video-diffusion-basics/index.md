@@ -3,6 +3,7 @@ layout: note
 title: "视频生成基础：从图像扩散到视频扩散"
 description: "How image diffusion extends to video: the video tensor and temporal redundancy, optical flow and warping error, inflated and (2+1)D convolutions, factorized versus full 3D attention with identity initialization, the path from VDM to latent video DiTs, temporal compression and conditioning, and evaluation with FVD and temporal-consistency metrics."
 date: 2026-12-08 13:30:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Diffusion, Transformer, Evaluation, "Video & Avatar"]
 keywords: >-
   video diffusion, video generation basics, image to video diffusion, video tensor B C T H W, frame rate, temporal redundancy, optical flow, brightness constancy, optical flow constraint equation, aperture problem, Lucas-Kanade, RAFT, warping, warping error, temporal consistency, flicker, inflated 3D convolution, I3D inflation, (2+1)D convolution, pseudo-3D convolution, identity initialization, zero initialization, temporal attention, factorized space-time attention, full 3D attention, attention complexity, VDM, Make-A-Video, Imagen Video, cascaded diffusion, temporal super-resolution, AnimateDiff, motion module, Video LDM, Stable Video Diffusion, data curation, Sora, HunyuanVideo, Wan, causal 3D VAE, temporal compression, text-to-video, image-to-video, noise augmentation, camera control, FVD, Frechet video distance, content bias, CLIP temporal consistency, VBench, correlated noise, PyTorch.
@@ -418,10 +419,7 @@ Video LDM（LDM 即 latent diffusion model，见 [LDM 篇](/deep-learning/latent
 
 为什么要这样做？因为这样一来，**训练第 0 步的视频模型，就是逐帧运行的预训练图像模型**。它一开始就能画出高质量的单帧（只是不会动、会闪），视频数据只需要教它“帧与帧怎样衔接”。如果随机初始化，时间层一开始就会把各帧的特征随机地搅在一起，相当于在每一层都注入噪声，预训练学到的画面知识被破坏，需要大量视频数据才能恢复；而视频数据恰恰是稀缺的（第 1.3 节）。
 
-<details class="callout" markdown="1">
-<summary>推导：输出投影全为零，梯度会不会也是零、导致学不动？</summary>
-
-设时间注意力块写成 $$y = x + W_o\, o(x)$$，其中 $$o(x)$$ 是注意力的输出（拼接多头后的向量），$$W_o$$ 是输出投影，初始化为 0。对损失 $$L$$ 求梯度：
+**输出投影全为零，梯度会不会也是零、导致学不动？** 设时间注意力块写成 $$y = x + W_o\, o(x)$$，其中 $$o(x)$$ 是注意力的输出（拼接多头后的向量），$$W_o$$ 是输出投影，初始化为 0。对损失 $$L$$ 求梯度：
 
 <span id="eq-9"></span>
 
@@ -434,8 +432,6 @@ $$
 $$
 
 第一行：$$o(x)$$ 由随机初始化的 $$W_q, W_k, W_v$$ 算出，一般不为 0，所以 $$W_o$$ 的梯度不为 0，第一步更新后 $$W_o$$ 就离开了 0。第二行：在 $$W_o = 0$$ 的那一步，$$W_q, W_k, W_v$$ 收不到梯度；从第二步起 $$W_o \ne 0$$，它们也开始学习。第三行：梯度经残差连接原样传到前面的层，预训练部分的梯度和没有插入这个块时完全一样。所以零初始化只是让新支路“晚一步”开始学，不会卡死。更完整的讨论见 [ControlNet 篇第 4.4 节](/deep-learning/controlnet/#44-全零的权重为什么还能学)和 [LoRA 篇第 4.2 节](/deep-learning/lora/#42-初始化为什么-b--0)。
-
-</details>
 
 ### 4.4 时空分解注意力与全 3D 注意力
 
@@ -1053,12 +1049,9 @@ $$
 <figcaption>图 5：合成运动方块上的闪烁实验（由 <code>code/avatar/video_basics.py</code> 绘制）。上：三种噪声的时空切片（取穿过方块的一行像素，横轴是 x，纵轴是帧号），方块的运动是一条斜带；独立噪声是满屏的雪花，屏幕空间相关的噪声形成竖直的条纹（噪声停在屏幕上不动，方块从它下面滑过），沿光流相关的噪声形成和斜带平行的条纹（噪声跟着方块走）。左下：warp 误差随相关系数 ρ 的变化，虚线是理论值。右下：不做 warp 的相邻帧均方差和 warp 误差的对比，ρ 取 0.9。</figcaption>
 </figure>
 
-左下图里，沿光流相关的噪声的 warp 误差精确地落在 $$2\sigma^2(1-\rho)$$ 这条线上，$$\rho = 1$$ 时降到 0；屏幕空间相关的噪声在 $$\rho = 1$$ 时也只降到约 0.0029，降不到 0。原因在下面的推导里：方块在动，而噪声停在原地，对方块上的像素来说，相邻帧的噪声来自两个不同的位置，互不相关。
+左下图里，沿光流相关的噪声的 warp 误差精确地落在 $$2\sigma^2(1-\rho)$$ 这条线上，$$\rho = 1$$ 时降到 0；屏幕空间相关的噪声在 $$\rho = 1$$ 时也只降到约 0.0029，降不到 0。原因是方块在动，而噪声停在原地，对方块上的像素来说，相邻帧的噪声来自两个不同的位置，互不相关。
 
-<details class="callout" markdown="1">
-<summary>推导：两种相关噪声的 warp 误差分别是多少？</summary>
-
-干净视频的 warp 误差是 0（第 3.6 节的例子 (3)），所以 warp 误差全部来自噪声：在有效像素 $$p$$ 上，误差是 $$n_t(p) - n_{t+1}(p + \mathbf f(p))$$ 的平方。两份噪声的方差都是 $$\sigma^2$$，设它们的协方差为 $$c$$：
+**两种相关噪声的 warp 误差分别是多少？** 干净视频的 warp 误差是 0（第 3.6 节的例子 (3)），所以 warp 误差全部来自噪声：在有效像素 $$p$$ 上，误差是 $$n_t(p) - n_{t+1}(p + \mathbf f(p))$$ 的平方。两份噪声的方差都是 $$\sigma^2$$，设它们的协方差为 $$c$$：
 
 <span id="eq-15"></span>
 
@@ -1079,8 +1072,6 @@ E_{\text{screen}} = (1 - a)\cdot 2\sigma^2(1 - \rho) + a \cdot 2\sigma^2 .
 $$
 
 本实验里 $$a = 0.141$$，$$2\sigma^2 = 0.02$$。$$\rho = 1$$ 时理论值 $$0.141 \times 0.02 = 0.00282$$，实测 0.00289；$$\rho = 0.9$$ 时理论值 $$0.859 \times 0.002 + 0.00282 = 0.00454$$，实测 0.00450。
-
-</details>
 
 右下图说明了第 3.5 节的一个结论：**相邻帧差会把运动误当成闪烁**。干净视频没有任何闪烁，但因为方块在动，相邻帧均方差已经有 0.0038；$$\rho = 0.9$$ 时，沿光流相关的噪声相邻帧差（0.0082）反而比屏幕空间相关的（0.0058）更大，因为噪声跟着方块走，在原位置上看它是变化的；可它的 warp 误差（0.0020）明显更小（屏幕空间相关是 0.0045）。只有先按光流扣掉运动，度量才反映真正的闪烁。独立噪声的 warp 误差是 0.0199，和理论值 $$2\sigma^2 = 0.02$$ 一致，约是 $$\rho = 0.9$$ 沿光流相关时的 10 倍。
 

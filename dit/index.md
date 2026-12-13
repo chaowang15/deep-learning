@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 02:10:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Diffusion, DiT, ViT, Transformer]
 keywords: >-
   DiT, Diffusion Transformer, Scalable Diffusion Models with Transformers, ViT, patchify, unpatchify, 2D sin-cos position embedding, adaLN, adaLN-Zero, in-context conditioning, cross-attention, Gflops, scaling, latent diffusion, learned sigma, SiT, PixArt-alpha, MM-DiT, SD3, FLUX, Sora, PyTorch.
@@ -482,12 +482,9 @@ $$
 
 - **深层网络更容易训练。** 残差网络在初始时如果每个分支都输出 0，信号和梯度都能无损地穿过所有层，训练初期不会因为几十层随机变换的叠加而不稳定。这和 ResNet 训练中把每个残差块最后一个 BN 的缩放初始化为 0（zero-γ，见[神经网络基础第 3.1.2 节](/deep-learning/nn-basics/#312-零初始化让新模块从什么都不做开始)）、以及 [ControlNet 第 4.3 节](/deep-learning/controlnet/#43-为什么要零初始化)的零卷积是同一个思路。
 - **门控本身也受条件控制。** $$\alpha(c)$$ 随时间和类别变化，网络可以学到“在某些时间步，某一层的注意力分支更重要”。
-- **零初始化不会让训练卡住。** 门控线性层的权重为 0 时，它对自身权重的梯度是 $$\partial \mathcal{L} / \partial \alpha \cdot \mathrm{SiLU}(c)^\top$$，只要传到 $$\alpha$$ 的梯度不为 0，它就不为 0。第一步时最后的输出层也是 0，梯度还传不进各个 block；第一步只更新输出层，从第二步起门控就开始离开 0，各分支逐渐起作用（[第 5.9 节](#59-代码检查)的第 5 项验证了这一点）。[第 8.3 节](#83-门控学到了什么)测量了训练后门控的大小。
+- **零初始化不会让训练卡住。** 第一步只更新输出层，从第二步起门控就开始离开 0，各分支逐渐起作用（[第 5.9 节](#59-代码检查)的第 5 项验证了这一点）。[第 8.3 节](#83-门控学到了什么)测量了训练后门控的大小。
 
-<details class="callout" markdown="1">
-<summary>推导与直觉：为什么 adaLN-Zero 的零初始化能稳定深层 Transformer 训练，且不会卡在零梯度？</summary>
-
-把第 $$\ell$$ 个子层（注意力或 MLP）的残差更新简记为 $$h^{(\ell)} = h^{(\ell-1)} + \alpha_\ell(c) \odot F_\ell\big(h^{(\ell-1)}, c\big)$$，其中 $$\alpha_\ell(c) = W_{\alpha,\ell}\,\mathrm{SiLU}(c) + b_{\alpha,\ell}$$。将所有 $$W_{\alpha,\ell}, b_{\alpha,\ell}$$ 初始化为 0 后，前向与反向同时具备两个理想性质：
+**为什么 adaLN-Zero 的零初始化能稳定深层 Transformer 训练，又不会卡在零梯度。** 把第 $$\ell$$ 个子层（注意力或 MLP）的残差更新简记为 $$h^{(\ell)} = h^{(\ell-1)} + \alpha_\ell(c) \odot F_\ell\big(h^{(\ell-1)}, c\big)$$，其中 $$\alpha_\ell(c) = W_{\alpha,\ell}\,\mathrm{SiLU}(c) + b_{\alpha,\ell}$$。将所有 $$W_{\alpha,\ell}, b_{\alpha,\ell}$$ 初始化为 0 后，前向与反向同时具备两个理想性质：
 
 1. **前向方差不漂移、反向 Jacobian 严格为单位阵**：在训练第 0 步，由[式 (5)](#eq-5) 知每个 block 都是恒等映射，因此无论堆叠多少层（如 DiT-XL 的 $$L = 28$$ 层），前向特征方差既不会逐层放大也不会衰减；同时，任意第 $$\ell$$ 层到顶层 $$h^{(L)}$$ 的反向链式求导为
    $$
@@ -499,8 +496,6 @@ $$
    \frac{\partial \mathcal{L}}{\partial W_{\alpha,\ell}} = \Big(g_\ell \odot F_\ell\big(h^{(\ell-1)}, c\big)\Big)\,\mathrm{SiLU}(c)^\top
    $$
    该梯度只依赖于非零分支输出 $$F_\ell$$（注意力和 MLP 本身采用 Xavier 初始化，输出非零）、条件特征 $$\mathrm{SiLU}(c)$$ 与上游梯度 $$g_\ell$$，**不依赖 $$W_{\alpha,\ell}$$ 自身的值**。唯一短暂为零的时刻是第 1 步：`final_layer.linear` 的权重也为 0，导致 $$g_L = 0$$，该步只更新 `final_layer.linear`；从第 2 步起 $$g_L \neq 0$$，且因 Jacobian 为 $$I$$，所有层的 $$g_\ell = g_L \neq 0$$，各层门控立刻获得非零梯度并从恒等映射平滑“打开”。
-
-</details>
 
 ### 5.5 代码：DiT block
 
@@ -742,10 +737,7 @@ print(fc.get_total_flops() / 2 / 1e9)                            # 118.6（G 乘
 
 如果改用 $$p = 4$$，token 数变成 64，计算量降到约 1/4（29.1 GFLOPs），参数量几乎不变：patch 大小只影响输入、输出两个线性层。
 
-<details class="callout" markdown="1">
-<summary>推导：DiT 的 Gflops 如何随 patch 大小 $$p$$ 与序列长度 $$N$$ 缩放（线性项 vs 二次项）</summary>
-
-记每张 latent 的空间边长为 $$I$$，patch 边长为 $$p$$，则序列长度为 $$N = (I/p)^2 \propto p^{-2}$$——**$$p$$ 每减半，$$N$$ 严格变为 4 倍**。下面逐项统计单个 DiT block（宽度 $$D$$、MLP 扩张比 4）一次前向的乘加次数（MACs，与论文的 Gflops 及 `FlopCounterMode / 2` 口径一致）：
+**DiT 的 Gflops 怎样随 patch 大小 $$p$$ 和序列长度 $$N$$ 缩放（线性项与二次项）。** 记每张 latent 的空间边长为 $$I$$，patch 边长为 $$p$$，则序列长度为 $$N = (I/p)^2 \propto p^{-2}$$——**$$p$$ 每减半，$$N$$ 严格变为 4 倍**。下面逐项统计单个 DiT block（宽度 $$D$$、MLP 扩张比 4）一次前向的乘加次数（MACs，与论文的 Gflops 及 `FlopCounterMode / 2` 口径一致）：
 
 $$
 \begin{aligned}
@@ -764,11 +756,10 @@ $$
 - **$$p = 4 \Rightarrow N = 64$$**：每层 $$12 N D^2 \approx 1.019\,\text{G}$$，$$2 N^2 D \approx 0.0094\,\text{G}$$，28 层合计约 $$29.0\,\text{G}$$（实测 29.04 GFLOPs）；
 - **$$p = 2 \Rightarrow N = 256$$**：每层 $$12 N D^2 \approx 4.077\,\text{G}$$，$$2 N^2 D \approx 0.151\,\text{G}$$，28 层合计约 $$118.6\,\text{G}$$（实测 118.62 GFLOPs）。
 
-这揭示了两个直觉上容易忽略的事实：
+由此可以看到两个容易忽略的事实：
+
 1. **中短序列（$$N \ll 6D$$）下总 Gflops 近似按 $$N \propto p^{-2}$$ 线性缩放**：在 DiT-XL/2 中 $$N = 256$$ 仍远小于 $$6D = 6912$$，因此投影与 MLP 的 $$12 N D^2$$ 占绝对主导，$$p$$ 每减半总计算量正好翻约 4 倍（$$7.39 \to 29.04 \to 118.62$$）。
 2. **长序列（$$N \gtrsim 6D$$）下二次注意力项接管，按 $$N^2 \propto p^{-4}$$ 爆炸**：一旦把分辨率放大到高像素图像，或扩展到视频的时空 patch（$$N$$ 动辄数万），$$2 N^2 D$$ 会迅速超过线性项成为瓶颈——这也正是 DiT 必须在 latent 空间工作，以及后续高分辨率图像/视频 DiT 必须引入 FlashAttention、序列并行与稀疏注意力的根本原因。
-
-</details>
 
 ### 6.2 缩放规律
 

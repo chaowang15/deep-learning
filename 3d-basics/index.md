@@ -1,6 +1,6 @@
 ---
 date: 2026-11-30 01:27:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [3D, Math]
 keywords: >-
   3D geometry, coordinate frame, right-handed, rigid transform, SE(3), SO(3), homogeneous coordinates, rotation matrix, orthogonal matrix, Euler angles, yaw pitch roll, intrinsic, extrinsic, gimbal lock, axis-angle, rotation vector, Rodrigues formula, exponential map, logarithm map, Lie algebra so(3), skew-symmetric matrix, quaternion, Hamilton product, unit quaternion, double cover, slerp, 6D rotation representation, Gram-Schmidt, SVD orthogonalization, continuity of rotation representations, pinhole camera, intrinsics, extrinsics, focal length, field of view, principal point, projection, camera-to-world, world-to-camera, OpenCV, OpenGL, Blender, COLMAP, camera rays, NeRF, 3D Gaussian Splatting, PyTorch.
@@ -180,40 +180,35 @@ $$
 
 **点和方向的区别。** 齐次坐标的第四个分量为 1 表示**点**，为 0 表示**方向**（向量）。方向 $$(d, 0)^\top$$ 乘以 $$T$$ 得到 $$(Rd, 0)^\top$$：方向只受旋转影响，不受平移影响。这符合直觉：把一支箭平移一下，它指的方向不变。[第 6.4 节](#64-从像素到射线)生成射线时，射线的起点要做完整的变换，射线的方向只做旋转，正是这个原因。
 
-<details class="callout" markdown="1">
-<summary>推导与直觉：为什么齐次坐标能把“旋转 + 平移”和“透视除法”统一写成矩阵乘法？</summary>
-
-在三维欧氏空间 $$\mathbb{R}^3$$ 里，**平移 $$x \mapsto x + t$$ 不是线性变换**（它不把原点映射到原点），因此不存在 $$3\times 3$$ 矩阵 $$A$$ 使得 $$Ax = x + t$$。齐次坐标做了两件事：
+**为什么齐次坐标能把“旋转 + 平移”和透视除法都写成矩阵乘法。** 在三维欧氏空间 $$\mathbb{R}^3$$ 里，**平移 $$x \mapsto x + t$$ 不是线性变换**（它不把原点映射到原点），因此不存在 $$3\times 3$$ 矩阵 $$A$$ 使得 $$Ax = x + t$$。齐次坐标做了两件事：
 
 1. **升维把平移变成错切（shear）**：把 $$\mathbb{R}^3$$ 嵌进 $$\mathbb{R}^4$$ 中最后一个分量为 1 的超平面 $$\tilde x = (x, 1)^\top$$。在四维空间里，把前三维加上 $$t$$ 乘以第四维是一种**线性**错切，于是旋转加平移就能合成单个 $$4\times 4$$ 矩阵乘法，两次刚体变换的复合也自动变成矩阵连乘：
 
-$$
-\begin{aligned}
-T_2 T_1 \begin{pmatrix} x \\ 1 \end{pmatrix}
-&= \begin{pmatrix} R_2 & t_2 \\ 0^\top & 1 \end{pmatrix}
-   \begin{pmatrix} R_1 & t_1 \\ 0^\top & 1 \end{pmatrix}
-   \begin{pmatrix} x \\ 1 \end{pmatrix} \\
-&= \begin{pmatrix} R_2 R_1 & R_2 t_1 + t_2 \\ 0^\top & 1 \end{pmatrix}
-   \begin{pmatrix} x \\ 1 \end{pmatrix}
- = \begin{pmatrix} R_2(R_1 x + t_1) + t_2 \\ 1 \end{pmatrix}
-\end{aligned}
-$$
+   $$
+   \begin{aligned}
+   T_2 T_1 \begin{pmatrix} x \\ 1 \end{pmatrix}
+   &= \begin{pmatrix} R_2 & t_2 \\ 0^\top & 1 \end{pmatrix}
+      \begin{pmatrix} R_1 & t_1 \\ 0^\top & 1 \end{pmatrix}
+      \begin{pmatrix} x \\ 1 \end{pmatrix} \\
+   &= \begin{pmatrix} R_2 R_1 & R_2 t_1 + t_2 \\ 0^\top & 1 \end{pmatrix}
+      \begin{pmatrix} x \\ 1 \end{pmatrix}
+    = \begin{pmatrix} R_2(R_1 x + t_1) + t_2 \\ 1 \end{pmatrix}
+   \end{aligned}
+   $$
 
 2. **用等价类推迟透视除法**：在射影空间里，齐次向量相差一个非零常数标量 $$\lambda$$ 表示同一个点，即 $$(\lambda x, \lambda y, \lambda z, \lambda)^\top \sim (x, y, z, 1)^\top$$，还原回欧氏坐标时只需除以最后一个分量。因此[第 6.3 节](#63-完整的投影)的针孔相机投影也可以先一路做线性矩阵乘法：
 
-$$
-\begin{aligned}
-\begin{pmatrix} \tilde u \\ \tilde v \\ \tilde w \end{pmatrix}
-&= K\,[\,R_{\text{w2c}} \mid t_{\text{w2c}}\,] \begin{pmatrix} x_w \\ 1 \end{pmatrix}
- = \begin{pmatrix} f_x x_c + c_x z_c \\ f_y y_c + c_y z_c \\ z_c \end{pmatrix}, \\
-(u, v) &= \Big(\frac{\tilde u}{\tilde w},\ \frac{\tilde v}{\tilde w}\Big)
-        = \Big(f_x\frac{x_c}{z_c} + c_x,\ f_y\frac{y_c}{z_c} + c_y\Big)
-\end{aligned}
-$$
+   $$
+   \begin{aligned}
+   \begin{pmatrix} \tilde u \\ \tilde v \\ \tilde w \end{pmatrix}
+   &= K\,[\,R_{\text{w2c}} \mid t_{\text{w2c}}\,] \begin{pmatrix} x_w \\ 1 \end{pmatrix}
+    = \begin{pmatrix} f_x x_c + c_x z_c \\ f_y y_c + c_y z_c \\ z_c \end{pmatrix}, \\
+   (u, v) &= \Big(\frac{\tilde u}{\tilde w},\ \frac{\tilde v}{\tilde w}\Big)
+           = \Big(f_x\frac{x_c}{z_c} + c_x,\ f_y\frac{y_c}{z_c} + c_y\Big)
+   \end{aligned}
+   $$
 
 所有旋转、平移、缩放、内参都留在同一个线性矩阵乘法链里，唯一非线性的“除以深度 $$z_c$$”被统一推迟到最后一步的去齐次化（perspective divide）。
-
-</details>
 
 ```python
 def make_transform(R, t):
@@ -241,10 +236,7 @@ def apply_transform(T, x):
 
 $$T_{\text{c2w}}$$ 有一个很直观的解释。把相机原点 $$(0,0,0)$$ 和三根坐标轴代入，可以看出：$$T_{\text{c2w}}$$ 的平移 $$t$$ 就是**相机中心在世界坐标系里的位置**；旋转 $$R$$ 的三列就是**相机的三根坐标轴在世界坐标系里的方向**（[第 3.2 节](#32-旋转矩阵)“看列”）。所以 NeRF 等数据集通常直接给出 $$T_{\text{c2w}}$$，称为相机位姿（pose）。COLMAP 输出的则是 $$T_{\text{w2c}}$$，读数据时必须先弄清楚是哪一个。
 
-<details class="callout" markdown="1">
-<summary>推导：外参 w2c 与相机位姿 c2w 的互逆关系（为什么相机中心是 −Rᵀt？）</summary>
-
-三维视觉里最容易写反的地方，就是把世界到相机（w2c）的外参 $$x_c = R\,x_w + t$$（即 $$R = R_{\text{w2c}},\ t = t_{\text{w2c}}$$）和相机到世界（c2w）的位姿混为一谈。把外参方程反解出 $$x_w$$：
+**外参 $$T_{\text{w2c}}$$ 和相机位姿 $$T_{\text{c2w}}$$ 的互逆关系。** 三维视觉里最容易写反的地方，就是把世界到相机（w2c）的外参 $$x_c = R\,x_w + t$$（即 $$R = R_{\text{w2c}},\ t = t_{\text{w2c}}$$）和相机到世界（c2w）的位姿混为一谈。把外参方程反解出 $$x_w$$：
 
 $$
 \begin{aligned}
@@ -277,8 +269,6 @@ $$
 
 **为什么相机中心是 $$C = -R^\top t$$？** 相机光心在相机坐标系里的坐标是 $$x_c = 0$$。把它代入 $$x_w = R^\top x_c - R^\top t$$，立得光心的世界坐标 $$C = -R^\top t$$——它正是 $$T_{\text{c2w}}$$ 的平移列 $$t_{\text{c2w}}$$。反过来，若已知相机在世界中的朝向 $$R_{\text{c2w}}$$ 和位置 $$C$$，则外参为 $$R_{\text{w2c}} = R_{\text{c2w}}^\top$$、$$t_{\text{w2c}} = -R_{\text{w2c}}\,C$$（注意：$$t_{\text{w2c}}$$ 不是 $$-C$$，而是**世界原点在相机坐标系里的坐标**）。
 
-</details>
-
 > **易错点**
 >
 > 1. **行向量和列向量。** 本文用列向量，$$x' = Rx$$；有的代码（以及 [`apply_transform`](#33-刚体变换和齐次坐标) 里的批量写法）把点存成行，写成 $$x'^\top = x^\top R^\top$$。两者等价，但矩阵要转置，复合顺序也要反过来。
@@ -294,9 +284,11 @@ $$
 **定义。** 欧拉角把一个旋转拆成依次绕三根坐标轴的旋转。绕单个坐标轴的旋转矩阵很简单，例如绕 z 轴转 $$\psi$$ 角：
 
 $$
-R_z(\psi) = \begin{pmatrix}\cos\psi & -\sin\psi & 0\\ \sin\psi & \cos\psi & 0\\ 0 & 0 & 1\end{pmatrix},\quad
-R_y(\vartheta) = \begin{pmatrix}\cos\vartheta & 0 & \sin\vartheta\\ 0 & 1 & 0\\ -\sin\vartheta & 0 & \cos\vartheta\end{pmatrix},\quad
+\begin{gathered}
+R_z(\psi) = \begin{pmatrix}\cos\psi & -\sin\psi & 0\\ \sin\psi & \cos\psi & 0\\ 0 & 0 & 1\end{pmatrix},\qquad
+R_y(\vartheta) = \begin{pmatrix}\cos\vartheta & 0 & \sin\vartheta\\ 0 & 1 & 0\\ -\sin\vartheta & 0 & \cos\vartheta\end{pmatrix},\\[4pt]
 R_x(\phi) = \begin{pmatrix}1 & 0 & 0\\ 0 & \cos\phi & -\sin\phi\\ 0 & \sin\phi & \cos\phi\end{pmatrix}
+\end{gathered}
 $$
 
 航空和机器人里最常用的是 **yaw-pitch-roll**（偏航、俯仰、横滚）：
@@ -404,10 +396,7 @@ R = \exp\big([r]_\times\big),\qquad r = \theta n
 \tag{8}
 $$
 
-<details class="callout" markdown="1">
-<summary>推导：为什么 Rodrigues 公式恰好是矩阵指数 exp(θN)？</summary>
-
-对任意向量 $$v$$，利用单位轴 $$n$$ 的性质 $$n\cdot n = 1$$ 与 $$n \times n = 0$$，先算 $$N^2$$ 和 $$N^3$$：
+**为什么 Rodrigues 公式恰好是矩阵指数 $$\exp(\theta N)$$。** 对任意向量 $$v$$，利用单位轴 $$n$$ 的性质 $$n\cdot n = 1$$ 与 $$n \times n = 0$$，先算 $$N^2$$ 和 $$N^3$$：
 
 $$
 \begin{aligned}
@@ -429,8 +418,6 @@ $$
 $$
 
 这正是 Rodrigues 公式 [式 (7)](#eq-7)。几何上，$$\exp(\theta N)$$ 把绕 $$n$$ 轴做无穷小旋转 $$\frac{\theta}{m} N$$ 连续复合 $$m \to \infty$$ 次的结果直接闭式求和了。
-
-</details>
 
 这个关系把旋转向量（一个普通的三维向量，可以随便加减）和旋转矩阵（必须满足 [式 (1)](#eq-1) 的约束）联系起来。从矩阵回到旋转向量叫**对数映射** $$r = \log(R)$$。在优化里这非常有用：想微调一个旋转 $$R$$ 时，不直接改 $$R$$ 的 9 个数（改完就不再是旋转矩阵），而是优化一个小的旋转向量 $$\delta$$，令 $$R \leftarrow \exp([\delta]_\times)\,R$$，结果永远是合法的旋转。很多需要同时优化相机位姿的 NeRF 变体就是这样做的。这一套背后是李群和李代数的理论，Solà 等人的入门文章 [[6]](#ref-6) 讲得很清楚。$$\delta$$ 很小时 $$\exp([\delta]_\times) \approx I + [\delta]_\times$$，这是“小旋转近似”。
 

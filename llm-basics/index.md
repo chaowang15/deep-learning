@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 20:31:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Transformer, GPT, Sampling, LLM]
 keywords: >-
   large language model, language modeling, next-token prediction, chain rule, cross-entropy, perplexity, bits per character, tokenization, BPE, byte-level BPE, UTF-8, GPT-2 regex, cl100k_base, special tokens, SentencePiece, SolidGoldMagikarp, minbpe, decoder-only Transformer, causal mask, pre-LN, weight tying, parameter count, FLOPs, 6ND, greedy decoding, beam search, temperature, top-k, top-p, nucleus sampling, scaling laws, Chinchilla, in-context learning, SFT, RLHF, reward model, PPO, DPO, n-gram.
@@ -179,10 +179,7 @@ $$
 - **困惑度**（perplexity，PPL）：等效的“每步候选个数”。
 - **每字符比特数**（bits per character，bpc）：把损失换算成比特，再除以字符数而不是 token 数。不同分词器的 token 长度不同，每 token 的损失不能直接比较，换算到每字符之后才可以比（[第 9 节](#9-实验tiny-shakespeare-上的分词和-n-gram-语言模型)）。
 
-<details class="callout" markdown="1">
-<summary markdown="span">深入一问：为什么 $$\mathrm{PPL} = \exp(\mathcal{L}_{\text{CE}})$$ 可以理解为“每步平均有效分支数”，以及为什么不能跨词表直接比较 PPL？</summary>
-
-把 [式 (2)](#eq-2) 代入 [式 (3)](#eq-3)，将指数与求和展开为连乘：
+**为什么 $$\mathrm{PPL} = \exp(\mathcal{L}_{\text{CE}})$$ 是“每步平均有效分支数”，以及为什么不能跨词表直接比较 PPL。** 把 [式 (2)](#eq-2) 代入 [式 (3)](#eq-3)，将指数与求和展开为连乘：
 
 $$
 \begin{aligned}
@@ -203,8 +200,6 @@ $$
 
   于是 $$\mathrm{PPL}_A = p(\text{text})^{-1/T_A}$$、$$\mathrm{PPL}_B = p(\text{text})^{-1/T_B}$$。词表更小、切分更细的模型（$$T_A > T_B$$）把同一份总负对数似然分摊到更多步上，每步 $$\mathcal{L}_A$$ 更小，$$\mathrm{PPL}_A$$ 就会**系统性偏低**。例如字符级模型每步只在几十个字符里猜，PPL 往往是个位数，但这绝不意味着它比词表 50257、PPL 为 20 的 GPT-2 更强。
 - **正确的跨分词器比法**：把分母换成与分词无关的物理单位，即每字符比特数 $$\mathrm{bpc}$$（[式 (3)](#eq-3)）或每字节比特数 $$\mathrm{bpb} = \frac{\mathcal{L}\cdot T}{\ln 2 \cdot (\text{UTF-8 字节数})}$$，它们衡量的都是压缩同一段原始文本所需的平均比特数。
-
-</details>
 
 #### 手算一遍
 
@@ -711,10 +706,9 @@ $$
 N_{\text{opt}} \propto C^{0.5},\qquad D_{\text{opt}} \propto C^{0.5},\qquad D_{\text{opt}} \approx 20\,N_{\text{opt}}
 $$
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：从 Chinchilla 损失公式 $$L(N, D) = E + A/N^\alpha + B/D^\beta$$ 推出最优配比 $$N_{\text{opt}} \propto C^a,\ D_{\text{opt}} \propto C^b$$</summary>
+即参数量和数据量应该**同比例**增长，**每个参数约 20 个训练 token**。Kaplan 的结论偏向大模型，一个主要原因是他们对所有模型用了同样长度的学习率调度，小模型在数据较多时没有被训练到最好。按 Chinchilla 配比训练的 Chinchilla 模型（700 亿参数、1.4 万亿 token）用和 Gopher 相同的算力，效果全面超过后者。
 
-Chinchilla [[4]](#ref-4) 用如下参数化形式同时建模参数量 $$N$$ 和数据量 $$D$$ 对最终损失的贡献：
+**从损失公式 $$L(N, D) = E + A/N^\alpha + B/D^\beta$$ 推出 $$N_{\text{opt}} \propto C^a,\ D_{\text{opt}} \propto C^b$$。** Chinchilla [[4]](#ref-4) 还用如下参数化形式同时建模参数量 $$N$$ 和数据量 $$D$$ 对最终损失的贡献：
 
 $$
 L(N, D) = E + \frac{A}{N^\alpha} + \frac{B}{D^\beta},
@@ -755,11 +749,7 @@ D_{\text{opt}}(C) = \frac{C}{6\,N_{\text{opt}}(C)}
 \end{aligned}
 $$
 
-其中常数 $$G = \left(\frac{\alpha A}{\beta B}\right)^{\frac{1}{\alpha + \beta}}$$，且恒有 $$a + b = 1$$。Chinchilla 论文的参数拟合得到 $$\alpha \approx 0.34$$、$$\beta \approx 0.28$$（结合 IsoFLOP 等多种方法综合估计 $$a \approx 0.50,\ b \approx 0.50$$）：因为 $$\alpha$$ 与 $$\beta$$ 十分接近，所以 $$a = \frac{\beta}{\alpha+\beta} \approx 0.45\text{–}0.50$$、$$b = \frac{\alpha}{\alpha+\beta} \approx 0.50\text{–}0.55$$，由此得出核心结论——算力翻倍时 $$N$$ 和 $$D$$ 应近乎**同比例**扩大，且最优比例约 $$D_{\text{opt}} \approx 20\,N_{\text{opt}}$$。
-
-</details>
-
-即参数量和数据量应该**同比例**增长，**每个参数约 20 个训练 token**。Kaplan 的结论偏向大模型，一个主要原因是他们对所有模型用了同样长度的学习率调度，小模型在数据较多时没有被训练到最好。按 Chinchilla 配比训练的 Chinchilla 模型（700 亿参数、1.4 万亿 token）用和 Gopher 相同的算力，效果全面超过后者。
+其中常数 $$G = \left(\frac{\alpha A}{\beta B}\right)^{\frac{1}{\alpha + \beta}}$$，且恒有 $$a + b = 1$$。Chinchilla 论文的参数拟合得到 $$\alpha \approx 0.34$$、$$\beta \approx 0.28$$（结合 IsoFLOP 等多种方法综合估计 $$a \approx 0.50,\ b \approx 0.50$$）：因为 $$\alpha$$ 与 $$\beta$$ 十分接近，所以 $$a = \frac{\beta}{\alpha+\beta} \approx 0.45\text{–}0.50$$、$$b = \frac{\alpha}{\alpha+\beta} \approx 0.50\text{–}0.55$$，这从损失公式的角度得到了和 IsoFLOP 分析相同的结论：算力翻倍时 $$N$$ 和 $$D$$ 应近乎**同比例**扩大。
 
 **例子。** GPT-2 small（总参数 1.24 亿）的算力最优数据量约 $$20 \times 1.24 \times 10^8 \approx 25$$ 亿 token。build-nanogpt 用 100 亿 token 训练它，超出了这个配比，但能得到更好的小模型。
 
@@ -823,7 +813,7 @@ $$
 $$
 
 - **奖励模型**只学两个回答的分数之差：人只需比较、不必给绝对分数，奖励整体平移也不影响结果。
-- **PPO（见[GRPO 篇第 4 节](/deep-learning/grpo/#4-ppo)）**：奖励对参数不可导，所以用策略梯度**（见[GRPO 篇第 3 节](/deep-learning/grpo/#3-策略梯度)）**，提高得分高于基线的回答的概率、降低低于基线的。基线由一个价值网络估计（来自 actor-critic 方法）；PPO 自己的贡献是**裁剪**，限制每次更新时策略变化的幅度。
+- **PPO（见[GRPO 篇第 4 节](/deep-learning/grpo/#4-ppo)）**：奖励对参数不可导，所以用策略梯度（见[GRPO 篇第 3 节](/deep-learning/grpo/#3-策略梯度)），提高得分高于基线的回答的概率、降低低于基线的。基线由一个价值网络估计（来自 actor-critic 方法）；PPO 自己的贡献是**裁剪**，限制每次更新时策略变化的幅度。
 - **KL 项**（KL 散度见[数学基础第 7.2 节](/deep-learning/math-foundation/#72-kl-散度)）：奖励模型只在训练数据附近可靠，没有约束时策略会钻它的漏洞（如回答越写越长），这叫 **reward hacking**（奖励投机）。
 
 InstructGPT 的结果是：13 亿参数的 RLHF 模型，人类评估更喜欢它的回答，而不是 1750 亿参数的 GPT-3。

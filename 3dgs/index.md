@@ -1,6 +1,6 @@
 ---
 date: 2026-12-01 06:22:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [3DGS, 3D]
 keywords: >-
   3D Gaussian Splatting, 3DGS, Gaussian splatting, point-based rendering, splatting, EWA splatting, EWA volume splatting, surface splatting, anisotropic Gaussian, covariance matrix, positive semi-definite, rotation and scaling, quaternion, log scale, opacity, sigmoid, spherical harmonics, view-dependent color, projection, Jacobian, local affine approximation, 2D covariance, low-pass filter, conic, alpha blending, front-to-back compositing, early termination, tile-based rasterization, radix sort, CUDA, backward pass, transmittance, structure from motion, COLMAP, SfM initialization, random initialization, L1 loss, D-SSIM, SSIM, adaptive density control, densification, clone, split, pruning, opacity reset, view-space positional gradient, learning rate schedule, diff-gaussian-rasterization, gsplat, Mip-Splatting, 2D Gaussian Splatting, Compact 3DGS, LightGaussian, vector quantization, dynamic 3D Gaussians, 4D Gaussian Splatting, Gaussian avatars, GaussianAvatars, FLAME, SMPL, linear blend skinning, HUGS, DreamGaussian, LGM, NeRF, PyTorch.
@@ -210,12 +210,9 @@ $$
 v^\top \Sigma v = v^\top M M^\top v = \lVert M^\top v\rVert^2 \ge 0
 $$
 
-而且 $$\Sigma R = RS^2$$，即 $$R$$ 的三列是 $$\Sigma$$ 的特征向量，特征值是 $$s_1^2, s_2^2, s_3^2$$。所以 $$s_i$$ 正是椭球沿第 $$i$$ 根主轴的标准差，$$R$$ 的第 $$i$$ 列是这根主轴的方向（[三维基础篇第 3.2 节](/deep-learning/3d-basics/#32-旋转矩阵)：“看列就知道坐标轴转到了哪里”）。只要 $$s_i > 0$$，$$\Sigma$$ 就是正定的。反过来，任何正定矩阵都可以做特征分解写成这个形式，所以表达能力没有损失。
+而且 $$\Sigma R = RS^2$$，即 $$R$$ 的三列是 $$\Sigma$$ 的特征向量，特征值是 $$s_1^2, s_2^2, s_3^2$$。所以 $$s_i$$ 正是椭球沿第 $$i$$ 根主轴的标准差，$$R$$ 的第 $$i$$ 列是这根主轴的方向（[三维基础篇第 3.2 节](/deep-learning/3d-basics/#32-旋转矩阵)：“看列就知道坐标轴转到了哪里”）。只要 $$s_i > 0$$，$$\Sigma$$ 就是正定的。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：为什么直接优化 $$\Sigma$$ 的 6 个上三角元素会破坏半正定性，而 $$\Sigma = R S S^\top R^\top$$ 允许无约束梯度下降？</summary>
-
-所有 $$3\times 3$$ 对称正定矩阵构成一个开凸锥 $$\mathbb{S}^3_{++}$$，它的边界是最小特征值 $$\lambda_{\min}(\Sigma) = 0$$（即 $$\det \Sigma = 0$$）的奇异矩阵集合。如果直接把上三角的 6 个元素当作自由参数做梯度下降 $$\Sigma^{(t+1)} = \Sigma^{(t)} - \eta \nabla_\Sigma \mathcal L$$，没有任何机制阻止一步更新跨过边界：只要某个方向的特征值变成负数 $$\lambda_k < 0$$，沿对应特征向量 $$u_k$$ 就会有 $$u_k^\top \Sigma^{-1} u_k = \lambda_k^{-1} < 0$$，导致二次型
+**为什么直接优化 $$\Sigma$$ 的 6 个元素会越界，而 $$\Sigma = R S S^\top R^\top$$ 可以无约束地梯度下降。** 所有 $$3\times 3$$ 对称正定矩阵构成一个开凸锥 $$\mathbb{S}^3_{++}$$，它的边界是最小特征值 $$\lambda_{\min}(\Sigma) = 0$$（即 $$\det \Sigma = 0$$）的奇异矩阵集合。如果直接把上三角的 6 个元素当作自由参数做梯度下降 $$\Sigma^{(t+1)} = \Sigma^{(t)} - \eta \nabla_\Sigma \mathcal L$$，没有任何机制阻止一步更新跨过边界：只要某个方向的特征值变成负数 $$\lambda_k < 0$$，沿对应特征向量 $$u_k$$ 就会有 $$u_k^\top \Sigma^{-1} u_k = \lambda_k^{-1} < 0$$，导致二次型
 
 $$
 -\frac{1}{2}(x - \mu)^\top \Sigma^{-1}(x - \mu) > 0,
@@ -235,8 +232,6 @@ v^\top \Sigma v
 $$
 
 因为 $$R$$ 正交，$$v \ne 0$$ 意味着三个内积 $$r_k^\top v$$ 不全为零，而 $$e^{2\hat s_k}$$ 严格为正，所以无论梯度下降把 $$(q, \hat s) \in (\mathbb{R}^4 \setminus \{0\}) \times \mathbb{R}^3$$ 更新到哪里，$$\Sigma$$ 都**自动严格正定**。反之，任意对称正定矩阵都可做特征分解 $$\Sigma = Q \Lambda Q^\top$$（若 $$\det Q = -1$$，将一列取反即得 $$R \in SO(3)$$，$$\hat s_k = \tfrac{1}{2}\ln \lambda_k$$），因此该映射是到 $$\mathbb{S}^3_{++}$$ 的满射，没有损失任何表达能力。相比同样无约束的 Cholesky 分解 $$\Sigma = L L^\top$$，$$R S S^\top R^\top$$ 把朝向和三轴尺度完全解耦，各向同性初始化、按最大轴长判定分裂/剪枝都更加直接。
-
-</details>
 
 **四元数表示旋转。** $$R$$ 用一个四元数 $$q = (w, x, y, z)$$ 表示，按[三维基础篇的式 (10)](/deep-learning/3d-basics/#43-四元数) 转成矩阵。存储的 $$q$$ 是 4 个没有约束的数，每次用之前先除以长度：$$R(q/\lVert q\rVert)$$。这样梯度下降可以随便更新这 4 个数，结果总是合法的旋转。[三维基础篇第 8 节](/deep-learning/3d-basics/#8-实验神经网络应该输出哪种旋转表示)说过，四元数不适合当神经网络的**输出**；这里四元数是被直接优化的**参数**，每个高斯只在自己当前的值附近小步移动，没有“用一个连续函数拟合所有旋转”的问题。官方代码和本文都用实部在前的 $$(w, x, y, z)$$。
 
@@ -285,10 +280,7 @@ $$
 
 为什么用球谐而不是一个小 MLP：球谐的求值只是几十次乘加，可以和光栅化一起放在 CUDA 里算；它是带限的（最高只到 3 阶），天然是一个平滑的函数，不容易过拟合个别照片（见[神经网络基础第 3.3.1 节](/deep-learning/nn-basics/#331-欠拟合过拟合与泛化)），这一点和 NeRF 方向编码只用 $$L = 4$$ 个频率是同一个考虑（[NeRF 篇第 5.3 节](/deep-learning/nerf/#53-l-怎样选)）。
 
-<details class="callout" markdown="1">
-<summary markdown="span">直觉：为什么只用低阶球谐（$$\ell \le 3$$，每通道 16 个系数）就能表达光滑的视角相关高光？</summary>
-
-球谐函数 $$Y_{\ell m}(d)$$ 是单位球面 $$S^2$$ 上拉普拉斯算子的特征函数（$$\Delta_{S^2} Y_{\ell m} = -\ell(\ell+1)\,Y_{\ell m}$$），这与圆周上的傅里叶基 $$e^{i k \theta}$$ 完全类比：阶数 $$\ell$$ 直接衡量球面上的**角频率**。截断到最高阶 $$L$$ 时，每通道需要的基函数个数为
+**为什么低阶球谐（$$\ell \le 3$$，每通道 16 个系数）就够表达光滑的视角相关高光。** 球谐函数 $$Y_{\ell m}(d)$$ 是单位球面 $$S^2$$ 上拉普拉斯算子的特征函数（$$\Delta_{S^2} Y_{\ell m} = -\ell(\ell+1)\,Y_{\ell m}$$），这与圆周上的傅里叶基 $$e^{i k \theta}$$ 完全类比：阶数 $$\ell$$ 直接衡量球面上的**角频率**。截断到最高阶 $$L$$ 时，每通道需要的基函数个数为
 
 $$
 \begin{aligned}
@@ -307,8 +299,6 @@ $$
 - **$$\ell = 3$$（7 项）**：三次多项式，能表达角宽度在 $$45^\circ\text{–}60^\circ$$ 左右的光滑高光（如塑料、陶瓷、皮肤、粗糙金属的 Blinn-Phong 高光）。
 
 如果把阶数继续提高到 $$L = 5, 6$$ 去拟合锐利的镜面反射，参数量按 $$(L+1)^2$$ 平方增长（每高斯要上百个系数），不仅显存和带宽飙升，在训练视角稀疏的地方还极易过拟合单张照片、在新视角下出现彩色伪影。因此 3DGS 选定 $$L = 3$$ 作为表达力、存储和泛化之间的甜点，并配合每 1000 步升一阶的日程，确保低频漫反射先稳定收敛，再逐步解锁高光细节。
-
-</details>
 
 ### 3.5 一个高斯的全部参数
 
@@ -369,10 +359,7 @@ $$
 
 第一列说明：在中心附近沿相机 x 轴移动一个单位，图像上移动 $$f_x/z$$ 个像素，越远移动得越少（近大远小）。第三列说明：沿视线方向前后移动时，不在光轴上的点（$$x \ne 0$$）在图像上会朝中心或远离中心滑动。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：EWA Splatting 局部仿射雅可比 $$J$$ 的一阶泰勒展开，以及透视投影为何只在近轴局部保持高斯形状</summary>
-
-设高斯中心在相机坐标系下为 $$t = (x, y, z)^\top$$，高斯内部一点的偏移为 $$\Delta = (\Delta_x, \Delta_y, \Delta_z)^\top$$。对透视投影 [式 (5)](#eq-5) 的第一个分量 $$u(t + \Delta) = f_x \frac{x + \Delta_x}{z + \Delta_z} + c_x$$，当 $$\lvert \Delta_z \rvert < z$$ 时将 $$\frac{1}{1 + \Delta_z/z}$$ 按几何级数展开：
+**一阶泰勒展开怎样给出 $$J$$，以及为什么只有近轴的小高斯投影后仍近似是高斯。** 设高斯中心在相机坐标系下为 $$t = (x, y, z)^\top$$，高斯内部一点的偏移为 $$\Delta = (\Delta_x, \Delta_y, \Delta_z)^\top$$。对透视投影 [式 (5)](#eq-5) 的第一个分量 $$u(t + \Delta) = f_x \frac{x + \Delta_x}{z + \Delta_z} + c_x$$，当 $$\lvert \Delta_z \rvert < z$$ 时将 $$\frac{1}{1 + \Delta_z/z}$$ 按几何级数展开：
 
 $$
 \begin{aligned}
@@ -394,9 +381,7 @@ $$
 
 只有当 $$\lvert \Delta_z \rvert \ll z$$（局部小高斯）且 $$\lvert x/z \rvert, \lvert y/z \rvert$$ 较小（近轴区域）时，$$R_2$$ 才可忽略，投影足迹才能被二维高斯椭圆准确刻画。这也解释了为什么官方代码要在视野外把 $$x/z, y/z$$ 截断在 $$1.3\tan(\text{fov}/2)$$ 以内，以及下文蒙特卡洛实验里大而近的高斯会出现 7.6% 的协方差误差和 1.85 像素的均值偏移。
 
-</details>
-
-这个近似只在高斯中心附近准确。高斯越小、离相机越远、越靠近光轴，二阶项越小，近似越好。[第 7.7 节](#77-代码检查)的检查用蒙特卡洛（见[数学基础第 4.4 节](/deep-learning/math-foundation/#44-蒙特卡洛估计)）定量地看了这一点：从三维高斯里抽 20 万个点，逐点精确投影，再算这些像素坐标的经验协方差，和线性化的结果比较。最长轴 0.02（投影后约 1 个像素）时相对误差 0.17%，0.3（约 19 个像素）时 7.6%，而且样本的均值也偏离了 $$\phi(\mu)$$ 约 1.9 个像素。实际场景里绝大多数高斯在图像上只有几个像素大，近似足够好；离相机很近的大高斯会有可见的误差，这是 3DGS 的已知局限之一。
+[第 7.7 节](#77-代码检查)的检查用蒙特卡洛（见[数学基础第 4.4 节](/deep-learning/math-foundation/#44-蒙特卡洛估计)）定量地看了这一点：从三维高斯里抽 20 万个点，逐点精确投影，再算这些像素坐标的经验协方差，和线性化的结果比较。最长轴 0.02（投影后约 1 个像素）时相对误差 0.17%，0.3（约 19 个像素）时 7.6%，而且样本的均值也偏离了 $$\phi(\mu)$$ 约 1.9 个像素。实际场景里绝大多数高斯在图像上只有几个像素大，近似足够好；离相机很近的大高斯会有可见的误差，这是 3DGS 的已知局限之一。
 
 <figure class="gs-fig">
 <img src="/deep-learning/assets/3dgs/splat_ewa.png" alt="左：五个高斯用本文的光栅化器渲染；中、右：三维高斯的蒙特卡洛样本投影后的分布和 EWA 线性化的椭圆">

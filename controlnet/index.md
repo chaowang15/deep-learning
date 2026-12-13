@@ -1,6 +1,6 @@
 ---
 date: 2026-11-27 00:05:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Diffusion, ControlNet, Control, Stable Diffusion]
 keywords: >-
   ControlNet, spatial conditioning, zero convolution, trainable copy, frozen U-Net, Canny edge, depth, pose, segmentation, control scale, classifier-free guidance, guess mode, Multi-ControlNet, Stable Diffusion 1.5, diffusers, PyTorch.
@@ -306,10 +306,7 @@ $$
 2. 它们变成非零之后，第 2 步梯度流进拷贝；输入端零卷积的输入是条件特征（不为 0），所以它也在第 2 步开始动；
 3. 条件编码器在输入端零卷积**前面**，要等输入端零卷积变成非零，第 3 步才拿到梯度。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：Zero Convolution 的前向恒等性与三步破冰（为什么不会死锁）</summary>
-
-把[式 (1)](#eq-1)里的单块 ControlNet 拆成四步中间变量（1×1 卷积在每个空间位置上是独立的线性变换，多位置只需对空间维度求和，这里写出单位置形式）：
+**为什么零卷积第 0 步严格等于原模型，又不会卡死在零点。** 把[式 (1)](#eq-1)里的单块 ControlNet 拆成四步中间变量（1×1 卷积在每个空间位置上是独立的线性变换，多位置只需对空间维度求和，这里写出单位置形式）：
 
 $$
 \begin{aligned}
@@ -353,8 +350,6 @@ $$
 **3. 为什么不会像“全零初始化 MLP”那样对称死锁？** 普通多层网络若所有层全零初始化，隐藏层输出 $$h = 0$$，导致每一层权重梯度 $$g h^\top = 0$$，彻底学不动。这里零卷积吃的是**预训练拷贝**产出的非零特征 $$h^{(0)}$$，各通道数值互异，所以 $$W_2^{(1)}$$ 在第 1 步就打破了对称。
 
 **4. 第 2、3 步接力启动。** 一旦 $$W_2^{(1)} \neq 0$$，第 2 步反向时 $$\partial\mathcal{L}/\partial h = (W_2^{(1)})^\top g \neq 0$$，梯度顺利进入拷贝 $$\Theta_c$$，并沿残差加法 $$u = x + z_1$$ 传到输入端零卷积：$$\partial\mathcal{L}/\partial W_1 = (\partial\mathcal{L}/\partial u)\,c^\top \neq 0$$，更新后 $$W_1^{(2)} \neq 0$$；第 3 步梯度再穿过 $$W_1^{(2)}$$，条件编码器开始学习。这与 [LoRA 篇第 4 节](/deep-learning/lora/#4-lora-的公式)中 $$B = 0$$、$$A \neq 0$$ 的两步启动是同一原理。
-
-</details>
 
 [5.4 节](#54-训练一步)的代码检查了第 1 步，[第 5 节开头的最小版本](#5-最小实现tiny-controlnet)能看到第 2 步。
 
@@ -836,10 +831,7 @@ scales = torch.logspace(-1, 0, 13)          # [0.1, 0.12, ..., 1.0]
 
 这时 ControlNet 要自己从条件图“猜”出内容（例如从一张房间的深度图猜出这是卧室），所以叫 guess mode。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导与直觉：常规 CFG 为何两边都加残差，而 Guess Mode 只加一边还要衰减浅层？</summary>
-
-把常规模式（[式 (5)](#eq-5)）与 Guess Mode 的噪声预测并排对照，差异一目了然：
+**常规模式为什么两边都加残差，而 guess mode 只加一边还要衰减浅层。** 把常规模式（[式 (5)](#eq-5)）与 Guess Mode 的噪声预测并排对照，差异一目了然：
 
 $$
 \begin{aligned}
@@ -851,8 +843,6 @@ $$
 - **常规模式（正交解耦）**：括号内的两项都带同一份条件图 $$c_{\text{f}}$$，相减后空间约束的公共基线抵消，CFG 系数 $$w$$ 放大的纯粹是**给定布局下文本带来的语义增量**，因此 $$w$$（管文本）与 $$s$$（管结构）互不干扰。
 - **空 prompt 的退化**：一旦 $$c_{\text{text}} = c_{\text{neg}} = \varnothing$$，常规模式括号内恒为 $$0$$，CFG 彻底失效，单靠未放大的条件预测很难从稀疏线稿“脑补”出丰富语义。
 - **Guess Mode 的权衡**：去掉无条件分支里的残差后，CFG 改为放大**条件图 $$c_{\text{f}}$$ 相对纯无条件生成的差异**，把语义推理能力拉了回来；但 $$w \approx 7.5$$ 同样会把高频 skip 残差放大 7.5 倍，导致画面过度锐化、出现“描边感”。用 `torch.logspace(-1, 0, 13)` 把浅层高分辨率（64×64）残差压到 $$0.1$$、深层低分辨率（8×8）保持 $$1.0$$，就能在保留高层语义“猜测”的同时避免浅层边缘过冲。
-
-</details>
 
 ### 8.3 只在一段时间步里施加控制
 

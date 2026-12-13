@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 17:20:00 -0800
-updated: 2026-12-07 14:00:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Diffusion, DiT, KV Cache, Self-Forcing, Distillation, "Video & Avatar"]
 keywords: >-
   streaming avatar from scratch, block-causal DiT, rolling KV cache, attention sink, reference anchor, Pre-RoPE cache, Post-RoPE cache, Rolling RoPE, 3D RoPE, RoPE remapping, temporal-local audio cross-attention, audio look-ahead, flow matching sampler, few-step sampling, History Corrupt, clean KV cache, Self-Forcing, DMD, fake score, real score, CFG, exit step, truncated backprop, PyTorch, CPU unit test, Wan2.1 1.3B, AURA, LiveTalk, LiveAvatar, CausVid, DMD2.
@@ -807,7 +807,7 @@ $$
 s_{\text{real}}-s_{\text{fake}}=\frac{1-t}{t^{2}}\big(\hat x_0^{\text{real}}-\hat x_0^{\text{fake}}\big).
 $$
 
-正的系数 $$(1-t)/t^2$$ 与 DMD 的做法一样，用一个归一化项代替（DMD/DMD2 用 $$\overline{|x-\hat x_0^{\text{real}}|}$$，Self-Forcing 的 `DMD._compute_kl_grad` 里也是这个 normalizer）。因此要**从 $$x$$ 里减去**的方向是
+正的系数 $$(1-t)/t^2$$ 与 DMD 的做法一样，用一个归一化项代替（DMD/DMD2 用 $$\overline{\lvert x-\hat x_0^{\text{real}}\rvert}$$，Self-Forcing 的 `DMD._compute_kl_grad` 里也是这个 normalizer）。因此要**从 $$x$$ 里减去**的方向是
 
 $$
 g=\frac{\hat x_0^{\text{fake}}-\hat x_0^{\text{real}}}{\overline{|x-\hat x_0^{\text{real}}|}} ,

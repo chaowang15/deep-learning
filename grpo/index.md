@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 12:40:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [GRPO, Reinforcement Learning, LLM]
 keywords: >-
   reinforcement learning, policy gradient, REINFORCE, log-derivative trick, baseline, advantage, PPO, clipped surrogate objective, importance ratio, value model, critic, GAE, GRPO, group relative policy optimization, DeepSeekMath, DeepSeek-R1, R1-Zero, reasoning model, chain of thought, long CoT, RLVR, verifiable reward, rule-based reward, outcome reward, process reward, KL penalty, k3 estimator, Dr. GRPO, DAPO, clip-higher, dynamic sampling, token-level loss, length bias, entropy collapse, reward hacking, distillation, TRL GRPOTrainer, PyTorch.
@@ -259,10 +259,8 @@ $$
 | $$A > 0$$（好的回答） | 增大 | $$\rho > 1+\varepsilon$$ 后目标不再增加，梯度为 0 |
 | $$A < 0$$（差的回答） | 减小 | $$\rho < 1-\varepsilon$$ 后目标不再增加，梯度为 0 |
 
-<details class="callout" markdown="1">
-<summary>直觉：为什么必须同时取 min 和 clip？</summary>
+**为什么必须同时取 min 和 clip？** 取 $$\varepsilon = 0.2$$（裁剪区间 $$[0.8, 1.2]$$）：
 
-取 $$\varepsilon = 0.2$$（裁剪区间 $$[0.8, 1.2]$$）：
 - **好回答 $$A = 1$$**：
   - 往好方向冲过头（$$\rho = 1.5$$）：$$\min(1.5, 1.2) = 1.2$$，落到常数平台上，梯度为 0（不再继续猛推）；
   - 往坏方向退步（$$\rho = 0.5$$）：$$\min(0.5, 0.8) = 0.5$$，**不裁剪**，梯度照常把它拉回来。
@@ -272,9 +270,7 @@ $$
 
 也就是说，`min` 永远只截断“已经占够便宜”的那一侧，对“走反了”的那一侧永远保留真实惩罚梯度。
 
-</details>
-
-取 min 保证裁剪只在“已经往好的方向走够了”时起作用；往坏的方向走（比如好回答的概率反而下降）时不裁剪，梯度照常把它拉回来。在 LLM 里，比率按 **token** 计算：$$\rho_t = \pi_\theta(y_t\mid\cdot)/\pi_{\theta_{\text{old}}}(y_t\mid\cdot)$$。
+在 LLM 里，比率按 **token** 计算：$$\rho_t = \pi_\theta(y_t\mid\cdot)/\pi_{\theta_{\text{old}}}(y_t\mid\cdot)$$。
 
 如果每批采样只更新一次，并且在采样之后立刻更新，那么 $$\theta = \theta_{\text{old}}$$，$$\rho \equiv 1$$，裁剪永远不起作用，[式 (4)](#eq-4) 的梯度就是[式 (3)](#eq-3)。
 

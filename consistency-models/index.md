@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 15:38:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Diffusion, Consistency Models, Distillation, Sampling]
 keywords: >-
   consistency models, consistency function, self-consistency, consistency distillation, consistency training, iCT, pseudo-Huber, EMA target, multistep consistency sampling, latent consistency model, LCM, LCM-LoRA, CFG distillation, skipping step, sCM, progressive distillation, Reflow, DMD, few-step generation, PyTorch.
@@ -180,10 +180,7 @@ $$
 
 原论文的系数沿用了 EDM 的网络预处理，目的是让网络输入、输出的方差在所有 $$t$$ 上都约为 1（$$\sigma_d = 0.5$$ 是数据的标准差）。
 
-<details class="callout" markdown="1">
-<summary>推导与直觉：为什么边界条件必须由 c_skip、c_out 硬性满足，避免塌缩到平凡常数解？</summary>
-
-自一致性损失只要求相邻两点的输出相同，即 $$f_\theta(x_{t_{n+1}}, t_{n+1}) \approx f_\theta(x_{t_n}, t_n)$$。如果对网络不做任何结构约束，任意常数函数 $$f_\theta(x, t) \equiv c$$ 都能让自一致性损失处处严格为 0，训练会直接塌缩到平凡常数解。
+**为什么边界条件必须由 $$c_{\text{skip}}$$、$$c_{\text{out}}$$ 硬性满足，而不能靠损失去学。** 自一致性损失只要求相邻两点的输出相同，即 $$f_\theta(x_{t_{n+1}}, t_{n+1}) \approx f_\theta(x_{t_n}, t_n)$$。如果对网络不做任何结构约束，任意常数函数 $$f_\theta(x, t) \equiv c$$ 都能让自一致性损失处处严格为 0，训练会直接塌缩到平凡常数解。
 
 即使在损失里额外加一项软正则 $$\lambda_0\,\mathbb{E}\big[\Vert f_\theta(x, t_0) - x \Vert^2\big]$$，也依然不够稳妥：边界 $$t = t_0$$ 在连续时间里只是零测集（在离散网格里也只有一个点 $$t_0$$），高容量网络可以在 $$t = t_0$$ 处拟合恒等映射，而在 $$t > t_0$$ 的所有时刻迅速跳变到一个常数或模糊均值，导致信息无法沿着时间轴可靠传播。
 
@@ -197,8 +194,6 @@ f_\theta(x_{t_1}, t_1) &\longrightarrow f_{\theta^-}(\hat x_{t_0}, t_0) \equiv \
 $$
 
 特别地，对第一个区间 $$[t_0, t_1]$$，目标端 $$f_{\theta^-}(\hat x_{t_0}, t_0)$$ 不经网络直接等于精确的 $$\hat x_{t_0}$$，彻底封死了常数解的退路；再配合较早时刻的停止梯度/EMA（[式 (6)](#eq-6)），这个精确的边界锚点会按 $$t_0 \to t_1 \to \cdots \to t_N$$ 的顺序逐段把真实终点传递到整个时间区间。
-
-</details>
 
 #### 手算一遍：一维高斯的一致性函数
 
@@ -348,10 +343,7 @@ $$
 
 这和 [Flow Matching 篇第 4.3 节](/deep-learning/flow-matching/#43-条件-flow-matching-损失)“用条件速度代替边缘速度”是同一个技巧：条件速度是边缘速度的无偏估计，因为 $$\mathbb{E}[\epsilon - x_0 \mid x_t] = v(x_t, t)$$。原论文用的是等价的说法（在 EDM 参数化下，用同一份噪声 $$z$$ 构造 $$x_0 + t_n z$$ 与 $$x_0 + t_{n+1} z$$，对应 $$-(x_t - x_0)/t^2$$ 是 score 的无偏估计）。原论文证明，在 $$\Delta t \to 0$$ 的极限下，CT 和 CD 的损失梯度相同。
 
-<details class="callout" markdown="1">
-<summary>推导：CD 与 CT 的数学联系——为何无教师单样本近似在 Δt → 0 时无偏，但方差更大？</summary>
-
-取平方距离 $$d(a, b) = \frac{1}{2}\Vert a - b \Vert^2$$、令 $$\Delta t = t_{n+1} - t_n > 0$$，且设 $$\theta^- = \text{stopgrad}(\theta)$$。记 $$x = x_{t_{n+1}}$$、$$t = t_{n+1}$$，则 CD 与 CT 的相邻点分别是
+**为什么 $$\Delta t \to 0$$ 时 CT 的梯度是 CD 梯度的无偏估计，但方差更大。** 取平方距离 $$d(a, b) = \frac{1}{2}\Vert a - b \Vert^2$$、令 $$\Delta t = t_{n+1} - t_n > 0$$，且设 $$\theta^- = \text{stopgrad}(\theta)$$。记 $$x = x_{t_{n+1}}$$、$$t = t_{n+1}$$，则 CD 与 CT 的相邻点分别是
 
 $$
 \begin{aligned}
@@ -377,8 +369,6 @@ $$
 
 - **为什么无偏**：在一阶项（$$O(\Delta t)$$）上，条件速度 $$\epsilon - x_0$$ 只以线性形式出现，对 $$x_t$$ 取条件期望后恰好等于精确边缘速度 $$v(x_t, t)$$（在 EDM 记号 $$x + t z$$ 下等价于单样本 score 估计 $$-z/t$$ 的条件期望等于 $$\nabla \log p_t(x)$$），因此 $$\Delta t \to 0$$ 时 CT 梯度是 CD 梯度的无偏估计。
 - **为什么方差更大、有限步长有偏**：CD 直接使用已对所有 $$(x_0, \epsilon)$$ 取过期望的 $$v_\phi(x, t)$$，条件方差为 0；CT 用单样本 $$\epsilon - x_0$$ 替代它，随机梯度多出与 $$\operatorname{Var}(\epsilon - x_0 \mid x)$$ 成正比的方差。并且展开式的二阶余项 $$O((\Delta t)^2)$$ 中包含条件速度的二次项，取期望后不会消掉方差项，导致 $$\Delta t$$ 较大时不仅方差高，还会引入有限步长偏差。
-
-</details>
 
 ### 5.2 为什么 CT 更难
 

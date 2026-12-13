@@ -1,6 +1,6 @@
 ---
 date: 2026-11-28 10:52:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [KV Cache, FlashAttention, Quantization, LLM, Systems, Transformer]
 keywords: >-
   LLM inference, KV cache, prefill, decode, memory-bound, roofline, MQA, GQA, FlashAttention, online softmax, continuous batching, PagedAttention, vLLM, quantization, GPTQ, AWQ, speculative decoding, diffusion inference.
@@ -107,10 +107,7 @@ $$
 
 对 A100 而言，脊点 $$I_{\text{ridge}} = 312 \times 10^{12} / (2 \times 10^{12}) \approx 156$$ FLOPs/字节：算术强度高于它，算力是瓶颈；低于它，带宽是瓶颈。按[式 (1)](#eq-1)，decode 时一个 bf16 权重（2 字节）被 batch 里的 $$B$$ 个 token 各用一次（$$2B$$ 次运算），算术强度约为 $$B$$；batch 为 1 时强度约为 1，远低于 156。
 
-<details class="callout" markdown="1">
-<summary markdown="span">深入一问：为什么 prefill 是 Compute-bound，而 decode（$$B=1$$）几乎一定是 Memory-bound？</summary>
-
-按 Roofline 模型，实际可达算力受算力上限与带宽上限两者中较小者制约：
+**为什么 prefill 是 Compute-bound，而 decode（$$B=1$$）几乎一定是 Memory-bound。** 按 Roofline 模型，实际可达算力受算力上限与带宽上限两者中较小者制约：
 
 $$
 \text{Achievable FLOPs/s} = \min\!\Big(\text{Peak FLOPs/s},\; I_{\text{op}} \cdot \text{HBM Bandwidth}\Big).
@@ -127,8 +124,6 @@ $$
   即便单请求（$$B = 1$$）、$$T_p = 1000$$，$$I_{\text{prefill}} \approx 1000 \gg I_{\text{ridge}} \approx 156$$ FLOPs/字节，落在 Roofline 的平顶区，Tensor Core 接近满载（**Compute-bound**）。
 - **decode 阶段**（单步只新增 1 个 token）：同一批权重只被 $$M = B$$ 个新 token 复用，算术强度退化为 $$I_{\text{decode}} \approx \frac{2B}{2} = B$$ FLOPs/字节。当 $$B = 1$$ 时，$$I_{\text{decode}} \approx 1 \ll 156$$，落在 Roofline 的斜坡区，实际算力利用率只有 $$1 / 156 \approx 0.64\%$$（**Memory-bound**）；如果再把每步读取 KV Cache 的字节数算进分母，算术强度还会进一步下降。
 - **由此推出两个工程推论**：（1）增大 batch $$B$$ 能把 $$I_{\text{decode}}$$ 线性推向脊点 $$I_{\text{ridge}}$$，直到受限于 KV Cache 显存或读缓存带宽；（2）把权重从 16 位量化到 4 位，相当于把分母从 $$2$$ 字节降到 $$0.5$$ 字节，同等 $$B$$ 下算术强度提高 4 倍（$$I_{\text{decode}} \approx 4B$$），在带宽受限区直接换来近 4 倍提速。
-
-</details>
 
 这个分析决定了推理优化的大方向：
 
@@ -559,10 +554,7 @@ $$
 
 按[式 (7)](#eq-7)得到的 token 恰好服从 $$p$$，且单步接受率为 $$\beta = \sum_x \min(p(x), q(x)) = 1 - \mathrm{TV}(p, q)$$（$$\mathrm{TV}$$ 为全变差距离），草稿模型越接近大模型，接受率越高。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：为什么经过“接受 / 拒绝重采样”后，输出分布严格等于目标模型 $$p(x)$$？</summary>
-
-把最终输出 token 记为随机变量 $$X$$，分“直接接受”和“拒绝后重采样”两个互斥事件计算 $$P(X = x)$$：
+**为什么经过“接受 / 拒绝重采样”后，输出分布严格等于目标模型 $$p(x)$$。** 把最终输出 token 记为随机变量 $$X$$，分“直接接受”和“拒绝后重采样”两个互斥事件计算 $$P(X = x)$$：
 
 1. **草稿抽到 $$x$$ 且被接受的概率**：
    $$
@@ -593,8 +585,6 @@ $$
    逐情况验证最后一步：若 $$p(x) \ge q(x)$$，则 $$q(x) + (p(x) - q(x)) = p(x)$$；若 $$p(x) < q(x)$$，则 $$p(x) + 0 = p(x)$$。
 
 因此，无论草稿分布 $$q$$ 与 $$p$$ 相差多大，输出分布都**严格无损**地等于目标模型 $$p$$；草稿质量只决定接受率 $$\beta = 1 - \mathrm{TV}(p, q)$$（从而决定加速比），不会引入任何分布偏差。
-
-</details>
 
 用蒙特卡洛（见[数学基础第 4.4 节](/deep-learning/math-foundation/#44-蒙特卡洛估计)）验证（`speculative.py`）：
 

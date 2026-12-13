@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 15:30:00 -0800
-updated: 2026-12-08 02:00:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Diffusion, DMD, LoRA, Fine-tuning, 3DGS, "Video & Avatar"]
 keywords: >-
   speaker-specific avatar, target speaker, personalized talking head, person-specific avatar, dynamic identity, speaking style, head pose style, one-to-many mapping, video diffusion LoRA, DreamBooth, DMD student fine-tuning, teacher fine-tuning then distillation, Uni-DAD, PSO pairwise sample optimization, Wan2.1 1.3B, TalkingGaussian, GaussianTalker, InsTaG, FlashAvatar, SyncTalk, GeneFace++, MimicTalk, Imitator, DiffPoseTalk, StyleTalk, LivePortrait, Ditto, Audio2Photoreal, target-speaker video data collection, constant frame rate, SyncNet, held-out evaluation, catastrophic forgetting, consumer 16GB GPU, 48–80GB training GPU.
@@ -252,12 +252,9 @@ $$
 \tag{5}
 $$
 
-的最优解是条件期望：$$\hat x_0(x_t,t)=\mathbb E[x_0\mid x_t]$$。在 $$t$$ 接近 1（噪声很大）时，它是一张被平均掉的脸。多步采样可以靠后面的步骤把细节补回来；**只有 2–4 步的学生没有这个机会**。PSO 论文 [[12]](#ref-12) 的结论直接对应这一点：用朴素扩散目标微调时间步蒸馏模型，会得到模糊、退化的输出。
+的最优解是条件期望：$$\hat x_0(x_t,t)=\mathbb E[x_0\mid x_t]$$。
 
-<details class="callout" markdown="1">
-<summary>推导：为什么 Flow Matching 损失的最优解会退化成条件均值？</summary>
-
-给定带噪输入 $$x_t$$ 与时刻 $$t$$，令随机目标为 $$u = \epsilon - x_0$$。均方误差对任意确定性预测 $$v$$ 恒满足：
+**为什么 Flow Matching 损失的最优解会退化成条件均值？** 给定带噪输入 $$x_t$$ 与时刻 $$t$$，令随机目标为 $$u = \epsilon - x_0$$。均方误差对任意确定性预测 $$v$$ 恒满足：
 
 $$
 \mathbb E\big[\|v - u\|^2 \mid x_t\big]
@@ -272,9 +269,7 @@ v^*(x_t, t) = \frac{x_t - \mathbb E[x_0 \mid x_t]}{t}
 \hat x_0 = x_t - t\,v^*(x_t, t) = \mathbb E[x_0 \mid x_t].
 $$
 
-当 $$t \to 1$$ 时，$$x_t \approx \epsilon$$ 几乎不含原图信息，$$\mathbb E[x_0 \mid x_t] \approx \mathbb E[x_0]$$ 就是所有训练帧的像素平均（一张模糊、静止的脸）。
-
-</details>
+当 $$t \to 1$$ 时，$$x_t \approx \epsilon$$ 几乎不含原图信息，$$\mathbb E[x_0 \mid x_t] \approx \mathbb E[x_0]$$ 就是所有训练帧的像素平均（一张模糊、静止的脸）。多步采样可以靠后面的步骤把细节补回来；**只有 2–4 步的学生没有这个机会**。PSO 论文 [[12]](#ref-12) 的结论直接对应这一点：用朴素扩散目标微调时间步蒸馏模型，会得到模糊、退化的输出。
 
 **(b) 学生是在“它自己的采样轨迹”上被校准的。** 少步学生的每一步输入分布是前一步输出重新加噪的分布，与教师多步轨迹的中间状态不同。普通微调通常在**随机时间步**上加噪训练，学生既没见过这些输入，又会让原本校准好的那几个时间步的输出偏掉。
 

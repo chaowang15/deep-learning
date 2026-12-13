@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 01:08:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Transformer, GPT, Llama, KV Cache, LLM]
 keywords: >-
   Llama, Llama 2, Llama 3, GPT-2, modern LLM architecture, RMSNorm, LayerNorm, RoPE, rotary position embedding, relative position, rope theta, SwiGLU, GLU, SiLU, gated MLP, grouped-query attention, GQA, multi-query attention, MQA, KV cache, prefill, decode, no bias, SmolLM2, Hugging Face LlamaForCausalLM, length extrapolation, PyTorch.
@@ -396,10 +396,7 @@ q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)              # v 不旋�
 
 RoPE 虽然能算出任意位置的旋转，但**模型没有在超过训练长度的位置上训练过**，直接用更长的输入效果会变差，[第 9.2 节](#92-长度外推)的实验能看到这一点。“能运行”和“能外推”是两回事。
 
-<details class="callout" markdown="1">
-<summary markdown="span">深入一问：RoPE 用复数/旋转矩阵如何严格导出相对位置 $$m - n$$，以及长上下文外推时调大 $$\theta$$ / NTK-aware scaling 的几何直觉是什么？</summary>
-
-把查询 $$q$$ 与键 $$k$$ 的第 $$i$$ 对二维分量写成复数 $$z_q^{(i)} = q_a^{(i)} + \mathrm{i}\, q_b^{(i)}$$、$$z_k^{(i)} = k_a^{(i)} + \mathrm{i}\, k_b^{(i)}$$。在复平面上逆时针旋转 $$m\omega_i$$ 弧度就是乘以单位复数 $$e^{\mathrm{i} m \omega_i}$$，于是旋转后的实内积可以逐对展开为：
+**用复数严格导出相对位置 $$m - n$$。** 把查询 $$q$$ 与键 $$k$$ 的第 $$i$$ 对二维分量写成复数 $$z_q^{(i)} = q_a^{(i)} + \mathrm{i}\, q_b^{(i)}$$、$$z_k^{(i)} = k_a^{(i)} + \mathrm{i}\, k_b^{(i)}$$。在复平面上逆时针旋转 $$m\omega_i$$ 弧度就是乘以单位复数 $$e^{\mathrm{i} m \omega_i}$$，于是旋转后的实内积可以逐对展开为：
 
 $$
 \begin{aligned}
@@ -412,7 +409,7 @@ $$
 
 对全部 $$i = 0, \dots, d_h/2 - 1$$ 求和后，整条头的注意力分数 $$\tilde q_m^\top \tilde k_n$$ **严格只依赖相对位置 $$m - n$$**（与 [式 (3)](#eq-3) 的矩阵推导等价）。同时，由于 $$\lvert e^{\mathrm{i} m\omega_i}\rvert = 1$$（对应实矩阵 $$R_m$$ 正交），旋转严格保长：$$\Vert \tilde q_m \Vert_2 = \Vert q \Vert_2$$、$$\Vert \tilde k_n \Vert_2 = \Vert k \Vert_2$$，不会改变 token 表示的范数。
 
-再看长上下文外推的几何直觉。第 $$i$$ 对维度的波长为 $$\lambda_i = 2\pi / \omega_i = 2\pi \theta^{2i/d_h}$$。若想把上下文从训练长度 $$L_{\text{train}}$$ 扩到 $$L_{\text{new}} = s \cdot L_{\text{train}}$$：
+**调大 $$\theta$$ / NTK-aware scaling 为什么能外推：保住高频、拉长低频。** 第 $$i$$ 对维度的波长为 $$\lambda_i = 2\pi / \omega_i = 2\pi \theta^{2i/d_h}$$。若想把上下文从训练长度 $$L_{\text{train}}$$ 扩到 $$L_{\text{new}} = s \cdot L_{\text{train}}$$：
 
 - **线性位置插值（PI）**把所有位置统一除以 $$s$$（等价于所有 $$\omega_i \mapsto \omega_i / s$$），虽然所有转角都落回训练区间内，但高频对（$$i \approx 0$$，类似“秒针”）的相邻位置角距也被压扁 $$s$$ 倍，导致局部相对顺序变模糊。
 - **调大基频 $$\theta$$ / NTK-aware scaling** 则改为把基数放缩为 $$\theta' = \theta \cdot s^{d_h / (d_h - 2)}$$（Llama 3 直接将 $$\theta$$ 从 $$10000$$ 提到 $$500000$$ 也是同一思路）。代回 [式 (4)](#eq-4)：
@@ -427,8 +424,6 @@ $$
 $$
 
 看两端的极限行为：对最快的第 $$0$$ 对（$$i = 0$$），缩放系数为 $$s^0 = 1$$，高频“秒针”完全不变，保留了对相邻 token 的分辨力；对最慢的第 $$d_h/2 - 1$$ 对，缩放系数恰好为 $$s^{-1}$$，与线性插值一致，把“时针”拉慢 $$s$$ 倍以免在更长距离上转过头产生相位混叠；中间各对则按对数尺度平滑过渡。YaRN 等方法进一步把频率分成“不缩、平滑过渡、线性插值”三段，本质上都是在**保住高频局部精度**与**拉长低频波长**之间做折中。
-
-</details>
 
 > **易错点**
 >
@@ -452,10 +447,7 @@ $$
 
 **隐藏宽度为什么是 $$8d/3$$。** GLU 有三个矩阵，GPT-2 的 MLP（见[GPT-2 篇第 5.1 节](/deep-learning/gpt2-from-scratch/#51-mlp)）只有两个。为了参数量不变，把隐藏宽度从 $$4d$$ 缩到 $$\frac{2}{3}\cdot 4d = \frac{8d}{3}$$：$$3 \cdot d \cdot \frac{8d}{3} = 8d^2 = 2 \cdot d \cdot 4d$$。Llama 再把它向上取整到 256 的倍数：$$d = 4096$$ 时 $$\frac{8}{3}\cdot 4096 = 10923$$，取整为 11008（Llama 2 7B）；Llama 3 又乘了 1.3 的系数，得到 14336。
 
-<details class="callout" markdown="1">
-<summary markdown="span">深入一问：SwiGLU 把隐藏宽度缩到 $$\frac{8}{3}d$$，为什么能同时让总参数量与前向计算量都和标准 $$4d$$ MLP 等价？</summary>
-
-忽略偏置，标准两矩阵 GELU MLP 的权重为 $$W_1 \in \mathbb{R}^{4d \times d}$$ 与 $$W_2 \in \mathbb{R}^{d \times 4d}$$；SwiGLU（[式 (6)](#eq-6)）的三个权重矩阵为 $$W_{\text{gate}}, W_{\text{up}} \in \mathbb{R}^{d_{ff} \times d}$$ 与 $$W_{\text{down}} \in \mathbb{R}^{d \times d_{ff}}$$。按 [LLM 基础第 5.4 节](/deep-learning/llm-basics/#54-参数量和计算量)的口径，每个矩阵权重在单 token 前向中贡献 1 次乘加（即 2 次浮点运算），因此两者的参数量 $$N$$ 与单 token 前向矩阵乘计算量 $$\mathrm{FLOPs}$$ 分别为：
+**为什么 $$\frac{8}{3}d$$ 能同时让参数量和前向计算量都与 $$4d$$ MLP 等价。** 忽略偏置，标准两矩阵 GELU MLP 的权重为 $$W_1 \in \mathbb{R}^{4d \times d}$$ 与 $$W_2 \in \mathbb{R}^{d \times 4d}$$；SwiGLU（[式 (6)](#eq-6)）的三个权重矩阵为 $$W_{\text{gate}}, W_{\text{up}} \in \mathbb{R}^{d_{ff} \times d}$$ 与 $$W_{\text{down}} \in \mathbb{R}^{d \times d_{ff}}$$。按 [LLM 基础第 5.4 节](/deep-learning/llm-basics/#54-参数量和计算量)的口径，每个矩阵权重在单 token 前向中贡献 1 次乘加（即 2 次浮点运算），因此两者的参数量 $$N$$ 与单 token 前向矩阵乘计算量 $$\mathrm{FLOPs}$$ 分别为：
 
 $$
 \begin{aligned}
@@ -475,8 +467,6 @@ $$
 $$
 
 此时 $$\mathrm{FLOPs}_{\text{SwiGLU}} = 6\, d \cdot \frac{8}{3} d = 16d^2 = \mathrm{FLOPs}_{\text{MLP}}$$，**参数量与主导计算量同步等价**（逐元素的 `silu` 与乘法仅占 $$O(d_{ff})$$，相对 $$O(d\,d_{ff})$$ 的矩阵乘可忽略）。工程上再向上取整到 256 的倍数，是为了对齐 GPU Tensor Core 的分块尺寸；而 Llama 3 在用 GQA 省下部分 K、V 投影参数后，把一部分参数预算补回 MLP，因此将 `ffn_hidden` 放大到 14336。顺便一提，稀疏混合专家模型（MoE）里的每个“专家”同样常采用 SwiGLU 结构，只需把 Llama `Block` 中的单个 `MLP` 替换成路由器和多个 SwiGLU 专家即可（见[MoE 篇第 3.1 节](/deep-learning/moe/#31-专家)和[第 6.4 节](/deep-learning/moe/#64-放进-llama)）。
-
-</details>
 
 ```python
 class MLP(nn.Module):
@@ -613,38 +603,33 @@ v = v.repeat_interleave(rep, dim=1)
 
 复制只发生在计算时，缓存里存的仍然是 $$h_{kv}$$ 个头。高效的推理 kernel（如 FlashAttention，见[高效推理篇第 4 节](/deep-learning/efficient-inference/#4-flashattention)）直接按组索引，连这次复制都省掉。从已有的 MHA 模型得到 GQA 模型，GQA 论文的做法是把同一组的 K、V 投影矩阵取平均，再用约 5% 的原始训练量继续训练。更进一步把 K、V 压进低秩潜空间的 MLA 见[高效推理篇第 3.3 节](/deep-learning/efficient-inference/#33-kv-cache-的显存以及-mqagqamla)。
 
-<details class="callout" markdown="1">
-<summary markdown="span">深入一问：GQA 对 KV Cache 显存占用与 decode 阶段算术强度的精确缩放比是多少？</summary>
-
-记每组共用同一份 K、V 的查询头数为分组因子 $$g = h / h_{kv}$$（MHA 为 $$g = 1$$，Llama 3 8B 为 $$g = 32 / 8 = 4$$，MQA 为 $$g = h$$），每个数值占 $$b$$ 字节（bf16 下 $$b = 2$$）。
+**GQA 对 KV Cache 显存和 decode 阶段算术强度的精确缩放比。** 记每组共用同一份 K、V 的查询头数为分组因子 $$g = h / h_{kv}$$（MHA 为 $$g = 1$$，Llama 3 8B 为 $$g = 32 / 8 = 4$$，MQA 为 $$g = h$$），每个数值占 $$b$$ 字节（bf16 下 $$b = 2$$）。
 
 1. **KV Cache 显存与单步访存量严格缩为 $$1/g$$**：对 batch 大小 $$B$$、已缓存长度 $$S$$ 的请求，由 [式 (7)](#eq-7) 直接可得：
 
-$$
-\begin{aligned}
-M_{\text{KV}}^{\text{GQA}}
-&= 2\, B\, S\, L\, h_{kv}\, d_h\, b
-= \frac{1}{g}\, M_{\text{KV}}^{\text{MHA}}.
-\end{aligned}
-$$
+   $$
+   \begin{aligned}
+   M_{\text{KV}}^{\text{GQA}}
+   &= 2\, B\, S\, L\, h_{kv}\, d_h\, b
+   = \frac{1}{g}\, M_{\text{KV}}^{\text{MHA}}.
+   \end{aligned}
+   $$
 
 2. **decode 阶段注意力的算术强度严格提升 $$g$$ 倍**：在单步 decode（$$T = 1$$）里，单层单条序列的所有 $$h$$ 个查询头都要和长度为 $$S$$ 的缓存算 $$q_t K^\top$$ 与 $$P V$$，因此总矩阵乘计算量**完全不变**，而从 HBM 读入缓存的字节数下降 $$g$$ 倍：
 
-$$
-\begin{aligned}
-\mathrm{FLOPs}_{\text{attn}} &= 2\,(h\, S\, d_h) + 2\,(h\, S\, d_h) = 4\, h\, S\, d_h, \\
-\mathrm{Bytes}_{\text{KV}} &= 2\, h_{kv}\, S\, d_h\, b = \frac{2}{g}\, h\, S\, d_h\, b, \\
-\mathrm{AI}_{\text{attn}}^{\text{GQA}}
-&= \frac{\mathrm{FLOPs}_{\text{attn}}}{\mathrm{Bytes}_{\text{KV}}}
-= \frac{4\, h\, S\, d_h}{\frac{2}{g}\, h\, S\, d_h\, b}
-= \frac{2g}{b}
-= g \cdot \mathrm{AI}_{\text{attn}}^{\text{MHA}}.
-\end{aligned}
-$$
+   $$
+   \begin{aligned}
+   \mathrm{FLOPs}_{\text{attn}} &= 2\,(h\, S\, d_h) + 2\,(h\, S\, d_h) = 4\, h\, S\, d_h, \\
+   \mathrm{Bytes}_{\text{KV}} &= 2\, h_{kv}\, S\, d_h\, b = \frac{2}{g}\, h\, S\, d_h\, b, \\
+   \mathrm{AI}_{\text{attn}}^{\text{GQA}}
+   &= \frac{\mathrm{FLOPs}_{\text{attn}}}{\mathrm{Bytes}_{\text{KV}}}
+   = \frac{4\, h\, S\, d_h}{\frac{2}{g}\, h\, S\, d_h\, b}
+   = \frac{2g}{b}
+   = g \cdot \mathrm{AI}_{\text{attn}}^{\text{MHA}}.
+   \end{aligned}
+   $$
 
 在 bf16（$$b = 2$$）下，MHA 的 decode 注意力算术强度只有 $$1\ \text{FLOP/Byte}$$，远远低于现代 GPU 数百 $$\text{FLOP/Byte}$$ 的计算/带宽拐点，严重受显存带宽限制（见[高效推理篇第 1.2 节](/deep-learning/efficient-inference/#12-为什么-decode-卡在显存带宽上)）。Llama 3 8B 取 $$g = 4$$ 后，不仅把单条序列的缓存占满量压低 $$4\times$$（同等显存下可承载 $$4\times$$ 更大的并发 batch），同时把每读一份 K、V 复用的计算量提高到 $$4\ \text{FLOP/Byte}$$。注意：这一带宽收益要求底层 kernel 直接按组复用片上 SRAM 中的 K、V，而不是像教学代码那样在显存里用 `repeat_interleave` 真的复制一份。
-
-</details>
 
 > **易错点**
 >

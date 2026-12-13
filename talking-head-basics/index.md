@@ -3,6 +3,7 @@ layout: note
 title: "数字人基础：说话人视频的发展脉络与人脸、人体表示"
 description: "Foundations for talking-head and avatar generation: face detection, landmarks and least-squares similarity alignment, the 3D morphable model with its PCA basis and MAP landmark fitting, FLAME and ARKit blendshapes, SMPL fitting to 2D keypoints and whole-body skeletons, and the path from Wav2Lip and SadTalker to NeRF, 3DGS and diffusion avatars."
 date: 2026-12-08 13:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Animation, 3D, "Video & Avatar"]
 keywords: >-
   talking head, digital human, avatar, face detection, RetinaFace, MediaPipe Face Mesh, 68 landmarks, 300-W, face alignment, similarity transform, Umeyama, Procrustes, 3DMM, 3D morphable model, Basel Face Model, FaceWarehouse, PCA, Gaussian prior, MAP estimation, ridge regression, landmark fitting, weak perspective, Deep3DFaceRecon, DECA, EMOCA, FLAME, jaw rotation, pose corrective blendshapes, expression transfer, ARKit 52 blendshapes, SMPL, SMPLify, Geman-McClure, SMPL-X, MANO, OpenPose, COCO-WholeBody, DWPose, Wav2Lip, SyncNet, MakeItTalk, SadTalker, face-vid2vid, LivePortrait, AD-NeRF, GaussianTalker, TalkingGaussian, EMO, Hallo, Loopy, OmniHuman, LSE-D, LSE-C, CSIM, ArcFace, FID, FVD, LMD, NumPy.
@@ -302,10 +303,7 @@ $$
 
 直觉上，$$a$$ 和 $$b$$ 是把每一对点“源指向目标”的角度按长度加权平均；尺度是目标点集相对于源点集的“投影后的大小比”。注意尺度不是简单的 $$\lVert\tilde y\rVert/\lVert\tilde x\rVert$$：如果目标点有噪声，噪声会让 $$\lVert\tilde y\rVert$$ 偏大，而 $$\sqrt{a^2+b^2}$$ 只计入和源点“方向一致”的部分。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：一般维度下的 Umeyama 解，以及它为什么要防镜像</summary>
-
-三维（或更高维）没有复数可用，Umeyama [[9]](#ref-9) 给出了 SVD（singular value decomposition，奇异值分解，见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)）形式的解。仍然先中心化，记 $$\sigma_x^2 = \frac1N\sum_i\lVert\tilde x_i\rVert^2$$，互协方差 $$\Sigma_{yx} = \frac1N\sum_i \tilde y_i\tilde x_i^\top$$，做 SVD $$\Sigma_{yx} = UDV^\top$$。展开目标函数：
+**一般维度下的 Umeyama 解，以及它为什么要防镜像。** 三维（或更高维）没有复数可用，Umeyama [[9]](#ref-9) 给出了 SVD（singular value decomposition，奇异值分解，见[数学基础第 12.4 节](/deep-learning/math-foundation/#124-svd-与低秩近似)）形式的解。仍然先中心化，记 $$\sigma_x^2 = \frac1N\sum_i\lVert\tilde x_i\rVert^2$$，互协方差 $$\Sigma_{yx} = \frac1N\sum_i \tilde y_i\tilde x_i^\top$$，做 SVD $$\Sigma_{yx} = UDV^\top$$。展开目标函数：
 
 $$
 \begin{aligned}
@@ -321,8 +319,6 @@ R^* = U S V^\top,\qquad S = \mathrm{diag}\big(1,\dots,1,\ \det(UV^\top)\big),\qq
 $$
 
 二维时这和式 (2) 完全一致（代码里有断言验证）。防镜像在人脸上并不只是理论问题：左右眼标反了、或者点集几乎共线时，不加这一步会得到一张镜像翻转的脸。
-
-</details>
 
 #### 手算一遍
 
@@ -558,10 +554,7 @@ $$
 
 这就是带对角权重的**岭回归**（ridge regression，即 L2 正则的最小二乘，见[神经网络基础第 3.3.2 节](/deep-learning/nn-basics/#332-正则化l2-与-l1)），只是每个系数的惩罚强度和它的先验方差成反比。$$\lambda\Lambda^{-1}$$ 是正定的，所以括号里的矩阵**总是可逆**，即使关键点数少于系数个数（例如 68 个点只有 136 个方程，而 BFM 有 199 个身份系数），式 (8) 也有唯一解。两个极端：$$\lambda\to0$$ 时退化为最小二乘，关键点贴得最紧，但会把检测噪声也“拟合”进形状里，并且在关键点约束不到的方向上（例如正脸照片里的鼻子高度、脸的纵深）解可以任意大；$$\lambda\to\infty$$ 时 $$\alpha^*\to0$$，结果是平均脸，完全不看图像。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导与直觉：正则在每个方向上把系数收缩多少</summary>
-
-把系数标准化 $$\alpha = \Lambda^{1/2}z$$，记 $$\tilde A = A\Lambda^{1/2}$$，目标变成 $$\lVert r - \tilde A z\rVert^2 + \lambda\lVert z\rVert^2$$，解是 $$z^* = (\tilde A^\top\tilde A + \lambda I)^{-1}\tilde A^\top r$$。对 $$\tilde A$$ 做 SVD $$\tilde A = P\,\mathrm{diag}(d_j)\,Q^\top$$，代入：
+**正则在每个方向上把系数收缩多少。** 把系数标准化 $$\alpha = \Lambda^{1/2}z$$，记 $$\tilde A = A\Lambda^{1/2}$$，目标变成 $$\lVert r - \tilde A z\rVert^2 + \lambda\lVert z\rVert^2$$，解是 $$z^* = (\tilde A^\top\tilde A + \lambda I)^{-1}\tilde A^\top r$$。对 $$\tilde A$$ 做 SVD $$\tilde A = P\,\mathrm{diag}(d_j)\,Q^\top$$，代入：
 
 $$
 \begin{aligned}
@@ -572,8 +565,6 @@ z^* &= \big(Q\,\mathrm{diag}(d_j^2)\,Q^\top + \lambda I\big)^{-1}Q\,\mathrm{diag
 $$
 
 所以岭回归在每个奇异方向上把最小二乘解乘以收缩因子 $$d_j^2/(d_j^2+\lambda)$$。$$d_j$$ 大的方向是“关键点能看清楚、且先验允许变化大”的方向，几乎不收缩；$$d_j$$ 小的方向（例如正脸照片几乎看不出的纵深变化）被强烈拉回先验均值。这说明正则项不是简单地“让系数变小”，而是只在数据说不清楚的地方让先验接管。
-
-</details>
 
 #### 手算一遍
 

@@ -1,6 +1,6 @@
 ---
 date: 2026-11-27 03:18:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [Diffusion, VAE, LDM, Stable Diffusion]
 keywords: >-
   Latent Diffusion Model, LDM, perceptual compression, semantic compression, autoencoder, KL-reg, VQ-reg, LPIPS, PatchGAN, downsampling factor, scale factor, cross-attention, concatenation conditioning, Stable Diffusion, PyTorch.
@@ -351,17 +351,12 @@ $$
 \qquad G_L = \text{解码器最后一层的权重},\ \delta = 10^{-4} \tag{2}
 $$
 
-<details class="callout" markdown="1">
-<summary>直觉：为什么纯 L1/L2 重建会发糊，而 LPIPS + PatchGAN 能变清晰？</summary>
-
-把图像压缩 $$f = 8$$ 倍后，给定 latent $$z$$，原图里的细小纹理（发丝、布纹、草叶的精确像素相位）存在条件不确定性，即条件分布 $$p(x \mid z)$$ 是**多峰**的——许多组细节略有不同的高清纹理都对应几乎相同的 $$z$$。
+**为什么纯 L1/L2 重建会发糊，而 LPIPS + PatchGAN 能变清晰。** 把图像压缩 $$f = 8$$ 倍后，给定 latent $$z$$，原图里的细小纹理（发丝、布纹、草叶的精确像素相位）存在条件不确定性，即条件分布 $$p(x \mid z)$$ 是**多峰**的——许多组细节略有不同的高清纹理都对应几乎相同的 $$z$$。
 
 - **纯 L2 / L1 的最优解是“求平均”**：最小化 $$\mathbb{E}[\|x - \tilde x\|_2^2 \mid z]$$ 的理论最优解是条件均值 $$\mathbb{E}[x \mid z]$$（L1 对应条件中位数）。把多个相位略微错开的锐利纹理做平均，高频亮暗互相抵消，结果就是一片灰蒙蒙的模糊块。
 - **LPIPS 惩罚的是“结构失真”而不是逐像素对齐**：预训练卷积网络（VGG）的中间层提取的是边缘、方向、局部纹理统计等特征；即使重建纹理和原图错开一两个像素，只要局部结构真实，LPIPS 依然很小，但模糊的平均值在高层特征上会和真实图差得很远。
 - **PatchGAN 逼解码器从流形上“选一个真实样本”**：判别器独立检查每个局部 patch 像不像真实照片。糊掉的平均值很容易被判别器一眼识破，于是解码器被迫在多个合理高频细节里挑一个清晰的画出来。
 - **自适应权重 [(2)](#eq-2) 的作用**：对抗梯度在训练中波动很大，直接乘常数容易压过重建项导致伪影或崩溃；在解码器最后一层按梯度范数动态缩放 $$\lambda_{\text{adv}}$$，保证重建项与对抗项始终在同一量级上拔河。
-
-</details>
 
 ```python
 def adaptive_gan_weight(rec_loss, gan_loss, last_layer_weight, max_weight=1e4):
@@ -397,18 +392,13 @@ $$
 
 和教科书 VAE（见[VAE 篇第 4.1 节](/deep-learning/generative-models-1-vae/#41-vae-的推导以及证据下界-elbo)与[第 4.3 节](/deep-learning/generative-models-1-vae/#43-vae-损失的最终形式)）不同的是，$$\lambda_{\text{KL}}$$ **非常小**（约 $$10^{-6}$$）。它只起“别让 latent 的尺度跑飞”的作用，并不要求 latent 分布接近标准正态，也不要求解码器能把任意高斯样本解码成好图。所以训练好的 $$\sigma$$ 很小，编码器几乎是确定性的。SD 用的就是这一种（KL-f8，4 通道）。
 
-<details class="callout" markdown="1">
-<summary>推导与直觉：为什么 LDM 的 KL 权重只有 $$10^{-6}$$（而不是标准 VAE 的 $$\beta = 1$$），以及它如何引出缩放因子 $$s = 1/\operatorname{std}(z)$$？</summary>
-
-在标准 VAE 的 ELBO 目标中，$$\mathcal{L}_{\text{VAE}} = \mathcal{L}_{\text{rec}} + \beta \, D_{\text{KL}}\big(q(z \mid x)\,\|\,\mathcal{N}(0, I)\big)$$ 取 $$\beta = 1$$，因为生成时必须**直接从先验 $$\mathcal{N}(0, I)$$ 采样**再送进解码器。强 KL 约束把每张图的后验都往原点拉、把方差往 1 撑，代价是信息瓶颈过紧，重建必然损失细节。
+**为什么 KL 权重只有 $$10^{-6}$$（而不是标准 VAE 的 $$\beta = 1$$），以及它怎样引出缩放因子 $$s = 1/\operatorname{std}(z)$$。** 在标准 VAE 的 ELBO 目标中，$$\mathcal{L}_{\text{VAE}} = \mathcal{L}_{\text{rec}} + \beta \, D_{\text{KL}}\big(q(z \mid x)\,\|\,\mathcal{N}(0, I)\big)$$ 取 $$\beta = 1$$，因为生成时必须**直接从先验 $$\mathcal{N}(0, I)$$ 采样**再送进解码器。强 KL 约束把每张图的后验都往原点拉、把方差往 1 撑，代价是信息瓶颈过紧，重建必然损失细节。
 
 而在 LDM 里，**学习真实 latent 分布 $$p_\theta(z)$$ 的重任交给了第二阶段的扩散模型**，第一阶段的自编码器不再需要让聚合后验 $$q(z) = \mathbb{E}_x[q(z \mid x)]$$ 贴合 $$\mathcal{N}(0, I)$$：
 
 1. **取 $$\lambda_{\text{KL}} \sim 10^{-6}$$ 的结果**：式 [(3)](#eq-3) 中的 $$\mu^2$$ 和 $$-\log \sigma^2$$ 惩罚极轻，编码器可以几乎无损地把信息塞进 $$\mu$$（且 $$\sigma \ll 1$$，近似确定性编码），同时又阻止 $$\lvert \mu \rvert$$ 无界发散或局部方差塌缩成奇异点。
 2. **直接引出第二阶段的缩放因子 $$s$$**：也正因为 $$\lambda_{\text{KL}}$$ 太弱，它无法把全局 latent 的方差约束到 1——实际训练出的 $$\operatorname{std}(z)$$ 可能远大于或小于 1（例如 SD 1.x 的 VAE 约为 $$5.49$$）。如果直接拿这样的 $$z$$ 去做 DDPM 加噪 $$z_t = \sqrt{\bar\alpha_t}\,z + \sqrt{1-\bar\alpha_t}\,\epsilon$$，在噪声方差固定为 1 的调度下，真实信噪比会被放大 $$\operatorname{Var}(z) \approx 30$$ 倍，导致末尾时间步仍残留大量信号、训练和采样严重失配。
 3. **解决办法**：在第一阶段结束后，用一批训练图估计 $$\hat\sigma = \operatorname{std}(z)$$，在进入扩散前统一乘上 $$s = 1/\hat\sigma$$（见[式 (8)](#eq-8)），使 $$\operatorname{std}(s \cdot z) \approx 1$$，解码前再除回 $$s$$。这样既保留了极弱 KL 带来的高保真重建，又让第二阶段的噪声调度严格工作在单位方差假设下。
-
-</details>
 
 **VQ-reg**：在解码器里放一个向量量化层，把每个位置的特征换成码本里最近的向量：
 

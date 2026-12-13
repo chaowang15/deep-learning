@@ -1,6 +1,6 @@
 ---
 date: 2026-11-29 17:38:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [MoE, Transformer, LLM]
 keywords: >-
   mixture of experts, MoE, sparse MoE, sparsely-gated MoE, conditional computation, router, gating network, top-k routing, top-1, top-2, Switch Transformer, GShard, ST-MoE, Mixtral 8x7B, DeepSeekMoE, DeepSeek-V3, fine-grained experts, shared experts, load balancing, auxiliary loss, router collapse, capacity factor, token dropping, router z-loss, auxiliary-loss-free load balancing, expert bias, total parameters, active parameters, expert parallelism, all-to-all, SwiGLU, Llama, Tiny Shakespeare, PyTorch.
@@ -291,12 +291,7 @@ $$
 
 梯度只经过 $$P_i$$：对专家 $$i$$ 的平均概率的梯度是 $$\alpha E f_i$$，正比于它当前的负载。负载越重的专家，它的概率被压得越狠。这就是“拿不可导的负载 $$f_i$$ 当权重，去推可导的概率 $$P_i$$”。
 
-<details class="callout" markdown="1">
-<summary markdown="span">推导：Switch 辅助损失为何在均匀分布时取最小值 α，以及不可微的 fᵢ 如何驱动路由均衡</summary>
-
-**1. 为何在 $$f_i = P_i = 1/E$$ 时取最小值 $$\alpha$$？**
-
-注意 $$f$$ 与 $$P$$ 并非两个互不相关的概率分布：它们由**同一组**路由分数 $$s^{(n)}$$ 产生，因此实际分配比例 $$f_i$$ 与平均路由概率 $$P_i$$ 高度同向（当路由坍塌到少数专家时，这些专家同时拥有高 $$f_i$$ 和高 $$P_i$$）。在 $$f_i \approx P_i$$（同向对齐）的情形下，由柯西–施瓦茨不等式及 $$\sum_{i=1}^{E} P_i = 1$$ 可得：
+**1. 为何在 $$f_i = P_i = 1/E$$ 时取最小值 $$\alpha$$？** 注意 $$f$$ 与 $$P$$ 并非两个互不相关的概率分布：它们由**同一组**路由分数 $$s^{(n)}$$ 产生，因此实际分配比例 $$f_i$$ 与平均路由概率 $$P_i$$ 高度同向（当路由坍塌到少数专家时，这些专家同时拥有高 $$f_i$$ 和高 $$P_i$$）。在 $$f_i \approx P_i$$（同向对齐）的情形下，由柯西–施瓦茨不等式及 $$\sum_{i=1}^{E} P_i = 1$$ 可得：
 
 $$
 \begin{aligned}
@@ -311,9 +306,7 @@ $$
 
 等号成立当且仅当 $$P_1 = \dots = P_E = \frac{1}{E}$$（且 $$f_i = \frac{1}{E}$$），此时 $$\mathcal L_{\text{aux}} = \alpha$$。若只有 $$m < E$$ 个专家平分全部 token（$$f_i = P_i = 1/m$$，其余为 0），则 $$\mathcal L_{\text{aux}} = \frac{E}{m}\alpha > \alpha$$；极端坍塌到 1 个专家时损失高达 $$E\alpha$$。
 
-**2. $$f_i$$ 不可微，为何仍能给路由正确方向的梯度？**
-
-记第 $$n$$ 个 token 在全部 $$E$$ 个专家上的 softmax 概率为 $$p^{(n)} = \operatorname{softmax}(s^{(n)})$$。因为 top-k 计数 $$f_i$$ 几乎处处导数为 0（反向传播时视为常数），用 softmax 雅可比矩阵 $$\frac{\partial p_i^{(n)}}{\partial s_j^{(n)}} = p_i^{(n)}(\delta_{ij} - p_j^{(n)})$$ 对[式 (3)](#eq-3)求导：
+**2. $$f_i$$ 不可微，为何仍能给路由正确方向的梯度？** 记第 $$n$$ 个 token 在全部 $$E$$ 个专家上的 softmax 概率为 $$p^{(n)} = \operatorname{softmax}(s^{(n)})$$。因为 top-k 计数 $$f_i$$ 几乎处处导数为 0（反向传播时视为常数），用 softmax 雅可比矩阵 $$\frac{\partial p_i^{(n)}}{\partial s_j^{(n)}} = p_i^{(n)}(\delta_{ij} - p_j^{(n)})$$ 对[式 (3)](#eq-3)求导：
 
 $$
 \begin{aligned}
@@ -331,8 +324,6 @@ $$
 - 当实际分配完全均匀（$$f_1 = \dots = f_E = 1/E$$）时，$$f_j - \bar f^{(n)} = \frac{1}{E} - \frac{1}{E}\sum_{i=1}^{E} p_i^{(n)} = 0$$，辅助损失的梯度**自动归零**，不再干扰主语言模型损失。
 
 这也是 Switch 不直接最小化 $$\alpha E \sum_i P_i^2$$ 的原因：仅惩罚 $$P_i$$ 只能把软概率拉平，硬 top-k 仍可能集中落在少数专家上；乘上硬负载 $$f_i$$ 才能保证梯度只在**真实分配**均衡时消失。
-
-</details>
 
 辅助损失是一个折中：$$\alpha$$ 太小压不住坍塌，太大则会逼路由去平均分配、不管哪个专家更合适，伤害语言模型的损失本身。
 
@@ -395,24 +386,9 @@ $$c_i$$ 是专家 $$i$$ 这一步分到的分配数，$$\bar c$$ 是平均值，
 
 DeepSeekMoE [[5]](#ref-5) 在 Mixtral 式的“8 选 2”上做了两处改动，后来被 DeepSeek-V2/V3、Qwen 的 MoE 模型沿用。
 
-**细粒度专家**（fine-grained experts）：把每个专家切成 $$m$$ 个更小的专家（隐藏层变成 $$1/m$$），同时每个 token 选的专家数也乘以 $$m$$。总参数和计算量都不变，但组合方式多了很多。论文里的例子：16 个专家选 2 个，有 $$\binom{16}{2} = 120$$ 种组合；切成 64 个、选 8 个，有 $$\binom{64}{8} \approx 44$$ 亿种。组合越多，每个 token 越能拼出适合它的“知识组合”，单个专家也可以更专一。
+**细粒度专家**（fine-grained experts）：把每个专家切成 $$m$$ 个更小的专家（隐藏层变成 $$1/m$$），同时每个 token 选的专家数也乘以 $$m$$。总参数和计算量都不变，但组合方式多了很多。论文里的例子：16 个专家选 2 个，有 $$\binom{16}{2} = 120$$ 种组合；切成 64 个、选 8 个，有 $$\binom{64}{8} \approx 44$$ 亿种。
 
-**共享专家**（shared experts）：拿出 $$K_s$$ 个专家，让**每个** token 都经过它们，不经过路由：
-
-<span id="eq-8"></span>
-
-$$
-y = \sum_{j=1}^{K_s} E^{\text{shared}}_j(x) + \sum_{i \in \mathcal T} g_i\, E_i(x). \tag{8}
-$$
-
-动机是：有些知识（常见的语法、高频词的用法）每个 token 都需要。没有共享专家时，好几个路由专家都要各自学一遍这些公共知识，造成冗余。共享专家专门学公共部分，路由专家就可以只学各自擅长的部分。
-
-<details class="callout" markdown="1">
-<summary markdown="span">直觉：细粒度专家如何指数级放大组合空间，以及共享专家为何能消除路由冗余</summary>
-
-**1. 细粒度切分：总参数与激活算力严格不变，组合空间呈指数级膨胀**
-
-设粗粒度 MoE 有 $$E$$ 个隐藏层宽度为 $$d_{\text{ff}}$$ 的专家，每个 token 选 $$k$$ 个。将每个专家切成 $$m$$ 个宽度为 $$d_{\text{ff}}/m$$ 的小专家，同时每个 token 选 $$mk$$ 个：
+**细粒度切分为什么总参数和激活算力不变，组合空间却指数级膨胀。** 设粗粒度 MoE 有 $$E$$ 个隐藏层宽度为 $$d_{\text{ff}}$$ 的专家，每个 token 选 $$k$$ 个。将每个专家切成 $$m$$ 个宽度为 $$d_{\text{ff}}/m$$ 的小专家，同时每个 token 选 $$mk$$ 个：
 
 - 总 FFN 参数 $$\propto (mE)\cdot (d_{\text{ff}}/m) = E d_{\text{ff}}$$，**严格不变**；
 - 激活 FFN 参数与算力 $$\propto (mk)\cdot (d_{\text{ff}}/m) = k d_{\text{ff}}$$，**严格不变**；
@@ -434,13 +410,17 @@ $$
 
 粗粒度 8 选 2 时，每个专家被迫身兼多种职责；细粒度切分后，每个小专家只需聚焦更窄的功能子空间，token 通过灵活拼接 $$mk$$ 个小专家来表达复杂语义，知识专一化程度显著提高。
 
-**2. 共享专家：把“公共底座”从路由竞争中剥离，减少参数冗余**
+**共享专家**（shared experts）：拿出 $$K_s$$ 个专家，让**每个** token 都经过它们，不经过路由：
 
-在自然语言中，标点、虚词、基础句法等通用模式几乎被每个 token 共享。若没有共享专家，路由会把不同 token 分到不同专家，导致**多个路由专家不得不各自重复学习一份相同的通用知识**，挤占了本可用于专长知识的容量。
+<span id="eq-8"></span>
 
-按[式 (8)](#eq-8)划出 $$K_s$$ 个常驻共享专家，并相应把路由激活数减为 $$mk - K_s$$（总参数与激活算力仍不变）：通用知识集中沉淀到共享专家中只存一份，路由专家则只需表达“跨 token 的差异部分”。虽然路由组合空间从 $$\binom{mE}{mk}$$ 略微变为 $$\binom{mE - K_s}{mk - K_s}$$（例如 $$\binom{64}{6} \approx 7.5 \times 10^7$$ 仍远超 $$\binom{8}{2}=28$$），却换来了更低的路由冗余和更稳定的表征底座。
+$$
+y = \sum_{j=1}^{K_s} E^{\text{shared}}_j(x) + \sum_{i \in \mathcal T} g_i\, E_i(x). \tag{8}
+$$
 
-</details>
+动机是：有些知识（常见的语法、高频词的用法）每个 token 都需要。没有共享专家时，好几个路由专家都要各自学一遍这些公共知识，造成冗余，挤占了本可用于专长知识的容量。共享专家专门学公共部分，路由专家就可以只学各自擅长的部分。
+
+**共享专家为什么能减少冗余，而组合空间几乎不受影响。** 按[式 (8)](#eq-8)划出 $$K_s$$ 个常驻共享专家，并相应把路由激活数减为 $$mk - K_s$$（总参数与激活算力仍不变）：通用知识集中沉淀到共享专家中只存一份，路由专家则只需表达“跨 token 的差异部分”。虽然路由组合空间从 $$\binom{mE}{mk}$$ 略微变为 $$\binom{mE - K_s}{mk - K_s}$$（例如 $$\binom{64}{6} \approx 7.5 \times 10^7$$ 仍远超 $$\binom{8}{2}=28$$），却换来了更低的路由冗余和更稳定的表征底座。
 
 <figure class="lm-fig">
 <svg viewBox="0 0 760 210" role="img" aria-label="三种专家划分：8 选 2，16 选 4 的细粒度专家，以及 15 选 3 加 1 个共享专家；激活的计算量相同">

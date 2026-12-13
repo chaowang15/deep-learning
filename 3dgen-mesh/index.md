@@ -1,6 +1,6 @@
 ---
 date: 2026-12-02 11:00:00 -0800
-updated: 2026-12-12 23:40:00 -0800
+updated: 2026-12-13 00:30:00 -0800
 tags: [3D Generation, 3D]
 keywords: >-
   3D generation, mesh extraction, isosurface extraction, training data, watertight mesh, manifold, signed distance function, SDF, truncated SDF, TSDF, unsigned distance function, UDF, occupancy, point cloud, sparse voxel, generalized winding number, flood fill, ray parity, double-layer surface, surface sampling, near-surface sampling, sharp edge sampling, Dora, voxelization, separating axis theorem, Marching Squares, Marching Cubes, Lewiner, Marching Cubes 33, Dual Contouring, Hermite data, quadratic error function, QEF, Surface Nets, Dual Marching Cubes, Marching Tetrahedra, DMTet, FlexiCubes, differentiable isosurface, MeshUDF, open surface, Sparc3D, Sparcubes, SparseFlex, TRELLIS, TRELLIS.2, O-Voxel, Flexible Dual Grid, Faithful Contouring, FaithC, Hunyuan3D, TripoSG, CLAY, 3DShape2VecSet, Direct3D-S2, hierarchical volume decoding.
@@ -358,12 +358,7 @@ VAE 的编码器要看到形状，最常见的输入是表面上的点云（带�
 
    开根号是为了让点在三角形里均匀：如果直接用 $$r_1$$，点会集中在 $$v_0$$ 附近。这个点的法线就是面法线（或者用顶点法线插值）。
 
-<details class="callout" markdown="1">
-<summary>推导：为什么三角形内均匀采样要对 r₁ 开根号？</summary>
-
-把 $$p$$ 写成 $$v_0 + s\big((1-r_2)(v_1-v_0) + r_2(v_2-v_0)\big)$$，其中 $$s \in [0, 1]$$ 表示从顶点 $$v_0$$ 走向对边 $$v_1 v_2$$ 的比例。比例不超过 $$u$$ 的区域是一个与原三角形相似的小三角形，边长为原来的 $$u$$ 倍，面积为原来的 $$u^2$$ 倍。若点按面积均匀分布，则累积分布函数必为 $$P(s \le u) = u^2$$。由逆变换采样，令 $$u^2 = r_1 \sim U(0, 1)$$，得 $$s = \sqrt{r_1}$$；而给定 $$s$$ 后，平行于对边的那条线段上点密度处处相同，所以 $$r_2 \sim U(0, 1)$$ 即可。
-
-</details>
+**为什么要对 $$r_1$$ 开根号。** 把 $$p$$ 写成 $$v_0 + s\big((1-r_2)(v_1-v_0) + r_2(v_2-v_0)\big)$$，其中 $$s \in [0, 1]$$ 表示从顶点 $$v_0$$ 走向对边 $$v_1 v_2$$ 的比例。比例不超过 $$u$$ 的区域是一个与原三角形相似的小三角形，边长为原来的 $$u$$ 倍，面积为原来的 $$u^2$$ 倍。若点按面积均匀分布，则累积分布函数必为 $$P(s \le u) = u^2$$。由逆变换采样，令 $$u^2 = r_1 \sim U(0, 1)$$，得 $$s = \sqrt{r_1}$$；而给定 $$s$$ 后，平行于对边的那条线段上点密度处处相同，所以 $$r_2 \sim U(0, 1)$$ 即可。
 
 点数因模型而异：3DShape2VecSet 用 2048 个点 [[12]](#ref-12)；CLAY 随机用 2048、4096 或 8192 个点，相当于多分辨率训练；TripoSG 每个样本 20,480 个带法线的点 [[6]](#ref-6)。编码器再用**最远点采样**（farthest point sampling，FPS：每次选离已选点集最远的点，选出的点在表面上分布均匀）从中挑出 $$M$$ 个点当作 latent 的查询，通过交叉注意力把整个点云的信息汇总到这 $$M$$ 个 latent 上。vecset 的编码器是 [Vecset 篇第 4 节](/deep-learning/3dgen-vecset/#4-vecset-vae)的内容，这里只关心输入点从哪里来。
 
